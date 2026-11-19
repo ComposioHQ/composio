@@ -25,15 +25,15 @@ import { missingMarkdownResponse, withMarkdownMetadata } from '@/lib/markdown-re
 import { readFile } from 'fs/promises';
 import { join } from 'path';
 import { getAllToolkits, getToolkitBySlug } from '@/lib/toolkit-data';
+import { fetchDetailedTools } from '@/lib/toolkit-tools';
 import { getAllMetaTools, getMetaToolBySlug } from '@/lib/meta-tools-data';
 import { encodeMarkdownTableCell } from '@/lib/markdown-escaping';
 import type { MetaTool, MetaToolParameter } from '@/lib/meta-tools-data';
 import type { Toolkit, Tool, Trigger, ParameterSchema } from '@/types/toolkit';
-import { apiToolListSchema, apiTriggerListSchema } from '@/lib/toolkit-schema';
+import { apiTriggerListSchema } from '@/lib/toolkit-schema';
 import {
   createComposioClientFromEnv,
   LIVE_TRAVERSAL_TIMEOUT_MS,
-  listToolkitTools,
   listToolkitTriggers,
 } from '@/lib/composio-api';
 import { z } from 'zod';
@@ -55,20 +55,6 @@ export const revalidate = false;
 const client = process.env.COMPOSIO_API_KEY
   ? createComposioClientFromEnv(process.env, { revalidate: 3600 })
   : null;
-
-// Fetch detailed tool info from Composio API
-async function fetchDetailedTools(toolkitSlug: string): Promise<Tool[] | null> {
-  if (!client) {
-    return null;
-  }
-
-  try {
-    return apiToolListSchema.parse(await listToolkitTools(client, toolkitSlug, { signal: AbortSignal.timeout(LIVE_TRAVERSAL_TIMEOUT_MS) }));
-  } catch (error) {
-    console.warn(`[LLM Markdown] Failed to fetch tools for ${toolkitSlug}:`, error);
-    return null;
-  }
-}
 
 // Fetch detailed trigger info from Composio API
 async function fetchDetailedTriggers(toolkitSlug: string): Promise<Trigger[] | null> {
@@ -1401,7 +1387,7 @@ async function renderMarkdown(_req: Request, { params }: { params: Promise<{ slu
       if (toolkit) {
         // Fetch detailed tool/trigger info and FAQ content in parallel
         const [detailedTools, detailedTriggers, faqMarkdown] = await Promise.all([
-          fetchDetailedTools(rest[0]),
+          fetchDetailedTools(toolkit),
           fetchDetailedTriggers(rest[0]),
           readToolkitFaqMarkdown(rest[0]),
         ]);
@@ -1409,7 +1395,7 @@ async function renderMarkdown(_req: Request, { params }: { params: Promise<{ slu
         return new Response(
           toolkitToMarkdown(
             toolkit,
-            detailedTools !== null ? detailedTools : undefined,
+            detailedTools,
             detailedTriggers !== null ? detailedTriggers : undefined,
             faqMarkdown
           ),
