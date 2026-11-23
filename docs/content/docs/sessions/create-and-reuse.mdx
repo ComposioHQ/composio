@@ -47,9 +47,18 @@ A user can connect multiple accounts for the same toolkit, like work and persona
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+session = await composio.sessions.create(user_id="user_123")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(user_id="user_123")
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -92,11 +101,22 @@ Create a session for a user, then read its tools formatted for your framework. T
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+session = await composio.sessions.create(user_id="user_123")
+
+tools = await session.tools()
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(user_id="user_123")
 
 tools = session.tools()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -136,10 +156,20 @@ Sessions persist on the server and don't expire. For multi-turn conversations, s
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+session = await composio.use("session_id")
+tools = await session.tools()
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.use("session_id")
 tools = session.tools()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -165,6 +195,17 @@ You can also update a session in place instead of creating a new one:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+await session.update(
+    toolkits={"enable": ["gmail", "slack"]},
+    auth_configs={"gmail": "ac_new_config"},
+    connected_accounts={"slack": ["ca_work_slack"]},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session.update(
     toolkits={"enable": ["gmail", "slack"]},
@@ -172,6 +213,8 @@ session.update(
     connected_accounts={"slack": ["ca_work_slack"]},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -212,10 +255,20 @@ Requires `@composio/core` ≥ `0.13.1` (TypeScript) or `composio` ≥ `0.17.1` (
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+result = await session.delete()
+print(result["session_id"], result["deleted"])
+```
+</Tab>
+<Tab value="Sync">
 ```python
 result = session.delete()
 print(result["session_id"], result["deleted"])
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

@@ -33,6 +33,27 @@ Add a [hook](/docs/hooks) and set its handler `type` to `webhook`:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+session = await composio.create(
+    user_id="user_123",
+    hooks=[
+        {
+            "id": "check_gmail_calls",
+            "type": "before_execute",
+            "applies_to": {"toolkits": ["gmail"]},
+            "handler": {
+                "type": "webhook",
+                "fallback_action": "block",
+                "timeout_ms": 1000,
+            },
+        },
+    ],
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.create(
     user_id="user_123",
@@ -50,6 +71,8 @@ session = composio.create(
     ],
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -214,6 +237,36 @@ For the full schema of the request and of your response, see the reference for [
 Here's an example that receives a request, verifies it, and responds. The example uses FastAPI.
 
 {/* code-example: single-language reason="the endpoint is written with FastAPI, a Python web framework" */}
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+import os
+
+from composio import AsyncComposio
+from fastapi import FastAPI, Request
+
+composio = AsyncComposio()
+app = FastAPI()
+
+
+@app.post("/composio/session-webhook")
+async def session_webhook(request: Request):
+    # parse() verifies the request signature against your secret and returns
+    # the typed event. It raises an error if verification fails.
+    # Pass the raw body: the signature is computed over its exact bytes.
+    hook = composio.sessions.webhooks.parse(
+        body=await request.body(),
+        headers=request.headers,
+        verify_secret=os.environ["COMPOSIO_SESSION_WEBHOOK_SECRET"],
+    )
+
+    # Decide if the tool call in `hook` should run.
+    # To block it: return {"action": "block", "message": "..."}
+    # To change it: return {"action": "continue", "override": {...}}
+    return {"action": "continue"}
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import os
 
@@ -240,6 +293,8 @@ async def session_webhook(request: Request):
     # To change it: return {"action": "continue", "override": {...}}
     return {"action": "continue"}
 ```
+</Tab>
+</Tabs>
 
 ## Timeouts
 

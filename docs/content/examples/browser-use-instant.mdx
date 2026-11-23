@@ -23,6 +23,73 @@ The script opens a browser for one user, runs a small task on `https://example.c
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python title="browser_use.py"
+import asyncio
+import os
+
+from composio import AsyncComposio
+
+
+async def main() -> None:
+    async with AsyncComposio() as composio:
+        session = await composio.create(
+            user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["browser_use"]
+        )
+
+        async def run(slug: str, arguments: dict) -> dict:
+            result = await session.execute(
+                slug, arguments=arguments, account="instant_account"
+            )
+            if result.result_type != "completed":
+                raise RuntimeError(f"{slug} failed: {result.error}")
+            return result.data
+
+        started = await run(
+            "BROWSER_USE_START_RUN",
+            {
+                "task": "Open https://example.com and return the page title.",
+                "model": "bu-ultrafast",
+                "max_cost_usd": 0.10,
+            },
+        )
+        run_id = started["id"]
+        cursor, live_url, finished = None, None, False
+        try:
+            while not finished:
+                arguments = {"run_id": run_id, "limit": 200}
+                if cursor:
+                    arguments["after"] = cursor
+                page = await run("BROWSER_USE_LIST_RUN_EVENTS", arguments)
+                for event in page.get("items", []):
+                    if (
+                        event["type"] in ("browser.ready", "browser.attached")
+                        and live_url is None
+                    ):
+                        live_url = event["data"]["live_view_url"]
+                        print("Live view:", live_url)
+                    if event["type"] in (
+                        "run.completed",
+                        "run.failed",
+                        "run.cancelled",
+                    ):
+                        finished = True
+                cursor = page.get("next_cursor") or cursor
+                await asyncio.sleep(3)
+        except (KeyboardInterrupt, asyncio.CancelledError):
+            # asyncio.run() cancels this task on Ctrl+C.
+            await run("BROWSER_USE_CANCEL_RUN", {"run_id": run_id})
+            raise
+
+        final = (await run("BROWSER_USE_GET_RUN", {"run_id": run_id}))["run"]
+        print(final["status"], final.get("result") or final.get("error"))
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python title="browser_use.py"
 import os
 import time
@@ -82,6 +149,8 @@ except KeyboardInterrupt:
 final = run("BROWSER_USE_GET_RUN", {"run_id": run_id})["run"]
 print(final["status"], final.get("result") or final.get("error"))
 ```
+</Tab>
+</Tabs>
 
 </Tab>
 <Tab value="TypeScript">

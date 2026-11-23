@@ -22,6 +22,43 @@ This is not the default mode for broad agents. The default session behavior keep
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio, SESSION_PRESET_DIRECT_TOOLS
+from composio_openai_agents import OpenAIAgentsProvider
+
+
+async def main():
+    async with AsyncComposio(
+        api_key="your_api_key",
+        provider=OpenAIAgentsProvider(),
+    ) as composio:
+        session = await composio.sessions.create(
+            user_id="user_123",
+            toolkits=["gmail"],
+            tools={
+                "gmail": {
+                    "enable": [
+                        "GMAIL_FETCH_EMAILS",
+                        "GMAIL_CREATE_EMAIL_DRAFT",
+                    ],
+                },
+            },
+            session_preset=SESSION_PRESET_DIRECT_TOOLS,
+        )
+
+        tools = await session.tools()
+        print([tool.name for tool in tools])
+        # GMAIL_FETCH_EMAILS
+        # GMAIL_CREATE_EMAIL_DRAFT
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio, SESSION_PRESET_DIRECT_TOOLS
 from composio_openai_agents import OpenAIAgentsProvider
@@ -50,6 +87,8 @@ print([tool.name for tool in tools])
 # GMAIL_FETCH_EMAILS
 # GMAIL_CREATE_EMAIL_DRAFT
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -106,6 +145,52 @@ With the direct tools preset, you can re-enable supported meta tool groups that 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio, SESSION_PRESET_DIRECT_TOOLS
+from composio_openai_agents import OpenAIAgentsProvider
+
+
+async def main():
+    async with AsyncComposio(
+        api_key="your_api_key",
+        provider=OpenAIAgentsProvider(),
+    ) as composio:
+        session = await composio.sessions.create(
+            user_id="user_123",
+            toolkits=["gmail"],
+            tools={
+                "gmail": {
+                    "enable": [
+                        "GMAIL_FETCH_EMAILS",
+                        "GMAIL_CREATE_EMAIL_DRAFT",
+                    ],
+                },
+            },
+            session_preset=SESSION_PRESET_DIRECT_TOOLS,
+            manage_connections={
+                "enable": True,
+            },
+            sandbox={
+                "enable": True,
+            },
+        )
+
+        tools = await session.tools()
+        print([tool.name for tool in tools])
+        # GMAIL_FETCH_EMAILS
+        # GMAIL_CREATE_EMAIL_DRAFT
+        # COMPOSIO_MANAGE_CONNECTIONS
+        # COMPOSIO_REMOTE_WORKBENCH
+        # COMPOSIO_REMOTE_BASH_TOOL
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio, SESSION_PRESET_DIRECT_TOOLS
 from composio_openai_agents import OpenAIAgentsProvider
@@ -143,6 +228,8 @@ print([tool.name for tool in tools])
 # COMPOSIO_REMOTE_WORKBENCH
 # COMPOSIO_REMOTE_BASH_TOOL
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -223,6 +310,42 @@ Requires `@composio/core` ≥ `0.9.0` (TypeScript) or `composio` ≥ `0.13.0`
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from composio_openai_agents import OpenAIAgentsProvider
+
+
+async def main():
+    async with AsyncComposio(
+        api_key="your_api_key",
+        provider=OpenAIAgentsProvider(),
+    ) as composio:
+        session = await composio.sessions.create(
+            user_id="user_123",
+            toolkits=["gmail"],
+            preload={
+                "tools": [
+                    "GMAIL_FETCH_EMAILS",
+                    "GMAIL_CREATE_EMAIL_DRAFT",
+                ],
+            },
+        )
+
+        tools = await session.tools()
+        print([tool.name for tool in tools])
+        # GMAIL_FETCH_EMAILS
+        # GMAIL_CREATE_EMAIL_DRAFT
+        # COMPOSIO_SEARCH_TOOLS
+        # ... other default meta tools
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio_openai_agents import OpenAIAgentsProvider
@@ -250,6 +373,8 @@ print([tool.name for tool in tools])
 # COMPOSIO_SEARCH_TOOLS
 # ... other default meta tools
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -303,9 +428,18 @@ Get the tools the session exposes for your AI framework. By default these are th
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+tools = await session.tools()
+```
+</Tab>
+<Tab value="Sync">
 ```python
 tools = session.tools()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

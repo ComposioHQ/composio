@@ -16,6 +16,18 @@ By default, sessions include the [sandbox](/docs/sandbox/remote), a persistent e
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+session = await composio.sessions.create(
+    user_id="user_123",
+    sandbox={
+        "enable": False
+    }
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
@@ -24,6 +36,8 @@ session = composio.sessions.create(
     }
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -82,6 +96,19 @@ Defaults to `standard` when omitted.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+session = await composio.sessions.create(
+    user_id="user_123",
+    sandbox={
+        "enable": True,
+        "sandbox_size": "large",
+    },
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
@@ -91,6 +118,8 @@ session = composio.sessions.create(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

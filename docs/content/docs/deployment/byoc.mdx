@@ -145,6 +145,20 @@ Set the base URL to your deployment's API hostname. Both SDKs and the [Composio 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+composio = AsyncComposio(
+    api_key="your-project-api-key",
+    base_url="https://composio.internal.example.com",
+)
+
+toolkits = await composio.toolkits.get()
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -155,6 +169,8 @@ composio = Composio(
 
 toolkits = composio.toolkits.get()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
