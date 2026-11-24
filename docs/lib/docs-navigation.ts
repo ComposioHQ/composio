@@ -66,7 +66,7 @@ function within(pathname: string, prefix: string): boolean {
 
 /** More specific guide routes take precedence over their parent capability. */
 export function activeDocsSection(pathname: string): DocsNavId {
-  if (['/examples', '/kb', '/docs/changelog'].some(prefix => within(pathname, prefix)))
+  if (['/examples', '/docs/changelog'].some(prefix => within(pathname, prefix)))
     return 'resources';
   if (
     [

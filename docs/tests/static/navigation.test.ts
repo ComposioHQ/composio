@@ -138,7 +138,7 @@ describe("Navigation - meta.json validity", () => {
     expect(activeDocsSection("/reference/v3/api-reference/tools")).toBe("reference");
     expect(activeDocsSection("/docs/tools-direct/executing-tools")).toBe("reference");
     expect(activeDocsSection("/docs/changelog/2026/11/20")).toBe("resources");
-    expect(activeDocsSection("/kb/guide/platform-routing")).toBe("resources");
+    expect(activeDocsSection("/examples")).toBe("resources");
     expect(activeDocsSection("/toolkits/gmail")).toBe("learn");
   });
 

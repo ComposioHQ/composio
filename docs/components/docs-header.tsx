@@ -20,6 +20,7 @@ import {
 import { ProductNavTitle } from './product-switcher';
 import { SearchAndAskAI, SearchAndAskAIMobile } from './ask-ai-button';
 import { NavVersionSelector } from './version-selector';
+import { ThemeToggle } from './theme-toggle';
 
 function MenuLinks({ links, pathname }: { links: readonly DocsNavLink[]; pathname: string }) {
   return links.map(link => (
@@ -179,7 +180,10 @@ export function DocsHeader() {
             </PopoverContent>
           </Popover>
         </nav>
-        <NavVersionSelector />
+        <div className="ml-auto flex shrink-0 items-center gap-1">
+          <NavVersionSelector />
+          <ThemeToggle />
+        </div>
       </div>
     </header>
   );
