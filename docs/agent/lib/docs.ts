@@ -2,9 +2,8 @@
  * Shared docs access for the agent's retrieval tools.
  *
  * Builds a lazy in-memory index over `content/` (docs, reference, examples,
- * toolkits and the public knowledge base guides under `content/kb`), maps page
- * URLs to files, and flags legacy pages so the search tool can heavily downrank
- * them.
+ * toolkits), maps page URLs to files, and flags legacy pages so the search tool
+ * can heavily downrank them.
  */
 
 import { resolveToolkitCount } from '../../lib/toolkit-count';
@@ -45,7 +44,7 @@ function resolveAppRoot(): string {
 
 const APP_ROOT = resolveAppRoot();
 const CONTENT_ROOT = join(APP_ROOT, 'content');
-const COLLECTIONS = ['docs', 'reference', 'examples', 'toolkits', 'kb'] as const;
+const COLLECTIONS = ['docs', 'reference', 'examples', 'toolkits'] as const;
 
 /** URL prefixes for the legacy, pre-session / direct-execution docs. */
 const LEGACY_URL_PATTERNS = [
@@ -157,6 +156,7 @@ const BUNDLE = bundledIndex as {
   pages: BundlePage[];
   toolkits: BundleToolkit[];
   search?: BundleSearchIndex;
+  stableReference?: boolean;
 };
 
 /**
@@ -177,7 +177,6 @@ export function urlFromContentPath(absPath: string): string | undefined {
   if (collection === 'docs') return `/docs/${parts.join('/')}`.replace(/\/index$/, '');
   if (collection === 'examples') return `/examples/${parts.join('/')}`.replace(/\/index$/, '');
   if (collection === 'reference') return `/reference/${parts.join('/')}`.replace(/\/index$/, '');
-  if (collection === 'kb') return `/kb/${parts.join('/')}`.replace(/\/index$/, '');
   if (collection === 'toolkits') {
     if (parts[0] === 'faq') return undefined;
     return `/toolkits/${parts.join('/')}`.replace(/\/index$/, '');
@@ -368,22 +367,19 @@ function loadToolkits(): DocPage[] {
 
 let indexCache: DocPage[] | undefined;
 
+function bundledPage(page: BundlePage): DocPage {
+  return makePage({
+    collection: page.collection,
+    title: page.title,
+    description: page.description,
+    url: page.url,
+    legacy: page.legacy || isLegacyUrl(page.url),
+    body: page.markdown,
+  });
+}
+
 export function buildBundledIndex(): DocPage[] {
-  const pages: DocPage[] = [];
-  for (const p of BUNDLE.pages) {
-    pages.push(
-      makePage({
-        collection: p.collection,
-        title: p.title,
-        description: p.description,
-        url: p.url,
-        legacy: p.legacy || isLegacyUrl(p.url),
-        body: p.markdown,
-      })
-    );
-  }
-  pages.push(...loadBundledToolkits());
-  return pages;
+  return [...BUNDLE.pages.map(bundledPage), ...loadBundledToolkits()];
 }
 
 export function buildIndex(): DocPage[] {
@@ -391,6 +387,10 @@ export function buildIndex(): DocPage[] {
   const pages: DocPage[] = [];
   if (CONTENT_AVAILABLE) {
     for (const collection of COLLECTIONS) {
+      if (collection === 'reference' && BUNDLE.stableReference) {
+        pages.push(...BUNDLE.pages.filter(page => page.collection === collection).map(bundledPage));
+        continue;
+      }
       const dir = join(CONTENT_ROOT, collection);
       let entries: string[];
       try {
@@ -467,7 +467,7 @@ export function readPageByUrl(url: string): { title: string; raw: string } | und
     }
   }
 
-  if (CONTENT_AVAILABLE) {
+  if (CONTENT_AVAILABLE && (collection !== 'reference' || !BUNDLE.stableReference)) {
     const base = join(CONTENT_ROOT, collection, ...parts);
     const candidates = [
       `${base}.mdx`,

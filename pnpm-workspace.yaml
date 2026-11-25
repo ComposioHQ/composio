@@ -21,15 +21,18 @@ allowBuilds:
   '@ast-grep/cli': false
   '@google/genai': false
   '@parcel/watcher': true
+  # Optional native addons under @google/adk's dockerode; ssh2 works without them.
+  cpu-features: false
   esbuild: true
   msgpackr-extract: true
   protobufjs: true
   sharp: false
+  ssh2: false
   tree-sitter: true
   workerd: true
 
 catalog:
-  '@ai-sdk/mcp': ^2.0.93
+  '@ai-sdk/mcp': ^2.0.106
   '@ai-sdk/openai': ^4.0.72
   '@arethetypeswrong/cli': ^0.18.5
   '@clack/core': '^1.6.0'
@@ -49,7 +52,7 @@ catalog:
   '@mastra/core': 1.53.0
   '@modelcontextprotocol/sdk': ^1.32.2
   '@types/bun': ^1.4.4
-  ai: ^7.0.166
+  ai: ^7.0.172
   dotenv: ^18.0.10
   effect: ^4.1.3
   hono: ^4.13.18
@@ -98,6 +101,12 @@ minimumReleaseAgeExclude:
   # the hour it is published, so the release-age wait never applies to them.
   - '@composio/*'
   - chrome-devtools-mcp
+  # temporary: GHSA-ghv9-86vm-4v8m and GHSA-w3gc-668g-rf8f (cross-spawn command
+  # injection on Windows) are patched in 7.1.1; 7.1.2 also restores batch-file
+  # path resolution. 7.1.2 was published 2026-11-29. Publisher (same maintainer
+  # as 7.0.6), signatures, and the absence of install scripts were checked by
+  # hand for this exact version only. Remove once 7.1.2 is older than the cutoff.
+  - cross-spawn@7.1.2
   # temporary: 0.6.0 (2026-09-15) is the first release with the API that
   # @composio/typesafe targets. Publisher, provenance, and the absence of install
   # scripts were checked by hand for this exact version only, so later releases
@@ -129,6 +138,11 @@ patchedDependencies:
   'typedoc@0.28.20': patches/typedoc@0.28.20.patch
 
 overrides:
+  # temporary: GHSA-ghv9-86vm-4v8m, then GHSA-w3gc-668g-rf8f raised the patched
+  # floor to 7.1.1; 7.1.2 also fixes a batch-file regression. Every dependent
+  # accepts the patched 7.x line. Drop when its lockfile resolution is >=7.1.2
+  # without an override.
+  'cross-spawn@>=7.0.0 <7.1.2': '>=7.1.2 <8'
   # temporary: @mastra/mcp 1.17.3 raised its @mastra/core peer floor to 1.64,
   # above the Workers-compatible ceiling pinned in the catalog above. Drop this
   # once @mastra/core can move.

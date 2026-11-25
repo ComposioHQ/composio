@@ -35,9 +35,19 @@ const PROVIDER_CONTRACTS: Record<
     exportName: 'CloudflareProvider',
     verifiedMinimumCore: '0.14.0',
   },
+  '@composio/eve': {
+    agentic: true,
+    exportName: 'EveProvider',
+    verifiedMinimumCore: '0.11.0',
+  },
   '@composio/google': {
     agentic: false,
     exportName: 'GoogleProvider',
+    verifiedMinimumCore: '0.16.0',
+  },
+  '@composio/google-adk': {
+    agentic: true,
+    exportName: 'GoogleAdkProvider',
     verifiedMinimumCore: '0.16.0',
   },
   '@composio/langchain': {

@@ -436,31 +436,75 @@ console.log(result.revokedTokens); // e.g. ['access_token', 'refresh_token']
 
 ### update()
 
-Enable or disable a connected account. Accepts `{ enabled: boolean }`.
+Update a connected account's alias, credentials, or both in one request.
+The response contains the account ID, status, and success flag.
 
-Use `updateAcl()` for ACL writes on SHARED connections.
+Pass `alias`, `connection`, or both. Set `alias` to an empty string to
+clear it. To update credentials, put the fields you want to change in
+`connection.state.val`. Set a field to `null` to remove it. Omitted fields
+keep their current values.
+
+Use `enable()` or `disable()` to change the account's status. The deprecated
+`update(id, { enabled })` overload accepts only `enabled` and logs a warning.
+The SDK throws `ValidationError` before sending a request if the input is
+empty or contains unsupported fields.
+
+Use `updateAcl()` to change access to a shared connected account.
+
+**Overload 1**
 
 ```typescript signature
-async update(nanoid: string, params: UpdateConnectedAccountParams, requestOptions?: ComposioRequestOptions): Promise<ConnectedAccountUpdateStatusResponse>
+async update(nanoid: string, params: PatchConnectedAccountParams, requestOptions?: ComposioRequestOptions): Promise<ConnectedAccountPatchResponse>
 ```
 
 **Parameters**
 
 | Name | Type | Description |
 |------|------|-------------|
-| `nanoid` | `string` | The unique identifier of the connected account |
-| `params` | `UpdateConnectedAccountParams` | The update parameters |
+| `nanoid` | `string` | The connected account ID. |
+| `params` | `PatchConnectedAccountParams` | The alias or credential fields to update. |
 | `requestOptions?` | `ComposioRequestOptions` |  |
 
 **Returns**
 
-`Promise<ConnectedAccountUpdateStatusResponse>` — The update response
+`Promise<ConnectedAccountPatchResponse>`
+
+**Overload 2**
+
+```typescript signature
+async update(nanoid: string, params: UpdateConnectedAccountParams & { alias?: never; connection?: never }, requestOptions?: ComposioRequestOptions): Promise<ConnectedAccountUpdateStatusResponse>
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `nanoid` | `string` |
+| `params` | `UpdateConnectedAccountParams & \{ alias?: never; connection?: never \}` |
+| `requestOptions?` | `ComposioRequestOptions` |
+
+**Returns**
+
+`Promise<ConnectedAccountUpdateStatusResponse>`
 
 **Example**
 
 ```typescript
-// Disable an account
-await composio.connectedAccounts.update('ca_abc123', { enabled: false });
+// Set an alias.
+await composio.connectedAccounts.update('ca_abc123', { alias: 'work-gmail' });
+
+// Clear the alias.
+await composio.connectedAccounts.update('ca_abc123', { alias: '' });
+
+// Replace the stored bearer token.
+await composio.connectedAccounts.update('ca_abc123', {
+  connection: {
+    state: {
+      authScheme: 'BEARER_TOKEN',
+      val: { token: 'new-access-token' },
+    },
+  },
+});
 ```
 
 ---

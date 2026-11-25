@@ -7,9 +7,9 @@
   "scripts": {
     "clean": "git clean -xdf node_modules",
     "typecheck": "tsc --noEmit -p ./tsconfig.json",
-    "start": "bun src/index.ts",
-    "start:shortlist": "bun src/shortlist.ts",
-    "dev": "bun --watch src/index.ts",
+    "start": "node src/index.ts",
+    "start:shortlist": "node src/shortlist.ts",
+    "dev": "node --watch src/index.ts",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [
@@ -24,7 +24,7 @@
     "@composio/core": "workspace:*",
     "@composio/openai": "workspace:*",
     "@composio/typesafe": "workspace:*",
-    "@typesafe-ai/sdk": "0.6.0",
+    "@typesafe-ai/sdk": "0.7.0",
     "dotenv": "catalog:",
     "zod": "catalog:"
   },

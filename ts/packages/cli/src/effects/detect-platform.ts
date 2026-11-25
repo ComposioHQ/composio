@@ -26,11 +26,7 @@ export const detectPlatform: Effect.Effect<PlatformArch, UnsupportedPlatformErro
     const platform: PlatformArch['platform'] = yield* Match.value(rawPlatform).pipe(
       Match.when('darwin', () => Effect.succeed('darwin' as const)),
       Match.when('linux', () => Effect.succeed('linux' as const)),
-      Match.when('win32', () =>
-        rawArch === 'x64'
-          ? Effect.succeed('windows' as const)
-          : Effect.fail(new UnsupportedPlatformError({ platform: rawPlatform, arch: rawArch }))
-      ),
+      Match.when('win32', () => Effect.succeed('windows' as const)),
       Match.orElse(() =>
         Effect.fail(new UnsupportedPlatformError({ platform: rawPlatform, arch: rawArch }))
       )

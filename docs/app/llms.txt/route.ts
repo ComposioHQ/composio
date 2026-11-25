@@ -30,7 +30,7 @@ If unclear, distinguish application integration from connecting apps to the codi
 - [Set up a coding agent](https://docs.composio.dev/docs/agent-setup.md): Install the Composio skill to add Composio to an existing project.
 - [Auth for your own tools](https://docs.composio.dev/docs/authentication/managed-auth-for-custom-tools.md): Per-user OAuth with Connect Link + Proxy Execute. Keep your backend or MCP tools; receive responses, not tokens.
 - [SDK quickstart](https://docs.composio.dev/docs/quickstart.md): Install Python or TypeScript packages, create a session, and run an agent.
-- [Authenticate an unattended agent](https://docs.composio.dev/docs/agent-setup/unattended-authentication.md): When no human is available, use \`composio login --agent\`, configure a project API key, and verify a live tool call. Human account access still requires authorization.
+- [Authenticate an unattended agent](https://docs.composio.dev/docs/agent-setup/unattended-authentication.md): Use an existing project API key and verify a live tool call. If you have no credential, ask a human to set one up.
 - [Native agent plugins](https://docs.composio.dev/docs/agent-plugins.md): Use your own apps from Codex or Claude Code.
 - [Connect an MCP client](https://docs.composio.dev/docs/composio-connect.md): Connect an existing client to your apps over MCP.
 
@@ -48,7 +48,7 @@ If unclear, distinguish application integration from connecting apps to the codi
 - [SDKs and frameworks](https://docs.composio.dev/docs/providers.md): Choose a framework provider.
 - [Sessions via MCP](https://docs.composio.dev/docs/sessions-via-mcp.md): Give an application-created session to an MCP-compatible framework.
 - [Single-toolkit MCP](https://docs.composio.dev/docs/single-toolkit-mcp.md): Build an MCP server scoped to one toolkit.
-- [Troubleshooting](https://docs.composio.dev/kb.md): Diagnose authentication, connection, and execution failures.
+- [Errors](https://docs.composio.dev/reference/errors.md): Look up error codes and how to resolve them.
 - [Production rate limits](https://docs.composio.dev/reference/rate-limits.md): Plan for request limits before deployment.
 
 ## Provider guides
@@ -77,7 +77,6 @@ Fetch these Markdown pages directly for exact call shapes; search-result summari
 - [Changelog](https://docs.composio.dev/docs/changelog.md): Find dated release notes and read what changed.
 
 - [Complete documentation index](https://docs.composio.dev/llms-index.txt): All guides, SDK references, endpoint groups, and toolkit pages, with legacy routes labeled.
-- [Knowledge Base](https://docs.composio.dev/kb.md): Find support answers and toolkit-specific troubleshooting.
 - [Examples](https://docs.composio.dev/examples.md): Browse complete application examples.
 - [Full documentation](https://docs.composio.dev/llms-full.txt): Load all current page bodies when individual pages are insufficient.
 `, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });

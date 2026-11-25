@@ -1,0 +1,23 @@
+{
+  "name": "@e2e-tests/node-eve-live",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "bun test e2e.test.ts",
+    "test:e2e:node": "bun test e2e.test.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.100",
+    "@composio/core": "workspace:*",
+    "@composio/eve": "workspace:*",
+    "ai": "catalog:",
+    "eve": "^1.5.0",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@e2e-tests/utils": "workspace:*",
+    "typescript": "catalog:"
+  }
+}

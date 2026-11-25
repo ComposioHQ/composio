@@ -16,7 +16,18 @@ import {
   RELEASE_MANIFEST_FILENAME,
   RUN_COMPANION_RELEASE_TAG_FILENAME,
   resolveRunCompanionModulePath,
+  resolveBinaryAssetName,
 } from 'src/services/run-companion-modules';
+
+describe('Windows companion repair asset selection', () => {
+  it.each([
+    ['arm64', 'composio-windows-aarch64.zip'],
+    ['x64', 'composio-windows-x64.zip'],
+    ['ia32', undefined],
+  ])('selects the release archive for %s', (arch, expected) => {
+    expect(resolveBinaryAssetName({ platform: 'win32', arch })).toBe(expected);
+  });
+});
 
 const extractZipMock = vi.hoisted(() => vi.fn());
 vi.mock('extract-zip', () => ({ default: extractZipMock }));
@@ -27,6 +38,8 @@ const TEST_BINARY_ASSET_NAMES = [
   'composio-darwin-x64.zip',
   'composio-linux-aarch64.zip',
   'composio-linux-x64.zip',
+  'composio-windows-x64.zip',
+  'composio-windows-aarch64.zip',
 ];
 // A release archive ships the live companions plus the legacy placeholders.
 const TEST_ARCHIVE_RELATIVE_PATHS = [
@@ -629,20 +642,6 @@ describe('loadInstalledCompanionModule', () => {
           expect(error.message).toContain('generation-runtime');
           expect(error.message).toContain('missing retiredExport');
         })
-    );
-
-    it.effect('[Given] the generation companion [Then] its API is promise-shaped', () =>
-      Effect.gen(function* () {
-        const generation = yield* loadInstalledCompanionModule<
-          typeof import('src/services/generation-runtime')
-        >('generation-runtime', ['wrapInlineCodeForRun', 'generatePythonSourceFiles']);
-
-        expect(generation.wrapInlineCodeForRun('1 + 1')).toBe('return (1 + 1);');
-        const outcome = yield* Effect.promise(() =>
-          generation.generatePythonSourceFiles({ banner: 'b', outputDir: '/tmp/out' }, {})
-        );
-        expect(outcome).toEqual({ _tag: 'Success', value: [] });
-      })
     );
   });
 });

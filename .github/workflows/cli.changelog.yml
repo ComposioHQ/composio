@@ -38,14 +38,15 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm-bun
         with:
           enable-caching: 'false'
-      - run: bun test ./.github/scripts/cli-release/update-changelog.test.ts
+      - run: pnpm install --filter . --frozen-lockfile --ignore-scripts
+      - run: bun test ./test/sdk-release-cli-changelog.test.ts
       - name: Update the changelog from published stable tags
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          published=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1000 --json tagName --jq '.[].tagName')
-          mapfile -t tags <<< "$published"
-          bun .github/scripts/cli-release/update-changelog.ts "${tags[@]}"
+          releases=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1000 \
+            --json tagName,publishedAt --jq '.[] | [.tagName, .publishedAt] | @tsv')
+          bun scripts/sdk-release/update-cli-changelog.ts <<< "$releases"
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: app
         with:
@@ -66,7 +67,10 @@ jobs:
           title: 'docs(cli): update the stable changelog'
           body: |
             Move the notes included in published stable binaries into their version sections.
+            Add those same notes to the public docs changelog.
             Notes added after those releases stay under Unreleased.
 
             [Changelog workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
-          add-paths: ts/packages/cli/CHANGELOG.md
+          add-paths: |
+            ts/packages/cli/CHANGELOG.md
+            docs/content/changelog/*-cli-*.mdx

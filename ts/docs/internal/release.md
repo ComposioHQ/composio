@@ -135,6 +135,48 @@ Put prose types such as `Array<Tool>` in code spans because summaries become MDX
 - `SDK candidate docs` checks every guide snippet against the release's candidate packages before approval. The docs pin PR then moves the docs to the released npm versions.
 - `docs.sdk-change-sync.yml` keeps updating guides for SDK source changes; it no longer touches the version pins.
 
+### Stable SDK reference promotion
+
+The post-publication docs PR carries the npm pins and the reference snapshots for
+stable core packages that passed their registry verification jobs. Each language can
+advance independently. The tag checkout supplies the reference pages; a fresh
+`next` checkout supplies the previous snapshot. Retries leave newer snapshots and
+corrections to the same package version in place.
+
+Production uses the Git-tracked snapshots under `docs/sdk-reference-snapshots/`
+for both HTML and Markdown. A snapshot stores exactly what production serves: each
+page carries a banner naming the package version with the exact install command,
+its `PackageInstall` widgets already name that version, and its source links already
+point at the manifest's `sourceCommit`. Pinning happens once, when the snapshot is
+promoted, so the file a reviewer reads is the file users get. Line numbers in
+snapshot pages must therefore match that commit.
+Preview builds use the workspace reference. After this workflow
+lands, require the **Stable SDK reference** check on `next` so the docs PR must pass
+its installed-package checks and production-mode build before it merges.
+
+Promotion never moves backwards. A release may advance the version, and it may also
+replace its own first promotion of the same version while that promotion is still
+revision 1 — that is how a bad release-tool render is repaired without hand edits.
+Once anyone corrects a snapshot, the revision moves past 1 and the release job
+stands down: it reports `not ahead of <version> revision <n>` instead of overwriting
+the correction.
+
+To correct the current reference between SDK releases, edit the affected snapshot's
+pages and run `bun docs/scripts/sdk-reference-snapshot.ts revise <language>` from the
+repository root. The command refuses a page that is not frozen — a missing version
+banner, an unpinned install command, or a source link back to `next` — then records
+the new digest against a bumped revision. CI verifies the new digest against the
+current snapshot revision
+and checks the pages against the same registry package. Also correct any affected
+source example and regenerate the workspace reference so the next release carries
+the fix. For immediate rollback, redeploy the previous successful Vercel
+deployment and promote a corrected revision through a reviewed PR.
+
+The initial snapshots were generated from the release source at
+`sdk-release/44799501018` with the checked generators and corrected examples.
+They cover `@composio/core@0.31.0` and `composio==0.34.0`.
+
+
 ## Owner setup
 
 Complete these hosted prerequisites before the first release.
@@ -146,8 +188,35 @@ Complete these hosted prerequisites before the first release.
 5. Restrict pushes to `sdk-release/batch-*` branches to the App. The tag step refuses heads the App did not commit, so this only prevents confusion.
 6. Keep Actions artifact retention at 30 days or more.
 
-## CLI binaries and the 1.0 train
+## Release CLI binaries
 
-CLI binaries keep **Build CLI Binaries** and GitHub Releases. `@composio/cli` stays excluded from changesets. Follow the [CLI release skill](../../../.agents/skills/cli-release/references/release-workflow.md).
+Anyone with write access to `ComposioHQ/composio` can authorize a stable CLI
+release on demand. Dispatch **Build CLI Binaries** on the exact tested beta tag.
+GitHub checks your repository access when you dispatch the workflow. The
+dispatch authorizes publication, with no separate approver or release credential.
+
+1. Choose a published beta whose build and installation checks passed. Confirm
+   that its corresponding stable tag is still unpublished. See the
+   [candidate checks in the CLI release playbook](../../../.agents/skills/cli-release/references/release-workflow.md#inspect-candidates).
+2. Replace `<tested-beta-tag>` with the full tag, including the `@composio/cli@`
+   prefix, and run the workflow with an authenticated GitHub CLI.
+
+   ```sh
+   gh workflow run build-cli-binaries.yml --repo ComposioHQ/composio \
+     --ref '<tested-beta-tag>' --raw-field action=promote-stable
+   ```
+
+3. Watch the run through publication and installation tests. Verify the stable
+   GitHub Release and its uploaded assets.
+4. Confirm **Update CLI Changelog** opened or updated one PR for both
+   `ts/packages/cli/CHANGELOG.md` and the public release entry in
+   `docs/content/changelog/`. If the run was missed, dispatch
+   `cli.changelog.yml` on `next`.
+5. After the bot PR merges and deploys, verify the entry on the docs site.
+
+`@composio/cli` stays excluded from Changesets. Add CLI release notes under
+`## Unreleased` in `ts/packages/cli/CHANGELOG.md`.
+
+## The 1.0 prerelease train
 
 The 1.0 prerelease train on `main` keeps `ts.release.yml`, its prerelease state, the npm `beta` dist-tag and its trusted identity. `py.release.yml` keeps build-only dispatch and core prereleases. Betas of `next` use `sdk.release.yml` instead.

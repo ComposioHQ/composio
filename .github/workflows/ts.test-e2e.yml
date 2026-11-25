@@ -83,6 +83,7 @@ jobs:
       COMPOSIO_E2E_NODE_VERSION: ${{ matrix.node-version }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
 
     steps:
       - name: Checkout Code
@@ -108,13 +109,42 @@ jobs:
       - name: Build
         run: pnpm run build:packages
 
+      - name: Pre-build Docker image for e2e tests
+        uses: ./.github/actions/build-e2e-image
+        with:
+          dockerfile: ts/e2e-tests/_utils/Dockerfile.node
+          tag: composio-e2e-node:${{ matrix.node-version }}
+          cache-scope: e2e-node-${{ matrix.node-version }}
+          cache-target: toolchain
+          build-args: |
+            NODE_VERSION=${{ matrix.node-version }}
+            NODE_VERSION_DIGEST=${{ fromJSON(needs.toolchain-versions.outputs.node-digests)[matrix.node-version] }}
+          labels: |
+            composio.e2e=true
+            composio.runtime=node
+            composio.node_version=${{ matrix.node-version }}
+
+      # The eve suite runs a mock model against fake Composio tools, so it needs
+      # no key and runs on every PR, fork and Dependabot PRs included. The keys
+      # are blanked to keep it that way.
+      - name: Run Node.js E2E Tests (no API keys)
+        env:
+          COMPOSIO_USER_API_KEY: ''
+          COMPOSIO_API_KEY: ''
+          COMPOSIO_BASE_URL: ''
+          OPENAI_API_KEY: ''
+          ANTHROPIC_API_KEY: ''
+          GEMINI_API_KEY: ''
+        run: pnpm exec turbo test:e2e:node --filter=@e2e-tests/node-eve
+
+      # After the keyless step, so a missing key cannot keep that suite from running.
       - name: Check API keys
         id: api-keys
         env:
           IS_FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
         run: |
           missing=()
-          for name in COMPOSIO_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY; do
+          for name in COMPOSIO_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY GEMINI_API_KEY; do
             if [ -z "${!name}" ]; then
               missing+=("$name")
             fi
@@ -134,25 +164,12 @@ jobs:
           echo "available=true" >> "$GITHUB_OUTPUT"
           echo "✅ API keys are configured"
 
-      - name: Pre-build Docker image for e2e tests
-        if: steps.api-keys.outputs.available == 'true'
-        uses: ./.github/actions/build-e2e-image
-        with:
-          dockerfile: ts/e2e-tests/_utils/Dockerfile.node
-          tag: composio-e2e-node:${{ matrix.node-version }}
-          cache-scope: e2e-node-${{ matrix.node-version }}
-          cache-target: toolchain
-          build-args: |
-            NODE_VERSION=${{ matrix.node-version }}
-            NODE_VERSION_DIGEST=${{ fromJSON(needs.toolchain-versions.outputs.node-digests)[matrix.node-version] }}
-          labels: |
-            composio.e2e=true
-            composio.runtime=node
-            composio.node_version=${{ matrix.node-version }}
-
       - name: Run Node.js E2E Tests
         if: steps.api-keys.outputs.available == 'true'
-        run: pnpm run test:e2e:node
+        run: >-
+          pnpm exec turbo test:e2e:node
+          --filter='@e2e-tests/node-*'
+          --filter='!@e2e-tests/node-eve'
 
   # CLI E2E tests, running in scratch Docker to isolate environment
   test-e2e-cli-docker:

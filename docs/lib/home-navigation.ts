@@ -36,8 +36,6 @@ interface DocsProductConfig {
   product: HomeIntent['product'];
   switcherDescription: string;
   landingRoute: string;
-  theme: 'light' | 'dark';
-  themeColor: '#131211' | '#ffffff';
   routePrefixes: readonly string[];
   sidebar: readonly ProductSidebarGroup[];
   home: Omit<HomeIntent, 'productId' | 'product'>;
@@ -71,8 +69,6 @@ export const DOCS_PRODUCTS = {
     product: 'For You',
     switcherDescription: 'Connect your apps to AI clients.',
     landingRoute: '/docs/agent-plugins',
-    theme: 'light',
-    themeColor: '#ffffff',
     routePrefixes: [
       '/docs/agent-plugins',
       '/docs/claude-code-plugin',
@@ -84,7 +80,7 @@ export const DOCS_PRODUCTS = {
         label: 'Get started',
         items: [
           { type: 'page', url: '/docs/agent-plugins' },
-          { type: 'page', url: '/docs/cli' },
+          { type: 'folder', path: 'cli' },
           { type: 'page', url: '/docs/composio-connect', label: 'Connect with MCP' },
         ],
       },
@@ -118,8 +114,6 @@ export const DOCS_PRODUCTS = {
     product: 'Platform',
     switcherDescription: 'Build agents with the Composio SDK.',
     landingRoute: '/docs/quickstart',
-    theme: 'dark',
-    themeColor: '#131211',
     routePrefixes: [
       '/docs/agent-setup',
       '/docs/quickstart',
@@ -128,6 +122,7 @@ export const DOCS_PRODUCTS = {
       '/docs/production-readiness',
       '/docs/providers',
       '/docs/sessions',
+      '/docs/hooks',
       '/docs/how-composio-works',
       '/docs/apps-and-toolkits',
       '/docs/configuring-sessions',
@@ -177,6 +172,16 @@ export const DOCS_PRODUCTS = {
               { url: '/docs/instant-tools' },
               { url: '/docs/extending-sessions/local-tools-and-toolkits' },
               { url: '/docs/extending-sessions/custom-mcp' },
+            ],
+          },
+          {
+            type: 'group',
+            label: 'Hooks',
+            links: [
+              { url: '/docs/hooks' },
+              { url: '/docs/hooks/custom-prompt-checks' },
+              { url: '/docs/hooks/prompt-injection-detection' },
+              { url: '/docs/hooks/webhooks' },
             ],
           },
           {
