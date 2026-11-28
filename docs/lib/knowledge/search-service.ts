@@ -268,8 +268,12 @@ export interface KeywordCandidateSearch {
 
 export interface SemanticCandidateSearch {
   candidates: PublicKnowledgeCandidateRecord[];
-  /** Pages the semantic index has no current vector for, so only keyword search can find them. */
-  uncoveredObjectIDs: ReadonlySet<string>;
+  /**
+   * The docs and KB records semantic search could have returned; null when it covers them all.
+   * Any other docs or KB page (changed, not embedded yet, or only in the live keyword index)
+   * is visible to keyword search alone.
+   */
+  coveredObjectIDs: ReadonlySet<string> | null;
 }
 
 export interface LocalCandidateSearch {
@@ -364,7 +368,7 @@ function overlayCandidates(
 function semanticCandidateSearch(
   result: PublicKnowledgeCandidateRecord[] | SemanticCandidateSearch,
 ): SemanticCandidateSearch {
-  return Array.isArray(result) ? { candidates: result, uncoveredObjectIDs: new Set() } : result;
+  return Array.isArray(result) ? { candidates: result, coveredObjectIDs: null } : result;
 }
 
 function localCandidateSearch(
@@ -524,12 +528,12 @@ function loadSemanticIndex(): Promise<SemanticIndex> {
       artifact,
       new Map(records.map(record => [record.objectID, embeddingContentHash(record)])),
     );
-    if (index.staleRecordCount > 0 || index.uncoveredObjectIDs.size > 0) {
+    if (index.staleRecordCount > 0 || index.uncoveredRecordCount > 0) {
       console.warn('[kb-search]', JSON.stringify({
         event: 'kb_semantic_artifact_stale',
         searchableRecords: index.records.length,
         staleRecords: index.staleRecordCount,
-        uncoveredRecords: index.uncoveredObjectIDs.size,
+        uncoveredRecords: index.uncoveredRecordCount,
       }));
     }
     return index;
@@ -563,7 +567,7 @@ async function defaultSemanticSearch(
     const candidates = rankSemanticIndex(index, queryVector, 50, {
       minimumSimilarity: SEMANTIC_MINIMUM_SIMILARITY,
     }).map(candidate => publicKnowledgeCandidateFromSemantic(candidate.record));
-    return { candidates, uncoveredObjectIDs: index.uncoveredObjectIDs };
+    return { candidates, coveredObjectIDs: index.coveredObjectIDs };
   } catch (error) {
     if (options?.signal.aborted) throw error;
     // embeddings.ts errors name the HTTP status or the malformed part, never the response body.
@@ -802,11 +806,11 @@ export async function searchPublicKnowledge(
   }
 
   let semanticCandidates: PublicKnowledgeCandidateRecord[] | null = null;
-  let uncoveredObjectIDs: ReadonlySet<string> = new Set();
+  let coveredObjectIDs: ReadonlySet<string> | null = null;
   const semanticStartedAt = performance.now();
   try {
     const semantic = await protectedSemanticSearch(query, input.headers, dependencies);
-    uncoveredObjectIDs = semantic.uncoveredObjectIDs;
+    coveredObjectIDs = semantic.coveredObjectIDs;
     semanticCandidates = filterCandidates(
       semantic.candidates,
       query,
@@ -839,12 +843,16 @@ export async function searchPublicKnowledge(
     semantic: semanticCandidates ?? [],
     limit: 20,
   });
-  // A keyword hit on a page the semantic index does not cover counts as a match: semantic
-  // search could not have confirmed or ruled it out.
+  // A keyword hit on a docs or KB page the semantic index does not cover counts as a match:
+  // semantic search could not have confirmed or ruled it out.
+  const semanticCannotSee = (record: PublicKnowledgeCandidateRecord) =>
+    coveredObjectIDs !== null &&
+    (record.sourceType === 'docs' || record.sourceType === 'kb') &&
+    !coveredObjectIDs.has(record.objectID);
   const strongMatch = semanticCandidates
     ? semanticCandidates.length > 0 || fused.some(candidate =>
       candidate.keywordRank !== null &&
-      (candidate.exactTier > 0 || uncoveredObjectIDs.has(candidate.record.objectID)))
+      (candidate.exactTier > 0 || semanticCannotSee(candidate.record)))
     : undefined;
   const results = (strongMatch === false ? [] : fused).map(candidate =>
     resultFromCandidate(candidate.record));

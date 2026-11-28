@@ -1013,27 +1013,37 @@ describe('public knowledge search service', () => {
     const changed = publicKnowledgeCandidateFromSearchRecord(record({
       id: 'calendar-kb', title: 'Repair calendar authorization', sourceType: 'kb', pageRank: 1_900,
     }));
-    const search = (uncoveredObjectIDs: ReadonlySet<string>) => searchPublicKnowledge({
+    const toolkit = publicKnowledgeCandidateFromSearchRecord(record({
+      id: 'calendar-toolkit', title: 'Calendar tools', sourceType: 'toolkit', pageRank: 1_500,
+    }));
+    const search = (
+      keyword: typeof changed[],
+      coveredObjectIDs: ReadonlySet<string>,
+    ) => searchPublicKnowledge({
       query: 'why did my calendar connection stop working',
       filter: 'all',
       headers: new Headers(),
     }, {
       hybridEnabled: () => true,
-      searchKeywordCandidates: async () => ({ candidates: [changed] }),
-      searchSemanticCandidates: async () => ({ candidates: [], uncoveredObjectIDs }),
+      searchKeywordCandidates: async () => ({ candidates: keyword }),
+      searchSemanticCandidates: async () => ({ candidates: [], coveredObjectIDs }),
       searchLocalCandidates: async () => [],
       previewOverlayEnabled: () => false,
     });
 
-    const uncovered = await search(new Set(['calendar-kb']));
+    // Changed, not embedded yet, or only in the live keyword index: semantic search cannot see it.
+    const uncovered = await search([changed], new Set(['other-kb']));
     expect(uncovered.response).toMatchObject({
       mode: 'hybrid',
       strongMatch: true,
       results: [{ objectID: 'calendar-kb' }],
     });
-    // A covered page that semantic search did not return is still no confident answer.
-    const covered = await search(new Set());
+    // A covered page semantic search did not return, or a toolkit page it never indexes,
+    // is still no confident answer.
+    const covered = await search([changed], new Set(['calendar-kb']));
     expect(covered.response).toMatchObject({ mode: 'hybrid', strongMatch: false, results: [] });
+    const toolkitOnly = await search([toolkit], new Set(['other-kb']));
+    expect(toolkitOnly.response).toMatchObject({ mode: 'hybrid', strongMatch: false, results: [] });
   });
 
   test('keeps keyword results when semantic search cannot be prepared', async () => {

@@ -63,8 +63,10 @@ export interface SemanticIndex {
   vectors: Float32Array;
   /** Artifact rows dropped because their page changed or no longer exists. */
   staleRecordCount: number;
+  /** The records this index can find. */
+  coveredObjectIDs: ReadonlySet<string>;
   /** Corpus records with no current vector: changed pages and pages not embedded yet. */
-  uncoveredObjectIDs: ReadonlySet<string>;
+  uncoveredRecordCount: number;
 }
 
 export interface RankedSemanticCandidate {
@@ -229,13 +231,13 @@ export function semanticIndexForCorpus(
     vectors.set(allVectors.subarray(row * dimensions, (row + 1) * dimensions), index * dimensions);
   });
   const records = rows.map(row => artifact.records[row]!);
-  const covered = new Set(records.map(record => record.objectID));
   return {
     dimensions,
     records,
     vectors,
     staleRecordCount: artifact.records.length - rows.length,
-    uncoveredObjectIDs: new Set([...contentHashes.keys()].filter(objectID => !covered.has(objectID))),
+    coveredObjectIDs: new Set(records.map(record => record.objectID)),
+    uncoveredRecordCount: contentHashes.size - rows.length,
   };
 }
 
