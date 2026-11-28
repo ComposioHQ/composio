@@ -10,6 +10,8 @@ import {
   decodeVectors,
   encodeVectors,
   rankSemanticCandidates,
+  rankSemanticIndex,
+  semanticIndexForCorpus,
   semanticRecordFromSearchRecord,
   SemanticArtifactStaleError,
   validateSemanticArtifact,
@@ -259,6 +261,33 @@ describe('KB semantic artifact', () => {
 
     expect(ranked.map(candidate => candidate.record.objectID)).toEqual(['exact-x']);
     expect(ranked[0]?.rank).toBe(1);
+  });
+
+  test('searches only the rows whose page still matches the corpus', () => {
+    const index = semanticIndexForCorpus(artifact(), new Map([
+      ['exact-x', 'changed-hash'],
+      ['diagonal', 'hash-d'],
+      ['exact-y', 'hash-y'],
+      ['new-page', 'hash-new'],
+    ]), { dimensions: 2 });
+
+    expect(index.records.map(record => record.objectID)).toEqual(['diagonal', 'exact-y']);
+    expect(index.staleRecordCount).toBe(1);
+    expect([...index.coveredObjectIDs].sort()).toEqual(['diagonal', 'exact-y']);
+    expect(index.uncoveredRecordCount).toBe(2);
+    const ranked = rankSemanticIndex(index, [1, 0], 3);
+    expect(ranked.map(candidate => candidate.record.objectID)).toEqual(['diagonal', 'exact-y']);
+    expect(ranked[0]?.similarity).toBeCloseTo(Math.SQRT1_2);
+  });
+
+  test('refuses an index with no current row, and a corrupt artifact', () => {
+    expect(() => semanticIndexForCorpus(artifact(), new Map([['other', 'hash']]), { dimensions: 2 }))
+      .toThrow(SemanticArtifactStaleError);
+    expect(() => semanticIndexForCorpus(
+      { ...artifact(), vectorsBase64: encodeVectors([[2, 0], [0, 1], [0, 1]]) },
+      new Map([['exact-x', 'hash-x']]),
+      { dimensions: 2 },
+    )).toThrow('not normalized');
   });
 
   test('maps public docs and KB records into the artifact contract', () => {
