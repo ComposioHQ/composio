@@ -553,6 +553,11 @@ async function defaultSemanticSearch(
     }).map(candidate => publicKnowledgeCandidateFromSemantic(candidate.record));
   } catch (error) {
     if (options?.signal.aborted) throw error;
+    // embeddings.ts errors name the HTTP status or the malformed part, never the response body.
+    console.warn('[kb-search]', JSON.stringify({
+      event: 'kb_semantic_request_failed',
+      detail: error instanceof Error ? error.message : 'unknown error',
+    }));
     throw new Error('semantic-request-failed');
   }
 }
