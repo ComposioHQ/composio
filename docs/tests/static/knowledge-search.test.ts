@@ -977,6 +977,64 @@ describe('public knowledge search service', () => {
     expect(execution.timings.semanticDurationMs).not.toBeNull();
   });
 
+  test('prepares semantic search before its timeout starts', async () => {
+    const toolkit = publicKnowledgeCandidateFromSearchRecord(record({
+      id: 'calendar-toolkit', title: 'Calendar tools', sourceType: 'toolkit', pageRank: 1_500,
+    }));
+    const kb = publicKnowledgeCandidateFromSearchRecord(record({
+      id: 'calendar-kb', title: 'Repair calendar authorization', sourceType: 'kb', pageRank: 1_900,
+    }));
+    let prepared = false;
+
+    const execution = await searchPublicKnowledge({
+      query: 'why did my calendar connection stop working',
+      filter: 'all',
+      headers: new Headers(),
+    }, {
+      hybridEnabled: () => true,
+      searchKeywordCandidates: async () => ({ candidates: [toolkit] }),
+      prepareSemanticSearch: () => new Promise(resolve => setTimeout(() => {
+        prepared = true;
+        resolve();
+      }, 50)),
+      semanticTimeoutMs: () => 20,
+      searchSemanticCandidates: async () => {
+        if (!prepared) throw new Error('semantic-request-failed');
+        return [kb];
+      },
+      searchLocalCandidates: async () => [],
+      previewOverlayEnabled: () => false,
+    });
+
+    expect(execution.response).toMatchObject({ mode: 'hybrid' });
+  });
+
+  test('keeps keyword results when semantic search cannot be prepared', async () => {
+    const toolkit = publicKnowledgeCandidateFromSearchRecord(record({
+      id: 'calendar-toolkit', title: 'Calendar tools', sourceType: 'toolkit', pageRank: 1_500,
+    }));
+    let semanticCalls = 0;
+
+    const execution = await searchPublicKnowledge({
+      query: 'why did my calendar connection stop working',
+      filter: 'all',
+      headers: new Headers(),
+    }, {
+      hybridEnabled: () => true,
+      searchKeywordCandidates: async () => ({ candidates: [toolkit] }),
+      prepareSemanticSearch: async () => { throw new Error('semantic-artifact-invalid'); },
+      searchSemanticCandidates: async () => {
+        semanticCalls += 1;
+        return [];
+      },
+      searchLocalCandidates: async () => [],
+      previewOverlayEnabled: () => false,
+    });
+
+    expect(semanticCalls).toBe(0);
+    expect(execution.response).toMatchObject({ mode: 'keyword' });
+  });
+
   test('keeps legacy reference exact-only across the unified corpus', async () => {
     const current = publicKnowledgeCandidateFromSearchRecord(record({
       id: 'current', title: 'Create connected account', sourceType: 'reference', pageRank: 700,

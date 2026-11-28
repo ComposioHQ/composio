@@ -19,11 +19,10 @@ import {
   type PublicKnowledgeCandidateRecord,
 } from './hybrid-search';
 import {
-  docsContentHashFromRecords,
-  rankSemanticCandidates,
-  semanticRecordFromSearchRecord,
-  validateSemanticArtifact,
+  rankSemanticIndex,
+  semanticIndexForCorpus,
   type KnowledgeSemanticArtifact,
+  type SemanticIndex,
 } from './semantic-artifact';
 import {
   acquireDefaultSemanticSearch,
@@ -316,6 +315,8 @@ export interface KnowledgeSearchDependencies {
   ) => Promise<PublicKnowledgeCandidateRecord[] | LocalCandidateSearch>;
   previewOverlayEnabled?: () => boolean;
   acquireSemanticSearch?: (request: Request) => SemanticSearchAdmission;
+  /** One-time setup, awaited before the semantic timeout starts so it only bounds the query. */
+  prepareSemanticSearch?: () => Promise<void>;
   semanticTimeoutMs?: () => number;
   captureSearch?: (event: KnowledgeSearchAnalyticsEvent) => void;
 }
@@ -495,24 +496,41 @@ async function defaultPreviewSearch(
   };
 }
 
-let semanticArtifact: KnowledgeSemanticArtifact | null = null;
+let semanticIndex: Promise<SemanticIndex> | undefined;
 
-async function loadSemanticArtifact(): Promise<KnowledgeSemanticArtifact> {
-  if (semanticArtifact) return semanticArtifact;
-  const artifact = JSON.parse(
-    readFileSync(join(process.cwd(), 'kb', 'semantic-index.json'), 'utf8'),
-  ) as KnowledgeSemanticArtifact;
-  const records = (await getAlgoliaSearchDocuments())
-    .filter(record => record.source_type === 'docs' || record.source_type === 'kb');
-  const semanticRecords = records.map(semanticRecordFromSearchRecord);
-  const contentHashes = new Map(
-    records.map(record => [record.objectID, embeddingContentHash(record)]),
-  );
-  semanticArtifact = validateSemanticArtifact(artifact, {
-    docsContentHash: docsContentHashFromRecords(semanticRecords),
-    contentHashes,
-  });
-  return semanticArtifact;
+// Checking the artifact against the deployed corpus parses every docs page and takes seconds.
+// Neither can change within a deployment, so each instance does it once and keeps the outcome,
+// failure included.
+function loadSemanticIndex(): Promise<SemanticIndex> {
+  semanticIndex ??= (async () => {
+    const artifact = JSON.parse(
+      readFileSync(join(process.cwd(), 'kb', 'semantic-index.json'), 'utf8'),
+    ) as KnowledgeSemanticArtifact;
+    const records = (await getAlgoliaSearchDocuments())
+      .filter(record => record.source_type === 'docs' || record.source_type === 'kb');
+    const index = semanticIndexForCorpus(
+      artifact,
+      new Map(records.map(record => [record.objectID, embeddingContentHash(record)])),
+    );
+    if (index.staleRecordCount > 0 || index.unembeddedRecordCount > 0) {
+      console.warn('[kb-search]', JSON.stringify({
+        event: 'kb_semantic_artifact_stale',
+        searchableRecords: index.records.length,
+        staleRecords: index.staleRecordCount,
+        unembeddedRecords: index.unembeddedRecordCount,
+      }));
+    }
+    return index;
+  })();
+  return semanticIndex;
+}
+
+async function prepareDefaultSemanticSearch(): Promise<void> {
+  try {
+    await loadSemanticIndex();
+  } catch {
+    throw new Error('semantic-artifact-invalid');
+  }
 }
 
 async function defaultSemanticSearch(
@@ -521,16 +539,16 @@ async function defaultSemanticSearch(
 ): Promise<PublicKnowledgeCandidateRecord[]> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error('embedding-unavailable');
-  let artifact: KnowledgeSemanticArtifact;
+  let index: SemanticIndex;
   try {
-    artifact = await loadSemanticArtifact();
+    index = await loadSemanticIndex();
   } catch {
     throw new Error('semantic-artifact-invalid');
   }
   try {
     const [queryVector] = await embedTexts([query], { apiKey, signal: options?.signal });
     if (!queryVector) throw new Error('missing query vector');
-    return rankSemanticCandidates(artifact, queryVector, 50, {
+    return rankSemanticIndex(index, queryVector, 50, {
       minimumSimilarity: SEMANTIC_MINIMUM_SIMILARITY,
     }).map(candidate => publicKnowledgeCandidateFromSemantic(candidate.record));
   } catch (error) {
@@ -547,6 +565,7 @@ const defaultDependencies: KnowledgeSearchDependencies = {
   searchPreviewCandidates: defaultPreviewSearch,
   previewOverlayEnabled: () => process.env.NODE_ENV === 'development' || process.env.VERCEL_ENV === 'preview',
   acquireSemanticSearch: acquireDefaultSemanticSearch,
+  prepareSemanticSearch: prepareDefaultSemanticSearch,
   semanticTimeoutMs: defaultSemanticTimeoutMs,
   captureSearch: queueKnowledgeSearchAnalytics,
 };
@@ -576,6 +595,7 @@ async function protectedSemanticSearch(
   headers: Headers | undefined,
   dependencies: KnowledgeSearchDependencies,
 ): Promise<PublicKnowledgeCandidateRecord[]> {
+  await dependencies.prepareSemanticSearch?.();
   const request = new Request('http://localhost/api/knowledge-search', { headers });
   const admission = dependencies.acquireSemanticSearch?.(request)
     ?? { allowed: true as const, release: () => {} };
