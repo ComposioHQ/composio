@@ -148,7 +148,8 @@
         "scripts/lib/**/*.ts",
         "scripts/issue-triage/**/*.ts",
         "ts/packages/cli/scripts/_github-releases.ts",
-        "ts/packages/cli/scripts/upgrade-from-release.ts"],
+        "ts/packages/cli/scripts/upgrade-from-release.ts"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",

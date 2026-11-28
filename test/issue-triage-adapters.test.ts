@@ -207,11 +207,15 @@ describe('Issues on the GitHub REST API', () => {
     };
     return { seen, fetch };
   };
-  const withIssues = <A, E>(use: (issues: Issues['Service']) => Effect.Effect<A, E>, fetch: Fetch) =>
+  const withIssues = <A, E>(
+    use: (issues: Issues['Service']) => Effect.Effect<A, E>,
+    fetch: Fetch,
+    repository = 'ComposioHQ/composio'
+  ) =>
     runWith(
       Effect.flatMap(Issues, use).pipe(
         Effect.provide(
-          Issues.layer('ComposioHQ/composio').pipe(
+          Issues.layer(repository).pipe(
             Layer.provide(GitHub.layer('token', { baseDelayMs: 1 })),
             Layer.provide(FetchHttpClient.layer)
           )
@@ -238,6 +242,17 @@ describe('Issues on the GitHub REST API', () => {
     const error = failureOf(await withIssues(issues => issues.ensureLabel(label), invalid.fetch));
     expect(error).toBeInstanceOf(GitHubApiError);
     expect(error).toMatchObject({ status: 422 });
+  });
+
+  test('a repository that is not owner/name fails before any request', async () => {
+    const github = routes({ 'GET /repos/ComposioHQ/composio/issues/1': () => json({ message: 'unexpected' }) });
+    const exits = await Promise.all(
+      ['ComposioHQ/composio/../../user', 'ComposioHQ/..', 'ComposioHQ/composio?per_page=1', 'ComposioHQ', '-x/y'].map(
+        repository => withIssues(issues => issues.get(1), github.fetch, repository)
+      )
+    );
+    expect(exits.map(Exit.isFailure)).toEqual([true, true, true, true, true]);
+    expect(github.seen).toEqual([]);
   });
 
   test('removing an absent label succeeds, and a missing collaborator cannot write', async () => {

@@ -168,7 +168,10 @@ function issueTriage(
   const area = pickSdkArea(answers.sdk_area, thresholds.sdkArea);
   const toolRequest =
     !isSupport && !isBug && !isFeatureRequest && !area && answers.new_toolkit >= thresholds.newToolkit;
-  const missingDetails = !isSupport && !toolRequest && answers.missing_details >= thresholds.missingDetails;
+  // Like the tool-request note, it posts only when the issue opens or a maintainer asks, so an
+  // edit or a rerun of an already-triaged issue never repeats it.
+  const missingDetails =
+    !isSupport && !toolRequest && canClose && answers.missing_details >= thresholds.missingDetails;
   return [
     ...(isBug ? addMissing(labels, 'bug') : []),
     ...(area ? [...addMissing(labels, area), { type: 'add-assignees' as const, assignees: ASSIGNEES[area] }] : []),

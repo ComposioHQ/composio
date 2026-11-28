@@ -81,6 +81,18 @@ describe('non-support triage characterization', () => {
     expect(actions.some(a => a.type === 'close')).toBe(false);
   });
 
+  test('the missing-details note posts when the issue opens or a maintainer asks, not on an edit or reopen', () => {
+    const notes = (event: TriageEvent) =>
+      runAnswers({ is_bug: 0.85, missing_details: 0.85 }, {}, event).some(
+        a => a.type === 'comment' && a.body === MISSING_DETAILS_COMMENT
+      );
+    expect(notes({ type: 'opened' })).toBe(true);
+    expect(notes({ type: 'dispatch' })).toBe(true);
+    expect(notes({ type: 'labeled', label: 'triage' })).toBe(true);
+    expect(notes({ type: 'edited' })).toBe(false);
+    expect(notes({ type: 'reopened' })).toBe(false);
+  });
+
   test('an SDK feature request gets both its area and feature-request labels', () => {
     const actions = runAnswers({
       feature_request: 0.85,

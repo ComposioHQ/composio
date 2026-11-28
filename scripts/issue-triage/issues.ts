@@ -10,6 +10,14 @@ import {
 } from '../lib/github.ts';
 
 export const WORKFLOW_BOT = 'github-actions[bot]';
+
+/**
+ * `owner/name` in the characters GitHub allows. Every request path starts with it, so a
+ * value with more segments, `..`, `?` or `#` would send the token to another endpoint.
+ */
+export const Repository = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9-]*\/(?!\.\.?$)[A-Za-z0-9._-]+$/)
+);
 const WRITE_PERMISSIONS = new Set(['admin', 'maintain', 'write']);
 
 const Login = Schema.Struct({ login: Schema.String });
@@ -82,7 +90,7 @@ export class Issues extends Context.Service<
       Issues,
       Effect.gen(function* () {
         const github = yield* GitHub;
-        const repo = `/repos/${repository}`;
+        const repo = `/repos/${yield* Schema.decodeUnknownEffect(Repository)(repository)}`;
         const issue = (number: number) => `${repo}/issues/${number}`;
         const send = (method: 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown) =>
           request(method, path, Schema.Unknown, body).pipe(Effect.asVoid, Effect.provideService(GitHub, github));
@@ -90,10 +98,6 @@ export class Issues extends Context.Service<
           requestOptional(path, schema).pipe(Effect.provideService(GitHub, github));
         const list = <S extends Schema.Top>(path: string, item: S) =>
           Stream.runCollect(paginateArray(path, item)).pipe(Effect.provideService(GitHub, github));
-        const notFoundAs =
-          <A>(value: A) =>
-          (error: GitHubError) =>
-            error._tag === 'GitHubApiError' && error.status === 404 ? Effect.succeed(value) : Effect.fail(error);
 
         return Issues.of({
           get: number =>
@@ -121,7 +125,9 @@ export class Issues extends Context.Service<
           },
           addLabels: (number, labels) => send('POST', `${issue(number)}/labels`, { labels }),
           removeLabel: (number, label) =>
-            send('DELETE', `${issue(number)}/labels/${encodeURIComponent(label)}`).pipe(Effect.catch(notFoundAs(undefined))),
+            send('DELETE', `${issue(number)}/labels/${encodeURIComponent(label)}`).pipe(
+              Effect.catchTag('GitHubApiError', error => (error.status === 404 ? Effect.void : Effect.fail(error)))
+            ),
           hasWorkflowComment: (number, marker) =>
             list(
               `${issue(number)}/comments`,
