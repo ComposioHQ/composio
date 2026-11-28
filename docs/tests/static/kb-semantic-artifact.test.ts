@@ -272,7 +272,8 @@ describe('KB semantic artifact', () => {
     ]), { dimensions: 2 });
 
     expect(index.records.map(record => record.objectID)).toEqual(['diagonal', 'exact-y']);
-    expect(index).toMatchObject({ staleRecordCount: 1, unembeddedRecordCount: 2 });
+    expect(index.staleRecordCount).toBe(1);
+    expect([...index.uncoveredObjectIDs].sort()).toEqual(['exact-x', 'new-page']);
     const ranked = rankSemanticIndex(index, [1, 0], 3);
     expect(ranked.map(candidate => candidate.record.objectID)).toEqual(['diagonal', 'exact-y']);
     expect(ranked[0]?.similarity).toBeCloseTo(Math.SQRT1_2);

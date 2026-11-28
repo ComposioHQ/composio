@@ -266,6 +266,12 @@ export interface KeywordCandidateSearch {
   degradedReason?: KnowledgeDegradationReason;
 }
 
+export interface SemanticCandidateSearch {
+  candidates: PublicKnowledgeCandidateRecord[];
+  /** Pages the semantic index has no current vector for, so only keyword search can find them. */
+  uncoveredObjectIDs: ReadonlySet<string>;
+}
+
 export interface LocalCandidateSearch {
   candidates: PublicKnowledgeCandidateRecord[];
   canonicalUrls: string[];
@@ -304,7 +310,7 @@ export interface KnowledgeSearchDependencies {
   searchSemanticCandidates: (
     query: string,
     options?: { signal: AbortSignal },
-  ) => Promise<PublicKnowledgeCandidateRecord[]>;
+  ) => Promise<PublicKnowledgeCandidateRecord[] | SemanticCandidateSearch>;
   searchLocalCandidates?: (
     query: string,
     filter: KnowledgeFilter,
@@ -353,6 +359,12 @@ function overlayCandidates(
     }),
     ...local.filter(candidate => !sharedUrls.has(candidate.canonicalUrl)),
   ];
+}
+
+function semanticCandidateSearch(
+  result: PublicKnowledgeCandidateRecord[] | SemanticCandidateSearch,
+): SemanticCandidateSearch {
+  return Array.isArray(result) ? { candidates: result, uncoveredObjectIDs: new Set() } : result;
 }
 
 function localCandidateSearch(
@@ -512,12 +524,12 @@ function loadSemanticIndex(): Promise<SemanticIndex> {
       artifact,
       new Map(records.map(record => [record.objectID, embeddingContentHash(record)])),
     );
-    if (index.staleRecordCount > 0 || index.unembeddedRecordCount > 0) {
+    if (index.staleRecordCount > 0 || index.uncoveredObjectIDs.size > 0) {
       console.warn('[kb-search]', JSON.stringify({
         event: 'kb_semantic_artifact_stale',
         searchableRecords: index.records.length,
         staleRecords: index.staleRecordCount,
-        unembeddedRecords: index.unembeddedRecordCount,
+        uncoveredRecords: index.uncoveredObjectIDs.size,
       }));
     }
     return index;
@@ -536,7 +548,7 @@ async function prepareDefaultSemanticSearch(): Promise<void> {
 async function defaultSemanticSearch(
   query: string,
   options?: { signal: AbortSignal },
-): Promise<PublicKnowledgeCandidateRecord[]> {
+): Promise<SemanticCandidateSearch> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error('embedding-unavailable');
   let index: SemanticIndex;
@@ -548,9 +560,10 @@ async function defaultSemanticSearch(
   try {
     const [queryVector] = await embedTexts([query], { apiKey, signal: options?.signal });
     if (!queryVector) throw new Error('missing query vector');
-    return rankSemanticIndex(index, queryVector, 50, {
+    const candidates = rankSemanticIndex(index, queryVector, 50, {
       minimumSimilarity: SEMANTIC_MINIMUM_SIMILARITY,
     }).map(candidate => publicKnowledgeCandidateFromSemantic(candidate.record));
+    return { candidates, uncoveredObjectIDs: index.uncoveredObjectIDs };
   } catch (error) {
     if (options?.signal.aborted) throw error;
     // embeddings.ts errors name the HTTP status or the malformed part, never the response body.
@@ -599,7 +612,7 @@ async function protectedSemanticSearch(
   query: string,
   headers: Headers | undefined,
   dependencies: KnowledgeSearchDependencies,
-): Promise<PublicKnowledgeCandidateRecord[]> {
+): Promise<SemanticCandidateSearch> {
   await dependencies.prepareSemanticSearch?.();
   const request = new Request('http://localhost/api/knowledge-search', { headers });
   const admission = dependencies.acquireSemanticSearch?.(request)
@@ -619,10 +632,10 @@ async function protectedSemanticSearch(
   });
 
   try {
-    return await Promise.race([
+    return semanticCandidateSearch(await Promise.race([
       dependencies.searchSemanticCandidates(query, { signal: controller.signal }),
       timeout,
-    ]);
+    ]));
   } catch (error) {
     if (timedOut) throw new Error('semantic-timeout');
     throw error;
@@ -789,10 +802,13 @@ export async function searchPublicKnowledge(
   }
 
   let semanticCandidates: PublicKnowledgeCandidateRecord[] | null = null;
+  let uncoveredObjectIDs: ReadonlySet<string> = new Set();
   const semanticStartedAt = performance.now();
   try {
+    const semantic = await protectedSemanticSearch(query, input.headers, dependencies);
+    uncoveredObjectIDs = semantic.uncoveredObjectIDs;
     semanticCandidates = filterCandidates(
-      await protectedSemanticSearch(query, input.headers, dependencies),
+      semantic.candidates,
       query,
       input.filter,
     ).filter(candidate => candidate.sourceType === 'docs' || candidate.sourceType === 'kb');
@@ -823,9 +839,12 @@ export async function searchPublicKnowledge(
     semantic: semanticCandidates ?? [],
     limit: 20,
   });
+  // A keyword hit on a page the semantic index does not cover counts as a match: semantic
+  // search could not have confirmed or ruled it out.
   const strongMatch = semanticCandidates
     ? semanticCandidates.length > 0 || fused.some(candidate =>
-      candidate.keywordRank !== null && candidate.exactTier > 0)
+      candidate.keywordRank !== null &&
+      (candidate.exactTier > 0 || uncoveredObjectIDs.has(candidate.record.objectID)))
     : undefined;
   const results = (strongMatch === false ? [] : fused).map(candidate =>
     resultFromCandidate(candidate.record));

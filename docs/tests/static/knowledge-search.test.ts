@@ -1009,6 +1009,33 @@ describe('public knowledge search service', () => {
     expect(execution.response).toMatchObject({ mode: 'hybrid' });
   });
 
+  test('keeps keyword hits on pages the semantic index does not cover', async () => {
+    const changed = publicKnowledgeCandidateFromSearchRecord(record({
+      id: 'calendar-kb', title: 'Repair calendar authorization', sourceType: 'kb', pageRank: 1_900,
+    }));
+    const search = (uncoveredObjectIDs: ReadonlySet<string>) => searchPublicKnowledge({
+      query: 'why did my calendar connection stop working',
+      filter: 'all',
+      headers: new Headers(),
+    }, {
+      hybridEnabled: () => true,
+      searchKeywordCandidates: async () => ({ candidates: [changed] }),
+      searchSemanticCandidates: async () => ({ candidates: [], uncoveredObjectIDs }),
+      searchLocalCandidates: async () => [],
+      previewOverlayEnabled: () => false,
+    });
+
+    const uncovered = await search(new Set(['calendar-kb']));
+    expect(uncovered.response).toMatchObject({
+      mode: 'hybrid',
+      strongMatch: true,
+      results: [{ objectID: 'calendar-kb' }],
+    });
+    // A covered page that semantic search did not return is still no confident answer.
+    const covered = await search(new Set());
+    expect(covered.response).toMatchObject({ mode: 'hybrid', strongMatch: false, results: [] });
+  });
+
   test('keeps keyword results when semantic search cannot be prepared', async () => {
     const toolkit = publicKnowledgeCandidateFromSearchRecord(record({
       id: 'calendar-toolkit', title: 'Calendar tools', sourceType: 'toolkit', pageRank: 1_500,
