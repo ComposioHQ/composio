@@ -31,7 +31,9 @@ type Job = {
 };
 type Workflow = {
   permissions: Record<string, string>;
-  jobs: Record<'authorize' | 'classify' | 'apply', Job>;
+  jobs: Record<'authorize' | 'classify' | 'apply', Job> & {
+    'report-failure': { needs: string[]; if: string; permissions: Record<string, string>; uses: string };
+  };
   on: {
     issues: { types: string[] };
     issue_comment: { types: string[] };
@@ -84,6 +86,17 @@ describe('workflow', () => {
     expect(app.strategy?.['fail-fast']).toBe(false);
     expect(app.strategy?.matrix.batch).toContain('fromJSON(needs.classify.outputs.batches');
     expect(scriptStep(app)?.env?.ISSUE_NUMBERS).toBe('${{ toJSON(matrix.batch.numbers) }}');
+  });
+
+  test('a failed run opens or updates the shared workflow failure issue', async () => {
+    const report = workflow.jobs['report-failure'];
+    expect(report).toEqual({
+      needs: ['authorize', 'classify', 'apply'],
+      if: 'failure()',
+      permissions: { issues: 'write' },
+      uses: './.github/workflows/report-workflow-failure.yml',
+    });
+    expect(await Bun.file(new URL('../.github/workflows/report-workflow-failure.yml', import.meta.url)).exists()).toBe(true);
   });
 });
 

@@ -102,3 +102,13 @@ jobs:
           CLASSIFICATION: ${{ needs.classify.outputs.classification }}
           ISSUE_NUMBERS: ${{ toJSON(matrix.batch.numbers) }}
           PLAIN_API_KEY: ${{ secrets.PLAIN_API_KEY }}
+
+  # A Jev or Plain failure fails apply after recording it on the issue; this opens or updates one
+  # "CI failure: Issue Triage" issue so maintainers see it. The issue is written with GITHUB_TOKEN,
+  # so it does not trigger triage itself.
+  report-failure:
+    needs: [authorize, classify, apply]
+    if: failure()
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-workflow-failure.yml
