@@ -8,7 +8,6 @@ import {
   Unreachable,
   apiKey,
   decodeJson,
-  describeFailure,
   postJson,
 } from './http.ts';
 
@@ -31,32 +30,35 @@ const isReportable = Schema.is(ReportableCode);
 export class Rejected extends Schema.TaggedError<Rejected>()('Rejected', {
   status: Schema.Int,
   codes: Schema.Array(ReportableCode),
-}) {}
+}) {
+  override get message() {
+    return `HTTP ${this.status}; ${this.codes.length > 0 ? this.codes.join(', ') : 'unrecognized GraphQL error'}`;
+  }
+}
 
 /** Plain answered without the customer or thread the mutation should have produced. */
 export class NotCreated extends Schema.TaggedError<NotCreated>()('NotCreated', {
   entity: Schema.Literals(['customer', 'thread']),
   errorType: Schema.optionalKey(Schema.String),
-}) {}
+}) {
+  override get message() {
+    return `no ${this.entity} created (${this.errorType ?? 'no error type'})`;
+  }
+}
 
 /** Plain customers are keyed by the numeric GitHub user ID, which the issue does not carry. */
-export class MissingAuthorId extends Schema.TaggedError<MissingAuthorId>()('MissingAuthorId', {}) {}
+export class MissingAuthorId extends Schema.TaggedError<MissingAuthorId>()('MissingAuthorId', {}) {
+  override get message() {
+    return 'GitHub author ID is unavailable; cannot identify the Plain customer';
+  }
+}
 
 export class PlainError extends Schema.TaggedError<PlainError>()('PlainError', {
   operation: Schema.Literals(['supportThread', 'upsertCustomer', 'createThread']),
   reason: Schema.Union([MissingApiKey, TimedOut, Unreachable, InvalidResponse, Rejected, NotCreated, MissingAuthorId]),
 }) {
   override get message() {
-    const { reason } = this;
-    const detail =
-      reason._tag === 'Rejected'
-        ? `HTTP ${reason.status}; ${reason.codes.length > 0 ? reason.codes.join(', ') : 'unrecognized GraphQL error'}`
-        : reason._tag === 'NotCreated'
-          ? `no ${reason.entity} created (${reason.errorType ?? 'no error type'})`
-          : reason._tag === 'MissingAuthorId'
-            ? 'GitHub author ID is unavailable; cannot identify the Plain customer'
-            : describeFailure(reason);
-    return `Plain API request failed during ${this.operation} (${detail}).`;
+    return `Plain API request failed during ${this.operation} (${this.reason.message}).`;
   }
 }
 

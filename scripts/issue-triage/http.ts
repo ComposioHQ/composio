@@ -6,38 +6,41 @@ import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 
 export class MissingApiKey extends Schema.TaggedError<MissingApiKey>()('MissingApiKey', {
   variable: Schema.String,
-}) {}
+}) {
+  override get message() {
+    return `${this.variable} is not configured`;
+  }
+}
 
 export class TimedOut extends Schema.TaggedError<TimedOut>()('TimedOut', {
   after: Schema.String,
-}) {}
+}) {
+  override get message() {
+    return `timed out after ${this.after}`;
+  }
+}
 
-export class Unreachable extends Schema.TaggedError<Unreachable>()('Unreachable', {}) {}
+export class Unreachable extends Schema.TaggedError<Unreachable>()('Unreachable', {}) {
+  override get message() {
+    return 'network request failed';
+  }
+}
 
 export class HttpStatus extends Schema.TaggedError<HttpStatus>()('HttpStatus', {
   status: Schema.Int,
-}) {}
+}) {
+  override get message() {
+    return `HTTP ${this.status}`;
+  }
+}
 
 export class InvalidResponse extends Schema.TaggedError<InvalidResponse>()('InvalidResponse', {
   status: Schema.Int,
-}) {}
-
-export type TransportFailure = MissingApiKey | TimedOut | Unreachable;
-
-export const describeFailure = (reason: TransportFailure | HttpStatus | InvalidResponse) => {
-  switch (reason._tag) {
-    case 'MissingApiKey':
-      return `${reason.variable} is not configured`;
-    case 'TimedOut':
-      return `timed out after ${reason.after}`;
-    case 'Unreachable':
-      return 'network request failed';
-    case 'HttpStatus':
-      return `HTTP ${reason.status}`;
-    case 'InvalidResponse':
-      return `HTTP ${reason.status}; unexpected response body`;
+}) {
+  override get message() {
+    return `HTTP ${this.status}; unexpected response body`;
   }
-};
+}
 
 /** An API key read from an optional variable; GitHub passes an unset secret as an empty string. */
 export const apiKey = (variable: string, value: Option.Option<Redacted.Redacted>) =>

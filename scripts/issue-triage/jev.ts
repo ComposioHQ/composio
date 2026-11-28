@@ -8,7 +8,6 @@ import {
   Unreachable,
   apiKey,
   decodeJson,
-  describeFailure,
   postJson,
 } from './http.ts';
 
@@ -107,7 +106,7 @@ export class JevError extends Schema.TaggedError<JevError>()('JevError', {
   reason: Schema.Union([MissingApiKey, TimedOut, Unreachable, HttpStatus, InvalidResponse]),
 }) {
   override get message() {
-    return `Jev API request failed: ${describeFailure(this.reason)}`;
+    return `Jev API request failed: ${this.reason.message}`;
   }
 }
 
