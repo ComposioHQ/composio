@@ -188,6 +188,46 @@ def test_realtime_handler_runs_on_loop_and_can_stop_its_subscription(monkeypatch
     asyncio.run(exercise())
 
 
+def test_realtime_listener_recovers_after_a_failed_resubscribe(monkeypatch):
+    async def exercise():
+        pusher = Mock()
+        connected = []
+
+        def bind(_, callback):
+            connected.append(callback)
+            pusher.connect.side_effect = lambda: callback("{}")
+
+        pusher.connection.bind.side_effect = bind
+        client = Mock()
+        client._logger.logger = logging.getLogger("test-async-trigger")
+        client.get = AsyncMock(
+            return_value=SimpleNamespace(
+                project_id="p1", pusher_cluster="eu", pusher_key="unused"
+            )
+        )
+        monkeypatch.setattr(
+            "composio.core.models._async_resources.subscription._new_realtime_pusher",
+            lambda *args: pusher,
+        )
+        triggers = AsyncTriggers(client)
+        subscription = await triggers.subscribe(timeout=1)
+
+        async def reconnect():
+            await asyncio.to_thread(connected[0], "{}")
+            await asyncio.sleep(0)
+
+        pusher.subscribe.side_effect = RuntimeError("channel auth timed out")
+        await reconnect()
+        assert not subscription.is_alive()
+
+        pusher.subscribe.side_effect = None
+        await reconnect()
+        assert subscription.is_alive()
+        await triggers.aclose()
+
+    asyncio.run(exercise())
+
+
 def test_mcp_created_configuration_generates_user_url():
     from composio.core.models._async_resources import AsyncMCP
 

@@ -16,7 +16,6 @@ from composio.utils.shared import (
     validate_and_serialize_tool_arguments,
 )
 
-
 PROVIDERS = ("crewai", "langchain", "langgraph")
 
 
@@ -1070,4 +1069,39 @@ async def test_async_framework_executes_on_client_loop(row, anyio_backend):
         await wrapped.run_json(arguments, CancellationToken())
     else:
         await wrapped(**arguments)
+    assert received == [("TEST_TOOL", arguments)]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_ag2_async_chat_executes_async_client_tools(anyio_backend):
+    autogen = pytest.importorskip("autogen")
+    from composio_autogen import AutogenProvider
+
+    from composio.core.provider._async import AsyncToolCallback
+
+    caller_loop = asyncio.get_running_loop()
+    received = []
+
+    async def execute(slug, arguments):
+        assert asyncio.get_running_loop() is caller_loop
+        received.append((slug, arguments))
+        return {"successful": True, "data": arguments, "error": None}
+
+    schema, arguments = PRESERVATION_CASES["nested_free_form"]
+    provider = AutogenProvider()
+    wrapped = provider.wrap_tool(_make_tool(schema), AsyncToolCallback(execute))
+    caller = autogen.ConversableAgent(
+        "caller",
+        llm_config={"config_list": [{"model": "gpt-4o-mini", "api_key": "x"}]},
+        human_input_mode="NEVER",
+    )
+    executor = autogen.ConversableAgent(
+        "executor", llm_config=False, human_input_mode="NEVER"
+    )
+    provider.register_tools(caller=caller, executor=executor, tools=[wrapped])
+    succeeded, result = await executor.a_execute_function(
+        {"name": wrapped.name, "arguments": json.dumps(arguments)}
+    )
+    assert succeeded, result["content"]
     assert received == [("TEST_TOOL", arguments)]

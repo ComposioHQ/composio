@@ -102,6 +102,11 @@ class AsyncTriggerSubscription(_SubscriptionFrames):
                 payload = {"raw": event}
             self._start_callback(self._on_error, payload)
 
+    def _established(self) -> None:
+        # A later successful connection recovers from an earlier failed one.
+        self._connection_error = None
+        self._ready.set()
+
     def _failed(self, error: Exception) -> None:
         self._connection_error = error
         self._ready.set()
@@ -146,7 +151,7 @@ class AsyncTriggerSubscription(_SubscriptionFrames):
             except Exception as error:
                 self._schedule(self._failed, error)
                 return
-            self._schedule(self._ready.set)
+            self._schedule(self._established)
 
         pusher.connection.bind("pusher:connection_established", connected)
         pusher.connect()  # Starts the websocket thread.

@@ -47,9 +47,11 @@ class ComposioFunctionTool(FunctionTool):
         description: str,
         name: str,
         root_schema: t.Dict[str, t.Any],
+        async_callback: bool = False,
     ) -> None:
         super().__init__(func=func, description=description, name=name)
         self._root_schema = root_schema
+        self._async_callback = async_callback
 
     @property
     def schema(self) -> ToolSchema:
@@ -144,7 +146,7 @@ class AutogenProvider(
     @staticmethod
     def _ag2_executor(
         executor: ConversableAgent, tool: FunctionTool
-    ) -> t.Callable[..., str]:
+    ) -> t.Callable[..., t.Any]:
         func = tool._func
 
         def execute(**arguments: t.Any) -> str:
@@ -153,7 +155,15 @@ class AutogenProvider(
                 log_function_use(executor, func, arguments, result)
             return serialize_to_str(result)
 
-        return execute
+        if not getattr(tool, "_async_callback", False):
+            return execute
+
+        # AG2's async chat calls a synchronous function on the event loop,
+        # where an AsyncComposio callback cannot wait for its own loop.
+        async def aexecute(**arguments: t.Any) -> str:
+            return await asyncio.to_thread(execute, **arguments)
+
+        return aexecute
 
     def wrap_tool(
         self,
@@ -208,6 +218,7 @@ class AutogenProvider(
             description=tool.description,
             name=self._process_function_name_for_registration(input_string=tool.slug),
             root_schema=aliases.schema,
+            async_callback=getattr(type(execute_tool), "aexecute", None) is not None,
         )
 
     def wrap_tools(
