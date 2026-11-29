@@ -5,6 +5,7 @@
  * @date 2025-05-05
  * @module ConnectedAccounts
  */
+import { z } from 'zod/v3';
 import ComposioClient, { BadRequestError, ConflictError } from '@composio/client';
 import type { APIPromise } from '@composio/client';
 import {
@@ -66,6 +67,14 @@ import { ConnectionData } from '../types/connectedAccountAuthStates.types';
 import { ComposioRequestOptions } from '../types/requestOptions.types';
 import { withCancellation } from '../utils/cancellation';
 import { ComposioRequestCancelledError } from '../errors/SDKErrors';
+
+const UpdateRequestSchema = z.union([
+  UpdateConnectedAccountParamsSchema.transform(body => ({ endpoint: 'patch', body }) as const),
+  z
+    .object({ enabled: z.boolean() })
+    .strict()
+    .transform(body => ({ endpoint: 'status', body }) as const),
+]);
 
 // One-time-per-process guard so long-running services don't spam the deprecation
 // warning on every initiate() call.
@@ -821,34 +830,80 @@ export class ConnectedAccounts {
   }
 
   /**
-   * Enable or disable a connected account. Accepts `{ enabled: boolean }`.
+   * Update a connected account's alias, its credentials, or both.
    *
-   * Use `updateAcl()` for ACL writes on SHARED connections.
+   * Pass `alias` to rename the account (an empty string clears it). Pass
+   * `connection` to change stored credential fields: fields you omit keep
+   * their current value, and `null` removes a field. At least one of
+   * `alias` or `connection` is required.
+   *
+   * Use `enable()` or `disable()` to change whether the account is active,
+   * and `updateAcl()` for ACL writes on SHARED connections. Passing
+   * `{ enabled }` to `update()` still works but is deprecated.
    *
    * @param {string} nanoid - The unique identifier of the connected account
-   * @param {UpdateConnectedAccountParams} params - The update parameters
-   * @returns {Promise<ConnectedAccountUpdateStatusResponse>} The update response
+   * @param {UpdateConnectedAccountParams} params - The alias and credential fields to update
+   * @returns {Promise<ConnectedAccountPatchResponse>} The update response
    *
    * @example
    * ```typescript
-   * // Disable an account
-   * await composio.connectedAccounts.update('ca_abc123', { enabled: false });
+   * // Set an alias
+   * await composio.connectedAccounts.update('ca_abc123', { alias: 'work-gmail' });
+   *
+   * // Clear the alias
+   * await composio.connectedAccounts.update('ca_abc123', { alias: '' });
+   *
+   * // Replace the stored access token
+   * await composio.connectedAccounts.update('ca_abc123', {
+   *   connection: {
+   *     state: {
+   *       authScheme: 'BEARER_TOKEN',
+   *       val: { token: 'new-access-token' },
+   *     },
+   *   },
+   * });
    * ```
    */
   async update(
     nanoid: string,
     params: UpdateConnectedAccountParams,
     requestOptions?: ComposioRequestOptions
-  ): Promise<ConnectedAccountUpdateStatusResponse> {
-    const parsedParams = UpdateConnectedAccountParamsSchema.safeParse(params);
+  ): Promise<ConnectedAccountPatchResponse>;
+  /**
+   * @deprecated Use `enable()` or `disable()` instead.
+   */
+  async update(
+    nanoid: string,
+    params: ConnectedAccountUpdateStatusParams & { alias?: never; connection?: never },
+    requestOptions?: ComposioRequestOptions
+  ): Promise<ConnectedAccountUpdateStatusResponse>;
+  async update(
+    nanoid: string,
+    params:
+      | UpdateConnectedAccountParams
+      | (ConnectedAccountUpdateStatusParams & { alias?: never; connection?: never }),
+    requestOptions?: ComposioRequestOptions
+  ): Promise<ConnectedAccountPatchResponse | ConnectedAccountUpdateStatusResponse> {
+    const parsedParams = UpdateRequestSchema.safeParse(params);
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse connected account update params', {
         cause: parsedParams.error,
       });
     }
 
+    const request = parsedParams.data;
+    if (request.endpoint === 'status') {
+      logger.warn(
+        'connectedAccounts.update({ enabled }) is deprecated; use connectedAccounts.enable() or connectedAccounts.disable() instead.'
+      );
+      return withCancellation(
+        () => this.client.connectedAccounts.updateStatus(nanoid, request.body, requestOptions),
+        requestOptions?.signal
+      );
+    }
+
     return withCancellation(
-      () => this.client.connectedAccounts.updateStatus(nanoid, parsedParams.data, requestOptions),
+      () => this.client.connectedAccounts.patch(nanoid, request.body, requestOptions),
       requestOptions?.signal
     );
   }

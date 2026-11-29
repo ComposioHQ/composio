@@ -1,4 +1,5 @@
 import { z } from 'zod/v3';
+import type { ConnectedAccountPatchParams } from '@composio/client/resources/connected-accounts';
 import { ConnectionDataSchema } from './connectedAccountAuthStates.types';
 import { AuthSchemeEnum } from './authConfigs.types';
 
@@ -364,12 +365,64 @@ export const ConnectedAccountRefreshOptionsSchema = z.object({
 });
 export type ConnectedAccountRefreshOptions = z.infer<typeof ConnectedAccountRefreshOptionsSchema>;
 
-// Use the Stainless-generated type as the source of truth for update params.
-export type { ConnectedAccountUpdateStatusParams as UpdateConnectedAccountParams } from '@composio/client/resources/connected-accounts';
+/**
+ * Params for `composio.connectedAccounts.update()`: a new `alias` (an empty
+ * string clears it), new credential fields in `connection`, or both. At
+ * least one of the two is required.
+ *
+ * Use `enable()` or `disable()` to change whether the account is active.
+ */
+export type UpdateConnectedAccountParams = Omit<ConnectedAccountPatchParams, 'experimental'> & {
+  enabled?: never;
+};
 
-export const UpdateConnectedAccountParamsSchema = z.object({
-  enabled: z.boolean(),
-});
+const credentialField = z.string().nullable().optional();
+
+export const UpdateConnectedAccountParamsSchema = z
+  .object({
+    alias: z.string().optional(),
+    connection: z
+      .object({
+        state: z
+          .object({
+            authScheme: z.enum([
+              'BEARER_TOKEN',
+              'API_KEY',
+              'BASIC',
+              'BASIC_WITH_JWT',
+              'GOOGLE_SERVICE_ACCOUNT',
+              'SERVICE_ACCOUNT',
+            ]),
+            val: z
+              .object({
+                token: credentialField,
+                generic_api_key: credentialField,
+                api_key: credentialField,
+                bearer_token: credentialField,
+                basic_encoded: credentialField,
+                generic_token: credentialField,
+                api_key_prefix: credentialField,
+                generic_secret: credentialField,
+                generic_id: credentialField,
+                user_agent: credentialField,
+                username: credentialField,
+                password: credentialField,
+                credentials_json: credentialField,
+                application_id: credentialField,
+                installation_id: credentialField,
+                private_key: credentialField,
+              })
+              .strict(),
+          })
+          .strict(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict()
+  .refine(params => params.alias !== undefined || params.connection !== undefined, {
+    message: 'At least one of alias or connection must be provided',
+  });
 
 /**
  * Params for `composio.connectedAccounts.updateAcl()`. Mirrors the inner
