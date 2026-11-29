@@ -21,9 +21,6 @@ from pysher.connection import Connection as PusherConnection
 
 from composio import exceptions
 from composio.client import HttpClient
-
-if t.TYPE_CHECKING:
-    from composio.client._async import AsyncHttpClient
 from composio.client.types import trigger_instance_upsert_response
 from composio.core.models.base import Resource, credential_headers
 from composio.core.models.internal import Internal
@@ -44,6 +41,9 @@ from composio.utils.webhook_verification import (
     validate_webhook_timestamp,
     verify_webhook_signature,
 )
+
+if t.TYPE_CHECKING:
+    from composio.client._async import AsyncHttpClient
 
 PUSHER_AUTH_URL = "{base_url}/api/v3/internal/sdk/realtime/auth?source=python"
 

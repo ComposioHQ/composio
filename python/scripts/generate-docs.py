@@ -14,10 +14,9 @@ import json
 import re
 import shutil
 import textwrap
+import typing as t
 from pathlib import Path
 from typing import Any
-
-import typing as t
 
 if t.TYPE_CHECKING:
     import griffe as griffe_t
@@ -423,7 +422,7 @@ def extract_class_info(
     # Local session registration is shared by both session classes. Publish
     # its methods under each public owner while keeping internal bases private.
     for base in cls.resolved_bases:
-        if getattr(base, "name", None) == "_LocalSessionTools":
+        if base.name == "_LocalSessionTools":
             members = {**base.members, **members}
     # Extract properties/attributes
     for name, member in members.items():

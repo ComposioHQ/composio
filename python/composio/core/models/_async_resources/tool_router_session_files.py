@@ -44,16 +44,10 @@ class AsyncToolRouterSessionFilesMount:
         limit: t.Optional[int] = None,
     ) -> FileListResponse:
         """List files and directories at the specified path on the session's file mount."""
-        raw_path = path or ""
-        if raw_path in ("", "/"):
-            mount_relative_prefix_arg: t.Any = omit
-        else:
-            prefix_str = raw_path[1:] if raw_path.startswith("/") else raw_path
-            mount_relative_prefix_arg = prefix_str if prefix_str else omit
         return await self._client.tool_router.session.files.list(
             mount_id,
             session_id=self._session_id,
-            mount_relative_prefix=mount_relative_prefix_arg,
+            mount_relative_prefix=(path or "").removeprefix("/") or omit,
             cursor=cursor if cursor else omit,
             limit=int(limit) if limit is not None else omit,
         )

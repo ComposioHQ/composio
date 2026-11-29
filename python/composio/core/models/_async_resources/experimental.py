@@ -5,6 +5,7 @@ import warnings
 
 import typing_extensions as te
 
+from composio import exceptions
 from composio.client._async import AsyncHttpClient
 from composio.client.types import (
     connected_account_patch_response,
@@ -35,24 +36,15 @@ from composio.utils.pydantic import none_to_omit
 class AsyncExperimentalUsage:
     """Async counterpart to ExperimentalUsage."""
 
-    def __init__(self, client: t.Optional[AsyncHttpClient] = None) -> None:
+    def __init__(self, client: AsyncHttpClient) -> None:
         self._client = client
-
-    def _require_client(self) -> AsyncHttpClient:
-        from composio import exceptions
-
-        if self._client is None:
-            raise exceptions.ValidationError(
-                "experimental.usage requires a Composio client. Access it via composio.experimental.usage.summary(...)."
-            )
-        return self._client
 
     async def summary(
         self,
         **params: te.Unpack[usage_retrieve_summary_params.UsageRetrieveSummaryParams],
     ) -> UsageSummaryResponse:
         """Fetch a usage summary for the project. Experimental — shape may change."""
-        response = await self._require_client().project.usage.retrieve_summary(**params)
+        response = await self._client.project.usage.retrieve_summary(**params)
         return UsageSummaryResponse.model_validate(response.model_dump())
 
     async def breakdown(
@@ -62,32 +54,21 @@ class AsyncExperimentalUsage:
     ) -> usage_retrieve_response.UsageRetrieveResponse:
         """Fetch a grouped usage breakdown for one entity type. Experimental —
         shape may change."""
-        return await self._require_client().project.usage.retrieve(
-            entity_type, **params
-        )
+        return await self._client.project.usage.retrieve(entity_type, **params)
 
 
 class AsyncCustomToolkits:
     """Async counterpart to CustomToolkits."""
 
-    def __init__(self, client: t.Optional[AsyncHttpClient] = None) -> None:
+    def __init__(self, client: AsyncHttpClient) -> None:
         self._client = client
-
-    def _require_client(self) -> AsyncHttpClient:
-        from composio import exceptions
-
-        if self._client is None:
-            raise exceptions.ValidationError(
-                "custom_toolkits requires a Composio client. Access it via composio.custom_toolkits.create(...)."
-            )
-        return self._client
 
     async def create(
         self,
         **params: te.Unpack[custom_create_toolkit_params.CustomCreateToolkitParams],
     ) -> custom_create_toolkit_response.CustomCreateToolkitResponse:
         """Create a custom MCP toolkit and return its generated slug."""
-        return await self._require_client().custom.create_toolkit(**params)
+        return await self._client.custom.create_toolkit(**params)
 
     async def update(
         self,
@@ -96,7 +77,7 @@ class AsyncCustomToolkits:
     ) -> custom_update_toolkits_response.CustomUpdateToolkitsResponse:
         """Update a custom toolkit's name, logo or API key field copy. Omitted
         fields keep their current value."""
-        return await self._require_client().custom.update_toolkits(slug, **params)
+        return await self._client.custom.update_toolkits(slug, **params)
 
     @te.deprecated(_UPSERT_DEPRECATION, category=None)
     async def upsert(
@@ -105,20 +86,18 @@ class AsyncCustomToolkits:
         """Create a custom toolkit, or update its display metadata (name, API key
         field copy) when the project already owns one with this slug."""
         if not sync._upsert_warning_emitted:
-            from composio import exceptions
-
             sync._upsert_warning_emitted = True
             warnings.warn(
                 _UPSERT_DEPRECATION, exceptions.ComposioDeprecationWarning, stacklevel=2
             )
-        return await self._require_client().custom.upsert(**params)
+        return await self._client.custom.upsert(**params)
 
     async def sync(
         self, slug: str, *, connected_account_id: t.Optional[str] = None
     ) -> custom_sync_response.CustomSyncResponse:
         """Re-fetch a custom toolkit's tool definitions from its remote MCP
         server. Call it when automatic sync fails or the remote tools change."""
-        return await self._require_client().custom.sync(
+        return await self._client.custom.sync(
             slug=slug, connected_account_id=none_to_omit(connected_account_id)
         )
 
@@ -130,7 +109,7 @@ class AsyncCustomToolkits:
         connected accounts are revoked in background jobs
         (``revoke_job_ids``). Composio-managed toolkits cannot be deleted
         (API 403)."""
-        return await self._require_client().custom.delete_toolkit(slug)
+        return await self._client.custom.delete_toolkit(slug)
 
 
 class AsyncExperimentalAPI:
@@ -140,7 +119,7 @@ class AsyncExperimentalAPI:
     usage: AsyncExperimentalUsage
     custom_toolkits: AsyncCustomToolkits
 
-    def __init__(self, client: t.Optional[AsyncHttpClient] = None) -> None:
+    def __init__(self, client: AsyncHttpClient) -> None:
         self._client = client
         self.usage = AsyncExperimentalUsage(client=client)
         self.custom_toolkits = AsyncCustomToolkits(client=client)
@@ -155,14 +134,8 @@ class AsyncExperimentalAPI:
     ) -> connected_account_patch_response.ConnectedAccountPatchResponse:
         """Update the per-user ACL on a SHARED connected account. Experimental —
         shape may change in future releases."""
-        from composio import exceptions
-
         from .connected_accounts import AsyncConnectedAccounts
 
-        if self._client is None:
-            raise exceptions.ValidationError(
-                "update_acl requires a Composio client. Access it via composio.connected_accounts.update_acl(...)."
-            )
         return await AsyncConnectedAccounts(client=self._client).update_acl(
             nanoid,
             allow_all_users=allow_all_users,

@@ -104,7 +104,6 @@ class ClaudeAgentSDKProvider(
             """Execute the Composio tool with the given arguments."""
             try:
                 arguments = aliases.restore_arguments(normalize_tool_arguments(args))
-                # Run the synchronous execute_tool in a thread
                 async_execute = getattr(type(execute_tool), "aexecute", None)
                 if async_execute is None:
                     result = await asyncio.to_thread(execute_tool, tool.slug, arguments)

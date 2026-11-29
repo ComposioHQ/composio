@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import contextvars
-from concurrent.futures import ThreadPoolExecutor
 import typing as t
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import typing_extensions as te
@@ -99,8 +99,10 @@ from composio.core.models.tool_router_session import (
     ToolRouterUpdateManageConnectionsConfig,
     ToolRouterUpdateMultiAccountConfig,
     _LocalSessionTools,
-    _toolkit_connections,
     _merge_multi_execute_results,
+    _session_config_conflict,
+    _session_patch_request,
+    _toolkit_connections,
 )
 from composio.core.models.tool_router_session_delete import (
     ToolRouterSessionDeleteResponse,
@@ -113,13 +115,18 @@ from composio.core.models.tools import (
     _serialize_arguments,
     require_execute_result,
 )
-from composio.core.provider import TTool, TToolCollection
+from composio.core.provider import (
+    AgenticProvider,
+    NonAgenticProvider,
+    TTool,
+    TToolCollection,
+    bind_execution_target,
+)
 from composio.core.provider._async import (
     AsyncToolCallback,
     require_async_tool_execution,
 )
 from composio.core.provider.base import BaseProvider
-
 
 # Synchronous framework adapters may already occupy asyncio's default executor
 # while awaiting this loop. A local callback needs its own pool in that case.
@@ -140,7 +147,7 @@ class AsyncToolRouter(
     def __init__(
         self,
         client: AsyncHttpClient,
-        provider: t.Optional["BaseProvider[TTool, TToolCollection]"] = None,
+        provider: BaseProvider[TTool, TToolCollection],
         dangerously_allow_auto_upload_download_files: bool = False,
         sensitive_file_upload_protection: bool = True,
         file_upload_path_deny_segments: t.Optional[t.Sequence[str]] = None,
@@ -156,7 +163,8 @@ class AsyncToolRouter(
             dangerously_allow_auto_upload_download_files
         )
         self.webhooks = SessionWebhooks()
-        "Read the events Composio sends to the project's session webhook\n        URL, for session hooks with a ``webhook`` handler."
+        """Read the events Composio sends to the project's session webhook
+        URL, for session hooks with a ``webhook`` handler."""
 
     @t.overload
     async def create(
@@ -277,10 +285,6 @@ class AsyncToolRouter(
             experimental=experimental,
             instant=instant,
         )
-        if self._provider is None:
-            raise ValueError(
-                "Provider is required for tool router. Please initialize ToolRouter with a provider."
-            )
         session = await self._client.tool_router.session.create(**create_params)
         custom_tools_map: t.Optional[CustomToolsMap] = None
         if custom_tools or custom_toolkits:
@@ -360,10 +364,6 @@ class AsyncToolRouter(
         mcp: bool = False,
     ) -> AsyncToolRouterSession[TTool, TToolCollection]:
         """Use an existing tool router session."""
-        if self._provider is None:
-            raise ValueError(
-                "Provider is required for tool router. Please initialize ToolRouter with a provider."
-            )
         custom_tools = _resolve_local_option(
             "local_tools", local_tools, "custom_tools", custom_tools
         )
@@ -504,12 +504,6 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
 
     async def tools(self, modifiers: t.Optional["Modifiers"] = None) -> TToolCollection:
         """Get provider-wrapped tools for execution with your AI framework."""
-        from composio.core.provider import (
-            AgenticProvider,
-            NonAgenticProvider,
-            bind_execution_target,
-        )
-
         if self._provider is None:
             raise ValueError(
                 "Provider is required for tool router. Please initialize ToolRouter with a provider."
@@ -806,15 +800,19 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
         parameters: t.Optional[t.List[t.Dict[str, t.Any]]] = None,
     ) -> ToolRouterSessionProxyExecuteResponse:
         """Proxy an API call through Composio's auth layer."""
-        return await _async_proxy_execute(
-            self._client,
-            self.session_id,
-            toolkit=toolkit,
+        api_params = _proxy_parameters(
+            toolkit=toolkit, endpoint=endpoint, method=method, parameters=parameters
+        )
+        # Proxied calls are not idempotent, so the transport never retries them.
+        raw = await self._client.without_retries.tool_router.session.proxy_execute(
+            session_id=self.session_id,
+            toolkit_slug=toolkit,
             endpoint=endpoint,
             method=method,
-            body=body,
-            parameters=parameters,
+            body=body if body is not None else omit,
+            parameters=api_params if api_params else omit,
         )
+        return _proxy_result(raw, f"{method} proxy call for toolkit {toolkit}")
 
     async def update(
         self,
@@ -856,107 +854,30 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
         expected_config_version: t.Union[int, None, t.Literal[False]] = None,
     ) -> ToolRouterSessionConfig:
         """Partially update the session configuration."""
-        from composio.core.models.tool_router import _session_preload_config
-
-        if sandbox is not omit and workbench is not omit:
-            raise exceptions.InvalidParams(
-                "Pass either `sandbox` or `workbench`, not both. `workbench` is a backwards-compatible alias for `sandbox`."
-            )
-        if instant is None:
-            raise exceptions.InvalidParams(
-                "`instant` does not accept None; pass False to disable Instant usage, or omit it to keep the stored policy"
-            )
-        if (
-            not isinstance(hooks, Omit)
-            and isinstance(experimental, dict)
-            and (experimental.get("session_config_id") is not None)
-        ):
-            raise exceptions.InvalidParams(
-                "`hooks` cannot be combined with `experimental={'session_config_id': ...}`; a saved Session config sets the session's access policy, so apply hooks in a separate update"
-            )
-        precondition: t.Union[int, "Omit"]
-        if expected_config_version is None or expected_config_version is False:
-            precondition = omit
-        elif isinstance(expected_config_version, bool) or expected_config_version < 1:
-            raise exceptions.InvalidParams(
-                "`expected_config_version` must be a positive integer, or False to send no precondition"
-            )
-        else:
-            precondition = expected_config_version
-        workbench_payload = sandbox if sandbox is not omit else workbench
-        extra_body: t.Optional[t.Dict[str, t.Any]] = (
-            None
-            if isinstance(precondition, Omit)
-            else {"expected_config_version": precondition}
+        request, precondition = _session_patch_request(
+            self.session_id,
+            toolkits=toolkits,
+            instant=instant,
+            tools=tools,
+            tags=tags,
+            auth_configs=auth_configs,
+            connected_accounts=connected_accounts,
+            manage_connections=manage_connections,
+            sandbox=sandbox,
+            workbench=workbench,
+            multi_account=multi_account,
+            proxy_execute=proxy_execute,
+            hooks=hooks,
+            preload=preload,
+            search=search,
+            execute=execute,
+            experimental=experimental,
+            expected_config_version=expected_config_version,
         )
         try:
-            response = await self._client.tool_router.session.patch(
-                session_id=self.session_id,
-                toolkits=t.cast(
-                    t.Union[session_patch_params.Toolkits, "Omit"], toolkits
-                ),
-                tools=t.cast(
-                    t.Union[t.Dict[str, session_patch_params.Tools], "Omit"], tools
-                ),
-                tags=t.cast(t.Union[session_patch_params.Tags, "Omit"], tags),
-                instant=t.cast(
-                    t.Union[
-                        t.Literal[False],
-                        session_patch_params.CurrentInstantVariant1,
-                        "Omit",
-                    ],
-                    instant,
-                ),
-                auth_configs=t.cast(t.Union[t.Dict[str, str], "Omit"], auth_configs),
-                connected_accounts=connected_accounts,
-                manage_connections=t.cast(
-                    t.Union[t.Optional[session_patch_params.ManageConnections], "Omit"],
-                    manage_connections,
-                ),
-                workbench=workbench_payload,
-                multi_account=t.cast(
-                    t.Union[t.Optional[session_patch_params.MultiAccount], "Omit"],
-                    multi_account,
-                ),
-                proxy_execute={"enable": proxy_execute}
-                if isinstance(proxy_execute, bool)
-                else proxy_execute,
-                preload=t.cast(t.Union[session_patch_params.Preload, "Omit"], preload),
-                search=t.cast(t.Union[session_patch_params.Search, "Omit"], search),
-                execute=t.cast(t.Union[session_patch_params.Execute, "Omit"], execute),
-                experimental=t.cast(
-                    t.Union[t.Optional[session_patch_params.Experimental], "Omit"],
-                    experimental,
-                ),
-                hooks=t.cast(
-                    t.Union[
-                        t.Optional[
-                            t.Iterable[
-                                t.Union[
-                                    session_patch_params.CurrentHookVariant0,
-                                    session_patch_params.CurrentHookVariant1,
-                                ]
-                            ]
-                        ],
-                        "Omit",
-                    ],
-                    hooks,
-                ),
-                extra_body=extra_body,
-                request_options={"max_retries": 0},
-            )
+            response = await self._client.tool_router.session.patch(**request)
         except ConflictError as exc:
-            if precondition is omit:
-                message = f"Session {self.session_id} configuration changed while this update was in flight; re-fetch the session and retry the update"
-            else:
-                message = f"Session {self.session_id} configuration is no longer at version {precondition}; re-fetch the session and retry the update"
-            raise exceptions.SessionConfigConflictError(
-                message,
-                session_id=self.session_id,
-                expected_config_version=None
-                if isinstance(precondition, Omit)
-                else precondition,
-            ) from exc
+            raise _session_config_conflict(self.session_id, precondition) from exc
         self.config = t.cast(ToolRouterSessionConfig, response.config)
         self.config_version = response.config_version
         self.preload = _session_preload_config(response.config.preload)
@@ -1025,29 +946,3 @@ class _WorkerSessionContext:
                 result_type="completed" if result["successful"] else "failed",
             )
         return self._remote(tool_slug, arguments=_serialize_arguments(arguments))
-
-
-async def _async_proxy_execute(
-    client: AsyncHttpClient,
-    session_id: str,
-    *,
-    toolkit: str,
-    endpoint: str,
-    method: t.Literal["GET", "POST", "PUT", "DELETE", "PATCH"],
-    body: t.Any = None,
-    parameters: t.Optional[t.List[t.Dict[str, t.Any]]] = None,
-) -> ToolRouterSessionProxyExecuteResponse:
-    """Shared proxy execute implementation used by SessionContextImpl and ToolRouterSession."""
-    api_params = _proxy_parameters(
-        toolkit=toolkit, endpoint=endpoint, method=method, parameters=parameters
-    )
-    subject = f"{method} proxy call for toolkit {toolkit}"
-    raw = await client.without_retries.tool_router.session.proxy_execute(
-        session_id=session_id,
-        toolkit_slug=toolkit,
-        endpoint=endpoint,
-        method=method,
-        body=body if body is not None else omit,
-        parameters=api_params if api_params else omit,
-    )
-    return _proxy_result(raw, subject)

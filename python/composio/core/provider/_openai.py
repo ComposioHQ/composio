@@ -14,8 +14,8 @@ from openai.types.chat.chat_completion_tool_param import ChatCompletionToolParam
 from openai.types.shared_params.function_definition import FunctionDefinition
 from openai.types.shared_params.function_parameters import FunctionParameters
 
-from composio.core.provider.base import AsyncToolCallSession
 from composio.core.provider import NonAgenticProvider, ToolCallSession
+from composio.core.provider.base import AsyncToolCallSession
 from composio.types import Modifiers, Tool, ToolExecutionResponse
 from composio.utils.shared import normalize_tool_arguments
 

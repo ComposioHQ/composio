@@ -28,6 +28,7 @@ import {
 } from '../../ts/scripts/check-provider-compatibility';
 
 const PYPI_INDEX = 'https://pypi.org/simple';
+const SESSION_CONSUMER = 'scripts/sdk-release/fixtures/python/session_consumer.py';
 const Versioned = Schema.Struct({ version: Schema.String });
 const MiseTools = Schema.Struct({ tools: Schema.Struct({ python: Schema.String }) });
 
@@ -246,7 +247,7 @@ const verifyPythonConsumer = (
       yield* writeFile(path.join(environment, 'verify.py'), pythonVerifier(names, version));
       yield* command(executable, [path.join(environment, 'verify.py')]);
       if (pkg.name === 'composio-openai') {
-        const consumer = path.join(cwd, 'scripts/sdk-release/fixtures/python/session_consumer.py');
+        const consumer = path.join(cwd, SESSION_CONSUMER);
         yield* command(executable, ['-I', consumer, 'async']);
       }
     }
@@ -288,7 +289,7 @@ export const verifyPublishedProviders = (
       yield* Effect.gen(function* () {
         yield* command('uv', ['venv', '--python', python, environment]);
         const checkUpgrade = provider.name === 'composio-openai';
-        const consumer = path.join(cwd, 'scripts/sdk-release/fixtures/python/session_consumer.py');
+        const consumer = path.join(cwd, SESSION_CONSUMER);
         let providerRequirement = provider.name;
         if (checkUpgrade) {
           yield* command('uv', [

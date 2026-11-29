@@ -7,13 +7,11 @@ from __future__ import annotations
 import typing as t
 
 import typing_extensions as te
-
 from openai.types.responses.response import Response
 from openai.types.responses.response_output_item import ResponseFunctionToolCall
 
-from composio.core.provider.base import AsyncToolCallSession
 from composio.core.provider import NonAgenticProvider, ToolCallSession
-from composio.core.provider.base import BaseProviderConfig
+from composio.core.provider.base import AsyncToolCallSession, BaseProviderConfig
 from composio.types import Modifiers, Tool, ToolExecutionResponse
 from composio.utils.logging import get as get_logger
 from composio.utils.shared import normalize_tool_arguments

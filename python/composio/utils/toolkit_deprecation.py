@@ -304,6 +304,7 @@ def _install_hook(
     if any(hook is response_callback for hook in response_hooks):
         return
     response_hooks.append(response_callback)
+    # Reassign: some httpx versions return a copy from ``event_hooks``.
     client.event_hooks = {**hooks, "response": response_hooks}
 
 

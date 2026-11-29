@@ -8,7 +8,6 @@ from composio_client import omit
 from composio_client.types.mcp.custom_create_response import CustomCreateResponse
 from pydantic import PrivateAttr
 
-from composio.client._async import AsyncHttpClient
 from composio.core.models import mcp as sync
 from composio.core.models.base import AsyncResource
 from composio.core.models.mcp import (
@@ -37,9 +36,6 @@ class AsyncMCPCreateResponse(CustomCreateResponse):
 
 class AsyncMCP(AsyncResource):
     """Async counterpart to MCP."""
-
-    def __init__(self, client: AsyncHttpClient):
-        super().__init__(client)
 
     async def create(
         self,

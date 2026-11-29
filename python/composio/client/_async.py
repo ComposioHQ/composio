@@ -36,8 +36,6 @@ class AsyncHttpClient(AsyncComposio, WithLogger):
     including an injected AsyncClient. Retry-disabled siblings share that pool.
     """
 
-    not_given = NOT_GIVEN
-
     def __init__(
         self,
         *,

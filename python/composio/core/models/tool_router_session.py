@@ -21,15 +21,15 @@ from composio_client.types.tool_list_response import (
     ItemDeprecatedToolkit,
     ItemToolkit,
 )
-from composio_client.types.tool_router.session_toolkits_response import (
-    SessionToolkitsResponse,
-)
 from composio_client.types.tool_router import (
     session_create_response,
     session_execute_params,
     session_link_params,
     session_patch_params,
     session_search_response,
+)
+from composio_client.types.tool_router.session_toolkits_response import (
+    SessionToolkitsResponse,
 )
 
 from composio import exceptions
@@ -948,7 +948,6 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
         """
         Get toolkit connection states for the session.
         """
-
         toolkits_params: t.Dict[str, t.Any] = {}
         if next_cursor is not None:
             toolkits_params["cursor"] = next_cursor
@@ -1249,131 +1248,30 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
         """
         from composio.core.models.tool_router import _session_preload_config
 
-        if sandbox is not omit and workbench is not omit:
-            raise exceptions.InvalidParams(
-                "Pass either `sandbox` or `workbench`, not both. "
-                "`workbench` is a backwards-compatible alias for `sandbox`."
-            )
-        if instant is None:
-            raise exceptions.InvalidParams(
-                "`instant` does not accept None; pass False to disable "
-                "Instant usage, or omit it to keep the stored policy"
-            )
-        if (
-            not isinstance(hooks, Omit)
-            and isinstance(experimental, dict)
-            and experimental.get("session_config_id") is not None
-        ):
-            raise exceptions.InvalidParams(
-                "`hooks` cannot be combined with `experimental={'session_config_id': ...}`; "
-                "a saved Session config sets the session's access policy, so apply "
-                "hooks in a separate update"
-            )
-
-        precondition: t.Union[int, "Omit"]
-        if expected_config_version is None or expected_config_version is False:
-            precondition = omit
-        elif isinstance(expected_config_version, bool) or expected_config_version < 1:
-            raise exceptions.InvalidParams(
-                "`expected_config_version` must be a positive integer, or False to "
-                "send no precondition"
-            )
-        else:
-            precondition = expected_config_version
-
-        workbench_payload = sandbox if sandbox is not omit else workbench
-
-        # The spec does not declare the ``expected_config_version`` precondition
-        # until ComposioHQ/platform#13157 lands, so it travels as an extra root
-        # body field.
-        extra_body: t.Optional[t.Dict[str, t.Any]] = (
-            None
-            if isinstance(precondition, Omit)
-            else {"expected_config_version": precondition}
+        request, precondition = _session_patch_request(
+            self.session_id,
+            toolkits=toolkits,
+            instant=instant,
+            tools=tools,
+            tags=tags,
+            auth_configs=auth_configs,
+            connected_accounts=connected_accounts,
+            manage_connections=manage_connections,
+            sandbox=sandbox,
+            workbench=workbench,
+            multi_account=multi_account,
+            proxy_execute=proxy_execute,
+            hooks=hooks,
+            preload=preload,
+            search=search,
+            execute=execute,
+            experimental=experimental,
+            expected_config_version=expected_config_version,
         )
-
-        # Until ComposioHQ/platform#13157 lands, the spec does not mark every
-        # policy block nullable although the API accepts ``None`` (it removes the
-        # stored override), nor the subfield removals inside
-        # ``manage_connections``, ``multi_account`` and ``experimental``; the
-        # values are serialized as-is.
         try:
-            response = self._client.tool_router.session.patch(
-                session_id=self.session_id,
-                toolkits=t.cast(
-                    t.Union[session_patch_params.Toolkits, "Omit"], toolkits
-                ),
-                tools=t.cast(
-                    t.Union[t.Dict[str, session_patch_params.Tools], "Omit"], tools
-                ),
-                tags=t.cast(t.Union[session_patch_params.Tags, "Omit"], tags),
-                instant=t.cast(
-                    t.Union[
-                        t.Literal[False],
-                        session_patch_params.CurrentInstantVariant1,
-                        "Omit",
-                    ],
-                    instant,
-                ),
-                auth_configs=t.cast(t.Union[t.Dict[str, str], "Omit"], auth_configs),
-                connected_accounts=connected_accounts,
-                manage_connections=t.cast(
-                    t.Union[t.Optional[session_patch_params.ManageConnections], "Omit"],
-                    manage_connections,
-                ),
-                workbench=workbench_payload,
-                multi_account=t.cast(
-                    t.Union[t.Optional[session_patch_params.MultiAccount], "Omit"],
-                    multi_account,
-                ),
-                proxy_execute=(
-                    {"enable": proxy_execute}
-                    if isinstance(proxy_execute, bool)
-                    else proxy_execute
-                ),
-                preload=t.cast(t.Union[session_patch_params.Preload, "Omit"], preload),
-                search=t.cast(t.Union[session_patch_params.Search, "Omit"], search),
-                execute=t.cast(t.Union[session_patch_params.Execute, "Omit"], execute),
-                experimental=t.cast(
-                    t.Union[t.Optional[session_patch_params.Experimental], "Omit"],
-                    experimental,
-                ),
-                hooks=t.cast(
-                    t.Union[
-                        t.Optional[
-                            t.Iterable[
-                                t.Union[
-                                    session_patch_params.CurrentHookVariant0,
-                                    session_patch_params.CurrentHookVariant1,
-                                ]
-                            ]
-                        ],
-                        "Omit",
-                    ],
-                    hooks,
-                ),
-                extra_body=extra_body,
-                # A stale precondition is a deterministic 409: never retry it.
-                request_options={"max_retries": 0},
-            )
+            response = self._client.tool_router.session.patch(**request)
         except ConflictError as exc:
-            if precondition is omit:
-                message = (
-                    f"Session {self.session_id} configuration changed while this "
-                    "update was in flight; re-fetch the session and retry the update"
-                )
-            else:
-                message = (
-                    f"Session {self.session_id} configuration is no longer at "
-                    f"version {precondition}; re-fetch the session and retry the update"
-                )
-            raise exceptions.SessionConfigConflictError(
-                message,
-                session_id=self.session_id,
-                expected_config_version=(
-                    None if isinstance(precondition, Omit) else precondition
-                ),
-            ) from exc
+            raise _session_config_conflict(self.session_id, precondition) from exc
         self.config = t.cast(ToolRouterSessionConfig, response.config)
         self.config_version = response.config_version
         self.preload = _session_preload_config(response.config.preload)
@@ -1584,4 +1482,99 @@ def _toolkit_connections(result: SessionToolkitsResponse) -> ToolkitConnectionsD
         items=toolkit_states,
         next_cursor=result.next_cursor,
         total_pages=int(result.total_pages),
+    )
+
+
+def _session_patch_request(
+    session_id: str,
+    *,
+    sandbox: t.Any,
+    workbench: t.Any,
+    instant: t.Any,
+    hooks: t.Any,
+    experimental: t.Any,
+    proxy_execute: t.Any,
+    expected_config_version: t.Union[int, None, t.Literal[False]],
+    **fields: t.Any,
+) -> t.Tuple[t.Dict[str, t.Any], t.Union[int, "Omit"]]:
+    """Validate ``update()`` options and build the PATCH keyword arguments."""
+    if sandbox is not omit and workbench is not omit:
+        raise exceptions.InvalidParams(
+            "Pass either `sandbox` or `workbench`, not both. "
+            "`workbench` is a backwards-compatible alias for `sandbox`."
+        )
+    if instant is None:
+        raise exceptions.InvalidParams(
+            "`instant` does not accept None; pass False to disable "
+            "Instant usage, or omit it to keep the stored policy"
+        )
+    if (
+        not isinstance(hooks, Omit)
+        and isinstance(experimental, dict)
+        and experimental.get("session_config_id") is not None
+    ):
+        raise exceptions.InvalidParams(
+            "`hooks` cannot be combined with `experimental={'session_config_id': ...}`; "
+            "a saved Session config sets the session's access policy, so apply "
+            "hooks in a separate update"
+        )
+
+    precondition: t.Union[int, "Omit"]
+    if expected_config_version is None or expected_config_version is False:
+        precondition = omit
+    elif isinstance(expected_config_version, bool) or expected_config_version < 1:
+        raise exceptions.InvalidParams(
+            "`expected_config_version` must be a positive integer, or False to "
+            "send no precondition"
+        )
+    else:
+        precondition = expected_config_version
+
+    # Until ComposioHQ/platform#13157 lands, the spec does not mark every
+    # policy block nullable although the API accepts ``None`` (it removes the
+    # stored override), nor the subfield removals inside
+    # ``manage_connections``, ``multi_account`` and ``experimental``; the
+    # values are serialized as-is. The ``expected_config_version``
+    # precondition travels as an extra root body field for the same reason.
+    return {
+        "session_id": session_id,
+        **fields,
+        "instant": instant,
+        "hooks": hooks,
+        "experimental": experimental,
+        "workbench": sandbox if sandbox is not omit else workbench,
+        "proxy_execute": (
+            {"enable": proxy_execute}
+            if isinstance(proxy_execute, bool)
+            else proxy_execute
+        ),
+        "extra_body": (
+            None
+            if isinstance(precondition, Omit)
+            else {"expected_config_version": precondition}
+        ),
+        # A stale precondition is a deterministic 409: never retry it.
+        "request_options": {"max_retries": 0},
+    }, precondition
+
+
+def _session_config_conflict(
+    session_id: str, precondition: t.Union[int, "Omit"]
+) -> exceptions.SessionConfigConflictError:
+    if isinstance(precondition, Omit):
+        message = (
+            f"Session {session_id} configuration changed while this "
+            "update was in flight; re-fetch the session and retry the update"
+        )
+    else:
+        message = (
+            f"Session {session_id} configuration is no longer at "
+            f"version {precondition}; re-fetch the session and retry the update"
+        )
+    return exceptions.SessionConfigConflictError(
+        message,
+        session_id=session_id,
+        expected_config_version=None
+        if isinstance(precondition, Omit)
+        else precondition,
     )

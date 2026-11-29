@@ -27,9 +27,9 @@ from composio.core.models.tools import (
     TOOL_ROUTER_SESSION_TOOLS_PAGE_LIMIT,
     ToolExecutionResponse,
     _normalize_tool,
+    _prepare_tool_schemas,
     _serialize_arguments,
     _toolkit_slug,
-    _prepare_tool_schemas,
     require_execute_result,
     tool_execution_response_from_session,
 )
@@ -285,9 +285,8 @@ class AsyncTools(AsyncResource, t.Generic[TTool, TToolCollection]):
         )
 
     def _wrap_execute_tool(
-        self, modifiers: t.Optional[Modifiers] = None, user_id: t.Optional[str] = None
+        self, user_id: str, modifiers: t.Optional[Modifiers] = None
     ) -> AgenticProviderExecuteFn:
-        """Wrap the execute tool function"""
         execute_tool = AsyncToolCallback(
             functools.partial(
                 self.execute,
@@ -296,8 +295,6 @@ class AsyncTools(AsyncResource, t.Generic[TTool, TToolCollection]):
                 dangerously_skip_version_check=True,
             )
         )
-        if user_id is None:
-            return t.cast(AgenticProviderExecuteFn, execute_tool)
         return t.cast(
             AgenticProviderExecuteFn, bind_execution_target(execute_tool, user_id)
         )
