@@ -35,6 +35,8 @@ import {
   ConnectedAccountCompleteAuthParams,
   ConnectedAccountCompleteAuthParamsSchema,
   ConnectedAccountCompleteAuthResponse,
+  PatchConnectedAccountParams,
+  PatchConnectedAccountParamsSchema,
   UpdateConnectedAccountAclParams,
   UpdateConnectedAccountParams,
   UpdateConnectedAccountParamsSchema,
@@ -69,11 +71,10 @@ import { withCancellation } from '../utils/cancellation';
 import { ComposioRequestCancelledError } from '../errors/SDKErrors';
 
 const UpdateRequestSchema = z.union([
-  UpdateConnectedAccountParamsSchema.transform(body => ({ endpoint: 'patch', body }) as const),
-  z
-    .object({ enabled: z.boolean() })
-    .strict()
-    .transform(body => ({ endpoint: 'status', body }) as const),
+  PatchConnectedAccountParamsSchema.transform(body => ({ endpoint: 'patch', body }) as const),
+  UpdateConnectedAccountParamsSchema.strict().transform(
+    body => ({ endpoint: 'status', body }) as const
+  ),
 ]);
 
 // One-time-per-process guard so long-running services don't spam the deprecation
@@ -839,10 +840,11 @@ export class ConnectedAccounts {
    *
    * Use `enable()` or `disable()` to change whether the account is active,
    * and `updateAcl()` for ACL writes on SHARED connections. Passing
-   * `{ enabled }` to `update()` still works but is deprecated.
+   * `{ enabled }` to `update()` still works and logs a deprecation warning.
+   * Pass only `enabled` in a status update.
    *
    * @param {string} nanoid - The unique identifier of the connected account
-   * @param {UpdateConnectedAccountParams} params - The alias and credential fields to update
+   * @param {PatchConnectedAccountParams} params - The alias and credential fields to update
    * @returns {Promise<ConnectedAccountPatchResponse>} The update response
    *
    * @example
@@ -866,7 +868,7 @@ export class ConnectedAccounts {
    */
   async update(
     nanoid: string,
-    params: UpdateConnectedAccountParams,
+    params: PatchConnectedAccountParams,
     requestOptions?: ComposioRequestOptions
   ): Promise<ConnectedAccountPatchResponse>;
   /**
@@ -874,14 +876,14 @@ export class ConnectedAccounts {
    */
   async update(
     nanoid: string,
-    params: ConnectedAccountUpdateStatusParams & { alias?: never; connection?: never },
+    params: UpdateConnectedAccountParams & { alias?: never; connection?: never },
     requestOptions?: ComposioRequestOptions
   ): Promise<ConnectedAccountUpdateStatusResponse>;
   async update(
     nanoid: string,
     params:
-      | UpdateConnectedAccountParams
-      | (ConnectedAccountUpdateStatusParams & { alias?: never; connection?: never }),
+      | PatchConnectedAccountParams
+      | (UpdateConnectedAccountParams & { alias?: never; connection?: never }),
     requestOptions?: ComposioRequestOptions
   ): Promise<ConnectedAccountPatchResponse | ConnectedAccountUpdateStatusResponse> {
     const parsedParams = UpdateRequestSchema.safeParse(params);

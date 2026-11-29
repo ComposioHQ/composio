@@ -445,12 +445,13 @@ their current value, and `null` removes a field. At least one of
 
 Use `enable()` or `disable()` to change whether the account is active,
 and `updateAcl()` for ACL writes on SHARED connections. Passing
-`{ enabled }` to `update()` still works but is deprecated.
+`{ enabled }` to `update()` still works and logs a deprecation warning.
+Pass only `enabled` in a status update.
 
 **Overload 1**
 
 ```typescript signature
-async update(nanoid: string, params: UpdateConnectedAccountParams, requestOptions?: ComposioRequestOptions): Promise<ConnectedAccountPatchResponse>
+async update(nanoid: string, params: PatchConnectedAccountParams, requestOptions?: ComposioRequestOptions): Promise<ConnectedAccountPatchResponse>
 ```
 
 **Parameters**
@@ -458,7 +459,7 @@ async update(nanoid: string, params: UpdateConnectedAccountParams, requestOption
 | Name | Type | Description |
 |------|------|-------------|
 | `nanoid` | `string` | The unique identifier of the connected account |
-| `params` | `UpdateConnectedAccountParams` | The alias and credential fields to update |
+| `params` | `PatchConnectedAccountParams` | The alias and credential fields to update |
 | `requestOptions?` | `ComposioRequestOptions` |  |
 
 **Returns**
@@ -468,7 +469,7 @@ async update(nanoid: string, params: UpdateConnectedAccountParams, requestOption
 **Overload 2**
 
 ```typescript signature
-async update(nanoid: string, params: ConnectedAccountUpdateStatusParams & { alias?: never; connection?: never }, requestOptions?: ComposioRequestOptions): Promise<ConnectedAccountUpdateStatusResponse>
+async update(nanoid: string, params: UpdateConnectedAccountParams & { alias?: never; connection?: never }, requestOptions?: ComposioRequestOptions): Promise<ConnectedAccountUpdateStatusResponse>
 ```
 
 **Parameters**
@@ -476,7 +477,7 @@ async update(nanoid: string, params: ConnectedAccountUpdateStatusParams & { alia
 | Name | Type |
 |------|------|
 | `nanoid` | `string` |
-| `params` | `ConnectedAccountUpdateStatusParams & \{ alias?: never; connection?: never \}` |
+| `params` | `UpdateConnectedAccountParams & \{ alias?: never; connection?: never \}` |
 | `requestOptions?` | `ComposioRequestOptions` |
 
 **Returns**

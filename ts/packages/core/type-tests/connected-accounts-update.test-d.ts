@@ -7,13 +7,18 @@
  */
 import type { ConnectedAccountPatchParams } from '@composio/client/resources/connected-accounts';
 import type { z } from 'zod/v3';
-import { Composio, UpdateConnectedAccountParamsSchema } from '../src';
+import {
+  PatchConnectedAccountParamsSchema,
+  type Composio,
+  type PatchConnectedAccountParams,
+  type UpdateConnectedAccountParams,
+} from '../src';
 
 type Equals<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
 
 const schemaMatchesClient: Equals<
-  z.infer<typeof UpdateConnectedAccountParamsSchema>,
+  z.infer<typeof PatchConnectedAccountParamsSchema>,
   Omit<ConnectedAccountPatchParams, 'experimental'>
 > = true;
 void schemaMatchesClient;
@@ -21,16 +26,19 @@ void schemaMatchesClient;
 declare const composio: Composio;
 
 async function calls(): Promise<void> {
+  const patchParams: PatchConnectedAccountParams = { alias: 'work' };
   const patched: { success: boolean; id: string; status: string } =
-    await composio.connectedAccounts.update('ca_1', { alias: 'work' });
+    await composio.connectedAccounts.update('ca_1', patchParams);
   void patched;
   await composio.connectedAccounts.update('ca_1', {
     connection: { state: { authScheme: 'API_KEY', val: { generic_api_key: 'key' } } },
   });
 
-  const legacy: { success: boolean } = await composio.connectedAccounts.update('ca_1', {
-    enabled: false,
-  });
+  const statusParams: UpdateConnectedAccountParams = { enabled: false };
+  const legacy: { success: boolean } = await composio.connectedAccounts.update(
+    'ca_1',
+    statusParams
+  );
   void legacy;
 
   // @ts-expect-error a status change cannot be mixed with an alias update

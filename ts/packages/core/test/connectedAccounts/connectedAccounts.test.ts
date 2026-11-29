@@ -17,7 +17,10 @@ import {
   InternalServerError,
   NotFoundError,
 } from '@composio/client';
-import { ConnectedAccountStatuses } from '../../src/types/connectedAccounts.types';
+import {
+  ConnectedAccountStatuses,
+  UpdateConnectedAccountParamsSchema,
+} from '../../src/types/connectedAccounts.types';
 import { ComposioMultipleConnectedAccountsError } from '../../src/errors';
 import { AuthSchemeTypes } from '../../src/types/authConfigs.types';
 import { AuthScheme } from '../../src/models/AuthScheme';
@@ -1133,6 +1136,12 @@ describe('ConnectedAccounts', () => {
     const nanoid = 'ca_abc123';
     const patchResponse = { success: true, id: nanoid, status: 'ACTIVE' };
 
+    it('preserves the exported status schema and its handling of extra fields', () => {
+      expect(UpdateConnectedAccountParamsSchema.parse({ enabled: false, id: nanoid })).toEqual({
+        enabled: false,
+      });
+    });
+
     it('sends an alias through the PATCH endpoint', async () => {
       extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce(patchResponse);
 
@@ -1218,6 +1227,7 @@ describe('ConnectedAccounts', () => {
         { enabled: true, connection: { state: { authScheme: 'API_KEY', val: { api_key: 'k' } } } },
       ],
       ['a non-boolean enabled', { enabled: 'yes' }],
+      ['an extra field on a status update', { enabled: false, id: nanoid }],
       ['a non-string alias', { alias: 42 }],
       ['the experimental block', { experimental: { acl_config_for_shared: {} } }],
       ['an unknown auth scheme', { connection: { state: { authScheme: 'OAUTH2', val: {} } } }],

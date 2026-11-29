@@ -1,5 +1,4 @@
 import { z } from 'zod/v3';
-import type { ConnectedAccountPatchParams } from '@composio/client/resources/connected-accounts';
 import { ConnectionDataSchema } from './connectedAccountAuthStates.types';
 import { AuthSchemeEnum } from './authConfigs.types';
 
@@ -365,6 +364,12 @@ export const ConnectedAccountRefreshOptionsSchema = z.object({
 });
 export type ConnectedAccountRefreshOptions = z.infer<typeof ConnectedAccountRefreshOptionsSchema>;
 
+export type { ConnectedAccountUpdateStatusParams as UpdateConnectedAccountParams } from '@composio/client/resources/connected-accounts';
+
+export const UpdateConnectedAccountParamsSchema = z.object({
+  enabled: z.boolean(),
+});
+
 /**
  * Params for `composio.connectedAccounts.update()`: a new `alias` (an empty
  * string clears it), new credential fields in `connection`, or both. At
@@ -372,13 +377,13 @@ export type ConnectedAccountRefreshOptions = z.infer<typeof ConnectedAccountRefr
  *
  * Use `enable()` or `disable()` to change whether the account is active.
  */
-export type UpdateConnectedAccountParams = Omit<ConnectedAccountPatchParams, 'experimental'> & {
+export type PatchConnectedAccountParams = z.infer<typeof PatchConnectedAccountParamsSchema> & {
   enabled?: never;
 };
 
 const credentialField = z.string().nullable().optional();
 
-export const UpdateConnectedAccountParamsSchema = z
+export const PatchConnectedAccountParamsSchema = z
   .object({
     alias: z.string().optional(),
     connection: z
