@@ -830,42 +830,7 @@ export class ConnectedAccounts {
     return updateConnectedAccountAcl(this.client, nanoid, params);
   }
 
-  /**
-   * Update a connected account's alias, its credentials, or both.
-   *
-   * Pass `alias` to rename the account (an empty string clears it). Pass
-   * `connection` to change stored credential fields: fields you omit keep
-   * their current value, and `null` removes a field. At least one of
-   * `alias` or `connection` is required.
-   *
-   * Use `enable()` or `disable()` to change whether the account is active,
-   * and `updateAcl()` for ACL writes on SHARED connections. Passing
-   * `{ enabled }` to `update()` still works and logs a deprecation warning.
-   * Pass only `enabled` in a status update.
-   *
-   * @param {string} nanoid - The unique identifier of the connected account
-   * @param {PatchConnectedAccountParams} params - The alias and credential fields to update
-   * @returns {Promise<ConnectedAccountPatchResponse>} The update response
-   *
-   * @example
-   * ```typescript
-   * // Set an alias
-   * await composio.connectedAccounts.update('ca_abc123', { alias: 'work-gmail' });
-   *
-   * // Clear the alias
-   * await composio.connectedAccounts.update('ca_abc123', { alias: '' });
-   *
-   * // Replace the stored access token
-   * await composio.connectedAccounts.update('ca_abc123', {
-   *   connection: {
-   *     state: {
-   *       authScheme: 'BEARER_TOKEN',
-   *       val: { token: 'new-access-token' },
-   *     },
-   *   },
-   * });
-   * ```
-   */
+  /** Update a connected account's alias, credentials, or both. */
   async update(
     nanoid: string,
     params: PatchConnectedAccountParams,
