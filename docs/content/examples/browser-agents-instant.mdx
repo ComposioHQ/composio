@@ -282,13 +282,14 @@ On 30 November 2026, `BROWSERBASE_TOOL_RUN_AGENT` on the Instant account returne
 | Part | What it does |
 |---|---|
 | `run()` helper | Executes one tool on the user's Instant account and raises if it fails. Every script on this page uses the same helper. |
+| `call` helper and `trap cleanup EXIT` (API tab) | `call` prints a tool's `data`, or prints the error and stops the script. `cleanup` runs on success and on every failure, so the browser and profile are always closed. The other API scripts use the same pattern. |
 | Profile (`BROWSERBASE_TOOL_CREATE_CONTEXT`) | Stores the user's cookies. Create it once per user, keep its `id`, and pass it as `profile_id` on every run. |
 | Agent run (`BROWSERBASE_TOOL_RUN_AGENT`) | Starts Browserbase's agent on your `task` in a fresh browser and returns a `runId`. `pauseWhen` tells the agent when to stop and wait for the user. |
 | Status loop (`BROWSERBASE_TOOL_GET_RUN`) | Reads `status` every few seconds. `PENDING` and `RUNNING` mean keep waiting; `COMPLETED`, `FAILED`, `TIMED_OUT`, and `STOPPED` are final. |
 | Live view (`BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS`) | Once the run has a `sessionId`, returns `live_url`. Embed it in an `iframe` so the user can watch or take control. Request it once per run; each call returns a new URL. |
 | Resume (`BROWSERBASE_TOOL_RESUME_RUN`) | Continues a `PAUSED` run after the user has done their part, such as signing in. Call it once per pause. |
 | Result | `result.summary` holds the agent's answer. |
-| Cleanup (`BROWSERBASE_TOOL_DELETE_CONTEXT`) | Deletes the profile. The example deletes it at the end; in your application, delete it when the user signs out. |
+| Cleanup (`BROWSERBASE_TOOL_STOP_RUN`, `BROWSERBASE_TOOL_DELETE_CONTEXT`) | Stops the run if the script exits before it ends, then deletes the profile. The example deletes it at the end; in your application, delete it when the user signs out. |
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -300,9 +301,7 @@ import time
 from composio import Composio
 
 composio = Composio()
-session = composio.create(
-    user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["browserbase_tool"]
-)
+session = composio.create(user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["browserbase_tool"])
 
 
 def run(slug: str, arguments: dict) -> dict:
@@ -314,7 +313,7 @@ def run(slug: str, arguments: dict) -> dict:
 
 # Once per end user: a profile keeps their sign-ins between runs.
 profile_id = run("BROWSERBASE_TOOL_CREATE_CONTEXT", {})["id"]
-
+run_id = None
 try:
     started = run(
         "BROWSERBASE_TOOL_RUN_AGENT",
@@ -325,7 +324,7 @@ try:
         },
     )
     run_id = started["runId"]
-    live_url = None
+    live_url, resumed = None, False
     while True:
         status = run("BROWSERBASE_TOOL_GET_RUN", {"run_id": run_id})
         if status.get("sessionId") and live_url is None:
@@ -336,18 +335,29 @@ try:
             live_url = urls["live_url"]
             print("Live view:", live_url)
         if status["status"] == "PAUSED":
-            # Show live_url to the user, let them sign in, then resume once.
-            run(
-                "BROWSERBASE_TOOL_RESUME_RUN",
-                {"run_id": run_id, "task": "The user has signed in. Carry on."},
-            )
+            if not resumed:
+                # Resume once per pause, and only after the user has signed in.
+                # In your application, wait for the user to confirm in your UI.
+                input("Sign in using the live view, then press Enter: ")
+                run(
+                    "BROWSERBASE_TOOL_RESUME_RUN",
+                    {"run_id": run_id, "task": "The user has signed in. Carry on."},
+                )
+                resumed = True
         elif status["status"] in ("COMPLETED", "FAILED", "TIMED_OUT", "STOPPED"):
+            run_id = None  # The run has ended: nothing to stop.
             break
+        else:
+            resumed = False
         time.sleep(3)
 
     print(status["status"], (status.get("result") or {}).get("summary"))
 finally:
-    run("BROWSERBASE_TOOL_DELETE_CONTEXT", {"profile_id": profile_id})
+    try:
+        if run_id:
+            run("BROWSERBASE_TOOL_STOP_RUN", {"run_id": run_id})
+    finally:
+        run("BROWSERBASE_TOOL_DELETE_CONTEXT", {"profile_id": profile_id})
 ```
 
 </Tab>
@@ -355,6 +365,7 @@ finally:
 
 ```typescript title="browserbase.ts"
 import { Composio } from '@composio/core';
+import * as readline from 'node:readline/promises';
 
 const userId = process.env.COMPOSIO_USER_ID;
 if (!userId) throw new Error('Set COMPOSIO_USER_ID');
@@ -369,15 +380,16 @@ async function run(slug: string, args: Record<string, unknown>) {
 
 // Once per end user: a profile keeps their sign-ins between runs.
 const profile = await run('BROWSERBASE_TOOL_CREATE_CONTEXT', {});
-
+let runId: string | undefined;
 try {
   const started = await run('BROWSERBASE_TOOL_RUN_AGENT', {
     task: 'Open https://example.com and return the page title.',
     profile_id: profile.id,
     pauseWhen: 'The site shows a sign-in page that only the user can complete',
   });
-  const runId = started.runId;
+  runId = started.runId as string;
   let liveUrl: string | undefined;
+  let resumed = false;
   let status: Record<string, any>;
   while (true) {
     status = await run('BROWSERBASE_TOOL_GET_RUN', { run_id: runId });
@@ -389,20 +401,34 @@ try {
       console.log('Live view:', liveUrl);
     }
     if (status.status === 'PAUSED') {
-      // Show liveUrl to the user, let them sign in, then resume once.
-      await run('BROWSERBASE_TOOL_RESUME_RUN', {
-        run_id: runId,
-        task: 'The user has signed in. Carry on.',
-      });
+      if (!resumed) {
+        // Resume once per pause, and only after the user has signed in.
+        // In your application, wait for the user to confirm in your UI.
+        const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+        await rl.question('Sign in using the live view, then press Enter: ');
+        rl.close();
+        await run('BROWSERBASE_TOOL_RESUME_RUN', {
+          run_id: runId,
+          task: 'The user has signed in. Carry on.',
+        });
+        resumed = true;
+      }
     } else if (['COMPLETED', 'FAILED', 'TIMED_OUT', 'STOPPED'].includes(status.status)) {
+      runId = undefined; // The run has ended: nothing to stop.
       break;
+    } else {
+      resumed = false;
     }
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
 
   console.log(status.status, status.result?.summary);
 } finally {
-  await run('BROWSERBASE_TOOL_DELETE_CONTEXT', { profile_id: profile.id });
+  try {
+    if (runId) await run('BROWSERBASE_TOOL_STOP_RUN', { run_id: runId });
+  } finally {
+    await run('BROWSERBASE_TOOL_DELETE_CONTEXT', { profile_id: profile.id });
+  }
 }
 ```
 
@@ -410,6 +436,7 @@ try {
 <Tab value="API">
 
 ```bash title="browserbase.sh"
+set -euo pipefail
 API=https://backend.composio.dev/api/v3.1/tool_router/session
 SESSION_ID=$(curl -s -X POST $API \
   -H "x-api-key: $COMPOSIO_API_KEY" \
@@ -417,55 +444,63 @@ SESSION_ID=$(curl -s -X POST $API \
   -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["browserbase_tool"]}}' \
   | jq -r '.session_id')
 
-PROFILE_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "BROWSERBASE_TOOL_CREATE_CONTEXT", "arguments": {}, "account": "instant_account"}' \
-  | jq -r '.data.id')
-
-START=$(curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "BROWSERBASE_TOOL_RUN_AGENT", "arguments": {"task": "Open https://example.com and return the page title.", "profile_id": "'"$PROFILE_ID"'", "pauseWhen": "The site shows a sign-in page that only the user can complete"}, "account": "instant_account"}')
-RUN_ID=$(echo "$START" | jq -r '.data.runId // empty')
-if [ -z "$RUN_ID" ]; then
-  # The run didn't start (for example HTTP 402): print why, skip the loop, still clean up.
-  echo "$START" | jq '.error'
-  STATUS=FAILED
-fi
-
-until [[ "$STATUS" =~ ^(COMPLETED|FAILED|TIMED_OUT|STOPPED)$ ]]; do
-  sleep 3
-  RUN=$(curl -s -X POST $API/$SESSION_ID/execute \
+# call TOOL_SLUG 'ARGUMENTS_JSON': prints the tool's data, or prints the error and fails.
+call() {
+  local out
+  out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
     -H "x-api-key: $COMPOSIO_API_KEY" \
     -H "Content-Type: application/json" \
-    -d '{"tool_slug": "BROWSERBASE_TOOL_GET_RUN", "arguments": {"run_id": "'"$RUN_ID"'"}, "account": "instant_account"}')
-  STATUS=$(echo "$RUN" | jq -r '.data.status')
-  BROWSER_ID=$(echo "$RUN" | jq -r '.data.sessionId // empty')
+    -d "{\"tool_slug\": \"$1\", \"arguments\": $2, \"account\": \"instant_account\"}")
+  if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
+    echo "$1 failed: $(echo "$out" | jq -c '.error')" >&2
+    return 1
+  fi
+  echo "$out" | jq '.data'
+}
+
+PROFILE_ID=$(call BROWSERBASE_TOOL_CREATE_CONTEXT '{}' | jq -r '.id')
+RUN_ID=""
+cleanup() {
+  # Runs on success and on any failure: stop an unfinished run, then delete the profile.
+  if [ -n "$RUN_ID" ]; then
+    call BROWSERBASE_TOOL_STOP_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')" >/dev/null || true
+  fi
+  call BROWSERBASE_TOOL_DELETE_CONTEXT "$(jq -n --arg id "$PROFILE_ID" '{profile_id: $id}')" >/dev/null || true
+}
+trap cleanup EXIT
+
+RUN_ID=$(call BROWSERBASE_TOOL_RUN_AGENT "$(jq -n --arg profile "$PROFILE_ID" '{
+  task: "Open https://example.com and return the page title.",
+  profile_id: $profile,
+  pauseWhen: "The site shows a sign-in page that only the user can complete"
+}')" | jq -r '.runId')
+
+LIVE_URL=""
+RESUMED=false
+while true; do
+  RUN=$(call BROWSERBASE_TOOL_GET_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')")
+  STATUS=$(echo "$RUN" | jq -r '.status')
+  BROWSER_ID=$(echo "$RUN" | jq -r '.sessionId // empty')
   if [ -n "$BROWSER_ID" ] && [ -z "$LIVE_URL" ]; then
-    LIVE_URL=$(curl -s -X POST $API/$SESSION_ID/execute \
-      -H "x-api-key: $COMPOSIO_API_KEY" \
-      -H "Content-Type: application/json" \
-      -d '{"tool_slug": "BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS", "arguments": {"session_id": "'"$BROWSER_ID"'"}, "account": "instant_account"}' \
-      | jq -r '.data.live_url')
+    LIVE_URL=$(call BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS "$(jq -n --arg id "$BROWSER_ID" '{session_id: $id}')" | jq -r '.live_url')
     echo "Live view: $LIVE_URL"
   fi
-  if [ "$STATUS" = "PAUSED" ]; then
-    # Show LIVE_URL to the user, let them sign in, then resume once.
-    curl -s -X POST $API/$SESSION_ID/execute \
-      -H "x-api-key: $COMPOSIO_API_KEY" \
-      -H "Content-Type: application/json" \
-      -d '{"tool_slug": "BROWSERBASE_TOOL_RESUME_RUN", "arguments": {"run_id": "'"$RUN_ID"'", "task": "The user has signed in. Carry on."}, "account": "instant_account"}' \
-      | jq '.result_type'
-  fi
+  case "$STATUS" in
+    PAUSED)
+      if [ "$RESUMED" = false ]; then
+        # Resume once per pause, and only after the user has signed in.
+        read -r -p "Sign in using the live view, then press Enter: "
+        call BROWSERBASE_TOOL_RESUME_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id, task: "The user has signed in. Carry on."}')" >/dev/null
+        RESUMED=true
+      fi ;;
+    COMPLETED|FAILED|TIMED_OUT|STOPPED)
+      RUN_ID=""  # The run has ended: nothing to stop.
+      break ;;
+    *) RESUMED=false ;;
+  esac
+  sleep 3
 done
-echo "$RUN" | jq '{status: .data.status, summary: .data.result.summary}'
-
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "BROWSERBASE_TOOL_DELETE_CONTEXT", "arguments": {"profile_id": "'"$PROFILE_ID"'"}, "account": "instant_account"}' \
-  | jq '.result_type'
+echo "$RUN" | jq '{status, summary: .result.summary}'
 ```
 
 </Tab>
@@ -578,31 +613,32 @@ def run(slug: str, arguments: dict) -> dict:
 
 # Once per end user: a profile keeps their sign-ins between browsers.
 profile_id = run("HYPERBROWSER_CREATE_PROFILE", {})["id"]
-browser = run(
-    "HYPERBROWSER_CREATE_SESSION",
-    {"timeout_minutes": 5, "profile": {"id": profile_id, "persist_changes": True}},
-)
-print("Live view:", browser["live_url"])
 try:
-    task = run(
-        "HYPERBROWSER_START_BROWSER_USE_TASK",
-        {
-            "task": "Open https://example.com and return the page title.",
-            "session_id": browser["id"],
-            "keep_browser_open": True,
-            "max_steps": 5,
-        },
+    browser = run(
+        "HYPERBROWSER_CREATE_SESSION",
+        {"timeout_minutes": 5, "profile": {"id": profile_id, "persist_changes": True}},
     )
-    run_id = task["id"]
-    while True:
-        status = run("HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS", {"run_id": run_id})
-        if status["status"] in ("completed", "failed", "stopped"):
-            break
-        time.sleep(3)
-    print(status["status"], status["data"]["final_result"])
+    print("Live view:", browser["live_url"])
+    try:
+        task = run(
+            "HYPERBROWSER_START_BROWSER_USE_TASK",
+            {
+                "task": "Open https://example.com and return the page title.",
+                "session_id": browser["id"],
+                "keep_browser_open": True,
+                "max_steps": 5,
+            },
+        )
+        while True:
+            status = run("HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS", {"run_id": task["id"]})
+            if status["status"] in ("completed", "failed", "stopped"):
+                break
+            time.sleep(3)
+        print(status["status"], status["data"]["final_result"])
+    finally:
+        # Stopping the browser saves its cookies into the profile.
+        run("HYPERBROWSER_STOP_SESSION", {"session_id": browser["id"]})
 finally:
-    # Stopping the browser saves its cookies into the profile.
-    run("HYPERBROWSER_STOP_SESSION", {"session_id": browser["id"]})
     run("HYPERBROWSER_DELETE_PROFILE", {"profile_id": profile_id})
 ```
 
@@ -625,27 +661,30 @@ async function run(slug: string, args: Record<string, unknown>) {
 
 // Once per end user: a profile keeps their sign-ins between browsers.
 const profile = await run('HYPERBROWSER_CREATE_PROFILE', {});
-const browser = await run('HYPERBROWSER_CREATE_SESSION', {
-  timeout_minutes: 5,
-  profile: { id: profile.id, persist_changes: true },
-});
-console.log('Live view:', browser.live_url);
 try {
-  const task = await run('HYPERBROWSER_START_BROWSER_USE_TASK', {
-    task: 'Open https://example.com and return the page title.',
-    session_id: browser.id,
-    keep_browser_open: true,
-    max_steps: 5,
+  const browser = await run('HYPERBROWSER_CREATE_SESSION', {
+    timeout_minutes: 5,
+    profile: { id: profile.id, persist_changes: true },
   });
-  let status: Record<string, any>;
-  do {
-    await new Promise((resolve) => setTimeout(resolve, 3000));
-    status = await run('HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS', { run_id: task.id });
-  } while (!['completed', 'failed', 'stopped'].includes(status.status));
-  console.log(status.status, status.data.final_result);
+  console.log('Live view:', browser.live_url);
+  try {
+    const task = await run('HYPERBROWSER_START_BROWSER_USE_TASK', {
+      task: 'Open https://example.com and return the page title.',
+      session_id: browser.id,
+      keep_browser_open: true,
+      max_steps: 5,
+    });
+    let status: Record<string, any>;
+    do {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      status = await run('HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS', { run_id: task.id });
+    } while (!['completed', 'failed', 'stopped'].includes(status.status));
+    console.log(status.status, status.data.final_result);
+  } finally {
+    // Stopping the browser saves its cookies into the profile.
+    await run('HYPERBROWSER_STOP_SESSION', { session_id: browser.id });
+  }
 } finally {
-  // Stopping the browser saves its cookies into the profile.
-  await run('HYPERBROWSER_STOP_SESSION', { session_id: browser.id });
   await run('HYPERBROWSER_DELETE_PROFILE', { profile_id: profile.id });
 }
 ```
@@ -654,6 +693,7 @@ try {
 <Tab value="API">
 
 ```bash title="hyperbrowser.sh"
+set -euo pipefail
 API=https://backend.composio.dev/api/v3.1/tool_router/session
 SESSION_ID=$(curl -s -X POST $API \
   -H "x-api-key: $COMPOSIO_API_KEY" \
@@ -661,56 +701,50 @@ SESSION_ID=$(curl -s -X POST $API \
   -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["hyperbrowser"]}}' \
   | jq -r '.session_id')
 
-PROFILE_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "HYPERBROWSER_CREATE_PROFILE", "arguments": {}, "account": "instant_account"}' \
-  | jq -r '.data.id')
-
-BROWSER_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "HYPERBROWSER_CREATE_SESSION", "arguments": {"timeout_minutes": 5, "profile": {"id": "'"$PROFILE_ID"'", "persist_changes": true}}, "account": "instant_account"}' \
-  | jq -r '.data.id')
-
-START=$(curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "HYPERBROWSER_START_BROWSER_USE_TASK", "arguments": {"task": "Open https://example.com and return the page title.", "session_id": "'"$BROWSER_ID"'", "keep_browser_open": true, "max_steps": 5}, "account": "instant_account"}')
-RUN_ID=$(echo "$START" | jq -r '.data.id // empty')
-if [ -z "$RUN_ID" ]; then
-  # The run didn't start (for example HTTP 402): print why, skip the loop, still clean up.
-  echo "$START" | jq '.error'
-  STATUS=failed
-fi
-
-until [[ "$STATUS" =~ ^(completed|failed|stopped)$ ]]; do
-  sleep 3
-  STATUS=$(curl -s -X POST $API/$SESSION_ID/execute \
+# call TOOL_SLUG 'ARGUMENTS_JSON': prints the tool's data, or prints the error and fails.
+call() {
+  local out
+  out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
     -H "x-api-key: $COMPOSIO_API_KEY" \
     -H "Content-Type: application/json" \
-    -d '{"tool_slug": "HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS", "arguments": {"run_id": "'"$RUN_ID"'"}, "account": "instant_account"}' \
-    | jq -r '.data.status')
+    -d "{\"tool_slug\": \"$1\", \"arguments\": $2, \"account\": \"instant_account\"}")
+  if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
+    echo "$1 failed: $(echo "$out" | jq -c '.error')" >&2
+    return 1
+  fi
+  echo "$out" | jq '.data'
+}
+
+PROFILE_ID=$(call HYPERBROWSER_CREATE_PROFILE '{}' | jq -r '.id')
+BROWSER_ID=""
+cleanup() {
+  # Runs on success and on any failure. Stopping the browser saves its cookies into the profile.
+  if [ -n "$BROWSER_ID" ]; then
+    call HYPERBROWSER_STOP_SESSION "$(jq -n --arg id "$BROWSER_ID" '{session_id: $id}')" >/dev/null || true
+  fi
+  call HYPERBROWSER_DELETE_PROFILE "$(jq -n --arg id "$PROFILE_ID" '{profile_id: $id}')" >/dev/null || true
+}
+trap cleanup EXIT
+
+BROWSER=$(call HYPERBROWSER_CREATE_SESSION "$(jq -n --arg profile "$PROFILE_ID" '{timeout_minutes: 5, profile: {id: $profile, persist_changes: true}}')")
+BROWSER_ID=$(echo "$BROWSER" | jq -r '.id')
+echo "Live view: $(echo "$BROWSER" | jq -r '.live_url')"
+
+RUN_ID=$(call HYPERBROWSER_START_BROWSER_USE_TASK "$(jq -n --arg browser "$BROWSER_ID" '{
+  task: "Open https://example.com and return the page title.",
+  session_id: $browser,
+  keep_browser_open: true,
+  max_steps: 5
+}')" | jq -r '.id')
+
+while true; do
+  sleep 3
+  STATUS=$(call HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')")
+  case "$(echo "$STATUS" | jq -r '.status')" in
+    completed|failed|stopped) break ;;
+  esac
 done
-
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS", "arguments": {"run_id": "'"$RUN_ID"'"}, "account": "instant_account"}' \
-  | jq '.data.data.final_result'
-
-
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "HYPERBROWSER_STOP_SESSION", "arguments": {"session_id": "'"$BROWSER_ID"'"}, "account": "instant_account"}' \
-  | jq '.result_type'
-
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "HYPERBROWSER_DELETE_PROFILE", "arguments": {"profile_id": "'"$PROFILE_ID"'"}, "account": "instant_account"}' \
-  | jq '.result_type'
+echo "$STATUS" | jq '{status, final_result: .data.final_result}'
 ```
 
 </Tab>
@@ -815,9 +849,11 @@ browser = run("ANCHOR_BROWSER_START_BROWSER_SESSION", {"timeout_minutes": 5})
 session_id = browser["id"]
 print("Live view:", browser["live_url"])
 profile_name = f"{os.environ['COMPOSIO_USER_ID']}-profile"
+profile_created = False
 try:
     # First session for this user: save its browser as their profile.
     run("ANCHOR_BROWSER_CREATE_PROFILE", {"name": profile_name, "session_id": session_id})
+    profile_created = True
     task = run(
         "ANCHOR_BROWSER_PERFORM_WEB_TASK",
         {
@@ -828,8 +864,11 @@ try:
     )
     print(task["status"], task["result"])
 finally:
-    run("ANCHOR_BROWSER_END_BROWSER_SESSION", {"session_id": session_id})
-    run("ANCHOR_BROWSER_DELETE_PROFILE", {"name": profile_name})
+    try:
+        run("ANCHOR_BROWSER_END_BROWSER_SESSION", {"session_id": session_id})
+    finally:
+        if profile_created:
+            run("ANCHOR_BROWSER_DELETE_PROFILE", {"name": profile_name})
 ```
 
 </Tab>
@@ -852,9 +891,11 @@ async function run(slug: string, args: Record<string, unknown>) {
 const browser = await run('ANCHOR_BROWSER_START_BROWSER_SESSION', { timeout_minutes: 5 });
 console.log('Live view:', browser.live_url);
 const profileName = `${userId}-profile`;
+let profileCreated = false;
 try {
   // First session for this user: save its browser as their profile.
   await run('ANCHOR_BROWSER_CREATE_PROFILE', { name: profileName, session_id: browser.id });
+  profileCreated = true;
   const task = await run('ANCHOR_BROWSER_PERFORM_WEB_TASK', {
     prompt: 'Open https://example.com and return the page title.',
     sessionId: browser.id,
@@ -862,8 +903,11 @@ try {
   });
   console.log(task.status, task.result);
 } finally {
-  await run('ANCHOR_BROWSER_END_BROWSER_SESSION', { session_id: browser.id });
-  await run('ANCHOR_BROWSER_DELETE_PROFILE', { name: profileName });
+  try {
+    await run('ANCHOR_BROWSER_END_BROWSER_SESSION', { session_id: browser.id });
+  } finally {
+    if (profileCreated) await run('ANCHOR_BROWSER_DELETE_PROFILE', { name: profileName });
+  }
 }
 ```
 
@@ -871,6 +915,7 @@ try {
 <Tab value="API">
 
 ```bash title="anchor.sh"
+set -euo pipefail
 API=https://backend.composio.dev/api/v3.1/tool_router/session
 SESSION_ID=$(curl -s -X POST $API \
   -H "x-api-key: $COMPOSIO_API_KEY" \
@@ -878,36 +923,42 @@ SESSION_ID=$(curl -s -X POST $API \
   -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["anchor_browser"]}}' \
   | jq -r '.session_id')
 
-BROWSER_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "ANCHOR_BROWSER_START_BROWSER_SESSION", "arguments": {"timeout_minutes": 5}, "account": "instant_account"}' \
-  | jq -r '.data.id')
+# call TOOL_SLUG 'ARGUMENTS_JSON': prints the tool's data, or prints the error and fails.
+call() {
+  local out
+  out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "{\"tool_slug\": \"$1\", \"arguments\": $2, \"account\": \"instant_account\"}")
+  if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
+    echo "$1 failed: $(echo "$out" | jq -c '.error')" >&2
+    return 1
+  fi
+  echo "$out" | jq '.data'
+}
+
+BROWSER=$(call ANCHOR_BROWSER_START_BROWSER_SESSION '{"timeout_minutes": 5}')
+BROWSER_ID=$(echo "$BROWSER" | jq -r '.id')
+echo "Live view: $(echo "$BROWSER" | jq -r '.live_url')"
 PROFILE_NAME="$COMPOSIO_USER_ID-profile"
+PROFILE_CREATED=false
+cleanup() {
+  # Runs on success and on any failure: end the browser, then delete the profile.
+  call ANCHOR_BROWSER_END_BROWSER_SESSION "$(jq -n --arg id "$BROWSER_ID" '{session_id: $id}')" >/dev/null || true
+  if [ "$PROFILE_CREATED" = true ]; then
+    call ANCHOR_BROWSER_DELETE_PROFILE "$(jq -n --arg name "$PROFILE_NAME" '{name: $name}')" >/dev/null || true
+  fi
+}
+trap cleanup EXIT
 
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "ANCHOR_BROWSER_CREATE_PROFILE", "arguments": {"name": "'"$PROFILE_NAME"'", "session_id": "'"$BROWSER_ID"'"}, "account": "instant_account"}' \
-  | jq '.result_type'
+call ANCHOR_BROWSER_CREATE_PROFILE "$(jq -n --arg name "$PROFILE_NAME" --arg id "$BROWSER_ID" '{name: $name, session_id: $id}')" >/dev/null
+PROFILE_CREATED=true
 
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "ANCHOR_BROWSER_PERFORM_WEB_TASK", "arguments": {"prompt": "Open https://example.com and return the page title.", "sessionId": "'"$BROWSER_ID"'", "max_steps": 3}, "account": "instant_account"}' \
-  | jq '{status: .data.status, result: .data.result}'
-
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "ANCHOR_BROWSER_END_BROWSER_SESSION", "arguments": {"session_id": "'"$BROWSER_ID"'"}, "account": "instant_account"}' \
-  | jq '.result_type'
-
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "ANCHOR_BROWSER_DELETE_PROFILE", "arguments": {"name": "'"$PROFILE_NAME"'"}, "account": "instant_account"}' \
-  | jq '.result_type'
+call ANCHOR_BROWSER_PERFORM_WEB_TASK "$(jq -n --arg id "$BROWSER_ID" '{
+  prompt: "Open https://example.com and return the page title.",
+  sessionId: $id,
+  max_steps: 3
+}')" | jq '{status, result}'
 ```
 
 </Tab>
@@ -1004,19 +1055,22 @@ def run(slug: str, arguments: dict) -> dict:
 
 
 profile_id = run("KERNEL_CREATE_PROFILE", {})["id"]
-browser = run(
-    "KERNEL_CREATE_BROWSER",
-    {"timeout_seconds": 30, "profile": {"id": profile_id, "save_changes": True}},
-)
-browser_id = browser.get("session_id") or browser["id"]
 try:
-    page = run(
-        "KERNEL_BROWSER_CURL",
-        {"id_or_name": browser_id, "url": "https://example.com", "timeout_ms": 20000},
+    browser = run(
+        "KERNEL_CREATE_BROWSER",
+        {"timeout_seconds": 30, "profile": {"id": profile_id, "save_changes": True}},
     )
-    print(page["status"], page["body"][:200])
+    browser_id = browser.get("session_id") or browser["id"]
+    try:
+        page = run(
+            "KERNEL_BROWSER_CURL",
+            {"id_or_name": browser_id, "url": "https://example.com", "timeout_ms": 20000},
+        )
+        print(page["status"], page["body"][:200])
+    finally:
+        # Deleting the browser saves its cookies into the profile.
+        run("KERNEL_DELETE_BROWSER", {"id_or_name": browser_id})
 finally:
-    run("KERNEL_DELETE_BROWSER", {"id_or_name": browser_id})
     run("KERNEL_DELETE_PROFILE", {"id_or_name": profile_id})
 ```
 
@@ -1038,20 +1092,24 @@ async function run(slug: string, args: Record<string, unknown>) {
 }
 
 const profile = await run('KERNEL_CREATE_PROFILE', {});
-const browser = await run('KERNEL_CREATE_BROWSER', {
-  timeout_seconds: 30,
-  profile: { id: profile.id, save_changes: true },
-});
-const browserId = browser.session_id ?? browser.id;
 try {
-  const page = await run('KERNEL_BROWSER_CURL', {
-    id_or_name: browserId,
-    url: 'https://example.com',
-    timeout_ms: 20000,
+  const browser = await run('KERNEL_CREATE_BROWSER', {
+    timeout_seconds: 30,
+    profile: { id: profile.id, save_changes: true },
   });
-  console.log(page.status, String(page.body).slice(0, 200));
+  const browserId = browser.session_id ?? browser.id;
+  try {
+    const page = await run('KERNEL_BROWSER_CURL', {
+      id_or_name: browserId,
+      url: 'https://example.com',
+      timeout_ms: 20000,
+    });
+    console.log(page.status, String(page.body).slice(0, 200));
+  } finally {
+    // Deleting the browser saves its cookies into the profile.
+    await run('KERNEL_DELETE_BROWSER', { id_or_name: browserId });
+  }
 } finally {
-  await run('KERNEL_DELETE_BROWSER', { id_or_name: browserId });
   await run('KERNEL_DELETE_PROFILE', { id_or_name: profile.id });
 }
 ```
@@ -1060,6 +1118,7 @@ try {
 <Tab value="API">
 
 ```bash title="kernel.sh"
+set -euo pipefail
 API=https://backend.composio.dev/api/v3.1/tool_router/session
 SESSION_ID=$(curl -s -X POST $API \
   -H "x-api-key: $COMPOSIO_API_KEY" \
@@ -1067,35 +1126,35 @@ SESSION_ID=$(curl -s -X POST $API \
   -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["kernel"]}}' \
   | jq -r '.session_id')
 
-PROFILE_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "KERNEL_CREATE_PROFILE", "arguments": {}, "account": "instant_account"}' \
-  | jq -r '.data.id')
+# call TOOL_SLUG 'ARGUMENTS_JSON': prints the tool's data, or prints the error and fails.
+call() {
+  local out
+  out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "{\"tool_slug\": \"$1\", \"arguments\": $2, \"account\": \"instant_account\"}")
+  if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
+    echo "$1 failed: $(echo "$out" | jq -c '.error')" >&2
+    return 1
+  fi
+  echo "$out" | jq '.data'
+}
 
-BROWSER_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "KERNEL_CREATE_BROWSER", "arguments": {"timeout_seconds": 30, "profile": {"id": "'"$PROFILE_ID"'", "save_changes": true}}, "account": "instant_account"}' \
-  | jq -r '.data.session_id // .data.id')
+PROFILE_ID=$(call KERNEL_CREATE_PROFILE '{}' | jq -r '.id')
+BROWSER_ID=""
+cleanup() {
+  # Runs on success and on any failure. Deleting the browser saves its cookies into the profile.
+  if [ -n "$BROWSER_ID" ]; then
+    call KERNEL_DELETE_BROWSER "$(jq -n --arg id "$BROWSER_ID" '{id_or_name: $id}')" >/dev/null || true
+  fi
+  call KERNEL_DELETE_PROFILE "$(jq -n --arg id "$PROFILE_ID" '{id_or_name: $id}')" >/dev/null || true
+}
+trap cleanup EXIT
 
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "KERNEL_BROWSER_CURL", "arguments": {"id_or_name": "'"$BROWSER_ID"'", "url": "https://example.com", "timeout_ms": 20000}, "account": "instant_account"}' \
-  | jq '{status: .data.status, body: .data.body[:200]}'
+BROWSER_ID=$(call KERNEL_CREATE_BROWSER "$(jq -n --arg profile "$PROFILE_ID" '{timeout_seconds: 30, profile: {id: $profile, save_changes: true}}')" | jq -r '.session_id // .id')
 
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "KERNEL_DELETE_BROWSER", "arguments": {"id_or_name": "'"$BROWSER_ID"'"}, "account": "instant_account"}' \
-  | jq '.result_type'
-
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "KERNEL_DELETE_PROFILE", "arguments": {"id_or_name": "'"$PROFILE_ID"'"}, "account": "instant_account"}' \
-  | jq '.result_type'
+call KERNEL_BROWSER_CURL "$(jq -n --arg id "$BROWSER_ID" '{id_or_name: $id, url: "https://example.com", timeout_ms: 20000}')" \
+  | jq '{status, body: .body[:200]}'
 ```
 
 </Tab>
