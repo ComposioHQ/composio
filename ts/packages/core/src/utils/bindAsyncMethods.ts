@@ -13,7 +13,6 @@ export function bindAsyncMethods<T extends object>(instance: T): T {
   const proto = Object.getPrototypeOf(instance);
   // Objects returned by factory functions carry their methods as own properties.
   const methodSource = proto === Object.prototype || proto === null ? instance : proto;
-  const methods = instance as unknown as Record<string, (...args: unknown[]) => unknown>;
   for (const name of Object.getOwnPropertyNames(methodSource)) {
     const descriptor = Object.getOwnPropertyDescriptor(methodSource, name);
     if (
@@ -21,7 +20,12 @@ export function bindAsyncMethods<T extends object>(instance: T): T {
       typeof descriptor?.value === 'function' &&
       descriptor.value.constructor.name === 'AsyncFunction'
     ) {
-      methods[name] = descriptor.value.bind(instance);
+      Object.defineProperty(instance, name, {
+        value: descriptor.value.bind(instance),
+        writable: true,
+        enumerable: true,
+        configurable: true,
+      });
     }
   }
   return instance;

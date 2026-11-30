@@ -56,12 +56,6 @@
   {
     "ruleId": "py-unchecked-ignore",
     "file": "python/composio/core/models/base.py",
-    "source": "                \"environment\": _environment,  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/core/models/base.py",
     "source": "        return {k: v for k, v in payload.items()}  # type: ignore",
     "count": 1
   },
@@ -213,18 +207,6 @@
     "ruleId": "ts-double-assertion",
     "file": "ts/packages/core/src/models/Triggers.ts",
     "source": "      originalPayload: payload as unknown as Record<string, unknown>,",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/core/src/telemetry/Telemetry.ts",
-    "source": "      (instance as unknown as Record<string, Function>)[name] = async (...args: unknown[]) => {",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/core/src/telemetry/Telemetry.ts",
-    "source": "      const originalMethod = (instance as unknown as Record<string, Function>)[name] as (",
     "count": 1
   },
   {
