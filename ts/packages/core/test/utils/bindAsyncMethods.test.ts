@@ -34,6 +34,17 @@ describe('bindAsyncMethods', () => {
     await expect(isBound()).resolves.toBe(true);
   });
 
+  it('binds own async methods of null-prototype objects', async () => {
+    const bare = Object.assign(Object.create(null) as { isBound(): Promise<boolean> }, {
+      async isBound(this: unknown) {
+        return this === bare;
+      },
+    });
+    // oxlint-disable-next-line typescript/unbound-method -- detaching the method is the behavior under test
+    const { isBound } = bindAsyncMethods(bare);
+    await expect(isBound()).resolves.toBe(true);
+  });
+
   it('binds async methods inherited from a parent class, preferring the override', async () => {
     class Base {
       label = 'base';

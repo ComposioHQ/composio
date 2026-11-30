@@ -11,13 +11,11 @@
  */
 export function bindAsyncMethods<T extends object>(instance: T): T {
   const bound = new Set<string>();
+  const proto: object | null = Object.getPrototypeOf(instance);
   // Factory-built objects carry their methods as own properties; class instances
   // inherit them, possibly from several classes. The most-derived definition wins.
   for (
-    let source: object | null =
-      Object.getPrototypeOf(instance) === Object.prototype
-        ? instance
-        : Object.getPrototypeOf(instance);
+    let source: object | null = proto === Object.prototype || proto === null ? instance : proto;
     source !== null && source !== Object.prototype;
     source = Object.getPrototypeOf(source)
   ) {
