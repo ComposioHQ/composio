@@ -56,46 +56,42 @@ A run that pauses once for sign-in costs $0.50.
 
 Don't rewrite the code by hand. Give your coding agent the prompt below. It downloads the skill, a single `SKILL.md` file that holds every tool name, field and edge case, and tells your agent what to change and how to check it. You don't need to install anything first.
 
-<Steps>
-<Step>
-<StepTitle>Give your agent this prompt</StepTitle>
-
 Run it from the root of your app, with `COMPOSIO_API_KEY` set. To read the skill first, open `https://docs.composio.dev/assets/skills/migrate-browser-use-to-browserbase/SKILL.md`.
 
 ```text
-Migrate this app from Browser Use to Browserbase on Composio Instant (toolkit `browserbase_tool`).
+Migrate this app from Browser Use to Browserbase on Composio Instant (toolkit
+`browserbase_tool`).
 
-Use the skill `migrate-browser-use-to-browserbase`. If it isn't installed, download
+Use the skill `migrate-browser-use-to-browserbase`. If it isn't installed,
+download
 https://docs.composio.dev/assets/skills/migrate-browser-use-to-browserbase/SKILL.md
-into your skills folder first (for Claude Code: .claude/skills/migrate-browser-use-to-browserbase/SKILL.md),
-then follow it step by step. List every place the app uses Browser Use and say what each one
+into your skills folder first (for Claude Code:
+.claude/skills/migrate-browser-use-to-browserbase/SKILL.md), then follow it
+step by step. List every place the app uses Browser Use and say what each one
 becomes, before you change anything.
 
 Rules:
-- Keep what the user sees the same wherever Browserbase allows it. Where it can't, do the
-  closest thing, and tell me what changed for the user.
+- Keep what the user sees the same wherever Browserbase allows it. Where it
+  can't, do the closest thing, and tell me what changed for the user.
 - Keep the same Composio API key and project. Don't add a Browserbase key.
-- Use one Composio user ID per end user, so one user can never reach another user's browser or profile.
-- Never put passwords in the task text. Users sign in themselves, in the live browser.
+- Use one Composio user ID per end user, so one user can never reach another
+  user's browser or profile.
+- Never put passwords in the task text. Users sign in themselves, in the live
+  browser.
 - Ask me before any test that costs money.
 
 When you're done:
-1. Type-check and build the app (compile it if it is a plain script), and search again for any
-   Browser Use reference left.
-2. Test with COMPOSIO_API_KEY from the environment: one plain run (open https://example.com and
-   report the page title) and one stop. If the app has a sign-in flow, one run on a site that
-   needs sign-in, without signing in. Stop every run and delete every profile you create.
-3. Report the files you changed, each Browser Use feature and what replaced it, the spend, and
-   the test results.
+1. Type-check and build the app (compile it if it is a plain script), and
+   search again for any Browser Use reference left.
+2. Test with COMPOSIO_API_KEY from the environment: one plain run (open
+   https://example.com and report the page title) and one stop. If the app has
+   a sign-in flow, one run on a site that needs sign-in, without signing in.
+   Stop every run and delete every profile you create.
+3. Report the files you changed, each Browser Use feature and what replaced
+   it, the spend, and the test results.
 ```
-</Step>
 
-<Step>
-<StepTitle>Check what it reports</StepTitle>
-
-The agent ends with the files it changed, each Browser Use feature and its replacement, what changed for your users, and the test results. The plain run should reach `COMPLETED` with the page title in `result.summary`, and the stop should read back `STOPPED`. Review the diff before you ship.
-</Step>
-</Steps>
+When it finishes, your agent reports the files it changed, each Browser Use feature and its replacement, what changed for your users, and the test results. The plain run should reach `COMPLETED` with the page title in `result.summary`, and the stop should read back `STOPPED`. Review the diff before you ship.
 
 ## If something fails
 
