@@ -70,7 +70,7 @@ The header value is JSON of at most 4096 bytes holding up to 10 observations. Th
 
 A local error is recorded once, under the outermost SDK method it escaped, and only when it did not come from an API response or a failed request, which the request observation already covers.
 
-Observations never contain error messages, stack traces, tool arguments or results, query strings, identifiers from URL paths, API keys, or user IDs.
+Observations never contain error messages, stack traces, tool arguments or results, query strings, identifiers from URL paths, API keys, or user IDs. Composio keeps them for 90 days and deletes them with your organization.
 
 ## Turning observations off
 

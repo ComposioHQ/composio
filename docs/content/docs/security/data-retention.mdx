@@ -43,7 +43,7 @@ The TypeScript (`@composio/core`) and Python (`composio`) SDKs send two kinds of
 - A request: the HTTP method, the URL path with IDs replaced by `:id` and the query removed, the response's `x-request-id`, the duration, the outcome (`ok`, `http_error`, `network_error`, `timeout` or `aborted`) and the status code.
 - A local error: the SDK method it escaped (such as `tools.execute`), the error's class name and the duration. Errors that came from an API response are not reported this way.
 
-Observations never contain error messages, stack traces, tool arguments or results, query strings, API keys, or user IDs.
+Observations never contain error messages, stack traces, tool arguments or results, query strings, API keys, or user IDs. Composio keeps them for 90 days and deletes them with your organization.
 
 To turn observations off, pass `allowTracking: false` in TypeScript or `allow_tracking=False` in Python, or set `COMPOSIO_DISABLE_TELEMETRY`, `DO_NOT_TRACK` or `TELEMETRY_DISABLED` to `1`, `true` or `yes`. A Python client given its own `http_client` sends no observations. The identity headers are always sent.
 
