@@ -1,0 +1,1346 @@
+{
+  "version": 1,
+  "profiles": {
+    "preserve": {
+      "description": "Retain authored default annotations and materialize them at every schema depth; preserve required and optional acceptance."
+    },
+    "suppress": {
+      "description": "Remove default annotations only at schema positions and do not materialize them at any depth; preserve the same required and optional acceptance. Literal data remains untouched."
+    }
+  },
+  "cases": [
+    {
+      "id": "top-level-defaults-preserve-optionality",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string"
+          },
+          "n": {
+            "type": "integer",
+            "default": 3
+          },
+          "optional": {
+            "type": "string"
+          }
+        },
+        "required": ["q"]
+      },
+      "defaultPaths": ["/properties/n/default"],
+      "instances": [
+        {
+          "input": {
+            "q": "x"
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "q": "x",
+              "n": 3
+            },
+            "suppress": {
+              "q": "x"
+            }
+          }
+        },
+        {
+          "input": {
+            "q": "x",
+            "n": 8
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "q": "x",
+              "n": 8
+            },
+            "suppress": {
+              "q": "x",
+              "n": 8
+            }
+          }
+        },
+        {
+          "input": {},
+          "accepted": false
+        },
+        {
+          "input": {
+            "q": "x",
+            "optional": null
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "nested-defaults-suppress-recursively",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "cfg": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          }
+        },
+        "required": ["cfg"]
+      },
+      "defaultPaths": ["/properties/cfg/properties/enabled/default"],
+      "instances": [
+        {
+          "input": {
+            "cfg": {}
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "cfg": {
+                "enabled": true
+              }
+            },
+            "suppress": {
+              "cfg": {}
+            }
+          }
+        },
+        {
+          "input": {
+            "cfg": {
+              "enabled": false
+            }
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "cfg": {
+                "enabled": false
+              }
+            },
+            "suppress": {
+              "cfg": {
+                "enabled": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "default-named-properties-and-literals-stay-data",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "default": {
+            "type": "string",
+            "default": "fallback"
+          },
+          "payload": {
+            "const": {
+              "default": {
+                "$ref": "literal"
+              }
+            }
+          }
+        },
+        "required": ["payload"]
+      },
+      "defaultPaths": ["/properties/default/default"],
+      "instances": [
+        {
+          "input": {
+            "payload": {
+              "default": {
+                "$ref": "literal"
+              }
+            }
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "default": "fallback",
+              "payload": {
+                "default": {
+                  "$ref": "literal"
+                }
+              }
+            },
+            "suppress": {
+              "payload": {
+                "default": {
+                  "$ref": "literal"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "unsupportedProviders": ["python/langchain", "python/langgraph"]
+    },
+    {
+      "id": "dynamic-value-defaults-follow-profile",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        }
+      },
+      "defaultPaths": ["/additionalProperties/properties/enabled/default"],
+      "instances": [
+        {
+          "input": {
+            "name": "a",
+            "extra": {}
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "name": "a",
+              "extra": {
+                "enabled": false
+              }
+            },
+            "suppress": {
+              "name": "a",
+              "extra": {}
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "pattern-value-defaults-follow-profile",
+      "schema": {
+        "type": "object",
+        "patternProperties": {
+          "^p_": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "default": "auto"
+              }
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "defaultPaths": ["/patternProperties/^p_/properties/mode/default"],
+      "instances": [
+        {
+          "input": {
+            "p_a": {}
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "p_a": {
+                "mode": "auto"
+              }
+            },
+            "suppress": {
+              "p_a": {}
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "array-item-defaults-follow-profile",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "flag": {
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            }
+          }
+        },
+        "required": ["rows"]
+      },
+      "defaultPaths": ["/properties/rows/items/properties/flag/default"],
+      "instances": [
+        {
+          "input": {
+            "rows": [
+              {},
+              {
+                "flag": false
+              }
+            ]
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "rows": [
+                {
+                  "flag": true
+                },
+                {
+                  "flag": false
+                }
+              ]
+            },
+            "suppress": {
+              "rows": [
+                {},
+                {
+                  "flag": false
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "reference-into-default-is-profile-dependent",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "default": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "value": {
+            "$ref": "#/properties/x/default"
+          }
+        },
+        "required": ["value"]
+      },
+      "defaultPaths": ["/properties/x/default"],
+      "constructionErrors": {
+        "suppress": "unresolved-reference"
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 2
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "x": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "value": 2
+            }
+          }
+        },
+        {
+          "input": {
+            "value": 0
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "required-default-does-not-make-property-optional",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "default": "fallback"
+          }
+        },
+        "required": ["q"]
+      },
+      "defaultPaths": ["/properties/q/default"],
+      "instances": [
+        {
+          "input": {},
+          "accepted": false
+        },
+        {
+          "input": {
+            "q": "provided"
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "q": "provided"
+            },
+            "suppress": {
+              "q": "provided"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "reference-object-materializes-nested-default",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "Config": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          }
+        },
+        "properties": {
+          "cfg": {
+            "$ref": "#/$defs/Config"
+          }
+        },
+        "required": ["cfg"]
+      },
+      "defaultPaths": ["/$defs/Config/properties/enabled/default"],
+      "instances": [
+        {
+          "input": {
+            "cfg": {}
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "cfg": {
+                "enabled": true
+              }
+            },
+            "suppress": {
+              "cfg": {}
+            }
+          }
+        },
+        {
+          "input": {
+            "cfg": {
+              "enabled": false
+            }
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "cfg": {
+                "enabled": false
+              }
+            },
+            "suppress": {
+              "cfg": {
+                "enabled": false
+              }
+            }
+          }
+        }
+      ],
+      "providerDefaultPaths": {
+        "python/langchain": ["/properties/cfg/properties/enabled/default"],
+        "python/langgraph": ["/properties/cfg/properties/enabled/default"]
+      }
+    },
+    {
+      "id": "invalid-default-coercion-is-explicitly-rejected",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "integer",
+            "default": "4"
+          }
+        }
+      },
+      "defaultPaths": ["/properties/n/default"],
+      "constructionErrors": {
+        "preserve": "invalid-default"
+      },
+      "instances": [
+        {
+          "input": {
+            "n": 2
+          },
+          "accepted": true,
+          "outputs": {
+            "suppress": {
+              "n": 2
+            }
+          }
+        },
+        {
+          "input": {},
+          "accepted": true,
+          "outputs": {
+            "suppress": {}
+          }
+        },
+        {
+          "input": {
+            "n": "4"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "conflicting-allof-defaults-are-explicitly-rejected",
+      "schema": {
+        "type": "object",
+        "allOf": [
+          {
+            "properties": {
+              "n": {
+                "type": "integer",
+                "default": 1
+              }
+            }
+          },
+          {
+            "properties": {
+              "n": {
+                "type": "integer",
+                "default": 2
+              }
+            }
+          }
+        ]
+      },
+      "defaultPaths": ["/allOf/0/properties/n/default", "/allOf/1/properties/n/default"],
+      "constructionErrors": {
+        "preserve": "invalid-default"
+      },
+      "instances": [
+        {
+          "input": {},
+          "accepted": true,
+          "outputs": {
+            "suppress": {}
+          }
+        },
+        {
+          "input": {
+            "n": 3
+          },
+          "accepted": true,
+          "outputs": {
+            "suppress": {
+              "n": 3
+            }
+          }
+        },
+        {
+          "input": {
+            "n": "3"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "composed-defaults-preserve-optional-fields",
+      "schema": {
+        "type": "object",
+        "allOf": [
+          {
+            "properties": {
+              "n": {
+                "type": "integer",
+                "default": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "q": {
+                "type": "string"
+              }
+            },
+            "required": ["q"]
+          }
+        ]
+      },
+      "defaultPaths": ["/allOf/0/properties/n/default"],
+      "instances": [
+        {
+          "input": {
+            "q": "x"
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "q": "x",
+              "n": 3
+            },
+            "suppress": {
+              "q": "x"
+            }
+          }
+        },
+        {
+          "input": {},
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "defaults-cannot-violate-ancestor-assertions",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "integer",
+            "default": 3
+          }
+        },
+        "maxProperties": 0
+      },
+      "defaultPaths": ["/properties/n/default"],
+      "instances": [
+        {
+          "input": {},
+          "accepted": true,
+          "outputs": {
+            "preserve": {},
+            "suppress": {}
+          }
+        },
+        {
+          "input": {
+            "n": 3
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "anyOf-defaults-follow-matching-discriminator",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": ["a", "b"]
+          }
+        },
+        "required": ["kind"],
+        "anyOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "a"
+              },
+              "n": {
+                "type": "integer",
+                "default": 1
+              }
+            }
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "b"
+              },
+              "n": {
+                "type": "integer",
+                "default": 2
+              }
+            }
+          }
+        ]
+      },
+      "defaultPaths": ["/anyOf/0/properties/n/default", "/anyOf/1/properties/n/default"],
+      "instances": [
+        {
+          "input": {
+            "kind": "a"
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "kind": "a",
+              "n": 1
+            },
+            "suppress": {
+              "kind": "a"
+            }
+          }
+        },
+        {
+          "input": {
+            "kind": "b"
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "kind": "b",
+              "n": 2
+            },
+            "suppress": {
+              "kind": "b"
+            }
+          }
+        },
+        {
+          "input": {
+            "kind": "c"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "oneOf-defaults-follow-matching-discriminator",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": ["a", "b"]
+          }
+        },
+        "required": ["kind"],
+        "oneOf": [
+          {
+            "properties": {
+              "kind": {
+                "const": "a"
+              },
+              "n": {
+                "type": "integer",
+                "default": 1
+              }
+            }
+          },
+          {
+            "properties": {
+              "kind": {
+                "const": "b"
+              },
+              "n": {
+                "type": "integer",
+                "default": 2
+              }
+            }
+          }
+        ]
+      },
+      "defaultPaths": ["/oneOf/0/properties/n/default", "/oneOf/1/properties/n/default"],
+      "instances": [
+        {
+          "input": {
+            "kind": "a"
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "kind": "a",
+              "n": 1
+            },
+            "suppress": {
+              "kind": "a"
+            }
+          }
+        },
+        {
+          "input": {
+            "kind": "b"
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "kind": "b",
+              "n": 2
+            },
+            "suppress": {
+              "kind": "b"
+            }
+          }
+        },
+        {
+          "input": {
+            "kind": "c"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "conditional-defaults-follow-original-input",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": ["kind"],
+        "if": {
+          "properties": {
+            "kind": {
+              "const": "a"
+            }
+          },
+          "required": ["kind"]
+        },
+        "then": {
+          "properties": {
+            "n": {
+              "type": "integer",
+              "default": 3
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "n": {
+              "type": "integer",
+              "default": 4
+            }
+          }
+        }
+      },
+      "defaultPaths": ["/then/properties/n/default", "/else/properties/n/default"],
+      "instances": [
+        {
+          "input": {
+            "kind": "a"
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "kind": "a",
+              "n": 3
+            },
+            "suppress": {
+              "kind": "a"
+            }
+          }
+        },
+        {
+          "input": {
+            "kind": "b"
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "kind": "b",
+              "n": 4
+            },
+            "suppress": {
+              "kind": "b"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "dependencies-defaults-follow-key-presence",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "trigger": {
+            "type": "boolean"
+          }
+        },
+        "dependencies": {
+          "trigger": {
+            "properties": {
+              "n": {
+                "type": "integer",
+                "default": 3
+              }
+            }
+          }
+        }
+      },
+      "defaultPaths": ["/dependencies/trigger/properties/n/default"],
+      "instances": [
+        {
+          "input": {
+            "trigger": false
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "trigger": false,
+              "n": 3
+            },
+            "suppress": {
+              "trigger": false
+            }
+          }
+        },
+        {
+          "input": {},
+          "accepted": true,
+          "outputs": {
+            "preserve": {},
+            "suppress": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "dependentSchemas-defaults-follow-key-presence",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "trigger": {
+            "type": "boolean"
+          }
+        },
+        "dependentSchemas": {
+          "trigger": {
+            "properties": {
+              "n": {
+                "type": "integer",
+                "default": 3
+              }
+            }
+          }
+        },
+        "$schema": "https://json-schema.org/draft/2020-12/schema"
+      },
+      "defaultPaths": ["/dependentSchemas/trigger/properties/n/default"],
+      "instances": [
+        {
+          "input": {
+            "trigger": false
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "trigger": false,
+              "n": 3
+            },
+            "suppress": {
+              "trigger": false
+            }
+          }
+        },
+        {
+          "input": {},
+          "accepted": true,
+          "outputs": {
+            "preserve": {},
+            "suppress": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "legacy-tuple-defaults-include-tail",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": [
+              {
+                "type": "object",
+                "properties": {
+                  "flag": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                }
+              }
+            ],
+            "additionalItems": {
+              "type": "object",
+              "properties": {
+                "flag": {
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          }
+        },
+        "required": ["rows"]
+      },
+      "defaultPaths": [
+        "/properties/rows/items/0/properties/flag/default",
+        "/properties/rows/additionalItems/properties/flag/default"
+      ],
+      "instances": [
+        {
+          "input": {
+            "rows": [{}, {}]
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "rows": [
+                {
+                  "flag": true
+                },
+                {
+                  "flag": false
+                }
+              ]
+            },
+            "suppress": {
+              "rows": [{}, {}]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "prefix-defaults-include-tail",
+      "schema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "object",
+                "properties": {
+                  "flag": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                }
+              }
+            ],
+            "items": {
+              "type": "object",
+              "properties": {
+                "flag": {
+                  "type": "boolean",
+                  "default": false
+                }
+              }
+            }
+          }
+        },
+        "required": ["rows"]
+      },
+      "defaultPaths": [
+        "/properties/rows/prefixItems/0/properties/flag/default",
+        "/properties/rows/items/properties/flag/default"
+      ],
+      "instances": [
+        {
+          "input": {
+            "rows": [{}, {}]
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "rows": [
+                {
+                  "flag": true
+                },
+                {
+                  "flag": false
+                }
+              ]
+            },
+            "suppress": {
+              "rows": [{}, {}]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "referenced-scalar-default-materializes-optional-field",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "default": 3
+          }
+        },
+        "properties": {
+          "n": {
+            "$ref": "#/$defs/N"
+          }
+        }
+      },
+      "defaultPaths": ["/$defs/N/default"],
+      "instances": [
+        {
+          "input": {},
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "n": 3
+            },
+            "suppress": {}
+          }
+        }
+      ],
+      "providerDefaultPaths": {
+        "python/langchain": ["/properties/n/default"],
+        "python/langgraph": ["/properties/n/default"]
+      }
+    },
+    {
+      "id": "ref-sibling-default-overrides-target-annotation",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "default": 1
+          }
+        },
+        "properties": {
+          "n": {
+            "$ref": "#/$defs/N",
+            "default": 2
+          }
+        }
+      },
+      "defaultPaths": ["/$defs/N/default", "/properties/n/default"],
+      "instances": [
+        {
+          "input": {},
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "n": 2
+            },
+            "suppress": {}
+          }
+        }
+      ],
+      "providerDefaultPaths": {
+        "python/langchain": ["/properties/n/default"],
+        "python/langgraph": ["/properties/n/default"]
+      }
+    },
+    {
+      "id": "array-default-values-are-cloned-and-materialized",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "default": [{}],
+            "items": {
+              "type": "object",
+              "properties": {
+                "flag": {
+                  "type": "boolean",
+                  "default": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "defaultPaths": [
+        "/properties/rows/default",
+        "/properties/rows/items/properties/flag/default"
+      ],
+      "instances": [
+        {
+          "input": {},
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "rows": [
+                {
+                  "flag": true
+                }
+              ]
+            },
+            "suppress": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "same-allof-default-values-materialize-once",
+      "schema": {
+        "type": "object",
+        "allOf": [
+          {
+            "properties": {
+              "v": {
+                "type": "object",
+                "default": {
+                  "flags": [true, null],
+                  "n": 1
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "v": {
+                "type": "object",
+                "default": {
+                  "n": 1.0,
+                  "flags": [true, null]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "defaultPaths": ["/allOf/0/properties/v/default", "/allOf/1/properties/v/default"],
+      "instances": [
+        {
+          "input": {},
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "v": {
+                "flags": [true, null],
+                "n": 1
+              }
+            },
+            "suppress": {}
+          }
+        }
+      ]
+    },
+    {
+      "id": "nonterminating-default-expansion-is-rejected",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "Node": {
+            "type": "object",
+            "properties": {
+              "next": {
+                "$ref": "#/$defs/Node",
+                "default": {}
+              }
+            }
+          }
+        },
+        "properties": {
+          "head": {
+            "$ref": "#/$defs/Node"
+          }
+        },
+        "required": ["head"]
+      },
+      "defaultPaths": ["/$defs/Node/properties/next/default"],
+      "instances": [
+        {
+          "input": {
+            "head": {}
+          },
+          "accepted": true,
+          "outputs": {
+            "preserve": {
+              "head": {}
+            },
+            "suppress": {
+              "head": {}
+            }
+          }
+        }
+      ],
+      "constructionErrors": {
+        "preserve": "invalid-default"
+      },
+      "unsupportedProviders": ["python/langchain", "python/langgraph"]
+    },
+    {
+      "id": "allOf-array-item-default-conflict",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "allOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "n": {
+                      "type": "integer",
+                      "default": 1
+                    }
+                  }
+                }
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "n": {
+                      "type": "integer",
+                      "default": 2
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "constructionErrors": {
+        "preserve": "invalid-default"
+      },
+      "defaultPaths": [
+        "/properties/rows/allOf/0/items/properties/n/default",
+        "/properties/rows/allOf/1/items/properties/n/default"
+      ],
+      "instances": [
+        {
+          "input": {
+            "rows": [{}]
+          },
+          "accepted": true,
+          "outputs": {
+            "suppress": {
+              "rows": [{}]
+            }
+          }
+        },
+        {
+          "input": {
+            "rows": [
+              {
+                "n": 3
+              }
+            ]
+          },
+          "accepted": true,
+          "outputs": {
+            "suppress": {
+              "rows": [
+                {
+                  "n": 3
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
