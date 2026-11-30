@@ -21,6 +21,7 @@ from pysher.connection import Connection as PusherConnection
 
 from composio import exceptions
 from composio.client import HttpClient
+from composio.client.observations import observe_local_failures
 from composio.client.types import trigger_instance_upsert_response
 from composio.core.models.base import Resource, credential_headers
 from composio.core.models.internal import Internal
@@ -1372,6 +1373,7 @@ class Triggers(Resource):
             user_id=none_to_omit(user_id),
         )
 
+    @observe_local_failures("triggers.subscribe")
     def subscribe(
         self,
         timeout: float = 15.0,

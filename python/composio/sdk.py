@@ -11,6 +11,7 @@ from composio_client import Auth, AutoAuth, ProjectAuth, Scope, UserAuth
 
 from composio import exceptions
 from composio.client import DEFAULT_MAX_RETRIES, APIEnvironment, HttpClient
+from composio.client.observations import observations_enabled
 from composio.core.models import (
     AuthConfigs,
     ConnectedAccounts,
@@ -22,6 +23,7 @@ from composio.core.models import (
     Triggers,
     Webhooks,
 )
+from composio.core.models.base import allow_tracking
 from composio.core.models.mcp import MCP
 from composio.core.provider import TTool, TToolCollection
 from composio.core.provider._openai import (
@@ -51,7 +53,6 @@ class SDKConfig(te.TypedDict):
     base_url: te.NotRequired[str]
     timeout: te.NotRequired[int]
     max_retries: te.NotRequired[int]
-    # Deprecated: accepted for backward compatibility; the SDK sends no telemetry.
     allow_tracking: te.NotRequired[bool]
     file_download_dir: te.NotRequired[str]
     toolkit_versions: te.NotRequired[ToolkitVersionParam]
@@ -220,8 +221,19 @@ class Composio(t.Generic[TTool, TToolCollection], WithLogger):
             - Providing a value REPLACES the default. Include ``~/.composio/temp`` in
               your list if you want the default staging dir to keep working.
             - On Windows, entries are compared case-insensitively.
+        :param allow_tracking: Set to ``False`` to turn off client observations.
+            While they are on, the SDK records the method, route, status, outcome
+            and duration of each request to the Composio API, and the class name
+            of exceptions raised inside SDK code, and sends them in the
+            ``x-composio-client-telemetry`` header of the next request to the API.
+            Messages, tracebacks, arguments and query strings are never sent.
+            ``COMPOSIO_DISABLE_TELEMETRY``, ``DO_NOT_TRACK`` or
+            ``TELEMETRY_DISABLED`` set to ``1``, ``true`` or ``yes``, or the
+            ``composio.core.models.base.allow_tracking`` context variable set to
+            ``False``, also turn them off. Defaults to ``True``.
         :param http_client: An ``httpx.Client`` the SDK sends every API request
             through (custom transports, proxies, or mocked transports in tests).
+            With one, the SDK records no client observations.
         :param logger: A ``logging.Logger`` that receives the ``Composio``
             instance's log records and the records the underlying
             ``composio_client`` emits (its per-request lifecycle records at
@@ -290,6 +302,11 @@ class Composio(t.Generic[TTool, TToolCollection], WithLogger):
             http_client=kwargs.get("http_client"),
             logger=logger,
             logging_level=logging_level,
+            client_observations=observations_enabled(
+                allow_tracking=kwargs.get("allow_tracking", True)
+                and allow_tracking.get(),
+                environ=os.environ,
+            ),
         )
         self.provider = actual_provider
         sensitive_file_upload_protection: bool = kwargs.get(

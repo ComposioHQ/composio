@@ -25,6 +25,7 @@ from composio_client.types.tool_router.session_proxy_execute_response import (
 from pydantic import BaseModel as PydanticBaseModel
 
 from composio.client import HttpClient
+from composio.client.observations import observe_local_failures
 from composio.client.types import (
     Tool,
     ToolkitMinimal,
@@ -633,6 +634,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             ),
         )
 
+    @observe_local_failures("tools.get")
     def get(
         self,
         user_id: str,
@@ -863,6 +865,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             ),
         )
 
+    @observe_local_failures("tools.execute")
     def execute(
         self,
         slug: str,
