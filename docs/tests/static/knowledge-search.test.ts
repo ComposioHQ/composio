@@ -977,6 +977,101 @@ describe('public knowledge search service', () => {
     expect(execution.timings.semanticDurationMs).not.toBeNull();
   });
 
+  test('prepares semantic search before its timeout starts', async () => {
+    const toolkit = publicKnowledgeCandidateFromSearchRecord(record({
+      id: 'calendar-toolkit', title: 'Calendar tools', sourceType: 'toolkit', pageRank: 1_500,
+    }));
+    const kb = publicKnowledgeCandidateFromSearchRecord(record({
+      id: 'calendar-kb', title: 'Repair calendar authorization', sourceType: 'kb', pageRank: 1_900,
+    }));
+    let prepared = false;
+
+    const execution = await searchPublicKnowledge({
+      query: 'why did my calendar connection stop working',
+      filter: 'all',
+      headers: new Headers(),
+    }, {
+      hybridEnabled: () => true,
+      searchKeywordCandidates: async () => ({ candidates: [toolkit] }),
+      prepareSemanticSearch: () => new Promise(resolve => setTimeout(() => {
+        prepared = true;
+        resolve();
+      }, 50)),
+      semanticTimeoutMs: () => 20,
+      searchSemanticCandidates: async () => {
+        if (!prepared) throw new Error('semantic-request-failed');
+        return [kb];
+      },
+      searchLocalCandidates: async () => [],
+      previewOverlayEnabled: () => false,
+    });
+
+    expect(execution.response).toMatchObject({ mode: 'hybrid' });
+  });
+
+  test('keeps keyword hits on pages the semantic index does not cover', async () => {
+    const changed = publicKnowledgeCandidateFromSearchRecord(record({
+      id: 'calendar-kb', title: 'Repair calendar authorization', sourceType: 'kb', pageRank: 1_900,
+    }));
+    const toolkit = publicKnowledgeCandidateFromSearchRecord(record({
+      id: 'calendar-toolkit', title: 'Calendar tools', sourceType: 'toolkit', pageRank: 1_500,
+    }));
+    const search = (
+      keyword: typeof changed[],
+      coveredObjectIDs: ReadonlySet<string>,
+    ) => searchPublicKnowledge({
+      query: 'why did my calendar connection stop working',
+      filter: 'all',
+      headers: new Headers(),
+    }, {
+      hybridEnabled: () => true,
+      searchKeywordCandidates: async () => ({ candidates: keyword }),
+      searchSemanticCandidates: async () => ({ candidates: [], coveredObjectIDs }),
+      searchLocalCandidates: async () => [],
+      previewOverlayEnabled: () => false,
+    });
+
+    // Changed, not embedded yet, or only in the live keyword index: semantic search cannot see it.
+    const uncovered = await search([changed], new Set(['other-kb']));
+    expect(uncovered.response).toMatchObject({
+      mode: 'hybrid',
+      strongMatch: true,
+      results: [{ objectID: 'calendar-kb' }],
+    });
+    // A covered page semantic search did not return, or a toolkit page it never indexes,
+    // is still no confident answer.
+    const covered = await search([changed], new Set(['calendar-kb']));
+    expect(covered.response).toMatchObject({ mode: 'hybrid', strongMatch: false, results: [] });
+    const toolkitOnly = await search([toolkit], new Set(['other-kb']));
+    expect(toolkitOnly.response).toMatchObject({ mode: 'hybrid', strongMatch: false, results: [] });
+  });
+
+  test('keeps keyword results when semantic search cannot be prepared', async () => {
+    const toolkit = publicKnowledgeCandidateFromSearchRecord(record({
+      id: 'calendar-toolkit', title: 'Calendar tools', sourceType: 'toolkit', pageRank: 1_500,
+    }));
+    let semanticCalls = 0;
+
+    const execution = await searchPublicKnowledge({
+      query: 'why did my calendar connection stop working',
+      filter: 'all',
+      headers: new Headers(),
+    }, {
+      hybridEnabled: () => true,
+      searchKeywordCandidates: async () => ({ candidates: [toolkit] }),
+      prepareSemanticSearch: async () => { throw new Error('semantic-artifact-invalid'); },
+      searchSemanticCandidates: async () => {
+        semanticCalls += 1;
+        return [];
+      },
+      searchLocalCandidates: async () => [],
+      previewOverlayEnabled: () => false,
+    });
+
+    expect(semanticCalls).toBe(0);
+    expect(execution.response).toMatchObject({ mode: 'keyword' });
+  });
+
   test('keeps legacy reference exact-only across the unified corpus', async () => {
     const current = publicKnowledgeCandidateFromSearchRecord(record({
       id: 'current', title: 'Create connected account', sourceType: 'reference', pageRank: 700,

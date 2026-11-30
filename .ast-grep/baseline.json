@@ -469,12 +469,6 @@
   },
   {
     "ruleId": "yaml-continue-on-error",
-    "file": ".github/workflows/docs.changelog-to-docs.yml",
-    "source": "      - name: Request review from pusher\n        if: steps.create-pr.outputs.pull-request-number\n        continue-on-error: true\n        env:\n          GH_TOKEN: ${{ steps.app-token.outputs.token }}\n          PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}\n          AUTHOR: ${{ github.actor }}\n        run: gh pr edit \"$PR_NUMBER\" --add-reviewer \"$AUTHOR\"\n",
-    "count": 1
-  },
-  {
-    "ruleId": "yaml-continue-on-error",
     "file": ".github/workflows/docs.sdk-change-sync.yml",
     "source": "      - name: Request review from pusher\n        if: steps.create-pr.outputs.pull-request-number\n        continue-on-error: true\n        env:\n          GH_TOKEN: ${{ steps.app-token.outputs.token }}\n          PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}\n          AUTHOR: ${{ github.actor }}\n        run: gh pr edit \"$PR_NUMBER\" --add-reviewer \"$AUTHOR\"\n",
     "count": 1
