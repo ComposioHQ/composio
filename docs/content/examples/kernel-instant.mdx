@@ -1,0 +1,209 @@
+---
+title: Run Kernel with Instant
+description: Run Kernel through Composio Instant for each of your users, with no Kernel account or API key. Complete Python, TypeScript, and API examples.
+keywords: [browser agent, browser automation, instant, kernel, live view, profiles, python, typescript]
+---
+
+Kernel gives you a headless browser that your own code drives step by step, with a profile saved when the browser is deleted. This page is part of [Run browser agents with Instant](/examples/browser-agents-instant). Before you start, follow [Set up the project](/examples/browser-agents-instant#set-up-the-project) there: turn on Instant, install the SDK, and set `COMPOSIO_API_KEY` and `COMPOSIO_USER_ID`.
+
+The script opens a browser for one user, runs a small task on `https://example.com`, prints the result, and then cleans up everything it created. Every script starts with a `run()` helper that executes one tool on the user's Instant account and raises if the call fails; the API scripts use an equivalent `call` helper and a `trap` that cleans up on exit. If a call fails, read [Errors you may see](/examples/browser-agents-instant#errors-you-may-see).
+
+Kernel has no agent on Instant: your code or your own model decides which page to read next. Instant browsers are headless only, so there is no live view, screenshots are blank, and keyboard and mouse input don't reach the page. Use Kernel to read pages through a browser that keeps the user's cookies.
+
+`KERNEL_CREATE_BROWSER` requires `timeout_seconds` on Instant. `KERNEL_BROWSER_CURL` fetches a URL through the browser. `KERNEL_DELETE_BROWSER` closes it and saves the profile.
+
+## What the example contains
+
+| Part | What it does |
+|---|---|
+| Profile (`KERNEL_CREATE_PROFILE`) | Stores the user's cookies. Create it once per user and keep its `id`. |
+| Browser (`KERNEL_CREATE_BROWSER`) | Opens a headless browser with the profile loaded. `timeout_seconds` is required and sets the price; `save_changes: true` saves cookies back. The browser ID is `session_id` (or `id`). |
+| Page read (`KERNEL_BROWSER_CURL`) | Fetches a URL through the browser, with its cookies, and returns `status`, `headers`, and `body`. Parse `body` yourself, or hand the text to your model. |
+| Cleanup (`KERNEL_DELETE_BROWSER`, `KERNEL_DELETE_PROFILE`) | Deletes the browser (in `finally`, so it runs on errors) and then the profile. |
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+
+```python title="kernel.py"
+import os
+
+from composio import Composio
+
+composio = Composio()
+session = composio.create(user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["kernel"])
+
+
+def run(slug: str, arguments: dict) -> dict:
+    result = session.execute(slug, arguments=arguments, account="instant_account")
+    if result.result_type != "completed":
+        raise RuntimeError(f"{slug} failed: {result.error}")
+    return result.data
+
+
+profile_id = run("KERNEL_CREATE_PROFILE", {})["id"]
+try:
+    browser = run(
+        "KERNEL_CREATE_BROWSER",
+        {"timeout_seconds": 30, "profile": {"id": profile_id, "save_changes": True}},
+    )
+    browser_id = browser.get("session_id") or browser["id"]
+    try:
+        page = run(
+            "KERNEL_BROWSER_CURL",
+            {"id_or_name": browser_id, "url": "https://example.com", "timeout_ms": 20000},
+        )
+        print(page["status"], page["body"][:200])
+    finally:
+        # Deleting the browser saves its cookies into the profile.
+        run("KERNEL_DELETE_BROWSER", {"id_or_name": browser_id})
+finally:
+    run("KERNEL_DELETE_PROFILE", {"id_or_name": profile_id})
+```
+
+</Tab>
+<Tab value="TypeScript">
+
+```typescript title="kernel.ts"
+import { Composio } from '@composio/core';
+
+const userId = process.env.COMPOSIO_USER_ID;
+if (!userId) throw new Error('Set COMPOSIO_USER_ID');
+const composio = new Composio();
+const session = await composio.create(userId, { toolkits: ['kernel'] });
+
+async function run(slug: string, args: Record<string, unknown>) {
+  const result = await session.execute(slug, args, { account: 'instant_account' });
+  if (result.resultType !== 'completed') throw new Error(`${slug} failed: ${result.error}`);
+  return result.data as Record<string, any>;
+}
+
+const profile = await run('KERNEL_CREATE_PROFILE', {});
+try {
+  const browser = await run('KERNEL_CREATE_BROWSER', {
+    timeout_seconds: 30,
+    profile: { id: profile.id, save_changes: true },
+  });
+  const browserId = browser.session_id ?? browser.id;
+  try {
+    const page = await run('KERNEL_BROWSER_CURL', {
+      id_or_name: browserId,
+      url: 'https://example.com',
+      timeout_ms: 20000,
+    });
+    console.log(page.status, String(page.body).slice(0, 200));
+  } finally {
+    // Deleting the browser saves its cookies into the profile.
+    await run('KERNEL_DELETE_BROWSER', { id_or_name: browserId });
+  }
+} finally {
+  await run('KERNEL_DELETE_PROFILE', { id_or_name: profile.id });
+}
+```
+
+</Tab>
+<Tab value="API">
+
+```bash title="kernel.sh"
+set -euo pipefail
+API=https://backend.composio.dev/api/v3.1/tool_router/session
+SESSION_ID=$(curl -s -X POST $API \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["kernel"]}}' \
+  | jq -r '.session_id')
+
+# call TOOL_SLUG 'ARGUMENTS_JSON': prints the tool's data, or prints the error and fails.
+call() {
+  local out
+  out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "{\"tool_slug\": \"$1\", \"arguments\": $2, \"account\": \"instant_account\"}")
+  if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
+    echo "$1 failed: $(echo "$out" | jq -c '.error')" >&2
+    return 1
+  fi
+  echo "$out" | jq '.data'
+}
+
+PROFILE_ID=$(call KERNEL_CREATE_PROFILE '{}' | jq -r '.id')
+BROWSER_ID=""
+cleanup() {
+  # Runs on success and on any failure. Deleting the browser saves its cookies into the profile.
+  if [ -n "$BROWSER_ID" ]; then
+    call KERNEL_DELETE_BROWSER "$(jq -n --arg id "$BROWSER_ID" '{id_or_name: $id}')" >/dev/null || true
+  fi
+  call KERNEL_DELETE_PROFILE "$(jq -n --arg id "$PROFILE_ID" '{id_or_name: $id}')" >/dev/null || true
+}
+trap cleanup EXIT
+
+BROWSER_ID=$(call KERNEL_CREATE_BROWSER "$(jq -n --arg profile "$PROFILE_ID" '{timeout_seconds: 30, profile: {id: $profile, save_changes: true}}')" | jq -r '.session_id // .id')
+
+call KERNEL_BROWSER_CURL "$(jq -n --arg id "$BROWSER_ID" '{id_or_name: $id, url: "https://example.com", timeout_ms: 20000}')" \
+  | jq '{status, body: .body[:200]}'
+```
+
+</Tab>
+</Tabs>
+
+Each user can hold up to three active Kernel browsers, so delete each one when you're done, including on errors.
+
+
+## All tools in this toolkit
+
+Every Kernel tool you can call with the Instant account. Instant browsers are headless, so only the browser, request, and profile tools are useful there. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/kernel) for every argument and response field.
+
+**Browsers**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `KERNEL_CREATE_BROWSER` | Create a Kernel browser session; defaults to a headless browser with a 60-second inactivity timeout. | None | $0.001 per browser minute, charged up front for the timeout_seconds you set |
+| `KERNEL_DELETE_BROWSER` | Permanently end and delete a Kernel browser session by ID or name. | `id_or_name` | $0 per request |
+| `KERNEL_GET_BROWSER` | Get safe operational details for one browser session by ID or name, optionally including a deleted session. | `id_or_name` | $0 per request |
+
+**Reading and sending requests**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `KERNEL_BROWSER_CURL` | Send a read-only GET, HEAD, or OPTIONS request through a Kernel browser's network stack, inheriting its cookies, TLS fingerprint, proxy settings, and default headers. | `id_or_name`, `url` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_BROWSER_HTTP_REQUEST` | Send a state-changing POST, PUT, PATCH, or DELETE request through a Kernel browser's network stack, inheriting its cookies, TLS fingerprint, proxy settings, and default headers. | `id_or_name`, `url`, `method` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+
+**Profiles**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `KERNEL_CREATE_PROFILE` | Create an empty persistent browser profile, optionally with a unique name, for reuse by later browser sessions. | None | $0 per request |
+| `KERNEL_DELETE_PROFILE` | Permanently delete a browser profile by ID or name. | `id_or_name` | $0 per request |
+| `KERNEL_GET_PROFILE` | Get one browser profile by its ID or exact name. | `id_or_name` | $0 per request |
+| `KERNEL_LIST_PROFILES` | List browser profiles, optionally filtered by substring or exact name, one offset page at a time. | None | $0 per request |
+| `KERNEL_RENAME_PROFILE` | Rename a Kernel browser profile by ID or exact name. | `id_or_name`, `name` | $0 per request |
+
+**Mouse, keyboard, screen and clipboard (need a visible browser, so they do nothing useful on Instant)**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `KERNEL_BATCH_COMPUTER_ACTIONS` | Execute 1-100 computer actions sequentially in a Kernel browser, stopping on the first error. | `id_or_name`, `actions` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_CLICK` | Click at browser viewport coordinates with an optional mouse button, click phase, modifiers, and repetition count. | `id_or_name`, `x`, `y` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_DRAG_MOUSE` | Drag a mouse button through an ordered path of browser viewport coordinates, with optional timing, linear-step, and modifier controls. | `id_or_name`, `path` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_GET_MOUSE_POSITION` | Get the current mouse cursor coordinates in a Kernel browser session. | `id_or_name` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_MOVE_MOUSE` | Move the cursor to browser viewport coordinates, optionally using a timed human-like path and held modifier keys. | `id_or_name`, `x`, `y` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_PRESS_KEY` | Press an ordered sequence of X11 keys or key chords in a browser, optionally holding modifiers or holding the sequence for a duration. | `id_or_name`, `keys` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_READ_CLIPBOARD` | Read the current text from a Kernel browser session's clipboard. | `id_or_name` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_SCROLL` | Scroll horizontally or vertically at browser viewport coordinates, optionally while holding modifier keys. | `id_or_name`, `x`, `y` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_SET_CURSOR_VISIBILITY` | Hide or show the cursor in a Kernel browser session. | `id_or_name`, `hidden` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_TAKE_SCREENSHOT` | Capture the full browser viewport or a rectangular region as a PNG download. | `id_or_name` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_TYPE_TEXT` | Type text into the currently focused browser element with an optional per-keystroke delay. | `id_or_name`, `text` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_WRITE_CLIPBOARD` | Write text to the system clipboard of a Kernel browser session. | `id_or_name`, `text` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+
+## Try it with your own task
+
+Kernel has no agent, so give the browser to your own model as a "read this URL" tool and let the model decide which page to read next. For example, ask your agent:
+
+```text
+Read https://news.ycombinator.com and list the top three story titles. Use one page read per URL and stop when you have the answer.
+```
+
+## Next steps
+
+- Compare the other browser toolkits in [Run browser agents with Instant](/examples/browser-agents-instant#choose-a-toolkit).
+- Check [prices on Instant](/examples/browser-agents-instant#prices-on-instant) and how to [clean up](/examples/browser-agents-instant#clean-up).

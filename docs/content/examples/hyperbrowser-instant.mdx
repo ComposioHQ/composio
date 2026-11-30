@@ -1,0 +1,249 @@
+---
+title: Run Hyperbrowser with Instant
+description: Run Hyperbrowser through Composio Instant for each of your users, with no Hyperbrowser account or API key. Complete Python, TypeScript, and API examples.
+keywords: [browser agent, browser automation, instant, hyperbrowser, live view, profiles, python, typescript]
+---
+
+Hyperbrowser runs the open-source browser-use agent or HyperAgent in a browser you open, with a live view and a saved profile. This page is part of [Run browser agents with Instant](/examples/browser-agents-instant). Before you start, follow [Set up the project](/examples/browser-agents-instant#set-up-the-project) there: turn on Instant, install the SDK, and set `COMPOSIO_API_KEY` and `COMPOSIO_USER_ID`.
+
+The script opens a browser for one user, runs a small task on `https://example.com`, prints the result, and then cleans up everything it created. Every script starts with a `run()` helper that executes one tool on the user's Instant account and raises if the call fails; the API scripts use an equivalent `call` helper and a `trap` that cleans up on exit. If a call fails, read [Errors you may see](/examples/browser-agents-instant#errors-you-may-see).
+
+`HYPERBROWSER_CREATE_SESSION` opens a browser for the user's profile and returns its `live_url` immediately. Run tasks on it with `session_id` and `keep_browser_open`, then poll `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` until it ends; its last response holds the answer. `HYPERBROWSER_STOP_SESSION` closes the browser and saves its cookies into the profile.
+
+## What the example contains
+
+| Part | What it does |
+|---|---|
+| Profile (`HYPERBROWSER_CREATE_PROFILE`) | Stores the user's cookies. Create it once per user and keep its `id`. |
+| Browser (`HYPERBROWSER_CREATE_SESSION`) | Opens a browser with the profile loaded. `timeout_minutes` is required and sets the price. `persist_changes: true` saves cookies back when the browser stops. Returns `id` and `live_url`. |
+| Live view | `live_url` is available as soon as the browser opens. Embed it in an `iframe`. |
+| Task (`HYPERBROWSER_START_BROWSER_USE_TASK`) | Runs the open-source browser-use agent on your `task` in that browser. `max_steps` caps the agent's steps and sets the price, which is charged in full when the task starts; `keep_browser_open` lets you run more tasks on the same browser. Returns the task `id`. |
+| Status loop (`HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS`) | Reads `status` until it is `completed`, `failed`, or `stopped`. |
+| Result | When the status is final, the same status response holds the answer in `data.final_result` and the agent's steps in `data.steps`. |
+| Cleanup (`HYPERBROWSER_STOP_SESSION`, `HYPERBROWSER_DELETE_PROFILE`) | Stopping the browser saves cookies into the profile. Stop before you delete the profile. |
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+
+```python title="hyperbrowser.py"
+import os
+import time
+
+from composio import Composio
+
+composio = Composio()
+session = composio.create(user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["hyperbrowser"])
+
+
+def run(slug: str, arguments: dict) -> dict:
+    result = session.execute(slug, arguments=arguments, account="instant_account")
+    if result.result_type != "completed":
+        raise RuntimeError(f"{slug} failed: {result.error}")
+    return result.data
+
+
+# Once per end user: a profile keeps their sign-ins between browsers.
+profile_id = run("HYPERBROWSER_CREATE_PROFILE", {})["id"]
+try:
+    browser = run(
+        "HYPERBROWSER_CREATE_SESSION",
+        {"timeout_minutes": 5, "profile": {"id": profile_id, "persist_changes": True}},
+    )
+    print("Live view:", browser["live_url"])
+    try:
+        task = run(
+            "HYPERBROWSER_START_BROWSER_USE_TASK",
+            {
+                "task": "Open https://example.com and return the page title.",
+                "session_id": browser["id"],
+                "keep_browser_open": True,
+                "max_steps": 5,
+            },
+        )
+        while True:
+            status = run("HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS", {"run_id": task["id"]})
+            if status["status"] in ("completed", "failed", "stopped"):
+                break
+            time.sleep(3)
+        print(status["status"], status["data"]["final_result"])
+    finally:
+        # Stopping the browser saves its cookies into the profile.
+        run("HYPERBROWSER_STOP_SESSION", {"session_id": browser["id"]})
+finally:
+    run("HYPERBROWSER_DELETE_PROFILE", {"profile_id": profile_id})
+```
+
+</Tab>
+<Tab value="TypeScript">
+
+```typescript title="hyperbrowser.ts"
+import { Composio } from '@composio/core';
+
+const userId = process.env.COMPOSIO_USER_ID;
+if (!userId) throw new Error('Set COMPOSIO_USER_ID');
+const composio = new Composio();
+const session = await composio.create(userId, { toolkits: ['hyperbrowser'] });
+
+async function run(slug: string, args: Record<string, unknown>) {
+  const result = await session.execute(slug, args, { account: 'instant_account' });
+  if (result.resultType !== 'completed') throw new Error(`${slug} failed: ${result.error}`);
+  return result.data as Record<string, any>;
+}
+
+// Once per end user: a profile keeps their sign-ins between browsers.
+const profile = await run('HYPERBROWSER_CREATE_PROFILE', {});
+try {
+  const browser = await run('HYPERBROWSER_CREATE_SESSION', {
+    timeout_minutes: 5,
+    profile: { id: profile.id, persist_changes: true },
+  });
+  console.log('Live view:', browser.live_url);
+  try {
+    const task = await run('HYPERBROWSER_START_BROWSER_USE_TASK', {
+      task: 'Open https://example.com and return the page title.',
+      session_id: browser.id,
+      keep_browser_open: true,
+      max_steps: 5,
+    });
+    let status: Record<string, any>;
+    do {
+      await new Promise((resolve) => setTimeout(resolve, 3000));
+      status = await run('HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS', { run_id: task.id });
+    } while (!['completed', 'failed', 'stopped'].includes(status.status));
+    console.log(status.status, status.data.final_result);
+  } finally {
+    // Stopping the browser saves its cookies into the profile.
+    await run('HYPERBROWSER_STOP_SESSION', { session_id: browser.id });
+  }
+} finally {
+  await run('HYPERBROWSER_DELETE_PROFILE', { profile_id: profile.id });
+}
+```
+
+</Tab>
+<Tab value="API">
+
+```bash title="hyperbrowser.sh"
+set -euo pipefail
+API=https://backend.composio.dev/api/v3.1/tool_router/session
+SESSION_ID=$(curl -s -X POST $API \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["hyperbrowser"]}}' \
+  | jq -r '.session_id')
+
+# call TOOL_SLUG 'ARGUMENTS_JSON': prints the tool's data, or prints the error and fails.
+call() {
+  local out
+  out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "{\"tool_slug\": \"$1\", \"arguments\": $2, \"account\": \"instant_account\"}")
+  if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
+    echo "$1 failed: $(echo "$out" | jq -c '.error')" >&2
+    return 1
+  fi
+  echo "$out" | jq '.data'
+}
+
+PROFILE_ID=$(call HYPERBROWSER_CREATE_PROFILE '{}' | jq -r '.id')
+BROWSER_ID=""
+cleanup() {
+  # Runs on success and on any failure. Stopping the browser saves its cookies into the profile.
+  if [ -n "$BROWSER_ID" ]; then
+    call HYPERBROWSER_STOP_SESSION "$(jq -n --arg id "$BROWSER_ID" '{session_id: $id}')" >/dev/null || true
+  fi
+  call HYPERBROWSER_DELETE_PROFILE "$(jq -n --arg id "$PROFILE_ID" '{profile_id: $id}')" >/dev/null || true
+}
+trap cleanup EXIT
+
+BROWSER=$(call HYPERBROWSER_CREATE_SESSION "$(jq -n --arg profile "$PROFILE_ID" '{timeout_minutes: 5, profile: {id: $profile, persist_changes: true}}')")
+BROWSER_ID=$(echo "$BROWSER" | jq -r '.id')
+echo "Live view: $(echo "$BROWSER" | jq -r '.live_url')"
+
+RUN_ID=$(call HYPERBROWSER_START_BROWSER_USE_TASK "$(jq -n --arg browser "$BROWSER_ID" '{
+  task: "Open https://example.com and return the page title.",
+  session_id: $browser,
+  keep_browser_open: true,
+  max_steps: 5
+}')" | jq -r '.id')
+
+while true; do
+  sleep 3
+  STATUS=$(call HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')")
+  case "$(echo "$STATUS" | jq -r '.status')" in
+    completed|failed|stopped) break ;;
+  esac
+done
+echo "$STATUS" | jq '{status, final_result: .data.final_result}'
+```
+
+</Tab>
+</Tabs>
+
+`HYPERBROWSER_START_HYPER_AGENT_TASK` and its status and result tools follow the same pattern with HyperAgent. `max_steps` sets the price, which is charged in full when the task starts, so keep it small.
+
+
+## All tools in this toolkit
+
+Every Hyperbrowser tool you can call with the Instant account. Proxies, CAPTCHA solving, extensions, and custom model keys are refused on Instant. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/hyperbrowser) for every argument and response field.
+
+**Agent tasks**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT` | Deprecated. Use `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS`, which also returns the answer. | `run_id` | $0 per request |
+| `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` | Retrieve the current status of a browser-use task. | `run_id` | $0 per request |
+| `HYPERBROWSER_GET_HYPER_AGENT_TASK_RESULT` | Retrieve the status and results of a HyperAgent task. | `run_id` | $0 per request |
+| `HYPERBROWSER_GET_HYPER_AGENT_TASK_STATUS` | Get the current status of a HyperAgent task. | `run_id` | $0 per request |
+| `HYPERBROWSER_START_BROWSER_USE_TASK` | Start an asynchronous browser-use task. | `task` | $0.02 per step x max_steps + $0.10 per browser hour, charged at start; no browser charge with session_id |
+| `HYPERBROWSER_START_HYPER_AGENT_TASK` | Start an asynchronous HyperAgent browser task. | `task` | $0.02 per step x max_steps + $0.10 per browser hour, charged at start; no browser charge with session_id |
+| `HYPERBROWSER_STOP_BROWSER_USE_TASK` | Stop a running browser-use task. | `run_id` | $0 per request |
+| `HYPERBROWSER_STOP_HYPER_AGENT_TASK` | Stop a running HyperAgent task. | `run_id` | $0 per request |
+
+**Browser sessions**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `HYPERBROWSER_CREATE_SESSION` | Create a new browser session with custom stealth, proxy, and privacy settings. | None | $0.10 per browser hour, charged at start for the timeout_minutes you set |
+| `HYPERBROWSER_GET_SESSION_DETAILS` | Retrieve details of a Hyperbrowser session by ID, including status and configuration. | `session_id` | $0 per request |
+| `HYPERBROWSER_GET_SESSION_DOWNLOADS_URL` | Retrieve the downloads URL for a session. | `session_id` | $0 per request |
+| `HYPERBROWSER_GET_SESSION_RECORDING` | Retrieve a browser session's rrweb recording status and, when available, a pre-signed download URL. | `session_id` | $0 per request |
+| `HYPERBROWSER_GET_SESSION_VIDEO_RECORDING_URL` | Retrieve a browser session's video recording status and, when available, a pre-signed download URL. | `session_id` | $0 per request |
+| `HYPERBROWSER_STOP_SESSION` | Stop a running session by ID. | `session_id` | $0 per request |
+
+**Profiles**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `HYPERBROWSER_CREATE_PROFILE` | Creates a new persistent Hyperbrowser profile for storing browser state (cookies, sessions, etc.). | None | $0 per request |
+| `HYPERBROWSER_DELETE_PROFILE` | Delete a profile. | `profile_id` | $0 per request |
+| `HYPERBROWSER_FORK_PROFILE` | Copy an existing browser profile and its stored browser state into a new profile. | `id` | $0 per request |
+| `HYPERBROWSER_GET_PROFILE` | Retrieves details of a specific Hyperbrowser profile by its UUID. | `profile_id` | $0 per request |
+| `HYPERBROWSER_LIST_PROFILES` | List profiles. | None | $0 per request |
+
+**Scrape, crawl and search**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `HYPERBROWSER_CREATE_SCRAPE_JOB` | Initiate a new scrape job. | `url` | $0.001 per page; $0.010 per page with proxy |
+| `HYPERBROWSER_FETCH_WEB_PAGE` | Fetch a web page and return content in various formats (HTML, Markdown, JSON, screenshot, etc.). | `url` | $0.001 per page; +$0.005 with JSON output, +$0.009 with auto/ultra stealth or location |
+| `HYPERBROWSER_GET_SCRAPE_JOB_RESULT` | Retrieves the status and results of a scrape job. | `id` | $0 per request |
+| `HYPERBROWSER_GET_SCRAPE_JOB_STATUS` | Retrieve the current status of a specific scrape job. | `id` | $0 per request |
+| `HYPERBROWSER_GET_WEB_CRAWL_RESULT` | Retrieve the status and results of a web crawl job. | `id` | $0 per request |
+| `HYPERBROWSER_GET_WEB_CRAWL_STATUS` | Retrieve just the status of a web crawl job without the full results. | `id` | $0 per request |
+| `HYPERBROWSER_SEARCH_WEB` | Perform a web search and retrieve results with titles, URLs, and descriptions. | `query` | $0.005 per search; $0.010 with location |
+| `HYPERBROWSER_START_WEB_CRAWL` | Start an asynchronous web crawl job from a starting URL, with options to follow links and configure content extraction. | `url` | $0.001 per page up to maxPages (default 10); +$0.005 with JSON output, +$0.009 with auto/ultra stealth or location |
+
+## Try it with your own task
+
+Replace the task in the script with your own. For example:
+
+```text
+Search https://en.wikipedia.org for "Ada Lovelace" and return the first sentence of the article.
+```
+
+## Next steps
+
+- Compare the other browser toolkits in [Run browser agents with Instant](/examples/browser-agents-instant#choose-a-toolkit).
+- Check [prices on Instant](/examples/browser-agents-instant#prices-on-instant) and how to [clean up](/examples/browser-agents-instant#clean-up).

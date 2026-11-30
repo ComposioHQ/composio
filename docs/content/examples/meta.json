@@ -19,7 +19,13 @@
     "[Multiple accounts](/examples/multiple-accounts)",
     "[Restrict Gmail by domain](/examples/restrict-gmail-domain)",
     "[Custom tools with Composio](/examples/custom-tools)",
-    "[Browser agents with Instant](/examples/browser-agents-instant)",
+    "---Browser agents with Instant---",
+    "[Overview](/examples/browser-agents-instant)",
+    "[Browser Use](/examples/browser-use-instant)",
+    "[Browserbase](/examples/browserbase-instant)",
+    "[Hyperbrowser](/examples/hyperbrowser-instant)",
+    "[Anchor Browser](/examples/anchor-browser-instant)",
+    "[Kernel](/examples/kernel-instant)",
     "---Deployment---",
     "[Cloudflare Workers](/examples/cloudflare-workers)"
   ]

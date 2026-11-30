@@ -1,0 +1,329 @@
+---
+title: Run Browserbase with Instant
+description: Run Browserbase through Composio Instant for each of your users, with no Browserbase account or API key. Complete Python, TypeScript, and API examples.
+keywords: [browser agent, browser automation, instant, browserbase, live view, profiles, python, typescript]
+---
+
+Browserbase runs an agent in a fresh browser for each run, keeps sign-ins in a profile, and can pause for the user to sign in. This page is part of [Run browser agents with Instant](/examples/browser-agents-instant). Before you start, follow [Set up the project](/examples/browser-agents-instant#set-up-the-project) there: turn on Instant, install the SDK, and set `COMPOSIO_API_KEY` and `COMPOSIO_USER_ID`.
+
+The script opens a browser for one user, runs a small task on `https://example.com`, prints the result, and then cleans up everything it created. If a call fails, read [Errors you may see](/examples/browser-agents-instant#errors-you-may-see).
+
+`BROWSERBASE_TOOL_RUN_AGENT` starts an agent run in a fresh browser. Pass the user's `profile_id` on every run so their sign-ins carry over. Poll `BROWSERBASE_TOOL_GET_RUN` until the run ends. Once it reports a `sessionId`, `BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS` returns the `live_url` to embed.
+
+`pauseWhen` lets the agent pause for the user, for example on a sign-in page. While the run is `PAUSED`, show the live view, let the user sign in, then call `BROWSERBASE_TOOL_RESUME_RUN` once for that pause.
+
+## What the example contains
+
+| Part | What it does |
+|---|---|
+| `run()` helper | Executes one tool on the user's Instant account and raises if it fails. Every browser example uses the same helper. |
+| `call` helper and `trap cleanup EXIT` (API tab) | `call` prints a tool's `data`, or prints the error and stops the script. `cleanup` runs on success and on every failure, so the browser and profile are always closed. The other API scripts use the same pattern. |
+| Profile (`BROWSERBASE_TOOL_CREATE_CONTEXT`) | Stores the user's cookies. Create it once per user, keep its `id`, and pass it as `profile_id` on every run. |
+| Agent run (`BROWSERBASE_TOOL_RUN_AGENT`) | Starts Browserbase's agent on your `task` in a fresh browser and returns a `runId`. `pauseWhen` tells the agent when to stop and wait for the user. |
+| Status loop (`BROWSERBASE_TOOL_GET_RUN`) | Reads `status` every few seconds. `PENDING` and `RUNNING` mean keep waiting; `COMPLETED`, `FAILED`, `TIMED_OUT`, and `STOPPED` are final. |
+| Live view (`BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS`) | Once the run has a `sessionId`, returns `live_url`. Embed it in an `iframe` so the user can watch or take control. Request it once per run; each call returns a new URL. |
+| Resume (`BROWSERBASE_TOOL_RESUME_RUN`) | Continues a `PAUSED` run after the user has done their part, such as signing in. Call it once per pause. The scripts wait for Enter in the terminal; in your application, wait for the user to confirm in your UI instead. |
+| Result | `result.summary` holds the agent's answer. |
+| Cleanup (`BROWSERBASE_TOOL_STOP_RUN`, `BROWSERBASE_TOOL_DELETE_CONTEXT`) | Stops the run if the script exits before it ends, then deletes the profile. The example deletes it at the end; in your application, delete it when the user signs out. |
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+
+```python title="browserbase.py"
+import os
+import time
+
+from composio import Composio
+
+composio = Composio()
+session = composio.create(user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["browserbase_tool"])
+
+
+def run(slug: str, arguments: dict) -> dict:
+    result = session.execute(slug, arguments=arguments, account="instant_account")
+    if result.result_type != "completed":
+        raise RuntimeError(f"{slug} failed: {result.error}")
+    return result.data
+
+
+# Once per end user: a profile keeps their sign-ins between runs.
+profile_id = run("BROWSERBASE_TOOL_CREATE_CONTEXT", {})["id"]
+run_id = None
+try:
+    started = run(
+        "BROWSERBASE_TOOL_RUN_AGENT",
+        {
+            "task": "Open https://example.com and return the page title.",
+            "profile_id": profile_id,
+            "pauseWhen": "The site shows a sign-in page that only the user can complete",
+        },
+    )
+    run_id = started["runId"]
+    live_url, resumed_at = None, None
+    while True:
+        status = run("BROWSERBASE_TOOL_GET_RUN", {"run_id": run_id})
+        if status.get("sessionId") and live_url is None:
+            urls = run(
+                "BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS",
+                {"session_id": status["sessionId"]},
+            )
+            live_url = urls["live_url"]
+            print("Live view:", live_url)
+        if status["status"] == "PAUSED":
+            # Resume once per pause, and only after the user has signed in. A run
+            # still paused 30 seconds after a resume has paused again: ask again.
+            if resumed_at is None or time.monotonic() - resumed_at > 30:
+                # Local scripts only: in your application, wait for the user to
+                # confirm in your UI instead of reading from the terminal.
+                input("Sign in using the live view, then press Enter: ")
+                run(
+                    "BROWSERBASE_TOOL_RESUME_RUN",
+                    {"run_id": run_id, "task": "The user has signed in. Carry on."},
+                )
+                resumed_at = time.monotonic()
+        elif status["status"] in ("COMPLETED", "FAILED", "TIMED_OUT", "STOPPED"):
+            run_id = None  # The run has ended: nothing to stop.
+            break
+        else:
+            resumed_at = None
+        time.sleep(3)
+
+    print(status["status"], (status.get("result") or {}).get("summary"))
+finally:
+    try:
+        if run_id:
+            run("BROWSERBASE_TOOL_STOP_RUN", {"run_id": run_id})
+    finally:
+        run("BROWSERBASE_TOOL_DELETE_CONTEXT", {"profile_id": profile_id})
+```
+
+</Tab>
+<Tab value="TypeScript">
+
+```typescript title="browserbase.ts"
+import { Composio } from '@composio/core';
+import * as readline from 'node:readline/promises';
+
+const userId = process.env.COMPOSIO_USER_ID;
+if (!userId) throw new Error('Set COMPOSIO_USER_ID');
+const composio = new Composio();
+const session = await composio.create(userId, { toolkits: ['browserbase_tool'] });
+
+async function run(slug: string, args: Record<string, unknown>) {
+  const result = await session.execute(slug, args, { account: 'instant_account' });
+  if (result.resultType !== 'completed') throw new Error(`${slug} failed: ${result.error}`);
+  return result.data as Record<string, any>;
+}
+
+// Local scripts only: in your application, wait for the user to confirm in your UI.
+// Ctrl+C rejects the prompt, so the cleanup in `finally` still runs.
+async function waitForUser(prompt: string) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const abort = new AbortController();
+  rl.on('SIGINT', () => abort.abort());
+  try {
+    await rl.question(prompt, { signal: abort.signal });
+  } finally {
+    rl.close();
+  }
+}
+
+// Once per end user: a profile keeps their sign-ins between runs.
+const profile = await run('BROWSERBASE_TOOL_CREATE_CONTEXT', {});
+let runId: string | undefined;
+try {
+  const started = await run('BROWSERBASE_TOOL_RUN_AGENT', {
+    task: 'Open https://example.com and return the page title.',
+    profile_id: profile.id,
+    pauseWhen: 'The site shows a sign-in page that only the user can complete',
+  });
+  runId = started.runId as string;
+  let liveUrl: string | undefined;
+  let resumedAt: number | undefined;
+  let status: Record<string, any>;
+  while (true) {
+    status = await run('BROWSERBASE_TOOL_GET_RUN', { run_id: runId });
+    if (status.sessionId && !liveUrl) {
+      const urls = await run('BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS', {
+        session_id: status.sessionId,
+      });
+      liveUrl = urls.live_url;
+      console.log('Live view:', liveUrl);
+    }
+    if (status.status === 'PAUSED') {
+      // Resume once per pause, and only after the user has signed in. A run
+      // still paused 30 seconds after a resume has paused again: ask again.
+      if (resumedAt === undefined || Date.now() - resumedAt > 30_000) {
+        await waitForUser('Sign in using the live view, then press Enter: ');
+        await run('BROWSERBASE_TOOL_RESUME_RUN', {
+          run_id: runId,
+          task: 'The user has signed in. Carry on.',
+        });
+        resumedAt = Date.now();
+      }
+    } else if (['COMPLETED', 'FAILED', 'TIMED_OUT', 'STOPPED'].includes(status.status)) {
+      runId = undefined; // The run has ended: nothing to stop.
+      break;
+    } else {
+      resumedAt = undefined;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+
+  console.log(status.status, status.result?.summary);
+} finally {
+  try {
+    if (runId) await run('BROWSERBASE_TOOL_STOP_RUN', { run_id: runId });
+  } finally {
+    await run('BROWSERBASE_TOOL_DELETE_CONTEXT', { profile_id: profile.id });
+  }
+}
+```
+
+</Tab>
+<Tab value="API">
+
+```bash title="browserbase.sh"
+set -euo pipefail
+API=https://backend.composio.dev/api/v3.1/tool_router/session
+SESSION_ID=$(curl -s -X POST $API \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["browserbase_tool"]}}' \
+  | jq -r '.session_id')
+
+# call TOOL_SLUG 'ARGUMENTS_JSON': prints the tool's data, or prints the error and fails.
+call() {
+  local out
+  out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "{\"tool_slug\": \"$1\", \"arguments\": $2, \"account\": \"instant_account\"}")
+  if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
+    echo "$1 failed: $(echo "$out" | jq -c '.error')" >&2
+    return 1
+  fi
+  echo "$out" | jq '.data'
+}
+
+PROFILE_ID=$(call BROWSERBASE_TOOL_CREATE_CONTEXT '{}' | jq -r '.id')
+RUN_ID=""
+cleanup() {
+  # Runs on success and on any failure: stop an unfinished run, then delete the profile.
+  if [ -n "$RUN_ID" ]; then
+    call BROWSERBASE_TOOL_STOP_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')" >/dev/null || true
+  fi
+  call BROWSERBASE_TOOL_DELETE_CONTEXT "$(jq -n --arg id "$PROFILE_ID" '{profile_id: $id}')" >/dev/null || true
+}
+trap cleanup EXIT
+
+RUN_ID=$(call BROWSERBASE_TOOL_RUN_AGENT "$(jq -n --arg profile "$PROFILE_ID" '{
+  task: "Open https://example.com and return the page title.",
+  profile_id: $profile,
+  pauseWhen: "The site shows a sign-in page that only the user can complete"
+}')" | jq -r '.runId')
+
+LIVE_URL=""
+RESUMED_AT=0
+while true; do
+  RUN=$(call BROWSERBASE_TOOL_GET_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')")
+  STATUS=$(echo "$RUN" | jq -r '.status')
+  BROWSER_ID=$(echo "$RUN" | jq -r '.sessionId // empty')
+  if [ -n "$BROWSER_ID" ] && [ -z "$LIVE_URL" ]; then
+    LIVE_URL=$(call BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS "$(jq -n --arg id "$BROWSER_ID" '{session_id: $id}')" | jq -r '.live_url')
+    echo "Live view: $LIVE_URL"
+  fi
+  case "$STATUS" in
+    PAUSED)
+      # Resume once per pause, after the user has signed in. Still paused 30 s after a resume: it paused again.
+      if [ $(( $(date +%s) - RESUMED_AT )) -gt 30 ]; then
+        read -r -p "Sign in using the live view, then press Enter: "
+        call BROWSERBASE_TOOL_RESUME_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id, task: "The user has signed in. Carry on."}')" >/dev/null
+        RESUMED_AT=$(date +%s)
+      fi ;;
+    COMPLETED|FAILED|TIMED_OUT|STOPPED)
+      RUN_ID=""  # The run has ended: nothing to stop.
+      break ;;
+    *) RESUMED_AT=0 ;;
+  esac
+  sleep 3
+done
+echo "$RUN" | jq '{status, summary: .result.summary}'
+```
+
+</Tab>
+</Tabs>
+
+A simple task can be answered without opening a browser, so a run may finish with no `sessionId` and no live view. In an application, create the profile once per user and delete it only when the user signs out.
+
+
+## All tools in this toolkit
+
+Every Browserbase tool you can call with the Instant account. Any other `BROWSERBASE_TOOL_*` tool needs your own Browserbase connection. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/browserbase_tool) for every argument and response field.
+
+**Agent runs**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSERBASE_TOOL_GET_RUN` | Retrieve a browser agent run's current status, result, and session details. | `run_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_RUN_USAGE` | Get the model token usage and model cost of a browser agent run. | `run_id` | $0 per request |
+| `BROWSERBASE_TOOL_LIST_RUN_MESSAGES` | List a page of a browser agent run's messages, oldest first, with assistant or tool roles and text or typed content parts. | `run_id` | $0 per request |
+| `BROWSERBASE_TOOL_RESUME_RUN` | Resume only a PAUSED browser agent run with optional additional input. | `run_id` | $0.25 per agent run resume; check the run's exact model cost with Get Browserbase Agent Run Usage using the same runId |
+| `BROWSERBASE_TOOL_RUN_AGENT` | Start a browser agent run to complete a task using web search and browser tools. | `task` | $0.25 per agent run; check the run's exact model cost with Get Browserbase Agent Run Usage using the same runId |
+| `BROWSERBASE_TOOL_STOP_RUN` | Request that an in-progress browser agent run stop. | `run_id` | $0 per request |
+
+**Profiles (contexts)**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSERBASE_TOOL_CREATE_CONTEXT` | Create a reusable browser context; the API key can select the project. | None | $0 per request |
+| `BROWSERBASE_TOOL_DELETE_CONTEXT` | Delete a browser context and all its stored data (cookies, localStorage, etc.). | `profile_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_CONTEXT` | Return metadata for a browser context by ID. | `profile_id` | $0 per request |
+| `BROWSERBASE_TOOL_LIST_PROFILES` | List your browser profiles (contexts), like Browser Use's List Profiles. | None | $0 per request |
+
+**Browser sessions and live view**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSERBASE_TOOL_CREATE_SESSION` | Create an isolated Browserbase session and return its connection details. | None | $0.12 per browser hour, charged at start for the timeout you set |
+| `BROWSERBASE_TOOL_DELETE_SESSION_DOWNLOADS` | Delete all file downloads from a specific browser session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_DOWNLOAD_SESSION_ARTIFACTS` | Download a completed session's generated files as a ZIP archive. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_SESSION` | Return status, connection details, and timestamps for a browser session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS` | Return live debugger and WebSocket URLs for a running browser session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_SESSION_LOGS` | Return network request and response events captured during a browser session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_SESSION_REPLAY` | Return HLS replay metadata and page playlist paths for a recorded session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_SESSION_REPLAY_PAGE` | Return the HLS M3U8 playlist for one recorded replay page. | `session_id`, `pageId` | $0 per request |
+| `BROWSERBASE_TOOL_LIST_SESSIONS` | List browser sessions, optionally filtered by status or user metadata. | None | $0 per request |
+| `BROWSERBASE_TOOL_RELEASE_SESSION` | Irreversibly request release of a running browser session, ending it before its configured timeout so Browserbase stops billing browser time. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_UPLOAD_SESSION_FILE` | Upload one file so browser interactions can select it in a file input field. | `session_id`, `file` | $0 per request |
+| `BROWSERBASE_TOOL_UPLOAD_SESSION_FILES` | Upload multiple files to one browser session for file-input interactions. | `session_id`, `files` | $0 per request |
+
+**Files, downloads and recordings**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSERBASE_TOOL_DELETE_DOWNLOAD` | Delete a download file from storage and mark it as deleted. | `id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_DOWNLOAD` | Get a single download by ID as metadata or a downloadable file object. | `id` | $0 per request |
+| `BROWSERBASE_TOOL_LIST_DOWNLOADS` | List one page of download metadata for a required browser session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_LIST_RECORDING_DOWNLOADS` | Poll per-page MP4 assembly after requesting recording downloads until every page is COMPLETED or FAILED. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_REQUEST_RECORDING_DOWNLOADS` | Start asynchronous MP4 assembly for every recorded page of a completed session, then poll List Recording Downloads until every page is COMPLETED or FAILED. | `session_id` | $0 per request |
+
+**Search and page fetch**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSERBASE_TOOL_FETCH_PAGE` | Fetch a page and return its content, headers, and metadata. | `url` | $0.50 per 1,000 raw page fetches; $4.00 per 1,000 markdown fetches |
+| `BROWSERBASE_TOOL_WEB_SEARCH` | Perform a web search and return structured results. | `query` | $0.005 per search (default parallel advanced); $0.001 parallel fast, $0.007 exa fast, $0.012 exa deep |
+
+## Try it with your own task
+
+Replace the task in the script with your own. For example:
+
+```text
+Open https://news.ycombinator.com and return the titles of the top three stories.
+```
+
+## Next steps
+
+- Compare the other browser toolkits in [Run browser agents with Instant](/examples/browser-agents-instant#choose-a-toolkit).
+- Check [prices on Instant](/examples/browser-agents-instant#prices-on-instant) and how to [clean up](/examples/browser-agents-instant#clean-up).
