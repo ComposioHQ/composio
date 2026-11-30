@@ -60,17 +60,29 @@ The skill is two files, `SKILL.md` and `scan_browser_use.py` (a small Python sca
 <Tabs groupId="coding-agent" items={['Claude Code', 'Cursor', 'Codex']} persist>
 <Tab value="Claude Code">
 ```bash
-d=.claude/skills/migrate-browser-use-to-hyperbrowser && mkdir -p $d && for f in SKILL.md scan_browser_use.py; do curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f; done
+d=.claude/skills/migrate-browser-use-to-hyperbrowser
+mkdir -p $d
+for f in SKILL.md scan_browser_use.py; do
+  curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f
+done
 ```
 </Tab>
 <Tab value="Cursor">
 ```bash
-d=.cursor/skills/migrate-browser-use-to-hyperbrowser && mkdir -p $d && for f in SKILL.md scan_browser_use.py; do curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f; done
+d=.cursor/skills/migrate-browser-use-to-hyperbrowser
+mkdir -p $d
+for f in SKILL.md scan_browser_use.py; do
+  curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f
+done
 ```
 </Tab>
 <Tab value="Codex">
 ```bash
-d=~/.codex/skills/migrate-browser-use-to-hyperbrowser && mkdir -p $d && for f in SKILL.md scan_browser_use.py; do curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f; done
+d=~/.codex/skills/migrate-browser-use-to-hyperbrowser
+mkdir -p $d
+for f in SKILL.md scan_browser_use.py; do
+  curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f
+done
 ```
 </Tab>
 </Tabs>
