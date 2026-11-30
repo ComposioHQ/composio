@@ -18,10 +18,11 @@ permissions: {}
 jobs:
   authorize:
     # Skip events the script would deny before installing anything: comments are admitted only on
-    # redirected issues, and labels only when they request triage. The script enforces the full rule.
+    # redirected or forwarded issues, and labels only when they request triage. The script enforces the full rule.
     if: >-
       (github.event_name != 'issue_comment' ||
-      contains(github.event.issue.labels.*.name, 'support: redirected')) &&
+      contains(github.event.issue.labels.*.name, 'support: redirected') ||
+      contains(github.event.issue.labels.*.name, 'support: forwarded')) &&
       (github.event.action != 'labeled' ||
       contains(fromJSON('["triage","support","support: forwarded"]'), github.event.label.name))
     runs-on: ubuntu-latest

@@ -3,7 +3,7 @@ import { annotate, StepOutputs } from '../lib/actions.ts';
 import { PositiveInt, PositiveIntFromString } from '../lib/github.ts';
 import { Issues, type Issue } from './issues.ts';
 import { Jev, JevAnswers } from './jev.ts';
-import { Plain, type PlainIssue } from './plain.ts';
+import { Plain, type PlainComment, type PlainIssue } from './plain.ts';
 import {
   FORWARD_FAILED,
   FORWARDED,
@@ -31,6 +31,15 @@ export const EventPayload = Schema.Struct({
       user: Schema.NullOr(Schema.Struct({ login: Schema.String })),
       labels: Schema.Array(Schema.Struct({ name: Schema.String })),
       pull_request: Schema.optionalKey(Schema.Unknown),
+    })
+  ),
+  comment: Schema.optionalKey(
+    Schema.Struct({
+      html_url: Schema.String,
+      body: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      created_at: Schema.String,
+      author_association: Schema.String,
+      user: Schema.NullOr(Schema.Struct({ login: Schema.String, type: Schema.String })),
     })
   ),
   // An API dispatch without inputs sends `"inputs": null`.
@@ -80,20 +89,29 @@ export const triageEvent = (eventName: string, payload: EventPayload): TriageEve
 /** Labels whose `labeled` event a maintainer can use to request triage. */
 export const REQUEST_LABELS: readonly string[] = [TRIAGE_LABEL, SUPPORT_LABEL, FORWARDED];
 
+const ORG_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+
+/** A new comment by a person outside the org, which Plain gets as the customer's message. */
+export const outsiderComment = (payload: EventPayload): PlainComment | undefined => {
+  const comment = payload.comment;
+  if (payload.action !== 'created' || !comment?.user || comment.user.type === 'Bot') return undefined;
+  if (ORG_ASSOCIATIONS.includes(comment.author_association)) return undefined;
+  return { url: comment.html_url, body: comment.body ?? '', login: comment.user.login, createdAt: comment.created_at };
+};
+
 /**
  * Who may start triage without a permission check: anyone opening an issue, and a reporter
- * replying on their own redirected issue. Other events need write access.
+ * replying on their own redirected issue. Outsider comments on forwarded issues pass only when
+ * the commenter lacks write access. Other events need write access.
  */
 export const admission = (eventName: string, payload: EventPayload, actor: string) => {
   if (eventName === 'issues' && payload.action === 'opened') return 'allow';
   if (eventName === 'issue_comment') {
     const issue = payload.issue;
-    const reporterReply =
-      payload.action === 'created' &&
-      issue?.pull_request === undefined &&
-      issue?.user?.login === actor &&
-      issue.labels.some(label => label.name === REDIRECTED);
-    return reporterReply ? 'allow' : 'deny';
+    if (payload.action !== 'created' || issue === undefined || issue.pull_request !== undefined) return 'deny';
+    const has = (name: string) => issue.labels.some(label => label.name === name);
+    if (issue.user?.login === actor && has(REDIRECTED)) return 'allow';
+    return has(FORWARDED) && outsiderComment(payload) ? 'check-outsider' : 'deny';
   }
   if (payload.action === 'labeled' && !REQUEST_LABELS.includes(payload.label?.name ?? '')) return 'deny';
   return 'check-permission';
@@ -102,7 +120,12 @@ export const admission = (eventName: string, payload: EventPayload, actor: strin
 export const authorize = Effect.gen(function* () {
   const run = yield* WorkflowRun;
   const decision = admission(run.eventName, run.payload, run.actor);
-  const allowed = decision === 'check-permission' ? yield* (yield* Issues).canWrite(run.actor) : decision === 'allow';
+  const allowed =
+    decision === 'check-permission'
+      ? yield* (yield* Issues).canWrite(run.actor)
+      : decision === 'check-outsider'
+        ? !(yield* (yield* Issues).canWrite(run.actor))
+        : decision === 'allow';
   yield* (yield* StepOutputs).set('allowed', String(allowed));
 });
 
@@ -293,6 +316,10 @@ export const applyIssue = Effect.fnUntraced(function* (number: number, classific
   yield* actions.some(action => action.type === 'comment' && action.body === REDIRECT_COMMENT)
     ? finishRedirect(issue, actions)
     : applyActions(issue, actions);
+  // A comment on a forwarded issue, including the reply that just forwarded a redirect, joins its Plain thread.
+  const comment = run.eventName === 'issue_comment' ? outsiderComment(run.payload) : undefined;
+  if (comment && (issue.labels.includes(FORWARDED) || actions.some(action => action.type === 'forward')))
+    yield* Effect.flatMap(Plain, plain => plain.forwardComment(plainIssue(issue, run.repository), comment));
   if (classification.kind === 'failed') return yield* new ClassificationFailed();
 });
 

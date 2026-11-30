@@ -5,7 +5,7 @@ import { GitHubApiError } from '../scripts/lib/github.ts';
 import { Issues, WORKFLOW_BOT, type Issue } from '../scripts/issue-triage/issues.ts';
 import { Jev, JevError, type JevAnswers } from '../scripts/issue-triage/jev.ts';
 import { Unreachable } from '../scripts/issue-triage/http.ts';
-import { REDIRECT_PENDING, REDIRECTED } from '../scripts/issue-triage/route.ts';
+import { FORWARDED, REDIRECT_PENDING, REDIRECTED } from '../scripts/issue-triage/route.ts';
 import {
   admission,
   apply,
@@ -16,7 +16,7 @@ import {
   type Classification,
   type EventPayload,
 } from '../scripts/issue-triage/workflow.ts';
-import { answers, fakePlain, plainLayer, runWith } from './issue-triage-harness.ts';
+import { answers, fakePlain, NEW_THREAD, plainLayer, READY_THREAD, runWith } from './issue-triage-harness.ts';
 
 type Step = { id?: string; uses?: string; run?: string; env?: Record<string, string>; with?: Record<string, unknown> };
 type Job = {
@@ -79,6 +79,7 @@ describe('workflow', () => {
     const app = workflow.jobs.apply;
     // The job-level pre-filter must match the script's admission rule.
     expect(workflow.jobs.authorize.if).toContain(`contains(github.event.issue.labels.*.name, '${REDIRECTED}')`);
+    expect(workflow.jobs.authorize.if).toContain(`contains(github.event.issue.labels.*.name, '${FORWARDED}')`);
     expect(workflow.jobs.authorize.if).toContain(`contains(fromJSON('${JSON.stringify(REQUEST_LABELS)}'), github.event.label.name)`);
     expect(app.needs).toBe('classify');
     expect(app.if).toBe("needs.classify.outputs.classification != ''");
@@ -204,6 +205,13 @@ function createWorld(init: WorldInit = {}) {
 const opened = { eventName: 'issues', payload: { action: 'opened' } } as const;
 const triageLabeled = { eventName: 'issues', payload: { action: 'labeled', label: { name: 'triage' } } } as const;
 const reply = { eventName: 'issue_comment', payload: { action: 'created' } } as const;
+const commentBy = (login: string, association = 'NONE', type = 'User'): EventPayload['comment'] => ({
+  html_url: `https://github.com/ComposioHQ/composio/issues/42#issuecomment-${login}`,
+  body: `Comment from ${login}`,
+  created_at: '2026-11-30T10:00:00Z',
+  author_association: association,
+  user: { login, type },
+});
 const fresh = (overrides: Partial<JevAnswers>): Classification => ({ kind: 'answers', answers: answers(overrides) });
 const none: Classification = { kind: 'none' };
 const sweep: Classification = { kind: 'sweep' };
@@ -233,6 +241,27 @@ describe('authorize', () => {
     ['bug', 'deny'],
   ])('a %p label event needs %p', (name, expected) => {
     expect(admission('issues', { action: 'labeled', label: { name } }, 'maintainer')).toBe(expected);
+  });
+
+  test('comments on forwarded issues are admitted only from people outside the org', async () => {
+    const forwarded = (comment: EventPayload['comment']) => ({ ...issuePayload('reporter', ['support: forwarded']), comment });
+    expect(admission('issue_comment', forwarded(commentBy('reporter')), 'reporter')).toBe('check-outsider');
+    expect(admission('issue_comment', forwarded(commentBy('passerby', 'CONTRIBUTOR')), 'passerby')).toBe('check-outsider');
+    for (const comment of [
+      commentBy('teammate', 'MEMBER'),
+      commentBy('owner', 'OWNER'),
+      commentBy('collaborator', 'COLLABORATOR'),
+      commentBy('github-actions[bot]', 'NONE', 'Bot'),
+    ])
+      expect(admission('issue_comment', forwarded(comment), comment?.user?.login ?? '')).toBe('deny');
+    expect(admission('issue_comment', { ...issuePayload('reporter', ['support']), comment: commentBy('reporter') }, 'reporter')).toBe('deny');
+
+    // A member whose org membership is private still has write access, which denies the comment.
+    for (const permission of [true, false]) {
+      const w = createWorld({ permission });
+      await w.run(authorize, { eventName: 'issue_comment', payload: forwarded(commentBy('someone')), actor: 'someone' });
+      expect(w.outputs.get('allowed')).toBe(String(!permission));
+    }
   });
 
   test('labels, edits, reopens, and dispatch need write access; lookup errors fail the job', async () => {
@@ -375,7 +404,7 @@ describe('apply', () => {
     const w = createWorld({ labels: ['support', 'support: needs human', 'triage'] });
     expect(await w.run(applyOne(fresh({ hosted_problem: 0.9 })), triageLabeled)).toBeUndefined();
     expect(w.sorted()).toEqual(['support', 'support: forwarded']);
-    expect(w.plainState.operations).toEqual(['supportThread', 'upsertCustomer', 'createThread']);
+    expect(w.plainState.operations).toEqual(NEW_THREAD);
   });
 
   test('a classification failure records the triage label and fails the job', async () => {
@@ -403,7 +432,7 @@ describe('apply', () => {
     w.world.failOn = undefined;
     w.plainState.operations = [];
     expect(await w.run(applyOne(none))).toBeUndefined();
-    expect(w.plainState.operations).toEqual(['supportThread']);
+    expect(w.plainState.operations).toEqual(READY_THREAD);
     expect(w.sorted()).toEqual(['support', 'support: forwarded']);
   });
 
@@ -417,7 +446,7 @@ describe('apply', () => {
     w.plainState.down = false;
     w.plainState.operations = [];
     expect(await w.run(applyOne(classification), { ...opened, attempt: 2 })).toBeUndefined();
-    expect(w.plainState.operations).toEqual(['supportThread', 'upsertCustomer', 'createThread']);
+    expect(w.plainState.operations).toEqual(NEW_THREAD);
     expect(w.sorted()).toEqual(['support', 'support: forwarded']);
   });
 
@@ -428,6 +457,34 @@ describe('apply', () => {
     expect(error?.message).toContain('GitHub author ID is unavailable');
     expect(w.plainState.operations).toEqual(['supportThread']);
     expect(w.sorted()).toEqual(['support', 'support: forward failed']);
+  });
+
+  test('an outsider comment on a forwarded issue joins its Plain thread once, even on a closed issue', async () => {
+    const w = createWorld({ state: 'closed', labels: ['support', 'support: forwarded'] });
+    const comment = { eventName: 'issue_comment', payload: { action: 'created', comment: commentBy('reporter') } } as const;
+    expect(await w.run(applyOne(none), comment)).toBeUndefined();
+    expect(w.calls).toEqual([]);
+    expect(w.plainState.chats).toHaveLength(2);
+    expect(w.plainState.chats[1]).toContain('Comment from reporter');
+
+    expect(await w.run(applyOne(none), { ...comment, attempt: 2 })).toBeUndefined();
+    expect(w.plainState.chats).toHaveLength(2);
+
+    // Members and bots stay off the thread even when the event reaches apply.
+    for (const payload of [commentBy('teammate', 'MEMBER'), commentBy('helper[bot]', 'NONE', 'Bot')]) {
+      const other = createWorld({ labels: ['support', 'support: forwarded'] });
+      expect(await other.run(applyOne(none), { eventName: 'issue_comment', payload: { action: 'created', comment: payload } })).toBeUndefined();
+      expect(other.plainState.operations).toEqual([]);
+    }
+  });
+
+  test('the reply that forwards a redirect also joins the new thread', async () => {
+    const w = createWorld({ state: 'closed', labels: ['support', 'support: redirected'] });
+    const payload = { action: 'created', comment: commentBy('synthetic-reporter') } as const;
+    expect(await w.run(applyOne(none), { eventName: 'issue_comment', payload })).toBeUndefined();
+    expect(w.sorted()).toEqual(['support', 'support: forwarded']);
+    expect(w.plainState.chats).toHaveLength(2);
+    expect(w.plainState.chats[1]).toContain('Comment from synthetic-reporter');
   });
 
   test('sweep re-checks each issue under its lock and only retries open forward-failed issues', async () => {
@@ -485,7 +542,7 @@ describe('apply', () => {
     c.world.failOn = undefined;
     c.plainState.operations = [];
     expect(await c.run(applyOne(sweep))).toBeUndefined();
-    expect(c.plainState.operations).toEqual(['supportThread']);
+    expect(c.plainState.operations).toEqual(READY_THREAD);
     expect(c.sorted()).toEqual(['support', 'support: forwarded']);
 
     // Closed by a human: never reopened, nothing written, Plain untouched.
