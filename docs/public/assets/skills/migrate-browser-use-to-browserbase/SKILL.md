@@ -108,8 +108,8 @@ Before writing code, read each tool you will call from
 - On Instant every ID is signed to your user. Always pass IDs back exactly as returned, even
   though some tool schemas describe `run_id` as a UUID.
 - A made-up or wrong ID gets the same refusal (6602) as another user's ID: treat it as "not
-  yours or not found". `DELETE_CONTEXT` on a profile that is already gone returns 404: treat that
-  as signed out.
+  yours or not found". `DELETE_CONTEXT` on a profile that is already gone reports 404 inside the `error` text
+  (HTTP 200): treat that as signed out.
 - Don't send `projectId` on any call (`CREATE_CONTEXT` and `CREATE_SESSION` list it, but Instant
   uses Composio's project).
 
@@ -178,10 +178,17 @@ Replace "wait N seconds for the user to sign in" task text with pause and resume
    `task: "The user has finished signing in. Carry on with the original task: <task>"`.
    `GET_RUN.updatedAt` stays fixed while paused: use it to tell pauses apart (never resume the
    same pause twice) and to time the wait.
-4. Past your limit (e.g. 4 minutes), call `STOP_RUN` and report that sign-in is needed.
+4. Past your limit (e.g. 4 minutes), end the run and report that sign-in is needed.
 
-An app with no sign-in flow should not pass `pauseWhen`. If a run is `PAUSED` anyway, stop it
-and report why.
+**A paused run can't be stopped directly.** `STOP_RUN` on a `PAUSED` run is refused (HTTP 409,
+"Run is paused and cannot be stopped"), and releasing its browser doesn't unpause it. To end a
+paused run: call `RESUME_RUN` with `task: "Stop now. Don't continue the task."`, wait for
+`GET_RUN` to leave `PAUSED`, then call `STOP_RUN` and read `GET_RUN` until `STOPPED`. That extra
+resume costs $0.25, so a sign-in that times out costs $0.75 in all. Use this same path for Stop
+or Cancel buttons while a run is paused.
+
+An app with no sign-in flow should not pass `pauseWhen`. If a run is `PAUSED` anyway, end it
+with the paused-run path above and report why.
 
 ## 7. Live view
 
@@ -197,6 +204,8 @@ Delete CDP screencast and input code (`/json/list`, `Page.startScreencast`,
   frame reloads on every poll.
 - It is interactive. For watch-only, cover it with a transparent element that takes pointer
   events; remove it when the user takes control. Scale with CSS.
+- `GET_SESSION_DEBUG_URLS` works only while the run's browser is open; after the run ends there is
+  no live view to show.
 - Before `GET_RUN` returns a `sessionId`, the browser's state is unknown, not closed. Mark it
   closed only when the debug URL call fails or the run has ended.
 - The URL has no auth of its own: give it only to the user who owns the run; never log it.
@@ -229,7 +238,8 @@ Delete CDP screencast and input code (`/json/list`, `Page.startScreencast`,
    `COMPLETED` and `result.summary` shows.
 4. Stop works: start a run, call `STOP_RUN`, read `GET_RUN` until `STOPPED`.
 5. If the app has a sign-in flow: one run on a site that needs sign-in, without signing in; the run
-   pauses, the prompt and live view show, and it is stopped at the limit.
+   pauses, the prompt and live view show, and at the limit it ends through the paused-run path
+   (resume with a stop instruction, then `STOP_RUN`) and reads `STOPPED`.
 6. Clean up: stop every run, delete every test profile.
 
 Report: changed files, each Browser Use feature and its replacement, gaps, spend, check results.

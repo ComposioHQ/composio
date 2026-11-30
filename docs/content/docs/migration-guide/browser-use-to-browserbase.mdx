@@ -44,7 +44,7 @@ Charged to your prepaid balance when the call starts. [Check current rates](/doc
 | `BROWSERBASE_TOOL_CREATE_SESSION` (only if you drive the browser yourself) | $0.12 per browser hour, for the whole timeout you set |
 | Every other tool in this guide | $0 |
 
-A run that pauses once for sign-in costs $0.50.
+A run that pauses once for sign-in and resumes costs $0.50. A paused run can't be stopped directly, so ending one (for example when the user never signs in) takes one more resume, for $0.75 in all.
 
 ## Before you start
 
@@ -100,6 +100,7 @@ When it finishes, your agent reports the files it changed, each Browser Use feat
 | `model`, `max_cost_usd` or `session_id` refused | Browserbase has no such input. Remove it. |
 | No live view appears | A simple task can finish with a page fetch and no browser. Show the live view only once `GET_RUN` returns a `sessionId`. |
 | The live view keeps reloading | Each `GET_SESSION_DEBUG_URLS` call returns a new URL. Keep the first one for the run. |
+| Stop is refused with HTTP 409 on a paused run | Browserbase can't stop a paused run. Resume it with a stop instruction, then call `BROWSERBASE_TOOL_STOP_RUN`. The skill covers this. |
 | An ID is refused (6602) | The ID belongs to another user, or was changed. Pass IDs back exactly as returned. |
 
 ## Checklist
