@@ -146,12 +146,14 @@ The agent ends with the files it changed, each Browser Use feature and its repla
 
 ## Checklist
 
-- [ ] Every Browser Use reference is replaced or listed as a known gap (scanner `--check`).
-- [ ] `model`, `max_cost_usd`, `keep_alive` and `session_id` are gone from every run.
-- [ ] Each end user has their own Composio user ID and profile, and the profile ID is stored.
-- [ ] A sign-in wait uses `pauseWhen` and resumes each pause once.
-- [ ] The live view is shown only to the user who owns the run, and never logged.
-- [ ] Every test run is stopped and every test profile deleted.
+Before you ship, check that:
+
+- Every Browser Use reference is replaced or listed as a known gap (scanner `--check`).
+- `model`, `max_cost_usd`, `keep_alive` and `session_id` are gone from every run.
+- Each end user has their own Composio user ID and profile, and the profile ID is stored.
+- A sign-in wait uses `pauseWhen` and resumes each pause once.
+- The live view is shown only to the user who owns the run, and never logged.
+- Every test run is stopped and every test profile deleted.
 
 ## Next
 

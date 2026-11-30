@@ -142,12 +142,14 @@ The agent ends with the files it changed, each Browser Use feature and its repla
 
 ## Checklist
 
-- [ ] Every Browser Use reference is replaced or listed as a known gap (scanner `--check`).
-- [ ] Each end user has their own Composio user ID and profile, and the profile ID is stored.
-- [ ] Task IDs passed back are the ones from the start call.
-- [ ] `max_steps` is set on every task, with extra steps for any sign-in wait.
-- [ ] The live view is shown only to the user who owns the browser, and never logged.
-- [ ] Every test browser is stopped and every test profile deleted.
+Before you ship, check that:
+
+- Every Browser Use reference is replaced or listed as a known gap (scanner `--check`).
+- Each end user has their own Composio user ID and profile, and the profile ID is stored.
+- Task IDs passed back are the ones from the start call.
+- `max_steps` is set on every task, with extra steps for any sign-in wait.
+- The live view is shown only to the user who owns the browser, and never logged.
+- Every test browser is stopped and every test profile deleted.
 
 ## Next
 
