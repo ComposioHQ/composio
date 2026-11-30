@@ -144,6 +144,7 @@ def tst(session: Session):
         "providers/openai_agents/tests",
         "providers/claude_agent_sdk/tests",
         "providers/anthropic/tests",
+        "providers/gemini/tests",
     ):
         session.run("pytest", test_path, "-v", "--tb=short", env=env)
 

@@ -153,6 +153,7 @@ jobs:
           python -m pytest providers/openai_agents/tests -v --tb=short
           python -m pytest providers/claude_agent_sdk/tests -v --tb=short
           python -m pytest providers/anthropic/tests -v --tb=short
+          python -m pytest providers/gemini/tests -v --tb=short
 
       - name: Test Package Installation
         run: |

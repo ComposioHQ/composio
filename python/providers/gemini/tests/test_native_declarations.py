@@ -18,7 +18,7 @@ def _case(case_id):
 
     for case in load_provider_cases():
         if case.id == case_id:
-            return case.model_dump(by_alias=True)
+            return case.model_dump(by_alias=True, exclude_none=True)
     raise AssertionError(case_id)
 
 
