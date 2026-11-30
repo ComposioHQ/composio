@@ -20,7 +20,7 @@ The patterns apply to any application or agent that drives a browser for its use
 | Kernel (`kernel`) | No, your code decides each step | No, headless only on Instant | A profile saved when the browser is deleted |
 
 <Callout type="info" title="Access on request">
-Browserbase, Hyperbrowser, Anchor Browser, and Kernel are gated Instant toolkits. If a call returns `No instant account is available` for one of them, contact [support@composio.dev](mailto:support@composio.dev) or your Composio account executive to enable it for your organization. Include your organization ID and the toolkits you need.
+Instant access to a toolkit is enabled per organization. If a call returns HTTP 404 with code `6601` (`No instant account is available`), contact [support@composio.dev](mailto:support@composio.dev) or your Composio account executive with your organization ID and the toolkits you need, or use another browser toolkit on this page.
 </Callout>
 
 ## Set up the project
@@ -79,10 +79,6 @@ Profile, browser, session, and run IDs returned on Instant are signed to the use
 Live view URLs carry no extra authentication. Show them only to the user who owns the browser, and don't log them.
 
 ## Browser Use
-
-<Callout type="info" title="Instant availability">
-If a Browser Use call returns HTTP 404 with code `6601`, Instant isn't enabled for Browser Use in your organization right now. Contact [support@composio.dev](mailto:support@composio.dev) or your account executive, or use one of the other browser toolkits on this page in the meantime.
-</Callout>
 
 `BROWSER_USE_START_RUN` starts Browser Use's agent on your task and returns a run `id`. Read the run's events with `BROWSER_USE_LIST_RUN_EVENTS` until it finishes; the live view URL arrives in a `browser.ready` event. `BROWSER_USE_GET_RUN` returns the final status and answer.
 
@@ -1263,7 +1259,7 @@ Read https://news.ycombinator.com and list the top three story titles. Use one p
 
 ## Prices on Instant
 
-Calls are charged to your Composio balance. These are the published rates when this page was written; [check the current rate](/docs/instant-tools#find-supported-tools-and-rates) for any tool before you rely on it.
+Calls are charged to your Composio balance. Rates can change, so [check the current rate](/docs/instant-tools#find-supported-tools-and-rates) for any tool before you rely on it.
 
 | Tool | Rate |
 |---|---|
