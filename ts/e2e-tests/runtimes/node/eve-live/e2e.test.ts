@@ -17,7 +17,13 @@ declare module 'bun' {
   }
 }
 
-type Call = { slug: string; successful: boolean; error: string | null };
+type Call = {
+  slug: string;
+  successful: boolean;
+  error: string | null;
+  requestedTools: unknown[];
+  results: { slug: unknown; successful: boolean; payloadBytes: number }[];
+};
 
 const line = <T>(stdout: string, label: string): T => {
   const found = stdout.split('\n').find(entry => entry.startsWith(`${label} `));
@@ -55,11 +61,24 @@ e2e(import.meta.url, {
         );
       });
 
-      it('executes a Hacker News tool through COMPOSIO_MULTI_EXECUTE_TOOL', () => {
-        const calls = line<Call[]>(result.stdout, 'CALLS');
-        expect(calls).toContainEqual(
-          expect.objectContaining({ slug: 'COMPOSIO_MULTI_EXECUTE_TOOL', successful: true })
-        );
+      it('runs a Hacker News tool through COMPOSIO_MULTI_EXECUTE_TOOL and gets data back', () => {
+        const ran = line<Call[]>(result.stdout, 'CALLS')
+          .filter(call => call.slug === 'COMPOSIO_MULTI_EXECUTE_TOOL')
+          .flatMap(call => call.results);
+        // An empty batch, an unrelated tool, or an empty response would also report success.
+        expect(
+          ran.some(
+            item =>
+              typeof item.slug === 'string' &&
+              item.slug.startsWith('HACKERNEWS_') &&
+              item.successful &&
+              item.payloadBytes > 100
+          )
+        ).toBe(true);
+      });
+
+      it('replies with text', () => {
+        expect(line<{ reply?: string }>(result.stdout, 'TURN').reply?.trim()).toBeTruthy();
       });
     });
   },
