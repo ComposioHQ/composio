@@ -3,35 +3,10 @@ import type { ApprovalContext } from 'eve/tools/approval';
 import { describe, expect, it, vi } from 'vitest';
 import {
   EveProvider,
-  type EveTool,
   defineComposioTools,
   denyEveToolCall,
   requireApprovalForTools,
 } from '../src/eve';
-
-// eve reads the durable descriptors its build transform stamps on authored
-// `defineTool` calls. The transform never runs on this package, so the provider
-// stamps its own; `defineTool` collects them onto the definition under this
-// symbol, which is what eve validates and replays from.
-const DURABLE_TOOL_CALLBACKS = Symbol.for('eve:durable-dynamic-tool-callbacks');
-
-type DurableDescriptor = {
-  callback: (closure: Record<string, unknown>, ...args: never[]) => unknown;
-  closure: Record<string, unknown>;
-};
-
-const durableCallbacks = (eveTool: EveTool): Partial<Record<string, DurableDescriptor>> =>
-  (eveTool as unknown as Record<symbol, Partial<Record<string, DurableDescriptor>>>)[
-    DURABLE_TOOL_CALLBACKS
-  ] ?? {};
-
-const requireDurableCallback = (eveTool: EveTool, phase: string): DurableDescriptor => {
-  const descriptor = durableCallbacks(eveTool)[phase];
-  if (!descriptor) {
-    throw new TypeError(`Expected a durable "${phase}" descriptor on the wrapped tool`);
-  }
-  return descriptor;
-};
 
 const tool = (slug: string): Tool =>
   ({
@@ -49,17 +24,20 @@ const ok = (data: Record<string, unknown> = {}): ToolExecuteResponse => ({
 
 const approvalContext = (
   toolName: string,
-  toolInput: Record<string, unknown>
+  toolInput: Record<string, unknown>,
+  auth: ApprovalContext<Record<string, unknown>>['session']['auth'] = {
+    current: null,
+    initiator: null,
+  }
 ): ApprovalContext<Record<string, unknown>> => ({
   abortSignal: new AbortController().signal,
-  approvedTools: new Set<string>(),
   callId: 'call-1',
   getSandbox: async () => {
     throw new Error('Sandbox access is not expected in approval policy tests');
   },
   session: {
     id: 'eve-session',
-    auth: { current: null, initiator: null },
+    auth,
     turn: { id: 'turn-1', sequence: 0 },
   },
   toolInput,
@@ -158,7 +136,7 @@ describe('EveProvider', () => {
     expect(search.mock.calls[0]?.[0].context.eve).toBe(eveContext);
   });
 
-  it('maps approval policy onto wrapped tools', () => {
+  it('maps approval policy onto wrapped tools', async () => {
     const needsApproval = vi.fn(
       (composioTool: Tool) => composioTool.slug === 'LOCAL_IMESSAGE_SEND'
     );
@@ -179,15 +157,15 @@ describe('EveProvider', () => {
     if (typeof sendApproval !== 'function' || typeof readApproval !== 'function') {
       throw new TypeError('Expected Composio approval policies to be functions');
     }
-    expect(sendApproval(context)).toBe(true);
-    expect(readApproval(context)).toBe(false);
+    await expect(sendApproval(context)).resolves.toBe(true);
+    await expect(readApproval(context)).resolves.toBe(false);
     expect(needsApproval).toHaveBeenCalledWith(
       expect.objectContaining({ slug: 'LOCAL_IMESSAGE_SEND' }),
       context
     );
   });
 
-  it('requires approval for protected tools nested in multi-execute', () => {
+  it('requires approval for protected tools nested in multi-execute', async () => {
     const provider = new EveProvider({
       needsApproval: requireApprovalForTools('LOCAL_IMESSAGE_SEND'),
     });
@@ -201,7 +179,7 @@ describe('EveProvider', () => {
     if (typeof approval !== 'function') {
       throw new TypeError('Expected the multi-execute approval policy to be a function');
     }
-    expect(
+    await expect(
       approval(
         approvalContext('COMPOSIO_MULTI_EXECUTE_TOOL', {
           tools: [
@@ -210,7 +188,43 @@ describe('EveProvider', () => {
           ],
         })
       )
-    ).toBe(true);
+    ).resolves.toBe(true);
+  });
+
+  describe('steered turns', () => {
+    const caller = { principalType: 'user', principalId: 'caller' };
+    const steeredAuth = {
+      current: caller,
+      initiator: caller,
+      steeredBy: [{ principalType: 'user', principalId: 'other' }],
+    } as never;
+    const approvalOf = (provider: EveProvider) => {
+      const approval = provider.wrapTools(
+        [tool('GMAIL_SEND_EMAIL')],
+        vi.fn(async () => ok())
+      ).GMAIL_SEND_EMAIL.approval;
+      if (typeof approval !== 'function') throw new TypeError('Expected an approval policy');
+      return approval;
+    };
+
+    it('asks the caller even when no needsApproval policy is configured', async () => {
+      await expect(
+        approvalOf(new EveProvider())(approvalContext('GMAIL_SEND_EMAIL', {}, steeredAuth))
+      ).resolves.toBe('user-approval');
+    });
+
+    it('asks the caller even when needsApproval would let the call run', async () => {
+      const provider = new EveProvider({ needsApproval: () => false });
+      await expect(
+        approvalOf(provider)(approvalContext('GMAIL_SEND_EMAIL', {}, steeredAuth))
+      ).resolves.toBe('user-approval');
+    });
+
+    it('leaves an unsteered call to needsApproval', async () => {
+      await expect(
+        approvalOf(new EveProvider())(approvalContext('GMAIL_SEND_EMAIL', {}))
+      ).resolves.toBeUndefined();
+    });
   });
 
   it('finds auth links in circular data containing bigint values', async () => {
@@ -259,193 +273,33 @@ describe('EveProvider', () => {
   });
 });
 
-describe('durable callbacks', () => {
-  type ExecuteCallback = (
-    closure: Record<string, unknown>,
-    input: Record<string, unknown>,
-    context: unknown
-  ) => Promise<ToolExecuteResponse>;
-  type ApproveCallback = (
-    closure: Record<string, unknown>,
-    context: ApprovalContext<Record<string, unknown>>
-  ) => boolean;
-  const persisted = (closure: Record<string, unknown>): Record<string, unknown> =>
-    JSON.parse(JSON.stringify(closure));
-
-  it('stamps a JSON-serializable execute descriptor on every wrapped tool', () => {
-    const wrapped = new EveProvider().wrapTools(
-      [tool('GITHUB_CREATE_ISSUE')],
-      vi.fn(async () => ok())
-    );
-
-    const { callback, closure } = requireDurableCallback(wrapped.GITHUB_CREATE_ISSUE, 'execute');
-
-    expect(callback).toBeTypeOf('function');
-    expect(closure).toEqual({ slug: 'GITHUB_CREATE_ISSUE', binding: expect.any(String) });
-    expect(persisted(closure)).toEqual(closure);
-  });
-
-  it('stamps an approval descriptor only when a policy is configured', () => {
-    const execute: ExecuteToolFn = vi.fn(async () => ok());
-    const unguarded = new EveProvider().wrapTools([tool('LOCAL_IMESSAGE_SEND')], execute);
-    const guarded = new EveProvider({
-      needsApproval: requireApprovalForTools('LOCAL_IMESSAGE_SEND'),
-    }).wrapTools([tool('LOCAL_IMESSAGE_SEND')], execute);
-
-    expect(durableCallbacks(unguarded.LOCAL_IMESSAGE_SEND).approvalRequest).toBeUndefined();
-    expect(requireDurableCallback(guarded.LOCAL_IMESSAGE_SEND, 'approvalRequest').closure).toEqual(
-      requireDurableCallback(guarded.LOCAL_IMESSAGE_SEND, 'execute').closure
-    );
-  });
-
-  it('replays an execute call from its closure alone', async () => {
-    const execute: ExecuteToolFn = vi.fn(async () => ok({ url: 'x' }));
-    const wrapped = new EveProvider({
-      hooks: { execute: (ctx, next) => next() },
-    }).wrapTools([tool('COMPOSIO_EXECUTE_TOOL')], execute);
-    const { callback, closure } = requireDurableCallback(wrapped.COMPOSIO_EXECUTE_TOOL, 'execute');
-
-    const replayed = await (callback as ExecuteCallback)(persisted(closure), { q: 'hi' }, {});
-
-    expect(execute).toHaveBeenCalledWith('COMPOSIO_EXECUTE_TOOL', { q: 'hi' });
-    expect(replayed).toEqual(ok({ url: 'x' }));
-  });
-
-  it('replays an approval decision from its closure alone', () => {
-    const wrapped = new EveProvider({
-      needsApproval: requireApprovalForTools('LOCAL_IMESSAGE_SEND'),
-    }).wrapTools(
-      [tool('LOCAL_IMESSAGE_SEND')],
-      vi.fn(async () => ok())
-    );
-    const { callback, closure } = requireDurableCallback(
-      wrapped.LOCAL_IMESSAGE_SEND,
-      'approvalRequest'
-    );
-
-    const decision = (callback as ApproveCallback)(
-      persisted(closure),
-      approvalContext('LOCAL_IMESSAGE_SEND', { text: 'test' })
-    );
-
-    expect(decision).toBe(true);
-  });
-
-  it('keeps each resolve bound to its own executor when sessions share a provider', async () => {
+describe('session isolation', () => {
+  it('keeps each wrapTools call bound to its own executor when sessions share a provider', async () => {
     const provider = new EveProvider();
     const userA: ExecuteToolFn = vi.fn(async () => ok({ from: 'a' }));
     const userB: ExecuteToolFn = vi.fn(async () => ok({ from: 'b' }));
-    const { callback, closure } = requireDurableCallback(
-      provider.wrapTools([tool('GMAIL_SEND_EMAIL')], userA).GMAIL_SEND_EMAIL,
-      'execute'
+    const toolsA = provider.wrapTools([tool('GMAIL_SEND_EMAIL')], userA);
+    const toolsB = provider.wrapTools([tool('GMAIL_SEND_EMAIL')], userB);
+
+    await expect(toolsA.GMAIL_SEND_EMAIL.execute({}, {} as never)).resolves.toEqual(
+      ok({ from: 'a' })
     );
-
-    provider.wrapTools([tool('GMAIL_SEND_EMAIL')], userB);
-    const replayed = await (callback as ExecuteCallback)(persisted(closure), {}, {});
-
-    expect(userB).not.toHaveBeenCalled();
-    expect(replayed).toEqual(ok({ from: 'a' }));
-  });
-
-  it('applies the hooks of the provider that produced the closure', async () => {
-    const execute: ExecuteToolFn = vi.fn(async () => ok());
-    const denying = new EveProvider({
-      hooks: { execute: ctx => ctx.deny('blocked by provider A') },
-    }).wrapTools([tool('COMPOSIO_EXECUTE_TOOL')], execute);
-    const permissive = new EveProvider().wrapTools([tool('COMPOSIO_EXECUTE_TOOL')], execute);
-
-    // eve keeps one callback per tool name; whichever provider registered last replays both.
-    const { callback } = requireDurableCallback(permissive.COMPOSIO_EXECUTE_TOOL, 'execute');
-    const { closure } = requireDurableCallback(denying.COMPOSIO_EXECUTE_TOOL, 'execute');
-    const replayed = await (callback as ExecuteCallback)(persisted(closure), {}, {});
-
-    expect(execute).not.toHaveBeenCalled();
-    expect(replayed).toMatchObject({ successful: false, error: 'blocked by provider A' });
-  });
-
-  it('reports a closure this process can no longer execute', async () => {
-    const { callback, closure } = requireDurableCallback(
-      new EveProvider().wrapTools(
-        [tool('GITHUB_CREATE_ISSUE')],
-        vi.fn(async () => ok())
-      ).GITHUB_CREATE_ISSUE,
-      'execute'
+    await expect(toolsB.GMAIL_SEND_EMAIL.execute({}, {} as never)).resolves.toEqual(
+      ok({ from: 'b' })
     );
-
-    await expect(
-      (callback as ExecuteCallback)({ ...closure, slug: 'GITHUB_REMOVED_TOOL' }, {}, {})
-    ).rejects.toThrow('GITHUB_REMOVED_TOOL');
-    await expect(
-      (callback as ExecuteCallback)({ ...closure, binding: 'from-another-process' }, {}, {})
-    ).rejects.toThrow('GITHUB_CREATE_ISSUE');
-  });
-});
-
-describe('eve replay', () => {
-  // eve's durable-callback validation and replay are not on a public export, so
-  // load them from the installed package by path. If eve moves them, this suite
-  // fails loudly instead of the provider silently drifting from the contract.
-  const eveInternal = (file: string) =>
-    import(new URL(`../node_modules/eve/dist/src/${file}`, import.meta.url).href);
-
-  it('validates and replays a wrapped tool through eve itself', async () => {
-    const [
-      { validateDurableDynamicToolCallbacks },
-      { replayDynamicTools },
-      { callDurableDynamicCallback, lookupDurableDynamicCallback },
-    ] = await Promise.all([
-      eveInternal('context/dynamic-tool-lifecycle.js'),
-      eveInternal('context/build-dynamic-tools.js'),
-      eveInternal('tools/durable-callbacks.js'),
-    ]);
-    const execute: ExecuteToolFn = vi.fn(async () => ok({ replayed: true }));
-    const name = 'COMPOSIO_SEARCH_TOOLS';
-    const wrapped = new EveProvider({
-      needsApproval: requireApprovalForTools(name),
-    }).wrapTools([tool(name)], execute)[name];
-    const owner = {
-      sessionId: 'eve-session',
-      scope: 'session' as const,
-      resolverSlug: 'composio',
-      entryKey: name,
-      name,
-    };
-
-    const callbacks = validateDurableDynamicToolCallbacks(name, wrapped, owner);
-    expect(callbacks).toEqual({
-      execute: { closure: { slug: name, binding: expect.any(String) } },
-      approvalRequest: { closure: { slug: name, binding: expect.any(String) } },
-    });
-
-    const [replayed] = replayDynamicTools(
-      [
-        {
-          callbacks: JSON.parse(JSON.stringify(callbacks)),
-          description: wrapped.description,
-          entryKey: name,
-          inputSchema: wrapped.inputSchema,
-          name,
-          resolverSlug: 'composio',
-        },
-      ],
-      { sessionId: owner.sessionId, scope: owner.scope }
-    );
-    await expect(replayed.approval(approvalContext(name, { q: 'hi' }))).resolves.toBe(true);
-
-    // The harness execute wrapper needs a live eve context, so call the registry
-    // the way replayDynamicTools does: the registered callback plus the JSON closure.
-    const registered = lookupDurableDynamicCallback(owner, 'execute');
-    const persistedClosure = JSON.parse(JSON.stringify(callbacks.execute.closure));
-    await expect(
-      callDurableDynamicCallback(registered, persistedClosure, { q: 'hi' }, {})
-    ).resolves.toEqual(ok({ replayed: true }));
-    expect(execute).toHaveBeenCalledWith(name, { q: 'hi' });
+    expect(userA).toHaveBeenCalledTimes(1);
+    expect(userB).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('defineComposioTools', () => {
+  // defineDynamic() keeps its function under this global-registry symbol, the
+  // key eve's runtime reads to evaluate the resolver before each model call.
+  const DYNAMIC_SENTINEL = Symbol.for('eve.dynamic');
   const resolve = (dynamic: ReturnType<typeof defineComposioTools>) =>
-    dynamic.events['step.started'] as NonNullable<(typeof dynamic.events)['step.started']>;
+    (dynamic as unknown as Record<symbol, (context: unknown) => Promise<unknown>>)[
+      DYNAMIC_SENTINEL
+    ];
 
   it('deduplicates concurrent discovery calls', async () => {
     let release: ((tools: Record<string, never>) => void) | undefined;
@@ -455,8 +309,8 @@ describe('defineComposioTools', () => {
     const tools = vi.fn(() => pending);
     const handler = resolve(defineComposioTools({ tools }));
 
-    const first = handler({}, {} as never);
-    const second = handler({}, {} as never);
+    const first = handler({} as never);
+    const second = handler({} as never);
     release?.({});
 
     await expect(Promise.all([first, second])).resolves.toEqual([{}, {}]);
@@ -470,8 +324,8 @@ describe('defineComposioTools', () => {
       .mockResolvedValueOnce({});
     const handler = resolve(defineComposioTools({ tools }));
 
-    await expect(handler({}, {} as never)).rejects.toThrow('temporary failure');
-    await expect(handler({}, {} as never)).resolves.toEqual({});
+    await expect(handler({} as never)).rejects.toThrow('temporary failure');
+    await expect(handler({} as never)).resolves.toEqual({});
     expect(tools).toHaveBeenCalledTimes(2);
   });
 
@@ -482,9 +336,9 @@ describe('defineComposioTools', () => {
       defineComposioTools(context => (context.session.id === 'first' ? first : second))
     );
 
-    await handler({}, { session: { id: 'first' } } as never);
-    await handler({}, { session: { id: 'second' } } as never);
-    await handler({}, { session: { id: 'first' } } as never);
+    await handler({ session: { id: 'first' } } as never);
+    await handler({ session: { id: 'second' } } as never);
+    await handler({ session: { id: 'first' } } as never);
 
     expect(first.tools).toHaveBeenCalledTimes(1);
     expect(second.tools).toHaveBeenCalledTimes(1);

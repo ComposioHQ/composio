@@ -26,6 +26,8 @@ eve owns the agent loop and discovers tools from files, so you register the prov
 npm install @composio/core @composio/experimental eve @ai-sdk/openai
 ```
 
+`@composio/experimental/eve` supports eve 1.4 or later.
+
 This walkthrough uses OpenAI directly as one concrete model provider. OpenAI is only an example:
 you can use any model provider supported by eve by installing its AI SDK package and configuring
 the corresponding credential.
@@ -92,7 +94,7 @@ import { session } from '../session';
 export default defineComposioTools(session);
 ```
 
-`defineComposioTools(session)` returns a `step.started` dynamic resolver and memoizes `session.tools()`. It resolves on every step so a resolver form re-evaluates the current principal and a failed fetch can retry on the next step; the result is cached per resolved Composio session, so a fixed session's tool set stays stable. For a multi-user channel, pass a resolver instead: `defineComposioTools((ctx) => sessionFor(ctx.session.auth.current?.principalId))`.
+`defineComposioTools(session)` returns an eve dynamic tool resolver and caches `session.tools()`. eve runs it before every model call, so a resolver form follows the current principal and a failed fetch retries on the next call; the result is cached per resolved Composio session, so a fixed session's tool set stays stable. For a multi-user channel, pass a resolver instead: `defineComposioTools((ctx) => sessionFor(ctx.session.auth.current?.principalId))`.
 
 </Step>
 </Steps>
@@ -105,7 +107,7 @@ Your agent now has the Tool Router meta-tools (`COMPOSIO_SEARCH_TOOLS`, `COMPOSI
   normalizer.
 </Callout>
 
-eve requires every dynamic tool to carry a durable descriptor for its callbacks, and its build transform only stamps one on tools authored in your own source. `EveProvider` stamps its own, so its tools are accepted as they are: each callback persists only the tool slug and an id for the resolve that produced it, and `EveProvider` re-attaches it to that resolve's Composio executor when a parked or replayed call resumes. The binding lives only in the process that resolved the tools, so a call parked across a process restart cannot be replayed: eve surfaces the error rather than running it against a different session.
+eve rebuilds dynamic tools and their callbacks each time it evaluates the resolver, including after a cold start, so a call parked for approval resumes with tools from a fresh `session.tools()` result.
 
 ## Hooks
 
@@ -161,7 +163,7 @@ const provider = new EveProvider({
 });
 ```
 
-When this returns `true`, eve pauses before execution and asks the user to approve the call. `requireApprovalForTools` protects both direct calls and matching entries inside `COMPOSIO_MULTI_EXECUTE_TOOL`. Use an exact slug allowlist for side-effecting tools rather than approving every tool in a toolkit.
+When this returns `true`, eve pauses before execution and asks the user to approve the call. Every wrapped tool also applies eve's `steered()` policy: while someone else's message steers the turn, eve asks the turn's caller before a Composio tool runs on their connected accounts, whatever `needsApproval` returns. `requireApprovalForTools` protects both direct calls and matching entries inside `COMPOSIO_MULTI_EXECUTE_TOOL`. Use an exact slug allowlist for side-effecting tools rather than approving every tool in a toolkit.
 
 ## Next
 
