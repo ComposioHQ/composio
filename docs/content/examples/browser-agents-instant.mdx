@@ -18,6 +18,10 @@ The patterns apply to any application or agent that drives a browser for its use
 | Anchor Browser (`anchor_browser`) | Yes, one blocking task call | Yes | A named profile saved from a running session |
 | Kernel (`kernel`) | No, your code decides each step | No, headless only on Instant | A profile saved when the browser is deleted |
 
+<Callout type="info" title="Access on request">
+Browserbase, Hyperbrowser, Anchor Browser, and Kernel are gated Instant toolkits. If a call returns `No instant account is available` for one of them, contact [support@composio.dev](mailto:support@composio.dev) or your Composio account executive to enable it for your organization. Include your organization ID and the toolkits you need.
+</Callout>
+
 ## Set up the project
 
 1. Turn on **Instant Toolkits** in [project Settings](https://dashboard.composio.dev/~/project/settings/general?utm_source=docs&utm_medium=content&utm_campaign=examples-browser-agents-instant) and check your organization's balance in [Billing](https://dashboard.composio.dev/~/org/settings/billing?utm_source=docs&utm_medium=content&utm_campaign=examples-browser-agents-instant).
@@ -54,6 +58,19 @@ Live view URLs carry no extra authentication. Show them only to the user who own
 `BROWSERBASE_TOOL_RUN_AGENT` starts an agent run in a fresh browser. Pass the user's `profile_id` on every run so their sign-ins carry over. Poll `BROWSERBASE_TOOL_GET_RUN` until the run ends. Once it reports a `sessionId`, `BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS` returns the `live_url` to embed.
 
 `pauseWhen` lets the agent pause for the user, for example on a sign-in page. While the run is `PAUSED`, show the live view, let the user sign in, then call `BROWSERBASE_TOOL_RESUME_RUN` once for that pause.
+
+### What the example contains
+
+| Part | What it does |
+|---|---|
+| `run()` helper | Executes one tool on the user's Instant account and raises if it fails. Every script on this page uses the same helper. |
+| Profile (`BROWSERBASE_TOOL_CREATE_CONTEXT`) | Stores the user's cookies. Create it once per user, keep its `id`, and pass it as `profile_id` on every run. |
+| Agent run (`BROWSERBASE_TOOL_RUN_AGENT`) | Starts Browserbase's agent on your `task` in a fresh browser and returns a `runId`. `pauseWhen` tells the agent when to stop and wait for the user. |
+| Status loop (`BROWSERBASE_TOOL_GET_RUN`) | Reads `status` every few seconds. `PENDING` and `RUNNING` mean keep waiting; `COMPLETED`, `FAILED`, `TIMED_OUT`, and `STOPPED` are final. |
+| Live view (`BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS`) | Once the run has a `sessionId`, returns `live_url`. Embed it in an `iframe` so the user can watch or take control. Request it once per run; each call returns a new URL. |
+| Resume (`BROWSERBASE_TOOL_RESUME_RUN`) | Continues a `PAUSED` run after the user has done their part, such as signing in. Call it once per pause. |
+| Result | `result.summary` holds the agent's answer. |
+| Cleanup (`BROWSERBASE_TOOL_DELETE_CONTEXT`) | Deletes the profile. The demo deletes it at the end; in your application, delete it when the user signs out. |
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -233,9 +250,30 @@ curl -s -X POST $API/$SESSION_ID/execute \
 
 A simple task can be answered without opening a browser, so a run may finish with no `sessionId` and no live view. In an application, create the profile once per user and delete it only when the user signs out.
 
+
+### Try it with your own task
+
+Replace the task in the script with your own. For example:
+
+```text
+Open https://news.ycombinator.com and return the titles of the top three stories.
+```
+
 ## Hyperbrowser
 
 `HYPERBROWSER_CREATE_SESSION` opens a browser for the user's profile and returns its `live_url` immediately. Run tasks on it with `session_id` and `keep_browser_open`, then poll `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` and read the answer from `HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT`. `HYPERBROWSER_STOP_SESSION` closes the browser and saves its cookies into the profile.
+
+### What the example contains
+
+| Part | What it does |
+|---|---|
+| Profile (`HYPERBROWSER_CREATE_PROFILE`) | Stores the user's cookies. Create it once per user and keep its `id`. |
+| Browser (`HYPERBROWSER_CREATE_SESSION`) | Opens a browser with the profile loaded. `timeout_minutes` is required and sets the price. `persist_changes: true` saves cookies back when the browser stops. Returns `id` and `live_url`. |
+| Live view | `live_url` is available as soon as the browser opens. Embed it in an `iframe`. |
+| Task (`HYPERBROWSER_START_BROWSER_USE_TASK`) | Runs the open-source browser-use agent on your `task` in that browser. `max_steps` is required; `keep_browser_open` lets you run more tasks on the same browser. Returns the task `id`. |
+| Status loop (`HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS`) | Reads `status` until it is `completed`, `failed`, or `stopped`. |
+| Result (`HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT`) | `data.final_result` holds the agent's answer, and `data.steps` lists what it did. |
+| Cleanup (`HYPERBROWSER_STOP_SESSION`, `HYPERBROWSER_DELETE_PROFILE`) | Stopping the browser saves cookies into the profile. Stop before you delete the profile. |
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -395,9 +433,28 @@ curl -s -X POST $API/$SESSION_ID/execute \
 
 `HYPERBROWSER_START_HYPER_AGENT_TASK` and its status and result tools follow the same pattern with HyperAgent. `max_steps` is required on Instant and is charged in full when the task starts, so keep it small.
 
+
+### Try it with your own task
+
+Replace the task in the script with your own. For example:
+
+```text
+Search https://en.wikipedia.org for "Ada Lovelace" and return the first sentence of the article.
+```
+
 ## Anchor Browser
 
 `ANCHOR_BROWSER_START_BROWSER_SESSION` opens a browser and returns its `id` and `live_url`. `ANCHOR_BROWSER_PERFORM_WEB_TASK` is synchronous: it returns `status` and `result` when the agent is done. `ANCHOR_BROWSER_END_BROWSER_SESSION` closes the browser.
+
+### What the example contains
+
+| Part | What it does |
+|---|---|
+| Browser (`ANCHOR_BROWSER_START_BROWSER_SESSION`) | Opens a browser. `timeout_minutes` sets the session length and the price. Returns `id` and `live_url`. |
+| Live view | `live_url` is available immediately. Embed it in an `iframe`. |
+| Profile (`ANCHOR_BROWSER_CREATE_PROFILE`) | Saves the running browser under a `name` you choose, such as one derived from the user ID. Anchor profiles are keyed by name. |
+| Task (`ANCHOR_BROWSER_PERFORM_WEB_TASK`) | Runs the agent on your `prompt` in the browser given by `sessionId` and waits for it to finish. `max_steps` caps the steps you pay for. Returns `status` (`success` or `failure`) and `result`. There is no status loop. |
+| Cleanup (`ANCHOR_BROWSER_END_BROWSER_SESSION`, `ANCHOR_BROWSER_DELETE_PROFILE`) | Ends the browser and deletes the profile by name. |
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -522,11 +579,29 @@ curl -s -X POST $API/$SESSION_ID/execute \
 
 `ANCHOR_BROWSER_CREATE_PROFILE` saves the running session as the user's profile when that session ends. On later sessions, pass `browser: {"profile": {"name": profile_name, "persist": true}}` to load the profile and save changes back. Keep each task short; split long jobs into several task calls on the same session.
 
+
+### Try it with your own task
+
+Replace the task in the script with your own. For example:
+
+```text
+Open https://github.com/trending and return the names of the top three repositories.
+```
+
 ## Kernel
 
 Kernel has no agent on Instant: your code or your own model decides which page to read next. Instant browsers are headless only, so there is no live view, screenshots are blank, and keyboard and mouse input don't reach the page. Use Kernel to read pages through a browser that keeps the user's cookies.
 
 `KERNEL_CREATE_BROWSER` requires `timeout_seconds` on Instant. `KERNEL_BROWSER_CURL` fetches a URL through the browser. `KERNEL_DELETE_BROWSER` closes it and saves the profile.
+
+### What the example contains
+
+| Part | What it does |
+|---|---|
+| Profile (`KERNEL_CREATE_PROFILE`) | Stores the user's cookies. Create it once per user and keep its `id`. |
+| Browser (`KERNEL_CREATE_BROWSER`) | Opens a headless browser with the profile loaded. `timeout_seconds` is required and sets the price; `save_changes: true` saves cookies back. The browser ID is `session_id` (or `id`). |
+| Page read (`KERNEL_BROWSER_CURL`) | Fetches a URL through the browser, with its cookies, and returns `status`, `headers`, and `body`. Parse `body` yourself, or hand the text to your model. |
+| Cleanup (`KERNEL_DELETE_BROWSER`, `KERNEL_DELETE_PROFILE`) | Deletes the browser (in `finally`, so it runs on errors) and then the profile. |
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -646,6 +721,15 @@ curl -s -X POST $API/$SESSION_ID/execute \
 </Tabs>
 
 Each user can hold up to three active Kernel browsers, so delete each one when you're done, including on errors.
+
+
+### Try it with your own task
+
+Kernel has no agent, so give the browser to your own model as a "read this URL" tool and let the model decide which page to read next. For example, ask your agent:
+
+```text
+Read https://news.ycombinator.com and list the top three story titles. Use one page read per URL and stop when you have the answer.
+```
 
 ## Prices on Instant
 
