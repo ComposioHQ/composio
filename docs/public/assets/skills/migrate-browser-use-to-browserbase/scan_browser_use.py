@@ -44,6 +44,8 @@ RULES = [
     ("fields", "Browser Use run field", r"\blive_view_url\b|\bkeep_alive\b|\bmax_cost_usd\b"),
 ]
 COMPILED = [(s, d, re.compile(p, re.M)) for s, d, p in RULES]
+DOC_SUFFIXES = {".md", ".mdx", ".rst", ".txt", ".html"}
+DOC_RULE = ("docs", "Browser Use named in docs or UI text", re.compile(r"\bBrowser[ -]Use\b"))
 
 
 def wanted(path: str) -> bool:
@@ -64,7 +66,8 @@ def scan(repo: str, excludes: list[str]) -> list[dict]:
         for name in files:
             full = os.path.join(root, name)
             rel = os.path.relpath(full, repo)
-            if not wanted(full) or any(fnmatch.fnmatch(rel, g) for g in excludes):
+            if (not wanted(full) or name.startswith("browser-use-inventory")
+                    or any(fnmatch.fnmatch(rel, g) for g in excludes)):
                 continue
             try:
                 if os.path.getsize(full) > MAX_BYTES:
@@ -74,7 +77,8 @@ def scan(repo: str, excludes: list[str]) -> list[dict]:
             except OSError:
                 continue
             for no, line in enumerate(lines, 1):
-                for style, desc, rx in COMPILED:
+                rules = COMPILED + ([DOC_RULE] if os.path.splitext(name)[1].lower() in DOC_SUFFIXES else [])
+                for style, desc, rx in rules:
                     if rx.search(line):
                         found.append({"file": rel, "line": no, "style": style, "what": desc,
                                       "text": line.strip()[:160]})

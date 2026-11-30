@@ -81,7 +81,8 @@ Migrate this app from Browser Use to Browserbase on Composio Instant (toolkit `b
 Use the skill `migrate-browser-use-to-browserbase`. If it isn't installed, download
 https://docs.composio.dev/assets/skills/migrate-browser-use-to-browserbase/SKILL.md and
 https://docs.composio.dev/assets/skills/migrate-browser-use-to-browserbase/scan_browser_use.py
-into your skills folder first, then follow it step by step. Run its scanner, then list every
+into your skills folder first (for Claude Code: .claude/skills/migrate-browser-use-to-browserbase/),
+then follow it step by step. Run its scanner, then list every
 place the app uses Browser Use and say what each one becomes, before you change anything.
 
 Rules:
@@ -113,7 +114,7 @@ The agent ends with the files it changed, each Browser Use feature and its repla
 
 | What you see | Why, and what to do |
 |---|---|
-| 402 "agent run quota" | The limit on the provider account behind Instant was reached. It isn't your code; retry later or contact support. |
+| 402 "agent run quota" | The provider account behind Instant hit its agent-run limit. It isn't your code: don't retry in a loop. Try once more later, and contact support if it persists. |
 | `model`, `max_cost_usd` or `session_id` refused | Browserbase has no such input. Remove it. |
 | No live view appears | A simple task can finish with a page fetch and no browser. Show the live view only once `GET_RUN` returns a `sessionId`. |
 | The live view keeps reloading | Each `GET_SESSION_DEBUG_URLS` call returns a new URL. Keep the first one for the run. |

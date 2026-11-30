@@ -16,7 +16,7 @@ This guide works for any app: one that called Composio's `BROWSER_USE_*` tools, 
 | One running cloud browser | browser session | session (`HYPERBROWSER_CREATE_SESSION`), `id` |
 | Keeping a browser open between tasks | `keep_alive` | your own session, passed as `session_id` with `keep_browser_open: true` |
 | One task for the AI agent | run, `run_id` | Browser Use task (`HYPERBROWSER_START_BROWSER_USE_TASK`), passed back as `run_id` |
-| The agent's steps | run events | `data.steps` from `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` |
+| The agent's steps | run events | `data.data.steps` from `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` |
 | The page a person watches and controls | `live_view_url` | `live_url` from `HYPERBROWSER_CREATE_SESSION` |
 | A follow-up instruction | queued message | a new task on the same `session_id` |
 | Spending cap | `max_cost_usd` | `max_steps` |
@@ -77,7 +77,8 @@ Migrate this app from Browser Use to Hyperbrowser on Composio Instant (toolkit `
 Use the skill `migrate-browser-use-to-hyperbrowser`. If it isn't installed, download
 https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/SKILL.md and
 https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/scan_browser_use.py
-into your skills folder first, then follow it step by step. Run its scanner, then list every
+into your skills folder first (for Claude Code: .claude/skills/migrate-browser-use-to-hyperbrowser/),
+then follow it step by step. Run its scanner, then list every
 place the app uses Browser Use and say what each one becomes, before you change anything.
 
 Rules:
@@ -101,7 +102,7 @@ When you're done:
 <Step>
 <StepTitle>Check what it reports</StepTitle>
 
-The agent ends with the files it changed, each Browser Use feature and its replacement, what changed for your users, and the test results. The plain task should reach `completed` with "Example Domain" as the answer, and the stop should read back `stopped`. A 5-step test task costs $0.10 plus a few cents of browser time. Review the diff before you ship.
+The agent ends with the files it changed, each Browser Use feature and its replacement, what changed for your users, and the test results. The plain task should reach `completed` with "Example Domain" as the answer, and the stop should read back `stopped`. A 5-step test task costs $0.10, and the browser it runs on costs $0.10 per hour of `timeout_minutes` (under 2 cents for 10 minutes). Review the diff before you ship.
 </Step>
 </Steps>
 

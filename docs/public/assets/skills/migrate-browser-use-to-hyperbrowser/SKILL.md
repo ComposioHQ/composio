@@ -38,9 +38,11 @@ Run the scanner that ships with this skill (standard-library Python). `--check` 
 
 ```bash
 python3 "<this skill folder>/scan_browser_use.py" "<repo>" > browser-use-inventory.md
+# the scanner skips browser-use-inventory*.md; delete it when you are done
 ```
 
-Also read the code: wrappers and string-built URLs can hide a call. Group findings into
+Also read the code: wrappers and string-built URLs can hide a call, and the scanner doesn't flag
+generic names such as `model` or `session_id` passed to Browser Use calls. Group findings into
 workflows (start a task, poll, show progress, live view, sign-in wait, stop, sign out) and say
 what each becomes before you edit. The `style` column tells you which section of step 5 applies:
 
@@ -52,6 +54,7 @@ what each becomes before you edit. The `style` column tells you which section of
 | `library` | The open-source `browser-use` Python library |
 | `mcp` | Browser Use MCP server, `@browser_use/pi`, n8n nodes |
 | `fields` | Browser Use run fields (`live_view_url`, `keep_alive`, `max_cost_usd`) |
+| `docs` | "Browser Use" named in README, docs or UI text: reword for the new provider |
 
 ## 2. Decisions to make first
 
@@ -64,8 +67,11 @@ what each becomes before you edit. The `style` column tells you which section of
   their state. Never one shared ID: browsers and profiles would be shared between people.
 - **Where the profile ID lives.** Next to that user (database row or chat state). Lose it and the
   user loses their sign-in, and the old profile is never deleted.
-- **Composio host.** Read it from an env var such as `COMPOSIO_BASE_URL` (default
-  `https://backend.composio.dev`).
+- **Composio host.** Read it from an env var (keep the app's existing name if it has one,
+  otherwise `COMPOSIO_BASE_URL`; default `https://backend.composio.dev`).
+- **How the session reaches Instant.** With Instant on for the project, a session runs a tool on
+  Instant when the user has no connection of their own for that toolkit; nothing extra goes in
+  the session body. If users may have their own connection, force Instant as below.
 - **Call Instant explicitly.** Through a tool router session (`POST /api/v3.1/tool_router/session`,
   then `/{id}/execute`), or the SDK with `account="instant_account"` (Python) /
   `{ account: "instant_account" }` (TypeScript). Unpinned tool listings can serve an older version
@@ -73,9 +79,10 @@ what each becomes before you edit. The `style` column tells you which section of
 - **Enable the new toolkit.** Change the session's toolkit list (`toolkits.enable`) from
   `browser_use` to the new toolkit. With the SDK's direct execute, also pass the Instant account.
 - **Check success explicitly.** The execute response is `{data, error, log_id, ...}` with no
-  `successful` field: a call succeeded only when `error` is empty and the HTTP status is 2xx.
-  Refusals come back as HTTP 4xx with a JSON `error` (for example 6602 refused ID, 6604 tool not
-  allowed on Instant). A task
+  `successful` field: a call succeeded only when the HTTP status is 2xx **and** `error` is empty.
+  Many refusals come back as HTTP 200 with an `error` string (a refused field, a provider 402 or
+  404); some as HTTP 4xx (6602 refused ID, 6604 tool not allowed on Instant). Check both, and
+  match provider codes in the `error` text. A task
   succeeded only when its status is `completed`. A failed task can still carry text.
 
 ## 3. Check the live schemas
@@ -112,8 +119,8 @@ agent instead, at the same price. Use it only if the user wants to leave the Bro
   to status, result and stop. On Instant it is signed to your user.
 - Status and result responses echo a shorter, unsigned ID. Never pass that one back: it is
   refused.
-- Browser `session_id` and profile IDs are signed too (`<uuid>.<suffix>`). Store and pass them
-  exactly as returned.
+- Browser `session_id` and profile IDs are signed too (`<uuid>.<suffix>`), even where a schema
+  says "UUID format". Store and pass them exactly as returned.
 - Keep the task ID and the browser `session_id` in different variables.
 - `HYPERBROWSER_LIST_SESSIONS` is not allowed on Instant, so you can't find a lost browser later.
   Save every `session_id` as soon as it is created, close browsers in `finally` and on SIGTERM as
@@ -138,9 +145,9 @@ Apply the tool map. Then map the responses:
 - Steps are one level deeper than you'd expect: `data.data.steps[]`. Each step is
   `{metadata.step_number, model_output: {next_goal, action[]}, result[], state: {url, title}}`.
   Use `next_goal` as the agent's narration. Name actions: `go_to_url` → "Open <host>",
-  `click_element*` → "Click", `input_text` → "Type", `scroll*`, `wait`, `extract_content` and
-  `execute_js` → "Read the page", `write_file` / `replace_file_str` → "Take notes", `done` →
-  "Wrap up"; show any other name as is. Step 0 is Hyperbrowser's own first navigation.
+  `click_element*` → "Click", `input_text` → "Type", `scroll*` → "Scroll", `wait` → "Wait",
+  `extract_content` → "Read the page", `execute_js` → "Run a script", `write_file` and
+  `replace_file_str` → "Take notes", `done` → "Wrap up". Show any other name as is. Step 0 is Hyperbrowser's own first navigation.
 - Current page: the latest step's `state.url` and `state.title` (replaces parsing
   `[state] Title | URL` lines).
 - Model that ran: `job_params.llm`. Hyperbrowser may run a newer model than requested; show the
@@ -220,7 +227,7 @@ Delete CDP screencast and input code (`/json/list`, `Page.startScreencast`,
   `timeout_minutes`. Use 5 to 10 minutes unless the app needs longer, and reuse the browser.
 - Model pickers: keep them, mapped to `llm` plus a `max_steps` cap (e.g. Fast =
   `gemini-2.0-flash`, 10 steps; Accurate = `claude-sonnet-4-20250514`, 15 steps). Keep tasks at
-  or under 25 steps.
+  or under 25 steps (the provider's common plan limit; the schema says it is plan-dependent).
 - `max_cost_usd` → `max_steps`. Price: **$0.02 per step × `max_steps`, charged at start** (in full,
   even if the task ends early), plus $0.10 per browser hour if the task opens its own browser
   (none with `session_id`). `CREATE_SESSION`: **$0.10 per browser hour** for the whole

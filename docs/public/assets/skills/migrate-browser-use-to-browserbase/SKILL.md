@@ -25,7 +25,7 @@ POST .../session/S/execute  BROWSERBASE_TOOL_RUN_AGENT {"task": T, "profile_id":
   -> data.runId = R
 loop every 3 s: BROWSERBASE_TOOL_GET_RUN {"run_id": R}
   -> status; sessionId once the browser is up; result.summary when COMPLETED; cause on failure
-     BROWSERBASE_TOOL_LIST_RUN_MESSAGES {"run_id": R, "since": N, "limit": 100} -> data[], nextSince = N
+     BROWSERBASE_TOOL_LIST_RUN_MESSAGES {"run_id": R, "since": M, "limit": 100} -> data[], nextSince = M (a message ID string; omit on the first call)
      first time sessionId appears: BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS {"session_id": sessionId}
        -> live_url (keep this first one; append &navbar=false)
 stop:     BROWSERBASE_TOOL_STOP_RUN {"run_id": R}, then GET_RUN until STOPPED
@@ -39,9 +39,11 @@ Run the scanner that ships with this skill (standard-library Python). `--check` 
 
 ```bash
 python3 "<this skill folder>/scan_browser_use.py" "<repo>" > browser-use-inventory.md
+# the scanner skips browser-use-inventory*.md; delete it when you are done
 ```
 
-Also read the code: wrappers and string-built URLs can hide a call. Group findings into
+Also read the code: wrappers and string-built URLs can hide a call, and the scanner doesn't flag
+generic names such as `model` or `session_id` passed to Browser Use calls. Group findings into
 workflows (start a task, poll, show progress, live view, sign-in wait, stop, sign out) and say
 what each becomes before you edit. The `style` column tells you which section of step 5 applies:
 
@@ -53,6 +55,7 @@ what each becomes before you edit. The `style` column tells you which section of
 | `library` | The open-source `browser-use` Python library |
 | `mcp` | Browser Use MCP server, `@browser_use/pi`, n8n nodes |
 | `fields` | Browser Use run fields (`live_view_url`, `keep_alive`, `max_cost_usd`) |
+| `docs` | "Browser Use" named in README, docs or UI text: reword for the new provider |
 
 ## 2. Decisions to make first
 
@@ -61,8 +64,11 @@ what each becomes before you edit. The `style` column tells you which section of
   their state. Never one shared ID: browsers and profiles would be shared between people.
 - **Where the profile ID lives.** Next to that user (database row or chat state). Lose it and the
   user loses their sign-in, and the old profile is never deleted.
-- **Composio host.** Read it from an env var such as `COMPOSIO_BASE_URL` (default
-  `https://backend.composio.dev`).
+- **Composio host.** Read it from an env var (keep the app's existing name if it has one,
+  otherwise `COMPOSIO_BASE_URL`; default `https://backend.composio.dev`).
+- **How the session reaches Instant.** With Instant on for the project, a session runs a tool on
+  Instant when the user has no connection of their own for that toolkit; nothing extra goes in
+  the session body. If users may have their own connection, force Instant as below.
 - **Call Instant explicitly.** Through a tool router session (`POST /api/v3.1/tool_router/session`,
   then `/{id}/execute`), or the SDK with `account="instant_account"` (Python) /
   `{ account: "instant_account" }` (TypeScript). Unpinned tool listings can serve an older version
@@ -70,9 +76,10 @@ what each becomes before you edit. The `style` column tells you which section of
 - **Enable the new toolkit.** Change the session's toolkit list (`toolkits.enable`) from
   `browser_use` to the new toolkit. With the SDK's direct execute, also pass the Instant account.
 - **Check success explicitly.** The execute response is `{data, error, log_id, ...}` with no
-  `successful` field: a call succeeded only when `error` is empty and the HTTP status is 2xx.
-  Refusals come back as HTTP 4xx with a JSON `error` (for example 6602 refused ID, 6604 tool not
-  allowed on Instant). A run
+  `successful` field: a call succeeded only when the HTTP status is 2xx **and** `error` is empty.
+  Many refusals come back as HTTP 200 with an `error` string (a refused field, a provider 402 or
+  404); some as HTTP 4xx (6602 refused ID, 6604 tool not allowed on Instant). Check both, and
+  match provider codes in the `error` text. A run
   succeeded only when its status is `COMPLETED`. A failed run can still carry text.
 
 ## 3. Check the live schemas
