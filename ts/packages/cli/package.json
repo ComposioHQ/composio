@@ -62,7 +62,7 @@
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@types/semver": "^7.8.0",
-    "fast-check": "^4.10.2",
+    "fast-check": "^4.11.0",
     "openapi-typescript": "^7.13.0",
     "tempy": "^3.2.0",
     "tsdown": "catalog:",
