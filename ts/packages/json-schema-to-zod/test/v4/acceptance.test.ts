@@ -9,16 +9,21 @@ const ajv = new Ajv({ strict: false });
 
 describe('v4 acceptance matches v3 without rewriting the input', () => {
   it.each([
-    { name: 'a uri with surrounding spaces', value: '  https://example.com/a b  ' },
-    { name: 'a uri with a mixed-case host', value: 'https://Example.COM/Path?Q=1' },
-    { name: 'a uri with a trailing newline', value: 'https://example.com/\n' },
-  ])('keeps $name as given', ({ value }) => {
+    {
+      name: 'a uri with surrounding spaces',
+      value: '  https://example.com/a b  ',
+      accepted: false,
+    },
+    { name: 'a uri with a mixed-case host', value: 'https://Example.COM/Path?Q=1', accepted: true },
+    { name: 'a uri with a trailing newline', value: 'https://example.com/\n', accepted: false },
+  ])('uses the same URI assertion for $name', ({ value, accepted }) => {
     const schema: JsonSchema = { type: 'string', format: 'uri' };
     const v3 = toV3(schema).safeParse(value);
     const v4 = toV4(schema).safeParse(value);
     expect(v4.success).toBe(v3.success);
     expect(v4.success && v4.data).toBe(v3.success && v3.data);
-    expect(v4.success && v4.data).toBe(value);
+    expect(v4.success).toBe(accepted);
+    if (accepted) expect(v4.success && v4.data).toBe(value);
   });
 
   it('accepts a uuid with a non-RFC variant, as v3 does', () => {

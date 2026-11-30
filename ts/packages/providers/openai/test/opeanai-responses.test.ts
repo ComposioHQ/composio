@@ -84,7 +84,7 @@ describe('OpenAIResponsesProvider', () => {
         type: 'function',
         name: mockTool.slug,
         description: mockTool.description,
-        parameters: mockTool.inputParameters,
+        parameters: { ...mockTool.inputParameters, additionalProperties: false },
         strict: false,
       });
     });
@@ -243,7 +243,11 @@ describe('OpenAIResponsesProvider', () => {
       const wrapped = strictProvider.wrapTool({ ...mockTool, inputParameters }) as MockedOpenAITool;
 
       expect(wrapped.strict).toBe(false);
-      expect(wrapped.parameters).toEqual({ ...inputParameters, required: ['headers', 'name'] });
+      expect(wrapped.parameters).toEqual({
+        ...inputParameters,
+        required: ['headers', 'name'],
+        additionalProperties: false,
+      });
     });
 
     it('emits an empty closed object for tools without parameters in strict mode', () => {
@@ -292,14 +296,14 @@ describe('OpenAIResponsesProvider', () => {
         type: 'function',
         name: mockTool.slug,
         description: mockTool.description,
-        parameters: mockTool.inputParameters,
+        parameters: { ...mockTool.inputParameters, additionalProperties: false },
         strict: false,
       });
       expect(wrapped[1]).toEqual({
         type: 'function',
         name: anotherTool.slug,
         description: anotherTool.description,
-        parameters: anotherTool.inputParameters,
+        parameters: { ...anotherTool.inputParameters, additionalProperties: false },
         strict: false,
       });
     });

@@ -7,8 +7,6 @@ export const parseLiteralValues = <S>(
   values: ReadonlyArray<Serializable>,
   backend: ZodBackend<S>
 ): S => {
-  if (values.length === 0) return backend.never();
-
   if (values.every(value => value === null || typeof value !== 'object')) {
     const primitives = values as ReadonlyArray<string | number | boolean | null>;
     if (primitives.length === 1) return backend.literal(primitives[0]);

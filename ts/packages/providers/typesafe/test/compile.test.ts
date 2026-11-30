@@ -31,11 +31,12 @@ describe('question corpus', () => {
 });
 
 describe('wrapTools', () => {
-  it.each(['allOf', 'anyOf', 'oneOf'])(
+  it.each(['allOf', 'anyOf', 'oneOf', 'not', 'if', 'dependentSchemas'])(
     'rejects root %s instead of silently dropping required arguments',
     keyword => {
       const tool = makeTool('COMPOSED', {}, [], {
         inputParameters: {
+          $schema: 'https://json-schema.org/draft/2020-12/schema',
           type: 'object',
           [keyword]: [{ properties: { title: { type: 'string' } }, required: ['title'] }],
         },

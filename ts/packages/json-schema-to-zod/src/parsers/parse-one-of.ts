@@ -1,5 +1,5 @@
 import { parseSchema } from './parse-schema';
-import type { RunFailure } from '../backend/types';
+import { createWholeSchemaGuard, guardSchemaAt } from '../whole-schema-validation';
 import type { ParseContext } from '../context';
 import type { JsonSchemaObject, JsonSchema } from '../types';
 
@@ -8,10 +8,6 @@ export const parseOneOf = <S>(
   ctx: ParseContext<S>
 ): S => {
   const { backend } = ctx;
-  if (!jsonSchema.oneOf.length) {
-    return backend.any();
-  }
-
   if (jsonSchema.oneOf.length === 1) {
     return parseSchema(jsonSchema.oneOf[0], {
       ...ctx,
@@ -19,21 +15,25 @@ export const parseOneOf = <S>(
     });
   }
 
-  return backend.superRefine<unknown>(backend.any(), (x, issues) => {
-    const schemas = jsonSchema.oneOf.map((schema, i) =>
-      parseSchema(schema, {
-        ...ctx,
-        path: [...ctx.path, 'oneOf', i],
-      })
-    );
-
-    const unionErrors = schemas.reduce<RunFailure[]>((errors, schema) => {
-      const result = backend.run(schema, x);
-      return result.success ? errors : [...errors, result.failure];
-    }, []);
-
-    if (schemas.length - unionErrors.length !== 1) {
-      issues.invalidUnion('Invalid input: Should pass single schema', unionErrors);
+  const branches = jsonSchema.oneOf.map((schema, index) => {
+    const branch = { ...ctx, path: [...ctx.path, 'oneOf', index] };
+    return {
+      guard: createWholeSchemaGuard(guardSchemaAt(schema, branch)),
+      schema: parseSchema(schema, branch),
+    };
+  });
+  return backend.rewrite<unknown>(backend.any(), (value, issues) => {
+    const selected = branches.filter(branch => branch.guard(value) === undefined);
+    if (selected.length !== 1) {
+      const failures = branches
+        .map(branch => backend.run(branch.schema, value))
+        .flatMap(result => (result.success ? [] : [result.failure]));
+      issues.invalidUnion('Invalid input: Should pass single schema', failures);
+      return value;
     }
+    const result = backend.run(selected[0].schema, value);
+    if (result.success) return result.data;
+    issues.forward(result.failure);
+    return value;
   });
 };

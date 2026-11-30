@@ -84,7 +84,8 @@
     "typecheck:sdk-release": "bun node_modules/typescript/bin/tsc -p tsconfig.sdk-release.json",
     "check:docs-reference": "bun scripts/docs-reference-check/main.ts",
     "test:docs-reference-check": "bun test test/docs-reference-check.test.ts",
-    "typecheck:docs-reference-check": "bun node_modules/typescript/bin/tsc -p tsconfig.docs-reference-check.json"
+    "typecheck:docs-reference-check": "bun node_modules/typescript/bin/tsc -p tsconfig.docs-reference-check.json",
+    "test:schema:coverage": "pnpm test:schema:corpus && pnpm --filter @composio/json-schema-to-zod test:schema:coverage && pnpm --filter @composio/json-schema-to-effect-schema test:schema:coverage && pnpm --filter @composio/core test:schema:coverage"
   },
   "devEngines": {
     "runtime": {
@@ -114,6 +115,7 @@
     "@types/mdast": "^4.0.4",
     "@types/node": "^26.6.6",
     "@types/semver": "^7.8.0",
+    "@vitest/coverage-v8": "5.1.0",
     "@vitest/ui": "catalog:",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",

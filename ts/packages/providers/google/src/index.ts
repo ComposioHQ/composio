@@ -1,3 +1,4 @@
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
 /**
  * Google GenAI Provider
  *
@@ -19,7 +20,6 @@ import {
   McpServerGetResponse,
   normalizeToolArguments,
   deduplicateJsonSchemaRequiredArrays,
-  dereferenceJsonSchema,
   ensureObjectTypeOnProperties,
 } from '@composio/core';
 import { FunctionDeclaration } from '@google/genai';
@@ -134,9 +134,7 @@ export class GoogleProvider extends BaseNonAgenticProvider<
   wrapTool(tool: Tool): GoogleTool {
     const inputParameters = ensureObjectTypeOnProperties(
       deduplicateJsonSchemaRequiredArrays(
-        dereferenceJsonSchema(tool.inputParameters ?? { type: 'object', properties: {} }, {
-          onUnresolved: 'sentinel',
-        })
+        prepareJsonSchemaObjectPolicy(tool.inputParameters ?? { type: 'object', properties: {} })
       )
     );
 
@@ -147,10 +145,10 @@ export class GoogleProvider extends BaseNonAgenticProvider<
       // and `const`. The OpenAPI-subset `parameters` field rejects those with a
       // 400, so send them through `parametersJsonSchema` instead.
       parametersJsonSchema: {
-        type: 'object',
         description: tool.description || '',
-        properties: inputParameters?.properties || {},
-        required: inputParameters?.required || [],
+        properties: {},
+        required: [],
+        ...inputParameters,
       },
     };
   }

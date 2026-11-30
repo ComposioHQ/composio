@@ -83,7 +83,7 @@ describe('v4 annotation forwarding', () => {
       { io: 'input', target: 'draft-7' }
     ) as Json;
     expect(property(json, 'file')).toEqual({ type: 'string', description: 'A file' });
-    expect(property(json, 'count')).toEqual({ type: 'number' });
+    expect(property(json, 'count')).toEqual({ type: 'integer' });
   });
 
   it.each([
@@ -132,8 +132,9 @@ describe('v4 annotation forwarding', () => {
     expect(json.description).toBe('E');
   });
 
-  it('forwards nothing from the keywords next to a $ref', () => {
+  it('retains a reference and its definitions instead of exporting an unconstrained field', () => {
     const schema: JsonSchema = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
       type: 'object',
       $defs: { text: { type: 'string' } },
       properties: {
@@ -142,7 +143,11 @@ describe('v4 annotation forwarding', () => {
       required: ['x'],
     };
     expect(jsonSchemaToZod(schema).safeParse({ x: 'hi' }).success).toBe(true);
-    expect(property(render(schema), 'x')).toEqual({});
+    const json = render(schema);
+    expect(property(json, 'x').$ref).toBe('#/$defs/text');
+    expect(json.$defs).toEqual({ text: { type: 'string' } });
+    expect(ajv.compile(json)({ x: 'hi' })).toBe(true);
+    expect(ajv.compile(json)({ x: 3 })).toBe(false);
   });
 
   it('writes the description together with the annotations', () => {

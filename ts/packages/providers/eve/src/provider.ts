@@ -1,10 +1,15 @@
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
+import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
 import {
   BaseAgenticProvider,
   type ExecuteToolFn,
   type McpServerGetResponse,
   type McpUrlResponse,
+  deduplicateJsonSchemaRequiredArrays,
+  logger,
   normalizeToolArguments,
-  removeNonRequiredProperties,
+  omitNullToolArguments,
+  toStrictJsonSchema,
   type Tool,
   type ToolExecuteResponse,
 } from '@composio/core';
@@ -27,15 +32,27 @@ const MULTI_EXECUTE_TOOL_SLUG = 'COMPOSIO_MULTI_EXECUTE_TOOL';
 // caller's credentials.
 const askCallerWhenSteered = steered<Record<string, unknown>>();
 
-const toEveInputSchema = (tool: Tool, strict?: boolean): JsonObject => {
-  const params = tool.inputParameters;
-  if (!params) return { type: 'object', properties: {} };
-  if (!strict || params.type !== 'object') return params as JsonObject;
-
-  return removeNonRequiredProperties({
-    ...params,
-    properties: { ...params.properties },
-  }) as JsonObject;
+const toEveInputSchema = (
+  tool: Tool,
+  strict?: boolean
+): { schema: JsonObject; source?: Record<string, unknown> } => {
+  const params = deduplicateJsonSchemaRequiredArrays(
+    prepareJsonSchemaObjectPolicy(
+      tool.inputParameters ?? { type: 'object', properties: {}, additionalProperties: false }
+    )
+  );
+  if (!strict) return { schema: params as JsonObject };
+  const result = toStrictJsonSchema(tool.inputParameters ?? params);
+  if (result.unsupported.length > 0) {
+    const reasons = result.unsupported
+      .map(entry => `${entry.path || '<root>'}: ${entry.keyword} (${entry.detail})`)
+      .join('; ');
+    logger.warn(
+      `EveProvider: tool ${JSON.stringify(tool.slug)} keeps its non-strict schema because its schema cannot be expressed as strict structured outputs: ${reasons}`
+    );
+    return { schema: params as JsonObject };
+  }
+  return { schema: result.schema as JsonObject, source: result.source };
 };
 
 const isProtectedToolItem = (item: unknown, protectedSlugs: ReadonlySet<string>): boolean => {
@@ -95,16 +112,27 @@ export class EveProvider extends BaseAgenticProvider<
 
   private defineEveTool(tool: Tool, executeTool: ExecuteToolFn): EveTool {
     const { hooks = {}, needsApproval, strict } = this.options;
+    const inputContract = toEveInputSchema(tool, strict);
+    const validator = jsonSchemaToZod(
+      prepareJsonSchemaObjectPolicy(tool.inputParameters ?? inputContract.schema) as JsonSchema
+    );
     return defineTool<Record<string, unknown>, ToolExecuteResponse>({
       description: tool.description ?? tool.name,
-      inputSchema: toEveInputSchema(tool, strict),
+      inputSchema: inputContract.schema,
       approval: async context =>
         (await askCallerWhenSteered(context)) ?? needsApproval?.(tool, context),
-      execute: (input, context) =>
+      execute: async (input, context) =>
         applyHooks(
           hooks,
           tool.slug,
-          normalizeToolArguments(input, tool.slug),
+          await validator.parseAsync(
+            inputContract.source
+              ? omitNullToolArguments(
+                  normalizeToolArguments(input, tool.slug),
+                  inputContract.source
+                )
+              : normalizeToolArguments(input, tool.slug)
+          ),
           executeTool,
           context
         ),

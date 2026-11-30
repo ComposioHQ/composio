@@ -1,4 +1,5 @@
 import { parseSchema } from './parse-schema';
+import { propertyPresenceSchema } from './parse-ref';
 import { applyPropertyPresence } from './property-presence';
 import type { ParseContext } from '../context';
 import type { JsonSchemaObject } from '../types';
@@ -61,7 +62,12 @@ export function parseObjectShape<S>(
       ? objectSchema.required.includes(key)
       : false;
 
-    properties[key] = applyPropertyPresence(backend, propJsonSchema, propZodSchema, required);
+    properties[key] = applyPropertyPresence(
+      backend,
+      propertyPresenceSchema(propJsonSchema, propCtx),
+      propZodSchema,
+      required
+    );
   }
 
   return properties;

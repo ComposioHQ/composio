@@ -1,6 +1,7 @@
 import * as z4 from 'zod/v4';
 import * as zodToJsonSchema from 'zod-to-json-schema';
 import type { AnyZodSchema } from '../types/customTool.types';
+import { getJsonSchemaSource } from '@composio/json-schema-to-zod';
 
 type JsonSchemaObject = Record<string, unknown>;
 type ObjectJsonSchema = {
@@ -54,6 +55,9 @@ export const zodSchemaToJsonSchema = (
   name: string = 'schema',
   mode: ZodJsonSchemaMode = 'output'
 ): JsonSchemaObject => {
+  const source = getJsonSchemaSource(schema);
+  if (source !== undefined)
+    return typeof source === 'boolean' ? (source ? {} : { not: {} }) : { ...source };
   if (isZodV4Schema(schema)) {
     return stripSchemaKeyword(z4.toJSONSchema(schema, { io: mode }));
   }
@@ -83,6 +87,7 @@ export const zodObjectSchemaToJsonSchema = (
   const jsonSchema = zodSchemaToJsonSchema(schema, name, mode);
 
   return {
+    ...jsonSchema,
     type: 'object',
     properties: (jsonSchema.properties as Record<string, unknown>) ?? {},
     ...(jsonSchema.required ? { required: jsonSchema.required as string[] } : {}),

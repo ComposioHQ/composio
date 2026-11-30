@@ -26,25 +26,19 @@ export const parseString = <S>(
     (zs, encoding, errorMsg) => (isBase64Encoding(encoding) ? backend.base64(zs, errorMsg) : zs)
   );
   zodSchema = extendSchemaWithMessage(zodSchema, jsonSchema, 'pattern', (zs, pattern, errorMsg) =>
-    backend.regex(zs, compilePattern('pattern', pattern, ctx), errorMsg)
+    backend.regex(
+      zs,
+      compilePattern('pattern', pattern, { ...ctx, maxLength: jsonSchema.maxLength }),
+      errorMsg
+    )
   );
   // JSON Schema length constraints count Unicode code points, while Zod's
   // built-in `.min()`/`.max()` count UTF-16 code units and overcount astral
   // glyphs, so both bounds are applied as code-point refinements.
   const errorMessages = (jsonSchema as { errorMessage?: Record<string, string> }).errorMessage;
   // 'min'/'max' are generic aliases for 'minLength'/'maxLength'
-  const minLength =
-    typeof jsonSchema.minLength === 'number'
-      ? jsonSchema.minLength
-      : typeof jsonSchema.min === 'number'
-        ? jsonSchema.min
-        : undefined;
-  const maxLength =
-    typeof jsonSchema.maxLength === 'number'
-      ? jsonSchema.maxLength
-      : typeof jsonSchema.max === 'number'
-        ? jsonSchema.max
-        : undefined;
+  const minLength = jsonSchema.minLength;
+  const maxLength = jsonSchema.maxLength;
 
   let result = zodSchema;
   if (minLength !== undefined) {

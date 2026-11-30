@@ -111,7 +111,8 @@
     "build": "pnpm exec tsdown",
     "test": "vitest run",
     "typecheck": "tsc --noEmit --skipLibCheck && tsc --noEmit --skipLibCheck -p tsconfig.type-tests.json",
-    "generate:docs": "tsx scripts/generate-docs.ts"
+    "generate:docs": "tsx scripts/generate-docs.ts",
+    "test:schema:coverage": "vitest run --config vitest.schema.config.ts --coverage"
   },
   "keywords": [],
   "author": "",

@@ -9,6 +9,12 @@ import type { JsonSchema, JsonSchemaObject } from './types';
 
 export type { Serializable, JsonSchema, JsonSchemaObject } from './types';
 export { InvalidPatternError, type InvalidPatternReason } from './utils/compile-pattern';
+export { getJsonSchemaSource } from './source-schema';
+export {
+  prepareJsonSchemaObjectPolicy,
+  schemaChildPosition,
+  type SchemaPosition,
+} from './schema-policy';
 
 if (!meetsZodV4Floor(version)) {
   throw new Error(

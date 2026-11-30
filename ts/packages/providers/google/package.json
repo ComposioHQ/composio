@@ -46,12 +46,15 @@
   "author": "",
   "license": "ISC",
   "peerDependencies": {
-    "@composio/core": ">=0.16.0 <1.0.0 || >=1.0.0-beta.0 <1.0.0",
+    "@composio/core": "workspace:^",
     "@google/genai": "^1.6.0"
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
     "tsdown": "catalog:",
     "typescript": "catalog:"
+  },
+  "dependencies": {
+    "@composio/json-schema-to-zod": "workspace:*"
   }
 }

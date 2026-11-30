@@ -2,6 +2,7 @@ import { parseAllOf } from './parse-all-of';
 import { parseAnyOf } from './parse-any-of';
 import { parseOneOf } from './parse-one-of';
 import { parseSchema } from './parse-schema';
+import { propertyPresenceSchema } from './parse-ref';
 import { applyPropertyPresence } from './property-presence';
 import type { ParseContext } from '../context';
 import type { JsonSchemaObject } from '../types';
@@ -47,7 +48,12 @@ function parseObjectProperties<S>(
       ? objectSchema.required.includes(key)
       : false;
 
-    properties[key] = applyPropertyPresence(backend, propJsonSchema, propZodSchema, required);
+    properties[key] = applyPropertyPresence(
+      backend,
+      propertyPresenceSchema(propJsonSchema, { ...ctx, path: [...ctx.path, 'properties', key] }),
+      propZodSchema,
+      required
+    );
   }
 
   return properties;
@@ -68,15 +74,13 @@ function parseDynamicKeyObject<S>(
   ctx: ParseContext<S>
 ): S {
   const { backend } = ctx;
-  const patterns = Object.entries(normalizedSchema.patternProperties ?? {}).map(
-    ([pattern, schema]) => ({
-      regex: compilePattern('patternProperties', pattern, ctx),
-      parser: parseSchema(schema, {
-        ...ctx,
-        path: [...ctx.path, 'patternProperties', pattern],
-      }),
-    })
-  );
+  const patterns = Object.entries(normalizedSchema.patternProperties!).map(([pattern, schema]) => ({
+    regex: compilePattern('patternProperties', pattern, ctx),
+    parser: parseSchema(schema, {
+      ...ctx,
+      path: [...ctx.path, 'patternProperties', pattern],
+    }),
+  }));
 
   const declaredKeys = new Set(Object.keys(normalizedSchema.properties ?? {}));
   const rejectsUnmatched =
@@ -145,9 +149,7 @@ export function parseObject<S>(
   const { backend } = ctx;
   const hasPatternProperties = Object.keys(objectSchema.patternProperties ?? {}).length > 0;
 
-  // Ensure type is set to 'object' if not already
-  const normalizedSchema =
-    objectSchema.type === 'object' ? objectSchema : { ...objectSchema, type: 'object' as const };
+  const normalizedSchema = objectSchema;
 
   const shape = parseObjectProperties(normalizedSchema, ctx);
 

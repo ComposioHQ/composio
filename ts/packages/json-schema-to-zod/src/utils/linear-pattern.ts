@@ -19,15 +19,16 @@ const PASSTHROUGH_CLASS_ESCAPES = new Set('dDwW');
 
 const codePoint = (code: number): string => `\\x{${code.toString(16).toUpperCase()}}`;
 
-/** Thrown inside the translator for constructs RE2 cannot express. */
-class Unsupported extends Error {}
-
 /**
  * Reads one escape at `pattern[index] === '\\'` that is valid in both a class
  * and the top level, returning its RE2 spelling and the index after it.
  */
-const readEscape = (pattern: string, index: number, inClass: boolean): [string, number] => {
-  const escaped = pattern[index + 1] ?? '';
+const readEscape = (
+  pattern: string,
+  index: number,
+  inClass: boolean
+): [string, number] | undefined => {
+  const escaped = pattern[index + 1];
 
   if (PASSTHROUGH_CLASS_ESCAPES.has(escaped) || CONTROL_ESCAPES.has(escaped)) {
     return [`\\${escaped}`, index + 2];
@@ -70,11 +71,11 @@ const readEscape = (pattern: string, index: number, inClass: boolean): [string, 
   }
   // Backreferences have no linear-time implementation, and RE2 names Unicode
   // properties differently.
-  throw new Unsupported();
+  return undefined;
 };
 
 /** Translates a class starting at `pattern[index] === '['`. */
-const readClass = (pattern: string, index: number): [string, number] => {
+const readClass = (pattern: string, index: number): [string, number] | undefined => {
   let cursor = index + 1;
   const negated = pattern[cursor] === '^';
   if (negated) {
@@ -90,7 +91,9 @@ const readClass = (pattern: string, index: number): [string, number] => {
   while (pattern[cursor] !== ']') {
     const char = pattern[cursor];
     if (char === '\\') {
-      const [spelled, next] = readEscape(pattern, cursor, true);
+      const escape = readEscape(pattern, cursor, true);
+      if (!escape) return undefined;
+      const [spelled, next] = escape;
       body += spelled;
       cursor = next;
     } else {
@@ -112,41 +115,38 @@ const readClass = (pattern: string, index: number): [string, number] => {
 export const unicodePatternToRe2 = (pattern: string): string | undefined => {
   let result = '';
   let index = 0;
-  try {
-    while (index < pattern.length) {
-      const char = pattern[index];
-      if (char === '\\') {
-        const [spelled, next] = readEscape(pattern, index, false);
-        result += spelled;
-        index = next;
-      } else if (char === '[') {
-        const [spelled, next] = readClass(pattern, index);
-        result += spelled;
-        index = next;
-      } else if (char === '.') {
-        result += DOT;
-        index++;
-      } else if (char === '(' && pattern[index + 1] === '?') {
-        if (pattern[index + 2] === ':') {
-          result += '(?:';
-          index += 3;
-        } else if (pattern[index + 2] === '<' && !'=!'.includes(pattern[index + 3] ?? '')) {
-          // A named group keeps its number; the name is irrelevant to matching.
-          result += '(';
-          index = pattern.indexOf('>', index) + 1;
-        } else {
-          throw new Unsupported();
-        }
+  while (index < pattern.length) {
+    const char = pattern[index];
+    if (char === '\\') {
+      const escape = readEscape(pattern, index, false);
+      if (!escape) return undefined;
+      const [spelled, next] = escape;
+      result += spelled;
+      index = next;
+    } else if (char === '[') {
+      const characterClass = readClass(pattern, index);
+      if (!characterClass) return undefined;
+      const [spelled, next] = characterClass;
+      result += spelled;
+      index = next;
+    } else if (char === '.') {
+      result += DOT;
+      index++;
+    } else if (char === '(' && pattern[index + 1] === '?') {
+      if (pattern[index + 2] === ':') {
+        result += '(?:';
+        index += 3;
+      } else if (pattern[index + 2] === '<' && !'=!'.includes(pattern[index + 3])) {
+        // A named group keeps its number; the name is irrelevant to matching.
+        result += '(';
+        index = pattern.indexOf('>', index) + 1;
       } else {
-        result += char;
-        index++;
+        return undefined;
       }
+    } else {
+      result += char;
+      index++;
     }
-  } catch (error) {
-    if (error instanceof Unsupported) {
-      return undefined;
-    }
-    throw error;
   }
   return result;
 };
@@ -282,7 +282,7 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
 
     lastAtomGroup = undefined;
     if (char === '\\') {
-      const escaped = pattern[index + 1] ?? '';
+      const escaped = pattern[index + 1];
       if (/^[1-9]$/.test(escaped) || (escaped === 'k' && hasNamedGroup)) {
         return false;
       }
@@ -296,8 +296,8 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
     } else if (char === '(') {
       const lookaround =
         pattern[index + 1] === '?' &&
-        ('=!'.includes(pattern[index + 2] ?? '') ||
-          (pattern[index + 2] === '<' && '=!'.includes(pattern[index + 3] ?? '')));
+        ('=!'.includes(pattern[index + 2]) ||
+          (pattern[index + 2] === '<' && '=!'.includes(pattern[index + 3])));
       if (lookaround) {
         if (insideLookaround()) {
           return false;
@@ -311,7 +311,7 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
         index += lookaround && pattern[index + 1] === '<' ? 3 : 2;
       }
     } else if (char === ')') {
-      const closed = stack.length > 1 ? stack.pop()! : current;
+      const closed = stack.pop()!;
       if (!multiply(closed.branches)) {
         return false;
       }
@@ -338,8 +338,7 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
 
 /**
  * Longest input the backtracking fallback runs on. Longer input is treated as
- * matching: skipping a constraint only widens what the schema accepts, which
- * a hostile schema could do anyway by omitting the pattern.
+ * rejected. The schema must declare this limit before using a fallback.
  */
 export const MAX_BACKTRACKING_INPUT_LENGTH = 1000;
 
@@ -350,20 +349,17 @@ export const MAX_BACKTRACKING_INPUT_LENGTH = 1000;
  * - `backtracking`: the pattern needs lookaround, but passes
  *   {@link isSafeForBacktracking}; the native engine runs it on input up to
  *   {@link MAX_BACKTRACKING_INPUT_LENGTH} characters.
- * - `unenforced`: neither applies, so the constraint is not checked rather
- *   than exposing validation to catastrophic backtracking.
  */
 export type PatternMatcher =
   | { readonly kind: 'linear'; readonly regex: RE2JS }
-  | { readonly kind: 'backtracking'; readonly regex: RegExp }
-  | { readonly kind: 'unenforced' };
+  | { readonly kind: 'backtracking'; readonly regex: RegExp };
 
 /**
  * Builds the matcher for a schema pattern in the legacy (no `u` flag) grammar
  * the rest of this package accepts. `pattern` must already compile as a
  * `RegExp`.
  */
-export const createPatternMatcher = (pattern: string): PatternMatcher => {
+export const createPatternMatcher = (pattern: string): PatternMatcher | undefined => {
   const unicodePattern = toUnicodePattern(pattern);
   const linear = unicodePattern === undefined ? undefined : compileLinearPattern(unicodePattern);
   if (linear !== undefined) {
@@ -372,7 +368,7 @@ export const createPatternMatcher = (pattern: string): PatternMatcher => {
   if (isSafeForBacktracking(pattern)) {
     return { kind: 'backtracking', regex: new RegExp(pattern) };
   }
-  return { kind: 'unenforced' };
+  return undefined;
 };
 
 /** Whether `input` satisfies the pattern behind `matcher`. */
@@ -381,12 +377,11 @@ export const patternMatches = (matcher: PatternMatcher, input: string): boolean 
     case 'linear':
       return matcher.regex.test(input);
     case 'backtracking':
-      if (input.length > MAX_BACKTRACKING_INPUT_LENGTH) {
-        return true;
+      let length = 0;
+      for (const _character of input) {
+        if (++length > MAX_BACKTRACKING_INPUT_LENGTH) return false;
       }
       matcher.regex.lastIndex = 0;
       return matcher.regex.test(input);
-    case 'unenforced':
-      return true;
   }
 };

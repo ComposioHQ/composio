@@ -29,6 +29,14 @@
     "./v4": {
       "types": "./dist/v4.d.mts",
       "default": "./dist/v4.mjs"
+    },
+    "./schema-policy": {
+      "types": "./dist/schema-policy.d.mts",
+      "default": "./dist/schema-policy.mjs"
+    },
+    "./validation": {
+      "types": "./dist/validation.d.mts",
+      "default": "./dist/validation.mjs"
     }
   },
   "files": [
@@ -41,7 +49,8 @@
     "test": "vitest run",
     "typecheck:src": "tsc --noEmit -p ./tsconfig.src.json",
     "typecheck:test": "tsc --noEmit -p ./tsconfig.test.json",
-    "typecheck": "pnpm run typecheck:src && pnpm run typecheck:test"
+    "typecheck": "pnpm run typecheck:src && pnpm run typecheck:test",
+    "test:schema:coverage": "vitest run --coverage"
   },
   "keywords": [],
   "author": "",

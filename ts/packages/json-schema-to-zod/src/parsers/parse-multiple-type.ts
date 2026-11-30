@@ -6,7 +6,8 @@ export const parseMultipleType = <S>(
   jsonSchema: JsonSchemaObject & { type: string[] },
   ctx: ParseContext<S>
 ): S => {
+  const { default: _default, ...branchSchema } = jsonSchema;
   return ctx.backend.union(
-    jsonSchema.type.map(type => parseSchema({ ...jsonSchema, type } as JsonSchema, ctx)) as [S, S]
+    jsonSchema.type.map(type => parseSchema({ ...branchSchema, type } as JsonSchema, ctx)) as [S, S]
   );
 };

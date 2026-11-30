@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { resolveCorePeerRange } from '../ts/scripts/core-peer-range';
 import {
   buildCompatibilityPlan,
   discoverProviderCases,
@@ -25,49 +26,21 @@ describe('provider compatibility plan', () => {
     expect(beta?.core).toEqual({ kind: 'workspace-prerelease', version: '1.0.0-beta.0' });
     expect(minimum.flatMap(lane => lane.providerNames).sort()).toEqual([...providerNames].sort());
     expect(minimum).toHaveLength(12);
-    expect(
-      Object.fromEntries(
-        minimum.map(lane => [
-          lane.providerNames[0],
-          lane.core.kind === 'registry' && lane.core.specifier,
-        ])
-      )
-    ).toEqual({
-      '@composio/anthropic': '0.14.0',
-      '@composio/claude-agent-sdk': '0.11.0',
-      '@composio/cloudflare': '0.14.0',
-      '@composio/eve': '0.11.0',
-      '@composio/google': '0.16.0',
-      '@composio/langchain': '0.11.0',
-      '@composio/llamaindex': '0.14.0',
-      '@composio/mastra': '0.18.0',
-      '@composio/openai': '0.18.0',
-      '@composio/openai-agents': '0.18.0',
-      '@composio/typesafe': '0.18.1',
-      '@composio/vercel': '0.18.0',
-    });
+    expect(minimum.every(lane => lane.core.kind === 'workspace')).toBe(true);
     expect(minimum.every(lane => lane.providerNames.length === 1)).toBe(true);
     expect(current?.lifecycleScripts).toBe('run');
     expect(beta?.lifecycleScripts).toBe('skip');
     expect(minimum.every(lane => lane.lifecycleScripts === 'skip')).toBe(true);
-    expect(
-      Object.fromEntries(
-        providers.map(provider => [provider.name, provider.advertisedMinimumCoreVersion])
-      )
-    ).toEqual({
-      '@composio/anthropic': '0.10.0',
-      '@composio/claude-agent-sdk': '0.10.0',
-      '@composio/cloudflare': '0.10.0',
-      '@composio/eve': '0.11.0',
-      '@composio/google': '0.16.0',
-      '@composio/langchain': '0.10.0',
-      '@composio/llamaindex': '0.10.0',
-      '@composio/mastra': '0.10.0',
-      '@composio/openai': '0.10.0',
-      '@composio/openai-agents': '0.10.0',
-      '@composio/typesafe': '0.18.1',
-      '@composio/vercel': '0.10.0',
-    });
+    expect(providers.every(provider => provider.coordinatedCore)).toBe(true);
+    expect(providers.every(provider => provider.advertisedMinimumCoreVersion === provider.verifiedMinimumCoreVersion)).toBe(true);
+
+  });
+
+  it('resolves coordinated peer ranges exactly as pnpm packs them', () => {
+    expect(resolveCorePeerRange('workspace:^', '0.33.0')).toBe('^0.33.0');
+    expect(resolveCorePeerRange('workspace:^', '1.0.0-beta.2')).toBe('^1.0.0-beta.2');
+    expect(resolveCorePeerRange('>=0.33.0', '0.33.1')).toBe('>=0.33.0');
+    expect(() => resolveCorePeerRange('workspace:*', '0.33.0')).toThrow('Unsupported core workspace peer');
   });
 
   it('selects all lanes by default and accepts focused runs', () => {
@@ -137,6 +110,25 @@ describe('repackCoreTarball', () => {
         );
         expect(manifest.dependencies.zod).toBe('^3.0.0');
         expect(manifest.exports).toEqual({ '.': './dist/index.mjs' });
+      }
+    );
+  });
+
+  it('re-packs provider peers with the same candidate prerelease as core', async () => {
+    await withPackedManifest(
+      { name: '@composio/langchain', version: '0.11.3',
+        dependencies: { '@composio/json-schema-to-zod': '^0.1.0', zod: '^4.6.7' },
+        peerDependencies: { '@composio/core': '^0.33.0', '@langchain/core': '^1.1.4' } },
+      async (tarball, artifactDirectory) => {
+        const repacked = await repackCoreTarball(tarball, '@composio/langchain', {
+          ...options(artifactDirectory), corePeerRange: '^1.0.0-beta.0',
+        });
+        const extracted = spawnSync('tar', ['-xzf', repacked, '-O', 'package/package.json'], { encoding: 'utf8' });
+        const manifest = JSON.parse(extracted.stdout);
+        expect(manifest.version).toBe('1.0.0-beta.0');
+        expect(manifest.peerDependencies).toEqual({ '@composio/core': '^1.0.0-beta.0', '@langchain/core': '^1.1.4' });
+        expect(manifest.dependencies.zod).toBe('^4.6.7');
+        expect(manifest.dependencies['@composio/json-schema-to-zod']).toBe('file:/artifacts/composio-json-schema-to-zod-0.1.0.tgz');
       }
     );
   });
