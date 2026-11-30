@@ -12,6 +12,26 @@ agent: task text carries over, but there is no model choice and no step budget.
 
 Work in order: inventory, plan, check schemas, rewrite, verify. Ask the user before any paid test.
 
+## Reference flow
+
+Every call goes through one tool router session. `execute` returns `{data, error, log_id}`; stop on
+a non-empty `error` or a 4xx.
+
+```
+POST {host}/api/v3.1/tool_router/session          {"user_id": U, "toolkits": {"enable": ["browserbase_tool"]}}
+  -> session_id = S
+once per user: BROWSERBASE_TOOL_CREATE_CONTEXT {}  -> data.id = P (store it with the user)
+POST .../session/S/execute  BROWSERBASE_TOOL_RUN_AGENT {"task": T, "profile_id": P}
+  -> data.runId = R
+loop every 3 s: BROWSERBASE_TOOL_GET_RUN {"run_id": R}
+  -> status; sessionId once the browser is up; result.summary when COMPLETED; cause on failure
+     BROWSERBASE_TOOL_LIST_RUN_MESSAGES {"run_id": R, "since": N, "limit": 100} -> data[], nextSince = N
+     first time sessionId appears: BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS {"session_id": sessionId}
+       -> live_url (keep this first one; append &navbar=false)
+stop:     BROWSERBASE_TOOL_STOP_RUN {"run_id": R}, then GET_RUN until STOPPED
+sign out: BROWSERBASE_TOOL_DELETE_CONTEXT {"profile_id": P}
+```
+
 ## 1. Inventory every Browser Use touchpoint
 
 Run the scanner that ships with this skill (standard-library Python). `--check` exits 1 while references remain, 0 when none do. It includes README,

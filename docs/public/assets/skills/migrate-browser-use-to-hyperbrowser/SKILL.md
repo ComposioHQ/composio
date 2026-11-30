@@ -12,6 +12,25 @@ balance: the app needs only its `COMPOSIO_API_KEY`, no Hyperbrowser key. Hyperbr
 
 Work in order: inventory, plan, check schemas, rewrite, verify. Ask the user before any paid test.
 
+## Reference flow (tested on production)
+
+Every call goes through one tool router session. `execute` returns `{data, error, log_id}`; stop on
+a non-empty `error` or a 4xx.
+
+```
+POST {host}/api/v3.1/tool_router/session          {"user_id": U, "toolkits": {"enable": ["hyperbrowser"]}}
+  -> session_id = S
+POST .../session/S/execute  HYPERBROWSER_CREATE_SESSION {"timeout_minutes": 5, "screen": {"width": 1280, "height": 800}}
+  -> data.id = B (browser), data.live_url = embed this
+POST .../session/S/execute  HYPERBROWSER_START_BROWSER_USE_TASK
+       {"task": T, "llm": "gpt-4.1", "max_steps": 5, "session_id": B, "keep_browser_open": true}
+  -> data.id = R (signed task ID: the only one you pass back)
+loop every 3 s: HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS {"run_id": R}
+  -> data.status; new items of data.data.steps; data.data.final_result when completed
+stop:   HYPERBROWSER_STOP_BROWSER_USE_TASK {"run_id": R}, then read status until "stopped"
+always: HYPERBROWSER_STOP_SESSION {"session_id": B}   (in finally, on Ctrl+C and SIGTERM)
+```
+
 ## 1. Inventory every Browser Use touchpoint
 
 Run the scanner that ships with this skill (standard-library Python). `--check` exits 1 while references remain, 0 when none do. It includes README,

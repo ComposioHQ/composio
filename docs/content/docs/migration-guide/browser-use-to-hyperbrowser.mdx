@@ -29,35 +29,56 @@ This guide works for any app: one that called Composio's `BROWSER_USE_*` tools, 
 - **Task IDs.** Pass back the `id` from the start call. Status and result responses echo a shorter ID that Instant refuses.
 - **Options Instant refuses.** Proxies, CAPTCHA solving, extensions, custom browser arguments and your own model keys.
 
+## Before you start
+
+- Turn on [Instant](/docs/instant-tools#enable-instant) for your project and check your prepaid balance.
+- Keep your `COMPOSIO_API_KEY`. You don't need a Hyperbrowser account or key.
+- Have a coding agent that can run shell commands: Claude Code, Cursor, Codex or similar.
+
 ## Migrate with your coding agent
 
-Don't rewrite the code by hand. Give your coding agent (Claude Code, Cursor, Codex or similar) the skill and the prompt below. The skill holds every tool name, field and edge case, and a scanner that lists every Browser Use reference in your repo.
+Don't rewrite the code by hand. The skill holds every tool name, field and edge case, a tested reference flow, and a scanner that lists every Browser Use reference in your repo. The prompt tells your agent what to do and how to check it.
 
 <Steps>
 <Step>
-<StepTitle>Add the skill</StepTitle>
+<StepTitle>Install the skill</StepTitle>
 
-The skill is two files: `SKILL.md` and a small scanner, `scan_browser_use.py` (Python standard library only). Save both in a folder named `migrate-browser-use-to-hyperbrowser` in your agent's skills folder. For Claude Code, that's `.claude/skills/` in your repo:
+The skill is two files, `SKILL.md` and `scan_browser_use.py` (a small Python scanner with no dependencies). Run this from the root of your app. It puts them in your agent's skills folder:
 
+<Tabs groupId="coding-agent" items={['Claude Code', 'Cursor', 'Codex']} persist>
+<Tab value="Claude Code">
 ```bash
-mkdir -p .claude/skills/migrate-browser-use-to-hyperbrowser && cd $_
-curl -sO https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/SKILL.md
-curl -sO https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/scan_browser_use.py
+d=.claude/skills/migrate-browser-use-to-hyperbrowser && mkdir -p $d && for f in SKILL.md scan_browser_use.py; do curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f; done
 ```
+</Tab>
+<Tab value="Cursor">
+```bash
+d=.cursor/skills/migrate-browser-use-to-hyperbrowser && mkdir -p $d && for f in SKILL.md scan_browser_use.py; do curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f; done
+```
+</Tab>
+<Tab value="Codex">
+```bash
+d=~/.codex/skills/migrate-browser-use-to-hyperbrowser && mkdir -p $d && for f in SKILL.md scan_browser_use.py; do curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f; done
+```
+</Tab>
+</Tabs>
 
-If your agent has no skills folder, paste `SKILL.md` into the chat first.
+You can skip this step: the prompt below asks your agent to download the skill if it isn't there. If your agent has no skills folder, open `https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/SKILL.md` and paste it into the chat.
 </Step>
 
 <Step>
 <StepTitle>Give your agent this prompt</StepTitle>
 
-Run it from the root of your app, with `COMPOSIO_API_KEY` set and [Instant enabled](/docs/instant-tools#enable-instant).
+Run it from the root of your app, with `COMPOSIO_API_KEY` set.
 
 ```text
 Migrate this app from Browser Use to Hyperbrowser on Composio Instant (toolkit `hyperbrowser`).
 
-Follow the skill `migrate-browser-use-to-hyperbrowser` step by step. First run its scanner, then
-list every place the app uses Browser Use and say what each one becomes, before you change anything.
+Use the skill `migrate-browser-use-to-hyperbrowser`. If it isn't installed, download
+https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/SKILL.md and
+https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/scan_browser_use.py
+into your skills folder first, then follow it step by step. Run its scanner, then list every
+place the app uses Browser Use and say what each one becomes, before you change anything.
 
 Rules:
 - Keep what the user sees the same wherever Hyperbrowser allows it. Where it can't, do the
@@ -80,9 +101,19 @@ When you're done:
 <Step>
 <StepTitle>Check what it reports</StepTitle>
 
-The agent ends with the files it changed, each Browser Use feature and its replacement, and the test results. The plain task should reach `completed` with the page title, and the stop should read back `stopped`.
+The agent ends with the files it changed, each Browser Use feature and its replacement, what changed for your users, and the test results. The plain task should reach `completed` with "Example Domain" as the answer, and the stop should read back `stopped`. A 5-step test task costs $0.10 plus a few cents of browser time. Review the diff before you ship.
 </Step>
 </Steps>
+
+## If something fails
+
+| What you see | Why, and what to do |
+|---|---|
+| Status never finishes | The app reads `status` from the wrong level. It's at `data.status`; only `steps` and `final_result` are under `data.data`. |
+| A task ID is refused (6602) | The app passed back the ID echoed by a status read. Use the `id` from the start call. |
+| 6604 tool not allowed | That tool or option isn't on Instant, for example `LIST_SESSIONS`, proxies or your own model keys. |
+| The answer came from a different model | Hyperbrowser can upgrade the requested `llm`. Show `job_params.llm`. |
+| The bill is higher than the task | `max_steps` and the browser's `timeout_minutes` are charged in full at start. Lower both. |
 
 ## Pricing on Instant
 
