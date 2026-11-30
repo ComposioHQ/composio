@@ -203,6 +203,7 @@ console.log(final.status, final.result ?? final.error);
 <Tab value="API">
 
 ```bash title="browser_use.sh"
+set -euo pipefail
 API=https://backend.composio.dev/api/v3.1/tool_router/session
 SESSION_ID=$(curl -s -X POST $API \
   -H "x-api-key: $COMPOSIO_API_KEY" \
@@ -210,25 +211,49 @@ SESSION_ID=$(curl -s -X POST $API \
   -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["browser_use"]}}' \
   | jq -r '.session_id')
 
-RUN_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "BROWSER_USE_START_RUN", "arguments": {"task": "Open https://example.com and return the page title.", "model": "bu-ultrafast", "max_cost_usd": 0.1}, "account": "instant_account"}' \
-  | jq -r '.data.id')
+# call TOOL_SLUG 'ARGUMENTS_JSON': prints the tool's data, or prints the error and fails.
+call() {
+  local out
+  out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "{\"tool_slug\": \"$1\", \"arguments\": $2, \"account\": \"instant_account\"}")
+  if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
+    echo "$1 failed: $(echo "$out" | jq -c '.error')" >&2
+    return 1
+  fi
+  echo "$out" | jq '.data'
+}
 
-# Read all events so far; repeat every few seconds until a run.completed, run.failed or run.cancelled event appears.
-# The live view URL is in the browser.ready event. To stop the run early, call BROWSER_USE_CANCEL_RUN with the same run_id.
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "BROWSER_USE_LIST_RUN_EVENTS", "arguments": {"run_id": "'"$RUN_ID"'", "limit": 200}, "account": "instant_account"}' \
-  | jq '{events: [.data.items[] | {type, live_view_url: .data.live_view_url}], next_cursor: .data.next_cursor}'
+RUN_ID=""
+cleanup() {
+  # Runs on success and on any failure: cancel a run that hasn't ended.
+  if [ -n "$RUN_ID" ]; then
+    call BROWSER_USE_CANCEL_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')" >/dev/null || true
+  fi
+}
+trap cleanup EXIT
 
-curl -s -X POST $API/$SESSION_ID/execute \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"tool_slug": "BROWSER_USE_GET_RUN", "arguments": {"run_id": "'"$RUN_ID"'"}, "account": "instant_account"}' \
-  | jq '{status: .data.run.status, result: .data.run.result}'
+RUN_ID=$(call BROWSER_USE_START_RUN '{"task": "Open https://example.com and return the page title.", "model": "bu-ultrafast", "max_cost_usd": 0.1}' | jq -r '.id')
+
+CURSOR=""
+LIVE_URL=""
+while true; do
+  PAGE=$(call BROWSER_USE_LIST_RUN_EVENTS "$(jq -n --arg id "$RUN_ID" --arg after "$CURSOR" '{run_id: $id, limit: 200} + (if $after == "" then {} else {after: $after} end)')")
+  if [ -z "$LIVE_URL" ]; then
+    LIVE_URL=$(echo "$PAGE" | jq -r '[.items[] | select(.type == "browser.ready" or .type == "browser.attached") | .data.live_view_url][0] // empty')
+    [ -n "$LIVE_URL" ] && echo "Live view: $LIVE_URL"
+  fi
+  if echo "$PAGE" | jq -e 'any(.items[]; .type == "run.completed" or .type == "run.failed" or .type == "run.cancelled")' >/dev/null; then
+    break
+  fi
+  CURSOR=$(echo "$PAGE" | jq -r --arg c "$CURSOR" '.next_cursor // $c')
+  sleep 3
+done
+
+FINAL=$(call BROWSER_USE_GET_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')")
+RUN_ID=""  # The run has ended: nothing to cancel.
+echo "$FINAL" | jq '{status: .run.status, result: (.run.result // .run.error)}'
 ```
 
 </Tab>
@@ -271,10 +296,6 @@ Open https://news.ycombinator.com and return the titles of the top three stories
 
 `BROWSERBASE_TOOL_RUN_AGENT` starts an agent run in a fresh browser. Pass the user's `profile_id` on every run so their sign-ins carry over. Poll `BROWSERBASE_TOOL_GET_RUN` until the run ends. Once it reports a `sessionId`, `BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS` returns the `live_url` to embed.
 
-<Callout type="warn" title="Known issue">
-On 30 November 2026, `BROWSERBASE_TOOL_RUN_AGENT` on the Instant account returned HTTP 402 because Composio's Browserbase agent-run quota was used up. Until it is raised, the scripts below stop at that call with the error and still delete the profile they created. The other Browserbase tools are not affected.
-</Callout>
-
 `pauseWhen` lets the agent pause for the user, for example on a sign-in page. While the run is `PAUSED`, show the live view, let the user sign in, then call `BROWSERBASE_TOOL_RESUME_RUN` once for that pause.
 
 ### What the example contains
@@ -287,7 +308,7 @@ On 30 November 2026, `BROWSERBASE_TOOL_RUN_AGENT` on the Instant account returne
 | Agent run (`BROWSERBASE_TOOL_RUN_AGENT`) | Starts Browserbase's agent on your `task` in a fresh browser and returns a `runId`. `pauseWhen` tells the agent when to stop and wait for the user. |
 | Status loop (`BROWSERBASE_TOOL_GET_RUN`) | Reads `status` every few seconds. `PENDING` and `RUNNING` mean keep waiting; `COMPLETED`, `FAILED`, `TIMED_OUT`, and `STOPPED` are final. |
 | Live view (`BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS`) | Once the run has a `sessionId`, returns `live_url`. Embed it in an `iframe` so the user can watch or take control. Request it once per run; each call returns a new URL. |
-| Resume (`BROWSERBASE_TOOL_RESUME_RUN`) | Continues a `PAUSED` run after the user has done their part, such as signing in. Call it once per pause. |
+| Resume (`BROWSERBASE_TOOL_RESUME_RUN`) | Continues a `PAUSED` run after the user has done their part, such as signing in. Call it once per pause. The scripts wait for Enter in the terminal; in your application, wait for the user to confirm in your UI instead. |
 | Result | `result.summary` holds the agent's answer. |
 | Cleanup (`BROWSERBASE_TOOL_STOP_RUN`, `BROWSERBASE_TOOL_DELETE_CONTEXT`) | Stops the run if the script exits before it ends, then deletes the profile. The example deletes it at the end; in your application, delete it when the user signs out. |
 
@@ -318,13 +339,13 @@ try:
     started = run(
         "BROWSERBASE_TOOL_RUN_AGENT",
         {
-            "task": "Open https://example.com and return the page heading.",
+            "task": "Open https://example.com and return the page title.",
             "profile_id": profile_id,
             "pauseWhen": "The site shows a sign-in page that only the user can complete",
         },
     )
     run_id = started["runId"]
-    live_url, resumed = None, False
+    live_url, resumed_at = None, None
     while True:
         status = run("BROWSERBASE_TOOL_GET_RUN", {"run_id": run_id})
         if status.get("sessionId") and live_url is None:
@@ -335,20 +356,22 @@ try:
             live_url = urls["live_url"]
             print("Live view:", live_url)
         if status["status"] == "PAUSED":
-            if not resumed:
-                # Resume once per pause, and only after the user has signed in.
-                # In your application, wait for the user to confirm in your UI.
+            # Resume once per pause, and only after the user has signed in. A run
+            # still paused 30 seconds after a resume has paused again: ask again.
+            if resumed_at is None or time.monotonic() - resumed_at > 30:
+                # Local scripts only: in your application, wait for the user to
+                # confirm in your UI instead of reading from the terminal.
                 input("Sign in using the live view, then press Enter: ")
                 run(
                     "BROWSERBASE_TOOL_RESUME_RUN",
                     {"run_id": run_id, "task": "The user has signed in. Carry on."},
                 )
-                resumed = True
+                resumed_at = time.monotonic()
         elif status["status"] in ("COMPLETED", "FAILED", "TIMED_OUT", "STOPPED"):
             run_id = None  # The run has ended: nothing to stop.
             break
         else:
-            resumed = False
+            resumed_at = None
         time.sleep(3)
 
     print(status["status"], (status.get("result") or {}).get("summary"))
@@ -378,6 +401,19 @@ async function run(slug: string, args: Record<string, unknown>) {
   return result.data as Record<string, any>;
 }
 
+// Local scripts only: in your application, wait for the user to confirm in your UI.
+// Ctrl+C rejects the prompt, so the cleanup in `finally` still runs.
+async function waitForUser(prompt: string) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  const abort = new AbortController();
+  rl.on('SIGINT', () => abort.abort());
+  try {
+    await rl.question(prompt, { signal: abort.signal });
+  } finally {
+    rl.close();
+  }
+}
+
 // Once per end user: a profile keeps their sign-ins between runs.
 const profile = await run('BROWSERBASE_TOOL_CREATE_CONTEXT', {});
 let runId: string | undefined;
@@ -389,7 +425,7 @@ try {
   });
   runId = started.runId as string;
   let liveUrl: string | undefined;
-  let resumed = false;
+  let resumedAt: number | undefined;
   let status: Record<string, any>;
   while (true) {
     status = await run('BROWSERBASE_TOOL_GET_RUN', { run_id: runId });
@@ -401,23 +437,21 @@ try {
       console.log('Live view:', liveUrl);
     }
     if (status.status === 'PAUSED') {
-      if (!resumed) {
-        // Resume once per pause, and only after the user has signed in.
-        // In your application, wait for the user to confirm in your UI.
-        const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-        await rl.question('Sign in using the live view, then press Enter: ');
-        rl.close();
+      // Resume once per pause, and only after the user has signed in. A run
+      // still paused 30 seconds after a resume has paused again: ask again.
+      if (resumedAt === undefined || Date.now() - resumedAt > 30_000) {
+        await waitForUser('Sign in using the live view, then press Enter: ');
         await run('BROWSERBASE_TOOL_RESUME_RUN', {
           run_id: runId,
           task: 'The user has signed in. Carry on.',
         });
-        resumed = true;
+        resumedAt = Date.now();
       }
     } else if (['COMPLETED', 'FAILED', 'TIMED_OUT', 'STOPPED'].includes(status.status)) {
       runId = undefined; // The run has ended: nothing to stop.
       break;
     } else {
-      resumed = false;
+      resumedAt = undefined;
     }
     await new Promise((resolve) => setTimeout(resolve, 3000));
   }
@@ -476,7 +510,7 @@ RUN_ID=$(call BROWSERBASE_TOOL_RUN_AGENT "$(jq -n --arg profile "$PROFILE_ID" '{
 }')" | jq -r '.runId')
 
 LIVE_URL=""
-RESUMED=false
+RESUMED_AT=0
 while true; do
   RUN=$(call BROWSERBASE_TOOL_GET_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')")
   STATUS=$(echo "$RUN" | jq -r '.status')
@@ -487,16 +521,16 @@ while true; do
   fi
   case "$STATUS" in
     PAUSED)
-      if [ "$RESUMED" = false ]; then
-        # Resume once per pause, and only after the user has signed in.
+      # Resume once per pause, after the user has signed in. Still paused 30 s after a resume: it paused again.
+      if [ $(( $(date +%s) - RESUMED_AT )) -gt 30 ]; then
         read -r -p "Sign in using the live view, then press Enter: "
         call BROWSERBASE_TOOL_RESUME_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id, task: "The user has signed in. Carry on."}')" >/dev/null
-        RESUMED=true
+        RESUMED_AT=$(date +%s)
       fi ;;
     COMPLETED|FAILED|TIMED_OUT|STOPPED)
       RUN_ID=""  # The run has ended: nothing to stop.
       break ;;
-    *) RESUMED=false ;;
+    *) RESUMED_AT=0 ;;
   esac
   sleep 3
 done
@@ -586,7 +620,7 @@ Open https://news.ycombinator.com and return the titles of the top three stories
 | Profile (`HYPERBROWSER_CREATE_PROFILE`) | Stores the user's cookies. Create it once per user and keep its `id`. |
 | Browser (`HYPERBROWSER_CREATE_SESSION`) | Opens a browser with the profile loaded. `timeout_minutes` is required and sets the price. `persist_changes: true` saves cookies back when the browser stops. Returns `id` and `live_url`. |
 | Live view | `live_url` is available as soon as the browser opens. Embed it in an `iframe`. |
-| Task (`HYPERBROWSER_START_BROWSER_USE_TASK`) | Runs the open-source browser-use agent on your `task` in that browser. `max_steps` is required; `keep_browser_open` lets you run more tasks on the same browser. Returns the task `id`. |
+| Task (`HYPERBROWSER_START_BROWSER_USE_TASK`) | Runs the open-source browser-use agent on your `task` in that browser. `max_steps` caps the agent's steps and sets the price, which is charged in full when the task starts; `keep_browser_open` lets you run more tasks on the same browser. Returns the task `id`. |
 | Status loop (`HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS`) | Reads `status` until it is `completed`, `failed`, or `stopped`. |
 | Result | When the status is final, the same status response holds the answer in `data.final_result` and the agent's steps in `data.steps`. |
 | Cleanup (`HYPERBROWSER_STOP_SESSION`, `HYPERBROWSER_DELETE_PROFILE`) | Stopping the browser saves cookies into the profile. Stop before you delete the profile. |
@@ -750,7 +784,7 @@ echo "$STATUS" | jq '{status, final_result: .data.final_result}'
 </Tab>
 </Tabs>
 
-`HYPERBROWSER_START_HYPER_AGENT_TASK` and its status and result tools follow the same pattern with HyperAgent. `max_steps` is required on Instant and is charged in full when the task starts, so keep it small.
+`HYPERBROWSER_START_HYPER_AGENT_TASK` and its status and result tools follow the same pattern with HyperAgent. `max_steps` sets the price, which is charged in full when the task starts, so keep it small.
 
 
 ### All tools in this toolkit
@@ -1225,7 +1259,7 @@ Read https://news.ycombinator.com and list the top three story titles. Use one p
 | HTTP 400, code `6602` (`Invalid arguments.`) | An ID was changed, unsigned, or belongs to another user. | Pass back the exact ID that was returned for this user. |
 | HTTP 400, code `4324` (`Toolkit '…' is not allowed for this session`) | The tool's toolkit isn't in the session's `toolkits`. | Add the toolkit when you create the session. |
 | HTTP 402 (`Metering_WalletBalanceExhausted`) | Your organization's Composio balance is used up. | Top up in [Billing](https://dashboard.composio.dev/~/org/settings/billing?utm_source=docs&utm_medium=content&utm_campaign=examples-browser-agents-instant). |
-| A tool error mentioning the provider's HTTP 402 | The provider refused the call on Composio's account, for example a quota. | Retry later, or contact support with the request ID. |
+| A tool error mentioning the provider's HTTP 402 | The provider refused the call made on Composio's account. | Retry later, or contact support with the request ID. |
 
 ## Prices on Instant
 
