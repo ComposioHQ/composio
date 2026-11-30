@@ -80,8 +80,8 @@ Live view URLs carry no extra authentication. Show them only to the user who own
 
 ## Browser Use
 
-<Callout type="warn" title="Not yet on Instant">
-Browser Use isn't available on Composio's Instant account yet. A call with `account="instant_account"` currently returns HTTP 404 with code `6601` (`No instant account is available for toolkit browser_use`), and its Instant prices aren't published. The scripts below show the intended flow and haven't been run on Instant. This section will be updated when Browser Use is available.
+<Callout type="info" title="Instant availability">
+If a Browser Use call returns HTTP 404 with code `6601`, Instant isn't enabled for Browser Use in your organization right now. Contact [support@composio.dev](mailto:support@composio.dev) or your account executive, or use one of the other browser toolkits on this page in the meantime.
 </Callout>
 
 `BROWSER_USE_START_RUN` starts Browser Use's agent on your task and returns a run `id`. Read the run's events with `BROWSER_USE_LIST_RUN_EVENTS` until it finishes; the live view URL arrives in a `browser.ready` event. `BROWSER_USE_GET_RUN` returns the final status and answer.
@@ -238,26 +238,26 @@ To run a follow-up task in the same browser, pass the `session_id` returned by t
 
 ### All tools in this toolkit
 
-Every Browser Use tool. Instant prices for Browser Use aren't published yet; `max_cost_usd` on `BROWSER_USE_START_RUN` caps what a run can spend. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/browser_use) for every argument and response field.
+Every Browser Use tool. Check the current Instant price for each tool in the [toolkit catalog](/toolkits/browser_use); `max_cost_usd` on `BROWSER_USE_START_RUN` caps what a run can spend. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/browser_use) for every argument and response field.
 
 **Runs**
 
 | Tool | What it does | Required arguments | Instant price |
 |---|---|---|---|
-| `BROWSER_USE_CANCEL_RUN` | Idempotently cancel an in-flight browser-agent run; completed work cannot be resumed by this call. | `run_id` | Not published yet |
-| `BROWSER_USE_GET_RUN` | Get a run's full result, usage, and optionally its ordered input-file attachments. | `run_id` | Not published yet |
-| `BROWSER_USE_GET_RUN_STATUS` | Read a run's lightweight indexed status for caller-controlled polling. | `run_id` | Not published yet |
-| `BROWSER_USE_LIST_RUNS` | List browser-agent runs, optionally restricted to one conversation session, one page at a time. | None | Not published yet |
-| `BROWSER_USE_LIST_RUN_EVENTS` | Read one page of a run's execution events incrementally, with optional event output payloads. | `run_id` | Not published yet |
-| `BROWSER_USE_START_RUN` | Start an asynchronous hosted browser-agent task that may make irreversible changes on external sites, with an optional max_cost_usd run cost cap. | `task` | Not published yet |
+| `BROWSER_USE_CANCEL_RUN` | Idempotently cancel an in-flight browser-agent run; completed work cannot be resumed by this call. | `run_id` | See the toolkit catalog |
+| `BROWSER_USE_GET_RUN` | Get a run's full result, usage, and optionally its ordered input-file attachments. | `run_id` | See the toolkit catalog |
+| `BROWSER_USE_GET_RUN_STATUS` | Read a run's lightweight indexed status for caller-controlled polling. | `run_id` | See the toolkit catalog |
+| `BROWSER_USE_LIST_RUNS` | List browser-agent runs, optionally restricted to one conversation session, one page at a time. | None | See the toolkit catalog |
+| `BROWSER_USE_LIST_RUN_EVENTS` | Read one page of a run's execution events incrementally, with optional event output payloads. | `run_id` | See the toolkit catalog |
+| `BROWSER_USE_START_RUN` | Start an asynchronous hosted browser-agent task that may make irreversible changes on external sites, with an optional max_cost_usd run cost cap. | `task` | See the toolkit catalog |
 
 **Profiles**
 
 | Tool | What it does | Required arguments | Instant price |
 |---|---|---|---|
-| `BROWSER_USE_CREATE_PROFILE` | Create a persistent browser profile for reusable cookies and browser state. | None | Not published yet |
-| `BROWSER_USE_DELETE_PROFILE` | Permanently delete a persistent browser profile and its configuration. | `profile_id` | Not published yet |
-| `BROWSER_USE_LIST_PROFILES` | List or search persistent browser profiles one page at a time. | None | Not published yet |
+| `BROWSER_USE_CREATE_PROFILE` | Create a persistent browser profile for reusable cookies and browser state. | None | See the toolkit catalog |
+| `BROWSER_USE_DELETE_PROFILE` | Permanently delete a persistent browser profile and its configuration. | `profile_id` | See the toolkit catalog |
+| `BROWSER_USE_LIST_PROFILES` | List or search persistent browser profiles one page at a time. | None | See the toolkit catalog |
 
 ### Try it with your own task
 
