@@ -51,10 +51,16 @@ def wanted(path: str) -> bool:
     return base in NAMES or os.path.splitext(base)[1].lower() in SUFFIXES or base.upper().startswith("README")
 
 
+SELF_DIR = os.path.dirname(os.path.realpath(__file__))
+
+
 def scan(repo: str, excludes: list[str]) -> list[dict]:
     found = []
     for root, dirs, files in os.walk(repo):
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and d != ".browser-use-migration"]
+        # Skip dependency folders and any installed migrate-browser-use-* skill (including this one).
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and d != ".browser-use-migration"
+                   and not d.startswith("migrate-browser-use-to-")
+                   and os.path.realpath(os.path.join(root, d)) != SELF_DIR]
         for name in files:
             full = os.path.join(root, name)
             rel = os.path.relpath(full, repo)

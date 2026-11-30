@@ -189,8 +189,9 @@ Delete CDP screencast and input code (`/json/list`, `Page.startScreencast`,
   the app relied on as a gap.
 - Files: read run downloads with `LIST_DOWNLOADS` on the run's `sessionId`.
 - A `402` "agent run quota" error comes from the provider account, not your code: report it,
-  retry at most once, and finish every check that needs no run (profile create/delete, refusals,
-  build, scanner). List the run checks as not done.
+  retry at most once (the retry counts as one of your approved runs), and finish every check that
+  needs no run: profile create/delete, refusals, build, scanner, and the stop path called with a
+  made-up run ID (expect a 6602 refusal, $0). List the run checks as not done.
 
 ## 9. Keep it safe
 
@@ -202,8 +203,9 @@ Delete CDP screencast and input code (`/json/list`, `Page.startScreencast`,
 
 ## 10. Verify
 
-1. Type-check and build.
-2. Re-run the scanner with `--check`. Anything left must be deliberate; list it.
+1. Type-check and build (for a plain script, compile it).
+2. Re-run the scanner with `--check` (it skips installed migrate-browser-use skills). Anything
+   left must be deliberate; list it. Don't leave Browser Use field names in comments.
 3. One plain run ("Open https://example.com and tell me the page title"): status reaches
    `COMPLETED` and `result.summary` shows.
 4. Stop works: start a run, call `STOP_RUN`, read `GET_RUN` until `STOPPED`.

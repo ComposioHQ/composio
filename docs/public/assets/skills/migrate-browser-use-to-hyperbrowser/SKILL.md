@@ -37,8 +37,9 @@ what each becomes before you edit. The `style` column tells you which section of
 ## 2. Decisions to make first
 
 - **Does the app need sign-ins kept?** Apps that never sign in (Browser Use `keep_alive: false`)
-  need no profile: open a short `CREATE_SESSION` without `profile`, or pass `session_options`
-  on the task. Profiles are only for keeping sign-ins.
+  need no profile. Open a short `CREATE_SESSION` without `profile`: you get `live_url` and can
+  close the browser yourself. (`session_options` on the task also works but gives you less
+  control.) Profiles are only for keeping sign-ins.
 - **End-user ID.** Use the app's own signed-in user ID as the Composio `user_id`. With no accounts
   (one shared login, anonymous visitors), create a random ID per chat or visitor and keep it in
   their state. Never one shared ID: browsers and profiles would be shared between people.
@@ -218,8 +219,9 @@ Delete CDP screencast and input code (`/json/list`, `Page.startScreencast`,
 
 ## 10. Verify
 
-1. Type-check and build.
-2. Re-run the scanner with `--check`. Anything left must be deliberate; list it.
+1. Type-check and build (for a plain script, compile it).
+2. Re-run the scanner with `--check` (it skips installed migrate-browser-use skills). Anything
+   left must be deliberate; list it. Don't leave Browser Use field names in comments.
 3. One plain task ("Open https://example.com and tell me the page title", `max_steps` ≤ 5):
    status reaches `completed`, `final_result` shows, live view loads.
 4. Stop works: start a task, call stop, read status until `stopped`. Test it from a small script
