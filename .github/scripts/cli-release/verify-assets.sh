@@ -7,11 +7,12 @@
 #
 # Inputs (env): RELEASE_TAG, GH_TOKEN
 #               WINDOWS_VERIFIED (optional): "false" when the experimental Windows build failed
-#               its native checks, so the release ships without the Windows archive
+#               its native checks, so the release ships without the Windows x64 archive
+#               WINDOWS_ARM64_VERIFIED (optional, defaults false): include the verified ARM64 archive
 #               VERIFY_ATTEMPTS / VERIFY_SLEEP_SECONDS (optional, for fast tests)
 set -euo pipefail
 
-# Keep this list in lock-step with build-cli-binaries.yml and cli.windows.yml (5 platforms)
+# Keep this list in lock-step with build-cli-binaries.yml and cli.windows.yml
 # plus the skill bundle and checksums. Adding a platform to the matrix must extend this list.
 expected=(
   composio-linux-x64.zip
@@ -23,6 +24,9 @@ expected=(
 )
 if [[ "${WINDOWS_VERIFIED:-true}" != "false" ]]; then
   expected+=(composio-windows-x64.zip)
+fi
+if [[ "${WINDOWS_ARM64_VERIFIED:-false}" == "true" ]]; then
+  expected+=(composio-windows-aarch64.zip)
 fi
 
 attempts="${VERIFY_ATTEMPTS:-10}"
