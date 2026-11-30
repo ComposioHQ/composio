@@ -49,61 +49,22 @@ A 10-step task on a browser you already opened costs $0.20.
 
 ## Migrate with your coding agent
 
-Don't rewrite the code by hand. The skill holds every tool name, field and edge case, a tested reference flow, and a scanner that lists every Browser Use reference in your repo. The prompt tells your agent what to do and how to check it.
+Don't rewrite the code by hand. Give your coding agent the prompt below. It downloads the skill, a single `SKILL.md` file that holds every tool name, field and edge case, and tells your agent what to change and how to check it. You don't need to install anything first.
 
 <Steps>
 <Step>
-<StepTitle>Install the skill</StepTitle>
-
-The skill is two files, `SKILL.md` and `scan_browser_use.py` (a small Python scanner with no dependencies). Run this from the root of your app. It puts them in your agent's skills folder:
-
-<Tabs groupId="coding-agent" items={['Claude Code', 'Cursor', 'Codex']} persist>
-<Tab value="Claude Code">
-```bash
-d=.claude/skills/migrate-browser-use-to-hyperbrowser
-mkdir -p $d
-for f in SKILL.md scan_browser_use.py; do
-  curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f
-done
-```
-</Tab>
-<Tab value="Cursor">
-```bash
-d=.cursor/skills/migrate-browser-use-to-hyperbrowser
-mkdir -p $d
-for f in SKILL.md scan_browser_use.py; do
-  curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f
-done
-```
-</Tab>
-<Tab value="Codex">
-```bash
-d=~/.codex/skills/migrate-browser-use-to-hyperbrowser
-mkdir -p $d
-for f in SKILL.md scan_browser_use.py; do
-  curl -fsSL -o $d/$f https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/$f
-done
-```
-</Tab>
-</Tabs>
-
-You can skip this step. The prompt below asks your agent to download the skill if it isn't there. If your agent has no skills folder, open `https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/SKILL.md` and paste it into the chat.
-</Step>
-
-<Step>
 <StepTitle>Give your agent this prompt</StepTitle>
 
-Run it from the root of your app, with `COMPOSIO_API_KEY` set.
+Run it from the root of your app, with `COMPOSIO_API_KEY` set. To read the skill first, open `https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/SKILL.md`.
 
 ```text
 Migrate this app from Browser Use to Hyperbrowser on Composio Instant (toolkit `hyperbrowser`).
 
 Use the skill `migrate-browser-use-to-hyperbrowser`. If it isn't installed, download
-https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/SKILL.md and
-https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/scan_browser_use.py
-into your skills folder first (for Claude Code: .claude/skills/migrate-browser-use-to-hyperbrowser/),
-then follow it step by step. Run its scanner, then list every
-place the app uses Browser Use and say what each one becomes, before you change anything.
+https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/SKILL.md
+into your skills folder first (for Claude Code: .claude/skills/migrate-browser-use-to-hyperbrowser/SKILL.md),
+then follow it step by step. List every place the app uses Browser Use and say what each one
+becomes, before you change anything.
 
 Rules:
 - Keep what the user sees the same wherever Hyperbrowser allows it. Where it can't, do the
@@ -114,7 +75,8 @@ Rules:
 - Ask me before any test that costs money.
 
 When you're done:
-1. Type-check and build the app (compile it if it is a plain script), and re-run the scanner with --check.
+1. Type-check and build the app (compile it if it is a plain script), and search again for any
+   Browser Use reference left.
 2. Test with COMPOSIO_API_KEY from the environment: one plain task (open https://example.com and
    report the page title, max_steps 5) and one stop. If the app has a sign-in flow, one task on a
    site that needs sign-in, without signing in. Close every browser and delete every profile you create.
@@ -144,7 +106,7 @@ The agent ends with the files it changed, each Browser Use feature and its repla
 
 Before you ship, check that:
 
-- Every Browser Use reference is replaced or listed as a known gap (scanner `--check`).
+- Every Browser Use reference is replaced or listed as a known gap.
 - Each end user has their own Composio user ID and profile, and the profile ID is stored.
 - Task IDs passed back are the ones from the start call.
 - `max_steps` is set on every task, with extra steps for any sign-in wait.

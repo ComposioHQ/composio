@@ -34,28 +34,22 @@ sign out: BROWSERBASE_TOOL_DELETE_CONTEXT {"profile_id": P}
 
 ## 1. Inventory every Browser Use touchpoint
 
-Run the scanner that ships with this skill (standard-library Python). `--check` exits 1 while references remain, 0 when none do, and 2 if the path is not a folder. It includes README,
-`AGENTS.md`/`CLAUDE.md`, `.env.example` and config files by default:
+Search the whole repo, including README, `AGENTS.md`, `CLAUDE.md`, `.env.example`, config and UI
+text (skip `node_modules`, build output and installed skills), for each pattern below:
 
-```bash
-python3 "<this skill folder>/scan_browser_use.py" "<repo>" > browser-use-inventory.md
-# the scanner skips browser-use-inventory*.md; delete it when you are done
-```
-
-Also read the code: wrappers and string-built URLs can hide a call, and the scanner doesn't flag
-generic names such as `model` or `session_id` passed to Browser Use calls. Group findings into
-workflows (start a task, poll, show progress, live view, sign-in wait, stop, sign out) and say
-what each becomes before you edit. The `style` column tells you which section of step 5 applies:
-
-| Style | What it is |
+| Look for | What it is |
 |---|---|
-| `composio` | Composio `browser_use` / `browser_tool` toolkit (`BROWSER_USE_*`) |
-| `cloud` | Browser Use Cloud REST (`api.browser-use.com`) or SDK (`browser_use_sdk`, `browser-use-sdk`) |
-| `cdp` | A Browser Use cloud browser driven over CDP, or a CDP screencast for live view |
-| `library` | The open-source `browser-use` Python library |
-| `mcp` | Browser Use MCP server, `@browser_use/pi`, n8n nodes |
-| `fields` | Browser Use run fields (`live_view_url`, `keep_alive`, `max_cost_usd`) |
-| `docs` | "Browser Use" named in README, docs or UI text: reword for the new provider |
+| `BROWSER_USE_`, `BROWSER_TOOL_`, `"browser_use"`, `"browser_tool"` | Composio `browser_use` / `browser_tool` toolkit |
+| `api.browser-use.com`, `browser_use_sdk`, `browser-use-sdk`, `BROWSER_USE_API_KEY` | Browser Use Cloud REST or SDK |
+| `from browser_use`, `import browser_use`, a `browser-use` dependency | The open-source `browser-use` library |
+| `--cli-mcp`, `@browser_use/pi`, `n8n-nodes-browser-use` | Browser Use MCP server, pi or n8n |
+| `connect_over_cdp`, `connectOverCDP`, `cdp_url`, `cdpUrl`, `Page.startScreencast`, `Input.dispatch`, `/json/list` | A browser driven over CDP, or a CDP screencast used as a live view |
+| `live_view_url`, `keep_alive`, `max_cost_usd`, and `model` or `session_id` passed to Browser Use calls | Browser Use run fields |
+| "Browser Use" in prose | Docs or UI text to reword for the new provider |
+
+Also read the code: wrappers and string-built URLs can hide a call. Group findings into
+workflows (start a task, poll, show progress, live view, sign-in wait, stop, sign out) and say
+what each becomes before you edit. Each kind of finding maps to a section of step 5.
 
 ## 2. Decisions to make first
 
@@ -119,9 +113,9 @@ Before writing code, read each tool you will call from
 - Don't send `projectId` on any call (`CREATE_CONTEXT` and `CREATE_SESSION` list it, but Instant
   uses Composio's project).
 
-## 5. Rewrite by style
+## 5. Rewrite by kind of integration
 
-### `composio` style
+### Composio Browser Use toolkit
 
 Apply the tool map. Then map the responses:
 
@@ -138,7 +132,7 @@ Apply the tool map. Then map the responses:
 - A simple task may be answered with a plain page fetch and no browser, so `sessionId` and the
   live view never appear. That is normal.
 
-### `cloud` style (REST or SDK)
+### Browser Use Cloud (REST or SDK)
 
 Replace the client with Composio calls through the tool map. A blocking SDK helper
 (`wait_for_completion`, `client.run`) becomes a poll loop on `GET_RUN` with a deadline; on timeout
@@ -146,21 +140,21 @@ call `STOP_RUN`, then read `GET_RUN` until it is terminal. A structured output s
 directly to `resultSchema`; still validate `result.output` in app code. Secrets the agent needs go
 in `variables`, not task text. Remove `BROWSER_USE_API_KEY` and the SDK dependency.
 
-### `cdp` style
+### CDP
 
 For a Browser Use browser driven by Playwright or your own code: create it with
 `BROWSERBASE_TOOL_CREATE_SESSION {timeoutMinutes}` and connect to `connectUrl`; close it with
 `RELEASE_SESSION` in a `finally` block. For CDP screencast/input code used as a live view, see
 step 7.
 
-### `library` style
+### Open-source library
 
 Either keep the library and point it at a Browserbase browser (`connectUrl` as its CDP URL; check
 your version accepts one), or remove it and run hosted runs with `RUN_AGENT`. Custom actions
 (`@tools.action`) don't move to a hosted run: run them in app code before or after. Record the
 choice.
 
-### `mcp` style
+### MCP, pi or n8n
 
 Replace the Browser Use MCP config with a Composio MCP server that includes the
 `browserbase_tool` toolkit. If the app must force Instant or cap spend per call, call tools from
@@ -229,7 +223,7 @@ Delete CDP screencast and input code (`/json/list`, `Page.startScreencast`,
 ## 10. Verify
 
 1. Type-check and build (for a plain script, compile it).
-2. Re-run the scanner with `--check` (it skips installed migrate-browser-use skills). Anything
+2. Search again for the step 1 patterns. Anything
    left must be deliberate; list it. Don't leave Browser Use field names in comments.
 3. One plain run ("Open https://example.com and tell me the page title"): status reaches
    `COMPLETED` and `result.summary` shows.
