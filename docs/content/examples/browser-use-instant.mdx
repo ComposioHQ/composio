@@ -14,7 +14,7 @@ The script opens a browser for one user, runs a small task on `https://example.c
 
 | Part | What it does |
 |---|---|
-| Run (`BROWSER_USE_START_RUN`) | Starts the agent on your `task`. `model` picks the agent model, and `max_cost_usd` caps what the run can spend. Returns the run `id`. |
+| Run (`BROWSER_USE_START_RUN`) | Starts the agent on your `task`. `model` picks the agent model, and `max_cost_usd` sets a limit for the run. Returns the run `id`. |
 | Event loop (`BROWSER_USE_LIST_RUN_EVENTS`) | Returns the run's events in order as `items`. Pass `next_cursor` back as `after` to read only new events. Stop when you see `run.completed`, `run.failed`, or `run.cancelled`. |
 | Live view | A `browser.ready` or `browser.attached` event carries `data.live_view_url`. Embed it in an `iframe` so the user can watch. |
 | Result (`BROWSER_USE_GET_RUN`) | `run.status` and `run.result` (or `run.error`) once the run has ended. |
@@ -187,26 +187,26 @@ To run a follow-up task in the same browser, pass the `session_id` returned by t
 
 ## All tools in this toolkit
 
-Every Browser Use tool. Check the current Instant price for each tool in the [toolkit catalog](/toolkits/browser_use); `max_cost_usd` on `BROWSER_USE_START_RUN` caps what a run can spend. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/browser_use) for every argument and response field.
+Every Browser Use tool. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/browser_use) for every argument and response field.
 
 **Runs**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `BROWSER_USE_CANCEL_RUN` | Idempotently cancel an in-flight browser-agent run; completed work cannot be resumed by this call. | `run_id` | See the toolkit catalog |
-| `BROWSER_USE_GET_RUN` | Get a run's full result, usage, and optionally its ordered input-file attachments. | `run_id` | See the toolkit catalog |
-| `BROWSER_USE_GET_RUN_STATUS` | Read a run's lightweight indexed status for caller-controlled polling. | `run_id` | See the toolkit catalog |
-| `BROWSER_USE_LIST_RUNS` | List browser-agent runs, optionally restricted to one conversation session, one page at a time. | None | See the toolkit catalog |
-| `BROWSER_USE_LIST_RUN_EVENTS` | Read one page of a run's execution events incrementally, with optional event output payloads. | `run_id` | See the toolkit catalog |
-| `BROWSER_USE_START_RUN` | Start an asynchronous hosted browser-agent task that may make irreversible changes on external sites, with an optional max_cost_usd run cost cap. | `task` | See the toolkit catalog |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `BROWSER_USE_CANCEL_RUN` | Idempotently cancel an in-flight browser-agent run; completed work cannot be resumed by this call. | `run_id` |
+| `BROWSER_USE_GET_RUN` | Get a run's full result, usage, and optionally its ordered input-file attachments. | `run_id` |
+| `BROWSER_USE_GET_RUN_STATUS` | Read a run's lightweight indexed status for caller-controlled polling. | `run_id` |
+| `BROWSER_USE_LIST_RUNS` | List browser-agent runs, optionally restricted to one conversation session, one page at a time. | None |
+| `BROWSER_USE_LIST_RUN_EVENTS` | Read one page of a run's execution events incrementally, with optional event output payloads. | `run_id` |
+| `BROWSER_USE_START_RUN` | Start an asynchronous hosted browser-agent task that may make irreversible changes on external sites, with an optional max_cost_usd run cost cap. | `task` |
 
 **Profiles**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `BROWSER_USE_CREATE_PROFILE` | Create a persistent browser profile for reusable cookies and browser state. | None | See the toolkit catalog |
-| `BROWSER_USE_DELETE_PROFILE` | Permanently delete a persistent browser profile and its configuration. | `profile_id` | See the toolkit catalog |
-| `BROWSER_USE_LIST_PROFILES` | List or search persistent browser profiles one page at a time. | None | See the toolkit catalog |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `BROWSER_USE_CREATE_PROFILE` | Create a persistent browser profile for reusable cookies and browser state. | None |
+| `BROWSER_USE_DELETE_PROFILE` | Permanently delete a persistent browser profile and its configuration. | `profile_id` |
+| `BROWSER_USE_LIST_PROFILES` | List or search persistent browser profiles one page at a time. | None |
 
 ## Try it with your own task
 
@@ -219,4 +219,4 @@ Open https://news.ycombinator.com and return the titles of the top three stories
 ## Next steps
 
 - Compare the other browser toolkits in [Run browser agents with Instant](/examples/browser-agents-instant#choose-a-toolkit).
-- Check [prices on Instant](/examples/browser-agents-instant#prices-on-instant) and how to [clean up](/examples/browser-agents-instant#clean-up).
+- Read how to [clean up](/examples/browser-agents-instant#clean-up).

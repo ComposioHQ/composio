@@ -14,10 +14,10 @@ The script opens a browser for one user, runs a small task on `https://example.c
 
 | Part | What it does |
 |---|---|
-| Browser (`ANCHOR_BROWSER_START_BROWSER_SESSION`) | Opens a browser. `timeout_minutes` sets the session length and the price. Returns `id` and `live_url`. |
+| Browser (`ANCHOR_BROWSER_START_BROWSER_SESSION`) | Opens a browser. `timeout_minutes` sets the session length. Returns `id` and `live_url`. |
 | Live view | `live_url` is available immediately. Embed it in an `iframe`. |
 | Profile (`ANCHOR_BROWSER_CREATE_PROFILE`) | Saves the running browser under a `name` you choose, such as one derived from the user ID. Anchor profiles are keyed by name. |
-| Task (`ANCHOR_BROWSER_PERFORM_WEB_TASK`) | Runs the agent on your `prompt` in the browser given by `sessionId` and waits for it to finish. `max_steps` caps the steps you pay for. Returns `status` (`success` or `failure`) and `result`. There is no status loop. |
+| Task (`ANCHOR_BROWSER_PERFORM_WEB_TASK`) | Runs the agent on your `prompt` in the browser given by `sessionId` and waits for it to finish. `max_steps` caps the agent's steps. Returns `status` (`success` or `failure`) and `result`. There is no status loop. |
 | Cleanup (`ANCHOR_BROWSER_END_BROWSER_SESSION`, `ANCHOR_BROWSER_DELETE_PROFILE`) | Ends the browser and deletes the profile by name. |
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
@@ -167,44 +167,44 @@ Every Anchor Browser tool you can call with the Instant account. Any other `ANCH
 
 **Browser sessions**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `ANCHOR_BROWSER_END_BROWSER_SESSION` | End a specific browser session by ID. | `session_id` | $0 per request |
-| `ANCHOR_BROWSER_GET_BROWSER_SESSION` | Retrieve detailed information about a specific browser session. | `session_id` | $0 per request |
-| `ANCHOR_BROWSER_GET_SESSION_PAGES` | Retrieve all pages associated with a specific browser session. | `session_id` | $0 per request |
-| `ANCHOR_BROWSER_START_BROWSER_SESSION` | Start a new browser session with optional customizations. | None | $0.01 per session + $0.001 per minute of max_duration, charged at start |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `ANCHOR_BROWSER_END_BROWSER_SESSION` | End a specific browser session by ID. | `session_id` |
+| `ANCHOR_BROWSER_GET_BROWSER_SESSION` | Retrieve detailed information about a specific browser session. | `session_id` |
+| `ANCHOR_BROWSER_GET_SESSION_PAGES` | Retrieve all pages associated with a specific browser session. | `session_id` |
+| `ANCHOR_BROWSER_START_BROWSER_SESSION` | Start a new browser session with optional customizations. | None |
 
 **Agent tasks**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `ANCHOR_BROWSER_PERFORM_WEB_TASK` | Perform autonomous web tasks using AI agents. | `prompt` | $0.10 per step used, up to max_steps (default 10); +$0.03 for a temporary browser when no sessionId is given |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `ANCHOR_BROWSER_PERFORM_WEB_TASK` | Perform autonomous web tasks using AI agents. | `prompt` |
 
 **Profiles**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `ANCHOR_BROWSER_CREATE_PROFILE` | Creates a new browser profile from an active session. | `name`, `session_id` | $0 per request |
-| `ANCHOR_BROWSER_DELETE_PROFILE` | Delete a browser profile by ID. | `name` | $0 per request |
-| `ANCHOR_BROWSER_GET_PROFILE2` | Retrieve details of a specific profile by its name. | `name` | $0 per request |
-| `ANCHOR_BROWSER_LIST_PROFILES` | Fetch all stored browser profiles. | None | $0 per request |
-| `ANCHOR_BROWSER_UPDATE_PROFILE` | Updates an existing browser profile with data from an active session. | `name`, `session_id` | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `ANCHOR_BROWSER_CREATE_PROFILE` | Creates a new browser profile from an active session. | `name`, `session_id` |
+| `ANCHOR_BROWSER_DELETE_PROFILE` | Delete a browser profile by ID. | `name` |
+| `ANCHOR_BROWSER_GET_PROFILE2` | Retrieve details of a specific profile by its name. | `name` |
+| `ANCHOR_BROWSER_LIST_PROFILES` | Fetch all stored browser profiles. | None |
+| `ANCHOR_BROWSER_UPDATE_PROFILE` | Updates an existing browser profile with data from an active session. | `name`, `session_id` |
 
 **Files and recordings**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `ANCHOR_BROWSER_LIST_SESSION_DOWNLOADS` | Retrieve metadata of files downloaded during a browser session. | `session_id` | $0 per request |
-| `ANCHOR_BROWSER_LIST_SESSION_RECORDINGS` | List all recordings for a specific browser session. | `session_id` | $0 per request |
-| `ANCHOR_BROWSER_UPLOAD_FILE` | Upload a file to a browser session as an agent resource. | `session_id`, `file` | $0 per request |
-| `ANCHOR_BROWSER_UPLOAD_FILES_TO_SESSION` | Uploads a file directly to a browser session for use with web forms and file inputs. | `session_id`, `file` | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `ANCHOR_BROWSER_LIST_SESSION_DOWNLOADS` | Retrieve metadata of files downloaded during a browser session. | `session_id` |
+| `ANCHOR_BROWSER_LIST_SESSION_RECORDINGS` | List all recordings for a specific browser session. | `session_id` |
+| `ANCHOR_BROWSER_UPLOAD_FILE` | Upload a file to a browser session as an agent resource. | `session_id`, `file` |
+| `ANCHOR_BROWSER_UPLOAD_FILES_TO_SESSION` | Uploads a file directly to a browser session for use with web forms and file inputs. | `session_id`, `file` |
 
 **Events between your processes**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `ANCHOR_BROWSER_SIGNAL_EVENT` | Signal a specific event to be received by other processes or sessions. | `event_name`, `data` | $0 per request |
-| `ANCHOR_BROWSER_WAIT_FOR_EVENT` | Blocks execution until a specific named event is signaled or the timeout expires. | `event_name` | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `ANCHOR_BROWSER_SIGNAL_EVENT` | Signal a specific event to be received by other processes or sessions. | `event_name`, `data` |
+| `ANCHOR_BROWSER_WAIT_FOR_EVENT` | Blocks execution until a specific named event is signaled or the timeout expires. | `event_name` |
 
 ## Try it with your own task
 
@@ -217,4 +217,4 @@ Open https://github.com/trending and return the names of the top three repositor
 ## Next steps
 
 - Compare the other browser toolkits in [Run browser agents with Instant](/examples/browser-agents-instant#choose-a-toolkit).
-- Check [prices on Instant](/examples/browser-agents-instant#prices-on-instant) and how to [clean up](/examples/browser-agents-instant#clean-up).
+- Read how to [clean up](/examples/browser-agents-instant#clean-up).

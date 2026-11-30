@@ -15,9 +15,9 @@ The script opens a browser for one user, runs a small task on `https://example.c
 | Part | What it does |
 |---|---|
 | Profile (`HYPERBROWSER_CREATE_PROFILE`) | Stores the user's cookies. Create it once per user and keep its `id`. |
-| Browser (`HYPERBROWSER_CREATE_SESSION`) | Opens a browser with the profile loaded. `timeout_minutes` is required and sets the price. `persist_changes: true` saves cookies back when the browser stops. Returns `id` and `live_url`. |
+| Browser (`HYPERBROWSER_CREATE_SESSION`) | Opens a browser with the profile loaded. `timeout_minutes` is required and sets how long the browser can run. `persist_changes: true` saves cookies back when the browser stops. Returns `id` and `live_url`. |
 | Live view | `live_url` is available as soon as the browser opens. Embed it in an `iframe`. |
-| Task (`HYPERBROWSER_START_BROWSER_USE_TASK`) | Runs the open-source browser-use agent on your `task` in that browser. `max_steps` caps the agent's steps and sets the price, which is charged in full when the task starts; `keep_browser_open` lets you run more tasks on the same browser. Returns the task `id`. |
+| Task (`HYPERBROWSER_START_BROWSER_USE_TASK`) | Runs the open-source browser-use agent on your `task` in that browser. `max_steps` caps the agent's steps; `keep_browser_open` lets you run more tasks on the same browser. Returns the task `id`. |
 | Status loop (`HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS`) | Reads `status` until it is `completed`, `failed`, or `stopped`. |
 | Result | When the status is final, the same status response holds the answer in `data.final_result` and the agent's steps in `data.steps`. |
 | Cleanup (`HYPERBROWSER_STOP_SESSION`, `HYPERBROWSER_DELETE_PROFILE`) | Stopping the browser saves cookies into the profile. Stop before you delete the profile. |
@@ -181,7 +181,7 @@ echo "$STATUS" | jq '{status, final_result: .data.final_result}'
 </Tab>
 </Tabs>
 
-`HYPERBROWSER_START_HYPER_AGENT_TASK` and its status and result tools follow the same pattern with HyperAgent. `max_steps` sets the price, which is charged in full when the task starts, so keep it small.
+`HYPERBROWSER_START_HYPER_AGENT_TASK` and its status and result tools follow the same pattern with HyperAgent. `max_steps` caps the agent's steps, so keep it small.
 
 
 ## All tools in this toolkit
@@ -190,50 +190,50 @@ Every Hyperbrowser tool you can call with the Instant account. Proxies, CAPTCHA 
 
 **Agent tasks**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT` | Deprecated. Use `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS`, which also returns the answer. | `run_id` | $0 per request |
-| `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` | Retrieve the current status of a browser-use task. | `run_id` | $0 per request |
-| `HYPERBROWSER_GET_HYPER_AGENT_TASK_RESULT` | Retrieve the status and results of a HyperAgent task. | `run_id` | $0 per request |
-| `HYPERBROWSER_GET_HYPER_AGENT_TASK_STATUS` | Get the current status of a HyperAgent task. | `run_id` | $0 per request |
-| `HYPERBROWSER_START_BROWSER_USE_TASK` | Start an asynchronous browser-use task. | `task` | $0.02 per step x max_steps + $0.10 per browser hour, charged at start; no browser charge with session_id |
-| `HYPERBROWSER_START_HYPER_AGENT_TASK` | Start an asynchronous HyperAgent browser task. | `task` | $0.02 per step x max_steps + $0.10 per browser hour, charged at start; no browser charge with session_id |
-| `HYPERBROWSER_STOP_BROWSER_USE_TASK` | Stop a running browser-use task. | `run_id` | $0 per request |
-| `HYPERBROWSER_STOP_HYPER_AGENT_TASK` | Stop a running HyperAgent task. | `run_id` | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT` | Deprecated. Use `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS`, which also returns the answer. | `run_id` |
+| `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` | Retrieve the current status of a browser-use task. | `run_id` |
+| `HYPERBROWSER_GET_HYPER_AGENT_TASK_RESULT` | Retrieve the status and results of a HyperAgent task. | `run_id` |
+| `HYPERBROWSER_GET_HYPER_AGENT_TASK_STATUS` | Get the current status of a HyperAgent task. | `run_id` |
+| `HYPERBROWSER_START_BROWSER_USE_TASK` | Start an asynchronous browser-use task. | `task` |
+| `HYPERBROWSER_START_HYPER_AGENT_TASK` | Start an asynchronous HyperAgent browser task. | `task` |
+| `HYPERBROWSER_STOP_BROWSER_USE_TASK` | Stop a running browser-use task. | `run_id` |
+| `HYPERBROWSER_STOP_HYPER_AGENT_TASK` | Stop a running HyperAgent task. | `run_id` |
 
 **Browser sessions**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `HYPERBROWSER_CREATE_SESSION` | Create a new browser session with custom stealth, proxy, and privacy settings. | None | $0.10 per browser hour, charged at start for the timeout_minutes you set |
-| `HYPERBROWSER_GET_SESSION_DETAILS` | Retrieve details of a Hyperbrowser session by ID, including status and configuration. | `session_id` | $0 per request |
-| `HYPERBROWSER_GET_SESSION_DOWNLOADS_URL` | Retrieve the downloads URL for a session. | `session_id` | $0 per request |
-| `HYPERBROWSER_GET_SESSION_RECORDING` | Retrieve a browser session's rrweb recording status and, when available, a pre-signed download URL. | `session_id` | $0 per request |
-| `HYPERBROWSER_GET_SESSION_VIDEO_RECORDING_URL` | Retrieve a browser session's video recording status and, when available, a pre-signed download URL. | `session_id` | $0 per request |
-| `HYPERBROWSER_STOP_SESSION` | Stop a running session by ID. | `session_id` | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `HYPERBROWSER_CREATE_SESSION` | Create a new browser session with custom stealth, proxy, and privacy settings. | None |
+| `HYPERBROWSER_GET_SESSION_DETAILS` | Retrieve details of a Hyperbrowser session by ID, including status and configuration. | `session_id` |
+| `HYPERBROWSER_GET_SESSION_DOWNLOADS_URL` | Retrieve the downloads URL for a session. | `session_id` |
+| `HYPERBROWSER_GET_SESSION_RECORDING` | Retrieve a browser session's rrweb recording status and, when available, a pre-signed download URL. | `session_id` |
+| `HYPERBROWSER_GET_SESSION_VIDEO_RECORDING_URL` | Retrieve a browser session's video recording status and, when available, a pre-signed download URL. | `session_id` |
+| `HYPERBROWSER_STOP_SESSION` | Stop a running session by ID. | `session_id` |
 
 **Profiles**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `HYPERBROWSER_CREATE_PROFILE` | Creates a new persistent Hyperbrowser profile for storing browser state (cookies, sessions, etc.). | None | $0 per request |
-| `HYPERBROWSER_DELETE_PROFILE` | Delete a profile. | `profile_id` | $0 per request |
-| `HYPERBROWSER_FORK_PROFILE` | Copy an existing browser profile and its stored browser state into a new profile. | `id` | $0 per request |
-| `HYPERBROWSER_GET_PROFILE` | Retrieves details of a specific Hyperbrowser profile by its UUID. | `profile_id` | $0 per request |
-| `HYPERBROWSER_LIST_PROFILES` | List profiles. | None | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `HYPERBROWSER_CREATE_PROFILE` | Creates a new persistent Hyperbrowser profile for storing browser state (cookies, sessions, etc.). | None |
+| `HYPERBROWSER_DELETE_PROFILE` | Delete a profile. | `profile_id` |
+| `HYPERBROWSER_FORK_PROFILE` | Copy an existing browser profile and its stored browser state into a new profile. | `id` |
+| `HYPERBROWSER_GET_PROFILE` | Retrieves details of a specific Hyperbrowser profile by its UUID. | `profile_id` |
+| `HYPERBROWSER_LIST_PROFILES` | List profiles. | None |
 
 **Scrape, crawl and search**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `HYPERBROWSER_CREATE_SCRAPE_JOB` | Initiate a new scrape job. | `url` | $0.001 per page; $0.010 per page with proxy |
-| `HYPERBROWSER_FETCH_WEB_PAGE` | Fetch a web page and return content in various formats (HTML, Markdown, JSON, screenshot, etc.). | `url` | $0.001 per page; +$0.005 with JSON output, +$0.009 with auto/ultra stealth or location |
-| `HYPERBROWSER_GET_SCRAPE_JOB_RESULT` | Retrieves the status and results of a scrape job. | `id` | $0 per request |
-| `HYPERBROWSER_GET_SCRAPE_JOB_STATUS` | Retrieve the current status of a specific scrape job. | `id` | $0 per request |
-| `HYPERBROWSER_GET_WEB_CRAWL_RESULT` | Retrieve the status and results of a web crawl job. | `id` | $0 per request |
-| `HYPERBROWSER_GET_WEB_CRAWL_STATUS` | Retrieve just the status of a web crawl job without the full results. | `id` | $0 per request |
-| `HYPERBROWSER_SEARCH_WEB` | Perform a web search and retrieve results with titles, URLs, and descriptions. | `query` | $0.005 per search; $0.010 with location |
-| `HYPERBROWSER_START_WEB_CRAWL` | Start an asynchronous web crawl job from a starting URL, with options to follow links and configure content extraction. | `url` | $0.001 per page up to maxPages (default 10); +$0.005 with JSON output, +$0.009 with auto/ultra stealth or location |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `HYPERBROWSER_CREATE_SCRAPE_JOB` | Initiate a new scrape job. | `url` |
+| `HYPERBROWSER_FETCH_WEB_PAGE` | Fetch a web page and return content in various formats (HTML, Markdown, JSON, screenshot, etc.). | `url` |
+| `HYPERBROWSER_GET_SCRAPE_JOB_RESULT` | Retrieves the status and results of a scrape job. | `id` |
+| `HYPERBROWSER_GET_SCRAPE_JOB_STATUS` | Retrieve the current status of a specific scrape job. | `id` |
+| `HYPERBROWSER_GET_WEB_CRAWL_RESULT` | Retrieve the status and results of a web crawl job. | `id` |
+| `HYPERBROWSER_GET_WEB_CRAWL_STATUS` | Retrieve just the status of a web crawl job without the full results. | `id` |
+| `HYPERBROWSER_SEARCH_WEB` | Perform a web search and retrieve results with titles, URLs, and descriptions. | `query` |
+| `HYPERBROWSER_START_WEB_CRAWL` | Start an asynchronous web crawl job from a starting URL, with options to follow links and configure content extraction. | `url` |
 
 ## Try it with your own task
 
@@ -246,4 +246,4 @@ Search https://en.wikipedia.org for "Ada Lovelace" and return the first sentence
 ## Next steps
 
 - Compare the other browser toolkits in [Run browser agents with Instant](/examples/browser-agents-instant#choose-a-toolkit).
-- Check [prices on Instant](/examples/browser-agents-instant#prices-on-instant) and how to [clean up](/examples/browser-agents-instant#clean-up).
+- Read how to [clean up](/examples/browser-agents-instant#clean-up).

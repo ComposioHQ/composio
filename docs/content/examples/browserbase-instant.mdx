@@ -263,57 +263,57 @@ Every Browserbase tool you can call with the Instant account. Any other `BROWSER
 
 **Agent runs**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `BROWSERBASE_TOOL_GET_RUN` | Retrieve a browser agent run's current status, result, and session details. | `run_id` | $0 per request |
-| `BROWSERBASE_TOOL_GET_RUN_USAGE` | Get the model token usage and model cost of a browser agent run. | `run_id` | $0 per request |
-| `BROWSERBASE_TOOL_LIST_RUN_MESSAGES` | List a page of a browser agent run's messages, oldest first, with assistant or tool roles and text or typed content parts. | `run_id` | $0 per request |
-| `BROWSERBASE_TOOL_RESUME_RUN` | Resume only a PAUSED browser agent run with optional additional input. | `run_id` | $0.25 per agent run resume; check the run's exact model cost with Get Browserbase Agent Run Usage using the same runId |
-| `BROWSERBASE_TOOL_RUN_AGENT` | Start a browser agent run to complete a task using web search and browser tools. | `task` | $0.25 per agent run; check the run's exact model cost with Get Browserbase Agent Run Usage using the same runId |
-| `BROWSERBASE_TOOL_STOP_RUN` | Request that an in-progress browser agent run stop. | `run_id` | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `BROWSERBASE_TOOL_GET_RUN` | Retrieve a browser agent run's current status, result, and session details. | `run_id` |
+| `BROWSERBASE_TOOL_GET_RUN_USAGE` | Get the model token usage and model cost of a browser agent run. | `run_id` |
+| `BROWSERBASE_TOOL_LIST_RUN_MESSAGES` | List a page of a browser agent run's messages, oldest first, with assistant or tool roles and text or typed content parts. | `run_id` |
+| `BROWSERBASE_TOOL_RESUME_RUN` | Resume only a PAUSED browser agent run with optional additional input. | `run_id` |
+| `BROWSERBASE_TOOL_RUN_AGENT` | Start a browser agent run to complete a task using web search and browser tools. | `task` |
+| `BROWSERBASE_TOOL_STOP_RUN` | Request that an in-progress browser agent run stop. | `run_id` |
 
 **Profiles (contexts)**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `BROWSERBASE_TOOL_CREATE_CONTEXT` | Create a reusable browser context; the API key can select the project. | None | $0 per request |
-| `BROWSERBASE_TOOL_DELETE_CONTEXT` | Delete a browser context and all its stored data (cookies, localStorage, etc.). | `profile_id` | $0 per request |
-| `BROWSERBASE_TOOL_GET_CONTEXT` | Return metadata for a browser context by ID. | `profile_id` | $0 per request |
-| `BROWSERBASE_TOOL_LIST_PROFILES` | List your browser profiles (contexts), like Browser Use's List Profiles. | None | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `BROWSERBASE_TOOL_CREATE_CONTEXT` | Create a reusable browser context; the API key can select the project. | None |
+| `BROWSERBASE_TOOL_DELETE_CONTEXT` | Delete a browser context and all its stored data (cookies, localStorage, etc.). | `profile_id` |
+| `BROWSERBASE_TOOL_GET_CONTEXT` | Return metadata for a browser context by ID. | `profile_id` |
+| `BROWSERBASE_TOOL_LIST_PROFILES` | List your browser profiles (contexts), like Browser Use's List Profiles. | None |
 
 **Browser sessions and live view**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `BROWSERBASE_TOOL_CREATE_SESSION` | Create an isolated Browserbase session and return its connection details. | None | $0.12 per browser hour, charged at start for the timeout you set |
-| `BROWSERBASE_TOOL_DELETE_SESSION_DOWNLOADS` | Delete all file downloads from a specific browser session. | `session_id` | $0 per request |
-| `BROWSERBASE_TOOL_DOWNLOAD_SESSION_ARTIFACTS` | Download a completed session's generated files as a ZIP archive. | `session_id` | $0 per request |
-| `BROWSERBASE_TOOL_GET_SESSION` | Return status, connection details, and timestamps for a browser session. | `session_id` | $0 per request |
-| `BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS` | Return live debugger and WebSocket URLs for a running browser session. | `session_id` | $0 per request |
-| `BROWSERBASE_TOOL_GET_SESSION_LOGS` | Return network request and response events captured during a browser session. | `session_id` | $0 per request |
-| `BROWSERBASE_TOOL_GET_SESSION_REPLAY` | Return HLS replay metadata and page playlist paths for a recorded session. | `session_id` | $0 per request |
-| `BROWSERBASE_TOOL_GET_SESSION_REPLAY_PAGE` | Return the HLS M3U8 playlist for one recorded replay page. | `session_id`, `pageId` | $0 per request |
-| `BROWSERBASE_TOOL_LIST_SESSIONS` | List browser sessions, optionally filtered by status or user metadata. | None | $0 per request |
-| `BROWSERBASE_TOOL_RELEASE_SESSION` | Irreversibly request release of a running browser session, ending it before its configured timeout so Browserbase stops billing browser time. | `session_id` | $0 per request |
-| `BROWSERBASE_TOOL_UPLOAD_SESSION_FILE` | Upload one file so browser interactions can select it in a file input field. | `session_id`, `file` | $0 per request |
-| `BROWSERBASE_TOOL_UPLOAD_SESSION_FILES` | Upload multiple files to one browser session for file-input interactions. | `session_id`, `files` | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `BROWSERBASE_TOOL_CREATE_SESSION` | Create an isolated Browserbase session and return its connection details. | None |
+| `BROWSERBASE_TOOL_DELETE_SESSION_DOWNLOADS` | Delete all file downloads from a specific browser session. | `session_id` |
+| `BROWSERBASE_TOOL_DOWNLOAD_SESSION_ARTIFACTS` | Download a completed session's generated files as a ZIP archive. | `session_id` |
+| `BROWSERBASE_TOOL_GET_SESSION` | Return status, connection details, and timestamps for a browser session. | `session_id` |
+| `BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS` | Return live debugger and WebSocket URLs for a running browser session. | `session_id` |
+| `BROWSERBASE_TOOL_GET_SESSION_LOGS` | Return network request and response events captured during a browser session. | `session_id` |
+| `BROWSERBASE_TOOL_GET_SESSION_REPLAY` | Return HLS replay metadata and page playlist paths for a recorded session. | `session_id` |
+| `BROWSERBASE_TOOL_GET_SESSION_REPLAY_PAGE` | Return the HLS M3U8 playlist for one recorded replay page. | `session_id`, `pageId` |
+| `BROWSERBASE_TOOL_LIST_SESSIONS` | List browser sessions, optionally filtered by status or user metadata. | None |
+| `BROWSERBASE_TOOL_RELEASE_SESSION` | Irreversibly request release of a running browser session, ending it before its configured timeout so Browserbase stops billing browser time. | `session_id` |
+| `BROWSERBASE_TOOL_UPLOAD_SESSION_FILE` | Upload one file so browser interactions can select it in a file input field. | `session_id`, `file` |
+| `BROWSERBASE_TOOL_UPLOAD_SESSION_FILES` | Upload multiple files to one browser session for file-input interactions. | `session_id`, `files` |
 
 **Files, downloads and recordings**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `BROWSERBASE_TOOL_DELETE_DOWNLOAD` | Delete a download file from storage and mark it as deleted. | `id` | $0 per request |
-| `BROWSERBASE_TOOL_GET_DOWNLOAD` | Get a single download by ID as metadata or a downloadable file object. | `id` | $0 per request |
-| `BROWSERBASE_TOOL_LIST_DOWNLOADS` | List one page of download metadata for a required browser session. | `session_id` | $0 per request |
-| `BROWSERBASE_TOOL_LIST_RECORDING_DOWNLOADS` | Poll per-page MP4 assembly after requesting recording downloads until every page is COMPLETED or FAILED. | `session_id` | $0 per request |
-| `BROWSERBASE_TOOL_REQUEST_RECORDING_DOWNLOADS` | Start asynchronous MP4 assembly for every recorded page of a completed session, then poll List Recording Downloads until every page is COMPLETED or FAILED. | `session_id` | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `BROWSERBASE_TOOL_DELETE_DOWNLOAD` | Delete a download file from storage and mark it as deleted. | `id` |
+| `BROWSERBASE_TOOL_GET_DOWNLOAD` | Get a single download by ID as metadata or a downloadable file object. | `id` |
+| `BROWSERBASE_TOOL_LIST_DOWNLOADS` | List one page of download metadata for a required browser session. | `session_id` |
+| `BROWSERBASE_TOOL_LIST_RECORDING_DOWNLOADS` | Poll per-page MP4 assembly after requesting recording downloads until every page is COMPLETED or FAILED. | `session_id` |
+| `BROWSERBASE_TOOL_REQUEST_RECORDING_DOWNLOADS` | Start asynchronous MP4 assembly for every recorded page of a completed session, then poll List Recording Downloads until every page is COMPLETED or FAILED. | `session_id` |
 
 **Search and page fetch**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `BROWSERBASE_TOOL_FETCH_PAGE` | Fetch a page and return its content, headers, and metadata. | `url` | $0.50 per 1,000 raw page fetches; $4.00 per 1,000 markdown fetches |
-| `BROWSERBASE_TOOL_WEB_SEARCH` | Perform a web search and return structured results. | `query` | $0.005 per search (default parallel advanced); $0.001 parallel fast, $0.007 exa fast, $0.012 exa deep |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `BROWSERBASE_TOOL_FETCH_PAGE` | Fetch a page and return its content, headers, and metadata. | `url` |
+| `BROWSERBASE_TOOL_WEB_SEARCH` | Perform a web search and return structured results. | `query` |
 
 ## Try it with your own task
 
@@ -326,4 +326,4 @@ Open https://news.ycombinator.com and return the titles of the top three stories
 ## Next steps
 
 - Compare the other browser toolkits in [Run browser agents with Instant](/examples/browser-agents-instant#choose-a-toolkit).
-- Check [prices on Instant](/examples/browser-agents-instant#prices-on-instant) and how to [clean up](/examples/browser-agents-instant#clean-up).
+- Read how to [clean up](/examples/browser-agents-instant#clean-up).

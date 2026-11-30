@@ -80,7 +80,7 @@ Live view URLs carry no extra authentication. Show them only to the user who own
 
 ## Choose a toolkit
 
-Each page explains every part of its script, lists every tool in the toolkit with its required arguments and Instant price, and ends with a task to try.
+Each page explains every part of its script, lists every tool in the toolkit with its required arguments, and ends with a task to try.
 
 <Cards>
   <Card title="Browser Use" href="/examples/browser-use-instant" description="Browser Use runs its own agent on your task and streams the run as events, with a live view." />
@@ -100,25 +100,10 @@ Each page explains every part of its script, lists every tool in the toolkit wit
 | HTTP 402 (`Metering_WalletBalanceExhausted`) | Your organization's Composio balance is used up. | Top up in [Billing](https://dashboard.composio.dev/~/org/settings/billing?utm_source=docs&utm_medium=content&utm_campaign=examples-browser-agents-instant). |
 | A tool error mentioning the provider's HTTP 402 | The provider refused the call made on Composio's account. | Retry later, or contact support with the request ID. |
 
-## Prices on Instant
-
-Calls are charged to your Composio balance. Rates can change, so [check the current rate](/docs/instant-tools#find-supported-tools-and-rates) for any tool before you rely on it.
-
-| Tool | Rate |
-|---|---|
-| `BROWSERBASE_TOOL_RUN_AGENT`, `BROWSERBASE_TOOL_RESUME_RUN` | $0.25 per run or resume |
-| `HYPERBROWSER_CREATE_SESSION` | $0.10 per browser hour, charged at start for `timeout_minutes` |
-| `HYPERBROWSER_START_BROWSER_USE_TASK`, `HYPERBROWSER_START_HYPER_AGENT_TASK` | $0.02 per step × `max_steps`, charged at start; plus $0.10 per browser hour when no `session_id` is given |
-| `ANCHOR_BROWSER_START_BROWSER_SESSION` | $0.01 per session + $0.001 per minute of the session length, charged at start |
-| `ANCHOR_BROWSER_PERFORM_WEB_TASK` | $0.10 per step used, up to `max_steps`; +$0.03 when no session is given |
-| `KERNEL_CREATE_BROWSER` | $0.001 per browser minute, charged up front for `timeout_seconds` |
-
-Status, result, stop, profile, and live view tools in these scripts are $0. Kernel browser calls are $0 while they finish within the browser's timeout. Browser time is charged up front, so closing a browser early doesn't refund it.
-
 ## Clean up
 
 Close every browser you open: `BROWSER_USE_CANCEL_RUN` for an unfinished run, `BROWSERBASE_TOOL_STOP_RUN` (or let the run finish), `HYPERBROWSER_STOP_SESSION`, `ANCHOR_BROWSER_END_BROWSER_SESSION`, and `KERNEL_DELETE_BROWSER`. An open browser holds resources until its timeout.
 
 Keep a user's profile while they use your application, and delete it when they sign out or leave: `BROWSERBASE_TOOL_DELETE_CONTEXT`, `HYPERBROWSER_DELETE_PROFILE`, `ANCHOR_BROWSER_DELETE_PROFILE`, or `KERNEL_DELETE_PROFILE`. For Hyperbrowser, stop the browser before deleting its profile.
 
-To confirm each call ran on Instant and see what it cost, check `metadata.credential_source` and `metadata.instant_charge` in the [execution logs](/reference/api-reference/logs/postLogsToolExecution).
+To confirm each call ran on Instant, check `metadata.credential_source` in the [execution logs](/reference/api-reference/logs/postLogsToolExecution).

@@ -17,7 +17,7 @@ Kernel has no agent on Instant: your code or your own model decides which page t
 | Part | What it does |
 |---|---|
 | Profile (`KERNEL_CREATE_PROFILE`) | Stores the user's cookies. Create it once per user and keep its `id`. |
-| Browser (`KERNEL_CREATE_BROWSER`) | Opens a headless browser with the profile loaded. `timeout_seconds` is required and sets the price; `save_changes: true` saves cookies back. The browser ID is `session_id` (or `id`). |
+| Browser (`KERNEL_CREATE_BROWSER`) | Opens a headless browser with the profile loaded. `timeout_seconds` is required and sets how long the browser can run; `save_changes: true` saves cookies back. The browser ID is `session_id` (or `id`). |
 | Page read (`KERNEL_BROWSER_CURL`) | Fetches a URL through the browser, with its cookies, and returns `status`, `headers`, and `body`. Parse `body` yourself, or hand the text to your model. |
 | Cleanup (`KERNEL_DELETE_BROWSER`, `KERNEL_DELETE_PROFILE`) | Deletes the browser (in `finally`, so it runs on errors) and then the profile. |
 
@@ -155,45 +155,45 @@ Every Kernel tool you can call with the Instant account. Instant browsers are he
 
 **Browsers**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `KERNEL_CREATE_BROWSER` | Create a Kernel browser session; defaults to a headless browser with a 60-second inactivity timeout. | None | $0.001 per browser minute, charged up front for the timeout_seconds you set |
-| `KERNEL_DELETE_BROWSER` | Permanently end and delete a Kernel browser session by ID or name. | `id_or_name` | $0 per request |
-| `KERNEL_GET_BROWSER` | Get safe operational details for one browser session by ID or name, optionally including a deleted session. | `id_or_name` | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `KERNEL_CREATE_BROWSER` | Create a Kernel browser session; defaults to a headless browser with a 60-second inactivity timeout. | None |
+| `KERNEL_DELETE_BROWSER` | Permanently end and delete a Kernel browser session by ID or name. | `id_or_name` |
+| `KERNEL_GET_BROWSER` | Get safe operational details for one browser session by ID or name, optionally including a deleted session. | `id_or_name` |
 
 **Reading and sending requests**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `KERNEL_BROWSER_CURL` | Send a read-only GET, HEAD, or OPTIONS request through a Kernel browser's network stack, inheriting its cookies, TLS fingerprint, proxy settings, and default headers. | `id_or_name`, `url` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_BROWSER_HTTP_REQUEST` | Send a state-changing POST, PUT, PATCH, or DELETE request through a Kernel browser's network stack, inheriting its cookies, TLS fingerprint, proxy settings, and default headers. | `id_or_name`, `url`, `method` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `KERNEL_BROWSER_CURL` | Send a read-only GET, HEAD, or OPTIONS request through a Kernel browser's network stack, inheriting its cookies, TLS fingerprint, proxy settings, and default headers. | `id_or_name`, `url` |
+| `KERNEL_BROWSER_HTTP_REQUEST` | Send a state-changing POST, PUT, PATCH, or DELETE request through a Kernel browser's network stack, inheriting its cookies, TLS fingerprint, proxy settings, and default headers. | `id_or_name`, `url`, `method` |
 
 **Profiles**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `KERNEL_CREATE_PROFILE` | Create an empty persistent browser profile, optionally with a unique name, for reuse by later browser sessions. | None | $0 per request |
-| `KERNEL_DELETE_PROFILE` | Permanently delete a browser profile by ID or name. | `id_or_name` | $0 per request |
-| `KERNEL_GET_PROFILE` | Get one browser profile by its ID or exact name. | `id_or_name` | $0 per request |
-| `KERNEL_LIST_PROFILES` | List browser profiles, optionally filtered by substring or exact name, one offset page at a time. | None | $0 per request |
-| `KERNEL_RENAME_PROFILE` | Rename a Kernel browser profile by ID or exact name. | `id_or_name`, `name` | $0 per request |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `KERNEL_CREATE_PROFILE` | Create an empty persistent browser profile, optionally with a unique name, for reuse by later browser sessions. | None |
+| `KERNEL_DELETE_PROFILE` | Permanently delete a browser profile by ID or name. | `id_or_name` |
+| `KERNEL_GET_PROFILE` | Get one browser profile by its ID or exact name. | `id_or_name` |
+| `KERNEL_LIST_PROFILES` | List browser profiles, optionally filtered by substring or exact name, one offset page at a time. | None |
+| `KERNEL_RENAME_PROFILE` | Rename a Kernel browser profile by ID or exact name. | `id_or_name`, `name` |
 
 **Mouse, keyboard, screen and clipboard (need a visible browser, so they do nothing useful on Instant)**
 
-| Tool | What it does | Required arguments | Instant price |
-|---|---|---|---|
-| `KERNEL_BATCH_COMPUTER_ACTIONS` | Execute 1-100 computer actions sequentially in a Kernel browser, stopping on the first error. | `id_or_name`, `actions` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_CLICK` | Click at browser viewport coordinates with an optional mouse button, click phase, modifiers, and repetition count. | `id_or_name`, `x`, `y` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_DRAG_MOUSE` | Drag a mouse button through an ordered path of browser viewport coordinates, with optional timing, linear-step, and modifier controls. | `id_or_name`, `path` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_GET_MOUSE_POSITION` | Get the current mouse cursor coordinates in a Kernel browser session. | `id_or_name` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_MOVE_MOUSE` | Move the cursor to browser viewport coordinates, optionally using a timed human-like path and held modifier keys. | `id_or_name`, `x`, `y` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_PRESS_KEY` | Press an ordered sequence of X11 keys or key chords in a browser, optionally holding modifiers or holding the sequence for a duration. | `id_or_name`, `keys` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_READ_CLIPBOARD` | Read the current text from a Kernel browser session's clipboard. | `id_or_name` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_SCROLL` | Scroll horizontally or vertically at browser viewport coordinates, optionally while holding modifier keys. | `id_or_name`, `x`, `y` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_SET_CURSOR_VISIBILITY` | Hide or show the cursor in a Kernel browser session. | `id_or_name`, `hidden` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_TAKE_SCREENSHOT` | Capture the full browser viewport or a rectangular region as a PNG download. | `id_or_name` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_TYPE_TEXT` | Type text into the currently focused browser element with an optional per-keystroke delay. | `id_or_name`, `text` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
-| `KERNEL_WRITE_CLIPBOARD` | Write text to the system clipboard of a Kernel browser session. | `id_or_name`, `text` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `KERNEL_BATCH_COMPUTER_ACTIONS` | Execute 1-100 computer actions sequentially in a Kernel browser, stopping on the first error. | `id_or_name`, `actions` |
+| `KERNEL_CLICK` | Click at browser viewport coordinates with an optional mouse button, click phase, modifiers, and repetition count. | `id_or_name`, `x`, `y` |
+| `KERNEL_DRAG_MOUSE` | Drag a mouse button through an ordered path of browser viewport coordinates, with optional timing, linear-step, and modifier controls. | `id_or_name`, `path` |
+| `KERNEL_GET_MOUSE_POSITION` | Get the current mouse cursor coordinates in a Kernel browser session. | `id_or_name` |
+| `KERNEL_MOVE_MOUSE` | Move the cursor to browser viewport coordinates, optionally using a timed human-like path and held modifier keys. | `id_or_name`, `x`, `y` |
+| `KERNEL_PRESS_KEY` | Press an ordered sequence of X11 keys or key chords in a browser, optionally holding modifiers or holding the sequence for a duration. | `id_or_name`, `keys` |
+| `KERNEL_READ_CLIPBOARD` | Read the current text from a Kernel browser session's clipboard. | `id_or_name` |
+| `KERNEL_SCROLL` | Scroll horizontally or vertically at browser viewport coordinates, optionally while holding modifier keys. | `id_or_name`, `x`, `y` |
+| `KERNEL_SET_CURSOR_VISIBILITY` | Hide or show the cursor in a Kernel browser session. | `id_or_name`, `hidden` |
+| `KERNEL_TAKE_SCREENSHOT` | Capture the full browser viewport or a rectangular region as a PNG download. | `id_or_name` |
+| `KERNEL_TYPE_TEXT` | Type text into the currently focused browser element with an optional per-keystroke delay. | `id_or_name`, `text` |
+| `KERNEL_WRITE_CLIPBOARD` | Write text to the system clipboard of a Kernel browser session. | `id_or_name`, `text` |
 
 ## Try it with your own task
 
@@ -206,4 +206,4 @@ Read https://news.ycombinator.com and list the top three story titles. Use one p
 ## Next steps
 
 - Compare the other browser toolkits in [Run browser agents with Instant](/examples/browser-agents-instant#choose-a-toolkit).
-- Check [prices on Instant](/examples/browser-agents-instant#prices-on-instant) and how to [clean up](/examples/browser-agents-instant#clean-up).
+- Read how to [clean up](/examples/browser-agents-instant#clean-up).
