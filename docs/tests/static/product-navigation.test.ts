@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { runInNewContext } from 'node:vm';
 
 import {
   classifyDocsProduct,
@@ -273,12 +274,38 @@ describe('Docs product navigation', () => {
     expect(contextSource).not.toContain('applyProductTheme');
     expect(contextSource).toContain('window.setTimeout(finish, 1500)');
     expect(rootLayoutSource).not.toContain('forcedTheme');
-    expect(rootLayoutSource).toContain("defaultTheme: 'light'");
+    expect(rootLayoutSource).toContain("defaultTheme: 'system'");
     expect(rootLayoutSource).toContain('enableSystem: true');
     expect(rootLayoutSource).toContain("storageKey: 'composio-docs-theme'");
     expect(rootLayoutSource).toContain('<ThemeColorSync />');
     expect(contextSource).not.toContain("localStorage.setItem('theme'");
     expect(rootLayoutSource).not.toContain("localStorage.setItem('theme'");
     expect(rootLayoutSource).toContain('hotKey: false');
+  });
+
+  test('sets browser chrome before first paint from the saved choice or OS preference', async () => {
+    const rootLayoutSource = await Bun.file(
+      new URL('../../app/layout.tsx', import.meta.url),
+    ).text();
+    const script = rootLayoutSource.match(/__html: `([^`]+)`/)?.[1];
+    expect(script).toBeDefined();
+
+    for (const savedTheme of [null, 'system', 'light', 'dark']) {
+      for (const osDark of [false, true]) {
+        let color = '#ffffff';
+        runInNewContext(script!, {
+          localStorage: { getItem: () => savedTheme },
+          matchMedia: () => ({ matches: osDark }),
+          document: {
+            querySelector: () => ({
+              setAttribute: (_name: string, value: string) => { color = value; },
+            }),
+          },
+        });
+        const dark = savedTheme === 'dark' ||
+          ((savedTheme === null || savedTheme === 'system') && osDark);
+        expect(color).toBe(dark ? '#131211' : '#ffffff');
+      }
+    }
   });
 });

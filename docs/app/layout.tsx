@@ -87,10 +87,10 @@ export default async function Layout({ children }: LayoutProps<'/'>) {
     >
       <head>
         <meta name="theme-color" content="#ffffff" />
-        {/* Match the browser chrome to a stored dark/system-dark choice before first paint; ThemeColorSync keeps it in step afterwards. */}
+        {/* Match the browser chrome to the saved choice or OS preference before first paint; ThemeColorSync keeps it in step afterwards. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{var t=localStorage.getItem('composio-docs-theme');if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';if(t==='dark')document.querySelector('meta[name="theme-color"]').setAttribute('content','#131211')}catch(e){}`,
+            __html: `try{var t=localStorage.getItem('composio-docs-theme')||'system';if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';if(t==='dark')document.querySelector('meta[name="theme-color"]').setAttribute('content','#131211')}catch(e){}`,
           }}
         />
         <script
@@ -132,10 +132,10 @@ export default async function Layout({ children }: LayoutProps<'/'>) {
         <ProductTransitionLoader />
         <Analytics />
         <PostHogProvider>
-          {/* Light by default; the header toggle stores light, dark, or system in localStorage. */}
+          {/* Follow the OS by default; the header toggle stores light, dark, or system in localStorage. */}
           <RootProvider
             theme={{
-              defaultTheme: 'light',
+              defaultTheme: 'system',
               storageKey: 'composio-docs-theme',
               attribute: 'class',
               enableSystem: true,
