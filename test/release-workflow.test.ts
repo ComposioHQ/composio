@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import semver from 'semver';
 import {
@@ -61,7 +62,10 @@ const installHealthCheck = readFileSync(
   new URL('../.github/workflows/cli.install-health-check.yml', import.meta.url),
   'utf8'
 );
-const cliDocsGuide = readFileSync(new URL('../docs/content/docs/cli.mdx', import.meta.url), 'utf8');
+const cliDocsGuide = readFileSync(
+  new URL('../docs/content/docs/cli/installation.mdx', import.meta.url),
+  'utf8'
+);
 const resolveTargetScriptUrl = new URL(
   '../.github/scripts/cli-release/resolve-release-target.sh',
   import.meta.url
@@ -459,6 +463,7 @@ if (
   // releases before 24.17 (typesafe-ai/typesafe-sdk-js#2), so that provider advertises a
   // higher floor until the SDK is fixed.
   const NODE_VERSION_EXCEPTIONS = {
+    '@composio/eve': '>=24',
     '@composio/typesafe': '>=24.17.0',
   };
   const invalidNodeEngines = publicTsReleaseWorkspaces.filter(
@@ -732,6 +737,24 @@ if (!(
   );
 }
 
+const metadataStepIdx = buildCliWorkflow.indexOf(
+  'bash "$RELEASE_HELPERS_DIR/update-release-metadata.sh"'
+);
+if (metadataStepIdx === -1 || metadataStepIdx < publishIdx) {
+  throw new Error(
+    'build-cli-binaries.yml must update the release metadata branch via update-release-metadata.sh after publishing'
+  );
+}
+if (
+  !buildCliWorkflow.includes(
+    "if: needs.prepare.outputs.prerelease == 'false' && needs.prepare.outputs.make_latest == 'true'"
+  )
+) {
+  throw new Error(
+    'build-cli-binaries.yml must gate update-release-metadata.sh to stable latest releases only'
+  );
+}
+
 // The draft script must actually create a draft, and the verify gate must require fully-uploaded
 // assets (not merely present) — that distinction is what stops a release serving 404s.
 if (!createDraftScript.includes('--draft')) {
@@ -749,7 +772,10 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     mkdirSync(fakeBin);
     const fixturePath = join(fixtureDir, 'assets.json');
     const ghPath = join(fakeBin, 'gh');
-    writeFileSync(ghPath, '#!/bin/sh\ncat "$CLI_RELEASE_ASSETS_FIXTURE"\n');
+    writeFileSync(
+      ghPath,
+      '#!/bin/sh\ncase "$*" in *"release list"*) echo "@composio/cli@1.2.3" ;; *) cat "$CLI_RELEASE_ASSETS_FIXTURE" ;; esac\n'
+    );
     chmodSync(ghPath, 0o755);
     const assets = [
       'composio-linux-x64.zip',
@@ -782,6 +808,126 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     const complete = verify(assets);
     if (complete.status !== 0) {
       throw new Error(`complete CLI release must pass verification: ${complete.stderr}`);
+    }
+    const arm64Asset = { name: 'composio-windows-aarch64.zip', state: 'uploaded' };
+    [true, false].forEach(x64Verified => {
+      [true, false].forEach(arm64Verified => {
+        const rows = assets.filter(
+          asset => asset.name !== 'composio-windows-x64.zip' || x64Verified
+        );
+        if (arm64Verified) rows.push(arm64Asset);
+        const result = verify(rows, {
+          WINDOWS_VERIFIED: String(x64Verified),
+          WINDOWS_ARM64_VERIFIED: String(arm64Verified),
+        });
+        if (result.status !== 0) {
+          throw new Error(
+            `independent Windows outcomes must verify (${x64Verified}, ${arm64Verified}): ${result.stdout}`
+          );
+        }
+      });
+    });
+    const unexpectedArm64 = verify([...assets, arm64Asset]);
+    if (unexpectedArm64.status === 0 || !unexpectedArm64.stdout.includes('unexpected assets')) {
+      throw new Error(
+        'legacy verifier callers must not require or accept an unverified ARM64 archive'
+      );
+    }
+    const missingArm64 = verify(assets, { WINDOWS_ARM64_VERIFIED: 'true' });
+    const pendingArm64 = verify([...assets, { ...arm64Asset, state: 'new' }], {
+      WINDOWS_ARM64_VERIFIED: 'true',
+    });
+    [missingArm64, pendingArm64].forEach(result => {
+      if (result.status === 0 || !result.stdout.includes(arm64Asset.name)) {
+        throw new Error('verified Windows ARM64 must be uploaded before publication');
+      }
+    });
+    const selectionOutput = join(fixtureDir, 'selection.out');
+    const selectInstallTargets = (rows, extraEnv = {}) => {
+      writeFileSync(fixturePath, JSON.stringify({ assets: rows }));
+      writeFileSync(selectionOutput, '');
+      const result = spawnSync(
+        'bash',
+        [
+          new URL(
+            '../.github/scripts/cli-release/resolve-windows-install-targets.sh',
+            import.meta.url
+          ).pathname,
+        ],
+        {
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PATH: `${fakeBin}:${process.env.PATH}`,
+            CLI_RELEASE_ASSETS_FIXTURE: fixturePath,
+            GITHUB_OUTPUT: selectionOutput,
+            VERSION_INPUT: '1.2.3',
+            WINDOWS_X64: 'auto',
+            WINDOWS_ARM64: 'auto',
+            ...extraEnv,
+          },
+        }
+      );
+      const output = Object.fromEntries(
+        readFileSync(selectionOutput, 'utf8')
+          .trim()
+          .split('\n')
+          .filter(Boolean)
+          .map(line => {
+            const equals = line.indexOf('=');
+            return [line.slice(0, equals), line.slice(equals + 1)];
+          })
+      );
+      return { ...result, output };
+    };
+    [true, false].forEach(hasX64 => {
+      [true, false].forEach(hasArm64 => {
+        const rows = assets.filter(asset => asset.name !== 'composio-windows-x64.zip' || hasX64);
+        if (hasArm64) rows.push(arm64Asset);
+        const selection = selectInstallTargets(rows);
+        const expected = [
+          ...(hasX64 ? [{ arch: 'x64', runner: 'windows-2025' }] : []),
+          ...(hasArm64 ? [{ arch: 'arm64', runner: 'windows-11-arm' }] : []),
+        ];
+        if (
+          selection.status !== 0 ||
+          JSON.stringify(JSON.parse(selection.output.matrix)) !== JSON.stringify(expected) ||
+          selection.output.release_tag !== '@composio/cli@1.2.3'
+        ) {
+          throw new Error(
+            `published Windows selection must match available assets: ${selection.stderr}`
+          );
+        }
+      });
+    });
+    const requiredMissing = selectInstallTargets(assets, { WINDOWS_ARM64: 'true' });
+    const pendingRequired = selectInstallTargets([...assets, { ...arm64Asset, state: 'new' }], {
+      WINDOWS_ARM64: 'true',
+    });
+    [requiredMissing, pendingRequired].forEach(result => {
+      if (result.status === 0 || !result.stderr.includes(arm64Asset.name)) {
+        throw new Error('explicit Windows ARM64 installation must reject absent or pending assets');
+      }
+    });
+    const explicitX64Missing = selectInstallTargets([], { WINDOWS_X64: 'true' });
+    if (
+      explicitX64Missing.status === 0 ||
+      !explicitX64Missing.stderr.includes('composio-windows-x64.zip')
+    ) {
+      throw new Error('explicit Windows x64 installation must reject missing assets');
+    }
+    const noInstall = selectInstallTargets([...assets, arm64Asset], {
+      WINDOWS_X64: 'false',
+      WINDOWS_ARM64: 'false',
+    });
+    if (noInstall.status !== 0 || noInstall.output.matrix !== '[]') {
+      throw new Error('explicitly omitted Windows platforms must not schedule installation');
+    }
+    const latestInstall = selectInstallTargets([...assets, arm64Asset], {
+      VERSION_INPUT: 'latest',
+    });
+    if (latestInstall.status !== 0 || latestInstall.output.release_tag !== '@composio/cli@1.2.3') {
+      throw new Error('latest published Windows checks must pin the resolved stable release');
     }
     const withoutWindows = assets.filter(asset => asset.name !== 'composio-windows-x64.zip');
     const missing = verify(withoutWindows);
@@ -823,7 +969,7 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     const binariesDir = join(fixtureDir, 'binaries');
     mkdirSync(fakeBin);
     mkdirSync(binariesDir);
-    for (const name of ['composio-linux-x64.zip', 'checksums.txt']) {
+    for (const name of ['composio-linux-x64.zip', 'composio-windows-x64.zip', 'checksums.txt']) {
       writeFileSync(join(binariesDir, name), '');
     }
     const ghLog = join(fixtureDir, 'gh.log');
@@ -835,7 +981,7 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
         'echo "$*" >> "$GH_LOG"',
         'case "$*" in',
         '  *isDraft*) echo true ;;',
-        '  *assets*) printf "%s\\n" composio-linux-x64.zip composio-windows-x64.zip checksums.txt ;;',
+        '  *assets*) printf "%s\\n" composio-linux-x64.zip composio-windows-x64.zip composio-windows-aarch64.zip checksums.txt ;;',
         'esac',
         '',
       ].join('\n')
@@ -867,10 +1013,10 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     if (
       resumed.status !== 0 ||
       deletions.length !== 1 ||
-      !deletions[0].includes('composio-windows-x64.zip')
+      !deletions[0].includes('composio-windows-aarch64.zip')
     ) {
       throw new Error(
-        `a resumed draft must drop only the assets this run does not ship: ${resumed.stderr}${deletions}`
+        `a resumed draft must drop only the assets this run does not ship: ${resumed.stderr}${deletions.join('\n')}`
       );
     }
   } finally {
@@ -1087,7 +1233,7 @@ if (installHealthCheck.includes('rm -rf "$HOME/.composio"')) {
 // --- uninstall file lists: the hand-maintained copies must stay in sync ---
 
 // The uninstall file list mirrors the release bundle layout and is duplicated in INSTALL.md,
-// docs/content/docs/cli.mdx, and cli.install-health-check.yml. Drift between them ships
+// docs/content/docs/cli/installation.mdx, and cli.install-health-check.yml. Drift between them ships
 // uninstall guidance (or a health-check reset) that leaves release artifacts behind.
 function readUninstallEntries(source, command, label) {
   const block = requireMatch(
@@ -1106,7 +1252,7 @@ function readUninstallEntries(source, command, label) {
 
 const uninstallGuides = [
   { label: 'INSTALL.md', source: installGuide },
-  { label: 'docs/content/docs/cli.mdx', source: cliDocsGuide },
+  { label: 'docs/content/docs/cli/installation.mdx', source: cliDocsGuide },
   { label: 'cli.install-health-check.yml', source: installHealthCheck },
 ].map(({ label, source }) => ({
   label,
@@ -1215,7 +1361,7 @@ esac
     JSON.stringify(['run build:packages', 'run check:provider-compatibility', 'changeset publish'])
   ) {
     throw new Error(
-      `release script must run build → provider compatibility → publish: ${commands}`
+      `release script must run build → provider compatibility → publish: ${commands.join('\n')}`
     );
   }
 
@@ -1842,6 +1988,10 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
       RUN_NUMBER: '1',
       COMMIT_SHA: 'abc123',
     },
+    releasesFixture: [
+      { tagName: '@composio/cli@0.2.33', isPrerelease: false },
+      { tagName: '@composio/cli@0.3.0-beta.5', isPrerelease: true },
+    ],
     curlFixture: { prerelease: true, target_commitish: 'abc123' },
     // ghViewIsDraft unset ⇒ `gh release view` exits non-zero ⇒ no existing release to refuse.
   });
@@ -1853,6 +2003,9 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
   }
   if (r.outputs.prerelease !== 'false' || r.outputs.make_latest !== 'true') {
     throw new Error('promote-stable must emit prerelease=false and make_latest=true');
+  }
+  if (r.outputs.previous_stable_tag !== '@composio/cli@0.2.33') {
+    throw new Error('promote-stable must start release notes at the previous published stable tag');
   }
   if ('checkout_ref' in r.outputs) {
     throw new Error('promote-stable must not emit an input-derived checkout ref');
@@ -1876,6 +2029,84 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
   });
   if (r.status === 0 || !r.stderr.includes('but its release targets')) {
     throw new Error('promote-stable must reject a beta tag/release commit mismatch');
+  }
+}
+
+// Hermetic test of update-release-metadata.sh against a local bare git remote.
+{
+  const metadataScriptPath = fileURLToPath(
+    new URL('../.github/scripts/cli-release/update-release-metadata.sh', import.meta.url)
+  );
+  const fixtureDir = mkdtempSync(join(tmpdir(), 'composio-release-metadata-'));
+  try {
+    const bareRemote = join(fixtureDir, 'remote.git');
+    const initResult = spawnSync('git', ['init', '--bare', '-q', bareRemote], { encoding: 'utf8' });
+    if (initResult.status !== 0) {
+      throw new Error(`git init --bare failed: ${initResult.stderr}`);
+    }
+
+    const runMetadataUpdate = (releaseTag: string) =>
+      spawnSync('bash', [metadataScriptPath], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          RELEASE_TAG: releaseTag,
+          METADATA_REMOTE_URL: bareRemote,
+          METADATA_BRANCH: 'cli-release-metadata',
+        },
+      });
+
+    const readRemoteLatest = () => {
+      const res = spawnSync(
+        'git',
+        ['--git-dir', bareRemote, 'show', 'cli-release-metadata:latest.txt'],
+        { encoding: 'utf8' }
+      );
+      if (res.status !== 0) {
+        throw new Error(`failed to read cli-release-metadata:latest.txt: ${res.stderr}`);
+      }
+      return res.stdout;
+    };
+
+    const countRemoteCommits = () => {
+      const res = spawnSync(
+        'git',
+        ['--git-dir', bareRemote, 'rev-list', '--count', 'cli-release-metadata'],
+        { encoding: 'utf8' }
+      );
+      if (res.status !== 0) {
+        throw new Error(`failed to count cli-release-metadata commits: ${res.stderr}`);
+      }
+      return Number(res.stdout.trim());
+    };
+
+    const first = runMetadataUpdate('@composio/cli@0.6.4');
+    if (first.status !== 0) {
+      throw new Error(`first metadata update failed:\n${first.stderr}`);
+    }
+    if (readRemoteLatest() !== '@composio/cli@0.6.4\n' || countRemoteCommits() !== 1) {
+      throw new Error('first metadata update must create orphan branch with latest.txt');
+    }
+
+    const idempotent = runMetadataUpdate('@composio/cli@0.6.4');
+    if (idempotent.status !== 0 || countRemoteCommits() !== 1) {
+      throw new Error('re-running metadata update with the same tag must be idempotent');
+    }
+
+    const second = runMetadataUpdate('@composio/cli@0.6.5');
+    if (second.status !== 0) {
+      throw new Error(`second metadata update failed:\n${second.stderr}`);
+    }
+    if (readRemoteLatest() !== '@composio/cli@0.6.5\n' || countRemoteCommits() !== 2) {
+      throw new Error('second metadata update must advance cli-release-metadata/latest.txt');
+    }
+
+    const betaRejected = runMetadataUpdate('@composio/cli@0.6.6-beta.1');
+    if (betaRejected.status === 0 || readRemoteLatest() !== '@composio/cli@0.6.5\n') {
+      throw new Error('update-release-metadata.sh must reject beta tags');
+    }
+  } finally {
+    rmSync(fixtureDir, { recursive: true, force: true });
   }
 }
 

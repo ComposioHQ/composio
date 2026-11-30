@@ -44,7 +44,7 @@ You need a [Composio API key](https://dashboard.composio.dev?utm_source=docs&utm
 **Install**
 
 ```bash
-npm install @composio/core @composio/experimental eve
+npm install @composio/core @composio/eve eve
 ```
 
 </Step>
@@ -107,7 +107,7 @@ The provider is what makes `session.tools()` return eve-native tools instead of 
 
 ### Register the local toolkit
 
-Pass the local toolkit through `experimental.customToolkits`, and the local iMessage tools join the catalog on the same session.
+Pass the local toolkit through `experimental.localToolkits`, and the local iMessage tools join the catalog on the same session.
 
 <FileBuildup name="wiring" step={3} />
 
@@ -115,7 +115,7 @@ Now hand that session to eve. eve discovers tools from files, so `defineComposio
 
 ```ts title="agent/tools/composio.ts"
 // @noErrors
-import { defineComposioTools } from '@composio/experimental/eve';
+import { defineComposioTools } from '@composio/eve';
 import { session } from '../../composio';
 
 export default defineComposioTools(session);
@@ -240,7 +240,7 @@ Use the exact slug from the Composio triggers catalog for each. Signature verifi
 
 ## Browse the project
 
-The key files, in one place. The local toolkit and the session wiring carry the integration, the eve provider is imported from `@composio/experimental/eve`, and the rest is local macOS glue.
+The key files, in one place. The local toolkit and the session wiring carry the integration, the eve provider is imported from `@composio/eve`, and the rest is local macOS glue.
 
 <RepoBrowser
   source="imessage"

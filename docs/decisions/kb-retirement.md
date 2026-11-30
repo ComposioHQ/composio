@@ -53,6 +53,13 @@ The semantic layer of knowledge search was built for KB prose and validated
 against the KB snapshot commit. Production was serving keyword results at
 retirement time, so removing it does not change live search behavior.
 
+Between this decision being drafted and merged, #5340 made the docs Ask AI
+agent index the `/kb` guides and made `docs-kb-publish.yml` the support portal's
+publishing path. Retiring the KB removes both (confirmed by Brendan O'Leary on
+2026-11-30). Ask AI goes back to searching docs, reference, examples, and
+toolkit pages. Its old hand-written FAQ stays deleted, because #5340 showed
+every entry was already covered by a docs page.
+
 ## Consequences
 
 - Support answers that belong in public docs go into the relevant `/docs` page

@@ -20,7 +20,7 @@ export const KB_GUIDE_REDIRECTS = {
   'mcp-mcp-hermes': '/docs/agent-setup/clients',
   'mcp-tool-router-files': '/reference/sdk-reference/typescript/session-files',
   'mcp-tool-router-sessions': '/docs/configuring-sessions',
-  'platform-compliance-data-handling': '/docs/security/overview',
+  'platform-compliance-data-handling': '/docs/security/vendor-security-review',
   'platform-connected-accounts': '/docs/auth-configuration/connected-accounts',
   'platform-custom-connection-data-fields': '/docs/auth-configuration/custom-auth-params',
   'platform-file-storage': '/reference/sdk-reference/typescript/session-files',
@@ -32,12 +32,14 @@ export const KB_GUIDE_REDIRECTS = {
   'platform-project-api-key-permissions': '/reference/authenticating-to-composio/project-api-key-permissions',
   'platform-rate-limits': '/reference/rate-limits',
   'platform-routing': '/docs',
-  'platform-self-hosted-helm': '/docs/security/overview',
-  'platform-session-tool-policies': '/docs/session-configs',
+  'platform-self-hosted-helm': '/docs/deployment',
+  'platform-session-tool-policies': '/docs/sessions/saved-session-policies',
   'platform-tool-router-workbench': '/docs/sandbox/remote',
   'platform-triggers': '/docs/triggers',
   'sdk-tool-execution-retries': '/docs/tools-direct/executing-tools',
   'sdk-tool-schemas': '/docs/tools-direct/fetching-tools',
+  // browser_tool left the toolkit catalog; send its guide to the directory.
+  'toolkits-browser-tool': '/toolkits',
 };
 
 /**
@@ -45,7 +47,6 @@ export const KB_GUIDE_REDIRECTS = {
  * slug; these did not.
  */
 export const KB_TOOLKIT_GUIDE_SLUGS = {
-  'browser-tool': 'browser_tool',
   'digital-ocean': 'digital_ocean',
   'google-analytics': 'google_analytics',
   'google-calendar': 'googlecalendar',
@@ -88,6 +89,7 @@ export function kbRedirects() {
     ...Object.entries(KB_TOPIC_REDIRECTS).flatMap(([slug, destination]) =>
       withMarkdown(`/kb/topic/${slug}`, destination),
     ),
+    ...withMarkdown('/kb/toolkit/browser_tool', '/toolkits'),
     ...withMarkdown('/kb/toolkit/:slug', '/toolkits/:slug'),
     ...withMarkdown('/kb/toolkits', '/toolkits'),
     ...withMarkdown('/kb', '/docs'),

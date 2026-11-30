@@ -73,7 +73,7 @@ last_updated: null
 
 The sitemap's `lastmod` and Markdown's `last_updated` use the same build-generated source freshness data. They never use build time or filesystem modification time. Missing pages return Markdown discovery and search links with HTTP `404`; error responses don't claim a content update time.
 
-The prebuild, predev, and type-check steps generate `.generated/content-freshness.json` from each page's backing files. Deployed routes read that artifact without Git. Freshness is limited to authored pages and dated changelog entries. Generated API and toolkit pages, KB guides, and browse pages return `last_updated: null` and omit sitemap `lastmod`. Their shared specifications, catalogs, or manifests can change without changing the page. Add timestamps for these pages only when changes can be attributed to each page.
+The prebuild, predev, and type-check steps generate `.generated/content-freshness.json` from each page's backing files. Deployed routes read that artifact without Git. Freshness is limited to authored pages and dated changelog entries. Generated API and toolkit pages and browse pages return `last_updated: null` and omit sitemap `lastmod`. Their shared specifications, catalogs, or manifests can change without changing the page. Add timestamps for these pages only when changes can be attributed to each page.
 
 You can declare `last_updated: YYYY-MM-DD` or a timezone-qualified ISO timestamp in authored front matter. A date-only value means midnight UTC; an invalid value fails generation. Otherwise, freshness uses the source file's last Git commit. Dated changelog pages use the latest known update across entries for that date. A source commit records an edit, not a review or a guarantee that the guidance is current.
 

@@ -17,6 +17,7 @@ on:
       - 'install.ps1'
       - 'install/**'
       - 'test/install-sh-*.test.sh'
+      - '.github/scripts/cli-release/resolve-windows-install-targets.sh'
       - '.github/workflows/cli.test-installation.yml'
   workflow_dispatch:
     inputs:
@@ -31,9 +32,14 @@ on:
         default: 'latest'
         type: string
       windows:
-        description: "Set to 'false' when the release ships without the experimental Windows archive"
+        description: 'Windows x64 installation: true requires an archive, false skips, auto detects availability'
         required: false
-        default: 'true'
+        default: 'auto'
+        type: string
+      windows_arm64:
+        description: 'Windows ARM64 installation: true requires an archive, false skips, auto detects availability'
+        required: false
+        default: 'auto'
         type: string
 
 permissions:
@@ -588,10 +594,35 @@ jobs:
 
           rm test-install.sh
 
+  resolve-windows-installation:
+    name: Resolve published Windows archives
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.resolve.outputs.matrix }}
+      release_tag: ${{ steps.resolve.outputs.release_tag }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Select published architectures
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_INPUT: ${{ inputs.version || github.ref_name }}
+          WINDOWS_X64: ${{ inputs.windows || 'auto' }}
+          WINDOWS_ARM64: ${{ inputs.windows_arm64 || 'auto' }}
+        run: bash .github/scripts/cli-release/resolve-windows-install-targets.sh
+
   test-windows-installation:
-    name: Test Windows Installation
-    if: github.event_name != 'pull_request' && inputs.windows != 'false'
-    runs-on: windows-2025
+    name: Test Windows ${{ matrix.arch }} installation
+    needs: resolve-windows-installation
+    if: needs.resolve-windows-installation.outputs.matrix != '[]'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.resolve-windows-installation.outputs.matrix) }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -599,8 +630,9 @@ jobs:
       - name: Install and verify published Windows release
         shell: pwsh
         env:
-          VERSION_INPUT: ${{ inputs.version || github.ref_name }}
+          VERSION_INPUT: ${{ needs.resolve-windows-installation.outputs.release_tag }}
           COMPOSIO_CLI_TELEMETRY_DISABLED: '1'
+          COMPOSIO_GITHUB_API_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ($env:VERSION_INPUT -and $env:VERSION_INPUT -ne 'latest') {
@@ -608,13 +640,19 @@ jobs:
           }
           # The documented flow: pipe the script into Invoke-Expression.
           Get-Content -Raw ./install.ps1 | Invoke-Expression
+          Remove-Item Env:COMPOSIO_GITHUB_API_TOKEN
           $expectedVersion = (Get-Content -LiteralPath "$HOME/.composio/release-tag.txt" -Raw).Trim() -replace '^@composio/cli@', ''
           $actualVersion = (& composio --version | Out-String).Trim()
           if ($LASTEXITCODE -ne 0 -or $actualVersion -ne $expectedVersion) {
             throw "Expected Windows CLI $expectedVersion, got $actualVersion"
           }
+          $actualArch = (& composio run 'console.log(process.arch)' | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0 -or $actualArch -ne '${{ matrix.arch }}') {
+            throw "Expected native ${{ matrix.arch }} CLI, got $actualArch"
+          }
           & composio --help
           if ($LASTEXITCODE -ne 0) { throw 'Installed Windows CLI help failed.' }
+          "Windows ${{ matrix.arch }} installation passed." >> $env:GITHUB_STEP_SUMMARY
 
   summary:
     name: Installation Test Summary
@@ -624,6 +662,7 @@ jobs:
         test-install-script,
         test-architecture-detection,
         test-prerequisites,
+        resolve-windows-installation,
         test-windows-installation,
       ]
     runs-on: ubuntu-latest
@@ -665,12 +704,17 @@ jobs:
           echo "- **Linux ARM64**: Ubuntu 22.04, 24.04 (via Depot)" >> $GITHUB_STEP_SUMMARY
           echo "- **macOS x64**: macOS 15 (Intel)" >> $GITHUB_STEP_SUMMARY
           echo "- **macOS ARM64**: macOS 15, macOS 26 (Apple Silicon)" >> $GITHUB_STEP_SUMMARY
-          echo "- **Windows x64**: Windows Server 2025" >> $GITHUB_STEP_SUMMARY
+          echo "- **Windows x64**: Windows Server 2025, when its archive is published" >> $GITHUB_STEP_SUMMARY
+          echo "- **Windows ARM64**: Windows 11 ARM, when its archive is published" >> $GITHUB_STEP_SUMMARY
+          if [[ "${{ needs.resolve-windows-installation.result }}" != "success" ]]; then
+            echo "❌ **Windows archive selection**: FAILED" >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
           echo "- **Shells**: Bash, Zsh, and PowerShell" >> $GITHUB_STEP_SUMMARY
 
           case "${{ needs.test-windows-installation.result }}" in
             success) echo "✅ **Windows Installation**: PASSED" >> $GITHUB_STEP_SUMMARY ;;
-            skipped) echo "⏭️ **Windows Installation**: SKIPPED (release has no Windows archive)" >> $GITHUB_STEP_SUMMARY ;;
+            skipped) echo "⏭️ **Windows Installation**: SKIPPED (no Windows architectures selected)" >> $GITHUB_STEP_SUMMARY ;;
             *)
               echo "❌ **Windows Installation**: FAILED" >> $GITHUB_STEP_SUMMARY
               exit 1

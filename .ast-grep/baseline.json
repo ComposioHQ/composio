@@ -211,18 +211,6 @@
   },
   {
     "ruleId": "ts-double-assertion",
-    "file": "ts/packages/cli/src/generation/typescript/generate-type-from-json-schema.ts",
-    "source": "  const openApi3Definition = {\n    openapi: '3.1.0',\n    components: {\n      schemas: {\n        [name]: {\n          type: 'object',\n          properties: processedProperties,\n        },\n      },\n    },\n  } as unknown as OpenAPI3;",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/core/src/errors/ComposioError.ts",
-    "source": "    const { cause, code, stack, statusCode, meta, possibleFixes } = this as unknown as {\n      cause: unknown;\n      code: string | undefined;\n      stack: string | undefined;\n      statusCode: number | undefined;\n      meta: Record<string, unknown> | undefined;\n      possibleFixes: string[] | undefined;\n    };",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
     "file": "ts/packages/core/src/models/Triggers.ts",
     "source": "      originalPayload: payload as unknown as Record<string, unknown>,",
     "count": 1
@@ -441,12 +429,6 @@
     "ruleId": "yaml-continue-on-error",
     "file": ".github/workflows/docs-update-data.yml",
     "source": "      - name: Request review from trigger actor\n        if: steps.create-pr.outputs.pull-request-number\n        continue-on-error: true\n        env:\n          GH_TOKEN: ${{ steps.app-token.outputs.token }}\n          PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}\n          AUTHOR: ${{ github.actor }}\n        run: |\n          gh pr edit \"$PR_NUMBER\" --add-reviewer \"$AUTHOR\" || \\\n          gh pr edit \"$PR_NUMBER\" --add-reviewer \"Sushmithamallesh\"\n\n      # A silent failure here is invisible: the workflow stops refreshing\n      # public/data/toolkits.json, the docs site keeps building from the last\n      # good commit, and nothing 500s — new toolkits simply 404. That is how a\n      # credential failure went unnoticed for 60 consecutive runs. File one\n      # tracking issue and close it after the next successful run proves recovery.",
-    "count": 1
-  },
-  {
-    "ruleId": "yaml-continue-on-error",
-    "file": ".github/workflows/docs.changelog-to-docs.yml",
-    "source": "      - name: Request review from pusher\n        if: steps.create-pr.outputs.pull-request-number\n        continue-on-error: true\n        env:\n          GH_TOKEN: ${{ steps.app-token.outputs.token }}\n          PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}\n          AUTHOR: ${{ github.actor }}\n        run: gh pr edit \"$PR_NUMBER\" --add-reviewer \"$AUTHOR\"\n",
     "count": 1
   },
   {
