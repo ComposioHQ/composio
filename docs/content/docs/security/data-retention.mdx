@@ -1,7 +1,7 @@
 ---
 title: Data retention and handling
 description: The standard retention policy for every plan. What Composio stores from tool calls, how long logs and files are retained, and where your data flows.
-keywords: [data retention, retention policy, log retention, privacy, zero data retention, sub-processors, data flow, file ttl]
+keywords: [data retention, retention policy, log retention, privacy, zero data retention, sub-processors, data flow, file ttl, sdk telemetry, client observations]
 ---
 
 Composio stores logs for tool executions so you can observe and debug your agents. This retention policy applies on every plan.
@@ -31,6 +31,21 @@ When an organization is deleted, Composio deletes its execution logs, including 
 Composio does not use request arguments, response data, or trigger payloads to train or improve AI or machine learning models, on any plan.
 
 Composio may use execution metadata to improve the platform, train models, or produce aggregate analytics, but only after de-identifying it. Execution metadata is the toolkit and action, status, error codes, timing, and counts. De-identification removes organization, project, user, and connected-account identifiers and IP addresses. Composio may keep de-identified metadata indefinitely, and it never contains payloads or error message text. See the [Terms of Service](https://composio.dev/terms), [Privacy Policy](https://composio.dev/privacy), and [Data Processing Addendum](https://composio.dev/legal/dpa).
+
+## What the SDKs send
+
+The TypeScript (`@composio/core`) and Python (`composio`) SDKs send two kinds of metadata with their requests to the Composio API, and nowhere else. Neither includes your users' data.
+
+**Identity headers** describe the SDK on every request: `x-client-provenance` (the SDK package), `x-client-version` and `x-sdk-version` (its version), `x-source` (`TYPESCRIPT_SDK` or `PYTHON_SDK`), `x-framework` (the provider name, such as `openai`), `x-runtime` (the detected runtime environment) and `x-runtime-version` (the runtime version, when there is one).
+
+**Client observations** report what the API cannot see from its side. The SDK keeps them in memory and attaches up to 10 of them, at most 4096 bytes, to the next API request as the `x-composio-client-telemetry` header. There is no separate endpoint or background upload, and observations still in memory when the process exits are discarded. Each observation is one of:
+
+- A request: the HTTP method, the URL path with IDs replaced by `:id` and the query removed, the response's `x-request-id`, the duration, the outcome (`ok`, `http_error`, `network_error`, `timeout` or `aborted`) and the status code.
+- A local error: the SDK method it escaped (such as `tools.execute`), the error's class name and the duration. Errors that came from an API response are not reported this way.
+
+Observations never contain error messages, stack traces, tool arguments or results, query strings, API keys, or user IDs.
+
+To turn observations off, pass `allowTracking: false` in TypeScript or `allow_tracking=False` in Python, or set `COMPOSIO_DISABLE_TELEMETRY`, `DO_NOT_TRACK` or `TELEMETRY_DISABLED` to `1`, `true` or `yes`. A Python client given its own `http_client` sends no observations. The identity headers are always sent.
 
 ## Your account data
 

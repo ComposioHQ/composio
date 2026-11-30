@@ -141,8 +141,9 @@ await composioWithCustomHeaders.tools.getRawComposioTools({ toolkits: ['github']
 ### flush() (deprecated)
 
 <Callout type="warn" title="Deprecated">
-No-op. The SDK no longer sends telemetry, so there is nothing
-to flush. Kept so existing `await composio.flush()` calls still compile.
+No-op. Client observations ride on the next API request
+(see `allowTracking`), so there is nothing to flush. Kept so existing
+`await composio.flush()` calls still compile.
 </Callout>
 
 ```typescript signature

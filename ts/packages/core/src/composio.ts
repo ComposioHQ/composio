@@ -744,8 +744,9 @@ export class Composio<
   }
 
   /**
-   * @deprecated No-op. The SDK no longer sends telemetry, so there is nothing
-   * to flush. Kept so existing `await composio.flush()` calls still compile.
+   * @deprecated No-op. Client observations ride on the next API request
+   * (see `allowTracking`), so there is nothing to flush. Kept so existing
+   * `await composio.flush()` calls still compile.
    */
   async flush(): Promise<void> {}
 }

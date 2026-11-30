@@ -1,7 +1,8 @@
 import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 
 /**
- * The SDK no longer collects or sends telemetry. This no-op object stays
+ * The SDK no longer sends telemetry through this object; client observations
+ * (see `allowTracking`) go to the Composio API instead. This no-op object stays
  * exported so packages built against older `@composio/core` versions (for
  * example `@composio/mastra`, which imports `telemetry`) keep loading.
  *
