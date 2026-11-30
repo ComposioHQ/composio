@@ -830,7 +830,45 @@ export class ConnectedAccounts {
     return updateConnectedAccountAcl(this.client, nanoid, params);
   }
 
-  /** Update a connected account's alias, credentials, or both. */
+  /**
+   * Update a connected account's alias, credentials, or both in one request.
+   * The response contains the account ID, status, and success flag.
+   *
+   * Pass `alias`, `connection`, or both. Set `alias` to an empty string to
+   * clear it. To update credentials, put the fields you want to change in
+   * `connection.state.val`. Set a field to `null` to remove it. Omitted fields
+   * keep their current values.
+   *
+   * Use `enable()` or `disable()` to change the account's status. The deprecated
+   * `update(id, { enabled })` overload accepts only `enabled` and logs a warning.
+   * The SDK throws `ValidationError` before sending a request if the input is
+   * empty or contains unsupported fields.
+   *
+   * Use `updateAcl()` to change access to a shared connected account.
+   *
+   * @param {string} nanoid - The connected account ID.
+   * @param {PatchConnectedAccountParams} params - The alias or credential fields to update.
+   * @returns {Promise<ConnectedAccountPatchResponse>}
+   *
+   * @example
+   * ```typescript
+   * // Set an alias.
+   * await composio.connectedAccounts.update('ca_abc123', { alias: 'work-gmail' });
+   *
+   * // Clear the alias.
+   * await composio.connectedAccounts.update('ca_abc123', { alias: '' });
+   *
+   * // Replace the stored bearer token.
+   * await composio.connectedAccounts.update('ca_abc123', {
+   *   connection: {
+   *     state: {
+   *       authScheme: 'BEARER_TOKEN',
+   *       val: { token: 'new-access-token' },
+   *     },
+   *   },
+   * });
+   * ```
+   */
   async update(
     nanoid: string,
     params: PatchConnectedAccountParams,
