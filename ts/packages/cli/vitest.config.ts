@@ -1,8 +1,6 @@
 import { defineConfig } from 'vitest/config';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 
-const require = createRequire(import.meta.url);
 const __dirname = path.resolve(path.dirname(new URL(import.meta.url).pathname));
 const coreDir = path.resolve(__dirname, '../core');
 const tsBuildersDir = path.resolve(__dirname, '../ts-builders');
@@ -16,6 +14,7 @@ export default defineConfig({
       src: path.resolve(__dirname, './src'),
       test: path.resolve(__dirname, './test'),
       '@composio/core/utils/ssrf-guard': path.join(coreDir, 'src/utils/ssrfGuard.node.ts'),
+      '@composio/core/utils/json-schema': path.join(coreDir, 'src/utils/json-schema.ts'),
       '@composio/core/experimental': path.join(coreDir, 'src/experimental/index.ts'),
       '@composio/core': path.join(coreDir, 'src/index.ts'),
       '@composio/ts-builders': path.join(tsBuildersDir, 'src/index.ts'),

@@ -64,7 +64,7 @@ jobs:
 
       - name: Codex updates docs
         if: steps.detect.outputs.found == 'true'
-        uses: openai/codex-action@bdf19a4a223ec2549a3e2274a0cf61556bc07675 # v1.13
+        uses: openai/codex-action@306c6a196a99dcc6582530c396a19d2672d5e9ec # v1.14
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           sandbox: workspace-write
@@ -116,6 +116,8 @@ jobs:
           echo "$PR_URL"
           echo "pull-request-number=$(basename "$PR_URL")" >> "$GITHUB_OUTPUT"
 
+      # Requesting the pusher's review is a courtesy: the docs PR is open either way.
+      # ast-grep-ignore: yaml-continue-on-error
       - name: Request review from pusher
         if: steps.create-pr.outputs.pull-request-number
         continue-on-error: true
@@ -124,3 +126,10 @@ jobs:
           PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}
           AUTHOR: ${{ github.actor }}
         run: gh pr edit "$PR_NUMBER" --add-reviewer "$AUTHOR"
+
+  report-failure:
+    needs: suggest-docs-updates
+    if: failure() && github.event_name == 'push'
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-workflow-failure.yml
