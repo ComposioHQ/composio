@@ -69,7 +69,7 @@
   "peerDependencies": {
     "@composio/core": ">=0.10.0 <1.0.0",
     "@earendil-works/pi-coding-agent": ">=0.79.0 <2.0.0",
-    "eve": ">=0.12.0 <1.0.0"
+    "eve": ">=1.4.0 <2.0.0"
   },
   "peerDependenciesMeta": {
     "@earendil-works/pi-coding-agent": {
@@ -82,7 +82,7 @@
   "devDependencies": {
     "@composio/core": "workspace:*",
     "@earendil-works/pi-coding-agent": "^1.5.2",
-    "eve": "^0.81.1",
+    "eve": "^1.5.0",
     "tsdown": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
