@@ -9,18 +9,9 @@ from unittest.mock import Mock, patch
 import pytest
 
 from composio.client.types import Tool, tool_list_response
-from composio.core.models.base import allow_tracking
 from composio.core.models.tools import Tools
 
 from tests.conftest import mock_http_client
-
-
-@pytest.fixture(autouse=True)
-def disable_telemetry():
-    """Disable telemetry for all tests to prevent thread issues."""
-    token = allow_tracking.set(False)
-    yield
-    allow_tracking.reset(token)
 
 
 @pytest.fixture

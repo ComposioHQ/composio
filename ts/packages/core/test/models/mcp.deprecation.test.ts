@@ -3,10 +3,6 @@ import ComposioClient, { Auth, createFetchTransport } from '@composio/client';
 import { MCP } from '../../src/models/MCP';
 import logger from '../../src/utils/logger';
 
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: { instrument: vi.fn() },
-}));
-
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 

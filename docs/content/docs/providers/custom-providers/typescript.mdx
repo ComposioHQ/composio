@@ -56,7 +56,7 @@ type MyAIToolCollection = MyAITool[];
 
 // Create your provider
 export class MyAIProvider extends BaseNonAgenticProvider<MyAIToolCollection, MyAITool> {
-  // Required: Unique provider name for telemetry
+  // Required: Unique provider name
   readonly name = 'my-ai-platform';
 
   // Required: Method to transform a single tool
@@ -120,7 +120,7 @@ interface AgentToolkit {
 
 // Create your provider
 export class MyAgentProvider extends BaseAgenticProvider<AgentToolkit, AgentTool> {
-  // Required: Unique provider name for telemetry
+  // Required: Unique provider name
   readonly name = 'my-agent-platform';
 
   // Required: Method to transform a single tool with execute function
@@ -332,4 +332,4 @@ Pass the underlying provider to `Composio`, then call the wrapper from your manu
 - **Cache transformed tools**: reuse wrapped tools instead of rebuilding them.
 - **Add helper methods**: expose convenience methods for common platform operations.
 - **Document your provider**: describe its features and usage.
-- **Set a meaningful `name`**: it's used for telemetry insights.
+- **Set a meaningful `name`**: it identifies the provider when debugging.

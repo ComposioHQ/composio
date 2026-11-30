@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { redactSensitiveText } from '../../src/telemetry/redact';
+import { redactSensitiveText } from '../../src/utils/redact';
 
 describe('redactSensitiveText', () => {
   it('returns empty/undefined input unchanged', () => {

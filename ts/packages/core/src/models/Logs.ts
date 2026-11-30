@@ -13,7 +13,7 @@ import {
 } from '../types/logs.types';
 import { ComposioRequestOptions } from '../types/requestOptions.types';
 import { ValidationError } from '../errors/ValidationErrors';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import { withCancellation } from '../utils/cancellation';
 import {
   transformLogSearchParams,
@@ -38,7 +38,7 @@ export class Logs {
 
   constructor(client: ComposioClient) {
     this.client = client;
-    telemetry.instrument(this, 'Logs');
+    bindAsyncMethods(this);
   }
 
   /**

@@ -16,7 +16,6 @@ from unittest.mock import MagicMock, Mock, PropertyMock, patch
 import pytest
 
 from composio.client.types import Tool, tool_list_response
-from composio.core.models.base import allow_tracking
 from composio.core.provider import AgenticProvider
 
 try:
@@ -44,14 +43,6 @@ pytestmark = [
 requires_genai = pytest.mark.skipif(
     not HAS_GENAI, reason="google-genai package not installed"
 )
-
-
-@pytest.fixture(autouse=True)
-def disable_telemetry():
-    """Disable telemetry for all tests to prevent thread issues."""
-    token = allow_tracking.set(False)
-    yield
-    allow_tracking.reset(token)
 
 
 def create_mock_tool(

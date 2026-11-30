@@ -17,7 +17,6 @@ import path from 'path';
  */
 const composio = new Composio({
   apiKey: process.env.COMPOSIO_API_KEY,
-  allowTracking: false,
   // Local file paths under fileUploadDirs are uploaded automatically when the tool expects a file
   dangerouslyAllowAutoUploadDownloadFiles: true,
   fileUploadDirs: [import.meta.dirname],

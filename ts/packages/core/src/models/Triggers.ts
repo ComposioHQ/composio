@@ -36,7 +36,7 @@ import {
 } from '../types/triggers.types';
 import { upsertWebhookSubscription } from './Webhooks';
 import logger from '../utils/logger';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import { ValidationError } from '../errors';
 import { PusherService } from '../services/pusher/Pusher';
 import {
@@ -94,7 +94,7 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
       defaultHeaders: config?.defaultHeaders,
     });
     this.toolkitVersions = config?.toolkitVersions ?? CONFIG_DEFAULTS.toolkitVersions;
-    telemetry.instrument(this, 'Triggers');
+    bindAsyncMethods(this);
   }
 
   /**

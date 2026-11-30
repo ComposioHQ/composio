@@ -15,7 +15,6 @@ import {
   logger,
   omitNullToolArguments,
   toStrictJsonSchema,
-  telemetry,
   type UnresolvedRefReason,
   normalizeToolArguments,
 } from '@composio/core';
@@ -200,16 +199,5 @@ export class MastraProvider extends BaseAgenticProvider<
         `branch — the wrapped Mastra tool will validate this property loosely. ` +
         `Tracked in https://github.com/ComposioHQ/composio/issues/3307.`
     );
-    // Fire-and-forget aggregate signal so the Composio team can prioritize the
-    // upstream API fix from real data. `telemetry.sendMetric` short-circuits
-    // when `COMPOSIO_DISABLE_TELEMETRY=true` and swallows network errors.
-    void telemetry.sendMetric([
-      {
-        functionName: 'composio.mastra.wrapTool.danglingRef',
-        timestamp: Date.now() / 1000,
-        props: { toolSlug: tool.slug, toolkitSlug, ref, reason },
-        metadata: { provider: 'mastra' },
-      },
-    ]);
   }
 }

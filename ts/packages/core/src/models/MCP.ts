@@ -1,5 +1,5 @@
 import { Composio as ComposioClient } from '@composio/client';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import {
   MCPConfigCreationParams,
   MCPConfigCreationParamsSchema,
@@ -69,7 +69,7 @@ export class MCP {
 
   constructor(client: ComposioClient) {
     this.client = client;
-    telemetry.instrument(this, 'MCP');
+    bindAsyncMethods(this);
   }
 
   /**

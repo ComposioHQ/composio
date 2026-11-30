@@ -15,7 +15,7 @@ import {
 } from '../types/usage.types';
 import { ComposioRequestOptions } from '../types/requestOptions.types';
 import { ValidationError } from '../errors/ValidationErrors';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import { withCancellation } from '../utils/cancellation';
 import {
   transformUsageBreakdownParams,
@@ -45,7 +45,7 @@ export class Usage {
 
   constructor(client: ComposioClient) {
     this.client = client;
-    telemetry.instrument(this, 'Usage');
+    bindAsyncMethods(this);
   }
 
   /**

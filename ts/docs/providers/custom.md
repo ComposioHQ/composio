@@ -31,7 +31,7 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
   AnthropicToolCollection,
   AnthropicTool
 > {
-  // Define the provider name (used for telemetry)
+  // Define the provider name
   readonly name = 'anthropic';
 
   // Implement the wrapTool method
@@ -82,7 +82,7 @@ type LangchainToolCollection = {
 
 // Create the provider class
 export class LangchainProvider extends BaseAgenticProvider<LangchainToolCollection, LangchainTool> {
-  // Define the provider name (used for telemetry)
+  // Define the provider name
   readonly name = 'langchain';
 
   // Implement the wrapTool method (note the executeToolFn parameter)

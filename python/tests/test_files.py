@@ -26,7 +26,6 @@ from composio.core.models._files import (
     _sanitize_url_for_logging,
     _MAX_FILENAME_LENGTH,
 )
-from composio.core.models.base import allow_tracking
 from composio.exceptions import (
     BlockedInternalUrlError,
     ErrorDownloadingFile,
@@ -35,14 +34,6 @@ from composio.exceptions import (
     SensitiveFilePathBlockedError,
     UnsafePathComponentError,
 )
-
-
-@pytest.fixture(autouse=True)
-def disable_telemetry():
-    """Disable telemetry for all tests to prevent thread issues."""
-    token = allow_tracking.set(False)
-    yield
-    allow_tracking.reset(token)
 
 
 @pytest.fixture

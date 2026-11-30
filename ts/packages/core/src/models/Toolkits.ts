@@ -23,7 +23,7 @@ import { AuthConfigs } from './AuthConfigs';
 import { ComposioAuthConfigNotFoundError } from '../errors/AuthConfigErrors';
 import { ConnectedAccounts } from './ConnectedAccounts';
 import { ConnectionRequest } from '../types/connectionRequest.types';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import { AuthSchemeType } from '../types/authConfigs.types';
 import logger from '../utils/logger';
 import {
@@ -51,7 +51,7 @@ export class Toolkits {
   constructor(client: ComposioClient) {
     this.client = client;
     this.authorize = this.authorize.bind(this);
-    telemetry.instrument(this, 'Toolkits');
+    bindAsyncMethods(this);
   }
   /**
    * Retrieves a list of toolkits based on the provided query parameters.

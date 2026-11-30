@@ -50,11 +50,6 @@ const toolsMockState = vi.hoisted(() => ({
   latestInstance: undefined as MockedToolsInstance | undefined,
 }));
 
-// Mock telemetry
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: { instrument: vi.fn() },
-}));
-
 // Mock Tools class
 vi.mock('../../src/models/Tools', () => ({
   Tools: vi.fn().mockImplementation(function () {

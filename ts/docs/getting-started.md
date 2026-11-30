@@ -44,7 +44,6 @@ import { OpenAIProvider } from '@composio/openai';
 const composio = new Composio({
   apiKey: 'your-api-key',
   baseURL: 'https://api.composio.dev', // Optional: Custom API endpoint
-  allowTracking: true, // Optional: Enable/disable telemetry
   provider: new OpenAIProvider(), // Optional: Custom provider
   toolkitVersions: { github: '12082025_00', slack: 'latest' }, // Optional: Toolkit versions
 });

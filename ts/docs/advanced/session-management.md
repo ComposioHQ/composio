@@ -10,20 +10,16 @@ When initializing the SDK, you can provide the following options:
 const composio = new Composio({
   apiKey: 'your-api-key', // required
   baseURL: 'https://api.composio.dev', // optional
-  allowTracking: true, // optional, default: true
   allowTracing: true, // optional, default: true
   provider: new OpenAIProvider(), // optional
-  telemetryTransport: customTransport, // optional
   defaultHeaders: { 'x-request-id': 'global-id' }, // optional, applies to all requests
 });
 ```
 
 - `apiKey` (**required**): Your Composio API key
 - `baseURL` (optional): Custom API endpoint
-- `allowTracking` (optional, default: true): Enable/disable telemetry
 - `allowTracing` (optional, default: true): Enable/disable tracing
 - `provider` (optional): Custom provider (defaults to OpenAIProvider)
-- `telemetryTransport` (optional): Custom telemetry transport
 - `defaultHeaders` (optional): Default headers for all requests (applies globally)
 
 ## Overview
@@ -160,4 +156,3 @@ const composio = new Composio({
 
 - [Error Handling](./error-handling.md)
 - [Custom Providers](./custom-providers.md)
-- [Telemetry](./telemetry.md)

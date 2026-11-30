@@ -124,7 +124,6 @@ Check out our [examples directory](../examples) for complete code samples:
 ## Advanced Topics
 
 - [Error Handling](./advanced/error-handling.md)
-- [Telemetry](./advanced/telemetry.md)
 - [Custom Providers](./advanced/custom-providers.md)
 - [Modifiers](./advanced/modifiers.md)
 - [Session Management](./advanced/session-management.md)

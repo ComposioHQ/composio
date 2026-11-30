@@ -4,14 +4,6 @@ import { Experimental } from '../../src/models/Experimental';
 import { Usage } from '../../src/models/Usage';
 import { ValidationError } from '../../src/errors/ValidationErrors';
 
-const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
-
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: {
-    instrument,
-  },
-}));
-
 const createMockClient = () => ({
   baseURL: 'https://api.composio.dev',
   apiKey: 'test-api-key',
@@ -36,10 +28,8 @@ describe('Experimental.usage', () => {
     experimental = new Experimental(mockClient as unknown as ComposioClient);
   });
 
-  it('mounts usage on the experimental namespace and instruments it', () => {
+  it('mounts usage on the experimental namespace', () => {
     expect(experimental.usage).toBeInstanceOf(Usage);
-    expect(instrument).toHaveBeenCalledWith(experimental.usage, 'Usage');
-    expect(instrument).toHaveBeenCalledWith(experimental, 'Experimental');
   });
 
   describe('summary', () => {

@@ -3,14 +3,6 @@ import ComposioClient from '@composio/client';
 import { Logs } from '../../src/models/Logs';
 import { ValidationError } from '../../src/errors/ValidationErrors';
 
-const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
-
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: {
-    instrument,
-  },
-}));
-
 const createMockClient = () => ({
   baseURL: 'https://api.composio.dev',
   apiKey: 'test-api-key',
@@ -51,10 +43,6 @@ describe('Logs', () => {
     vi.clearAllMocks();
     mockClient = createMockClient();
     logs = new Logs(mockClient as unknown as ComposioClient);
-  });
-
-  it('instruments the class with telemetry', () => {
-    expect(instrument).toHaveBeenCalledWith(logs, 'Logs');
   });
 
   describe('search', () => {

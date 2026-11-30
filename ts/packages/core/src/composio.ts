@@ -14,7 +14,7 @@ import { Webhooks } from './models/Webhooks';
 import { Logs } from './models/Logs';
 import { SessionConfigs } from './models/SessionConfigs';
 import { Keyring } from './models/Keyring';
-import { telemetry } from './telemetry/Telemetry';
+import { bindAsyncMethods } from './utils/bindAsyncMethods';
 import {
   getSDKConfig,
   getToolkitVersionsFromEnv,
@@ -108,9 +108,7 @@ export type ComposioConfig<
    */
   baseURL?: string | null;
   /**
-   * Whether to allow tracking for the Composio instance.
-   * @example true, false
-   * @default true
+   * @deprecated Ignored. The SDK no longer collects or sends telemetry.
    */
   allowTracking?: boolean;
   /**
@@ -165,9 +163,8 @@ export type ComposioConfig<
    */
   provider?: TProvider;
   /**
-   * The host service name of the SDK where the SDK is running.
-   * This is used to identify the host for telemetry. Ignore it if you are not using telemetry.
-   * @example 'mcp', 'apollo', ' etc
+   * @deprecated Ignored. It named the host service in SDK telemetry, which the
+   * SDK no longer sends.
    */
   host?: string;
   /**
@@ -454,7 +451,6 @@ export class Composio<
    * @param {ComposioConfig<TProvider>} config - Configuration options for the Composio SDK
    * @param {string} [config.apiKey] - The API key for authenticating with the Composio API
    * @param {string} [config.baseURL] - The base URL for the Composio API (defaults to production URL)
-   * @param {boolean} [config.allowTracking=true] - Whether to allow anonymous usage analytics
    * @param {TProvider} [config.provider] - The provider to use for this Composio instance (defaults to OpenAIProvider)
    *
    * @example
@@ -613,27 +609,9 @@ export class Composio<
     this.create = this.sessions.create.bind(this.sessions) as Composio<TProvider>['create'];
     this.use = this.sessions.use.bind(this.sessions) as Composio<TProvider>['use'];
 
-    /**
-     * Initialize the client telemetry.
-     */
-    if (this.config.allowTracking) {
-      telemetry.setup({
-        apiKey: credentials.apiKey ?? '',
-        baseUrl: baseURLParsed ?? '',
-        isAgentic: this.provider?._isAgentic || false,
-        version: version,
-        isBrowser: typeof window !== 'undefined',
-        provider: this.provider?.name ?? 'openai',
-        host: this.config.host,
-      });
-    }
-    // instrument the composio instance
-    telemetry.instrument(this, 'Composio');
-    // instrument the provider since we are not using the provider class directly
-    telemetry.instrument(
-      this.provider,
-      this.provider.name ?? this.provider.constructor.name ?? 'unknown'
-    );
+    bindAsyncMethods(this);
+    // Bind the provider too: callers may detach its async methods.
+    bindAsyncMethods(this.provider);
 
     // Check for the latest version of the Composio SDK from NPM.
     if (!this.config.disableVersionCheck) {
@@ -721,39 +699,8 @@ export class Composio<
   }
 
   /**
-   * Flush any pending telemetry and wait for it to complete.
-   *
-   * In Node.js-compatible environments, telemetry is automatically flushed on process exit.
-   * However, in environments like Cloudflare Workers that don't support process exit events,
-   * you should call this method manually to ensure all telemetry is sent.
-   *
-   * @returns {Promise<void>} A promise that resolves when all pending telemetry has been sent.
-   *
-   * @example
-   * ```typescript nocheck="Cloudflare Worker handler; the checker has no Workers Env or ExecutionContext types"
-   * import { Composio } from '@composio/core';
-   *
-   * // In a Cloudflare Worker, use ctx.waitUntil to ensure telemetry is flushed
-   * export default {
-   *   async fetch(request: Request, env: Env, ctx: ExecutionContext) {
-   *     const composio = new Composio({ apiKey: env.COMPOSIO_API_KEY });
-   *
-   *     // Do your work...
-   *     const result = await composio.tools.execute('GITHUB_GET_REPOS', {
-   *       userId: 'user_123',
-   *       version: '20250909_00',
-   *       arguments: { owner: 'composio' },
-   *     });
-   *
-   *     // Ensure telemetry flushes before worker terminates
-   *     ctx.waitUntil(composio.flush());
-   *
-   *     return new Response(JSON.stringify(result));
-   *   }
-   * };
-   * ```
+   * @deprecated No-op. The SDK no longer sends telemetry, so there is nothing
+   * to flush. Kept so existing `await composio.flush()` calls still compile.
    */
-  async flush(): Promise<void> {
-    await telemetry.flush();
-  }
+  async flush(): Promise<void> {}
 }

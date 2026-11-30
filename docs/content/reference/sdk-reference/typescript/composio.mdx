@@ -138,13 +138,12 @@ await composioWithCustomHeaders.tools.getRawComposioTools({ toolkits: ['github']
 
 ---
 
-### flush()
+### flush() (deprecated)
 
-Flush any pending telemetry and wait for it to complete.
-
-In Node.js-compatible environments, telemetry is automatically flushed on process exit.
-However, in environments like Cloudflare Workers that don't support process exit events,
-you should call this method manually to ensure all telemetry is sent.
+<Callout type="warn" title="Deprecated">
+No-op. The SDK no longer sends telemetry, so there is nothing
+to flush. Kept so existing `await composio.flush()` calls still compile.
+</Callout>
 
 ```typescript signature
 async flush(): Promise<void>
@@ -152,32 +151,7 @@ async flush(): Promise<void>
 
 **Returns**
 
-`Promise<void>` — A promise that resolves when all pending telemetry has been sent.
-
-**Example**
-
-```typescript nocheck="Cloudflare Worker handler; the checker has no Workers Env or ExecutionContext types"
-import { Composio } from '@composio/core';
-
-// In a Cloudflare Worker, use ctx.waitUntil to ensure telemetry is flushed
-export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext) {
-    const composio = new Composio({ apiKey: env.COMPOSIO_API_KEY });
-
-    // Do your work...
-    const result = await composio.tools.execute('GITHUB_GET_REPOS', {
-      userId: 'user_123',
-      version: '20250909_00',
-      arguments: { owner: 'composio' },
-    });
-
-    // Ensure telemetry flushes before worker terminates
-    ctx.waitUntil(composio.flush());
-
-    return new Response(JSON.stringify(result));
-  }
-};
-```
+`Promise<void>`
 
 ---
 

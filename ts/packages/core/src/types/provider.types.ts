@@ -12,7 +12,6 @@ import type { ToolRouterSessionExecuteResponse } from './toolRouter.types';
 /**
  * Base provider implementation, which needs to be implemented by the extended class.
  * This class is used to create a base provider by implementing this class.
- * This class also extends InstrumentedInstance, so that the telemetry can be instrumented for the provider.
  */
 export interface Provider<TTool, TToolCollection> {
   wrapTool: (tool: Tool) => TTool;

@@ -1,4 +1,4 @@
-"""Best-effort secret redaction for free-form telemetry text."""
+"""Best-effort secret redaction for free-form log text."""
 
 from __future__ import annotations
 

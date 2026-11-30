@@ -7,10 +7,6 @@ import { MockProvider } from '../utils/mocks/provider.mock';
 import { toolMocks } from '../utils/mocks/data.mock';
 import type { Tool } from '../../src/types/tool.types';
 
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: { instrument: vi.fn() },
-}));
-
 // Regression for https://github.com/ComposioHQ/composio/issues/3654: executing
 // a tool or proxying an API call is a non-idempotent write, and the backend does
 // not deduplicate executions. A retry after the backend already acted duplicates

@@ -1,12 +1,9 @@
 /**
- * Best-effort redaction of secrets from free-form error text before it is sent
- * to the telemetry endpoint.
+ * Best-effort redaction of secrets from free-form text before the SDK logs it.
  *
  * Error `message` and `stack` fields routinely interpolate URLs (with
  * query-string tokens / presigned signatures), `Authorization` headers, API
- * keys, and connected-account identifiers. None of that should leave the
- * process. Structured telemetry fields never carry raw secrets, so only the two
- * free-form strings are passed through here.
+ * keys, and connected-account identifiers. None of that should reach logs.
  *
  * This is defence-in-depth, not a proof: it targets the shapes we have seen
  * leak. When in doubt it over-redacts rather than under-redacts.

@@ -436,9 +436,8 @@ def _resolve_local_option(
     warnings.warn(
         f"`{old_name}` is deprecated; use `{new_name}`",
         ComposioDeprecationWarning,
-        # Point at the caller of create()/use(), past this helper and the
-        # Resource tracing wrapper around those methods.
-        stacklevel=4,
+        # Point at the caller of create()/use(), past this helper.
+        stacklevel=3,
     )
     return old_value
 

@@ -3,12 +3,6 @@ import ComposioClient from '@composio/client';
 import { Toolkits } from '../../src/models/Toolkits';
 import { ValidationError } from '../../src/errors/ValidationErrors';
 
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: {
-    instrument: vi.fn(),
-  },
-}));
-
 const createMockClient = () => ({
   toolkits: {
     recommendScopes: vi.fn(),

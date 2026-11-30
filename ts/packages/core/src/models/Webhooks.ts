@@ -36,7 +36,7 @@ import {
 } from '../types/webhooks.types';
 import { ComposioRequestOptions } from '../types/requestOptions.types';
 import { ValidationError } from '../errors/ValidationErrors';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import { withCancellation } from '../utils/cancellation';
 import {
   transformWebhookEndpoint,
@@ -125,7 +125,7 @@ export class WebhookSubscriptions {
 
   constructor(client: ComposioClient) {
     this.client = client;
-    telemetry.instrument(this, 'WebhookSubscriptions');
+    bindAsyncMethods(this);
   }
 
   /**
@@ -325,7 +325,7 @@ export class WebhookEndpoints {
 
   constructor(client: ComposioClient) {
     this.client = client;
-    telemetry.instrument(this, 'WebhookEndpoints');
+    bindAsyncMethods(this);
   }
 
   /**
@@ -517,6 +517,6 @@ export class Webhooks {
   constructor(client: ComposioClient) {
     this.subscriptions = new WebhookSubscriptions(client);
     this.endpoints = new WebhookEndpoints(client);
-    telemetry.instrument(this, 'Webhooks');
+    bindAsyncMethods(this);
   }
 }
