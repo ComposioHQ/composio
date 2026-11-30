@@ -19,6 +19,7 @@
     "[Multiple accounts](/examples/multiple-accounts)",
     "[Restrict Gmail by domain](/examples/restrict-gmail-domain)",
     "[Custom tools with Composio](/examples/custom-tools)",
+    "[Browser agents with Instant](/examples/browser-agents-instant)",
     "---Deployment---",
     "[Cloudflare Workers](/examples/cloudflare-workers)"
   ]

@@ -1,0 +1,671 @@
+---
+title: Run browser agents with Instant
+description: Run Browserbase, Hyperbrowser, Anchor Browser, and Kernel browsers through Composio Instant, with no provider account or API key.
+keywords: [browser agent, browser automation, instant, browserbase, hyperbrowser, anchor browser, kernel, live view, profiles, python, typescript]
+gallery:
+  categories: [General agents]
+  logos: [browserbase_tool, hyperbrowser, anchor_browser, kernel]
+---
+
+Run a cloud browser for each of your users without creating a Browserbase, Hyperbrowser, Anchor Browser, or Kernel account. With [Instant Tools](/docs/instant-tools), Composio runs these tools on its own provider accounts and charges your organization's Composio balance.
+
+Each section below is a complete script. It opens a browser for one user, runs a small task on `https://example.com`, prints the result, and then closes the browser and deletes the profile it created.
+
+| Toolkit | Browser agent | Live view | Keeps sign-ins with |
+|---|---|---|---|
+| Browserbase (`browserbase_tool`) | Yes, with pause and resume | Yes | A profile (context), loaded into each run's fresh browser |
+| Hyperbrowser (`hyperbrowser`) | Yes, the open-source browser-use agent or HyperAgent | Yes | A profile saved when the browser stops |
+| Anchor Browser (`anchor_browser`) | Yes, one blocking task call | Yes | A named profile saved from a running session |
+| Kernel (`kernel`) | No, your code decides each step | No, headless only on Instant | A profile saved when the browser is deleted |
+
+## Set up the project
+
+1. Turn on **Instant Toolkits** in [project Settings](https://dashboard.composio.dev/~/project/settings/general?utm_source=docs&utm_medium=content&utm_campaign=examples-browser-agents-instant) and check your organization's balance in [Billing](https://dashboard.composio.dev/~/org/settings/billing?utm_source=docs&utm_medium=content&utm_campaign=examples-browser-agents-instant).
+2. Install the SDK:
+
+<Tabs groupId="language" items={['Python', 'TypeScript']} persist>
+<Tab value="Python">
+<PackageInstall packages="composio" ecosystem="python" />
+</Tab>
+<Tab value="TypeScript">
+<PackageInstall packages="@composio/core" />
+</Tab>
+</Tabs>
+
+3. Set your [Composio project key](https://dashboard.composio.dev/~/project/settings/api-keys?utm_source=docs&utm_medium=content&utm_campaign=examples-browser-agents-instant) and the ID of the user the browser belongs to:
+
+```bash
+export COMPOSIO_API_KEY="your-composio-api-key"
+export COMPOSIO_USER_ID="user_123"
+```
+
+Use one Composio user ID per end user, and reuse it for every call that user makes. In your application, take it from your authenticated user. Never share one ID between users: their browsers and profiles would be shared too.
+
+Every script calls tools through a [Session](/docs/instant-tools#give-your-agent-an-instant-tool) and passes `account="instant_account"` (Python) or `account: 'instant_account'` (TypeScript) to [select Instant explicitly](/docs/instant-tools#inspect-or-explicitly-select-an-instant-account). The TypeScript scripts use top-level `await`, so run them as ES modules on Node.js 22 or newer.
+
+## IDs are signed to the user
+
+Profile, browser, session, and run IDs returned on Instant are signed to the user who created them. Store them next to that user and pass them back unchanged. A call that uses another user's ID, or an ID with its signature removed, is refused before it reaches the provider.
+
+Live view URLs carry no extra authentication. Show them only to the user who owns the browser, and don't log them.
+
+## Browserbase
+
+`BROWSERBASE_TOOL_RUN_AGENT` starts an agent run in a fresh browser. Pass the user's `profile_id` on every run so their sign-ins carry over. Poll `BROWSERBASE_TOOL_GET_RUN` until the run ends. Once it reports a `sessionId`, `BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS` returns the `live_url` to embed.
+
+`pauseWhen` lets the agent pause for the user, for example on a sign-in page. While the run is `PAUSED`, show the live view, let the user sign in, then call `BROWSERBASE_TOOL_RESUME_RUN` once for that pause.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+
+```python title="browserbase.py"
+import os
+import time
+
+from composio import Composio
+
+composio = Composio()
+session = composio.create(
+    user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["browserbase_tool"]
+)
+
+
+def run(slug: str, arguments: dict) -> dict:
+    result = session.execute(slug, arguments=arguments, account="instant_account")
+    if result.result_type != "completed":
+        raise RuntimeError(f"{slug} failed: {result.error}")
+    return result.data
+
+
+# Once per end user: a profile keeps their sign-ins between runs.
+profile_id = run("BROWSERBASE_TOOL_CREATE_CONTEXT", {})["id"]
+
+try:
+    started = run(
+        "BROWSERBASE_TOOL_RUN_AGENT",
+        {
+            "task": "Open https://example.com and return the page heading.",
+            "profile_id": profile_id,
+            "pauseWhen": "The site shows a sign-in page that only the user can complete",
+        },
+    )
+    run_id = started["runId"]
+    live_url = None
+    while True:
+        status = run("BROWSERBASE_TOOL_GET_RUN", {"run_id": run_id})
+        if status.get("sessionId") and live_url is None:
+            urls = run(
+                "BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS",
+                {"session_id": status["sessionId"]},
+            )
+            live_url = urls["live_url"]
+            print("Live view:", live_url)
+        if status["status"] == "PAUSED":
+            # Show live_url to the user, let them sign in, then resume once.
+            run(
+                "BROWSERBASE_TOOL_RESUME_RUN",
+                {"run_id": run_id, "task": "The user has signed in. Carry on."},
+            )
+        elif status["status"] in ("COMPLETED", "FAILED", "TIMED_OUT", "STOPPED"):
+            break
+        time.sleep(3)
+
+    print(status["status"], (status.get("result") or {}).get("summary"))
+finally:
+    run("BROWSERBASE_TOOL_DELETE_CONTEXT", {"profile_id": profile_id})
+```
+
+</Tab>
+<Tab value="TypeScript">
+
+```typescript title="browserbase.ts"
+import { Composio } from '@composio/core';
+
+const userId = process.env.COMPOSIO_USER_ID;
+if (!userId) throw new Error('Set COMPOSIO_USER_ID');
+const composio = new Composio();
+const session = await composio.create(userId, { toolkits: ['browserbase_tool'] });
+
+async function run(slug: string, args: Record<string, unknown>) {
+  const result = await session.execute(slug, args, { account: 'instant_account' });
+  if (result.resultType !== 'completed') throw new Error(`${slug} failed: ${result.error}`);
+  return result.data as Record<string, any>;
+}
+
+// Once per end user: a profile keeps their sign-ins between runs.
+const profile = await run('BROWSERBASE_TOOL_CREATE_CONTEXT', {});
+
+try {
+  const started = await run('BROWSERBASE_TOOL_RUN_AGENT', {
+    task: 'Open https://example.com and return the page title.',
+    profile_id: profile.id,
+    pauseWhen: 'The site shows a sign-in page that only the user can complete',
+  });
+  const runId = started.runId;
+  let liveUrl: string | undefined;
+  let status: Record<string, any>;
+  while (true) {
+    status = await run('BROWSERBASE_TOOL_GET_RUN', { run_id: runId });
+    if (status.sessionId && !liveUrl) {
+      const urls = await run('BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS', {
+        session_id: status.sessionId,
+      });
+      liveUrl = urls.live_url;
+      console.log('Live view:', liveUrl);
+    }
+    if (status.status === 'PAUSED') {
+      // Show liveUrl to the user, let them sign in, then resume once.
+      await run('BROWSERBASE_TOOL_RESUME_RUN', {
+        run_id: runId,
+        task: 'The user has signed in. Carry on.',
+      });
+    } else if (['COMPLETED', 'FAILED', 'TIMED_OUT', 'STOPPED'].includes(status.status)) {
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+
+  console.log(status.status, status.result?.summary);
+} finally {
+  await run('BROWSERBASE_TOOL_DELETE_CONTEXT', { profile_id: profile.id });
+}
+```
+
+</Tab>
+<Tab value="API">
+
+```bash title="browserbase.sh"
+API=https://backend.composio.dev/api/v3.1/tool_router/session
+SESSION_ID=$(curl -s -X POST $API \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["browserbase_tool"]}}' \
+  | jq -r '.session_id')
+
+PROFILE_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "BROWSERBASE_TOOL_CREATE_CONTEXT", "arguments": {}, "account": "instant_account"}' \
+  | jq -r '.data.id')
+
+RUN_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "BROWSERBASE_TOOL_RUN_AGENT", "arguments": {"task": "Open https://example.com and return the page title.", "profile_id": "'"$PROFILE_ID"'", "pauseWhen": "The site shows a sign-in page that only the user can complete"}, "account": "instant_account"}' \
+  | jq -r '.data.runId')
+
+until [[ "$STATUS" =~ ^(COMPLETED|FAILED|TIMED_OUT|STOPPED)$ ]]; do
+  sleep 3
+  RUN=$(curl -s -X POST $API/$SESSION_ID/execute \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"tool_slug": "BROWSERBASE_TOOL_GET_RUN", "arguments": {"run_id": "'"$RUN_ID"'"}, "account": "instant_account"}')
+  STATUS=$(echo "$RUN" | jq -r '.data.status')
+  BROWSER_ID=$(echo "$RUN" | jq -r '.data.sessionId // empty')
+  if [ -n "$BROWSER_ID" ] && [ -z "$LIVE_URL" ]; then
+    LIVE_URL=$(curl -s -X POST $API/$SESSION_ID/execute \
+      -H "x-api-key: $COMPOSIO_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"tool_slug": "BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS", "arguments": {"session_id": "'"$BROWSER_ID"'"}, "account": "instant_account"}' \
+      | jq -r '.data.live_url')
+    echo "Live view: $LIVE_URL"
+  fi
+  if [ "$STATUS" = "PAUSED" ]; then
+    # Show LIVE_URL to the user, let them sign in, then resume once.
+    curl -s -X POST $API/$SESSION_ID/execute \
+      -H "x-api-key: $COMPOSIO_API_KEY" \
+      -H "Content-Type: application/json" \
+      -d '{"tool_slug": "BROWSERBASE_TOOL_RESUME_RUN", "arguments": {"run_id": "'"$RUN_ID"'", "task": "The user has signed in. Carry on."}, "account": "instant_account"}' \
+      | jq '.result_type'
+  fi
+done
+echo "$RUN" | jq '{status: .data.status, summary: .data.result.summary}'
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "BROWSERBASE_TOOL_DELETE_CONTEXT", "arguments": {"profile_id": "'"$PROFILE_ID"'"}, "account": "instant_account"}' \
+  | jq '.result_type'
+```
+
+</Tab>
+</Tabs>
+
+A simple task can be answered without opening a browser, so a run may finish with no `sessionId` and no live view. In an application, create the profile once per user and delete it only when the user signs out.
+
+## Hyperbrowser
+
+`HYPERBROWSER_CREATE_SESSION` opens a browser for the user's profile and returns its `live_url` immediately. Run tasks on it with `session_id` and `keep_browser_open`, then poll `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` and read the answer from `HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT`. `HYPERBROWSER_STOP_SESSION` closes the browser and saves its cookies into the profile.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+
+```python title="hyperbrowser.py"
+import os
+import time
+
+from composio import Composio
+
+composio = Composio()
+session = composio.create(user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["hyperbrowser"])
+
+
+def run(slug: str, arguments: dict) -> dict:
+    result = session.execute(slug, arguments=arguments, account="instant_account")
+    if result.result_type != "completed":
+        raise RuntimeError(f"{slug} failed: {result.error}")
+    return result.data
+
+
+# Once per end user: a profile keeps their sign-ins between browsers.
+profile_id = run("HYPERBROWSER_CREATE_PROFILE", {})["id"]
+browser = run(
+    "HYPERBROWSER_CREATE_SESSION",
+    {"timeout_minutes": 5, "profile": {"id": profile_id, "persist_changes": True}},
+)
+print("Live view:", browser["live_url"])
+try:
+    task = run(
+        "HYPERBROWSER_START_BROWSER_USE_TASK",
+        {
+            "task": "Open https://example.com and return the page title.",
+            "session_id": browser["id"],
+            "keep_browser_open": True,
+            "max_steps": 5,
+        },
+    )
+    run_id = task["id"]
+    while True:
+        status = run("HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS", {"run_id": run_id})
+        if status["status"] in ("completed", "failed", "stopped"):
+            break
+        time.sleep(3)
+    result = run("HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT", {"run_id": run_id})
+    print(status["status"], result["data"]["final_result"])
+finally:
+    # Stopping the browser saves its cookies into the profile.
+    run("HYPERBROWSER_STOP_SESSION", {"session_id": browser["id"]})
+    run("HYPERBROWSER_DELETE_PROFILE", {"profile_id": profile_id})
+```
+
+</Tab>
+<Tab value="TypeScript">
+
+```typescript title="hyperbrowser.ts"
+import { Composio } from '@composio/core';
+
+const userId = process.env.COMPOSIO_USER_ID;
+if (!userId) throw new Error('Set COMPOSIO_USER_ID');
+const composio = new Composio();
+const session = await composio.create(userId, { toolkits: ['hyperbrowser'] });
+
+async function run(slug: string, args: Record<string, unknown>) {
+  const result = await session.execute(slug, args, { account: 'instant_account' });
+  if (result.resultType !== 'completed') throw new Error(`${slug} failed: ${result.error}`);
+  return result.data as Record<string, any>;
+}
+
+// Once per end user: a profile keeps their sign-ins between browsers.
+const profile = await run('HYPERBROWSER_CREATE_PROFILE', {});
+const browser = await run('HYPERBROWSER_CREATE_SESSION', {
+  timeout_minutes: 5,
+  profile: { id: profile.id, persist_changes: true },
+});
+console.log('Live view:', browser.live_url);
+try {
+  const task = await run('HYPERBROWSER_START_BROWSER_USE_TASK', {
+    task: 'Open https://example.com and return the page title.',
+    session_id: browser.id,
+    keep_browser_open: true,
+    max_steps: 5,
+  });
+  let status: Record<string, any>;
+  do {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    status = await run('HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS', { run_id: task.id });
+  } while (!['completed', 'failed', 'stopped'].includes(status.status));
+  const result = await run('HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT', { run_id: task.id });
+  console.log(status.status, result.data.final_result);
+} finally {
+  // Stopping the browser saves its cookies into the profile.
+  await run('HYPERBROWSER_STOP_SESSION', { session_id: browser.id });
+  await run('HYPERBROWSER_DELETE_PROFILE', { profile_id: profile.id });
+}
+```
+
+</Tab>
+<Tab value="API">
+
+```bash title="hyperbrowser.sh"
+API=https://backend.composio.dev/api/v3.1/tool_router/session
+SESSION_ID=$(curl -s -X POST $API \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["hyperbrowser"]}}' \
+  | jq -r '.session_id')
+
+PROFILE_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "HYPERBROWSER_CREATE_PROFILE", "arguments": {}, "account": "instant_account"}' \
+  | jq -r '.data.id')
+
+BROWSER_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "HYPERBROWSER_CREATE_SESSION", "arguments": {"timeout_minutes": 5, "profile": {"id": "'"$PROFILE_ID"'", "persist_changes": true}}, "account": "instant_account"}' \
+  | jq -r '.data.id')
+
+RUN_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "HYPERBROWSER_START_BROWSER_USE_TASK", "arguments": {"task": "Open https://example.com and return the page title.", "session_id": "'"$BROWSER_ID"'", "keep_browser_open": true, "max_steps": 5}, "account": "instant_account"}' \
+  | jq -r '.data.id')
+
+until [[ "$STATUS" =~ ^(completed|failed|stopped)$ ]]; do
+  sleep 3
+  STATUS=$(curl -s -X POST $API/$SESSION_ID/execute \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d '{"tool_slug": "HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS", "arguments": {"run_id": "'"$RUN_ID"'"}, "account": "instant_account"}' \
+    | jq -r '.data.status')
+done
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT", "arguments": {"run_id": "'"$RUN_ID"'"}, "account": "instant_account"}' \
+  | jq '.data.data.final_result'
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "HYPERBROWSER_STOP_SESSION", "arguments": {"session_id": "'"$BROWSER_ID"'"}, "account": "instant_account"}' \
+  | jq '.result_type'
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "HYPERBROWSER_DELETE_PROFILE", "arguments": {"profile_id": "'"$PROFILE_ID"'"}, "account": "instant_account"}' \
+  | jq '.result_type'
+```
+
+</Tab>
+</Tabs>
+
+`HYPERBROWSER_START_HYPER_AGENT_TASK` and its status and result tools follow the same pattern with HyperAgent. `max_steps` is required on Instant and is charged in full when the task starts, so keep it small.
+
+## Anchor Browser
+
+`ANCHOR_BROWSER_START_BROWSER_SESSION` opens a browser and returns its `id` and `live_url`. `ANCHOR_BROWSER_PERFORM_WEB_TASK` is synchronous: it returns `status` and `result` when the agent is done. `ANCHOR_BROWSER_END_BROWSER_SESSION` closes the browser.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+
+```python title="anchor.py"
+import os
+
+from composio import Composio
+
+composio = Composio()
+session = composio.create(user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["anchor_browser"])
+
+
+def run(slug: str, arguments: dict) -> dict:
+    result = session.execute(slug, arguments=arguments, account="instant_account")
+    if result.result_type != "completed":
+        raise RuntimeError(f"{slug} failed: {result.error}")
+    return result.data
+
+
+browser = run("ANCHOR_BROWSER_START_BROWSER_SESSION", {"timeout_minutes": 5})
+session_id = browser["id"]
+print("Live view:", browser["live_url"])
+profile_name = f"{os.environ['COMPOSIO_USER_ID']}-profile"
+try:
+    # First session for this user: save its browser as their profile.
+    run("ANCHOR_BROWSER_CREATE_PROFILE", {"name": profile_name, "session_id": session_id})
+    task = run(
+        "ANCHOR_BROWSER_PERFORM_WEB_TASK",
+        {
+            "prompt": "Open https://example.com and return the page title.",
+            "sessionId": session_id,
+            "max_steps": 3,
+        },
+    )
+    print(task["status"], task["result"])
+finally:
+    run("ANCHOR_BROWSER_END_BROWSER_SESSION", {"session_id": session_id})
+    run("ANCHOR_BROWSER_DELETE_PROFILE", {"name": profile_name})
+```
+
+</Tab>
+<Tab value="TypeScript">
+
+```typescript title="anchor.ts"
+import { Composio } from '@composio/core';
+
+const userId = process.env.COMPOSIO_USER_ID;
+if (!userId) throw new Error('Set COMPOSIO_USER_ID');
+const composio = new Composio();
+const session = await composio.create(userId, { toolkits: ['anchor_browser'] });
+
+async function run(slug: string, args: Record<string, unknown>) {
+  const result = await session.execute(slug, args, { account: 'instant_account' });
+  if (result.resultType !== 'completed') throw new Error(`${slug} failed: ${result.error}`);
+  return result.data as Record<string, any>;
+}
+
+const browser = await run('ANCHOR_BROWSER_START_BROWSER_SESSION', { timeout_minutes: 5 });
+console.log('Live view:', browser.live_url);
+const profileName = `${userId}-profile`;
+try {
+  // First session for this user: save its browser as their profile.
+  await run('ANCHOR_BROWSER_CREATE_PROFILE', { name: profileName, session_id: browser.id });
+  const task = await run('ANCHOR_BROWSER_PERFORM_WEB_TASK', {
+    prompt: 'Open https://example.com and return the page title.',
+    sessionId: browser.id,
+    max_steps: 3,
+  });
+  console.log(task.status, task.result);
+} finally {
+  await run('ANCHOR_BROWSER_END_BROWSER_SESSION', { session_id: browser.id });
+  await run('ANCHOR_BROWSER_DELETE_PROFILE', { name: profileName });
+}
+```
+
+</Tab>
+<Tab value="API">
+
+```bash title="anchor.sh"
+API=https://backend.composio.dev/api/v3.1/tool_router/session
+SESSION_ID=$(curl -s -X POST $API \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["anchor_browser"]}}' \
+  | jq -r '.session_id')
+
+BROWSER_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "ANCHOR_BROWSER_START_BROWSER_SESSION", "arguments": {"timeout_minutes": 5}, "account": "instant_account"}' \
+  | jq -r '.data.id')
+PROFILE_NAME="$COMPOSIO_USER_ID-profile"
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "ANCHOR_BROWSER_CREATE_PROFILE", "arguments": {"name": "'"$PROFILE_NAME"'", "session_id": "'"$BROWSER_ID"'"}, "account": "instant_account"}' \
+  | jq '.result_type'
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "ANCHOR_BROWSER_PERFORM_WEB_TASK", "arguments": {"prompt": "Open https://example.com and return the page title.", "sessionId": "'"$BROWSER_ID"'", "max_steps": 3}, "account": "instant_account"}' \
+  | jq '{status: .data.status, result: .data.result}'
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "ANCHOR_BROWSER_END_BROWSER_SESSION", "arguments": {"session_id": "'"$BROWSER_ID"'"}, "account": "instant_account"}' \
+  | jq '.result_type'
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "ANCHOR_BROWSER_DELETE_PROFILE", "arguments": {"name": "'"$PROFILE_NAME"'"}, "account": "instant_account"}' \
+  | jq '.result_type'
+```
+
+</Tab>
+</Tabs>
+
+`ANCHOR_BROWSER_CREATE_PROFILE` saves the running session as the user's profile when that session ends. On later sessions, pass `browser: {"profile": {"name": profile_name, "persist": true}}` to load the profile and save changes back. Keep each task short; split long jobs into several task calls on the same session.
+
+## Kernel
+
+Kernel has no agent on Instant: your code or your own model decides which page to read next. Instant browsers are headless only, so there is no live view, screenshots are blank, and keyboard and mouse input don't reach the page. Use Kernel to read pages through a browser that keeps the user's cookies.
+
+`KERNEL_CREATE_BROWSER` requires `timeout_seconds` on Instant. `KERNEL_BROWSER_CURL` fetches a URL through the browser. `KERNEL_DELETE_BROWSER` closes it and saves the profile.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+
+```python title="kernel.py"
+import os
+
+from composio import Composio
+
+composio = Composio()
+session = composio.create(user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["kernel"])
+
+
+def run(slug: str, arguments: dict) -> dict:
+    result = session.execute(slug, arguments=arguments, account="instant_account")
+    if result.result_type != "completed":
+        raise RuntimeError(f"{slug} failed: {result.error}")
+    return result.data
+
+
+profile_id = run("KERNEL_CREATE_PROFILE", {})["id"]
+browser = run(
+    "KERNEL_CREATE_BROWSER",
+    {"timeout_seconds": 30, "profile": {"id": profile_id, "save_changes": True}},
+)
+browser_id = browser.get("session_id") or browser["id"]
+try:
+    page = run(
+        "KERNEL_BROWSER_CURL",
+        {"id_or_name": browser_id, "url": "https://example.com", "timeout_ms": 20000},
+    )
+    print(page["status"], page["body"][:200])
+finally:
+    run("KERNEL_DELETE_BROWSER", {"id_or_name": browser_id})
+    run("KERNEL_DELETE_PROFILE", {"id_or_name": profile_id})
+```
+
+</Tab>
+<Tab value="TypeScript">
+
+```typescript title="kernel.ts"
+import { Composio } from '@composio/core';
+
+const userId = process.env.COMPOSIO_USER_ID;
+if (!userId) throw new Error('Set COMPOSIO_USER_ID');
+const composio = new Composio();
+const session = await composio.create(userId, { toolkits: ['kernel'] });
+
+async function run(slug: string, args: Record<string, unknown>) {
+  const result = await session.execute(slug, args, { account: 'instant_account' });
+  if (result.resultType !== 'completed') throw new Error(`${slug} failed: ${result.error}`);
+  return result.data as Record<string, any>;
+}
+
+const profile = await run('KERNEL_CREATE_PROFILE', {});
+const browser = await run('KERNEL_CREATE_BROWSER', {
+  timeout_seconds: 30,
+  profile: { id: profile.id, save_changes: true },
+});
+const browserId = browser.session_id ?? browser.id;
+try {
+  const page = await run('KERNEL_BROWSER_CURL', {
+    id_or_name: browserId,
+    url: 'https://example.com',
+    timeout_ms: 20000,
+  });
+  console.log(page.status, String(page.body).slice(0, 200));
+} finally {
+  await run('KERNEL_DELETE_BROWSER', { id_or_name: browserId });
+  await run('KERNEL_DELETE_PROFILE', { id_or_name: profile.id });
+}
+```
+
+</Tab>
+<Tab value="API">
+
+```bash title="kernel.sh"
+API=https://backend.composio.dev/api/v3.1/tool_router/session
+SESSION_ID=$(curl -s -X POST $API \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["kernel"]}}' \
+  | jq -r '.session_id')
+
+PROFILE_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "KERNEL_CREATE_PROFILE", "arguments": {}, "account": "instant_account"}' \
+  | jq -r '.data.id')
+
+BROWSER_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "KERNEL_CREATE_BROWSER", "arguments": {"timeout_seconds": 30, "profile": {"id": "'"$PROFILE_ID"'", "save_changes": true}}, "account": "instant_account"}' \
+  | jq -r '.data.session_id // .data.id')
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "KERNEL_BROWSER_CURL", "arguments": {"id_or_name": "'"$BROWSER_ID"'", "url": "https://example.com", "timeout_ms": 20000}, "account": "instant_account"}' \
+  | jq '{status: .data.status, body: .data.body[:200]}'
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "KERNEL_DELETE_BROWSER", "arguments": {"id_or_name": "'"$BROWSER_ID"'"}, "account": "instant_account"}' \
+  | jq '.result_type'
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "KERNEL_DELETE_PROFILE", "arguments": {"id_or_name": "'"$PROFILE_ID"'"}, "account": "instant_account"}' \
+  | jq '.result_type'
+```
+
+</Tab>
+</Tabs>
+
+Each user can hold up to three active Kernel browsers, so delete each one when you're done, including on errors.
+
+## Prices on Instant
+
+Calls are charged to your Composio balance. These are the published rates when this page was written; [check the current rate](/docs/instant-tools#find-supported-tools-and-rates) for any tool before you rely on it.
+
+| Tool | Rate |
+|---|---|
+| `BROWSERBASE_TOOL_RUN_AGENT`, `BROWSERBASE_TOOL_RESUME_RUN` | $0.25 per run or resume |
+| `HYPERBROWSER_CREATE_SESSION` | $0.10 per browser hour, charged at start for `timeout_minutes` |
+| `HYPERBROWSER_START_BROWSER_USE_TASK`, `HYPERBROWSER_START_HYPER_AGENT_TASK` | $0.02 per step × `max_steps`, charged at start; plus $0.10 per browser hour when no `session_id` is given |
+| `ANCHOR_BROWSER_START_BROWSER_SESSION` | $0.01 per session + $0.001 per minute of the session length, charged at start |
+| `ANCHOR_BROWSER_PERFORM_WEB_TASK` | $0.10 per step used, up to `max_steps`; +$0.03 when no session is given |
+| `KERNEL_CREATE_BROWSER` | $0.001 per browser minute, charged up front for `timeout_seconds` |
+
+Status, result, stop, profile, and live view tools in these scripts are $0. Kernel browser calls are $0 while they finish within the browser's timeout. Browser time is charged up front, so closing a browser early doesn't refund it.
+
+## Clean up
+
+Close every browser you open: `BROWSERBASE_TOOL_STOP_RUN` (or let the run finish), `HYPERBROWSER_STOP_SESSION`, `ANCHOR_BROWSER_END_BROWSER_SESSION`, and `KERNEL_DELETE_BROWSER`. An open browser holds resources until its timeout.
+
+Keep a user's profile while they use your application, and delete it when they sign out or leave: `BROWSERBASE_TOOL_DELETE_CONTEXT`, `HYPERBROWSER_DELETE_PROFILE`, `ANCHOR_BROWSER_DELETE_PROFILE`, or `KERNEL_DELETE_PROFILE`. For Hyperbrowser, stop the browser before deleting its profile.
+
+To confirm each call ran on Instant and see what it cost, check `metadata.credential_source` and `metadata.instant_charge` in the [execution logs](/reference/api-reference/logs/postLogsToolExecution).
