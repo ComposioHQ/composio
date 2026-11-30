@@ -4,7 +4,7 @@ description: Move a browser agent from Browser Use to Hyperbrowser on Instant, w
 keywords: [migrate, browser use, hyperbrowser, instant, browser agent, live view, profile, skill]
 ---
 
-Hyperbrowser is an alternative to Browser Use on [Instant](/docs/instant-tools). It runs the same open-source Browser Use agent, so your task text carries over. Like every Instant toolkit, it runs on Composio's Hyperbrowser account and bills your organization's prepaid balance: you don't need a Hyperbrowser key or a user connection.
+Hyperbrowser is an alternative to Browser Use on [Instant](/docs/instant-tools). It runs the same open-source Browser Use agent, so your task text carries over. Like every Instant toolkit, it runs on Composio's Hyperbrowser account and bills your organization's prepaid balance. You don't need a Hyperbrowser key or a user connection.
 
 This guide works for any app: one that called Composio's `BROWSER_USE_*` tools, Browser Use Cloud's API or SDK, a Browser Use browser over CDP, the open-source `browser-use` library, or a Browser Use MCP server.
 
@@ -28,6 +28,18 @@ This guide works for any app: one that called Composio's `BROWSER_USE_*` tools, 
 - **Spending cap.** `max_cost_usd` becomes `max_steps`, and every allowed step is charged when the task starts, even if it finishes early.
 - **Task IDs.** Pass back the `id` from the start call. Status and result responses echo a shorter ID that Instant refuses.
 - **Options Instant refuses.** Proxies, CAPTCHA solving, extensions, custom browser arguments and your own model keys.
+
+## Pricing on Instant
+
+Charged to your prepaid balance when the call starts. [Check current rates](/docs/instant-tools#find-supported-tools-and-rates) before you go live.
+
+| Tool | Charge |
+|---|---|
+| `HYPERBROWSER_START_BROWSER_USE_TASK` | $0.02 per step × `max_steps`, plus $0.10 per browser hour if the task opens its own browser (none with `session_id`) |
+| `HYPERBROWSER_CREATE_SESSION` | $0.10 per browser hour, for the whole `timeout_minutes` you set |
+| Every other tool in this guide | $0 |
+
+A 10-step task on a browser you already opened costs $0.20.
 
 ## Before you start
 
@@ -63,7 +75,7 @@ d=~/.codex/skills/migrate-browser-use-to-hyperbrowser && mkdir -p $d && for f in
 </Tab>
 </Tabs>
 
-You can skip this step: the prompt below asks your agent to download the skill if it isn't there. If your agent has no skills folder, open `https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/SKILL.md` and paste it into the chat.
+You can skip this step. The prompt below asks your agent to download the skill if it isn't there. If your agent has no skills folder, open `https://docs.composio.dev/assets/skills/migrate-browser-use-to-hyperbrowser/SKILL.md` and paste it into the chat.
 </Step>
 
 <Step>
@@ -110,23 +122,11 @@ The agent ends with the files it changed, each Browser Use feature and its repla
 
 | What you see | Why, and what to do |
 |---|---|
-| Status never finishes | The app reads `status` from the wrong level. It's at `data.status`; only `steps` and `final_result` are under `data.data`. |
+| Status never finishes | The app reads `status` from the wrong level. It's at `data.status`. Only `steps` and `final_result` are under `data.data`. |
 | A task ID is refused (6602) | The app passed back the ID echoed by a status read. Use the `id` from the start call. |
 | 6604 tool not allowed | That tool or option isn't on Instant, for example `LIST_SESSIONS`, proxies or your own model keys. |
 | The answer came from a different model | Hyperbrowser can upgrade the requested `llm`. Show `job_params.llm`. |
 | The bill is higher than the task | `max_steps` and the browser's `timeout_minutes` are charged in full at start. Lower both. |
-
-## Pricing on Instant
-
-Charged to your prepaid balance when the call starts. [Check current rates](/docs/instant-tools#find-supported-tools-and-rates) before you go live.
-
-| Tool | Charge |
-|---|---|
-| `HYPERBROWSER_START_BROWSER_USE_TASK` | $0.02 per step × `max_steps`, plus $0.10 per browser hour if the task opens its own browser (none with `session_id`) |
-| `HYPERBROWSER_CREATE_SESSION` | $0.10 per browser hour, for the whole `timeout_minutes` you set |
-| Every other tool in this guide | $0 |
-
-A 10-step task on a browser you already opened costs $0.20.
 
 ## Checklist
 

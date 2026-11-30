@@ -4,7 +4,7 @@ description: Move a browser agent from Browser Use to Browserbase on Instant, wi
 keywords: [migrate, browser use, browserbase, instant, browser agent, live view, context, profile, pause, resume, skill]
 ---
 
-Browserbase is an alternative to Browser Use on [Instant](/docs/instant-tools). It keeps sign-ins in a saved profile, pauses a run while your user signs in, returns results shaped by a JSON Schema, and gives you an embeddable live view. Like every Instant toolkit, it runs on Composio's Browserbase account and bills your organization's prepaid balance: you don't need a Browserbase key or a user connection.
+Browserbase is an alternative to Browser Use on [Instant](/docs/instant-tools). It keeps sign-ins in a saved profile, pauses a run while your user signs in, returns results shaped by a JSON Schema, and gives you an embeddable live view. Like every Instant toolkit, it runs on Composio's Browserbase account and bills your organization's prepaid balance. You don't need a Browserbase key or a user connection.
 
 This guide works for any app: one that called Composio's `BROWSER_USE_*` tools, Browser Use Cloud's API or SDK, a Browser Use browser over CDP, the open-source `browser-use` library, or a Browser Use MCP server.
 
@@ -16,7 +16,7 @@ Browserbase calls a profile a **context**, so the tools are `BROWSERBASE_TOOL_CR
 |---|---|---|
 | Saved cookies and sign-ins | profile | context, passed as `profile_id` |
 | One running cloud browser | browser session | session, `sessionId`. Each run creates its own |
-| Keeping a browser open between tasks | `keep_alive`, `session_id` | not available; the profile carries sign-ins between runs |
+| Keeping a browser open between tasks | `keep_alive`, `session_id` | not available. The profile carries sign-ins between runs |
 | One task for the AI agent | run, `run_id` | run (`BROWSERBASE_TOOL_RUN_AGENT`), `runId`, passed back as `run_id` |
 | The agent's steps | run events | run messages (`BROWSERBASE_TOOL_LIST_RUN_MESSAGES`) |
 | The page a person watches and controls | `live_view_url` | `live_url` from `BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS` |
@@ -27,11 +27,24 @@ Browserbase calls a profile a **context**, so the tools are `BROWSERBASE_TOOL_CR
 
 Browserbase has no equivalent for these Browser Use inputs. Each one is refused with an error if you send it:
 
-- **`model`.** Browserbase picks the agent model. Remove any Fast / Accurate picker.
+- **`model`.** Browserbase picks the agent model. Remove any picker for Fast and Accurate modes.
 - **`max_cost_usd`.** There is no per-run cap. A run is a flat $0.25.
 - **`keep_alive` and `session_id` on a run.** Each run gets a fresh browser. Keep sign-ins with a profile instead.
 
 If your product depends on choosing the model, a per-run spending cap or follow-ups in the same open browser, see [Browser Use to Hyperbrowser](/docs/migration-guide/browser-use-to-hyperbrowser).
+
+## Pricing on Instant
+
+Charged to your prepaid balance when the call starts. [Check current rates](/docs/instant-tools#find-supported-tools-and-rates) before you go live.
+
+| Tool | Charge |
+|---|---|
+| `BROWSERBASE_TOOL_RUN_AGENT` | $0.25 per run |
+| `BROWSERBASE_TOOL_RESUME_RUN` | $0.25 per resume |
+| `BROWSERBASE_TOOL_CREATE_SESSION` (only if you drive the browser yourself) | $0.12 per browser hour, for the whole timeout you set |
+| Every other tool in this guide | $0 |
+
+A run that pauses once for sign-in costs $0.50.
 
 ## Before you start
 
@@ -67,7 +80,7 @@ d=~/.codex/skills/migrate-browser-use-to-browserbase && mkdir -p $d && for f in 
 </Tab>
 </Tabs>
 
-You can skip this step: the prompt below asks your agent to download the skill if it isn't there. If your agent has no skills folder, open `https://docs.composio.dev/assets/skills/migrate-browser-use-to-browserbase/SKILL.md` and paste it into the chat.
+You can skip this step. The prompt below asks your agent to download the skill if it isn't there. If your agent has no skills folder, open `https://docs.composio.dev/assets/skills/migrate-browser-use-to-browserbase/SKILL.md` and paste it into the chat.
 </Step>
 
 <Step>
@@ -119,19 +132,6 @@ The agent ends with the files it changed, each Browser Use feature and its repla
 | No live view appears | A simple task can finish with a page fetch and no browser. Show the live view only once `GET_RUN` returns a `sessionId`. |
 | The live view keeps reloading | Each `GET_SESSION_DEBUG_URLS` call returns a new URL. Keep the first one for the run. |
 | An ID is refused (6602) | The ID belongs to another user, or was changed. Pass IDs back exactly as returned. |
-
-## Pricing on Instant
-
-Charged to your prepaid balance when the call starts. [Check current rates](/docs/instant-tools#find-supported-tools-and-rates) before you go live.
-
-| Tool | Charge |
-|---|---|
-| `BROWSERBASE_TOOL_RUN_AGENT` | $0.25 per run |
-| `BROWSERBASE_TOOL_RESUME_RUN` | $0.25 per resume |
-| `BROWSERBASE_TOOL_CREATE_SESSION` (only if you drive the browser yourself) | $0.12 per browser hour, for the whole timeout you set |
-| Every other tool in this guide | $0 |
-
-A run that pauses once for sign-in costs $0.50.
 
 ## Checklist
 
