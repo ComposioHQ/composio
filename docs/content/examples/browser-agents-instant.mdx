@@ -1,18 +1,19 @@
 ---
 title: Run browser agents with Instant
-description: Run Browserbase, Hyperbrowser, Anchor Browser, and Kernel browsers through Composio Instant, with no provider account or API key.
-keywords: [browser agent, browser automation, instant, browserbase, hyperbrowser, anchor browser, kernel, live view, profiles, python, typescript]
+description: Run Browser Use, Browserbase, Hyperbrowser, Anchor Browser, and Kernel browsers through Composio Instant, with no provider account or API key.
+keywords: [browser agent, browser automation, instant, browser use, browserbase, hyperbrowser, anchor browser, kernel, live view, profiles, python, typescript]
 gallery:
   categories: [General agents]
-  logos: [browserbase_tool, hyperbrowser, anchor_browser, kernel]
+  logos: [browser_use, browserbase_tool, hyperbrowser, anchor_browser, kernel]
 ---
 
-Run a cloud browser for each of your users without creating a Browserbase, Hyperbrowser, Anchor Browser, or Kernel account. With [Instant Tools](/docs/instant-tools), Composio runs these tools on its own provider accounts and charges your organization's Composio balance.
+Run a cloud browser for each of your users without creating a Browser Use, Browserbase, Hyperbrowser, Anchor Browser, or Kernel account. With [Instant Tools](/docs/instant-tools), Composio runs these tools on its own provider accounts and charges your organization's Composio balance.
 
 The patterns apply to any application or agent that drives a browser for its users: a chat assistant, a background job, or your own tool loop. Each section below is a complete script. It opens a browser for one user, runs a small task on `https://example.com`, prints the result, and then closes the browser and deletes the profile it created.
 
 | Toolkit | Browser agent | Live view | Keeps sign-ins with |
 |---|---|---|---|
+| Browser Use (`browser_use`) | Yes, streamed as run events | Yes | A session kept open between runs |
 | Browserbase (`browserbase_tool`) | Yes, with pause and resume | Yes | A profile (context), loaded into each run's fresh browser |
 | Hyperbrowser (`hyperbrowser`) | Yes, the open-source browser-use agent or HyperAgent | Yes | A profile saved when the browser stops |
 | Anchor Browser (`anchor_browser`) | Yes, one blocking task call | Yes | A named profile saved from a running session |
@@ -52,6 +53,191 @@ Every script calls tools through a [Session](/docs/instant-tools#give-your-agent
 Profile, browser, session, and run IDs returned on Instant are signed to the user who created them. Store them next to that user and pass them back unchanged. A call that uses another user's ID, or an ID with its signature removed, is refused before it reaches the provider.
 
 Live view URLs carry no extra authentication. Show them only to the user who owns the browser, and don't log them.
+
+## Browser Use
+
+`BROWSER_USE_START_RUN` starts Browser Use's agent on your task and returns a run `id`. Read the run's events with `BROWSER_USE_LIST_RUN_EVENTS` until it finishes; the live view URL arrives in a `browser.ready` event. `BROWSER_USE_GET_RUN` returns the final status and answer.
+
+### What the example contains
+
+| Part | What it does |
+|---|---|
+| Run (`BROWSER_USE_START_RUN`) | Starts the agent on your `task`. `model` picks the agent model, and `max_cost_usd` caps what the run can spend. Returns the run `id`. |
+| Event loop (`BROWSER_USE_LIST_RUN_EVENTS`) | Returns the run's events in order as `items`. Pass `next_cursor` back as `after` to read only new events. Stop when you see `run.completed`, `run.failed`, or `run.cancelled`. |
+| Live view | A `browser.ready` or `browser.attached` event carries `data.live_view_url`. Embed it in an `iframe` so the user can watch. |
+| Result (`BROWSER_USE_GET_RUN`) | `run.status` and `run.result` (or `run.error`) once the run has ended. |
+| Stop (`BROWSER_USE_CANCEL_RUN`) | Cancels a run that is still going, for example when the user presses Stop. |
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+
+```python title="browser_use.py"
+import os
+import time
+
+from composio import Composio
+
+composio = Composio()
+session = composio.create(user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["browser_use"])
+
+
+def run(slug: str, arguments: dict) -> dict:
+    result = session.execute(slug, arguments=arguments, account="instant_account")
+    if result.result_type != "completed":
+        raise RuntimeError(f"{slug} failed: {result.error}")
+    return result.data
+
+
+started = run(
+    "BROWSER_USE_START_RUN",
+    {
+        "task": "Open https://example.com and return the page title.",
+        "model": "bu-ultrafast",
+        "max_cost_usd": 0.10,
+    },
+)
+run_id = started["id"]
+cursor, live_url, finished = None, None, False
+try:
+    while not finished:
+        arguments = {"run_id": run_id, "limit": 200}
+        if cursor:
+            arguments["after"] = cursor
+        page = run("BROWSER_USE_LIST_RUN_EVENTS", arguments)
+        for event in page.get("items", []):
+            if event["type"] in ("browser.ready", "browser.attached") and live_url is None:
+                live_url = event["data"]["live_view_url"]
+                print("Live view:", live_url)
+            if event["type"] in ("run.completed", "run.failed", "run.cancelled"):
+                finished = True
+        cursor = page.get("next_cursor") or cursor
+        time.sleep(3)
+except KeyboardInterrupt:
+    run("BROWSER_USE_CANCEL_RUN", {"run_id": run_id})
+    raise
+
+final = run("BROWSER_USE_GET_RUN", {"run_id": run_id})["run"]
+print(final["status"], final.get("result") or final.get("error"))
+```
+
+</Tab>
+<Tab value="TypeScript">
+
+```typescript title="browser_use.ts"
+import { Composio } from '@composio/core';
+
+const userId = process.env.COMPOSIO_USER_ID;
+if (!userId) throw new Error('Set COMPOSIO_USER_ID');
+const composio = new Composio();
+const session = await composio.create(userId, { toolkits: ['browser_use'] });
+
+async function run(slug: string, args: Record<string, unknown>) {
+  const result = await session.execute(slug, args, { account: 'instant_account' });
+  if (result.resultType !== 'completed') throw new Error(`${slug} failed: ${result.error}`);
+  return result.data as Record<string, any>;
+}
+
+const started = await run('BROWSER_USE_START_RUN', {
+  task: 'Open https://example.com and return the page title.',
+  model: 'bu-ultrafast',
+  max_cost_usd: 0.1,
+});
+const runId = started.id;
+let cursor: string | undefined;
+let liveUrl: string | undefined;
+let finished = false;
+const stop = () => run('BROWSER_USE_CANCEL_RUN', { run_id: runId }).finally(() => process.exit(1));
+process.once('SIGINT', stop);
+
+while (!finished) {
+  const page = await run('BROWSER_USE_LIST_RUN_EVENTS', {
+    run_id: runId,
+    limit: 200,
+    ...(cursor ? { after: cursor } : {}),
+  });
+  for (const event of page.items ?? []) {
+    if (['browser.ready', 'browser.attached'].includes(event.type) && !liveUrl) {
+      liveUrl = event.data.live_view_url;
+      console.log('Live view:', liveUrl);
+    }
+    if (['run.completed', 'run.failed', 'run.cancelled'].includes(event.type)) finished = true;
+  }
+  cursor = page.next_cursor ?? cursor;
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+}
+process.off('SIGINT', stop);
+
+const final = (await run('BROWSER_USE_GET_RUN', { run_id: runId })).run;
+console.log(final.status, final.result ?? final.error);
+```
+
+</Tab>
+<Tab value="API">
+
+```bash title="browser_use.sh"
+API=https://backend.composio.dev/api/v3.1/tool_router/session
+SESSION_ID=$(curl -s -X POST $API \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["browser_use"]}}' \
+  | jq -r '.session_id')
+
+RUN_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "BROWSER_USE_START_RUN", "arguments": {"task": "Open https://example.com and return the page title.", "model": "bu-ultrafast", "max_cost_usd": 0.1}, "account": "instant_account"}' \
+  | jq -r '.data.id')
+
+# Read all events so far; repeat every few seconds until a run.completed, run.failed or run.cancelled event appears.
+# The live view URL is in the browser.ready event. To stop the run early, call BROWSER_USE_CANCEL_RUN with the same run_id.
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "BROWSER_USE_LIST_RUN_EVENTS", "arguments": {"run_id": "'"$RUN_ID"'", "limit": 200}, "account": "instant_account"}' \
+  | jq '{events: [.data.items[] | {type, live_view_url: .data.live_view_url}], next_cursor: .data.next_cursor}'
+
+curl -s -X POST $API/$SESSION_ID/execute \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"tool_slug": "BROWSER_USE_GET_RUN", "arguments": {"run_id": "'"$RUN_ID"'"}, "account": "instant_account"}' \
+  | jq '{status: .data.run.status, result: .data.run.result}
+```
+
+</Tab>
+</Tabs>
+
+To run a follow-up task in the same browser, pass the `session_id` returned by the first run and set `keep_alive` (seconds) so the browser stays open between runs.
+
+### All tools in this toolkit
+
+Every Browser Use tool you can call with the Instant account. Prices for Browser Use are set per run by `max_cost_usd`. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/browser_use) for every argument and response field.
+
+**Runs**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSER_USE_CANCEL_RUN` | Idempotently cancel an in-flight browser-agent run; completed work cannot be resumed by this call. | `run_id` | No separate charge |
+| `BROWSER_USE_GET_RUN` | Get a run's full result, usage, and optionally its ordered input-file attachments. | `run_id` | No separate charge |
+| `BROWSER_USE_GET_RUN_STATUS` | Read a run's lightweight indexed status for caller-controlled polling. | `run_id` | No separate charge |
+| `BROWSER_USE_LIST_RUNS` | List browser-agent runs, optionally restricted to one conversation session, one page at a time. | None | No separate charge |
+| `BROWSER_USE_LIST_RUN_EVENTS` | Read one page of a run's execution events incrementally, with optional event output payloads. | `run_id` | No separate charge |
+| `BROWSER_USE_START_RUN` | Start an asynchronous hosted browser-agent task that may make irreversible changes on external sites, with an optional max_cost_usd run cost cap. | `task` | Up to the `max_cost_usd` you set |
+
+**Profiles**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSER_USE_CREATE_PROFILE` | Create a persistent browser profile for reusable cookies and browser state. | None | No separate charge |
+| `BROWSER_USE_DELETE_PROFILE` | Permanently delete a persistent browser profile and its configuration. | `profile_id` | No separate charge |
+| `BROWSER_USE_LIST_PROFILES` | List or search persistent browser profiles one page at a time. | None | No separate charge |
+
+### Try it with your own task
+
+Replace the task in the script with your own. For example:
+
+```text
+Open https://news.ycombinator.com and return the titles of the top three stories.
+```
 
 ## Browserbase
 
@@ -251,6 +437,64 @@ curl -s -X POST $API/$SESSION_ID/execute \
 A simple task can be answered without opening a browser, so a run may finish with no `sessionId` and no live view. In an application, create the profile once per user and delete it only when the user signs out.
 
 
+### All tools in this toolkit
+
+Every Browserbase tool you can call with the Instant account. Any other `BROWSERBASE_TOOL_*` tool needs your own Browserbase connection. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/browserbase_tool) for every argument and response field.
+
+**Agent runs**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSERBASE_TOOL_GET_RUN` | Retrieve a browser agent run's current status, result, and session details. | `run_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_RUN_USAGE` | Get the model token usage and model cost of a browser agent run. | `run_id` | $0 per request |
+| `BROWSERBASE_TOOL_LIST_RUN_MESSAGES` | List a page of a browser agent run's messages, oldest first, with assistant or tool roles and text or typed content parts. | `run_id` | $0 per request |
+| `BROWSERBASE_TOOL_RESUME_RUN` | Resume only a PAUSED browser agent run with optional additional input. | `run_id` | $0.25 per agent run resume; check the run's exact model cost with Get Browserbase Agent Run Usage using the same runId |
+| `BROWSERBASE_TOOL_RUN_AGENT` | Start a browser agent run to complete a task using web search and browser tools. | `task` | $0.25 per agent run; check the run's exact model cost with Get Browserbase Agent Run Usage using the same runId |
+| `BROWSERBASE_TOOL_STOP_RUN` | Request that an in-progress browser agent run stop. | `run_id` | $0 per request |
+
+**Profiles (contexts)**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSERBASE_TOOL_CREATE_CONTEXT` | Create a reusable browser context; the API key can select the project. | None | $0 per request |
+| `BROWSERBASE_TOOL_DELETE_CONTEXT` | Delete a browser context and all its stored data (cookies, localStorage, etc.). | `profile_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_CONTEXT` | Return metadata for a browser context by ID. | `profile_id` | $0 per request |
+| `BROWSERBASE_TOOL_LIST_PROFILES` | List your browser profiles (contexts), like Browser Use's List Profiles. | None | $0 per request |
+
+**Browser sessions and live view**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSERBASE_TOOL_CREATE_SESSION` | Create an isolated Browserbase session and return its connection details. | None | $0.12 per browser hour, charged at start for the timeout you set |
+| `BROWSERBASE_TOOL_DELETE_SESSION_DOWNLOADS` | Delete all file downloads from a specific browser session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_DOWNLOAD_SESSION_ARTIFACTS` | Download a completed session's generated files as a ZIP archive. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_SESSION` | Return status, connection details, and timestamps for a browser session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS` | Return live debugger and WebSocket URLs for a running browser session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_SESSION_LOGS` | Return network request and response events captured during a browser session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_SESSION_REPLAY` | Return HLS replay metadata and page playlist paths for a recorded session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_SESSION_REPLAY_PAGE` | Return the HLS M3U8 playlist for one recorded replay page. | `session_id`, `pageId` | $0 per request |
+| `BROWSERBASE_TOOL_LIST_SESSIONS` | List browser sessions, optionally filtered by status or user metadata. | None | $0 per request |
+| `BROWSERBASE_TOOL_RELEASE_SESSION` | Irreversibly request release of a running browser session, ending it before its configured timeout so Browserbase stops billing browser time. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_UPLOAD_SESSION_FILE` | Upload one file so browser interactions can select it in a file input field. | `session_id`, `file` | $0 per request |
+| `BROWSERBASE_TOOL_UPLOAD_SESSION_FILES` | Upload multiple files to one browser session for file-input interactions. | `session_id`, `files` | $0 per request |
+
+**Files, downloads and recordings**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSERBASE_TOOL_DELETE_DOWNLOAD` | Delete a download file from storage and mark it as deleted. | `id` | $0 per request |
+| `BROWSERBASE_TOOL_GET_DOWNLOAD` | Get a single download by ID as metadata or a downloadable file object. | `id` | $0 per request |
+| `BROWSERBASE_TOOL_LIST_DOWNLOADS` | List one page of download metadata for a required browser session. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_LIST_RECORDING_DOWNLOADS` | Poll per-page MP4 assembly after requesting recording downloads until every page is COMPLETED or FAILED. | `session_id` | $0 per request |
+| `BROWSERBASE_TOOL_REQUEST_RECORDING_DOWNLOADS` | Start asynchronous MP4 assembly for every recorded page of a completed session, then poll List Recording Downloads until every page is COMPLETED or FAILED. | `session_id` | $0 per request |
+
+**Search and page fetch**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `BROWSERBASE_TOOL_FETCH_PAGE` | Fetch a page and return its content, headers, and metadata. | `url` | $0.50 per 1,000 raw page fetches; $4.00 per 1,000 markdown fetches |
+| `BROWSERBASE_TOOL_WEB_SEARCH` | Perform a web search and return structured results. | `query` | $0.005 per search (default parallel advanced); $0.001 parallel fast, $0.007 exa fast, $0.012 exa deep |
+
 ### Try it with your own task
 
 Replace the task in the script with your own. For example:
@@ -261,7 +505,7 @@ Open https://news.ycombinator.com and return the titles of the top three stories
 
 ## Hyperbrowser
 
-`HYPERBROWSER_CREATE_SESSION` opens a browser for the user's profile and returns its `live_url` immediately. Run tasks on it with `session_id` and `keep_browser_open`, then poll `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` and read the answer from `HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT`. `HYPERBROWSER_STOP_SESSION` closes the browser and saves its cookies into the profile.
+`HYPERBROWSER_CREATE_SESSION` opens a browser for the user's profile and returns its `live_url` immediately. Run tasks on it with `session_id` and `keep_browser_open`, then poll `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` until it ends; its last response holds the answer. `HYPERBROWSER_STOP_SESSION` closes the browser and saves its cookies into the profile.
 
 ### What the example contains
 
@@ -272,7 +516,7 @@ Open https://news.ycombinator.com and return the titles of the top three stories
 | Live view | `live_url` is available as soon as the browser opens. Embed it in an `iframe`. |
 | Task (`HYPERBROWSER_START_BROWSER_USE_TASK`) | Runs the open-source browser-use agent on your `task` in that browser. `max_steps` is required; `keep_browser_open` lets you run more tasks on the same browser. Returns the task `id`. |
 | Status loop (`HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS`) | Reads `status` until it is `completed`, `failed`, or `stopped`. |
-| Result (`HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT`) | `data.final_result` holds the agent's answer, and `data.steps` lists what it did. |
+| Result | When the status is final, the same status response holds the answer in `data.final_result` and the agent's steps in `data.steps`. |
 | Cleanup (`HYPERBROWSER_STOP_SESSION`, `HYPERBROWSER_DELETE_PROFILE`) | Stopping the browser saves cookies into the profile. Stop before you delete the profile. |
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
@@ -318,8 +562,7 @@ try:
         if status["status"] in ("completed", "failed", "stopped"):
             break
         time.sleep(3)
-    result = run("HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT", {"run_id": run_id})
-    print(status["status"], result["data"]["final_result"])
+    print(status["status"], status["data"]["final_result"])
 finally:
     # Stopping the browser saves its cookies into the profile.
     run("HYPERBROWSER_STOP_SESSION", {"session_id": browser["id"]})
@@ -362,8 +605,7 @@ try {
     await new Promise((resolve) => setTimeout(resolve, 3000));
     status = await run('HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS', { run_id: task.id });
   } while (!['completed', 'failed', 'stopped'].includes(status.status));
-  const result = await run('HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT', { run_id: task.id });
-  console.log(status.status, result.data.final_result);
+  console.log(status.status, status.data.final_result);
 } finally {
   // Stopping the browser saves its cookies into the profile.
   await run('HYPERBROWSER_STOP_SESSION', { session_id: browser.id });
@@ -412,8 +654,9 @@ done
 curl -s -X POST $API/$SESSION_ID/execute \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"tool_slug": "HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT", "arguments": {"run_id": "'"$RUN_ID"'"}, "account": "instant_account"}' \
+  -d '{"tool_slug": "HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS", "arguments": {"run_id": "'"$RUN_ID"'"}, "account": "instant_account"}' \
   | jq '.data.data.final_result'
+
 
 curl -s -X POST $API/$SESSION_ID/execute \
   -H "x-api-key: $COMPOSIO_API_KEY" \
@@ -433,6 +676,57 @@ curl -s -X POST $API/$SESSION_ID/execute \
 
 `HYPERBROWSER_START_HYPER_AGENT_TASK` and its status and result tools follow the same pattern with HyperAgent. `max_steps` is required on Instant and is charged in full when the task starts, so keep it small.
 
+
+### All tools in this toolkit
+
+Every Hyperbrowser tool you can call with the Instant account. Proxies, CAPTCHA solving, extensions, and custom model keys are refused on Instant. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/hyperbrowser) for every argument and response field.
+
+**Agent tasks**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `HYPERBROWSER_GET_BROWSER_USE_TASK_RESULT` | Deprecated. Use `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS`, which also returns the answer. | `run_id` | $0 per request |
+| `HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` | Retrieve the current status of a browser-use task. | `run_id` | $0 per request |
+| `HYPERBROWSER_GET_HYPER_AGENT_TASK_RESULT` | Retrieve the status and results of a HyperAgent task. | `run_id` | $0 per request |
+| `HYPERBROWSER_GET_HYPER_AGENT_TASK_STATUS` | Get the current status of a HyperAgent task. | `run_id` | $0 per request |
+| `HYPERBROWSER_START_BROWSER_USE_TASK` | Start an asynchronous browser-use task. | `task` | $0.02 per step x max_steps + $0.10 per browser hour, charged at start; no browser charge with session_id |
+| `HYPERBROWSER_START_HYPER_AGENT_TASK` | Start an asynchronous HyperAgent browser task. | `task` | $0.02 per step x max_steps + $0.10 per browser hour, charged at start; no browser charge with session_id |
+| `HYPERBROWSER_STOP_BROWSER_USE_TASK` | Stop a running browser-use task. | `run_id` | $0 per request |
+| `HYPERBROWSER_STOP_HYPER_AGENT_TASK` | Stop a running HyperAgent task. | `run_id` | $0 per request |
+
+**Browser sessions**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `HYPERBROWSER_CREATE_SESSION` | Create a new browser session with custom stealth, proxy, and privacy settings. | None | $0.10 per browser hour, charged at start for the timeout_minutes you set |
+| `HYPERBROWSER_GET_SESSION_DETAILS` | Retrieve details of a Hyperbrowser session by ID, including status and configuration. | `session_id` | $0 per request |
+| `HYPERBROWSER_GET_SESSION_DOWNLOADS_URL` | Retrieve the downloads URL for a session. | `session_id` | $0 per request |
+| `HYPERBROWSER_GET_SESSION_RECORDING` | Retrieve a browser session's rrweb recording status and, when available, a pre-signed download URL. | `session_id` | $0 per request |
+| `HYPERBROWSER_GET_SESSION_VIDEO_RECORDING_URL` | Retrieve a browser session's video recording status and, when available, a pre-signed download URL. | `session_id` | $0 per request |
+| `HYPERBROWSER_STOP_SESSION` | Stop a running session by ID. | `session_id` | $0 per request |
+
+**Profiles**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `HYPERBROWSER_CREATE_PROFILE` | Creates a new persistent Hyperbrowser profile for storing browser state (cookies, sessions, etc.). | None | $0 per request |
+| `HYPERBROWSER_DELETE_PROFILE` | Delete a profile. | `profile_id` | $0 per request |
+| `HYPERBROWSER_FORK_PROFILE` | Copy an existing browser profile and its stored browser state into a new profile. | `id` | $0 per request |
+| `HYPERBROWSER_GET_PROFILE` | Retrieves details of a specific Hyperbrowser profile by its UUID. | `profile_id` | $0 per request |
+| `HYPERBROWSER_LIST_PROFILES` | List profiles. | None | $0 per request |
+
+**Scrape, crawl and search**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `HYPERBROWSER_CREATE_SCRAPE_JOB` | Initiate a new scrape job. | `url` | $0.001 per page; $0.010 per page with proxy |
+| `HYPERBROWSER_FETCH_WEB_PAGE` | Fetch a web page and return content in various formats (HTML, Markdown, JSON, screenshot, etc.). | `url` | $0.001 per page; +$0.005 with JSON output, +$0.009 with auto/ultra stealth or location |
+| `HYPERBROWSER_GET_SCRAPE_JOB_RESULT` | Retrieves the status and results of a scrape job. | `id` | $0 per request |
+| `HYPERBROWSER_GET_SCRAPE_JOB_STATUS` | Retrieve the current status of a specific scrape job. | `id` | $0 per request |
+| `HYPERBROWSER_GET_WEB_CRAWL_RESULT` | Retrieve the status and results of a web crawl job. | `id` | $0 per request |
+| `HYPERBROWSER_GET_WEB_CRAWL_STATUS` | Retrieve just the status of a web crawl job without the full results. | `id` | $0 per request |
+| `HYPERBROWSER_SEARCH_WEB` | Perform a web search and retrieve results with titles, URLs, and descriptions. | `query` | $0.005 per search; $0.010 with location |
+| `HYPERBROWSER_START_WEB_CRAWL` | Start an asynchronous web crawl job from a starting URL, with options to follow links and configure content extraction. | `url` | $0.001 per page up to maxPages (default 10); +$0.005 with JSON output, +$0.009 with auto/ultra stealth or location |
 
 ### Try it with your own task
 
@@ -580,6 +874,51 @@ curl -s -X POST $API/$SESSION_ID/execute \
 `ANCHOR_BROWSER_CREATE_PROFILE` saves the running session as the user's profile when that session ends. On later sessions, pass `browser: {"profile": {"name": profile_name, "persist": true}}` to load the profile and save changes back. Keep each task short; split long jobs into several task calls on the same session.
 
 
+### All tools in this toolkit
+
+Every Anchor Browser tool you can call with the Instant account. Any other `ANCHOR_BROWSER_*` tool is refused on Instant. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/anchor_browser) for every argument and response field.
+
+**Browser sessions**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `ANCHOR_BROWSER_END_BROWSER_SESSION` | End a specific browser session by ID. | `session_id` | $0 per request |
+| `ANCHOR_BROWSER_GET_BROWSER_SESSION` | Retrieve detailed information about a specific browser session. | `session_id` | $0 per request |
+| `ANCHOR_BROWSER_GET_SESSION_PAGES` | Retrieve all pages associated with a specific browser session. | `session_id` | $0 per request |
+| `ANCHOR_BROWSER_START_BROWSER_SESSION` | Start a new browser session with optional customizations. | None | $0.01 per session + $0.001 per minute of max_duration, charged at start |
+
+**Agent tasks**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `ANCHOR_BROWSER_PERFORM_WEB_TASK` | Perform autonomous web tasks using AI agents. | `prompt` | $0.10 per step used, up to max_steps (default 10); +$0.03 for a temporary browser when no sessionId is given |
+
+**Profiles**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `ANCHOR_BROWSER_CREATE_PROFILE` | Creates a new browser profile from an active session. | `name`, `session_id` | $0 per request |
+| `ANCHOR_BROWSER_DELETE_PROFILE` | Delete a browser profile by ID. | `name` | $0 per request |
+| `ANCHOR_BROWSER_GET_PROFILE2` | Retrieve details of a specific profile by its name. | `name` | $0 per request |
+| `ANCHOR_BROWSER_LIST_PROFILES` | Fetch all stored browser profiles. | None | $0 per request |
+| `ANCHOR_BROWSER_UPDATE_PROFILE` | Updates an existing browser profile with data from an active session. | `name`, `session_id` | $0 per request |
+
+**Files and recordings**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `ANCHOR_BROWSER_LIST_SESSION_DOWNLOADS` | Retrieve metadata of files downloaded during a browser session. | `session_id` | $0 per request |
+| `ANCHOR_BROWSER_LIST_SESSION_RECORDINGS` | List all recordings for a specific browser session. | `session_id` | $0 per request |
+| `ANCHOR_BROWSER_UPLOAD_FILE` | Upload a file to a browser session as an agent resource. | `session_id`, `file` | $0 per request |
+| `ANCHOR_BROWSER_UPLOAD_FILES_TO_SESSION` | Uploads a file directly to a browser session for use with web forms and file inputs. | `session_id`, `file` | $0 per request |
+
+**Events between your processes**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `ANCHOR_BROWSER_SIGNAL_EVENT` | Signal a specific event to be received by other processes or sessions. | `event_name`, `data` | $0 per request |
+| `ANCHOR_BROWSER_WAIT_FOR_EVENT` | Blocks execution until a specific named event is signaled or the timeout expires. | `event_name` | $0 per request |
+
 ### Try it with your own task
 
 Replace the task in the script with your own. For example:
@@ -723,6 +1062,52 @@ curl -s -X POST $API/$SESSION_ID/execute \
 Each user can hold up to three active Kernel browsers, so delete each one when you're done, including on errors.
 
 
+### All tools in this toolkit
+
+Every Kernel tool you can call with the Instant account. Instant browsers are headless, so only the browser, request, and profile tools are useful there. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/kernel) for every argument and response field.
+
+**Browsers**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `KERNEL_CREATE_BROWSER` | Create a Kernel browser session; defaults to a headless browser with a 60-second inactivity timeout. | None | $0.001 per browser minute, charged up front for the timeout_seconds you set |
+| `KERNEL_DELETE_BROWSER` | Permanently end and delete a Kernel browser session by ID or name. | `id_or_name` | $0 per request |
+| `KERNEL_GET_BROWSER` | Get safe operational details for one browser session by ID or name, optionally including a deleted session. | `id_or_name` | $0 per request |
+
+**Reading and sending requests**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `KERNEL_BROWSER_CURL` | Send a read-only GET, HEAD, or OPTIONS request through a Kernel browser's network stack, inheriting its cookies, TLS fingerprint, proxy settings, and default headers. | `id_or_name`, `url` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_BROWSER_HTTP_REQUEST` | Send a state-changing POST, PUT, PATCH, or DELETE request through a Kernel browser's network stack, inheriting its cookies, TLS fingerprint, proxy settings, and default headers. | `id_or_name`, `url`, `method` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+
+**Profiles**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `KERNEL_CREATE_PROFILE` | Create an empty persistent browser profile, optionally with a unique name, for reuse by later browser sessions. | None | $0 per request |
+| `KERNEL_DELETE_PROFILE` | Permanently delete a browser profile by ID or name. | `id_or_name` | $0 per request |
+| `KERNEL_GET_PROFILE` | Get one browser profile by its ID or exact name. | `id_or_name` | $0 per request |
+| `KERNEL_LIST_PROFILES` | List browser profiles, optionally filtered by substring or exact name, one offset page at a time. | None | $0 per request |
+| `KERNEL_RENAME_PROFILE` | Rename a Kernel browser profile by ID or exact name. | `id_or_name`, `name` | $0 per request |
+
+**Mouse, keyboard, screen and clipboard (need a visible browser, so they do nothing useful on Instant)**
+
+| Tool | What it does | Required arguments | Instant price |
+|---|---|---|---|
+| `KERNEL_BATCH_COMPUTER_ACTIONS` | Execute 1-100 computer actions sequentially in a Kernel browser, stopping on the first error. | `id_or_name`, `actions` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_CLICK` | Click at browser viewport coordinates with an optional mouse button, click phase, modifiers, and repetition count. | `id_or_name`, `x`, `y` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_DRAG_MOUSE` | Drag a mouse button through an ordered path of browser viewport coordinates, with optional timing, linear-step, and modifier controls. | `id_or_name`, `path` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_GET_MOUSE_POSITION` | Get the current mouse cursor coordinates in a Kernel browser session. | `id_or_name` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_MOVE_MOUSE` | Move the cursor to browser viewport coordinates, optionally using a timed human-like path and held modifier keys. | `id_or_name`, `x`, `y` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_PRESS_KEY` | Press an ordered sequence of X11 keys or key chords in a browser, optionally holding modifiers or holding the sequence for a duration. | `id_or_name`, `keys` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_READ_CLIPBOARD` | Read the current text from a Kernel browser session's clipboard. | `id_or_name` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_SCROLL` | Scroll horizontally or vertically at browser viewport coordinates, optionally while holding modifier keys. | `id_or_name`, `x`, `y` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_SET_CURSOR_VISIBILITY` | Hide or show the cursor in a Kernel browser session. | `id_or_name`, `hidden` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_TAKE_SCREENSHOT` | Capture the full browser viewport or a rectangular region as a PNG download. | `id_or_name` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_TYPE_TEXT` | Type text into the currently focused browser element with an optional per-keystroke delay. | `id_or_name`, `text` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+| `KERNEL_WRITE_CLIPBOARD` | Write text to the system clipboard of a Kernel browser session. | `id_or_name`, `text` | $0 per request within the browser's timeout; $0.001 per browser minute after it |
+
 ### Try it with your own task
 
 Kernel has no agent, so give the browser to your own model as a "read this URL" tool and let the model decide which page to read next. For example, ask your agent:
@@ -737,6 +1122,7 @@ Calls are charged to your Composio balance. These are the published rates when t
 
 | Tool | Rate |
 |---|---|
+| `BROWSER_USE_START_RUN` | Up to the `max_cost_usd` you set for the run |
 | `BROWSERBASE_TOOL_RUN_AGENT`, `BROWSERBASE_TOOL_RESUME_RUN` | $0.25 per run or resume |
 | `HYPERBROWSER_CREATE_SESSION` | $0.10 per browser hour, charged at start for `timeout_minutes` |
 | `HYPERBROWSER_START_BROWSER_USE_TASK`, `HYPERBROWSER_START_HYPER_AGENT_TASK` | $0.02 per step × `max_steps`, charged at start; plus $0.10 per browser hour when no `session_id` is given |
@@ -748,7 +1134,7 @@ Status, result, stop, profile, and live view tools in these scripts are $0. Kern
 
 ## Clean up
 
-Close every browser you open: `BROWSERBASE_TOOL_STOP_RUN` (or let the run finish), `HYPERBROWSER_STOP_SESSION`, `ANCHOR_BROWSER_END_BROWSER_SESSION`, and `KERNEL_DELETE_BROWSER`. An open browser holds resources until its timeout.
+Close every browser you open: `BROWSER_USE_CANCEL_RUN` for an unfinished run, `BROWSERBASE_TOOL_STOP_RUN` (or let the run finish), `HYPERBROWSER_STOP_SESSION`, `ANCHOR_BROWSER_END_BROWSER_SESSION`, and `KERNEL_DELETE_BROWSER`. An open browser holds resources until its timeout.
 
 Keep a user's profile while they use your application, and delete it when they sign out or leave: `BROWSERBASE_TOOL_DELETE_CONTEXT`, `HYPERBROWSER_DELETE_PROFILE`, `ANCHOR_BROWSER_DELETE_PROFILE`, or `KERNEL_DELETE_PROFILE`. For Hyperbrowser, stop the browser before deleting its profile.
 
