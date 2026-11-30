@@ -205,9 +205,9 @@ function createWorld(init: WorldInit = {}) {
 const opened = { eventName: 'issues', payload: { action: 'opened' } } as const;
 const triageLabeled = { eventName: 'issues', payload: { action: 'labeled', label: { name: 'triage' } } } as const;
 const reply = { eventName: 'issue_comment', payload: { action: 'created' } } as const;
-const commentBy = (login: string, association = 'NONE', type = 'User'): EventPayload['comment'] => ({
+const commentBy = (login: string, association = 'NONE', type = 'User', body = `Comment from ${login}`): EventPayload['comment'] => ({
   html_url: `https://github.com/ComposioHQ/composio/issues/42#issuecomment-${login}`,
-  body: `Comment from ${login}`,
+  body,
   created_at: '2026-11-30T10:00:00Z',
   author_association: association,
   user: { login, type },
@@ -252,6 +252,7 @@ describe('authorize', () => {
       commentBy('owner', 'OWNER'),
       commentBy('collaborator', 'COLLABORATOR'),
       commentBy('github-actions[bot]', 'NONE', 'Bot'),
+      commentBy('desk-poster', 'NONE', 'User', 'Thanks, fixed now.\n<!-- composio-desk -->'),
     ])
       expect(admission('issue_comment', forwarded(comment), comment?.user?.login ?? '')).toBe('deny');
     expect(admission('issue_comment', { ...issuePayload('reporter', ['support']), comment: commentBy('reporter') }, 'reporter')).toBe('deny');
@@ -470,8 +471,12 @@ describe('apply', () => {
     expect(await w.run(applyOne(none), { ...comment, attempt: 2 })).toBeUndefined();
     expect(w.plainState.chats).toHaveLength(2);
 
-    // Members and bots stay off the thread even when the event reaches apply.
-    for (const payload of [commentBy('teammate', 'MEMBER'), commentBy('helper[bot]', 'NONE', 'Bot')]) {
+    // Members, bots, and the support portal's own replies stay off the thread even when the event reaches apply.
+    for (const payload of [
+      commentBy('teammate', 'MEMBER'),
+      commentBy('helper[bot]', 'NONE', 'Bot'),
+      commentBy('desk-poster', 'NONE', 'User', 'Thanks, fixed now.\n<!-- composio-desk -->'),
+    ]) {
       const other = createWorld({ labels: ['support', 'support: forwarded'] });
       expect(await other.run(applyOne(none), { eventName: 'issue_comment', payload: { action: 'created', comment: payload } })).toBeUndefined();
       expect(other.plainState.operations).toEqual([]);

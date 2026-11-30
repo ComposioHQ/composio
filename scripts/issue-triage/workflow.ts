@@ -90,12 +90,14 @@ export const triageEvent = (eventName: string, payload: EventPayload): TriageEve
 export const REQUEST_LABELS: readonly string[] = [TRIAGE_LABEL, SUPPORT_LABEL, FORWARDED];
 
 const ORG_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+/** The support portal ends every comment it posts with this, so its own replies never echo back into Plain. */
+export const DESK_MARKER = '<!-- composio-desk -->';
 
 /** A new comment by a person outside the org, which Plain gets as the customer's message. */
 export const outsiderComment = (payload: EventPayload): PlainComment | undefined => {
   const comment = payload.comment;
   if (payload.action !== 'created' || !comment?.user || comment.user.type === 'Bot') return undefined;
-  if (ORG_ASSOCIATIONS.includes(comment.author_association)) return undefined;
+  if (ORG_ASSOCIATIONS.includes(comment.author_association) || (comment.body ?? '').includes(DESK_MARKER)) return undefined;
   return { url: comment.html_url, body: comment.body ?? '', login: comment.user.login, createdAt: comment.created_at };
 };
 
