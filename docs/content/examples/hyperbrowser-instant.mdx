@@ -14,13 +14,13 @@ The script opens a browser for one user, runs a small task on `https://example.c
 
 | Part | What it does |
 |---|---|
-| Profile (`HYPERBROWSER_CREATE_PROFILE`) | Stores the user's cookies. Create it once per user and keep its `id`. |
-| Browser (`HYPERBROWSER_CREATE_SESSION`) | Opens a browser with the profile loaded. `timeout_minutes` is required and sets how long the browser can run. `persist_changes: true` saves cookies back when the browser stops. Returns `id` and `live_url`. |
-| Live view | `live_url` is available as soon as the browser opens. Embed it in an `iframe`. |
-| Task (`HYPERBROWSER_START_BROWSER_USE_TASK`) | Runs the open-source browser-use agent on your `task` in that browser. `max_steps` caps the agent's steps; `keep_browser_open` lets you run more tasks on the same browser. Returns the task `id`. |
-| Status loop (`HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS`) | Reads `status` until it is `completed`, `failed`, or `stopped`. |
-| Result | When the status is final, the same status response holds the answer in `data.final_result` and the agent's steps in `data.steps`. |
-| Cleanup (`HYPERBROWSER_STOP_SESSION`, `HYPERBROWSER_DELETE_PROFILE`) | Stopping the browser saves cookies into the profile. Stop before you delete the profile. |
+| **Profile**<br />`HYPERBROWSER_CREATE_PROFILE` | Stores the user's cookies. Create it once per user and keep its `id`. |
+| **Browser**<br />`HYPERBROWSER_CREATE_SESSION` | Opens a browser with the profile loaded. `timeout_minutes` is required and sets how long the browser can run. `persist_changes: true` saves cookies back when the browser stops. Returns `id` and `live_url`. |
+| **Live view** | `live_url` is available as soon as the browser opens. Embed it in an `iframe`. |
+| **Task**<br />`HYPERBROWSER_START_BROWSER_USE_TASK` | Runs the open-source browser-use agent on your `task` in that browser. `max_steps` caps the agent's steps; `keep_browser_open` lets you run more tasks on the same browser. Returns the task `id`. |
+| **Status loop**<br />`HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS` | Reads `status` until it is `completed`, `failed`, or `stopped`. |
+| **Result** | When the status is final, the same status response holds the answer in `data.final_result` and the agent's steps in `data.steps`. |
+| **Cleanup**<br />`HYPERBROWSER_STOP_SESSION`, `HYPERBROWSER_DELETE_PROFILE` | Stopping the browser saves cookies into the profile. Stop before you delete the profile. |
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -32,11 +32,15 @@ import time
 from composio import Composio
 
 composio = Composio()
-session = composio.create(user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["hyperbrowser"])
+session = composio.create(
+    user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["hyperbrowser"]
+)
 
 
 def run(slug: str, arguments: dict) -> dict:
-    result = session.execute(slug, arguments=arguments, account="instant_account")
+    result = session.execute(
+        slug, arguments=arguments, account="instant_account"
+    )
     if result.result_type != "completed":
         raise RuntimeError(f"{slug} failed: {result.error}")
     return result.data
@@ -47,7 +51,10 @@ profile_id = run("HYPERBROWSER_CREATE_PROFILE", {})["id"]
 try:
     browser = run(
         "HYPERBROWSER_CREATE_SESSION",
-        {"timeout_minutes": 5, "profile": {"id": profile_id, "persist_changes": True}},
+        {
+            "timeout_minutes": 5,
+            "profile": {"id": profile_id, "persist_changes": True},
+        },
     )
     print("Live view:", browser["live_url"])
     try:
@@ -61,7 +68,10 @@ try:
             },
         )
         while True:
-            status = run("HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS", {"run_id": task["id"]})
+            status = run(
+                "HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS",
+                {"run_id": task["id"]},
+            )
             if status["status"] in ("completed", "failed", "stopped"):
                 break
             time.sleep(3)
@@ -85,8 +95,11 @@ const composio = new Composio();
 const session = await composio.create(userId, { toolkits: ['hyperbrowser'] });
 
 async function run(slug: string, args: Record<string, unknown>) {
-  const result = await session.execute(slug, args, { account: 'instant_account' });
-  if (result.resultType !== 'completed') throw new Error(`${slug} failed: ${result.error}`);
+  const result = await session.execute(slug, args, {
+    account: 'instant_account',
+  });
+  if (result.resultType !== 'completed')
+    throw new Error(`${slug} failed: ${result.error}`);
   return result.data as Record<string, any>;
 }
 
@@ -108,7 +121,9 @@ try {
     let status: Record<string, any>;
     do {
       await new Promise((resolve) => setTimeout(resolve, 3000));
-      status = await run('HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS', { run_id: task.id });
+      status = await run('HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS', {
+        run_id: task.id,
+      });
     } while (!['completed', 'failed', 'stopped'].includes(status.status));
     console.log(status.status, status.data.final_result);
   } finally {
@@ -129,18 +144,24 @@ API=https://backend.composio.dev/api/v3.1/tool_router/session
 SESSION_ID=$(curl -s -X POST $API \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["hyperbrowser"]}}' \
+  -d "$(jq -n --arg user "$COMPOSIO_USER_ID" \
+    '{user_id: $user, toolkits: {enable: ["hyperbrowser"]}}')" \
   | jq -r '.session_id')
 
-# call TOOL_SLUG 'ARGUMENTS_JSON': prints the tool's data, or prints the error and fails.
+# call SLUG [--arg NAME VALUE ...] 'JQ_OBJECT'
+# Builds the arguments with jq, runs the tool on the Instant account, and
+# prints its data. On failure it prints the error and the script stops.
 call() {
-  local out
+  local slug=$1 args out
+  shift
+  args=$(jq -n "$@")
   out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
     -H "x-api-key: $COMPOSIO_API_KEY" \
     -H "Content-Type: application/json" \
-    -d "{\"tool_slug\": \"$1\", \"arguments\": $2, \"account\": \"instant_account\"}")
+    -d "$(jq -n --arg slug "$slug" --argjson args "$args" \
+      '{tool_slug: $slug, arguments: $args, account: "instant_account"}')")
   if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
-    echo "$1 failed: $(echo "$out" | jq -c '.error')" >&2
+    echo "$slug failed: $(echo "$out" | jq -c '.error')" >&2
     return 1
   fi
   echo "$out" | jq '.data'
@@ -149,28 +170,33 @@ call() {
 PROFILE_ID=$(call HYPERBROWSER_CREATE_PROFILE '{}' | jq -r '.id')
 BROWSER_ID=""
 cleanup() {
-  # Runs on success and on any failure. Stopping the browser saves its cookies into the profile.
+  # Runs on success and on any failure. Stopping the browser saves its
+  # cookies into the profile.
   if [ -n "$BROWSER_ID" ]; then
-    call HYPERBROWSER_STOP_SESSION "$(jq -n --arg id "$BROWSER_ID" '{session_id: $id}')" >/dev/null || true
+    call HYPERBROWSER_STOP_SESSION --arg id "$BROWSER_ID" '{session_id: $id}' \
+      >/dev/null || true
   fi
-  call HYPERBROWSER_DELETE_PROFILE "$(jq -n --arg id "$PROFILE_ID" '{profile_id: $id}')" >/dev/null || true
+  call HYPERBROWSER_DELETE_PROFILE --arg id "$PROFILE_ID" '{profile_id: $id}' \
+    >/dev/null || true
 }
 trap cleanup EXIT
 
-BROWSER=$(call HYPERBROWSER_CREATE_SESSION "$(jq -n --arg profile "$PROFILE_ID" '{timeout_minutes: 5, profile: {id: $profile, persist_changes: true}}')")
+BROWSER=$(call HYPERBROWSER_CREATE_SESSION --arg profile "$PROFILE_ID" \
+  '{timeout_minutes: 5, profile: {id: $profile, persist_changes: true}}')
 BROWSER_ID=$(echo "$BROWSER" | jq -r '.id')
 echo "Live view: $(echo "$BROWSER" | jq -r '.live_url')"
 
-RUN_ID=$(call HYPERBROWSER_START_BROWSER_USE_TASK "$(jq -n --arg browser "$BROWSER_ID" '{
+RUN_ID=$(call HYPERBROWSER_START_BROWSER_USE_TASK --arg browser "$BROWSER_ID" '{
   task: "Open https://example.com and return the page title.",
   session_id: $browser,
   keep_browser_open: true,
   max_steps: 5
-}')" | jq -r '.id')
+}' | jq -r '.id')
 
 while true; do
   sleep 3
-  STATUS=$(call HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')")
+  STATUS=$(call HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS \
+    --arg id "$RUN_ID" '{run_id: $id}')
   case "$(echo "$STATUS" | jq -r '.status')" in
     completed|failed|stopped) break ;;
   esac

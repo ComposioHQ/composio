@@ -14,11 +14,11 @@ The script opens a browser for one user, runs a small task on `https://example.c
 
 | Part | What it does |
 |---|---|
-| Run (`BROWSER_USE_START_RUN`) | Starts the agent on your `task`. `model` picks the agent model, and `max_cost_usd` sets a limit for the run. Returns the run `id`. |
-| Event loop (`BROWSER_USE_LIST_RUN_EVENTS`) | Returns the run's events in order as `items`. Pass `next_cursor` back as `after` to read only new events. Stop when you see `run.completed`, `run.failed`, or `run.cancelled`. |
-| Live view | A `browser.ready` or `browser.attached` event carries `data.live_view_url`. Embed it in an `iframe` so the user can watch. |
-| Result (`BROWSER_USE_GET_RUN`) | `run.status` and `run.result` (or `run.error`) once the run has ended. |
-| Stop (`BROWSER_USE_CANCEL_RUN`) | Cancels a run that is still going, for example when the user presses Stop. |
+| **Run**<br />`BROWSER_USE_START_RUN` | Starts the agent on your `task`. `model` picks the agent model, and `max_cost_usd` sets a limit for the run. Returns the run `id`. |
+| **Event loop**<br />`BROWSER_USE_LIST_RUN_EVENTS` | Returns the run's events in order as `items`. Pass `next_cursor` back as `after` to read only new events. Stop when you see `run.completed`, `run.failed`, or `run.cancelled`. |
+| **Live view** | A `browser.ready` or `browser.attached` event carries `data.live_view_url`. Embed it in an `iframe` so the user can watch. |
+| **Result**<br />`BROWSER_USE_GET_RUN` | `run.status` and `run.result` (or `run.error`) once the run has ended. |
+| **Stop**<br />`BROWSER_USE_CANCEL_RUN` | Cancels a run that is still going, for example when the user presses Stop. |
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -30,11 +30,15 @@ import time
 from composio import Composio
 
 composio = Composio()
-session = composio.create(user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["browser_use"])
+session = composio.create(
+    user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["browser_use"]
+)
 
 
 def run(slug: str, arguments: dict) -> dict:
-    result = session.execute(slug, arguments=arguments, account="instant_account")
+    result = session.execute(
+        slug, arguments=arguments, account="instant_account"
+    )
     if result.result_type != "completed":
         raise RuntimeError(f"{slug} failed: {result.error}")
     return result.data
@@ -57,10 +61,17 @@ try:
             arguments["after"] = cursor
         page = run("BROWSER_USE_LIST_RUN_EVENTS", arguments)
         for event in page.get("items", []):
-            if event["type"] in ("browser.ready", "browser.attached") and live_url is None:
+            if (
+                event["type"] in ("browser.ready", "browser.attached")
+                and live_url is None
+            ):
                 live_url = event["data"]["live_view_url"]
                 print("Live view:", live_url)
-            if event["type"] in ("run.completed", "run.failed", "run.cancelled"):
+            if event["type"] in (
+                "run.completed",
+                "run.failed",
+                "run.cancelled",
+            ):
                 finished = True
         cursor = page.get("next_cursor") or cursor
         time.sleep(3)
@@ -84,8 +95,11 @@ const composio = new Composio();
 const session = await composio.create(userId, { toolkits: ['browser_use'] });
 
 async function run(slug: string, args: Record<string, unknown>) {
-  const result = await session.execute(slug, args, { account: 'instant_account' });
-  if (result.resultType !== 'completed') throw new Error(`${slug} failed: ${result.error}`);
+  const result = await session.execute(slug, args, {
+    account: 'instant_account',
+  });
+  if (result.resultType !== 'completed')
+    throw new Error(`${slug} failed: ${result.error}`);
   return result.data as Record<string, any>;
 }
 
@@ -98,7 +112,10 @@ const runId = started.id;
 let cursor: string | undefined;
 let liveUrl: string | undefined;
 let finished = false;
-const stop = () => run('BROWSER_USE_CANCEL_RUN', { run_id: runId }).finally(() => process.exit(1));
+const stop = () =>
+  run('BROWSER_USE_CANCEL_RUN', { run_id: runId }).finally(() =>
+    process.exit(1),
+  );
 process.once('SIGINT', stop);
 
 while (!finished) {
@@ -108,11 +125,15 @@ while (!finished) {
     ...(cursor ? { after: cursor } : {}),
   });
   for (const event of page.items ?? []) {
-    if (['browser.ready', 'browser.attached'].includes(event.type) && !liveUrl) {
+    if (
+      ['browser.ready', 'browser.attached'].includes(event.type) &&
+      !liveUrl
+    ) {
       liveUrl = event.data.live_view_url;
       console.log('Live view:', liveUrl);
     }
-    if (['run.completed', 'run.failed', 'run.cancelled'].includes(event.type)) finished = true;
+    if (['run.completed', 'run.failed', 'run.cancelled'].includes(event.type))
+      finished = true;
   }
   cursor = page.next_cursor ?? cursor;
   await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -132,18 +153,24 @@ API=https://backend.composio.dev/api/v3.1/tool_router/session
 SESSION_ID=$(curl -s -X POST $API \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"user_id": "'"$COMPOSIO_USER_ID"'", "toolkits": {"enable": ["browser_use"]}}' \
+  -d "$(jq -n --arg user "$COMPOSIO_USER_ID" \
+    '{user_id: $user, toolkits: {enable: ["browser_use"]}}')" \
   | jq -r '.session_id')
 
-# call TOOL_SLUG 'ARGUMENTS_JSON': prints the tool's data, or prints the error and fails.
+# call SLUG [--arg NAME VALUE ...] 'JQ_OBJECT'
+# Builds the arguments with jq, runs the tool on the Instant account, and
+# prints its data. On failure it prints the error and the script stops.
 call() {
-  local out
+  local slug=$1 args out
+  shift
+  args=$(jq -n "$@")
   out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
     -H "x-api-key: $COMPOSIO_API_KEY" \
     -H "Content-Type: application/json" \
-    -d "{\"tool_slug\": \"$1\", \"arguments\": $2, \"account\": \"instant_account\"}")
+    -d "$(jq -n --arg slug "$slug" --argjson args "$args" \
+      '{tool_slug: $slug, arguments: $args, account: "instant_account"}')")
   if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
-    echo "$1 failed: $(echo "$out" | jq -c '.error')" >&2
+    echo "$slug failed: $(echo "$out" | jq -c '.error')" >&2
     return 1
   fi
   echo "$out" | jq '.data'
@@ -153,29 +180,40 @@ RUN_ID=""
 cleanup() {
   # Runs on success and on any failure: cancel a run that hasn't ended.
   if [ -n "$RUN_ID" ]; then
-    call BROWSER_USE_CANCEL_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')" >/dev/null || true
+    call BROWSER_USE_CANCEL_RUN --arg id "$RUN_ID" '{run_id: $id}' \
+      >/dev/null || true
   fi
 }
 trap cleanup EXIT
 
-RUN_ID=$(call BROWSER_USE_START_RUN '{"task": "Open https://example.com and return the page title.", "model": "bu-ultrafast", "max_cost_usd": 0.1}' | jq -r '.id')
+RUN_ID=$(call BROWSER_USE_START_RUN '{
+  task: "Open https://example.com and return the page title.",
+  model: "bu-ultrafast",
+  max_cost_usd: 0.1
+}' | jq -r '.id')
 
 CURSOR=""
 LIVE_URL=""
 while true; do
-  PAGE=$(call BROWSER_USE_LIST_RUN_EVENTS "$(jq -n --arg id "$RUN_ID" --arg after "$CURSOR" '{run_id: $id, limit: 200} + (if $after == "" then {} else {after: $after} end)')")
+  PAGE=$(call BROWSER_USE_LIST_RUN_EVENTS \
+    --arg id "$RUN_ID" --arg after "$CURSOR" \
+    '{run_id: $id, limit: 200}
+      + (if $after == "" then {} else {after: $after} end)')
   if [ -z "$LIVE_URL" ]; then
-    LIVE_URL=$(echo "$PAGE" | jq -r '[.items[] | select(.type == "browser.ready" or .type == "browser.attached") | .data.live_view_url][0] // empty')
+    LIVE_URL=$(echo "$PAGE" | jq -r '[.items[]
+      | select(.type == "browser.ready" or .type == "browser.attached")
+      | .data.live_view_url][0] // empty')
     [ -n "$LIVE_URL" ] && echo "Live view: $LIVE_URL"
   fi
-  if echo "$PAGE" | jq -e 'any(.items[]; .type == "run.completed" or .type == "run.failed" or .type == "run.cancelled")' >/dev/null; then
+  if echo "$PAGE" | jq -e 'any(.items[]; .type
+      | IN("run.completed", "run.failed", "run.cancelled"))' >/dev/null; then
     break
   fi
   CURSOR=$(echo "$PAGE" | jq -r --arg c "$CURSOR" '.next_cursor // $c')
   sleep 3
 done
 
-FINAL=$(call BROWSER_USE_GET_RUN "$(jq -n --arg id "$RUN_ID" '{run_id: $id}')")
+FINAL=$(call BROWSER_USE_GET_RUN --arg id "$RUN_ID" '{run_id: $id}')
 RUN_ID=""  # The run has ended: nothing to cancel.
 echo "$FINAL" | jq '{status: .run.status, result: (.run.result // .run.error)}'
 ```
