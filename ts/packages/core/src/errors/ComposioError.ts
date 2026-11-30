@@ -73,6 +73,7 @@ export class ComposioError extends Error {
   public name = 'ComposioError';
   public code?: string;
   public possibleFixes?: string[];
+  /** @deprecated The SDK no longer assigns it; always `undefined`. */
   public errorId?: string;
   /** HTTP status of the response behind the error, when there was one. */
   declare public readonly statusCode?: number;

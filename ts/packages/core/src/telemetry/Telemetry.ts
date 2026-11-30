@@ -1,3 +1,5 @@
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
+
 /**
  * The SDK no longer collects or sends telemetry. This no-op object stays
  * exported so packages built against older `@composio/core` versions (for
@@ -9,9 +11,9 @@
 export const telemetry = {
   /** @deprecated No-op. */
   setup(_metadata?: unknown): void {},
-  /** @deprecated No-op; returns `instance` unchanged. */
+  /** @deprecated Sends nothing; still binds `instance`'s async methods, as it always did. */
   instrument<T extends object>(instance: T, _fileName?: string): T {
-    return instance;
+    return bindAsyncMethods(instance);
   },
   /** @deprecated No-op. */
   async sendMetric(_payload?: unknown): Promise<void> {},

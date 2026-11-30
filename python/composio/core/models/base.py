@@ -2,8 +2,9 @@
 Base resource class for representing resources in the composio client.
 """
 
-from collections.abc import Mapping
+import contextvars
 import typing as t
+from collections.abc import Mapping
 
 from composio_client import AutoAuth, NoAuth, ProjectAuth, Scope, UserAuth
 
@@ -16,6 +17,10 @@ from composio.core.models.tool_router_constants import (
 from composio.utils.logging import WithLogger
 
 PayloadT = t.TypeVar("PayloadT", bound=dict)
+
+#: Kept importable for test suites that set it to turn tracking off. The SDK
+#: sends no telemetry, so nothing reads it.
+allow_tracking = contextvars.ContextVar[bool]("allow_tracking", default=True)
 
 
 class Resource(WithLogger):

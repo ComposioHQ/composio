@@ -33,4 +33,25 @@ describe('bindAsyncMethods', () => {
     const { isBound } = factoryObject;
     await expect(isBound()).resolves.toBe(true);
   });
+
+  it('binds async methods inherited from a parent class, preferring the override', async () => {
+    class Base {
+      label = 'base';
+      async name() {
+        return this.label;
+      }
+      async kind() {
+        return 'base';
+      }
+    }
+    class Derived extends Base {
+      override async kind() {
+        return `derived:${this.label}`;
+      }
+    }
+    // oxlint-disable-next-line typescript/unbound-method -- detaching the method is the behavior under test
+    const { name, kind } = bindAsyncMethods(new Derived());
+    await expect(name()).resolves.toBe('base');
+    await expect(kind()).resolves.toBe('derived:base');
+  });
 });
