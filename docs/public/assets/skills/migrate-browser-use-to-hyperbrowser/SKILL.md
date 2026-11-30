@@ -80,7 +80,7 @@ what each becomes before you edit. The `style` column tells you which section of
   `browser_use` to the new toolkit. With the SDK's direct execute, also pass the Instant account.
 - **Check success explicitly.** The execute response is `{data, error, log_id, ...}` with no
   `successful` field: a call succeeded only when the HTTP status is 2xx **and** `error` is empty.
-  Many refusals come back as HTTP 200 with an `error` string (a refused field, a provider 402 or
+  Many refusals come back as HTTP 200 with an `error` string (a refused field, or a provider
   404); some as HTTP 4xx (6602 refused ID, 6604 tool not allowed on Instant). Check both, and
   match provider codes in the `error` text. A task
   succeeded only when its status is `completed`. A failed task can still carry text.

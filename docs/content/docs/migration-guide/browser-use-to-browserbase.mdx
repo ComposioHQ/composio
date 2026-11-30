@@ -127,7 +127,6 @@ The agent ends with the files it changed, each Browser Use feature and its repla
 
 | What you see | Why, and what to do |
 |---|---|
-| 402 "agent run quota" | The provider account behind Instant hit its agent-run limit. It isn't your code: don't retry in a loop. Try once more later, and contact support if it persists. |
 | `model`, `max_cost_usd` or `session_id` refused | Browserbase has no such input. Remove it. |
 | No live view appears | A simple task can finish with a page fetch and no browser. Show the live view only once `GET_RUN` returns a `sessionId`. |
 | The live view keeps reloading | Each `GET_SESSION_DEBUG_URLS` call returns a new URL. Keep the first one for the run. |
