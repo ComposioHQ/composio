@@ -19,12 +19,12 @@ describe('provider compatibility plan', () => {
     const beta = plan.find(lane => lane.id === 'workspace-major-prerelease');
     const minimum = plan.filter(lane => lane.id.startsWith('verified-minimum-core-'));
 
-    expect(providerNames).toHaveLength(11);
+    expect(providerNames).toHaveLength(12);
     expect(current?.providerNames).toEqual(providerNames);
     expect(beta?.providerNames).toEqual(providerNames);
     expect(beta?.core).toEqual({ kind: 'workspace-prerelease', version: '1.0.0-beta.0' });
     expect(minimum.flatMap(lane => lane.providerNames).sort()).toEqual([...providerNames].sort());
-    expect(minimum).toHaveLength(11);
+    expect(minimum).toHaveLength(12);
     expect(
       Object.fromEntries(
         minimum.map(lane => [
@@ -36,6 +36,7 @@ describe('provider compatibility plan', () => {
       '@composio/anthropic': '0.14.0',
       '@composio/claude-agent-sdk': '0.11.0',
       '@composio/cloudflare': '0.14.0',
+      '@composio/eve': '0.11.0',
       '@composio/google': '0.16.0',
       '@composio/langchain': '0.11.0',
       '@composio/llamaindex': '0.14.0',
@@ -57,6 +58,7 @@ describe('provider compatibility plan', () => {
       '@composio/anthropic': '0.10.0',
       '@composio/claude-agent-sdk': '0.10.0',
       '@composio/cloudflare': '0.10.0',
+      '@composio/eve': '0.11.0',
       '@composio/google': '0.16.0',
       '@composio/langchain': '0.10.0',
       '@composio/llamaindex': '0.10.0',

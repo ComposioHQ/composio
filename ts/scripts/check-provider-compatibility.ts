@@ -35,6 +35,11 @@ const PROVIDER_CONTRACTS: Record<
     exportName: 'CloudflareProvider',
     verifiedMinimumCore: '0.14.0',
   },
+  '@composio/eve': {
+    agentic: true,
+    exportName: 'EveProvider',
+    verifiedMinimumCore: '0.11.0',
+  },
   '@composio/google': {
     agentic: false,
     exportName: 'GoogleProvider',

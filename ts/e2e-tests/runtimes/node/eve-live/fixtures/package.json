@@ -1,0 +1,8 @@
+{
+  "name": "eve-e2e-live-agent",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "eve": "^1.5.0"
+  }
+}
