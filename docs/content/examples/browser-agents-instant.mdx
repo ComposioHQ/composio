@@ -46,7 +46,31 @@ export COMPOSIO_USER_ID="user_123"
 
 Use one Composio user ID per end user, and reuse it for every call that user makes. In your application, take it from your authenticated user. Never share one ID between users: their browsers and profiles would be shared too.
 
-Every script calls tools through a [Session](/docs/instant-tools#give-your-agent-an-instant-tool) and passes `account="instant_account"` (Python) or `account: 'instant_account'` (TypeScript) to [select Instant explicitly](/docs/instant-tools#inspect-or-explicitly-select-an-instant-account). The TypeScript scripts use top-level `await`, so run them as ES modules on Node.js 22 or newer.
+Every script calls tools through a [Session](/docs/instant-tools#give-your-agent-an-instant-tool) and passes `account="instant_account"` (Python) or `account: 'instant_account'` (TypeScript) to [select Instant explicitly](/docs/instant-tools#inspect-or-explicitly-select-an-instant-account). To run a script, save it under the file name shown on its tab, then:
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+```bash
+python browserbase.py
+```
+</Tab>
+<Tab value="TypeScript">
+The scripts use top-level `await`, so the project must be an ES module. On Node.js 22 or newer:
+
+```bash
+npm pkg set type=module
+npm install -D tsx
+npx tsx browserbase.ts
+```
+</Tab>
+<Tab value="API">
+The API scripts need `curl` and [`jq`](https://jqlang.org/download/).
+
+```bash
+bash browserbase.sh
+```
+</Tab>
+</Tabs>
 
 ## IDs are signed to the user
 
@@ -55,6 +79,10 @@ Profile, browser, session, and run IDs returned on Instant are signed to the use
 Live view URLs carry no extra authentication. Show them only to the user who owns the browser, and don't log them.
 
 ## Browser Use
+
+<Callout type="warn" title="Not yet on Instant">
+Browser Use isn't available on Composio's Instant account yet. A call with `account="instant_account"` currently returns HTTP 404 with code `6601` (`No instant account is available for toolkit browser_use`), and its Instant prices aren't published. The scripts below show the intended flow and haven't been run on Instant. This section will be updated when Browser Use is available.
+</Callout>
 
 `BROWSER_USE_START_RUN` starts Browser Use's agent on your task and returns a run `id`. Read the run's events with `BROWSER_USE_LIST_RUN_EVENTS` until it finishes; the live view URL arrives in a `browser.ready` event. `BROWSER_USE_GET_RUN` returns the final status and answer.
 
@@ -200,7 +228,7 @@ curl -s -X POST $API/$SESSION_ID/execute \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"tool_slug": "BROWSER_USE_GET_RUN", "arguments": {"run_id": "'"$RUN_ID"'"}, "account": "instant_account"}' \
-  | jq '{status: .data.run.status, result: .data.run.result}
+  | jq '{status: .data.run.status, result: .data.run.result}'
 ```
 
 </Tab>
@@ -210,26 +238,26 @@ To run a follow-up task in the same browser, pass the `session_id` returned by t
 
 ### All tools in this toolkit
 
-Every Browser Use tool you can call with the Instant account. Prices for Browser Use are set per run by `max_cost_usd`. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/browser_use) for every argument and response field.
+Every Browser Use tool. Instant prices for Browser Use aren't published yet; `max_cost_usd` on `BROWSER_USE_START_RUN` caps what a run can spend. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/browser_use) for every argument and response field.
 
 **Runs**
 
 | Tool | What it does | Required arguments | Instant price |
 |---|---|---|---|
-| `BROWSER_USE_CANCEL_RUN` | Idempotently cancel an in-flight browser-agent run; completed work cannot be resumed by this call. | `run_id` | No separate charge |
-| `BROWSER_USE_GET_RUN` | Get a run's full result, usage, and optionally its ordered input-file attachments. | `run_id` | No separate charge |
-| `BROWSER_USE_GET_RUN_STATUS` | Read a run's lightweight indexed status for caller-controlled polling. | `run_id` | No separate charge |
-| `BROWSER_USE_LIST_RUNS` | List browser-agent runs, optionally restricted to one conversation session, one page at a time. | None | No separate charge |
-| `BROWSER_USE_LIST_RUN_EVENTS` | Read one page of a run's execution events incrementally, with optional event output payloads. | `run_id` | No separate charge |
-| `BROWSER_USE_START_RUN` | Start an asynchronous hosted browser-agent task that may make irreversible changes on external sites, with an optional max_cost_usd run cost cap. | `task` | Up to the `max_cost_usd` you set |
+| `BROWSER_USE_CANCEL_RUN` | Idempotently cancel an in-flight browser-agent run; completed work cannot be resumed by this call. | `run_id` | Not published yet |
+| `BROWSER_USE_GET_RUN` | Get a run's full result, usage, and optionally its ordered input-file attachments. | `run_id` | Not published yet |
+| `BROWSER_USE_GET_RUN_STATUS` | Read a run's lightweight indexed status for caller-controlled polling. | `run_id` | Not published yet |
+| `BROWSER_USE_LIST_RUNS` | List browser-agent runs, optionally restricted to one conversation session, one page at a time. | None | Not published yet |
+| `BROWSER_USE_LIST_RUN_EVENTS` | Read one page of a run's execution events incrementally, with optional event output payloads. | `run_id` | Not published yet |
+| `BROWSER_USE_START_RUN` | Start an asynchronous hosted browser-agent task that may make irreversible changes on external sites, with an optional max_cost_usd run cost cap. | `task` | Not published yet |
 
 **Profiles**
 
 | Tool | What it does | Required arguments | Instant price |
 |---|---|---|---|
-| `BROWSER_USE_CREATE_PROFILE` | Create a persistent browser profile for reusable cookies and browser state. | None | No separate charge |
-| `BROWSER_USE_DELETE_PROFILE` | Permanently delete a persistent browser profile and its configuration. | `profile_id` | No separate charge |
-| `BROWSER_USE_LIST_PROFILES` | List or search persistent browser profiles one page at a time. | None | No separate charge |
+| `BROWSER_USE_CREATE_PROFILE` | Create a persistent browser profile for reusable cookies and browser state. | None | Not published yet |
+| `BROWSER_USE_DELETE_PROFILE` | Permanently delete a persistent browser profile and its configuration. | `profile_id` | Not published yet |
+| `BROWSER_USE_LIST_PROFILES` | List or search persistent browser profiles one page at a time. | None | Not published yet |
 
 ### Try it with your own task
 
@@ -242,6 +270,10 @@ Open https://news.ycombinator.com and return the titles of the top three stories
 ## Browserbase
 
 `BROWSERBASE_TOOL_RUN_AGENT` starts an agent run in a fresh browser. Pass the user's `profile_id` on every run so their sign-ins carry over. Poll `BROWSERBASE_TOOL_GET_RUN` until the run ends. Once it reports a `sessionId`, `BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS` returns the `live_url` to embed.
+
+<Callout type="warn" title="Known issue">
+On 30 November 2026, `BROWSERBASE_TOOL_RUN_AGENT` on the Instant account returned HTTP 402 because Composio's Browserbase agent-run quota was used up. Until it is raised, the scripts below stop at that call with the error and still delete the profile they created. The other Browserbase tools are not affected.
+</Callout>
 
 `pauseWhen` lets the agent pause for the user, for example on a sign-in page. While the run is `PAUSED`, show the live view, let the user sign in, then call `BROWSERBASE_TOOL_RESUME_RUN` once for that pause.
 
@@ -256,7 +288,7 @@ Open https://news.ycombinator.com and return the titles of the top three stories
 | Live view (`BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS`) | Once the run has a `sessionId`, returns `live_url`. Embed it in an `iframe` so the user can watch or take control. Request it once per run; each call returns a new URL. |
 | Resume (`BROWSERBASE_TOOL_RESUME_RUN`) | Continues a `PAUSED` run after the user has done their part, such as signing in. Call it once per pause. |
 | Result | `result.summary` holds the agent's answer. |
-| Cleanup (`BROWSERBASE_TOOL_DELETE_CONTEXT`) | Deletes the profile. The demo deletes it at the end; in your application, delete it when the user signs out. |
+| Cleanup (`BROWSERBASE_TOOL_DELETE_CONTEXT`) | Deletes the profile. The example deletes it at the end; in your application, delete it when the user signs out. |
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -391,11 +423,16 @@ PROFILE_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
   -d '{"tool_slug": "BROWSERBASE_TOOL_CREATE_CONTEXT", "arguments": {}, "account": "instant_account"}' \
   | jq -r '.data.id')
 
-RUN_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
+START=$(curl -s -X POST $API/$SESSION_ID/execute \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"tool_slug": "BROWSERBASE_TOOL_RUN_AGENT", "arguments": {"task": "Open https://example.com and return the page title.", "profile_id": "'"$PROFILE_ID"'", "pauseWhen": "The site shows a sign-in page that only the user can complete"}, "account": "instant_account"}' \
-  | jq -r '.data.runId')
+  -d '{"tool_slug": "BROWSERBASE_TOOL_RUN_AGENT", "arguments": {"task": "Open https://example.com and return the page title.", "profile_id": "'"$PROFILE_ID"'", "pauseWhen": "The site shows a sign-in page that only the user can complete"}, "account": "instant_account"}')
+RUN_ID=$(echo "$START" | jq -r '.data.runId // empty')
+if [ -z "$RUN_ID" ]; then
+  # The run didn't start (for example HTTP 402): print why, skip the loop, still clean up.
+  echo "$START" | jq '.error'
+  STATUS=FAILED
+fi
 
 until [[ "$STATUS" =~ ^(COMPLETED|FAILED|TIMED_OUT|STOPPED)$ ]]; do
   sleep 3
@@ -636,11 +673,16 @@ BROWSER_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
   -d '{"tool_slug": "HYPERBROWSER_CREATE_SESSION", "arguments": {"timeout_minutes": 5, "profile": {"id": "'"$PROFILE_ID"'", "persist_changes": true}}, "account": "instant_account"}' \
   | jq -r '.data.id')
 
-RUN_ID=$(curl -s -X POST $API/$SESSION_ID/execute \
+START=$(curl -s -X POST $API/$SESSION_ID/execute \
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"tool_slug": "HYPERBROWSER_START_BROWSER_USE_TASK", "arguments": {"task": "Open https://example.com and return the page title.", "session_id": "'"$BROWSER_ID"'", "keep_browser_open": true, "max_steps": 5}, "account": "instant_account"}' \
-  | jq -r '.data.id')
+  -d '{"tool_slug": "HYPERBROWSER_START_BROWSER_USE_TASK", "arguments": {"task": "Open https://example.com and return the page title.", "session_id": "'"$BROWSER_ID"'", "keep_browser_open": true, "max_steps": 5}, "account": "instant_account"}')
+RUN_ID=$(echo "$START" | jq -r '.data.id // empty')
+if [ -z "$RUN_ID" ]; then
+  # The run didn't start (for example HTTP 402): print why, skip the loop, still clean up.
+  echo "$START" | jq '.error'
+  STATUS=failed
+fi
 
 until [[ "$STATUS" =~ ^(completed|failed|stopped)$ ]]; do
   sleep 3
@@ -1116,13 +1158,22 @@ Kernel has no agent, so give the browser to your own model as a "read this URL" 
 Read https://news.ycombinator.com and list the top three story titles. Use one page read per URL and stop when you have the answer.
 ```
 
+## Errors you may see
+
+| Error | What it means | What to do |
+|---|---|---|
+| HTTP 404, code `6601` (`No instant account is available for toolkit …`) | Instant isn't available for this toolkit in your organization. | Contact [support@composio.dev](mailto:support@composio.dev) or your account executive. |
+| HTTP 400, code `6602` (`Invalid arguments.`) | An ID was changed, unsigned, or belongs to another user. | Pass back the exact ID that was returned for this user. |
+| HTTP 400, code `4324` (`Toolkit '…' is not allowed for this session`) | The tool's toolkit isn't in the session's `toolkits`. | Add the toolkit when you create the session. |
+| HTTP 402 (`Metering_WalletBalanceExhausted`) | Your organization's Composio balance is used up. | Top up in [Billing](https://dashboard.composio.dev/~/org/settings/billing?utm_source=docs&utm_medium=content&utm_campaign=examples-browser-agents-instant). |
+| A tool error mentioning the provider's HTTP 402 | The provider refused the call on Composio's account, for example a quota. | Retry later, or contact support with the request ID. |
+
 ## Prices on Instant
 
 Calls are charged to your Composio balance. These are the published rates when this page was written; [check the current rate](/docs/instant-tools#find-supported-tools-and-rates) for any tool before you rely on it.
 
 | Tool | Rate |
 |---|---|
-| `BROWSER_USE_START_RUN` | Up to the `max_cost_usd` you set for the run |
 | `BROWSERBASE_TOOL_RUN_AGENT`, `BROWSERBASE_TOOL_RESUME_RUN` | $0.25 per run or resume |
 | `HYPERBROWSER_CREATE_SESSION` | $0.10 per browser hour, charged at start for `timeout_minutes` |
 | `HYPERBROWSER_START_BROWSER_USE_TASK`, `HYPERBROWSER_START_HYPER_AGENT_TASK` | $0.02 per step × `max_steps`, charged at start; plus $0.10 per browser hour when no `session_id` is given |
