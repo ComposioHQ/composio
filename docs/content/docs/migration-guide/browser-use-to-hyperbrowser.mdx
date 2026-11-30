@@ -26,7 +26,7 @@ This guide works for any app: one that called Composio's `BROWSER_USE_*` tools, 
 
 - **Pause and resume.** Hyperbrowser has none. A sign-in wait stays in the task text, as wait steps the agent takes while your user signs in in the live view. If your product needs a true pause, see [Browser Use to Browserbase](/docs/migration-guide/browser-use-to-browserbase).
 - **Spending cap.** `max_cost_usd` becomes `max_steps`, and every allowed step is charged when the task starts, even if it finishes early.
-- **Task IDs.** Pass back the `id` from the start call. Status and result responses echo a shorter ID that Instant refuses.
+- **Task IDs.** Pass back the `id` from the start call, unchanged, to every status, result and stop call.
 - **Options Instant refuses.** Proxies, CAPTCHA solving, extensions, custom browser arguments and your own model keys.
 
 ## Pricing on Instant
@@ -123,7 +123,7 @@ The agent ends with the files it changed, each Browser Use feature and its repla
 | What you see | Why, and what to do |
 |---|---|
 | Status never finishes | The app reads `status` from the wrong level. It's at `data.status`. Only `steps` and `final_result` are under `data.data`. |
-| A task ID is refused (6602) | The app passed back the ID echoed by a status read. Use the `id` from the start call. |
+| An ID is refused (6602) | The ID belongs to another user, or isn't the one the start call returned. Pass IDs back exactly as returned. |
 | 6604 tool not allowed | That tool or option isn't on Instant, for example `LIST_SESSIONS`, proxies or your own model keys. |
 | The answer came from a different model | Hyperbrowser can upgrade the requested `llm`. Show `job_params.llm`. |
 | The bill is higher than the task | `max_steps` and the browser's `timeout_minutes` are charged in full at start. Lower both. |

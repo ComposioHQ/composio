@@ -12,7 +12,7 @@ balance: the app needs only its `COMPOSIO_API_KEY`, no Hyperbrowser key. Hyperbr
 
 Work in order: inventory, plan, check schemas, rewrite, verify. Ask the user before any paid test.
 
-## Reference flow (tested on production)
+## Reference flow
 
 Every call goes through one tool router session. `execute` returns `{data, error, log_id}`; stop on
 a non-empty `error` or a 4xx.
@@ -117,8 +117,8 @@ agent instead, at the same price. Use it only if the user wants to leave the Bro
 
 - Task ID: take `id` from the `START_BROWSER_USE_TASK` response and pass exactly that as `run_id`
   to status, result and stop. On Instant it is signed to your user.
-- Status and result responses echo a shorter, unsigned ID. Never pass that one back: it is
-  refused.
+- Never rebuild an ID from other responses (for example an `id` echoed by a status read). Pass
+  back only the ID the start call returned.
 - Browser `session_id` and profile IDs are signed too (`<uuid>.<suffix>`), even where a schema
   says "UUID format". Store and pass them exactly as returned.
 - Keep the task ID and the browser `session_id` in different variables.
@@ -150,8 +150,8 @@ Apply the tool map. Then map the responses:
   `replace_file_str` → "Take notes", `done` → "Wrap up". Show any other name as is. Step 0 is Hyperbrowser's own first navigation.
 - Current page: the latest step's `state.url` and `state.title` (replaces parsing
   `[state] Title | URL` lines).
-- Model that ran: `job_params.llm`. Hyperbrowser may run a newer model than requested; show the
-  real one.
+- Model that ran: `job_params.llm`. Hyperbrowser may run a different model than requested;
+  show the real one.
 
 ### `cloud` style (REST or SDK)
 
@@ -223,10 +223,11 @@ Delete CDP screencast and input code (`/json/list`, `Page.startScreencast`,
 
 ## 8. Models, cost and limits
 
-- Time: a simple page takes about 30 seconds, but the browser is charged for the whole
+- Time: short tasks often finish in a minute or two, but the browser is charged for the whole
   `timeout_minutes`. Use 5 to 10 minutes unless the app needs longer, and reuse the browser.
-- Model pickers: keep them, mapped to `llm` plus a `max_steps` cap (e.g. Fast =
-  `gemini-2.0-flash`, 10 steps; Accurate = `claude-sonnet-4-20250514`, 15 steps). Keep tasks at
+- Model pickers: keep them, mapped to `llm` plus a `max_steps` cap (for example
+  Fast = a fast model from the `llm` values in the live schema with about 10 steps, Accurate = a
+  stronger model with about 15). Keep tasks at
   or under 25 steps (the provider's common plan limit; the schema says it is plan-dependent).
 - `max_cost_usd` → `max_steps`. Price: **$0.02 per step × `max_steps`, charged at start** (in full,
   even if the task ends early), plus $0.10 per browser hour if the task opens its own browser
