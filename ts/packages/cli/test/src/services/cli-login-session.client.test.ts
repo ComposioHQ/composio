@@ -77,7 +77,7 @@ const stubApi = () => {
   const sent: Array<SentRequest> = [];
   let polls = 0;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const url = new URL(String(input));
+    const url = new URL(input instanceof Request ? input.url : input);
     sent.push({
       method: init?.method ?? 'GET',
       pathAndQuery: `${url.pathname}${url.search}`,
