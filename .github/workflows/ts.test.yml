@@ -4,6 +4,7 @@ on:
   push:
     branches: [master, next, main]
     paths:
+      - 'test/fixtures/json-schema/**'
       - '.changeset/**'
       - 'ts/**'
       - '.github/actions/setup-node-pnpm-bun/action.yml'
@@ -20,6 +21,7 @@ on:
   pull_request:
     branches: [master, next, main]
     paths:
+      - 'test/fixtures/json-schema/**'
       - '.changeset/**'
       - 'ts/**'
       - '.github/actions/setup-node-pnpm-bun/action.yml'

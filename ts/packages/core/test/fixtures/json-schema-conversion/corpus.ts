@@ -1,16 +1,8 @@
-/**
- * Loader for the shared cross-SDK JSON Schema conversion corpus.
- *
- * The corpus is a single logical fixture with one byte-identical copy per
- * language (`ts/packages/core/test/fixtures/json-schema-conversion/` and
- * `python/tests/fixtures/json-schema-conversion/`), following the same
- * convention as the webhook fixtures. Every consumer resolves its own copy
- * module-relatively — no working-directory or repository-root assumptions.
- */
+/** Load the canonical cross-SDK JSON Schema ground truth. */
 import * as z from 'zod';
 
-import corpusDocument from './object-cases.json';
-import strictDocument from './strict-cases.json';
+import corpusDocument from '../../../../../../test/fixtures/json-schema/object-cases.json';
+import strictDocument from '../../../../../../test/fixtures/json-schema/strict-cases.json';
 
 const JsonObject = z.record(z.string(), z.unknown());
 
@@ -111,7 +103,7 @@ export type StrictCase = z.infer<typeof StrictCase>;
 
 let cachedStrict: ReadonlyArray<StrictCase> | undefined;
 
-/** Decode the shared strict-mode corpus (byte-identical copy per language). */
+/** Decode the canonical strict-mode corpus. */
 export const loadStrictCases = (): ReadonlyArray<StrictCase> => {
   if (!cachedStrict) {
     const { cases } = StrictCorpus.parse(strictDocument);

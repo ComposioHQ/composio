@@ -1,10 +1,4 @@
-"""Decoder for the shared cross-SDK JSON Schema conversion corpus.
-
-The corpus is one logical fixture with a byte-identical copy per language. This
-module resolves the Python copy module-relatively and decodes it into typed
-models, so a malformed corpus fails at the test boundary rather than surfacing
-as a confusing assertion error deep inside a converter test.
-"""
+"""Typed loader for the canonical cross-SDK JSON Schema ground truth."""
 
 import json
 import typing as t
@@ -12,10 +6,11 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-CORPUS_PATH = Path(__file__).parent / "json-schema-conversion" / "object-cases.json"
-STRICT_CORPUS_PATH = (
-    Path(__file__).parent / "json-schema-conversion" / "strict-cases.json"
+CORPUS_DIRECTORY = (
+    Path(__file__).resolve().parents[3] / "test" / "fixtures" / "json-schema"
 )
+CORPUS_PATH = CORPUS_DIRECTORY / "object-cases.json"
+STRICT_CORPUS_PATH = CORPUS_DIRECTORY / "strict-cases.json"
 
 Language = t.Literal["zod", "effect", "python"]
 LANGUAGES: t.Tuple[Language, ...] = ("zod", "effect", "python")
@@ -185,7 +180,7 @@ _cached_strict: t.Optional[t.List[StrictCase]] = None
 
 
 def load_strict_cases() -> t.List[StrictCase]:
-    """Decode the shared strict-mode corpus (byte-identical copy per language)."""
+    """Decode the canonical strict-mode corpus."""
     global _cached_strict
     if _cached_strict is None:
         cases = StrictCorpus.model_validate(

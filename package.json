@@ -112,6 +112,7 @@
     "@types/mdast": "^4.0.4",
     "@types/node": "^26.6.6",
     "@types/semver": "^7.8.0",
+    "@vitest/coverage-v8": "5.1.0",
     "@vitest/ui": "catalog:",
     "effect": "catalog:",
     "husky": "^9.1.7",
