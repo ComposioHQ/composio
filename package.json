@@ -118,7 +118,7 @@
     "lint-staged": "^17.6.2",
     "oxlint": "1.95.0",
     "oxlint-plugin-eslint": "1.95.0",
-    "oxlint-tsgolint": "7.0.2009",
+    "oxlint-tsgolint": "7.0.2008",
     "prettier": "^3.10.1",
     "publint": "catalog:",
     "remark-gfm": "^4.0.1",
