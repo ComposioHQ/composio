@@ -12,7 +12,9 @@ If your shell is not recognized, or shell setup fails, the binary install still 
 
 Official releases must pass SHA-256 verification against the release's `checksums.txt`: a missing manifest, a manifest with no entry for your platform's archive, a malformed entry, or a mismatch aborts the install with `Refusing to install`. On systems with no `sha256sum` or `shasum`, the installer warns that verification was skipped and continues.
 
-## Windows x64 (experimental)
+<a id="windows-x64-experimental"></a>
+
+## Windows x64 and ARM64 (experimental)
 
 Run in PowerShell:
 
@@ -32,7 +34,11 @@ Set `COMPOSIO_INSTALL_DIR` to choose the bundle directory, or `COMPOSIO_INSTALL_
 
 Windows support is experimental. Installation, `composio run`, `composio upgrade`, and `composio setup` are tested on Windows; other commands may not work yet. `composio install` and shell completions support only zsh, bash, and fish: the PowerShell installer sets PATH for you.
 
-Windows requires Windows 10 version 1809 or newer and an x64 CPU with SSE4.2. Windows ARM64 is not supported. For a fully supported setup, run the Linux installer inside [WSL](https://learn.microsoft.com/windows/wsl/install).
+Windows x64 requires Windows 10 version 1809 or newer and an SSE4.2-capable CPU. Native Windows ARM64 requires Windows 11. You can also run the Linux installer inside [WSL](https://learn.microsoft.com/windows/wsl/install).
+
+The PowerShell installer selects your machine's native architecture, including from an emulated shell. Without a version pin, it selects a stable release with that architecture's archive. A pinned release without the required archive fails before replacing your installation.
+
+To replace an emulated x64 CLI on ARM64 Windows, rerun the PowerShell installer. `composio upgrade` keeps the running executable's architecture.
 
 ## Choose or skip shell setup
 
@@ -81,6 +87,7 @@ Download the archive for your platform from [GitHub Releases](https://github.com
 - `composio-darwin-x64.zip`
 - `composio-darwin-aarch64.zip`
 - `composio-windows-x64.zip`
+- `composio-windows-aarch64.zip`
 
 Extract and install the complete bundle. The CLI loads support files beside the executable, so do not copy only the nested `composio` or `composio.exe` file.
 
@@ -143,4 +150,4 @@ To purge credentials, configuration, caches, and every other CLI file, run `rm -
 - Linux ARM64
 - macOS Intel
 - macOS Apple Silicon
-- Windows: x64, experimental (Windows 10 1809+), installed with PowerShell. Requires an SSE4.2-capable CPU.
+- Windows: x64 and ARM64, experimental. x64 requires Windows 10 1809+ and SSE4.2; ARM64 requires Windows 11. Install with PowerShell.
