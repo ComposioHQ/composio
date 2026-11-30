@@ -69,3 +69,21 @@ describe("Edit on GitHub paths", () => {
     expect(problems).toEqual([]);
   });
 });
+
+describe("Edit on GitHub on generated API reference pages", () => {
+  test("OpenAPI-generated reference pages don't link to a missing .mdx", async () => {
+    const routes = [
+      "app/(home)/reference/(v31)/[[...slug]]/page.tsx",
+      "app/(home)/reference/v3/[[...slug]]/page.tsx",
+    ];
+    for (const route of routes) {
+      const text = await readFile(join(DOCS_ROOT, route), "utf8");
+      const openApiBranch = text.slice(
+        text.indexOf("openApiReferencePageDataSchema.safeParse"),
+        text.indexOf("referenceMdxPageDataSchema.parse"),
+      );
+      expect(openApiBranch.length).toBeGreaterThan(0);
+      expect(openApiBranch).not.toContain("EditOnGitHub");
+    }
+  });
+});
