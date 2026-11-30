@@ -8,13 +8,13 @@
   {
     "ruleId": "py-empty-except",
     "file": "python/composio/utils/schema_converter.py",
-    "source": "    except Exception:\n        pass",
+    "source": "    except Exception:  # noqa: BLE001 - pydantic raises SchemaError subclasses\n        pass",
     "count": 1
   },
   {
     "ruleId": "py-empty-except",
     "file": "python/composio/utils/schema_converter.py",
-    "source": "    except Exception:  # noqa: BLE001 - pydantic raises SchemaError subclasses\n        pass",
+    "source": "    except Exception:\n        pass",
     "count": 1
   },
   {
@@ -211,12 +211,6 @@
   },
   {
     "ruleId": "ts-double-assertion",
-    "file": "ts/packages/cli/src/generation/typescript/generate-type-from-json-schema.ts",
-    "source": "  const openApi3Definition = {\n    openapi: '3.1.0',\n    components: {\n      schemas: {\n        [name]: {\n          type: 'object',\n          properties: processedProperties,\n        },\n      },\n    },\n  } as unknown as OpenAPI3;",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
     "file": "ts/packages/core/src/models/Triggers.ts",
     "source": "      originalPayload: payload as unknown as Record<string, unknown>,",
     "count": 1
@@ -386,13 +380,13 @@
   {
     "ruleId": "ts-empty-catch",
     "file": "ts/packages/core/src/utils/uploadDirAllowlist.node.ts",
-    "source": "  } catch {\n    // ignore\n  }",
+    "source": "  } catch {\n    // ignore and fall through\n  }",
     "count": 1
   },
   {
     "ruleId": "ts-empty-catch",
     "file": "ts/packages/core/src/utils/uploadDirAllowlist.node.ts",
-    "source": "  } catch {\n    // ignore and fall through\n  }",
+    "source": "  } catch {\n    // ignore\n  }",
     "count": 1
   },
   {
@@ -471,12 +465,6 @@
     "ruleId": "yaml-continue-on-error",
     "file": ".github/workflows/docs-update-kb.yml",
     "source": "      - name: Open KB repair failure issue\n        if: needs.refresh.result == 'failure' || needs.propose.result == 'failure'\n        continue-on-error: true\n        env:\n          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n          GH_REPO: ${{ github.repository }}\n          LABEL: docs-kb-refresh-failure\n          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\n          EVENT_NAME: ${{ github.event_name }}\n          REFRESH_RESULT: ${{ needs.refresh.result }}\n          PROPOSE_RESULT: ${{ needs.propose.result }}\n        run: |\n          gh label create \"$LABEL\" \\\n            --color B60205 \\\n            --description \"Scheduled KB semantic artifact repair is failing\" 2>/dev/null || true\n\n          existing=$(gh issue list --label \"$LABEL\" --state open --limit 1 \\\n            --json number --jq '.[0].number // empty')\n          if [ -n \"$existing\" ]; then\n            echo \"Issue #$existing is already open for this failure; not filing a duplicate.\"\n            exit 0\n          fi\n\n          gh issue create \\\n            --title \"KB semantic artifact repair is failing\" \\\n            --label \"$LABEL\" \\\n            --body \"The scheduled KB semantic artifact repair failed.\n\n          - Run: $RUN_URL\n          - Trigger: \\`$EVENT_NAME\\`\n          - Rebuild job: \\`$REFRESH_RESULT\\`\n          - Proposal job: \\`$PROPOSE_RESULT\\`\n\n          **Impact:** KB search answers new or changed content with keyword results\n          only until this workflow recovers.\n\n          **First checks:** verify that \\`OPENAI_API_KEY\\` is set and that the Release\n          Bot GitHub App can write the repair branch and PR in \\`ComposioHQ/composio\\`.\"",
-    "count": 1
-  },
-  {
-    "ruleId": "yaml-continue-on-error",
-    "file": ".github/workflows/docs.changelog-to-docs.yml",
-    "source": "      - name: Request review from pusher\n        if: steps.create-pr.outputs.pull-request-number\n        continue-on-error: true\n        env:\n          GH_TOKEN: ${{ steps.app-token.outputs.token }}\n          PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}\n          AUTHOR: ${{ github.actor }}\n        run: gh pr edit \"$PR_NUMBER\" --add-reviewer \"$AUTHOR\"\n",
     "count": 1
   },
   {

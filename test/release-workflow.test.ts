@@ -11,6 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import semver from 'semver';
 import {
@@ -61,7 +62,10 @@ const installHealthCheck = readFileSync(
   new URL('../.github/workflows/cli.install-health-check.yml', import.meta.url),
   'utf8'
 );
-const cliDocsGuide = readFileSync(new URL('../docs/content/docs/cli.mdx', import.meta.url), 'utf8');
+const cliDocsGuide = readFileSync(
+  new URL('../docs/content/docs/cli/installation.mdx', import.meta.url),
+  'utf8'
+);
 const resolveTargetScriptUrl = new URL(
   '../.github/scripts/cli-release/resolve-release-target.sh',
   import.meta.url
@@ -459,6 +463,7 @@ if (
   // releases before 24.17 (typesafe-ai/typesafe-sdk-js#2), so that provider advertises a
   // higher floor until the SDK is fixed.
   const NODE_VERSION_EXCEPTIONS = {
+    '@composio/eve': '>=24',
     '@composio/typesafe': '>=24.17.0',
   };
   const invalidNodeEngines = publicTsReleaseWorkspaces.filter(
@@ -729,6 +734,24 @@ if (!(
 )) {
   throw new Error(
     'build-cli-binaries.yml must order steps helper checkout → draft → verify → publish'
+  );
+}
+
+const metadataStepIdx = buildCliWorkflow.indexOf(
+  'bash "$RELEASE_HELPERS_DIR/update-release-metadata.sh"'
+);
+if (metadataStepIdx === -1 || metadataStepIdx < publishIdx) {
+  throw new Error(
+    'build-cli-binaries.yml must update the release metadata branch via update-release-metadata.sh after publishing'
+  );
+}
+if (
+  !buildCliWorkflow.includes(
+    "if: needs.prepare.outputs.prerelease == 'false' && needs.prepare.outputs.make_latest == 'true'"
+  )
+) {
+  throw new Error(
+    'build-cli-binaries.yml must gate update-release-metadata.sh to stable latest releases only'
   );
 }
 
@@ -1087,7 +1110,7 @@ if (installHealthCheck.includes('rm -rf "$HOME/.composio"')) {
 // --- uninstall file lists: the hand-maintained copies must stay in sync ---
 
 // The uninstall file list mirrors the release bundle layout and is duplicated in INSTALL.md,
-// docs/content/docs/cli.mdx, and cli.install-health-check.yml. Drift between them ships
+// docs/content/docs/cli/installation.mdx, and cli.install-health-check.yml. Drift between them ships
 // uninstall guidance (or a health-check reset) that leaves release artifacts behind.
 function readUninstallEntries(source, command, label) {
   const block = requireMatch(
@@ -1106,7 +1129,7 @@ function readUninstallEntries(source, command, label) {
 
 const uninstallGuides = [
   { label: 'INSTALL.md', source: installGuide },
-  { label: 'docs/content/docs/cli.mdx', source: cliDocsGuide },
+  { label: 'docs/content/docs/cli/installation.mdx', source: cliDocsGuide },
   { label: 'cli.install-health-check.yml', source: installHealthCheck },
 ].map(({ label, source }) => ({
   label,
@@ -1883,6 +1906,84 @@ function runResolver({ env, releasesFixture, curlFixture, ghViewIsDraft }) {
   });
   if (r.status === 0 || !r.stderr.includes('but its release targets')) {
     throw new Error('promote-stable must reject a beta tag/release commit mismatch');
+  }
+}
+
+// Hermetic test of update-release-metadata.sh against a local bare git remote.
+{
+  const metadataScriptPath = fileURLToPath(
+    new URL('../.github/scripts/cli-release/update-release-metadata.sh', import.meta.url)
+  );
+  const fixtureDir = mkdtempSync(join(tmpdir(), 'composio-release-metadata-'));
+  try {
+    const bareRemote = join(fixtureDir, 'remote.git');
+    const initResult = spawnSync('git', ['init', '--bare', '-q', bareRemote], { encoding: 'utf8' });
+    if (initResult.status !== 0) {
+      throw new Error(`git init --bare failed: ${initResult.stderr}`);
+    }
+
+    const runMetadataUpdate = (releaseTag: string) =>
+      spawnSync('bash', [metadataScriptPath], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          RELEASE_TAG: releaseTag,
+          METADATA_REMOTE_URL: bareRemote,
+          METADATA_BRANCH: 'cli-release-metadata',
+        },
+      });
+
+    const readRemoteLatest = () => {
+      const res = spawnSync(
+        'git',
+        ['--git-dir', bareRemote, 'show', 'cli-release-metadata:latest.txt'],
+        { encoding: 'utf8' }
+      );
+      if (res.status !== 0) {
+        throw new Error(`failed to read cli-release-metadata:latest.txt: ${res.stderr}`);
+      }
+      return res.stdout;
+    };
+
+    const countRemoteCommits = () => {
+      const res = spawnSync(
+        'git',
+        ['--git-dir', bareRemote, 'rev-list', '--count', 'cli-release-metadata'],
+        { encoding: 'utf8' }
+      );
+      if (res.status !== 0) {
+        throw new Error(`failed to count cli-release-metadata commits: ${res.stderr}`);
+      }
+      return Number(res.stdout.trim());
+    };
+
+    const first = runMetadataUpdate('@composio/cli@0.6.4');
+    if (first.status !== 0) {
+      throw new Error(`first metadata update failed:\n${first.stderr}`);
+    }
+    if (readRemoteLatest() !== '@composio/cli@0.6.4\n' || countRemoteCommits() !== 1) {
+      throw new Error('first metadata update must create orphan branch with latest.txt');
+    }
+
+    const idempotent = runMetadataUpdate('@composio/cli@0.6.4');
+    if (idempotent.status !== 0 || countRemoteCommits() !== 1) {
+      throw new Error('re-running metadata update with the same tag must be idempotent');
+    }
+
+    const second = runMetadataUpdate('@composio/cli@0.6.5');
+    if (second.status !== 0) {
+      throw new Error(`second metadata update failed:\n${second.stderr}`);
+    }
+    if (readRemoteLatest() !== '@composio/cli@0.6.5\n' || countRemoteCommits() !== 2) {
+      throw new Error('second metadata update must advance cli-release-metadata/latest.txt');
+    }
+
+    const betaRejected = runMetadataUpdate('@composio/cli@0.6.6-beta.1');
+    if (betaRejected.status === 0 || readRemoteLatest() !== '@composio/cli@0.6.5\n') {
+      throw new Error('update-release-metadata.sh must reject beta tags');
+    }
+  } finally {
+    rmSync(fixtureDir, { recursive: true, force: true });
   }
 }
 

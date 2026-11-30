@@ -56,6 +56,19 @@ export interface KnowledgeSemanticArtifact {
 /** @deprecated Use KnowledgeSemanticArtifact. */
 export type KbSemanticArtifact = KnowledgeSemanticArtifact;
 
+/** The artifact rows a deployment can search, with their vectors decoded once. */
+export interface SemanticIndex {
+  dimensions: number;
+  records: KnowledgeSemanticRecord[];
+  vectors: Float32Array;
+  /** Artifact rows dropped because their page changed or no longer exists. */
+  staleRecordCount: number;
+  /** The records this index can find. */
+  coveredObjectIDs: ReadonlySet<string>;
+  /** Corpus records with no current vector: changed pages and pages not embedded yet. */
+  uncoveredRecordCount: number;
+}
+
 export interface RankedSemanticCandidate {
   record: KnowledgeSemanticRecord;
   rank: number;
@@ -195,6 +208,39 @@ export function validateSemanticArtifact(
   return artifact;
 }
 
+/**
+ * Keeps the artifact rows whose content hash still matches the deployed corpus. A docs or KB
+ * change that lands before the artifact is rebuilt leaves only the changed pages to keyword
+ * search, instead of turning semantic search off for every page. Corrupt artifacts still throw.
+ */
+export function semanticIndexForCorpus(
+  artifact: KnowledgeSemanticArtifact,
+  contentHashes: ReadonlyMap<string, string>,
+  expected: { dimensions?: number } = {},
+): SemanticIndex {
+  validateSemanticArtifact(artifact, expected);
+  const { dimensions } = artifact;
+  const allVectors = decodeVectors(artifact.vectorsBase64, artifact.records.length, dimensions);
+  const rows = artifact.records.flatMap((record, row) =>
+    contentHashes.get(record.objectID) === record.contentHash ? [row] : []);
+  if (rows.length === 0) {
+    throw new SemanticArtifactStaleError('No semantic artifact record matches the current corpus');
+  }
+  const vectors = new Float32Array(rows.length * dimensions);
+  rows.forEach((row, index) => {
+    vectors.set(allVectors.subarray(row * dimensions, (row + 1) * dimensions), index * dimensions);
+  });
+  const records = rows.map(row => artifact.records[row]!);
+  return {
+    dimensions,
+    records,
+    vectors,
+    staleRecordCount: artifact.records.length - rows.length,
+    coveredObjectIDs: new Set(records.map(record => record.objectID)),
+    uncoveredRecordCount: contentHashes.size - rows.length,
+  };
+}
+
 function normalizeQueryVector(queryVector: number[], dimensions: number): number[] {
   if (queryVector.length !== dimensions) throw new Error('Semantic query vector dimension mismatch');
   if (queryVector.some(value => !Number.isFinite(value))) {
@@ -211,12 +257,25 @@ export function rankSemanticCandidates(
   limit: number,
   options?: { minimumSimilarity?: number },
 ): RankedSemanticCandidate[] {
-  const query = normalizeQueryVector(queryVector, artifact.dimensions);
-  const vectors = decodeVectors(artifact.vectorsBase64, artifact.records.length, artifact.dimensions);
-  const scored = artifact.records.map((record, row) => {
+  return rankSemanticIndex({
+    dimensions: artifact.dimensions,
+    records: artifact.records,
+    vectors: decodeVectors(artifact.vectorsBase64, artifact.records.length, artifact.dimensions),
+  }, queryVector, limit, options);
+}
+
+export function rankSemanticIndex(
+  index: Pick<SemanticIndex, 'dimensions' | 'records' | 'vectors'>,
+  queryVector: number[],
+  limit: number,
+  options?: { minimumSimilarity?: number },
+): RankedSemanticCandidate[] {
+  const { dimensions, vectors } = index;
+  const query = normalizeQueryVector(queryVector, dimensions);
+  const scored = index.records.map((record, row) => {
     let similarity = 0;
-    const start = row * artifact.dimensions;
-    for (let column = 0; column < artifact.dimensions; column += 1) {
+    const start = row * dimensions;
+    for (let column = 0; column < dimensions; column += 1) {
       similarity += query[column]! * vectors[start + column]!;
     }
     return { record, similarity };
