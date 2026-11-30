@@ -1,6 +1,6 @@
 import type { ExecuteToolFn, ToolExecuteResponse } from '@composio/core';
 import type { ToolContext } from 'eve/tools';
-import { extractComposioConnectLinks } from '../auth-links';
+import { extractComposioConnectLinks } from './auth-links';
 
 type MaybePromise<T> = T | Promise<T>;
 type Next = () => Promise<ToolExecuteResponse>;

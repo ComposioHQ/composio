@@ -1,12 +1,7 @@
 import type { ExecuteToolFn, Tool, ToolExecuteResponse } from '@composio/core';
 import type { ApprovalContext } from 'eve/tools/approval';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  EveProvider,
-  defineComposioTools,
-  denyEveToolCall,
-  requireApprovalForTools,
-} from '../src/eve';
+import { EveProvider, defineComposioTools, denyEveToolCall, requireApprovalForTools } from '../src';
 
 const tool = (slug: string): Tool =>
   ({

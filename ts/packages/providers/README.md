@@ -15,6 +15,7 @@ Each package in this directory adapts Composio tools to one agent framework's na
 | [`@composio/langchain`](langchain)               | LangChain and LangGraph                    |
 | [`@composio/llamaindex`](llamaindex)             | LlamaIndex                                 |
 | [`@composio/mastra`](mastra)                     | Mastra                                     |
+| [`@composio/eve`](eve)                           | eve                                        |
 | [`@composio/cloudflare`](cloudflare)             | Cloudflare Workers AI                      |
 | [`@composio/typesafe`](typesafe)                 | TypeSafe Jev (System One, no tool calling) |
 
@@ -25,7 +26,7 @@ Each package README has an install command and a runnable quickstart.
 Providers extend one of two base classes from `@composio/core`:
 
 - **Non-agentic** (`BaseNonAgenticProvider`): format tool schemas for a raw model API (OpenAI, Anthropic, Cloudflare). Your code runs the tool loop, calling helpers like `executeToolCall` or `handleToolCalls` on the provider.
-- **Agentic** (`BaseAgenticProvider`): wrap tools with an execute function baked in (LangChain, LlamaIndex, Mastra, Vercel, OpenAI Agents). The framework runs the tool loop itself.
+- **Agentic** (`BaseAgenticProvider`): wrap tools with an execute function baked in (LangChain, LlamaIndex, Mastra, Vercel, OpenAI Agents, eve). The framework runs the tool loop itself.
 
 ## Creating a new provider
 
