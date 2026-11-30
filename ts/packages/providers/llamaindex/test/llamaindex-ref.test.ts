@@ -103,25 +103,19 @@ describe('LlamaindexProvider regression: $ref in JSON Schema', () => {
     expect(schema.safeParse({ message: 42 }).success).toBe(false);
   });
 
-  it('shows the model the schema with its definitions inlined', () => {
+  it('shows the complete reference graph to the model', () => {
     const wrapped = provider.wrapTool(refTool, executeToolFn);
-
-    expect(wrapped.metadata.parameters).toEqual({
-      type: 'object',
-      properties: {
-        message: {
-          type: 'object',
-          properties: { subject: { type: 'string' }, body: { type: 'string' } },
-          required: ['subject', 'body'],
-          additionalProperties: false,
-        },
-      },
-      required: ['message'],
+    expect(wrapped.metadata.parameters).toMatchObject({
+      properties: { message: { $ref: '#/$defs/Message' } },
+      $defs: { Message: { properties: { subject: { type: 'string' } } } },
+      additionalProperties: false,
     });
   });
 
-  it('does not throw when $ref points into an undeclared $defs block', () => {
-    expect(() => provider.wrapTool(danglingRefTool, executeToolFn)).not.toThrow();
+  it('rejects an unresolved reference during construction', () => {
+    expect(() => provider.wrapTool(danglingRefTool, executeToolFn)).toThrow(
+      /unresolved.*reference/i
+    );
   });
 
   it('does not throw on a self-referential $defs schema', () => {

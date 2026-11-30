@@ -14,8 +14,8 @@ GenerationResponse = pytest.importorskip(
 ).GenerationResponse
 
 
-def test_wrap_tool_dereferences_internal_refs() -> None:
-    """Referenced input properties must be expanded before Vertex translation."""
+def test_wrap_tool_preserves_internal_reference_graph() -> None:
+    """The complete reference graph travels through Vertex's native JSON Schema field."""
     tool = Tool.model_construct(
         slug="TEST_REF",
         description="test",
@@ -34,14 +34,13 @@ def test_wrap_tool_dereferences_internal_refs() -> None:
     )
 
     wrapped = GoogleProvider().wrap_tool(tool)
-    message_schema = wrapped.to_dict()["parameters"]["properties"]["message"]
+    document = wrapped.to_dict()["parameters_json_schema"]
+    assert document["properties"]["message"] == {"$ref": "#/$defs/Message"}
+    assert document["$defs"]["Message"]["properties"]["subject"]["type"] == "string"
 
-    assert "ref" not in message_schema
-    assert message_schema["properties"]["subject"]["type"] == "STRING"
 
-
-def test_wrap_tool_drops_keywords_vertex_rejects() -> None:
-    """Composio schema keywords outside the Vertex ``Schema`` must not raise."""
+def test_wrap_tool_preserves_json_schema_keywords() -> None:
+    """The JSON Schema transport retains assertions the OpenAPI field cannot encode."""
     tool = Tool.model_construct(
         slug="TEST_KEYWORDS",
         description="test",
@@ -113,57 +112,28 @@ def test_wrap_tool_drops_keywords_vertex_rejects() -> None:
         },
     )
 
-    parameters = GoogleProvider().wrap_tool(tool).to_dict()["parameters"]
+    wrapped = GoogleProvider().wrap_tool(tool)
+    parameters = wrapped.to_dict()["parameters_json_schema"]
     properties = parameters["properties"]
 
-    assert properties["query"] == {"type": "STRING"}
-    assert properties["kind"] == {"type": "STRING", "enum": ["message"]}
-    assert properties["status"] == {
-        "type": "STRING",
-        "nullable": True,
-        "enum": ["open", "closed"],
-    }
-    assert properties["page_token"] == {
-        "type": "STRING",
-        "description": "Next page",
-        "nullable": True,
-    }
-    assert properties["amount"] == {
-        "any_of": [
-            {"type": "STRING", "description": "Amount"},
-            {"type": "INTEGER", "description": "Amount"},
-            {"type": "NUMBER", "description": "Amount"},
-        ]
-    }
-    assert properties["flag"] == {"type": "STRING", "nullable": True}
-    shapes = properties["shape"]["any_of"]
-    assert [sorted(s["properties"]) for s in shapes] == [
-        ["kind", "r"],
-        ["kind", "side"],
-    ]
-    assert [s["required"] for s in shapes] == [["kind", "r"], ["kind", "side"]]
-    assert properties["direction"] == {"nullable": True}
-    assert properties["label"] == {"type": "STRING", "nullable": True}
-    assert properties["value"]["any_of"] == [{"type": "STRING"}, {"type": "INTEGER"}]
-    assert properties["id"] == {"type": "STRING", "enum": ["yes"]}
-    assert properties["format"] == {
-        "type": "INTEGER",
-        "description": "Allowed values: 0, 1.",
-    }
-    assert len(properties["target"]["any_of"]) == 2
-    assert properties["description"] == {"type": "STRING"}
+    assert properties["query"]["examples"] == ["is:unread"]
+    assert properties["query"]["human_parameter_name"] == "Search query"
+    assert properties["kind"]["const"] == "message"
+    assert properties["status"]["type"] == ["string", "null"]
+    assert properties["status"]["enum"] == ["open", "closed", None]
+    assert "oneOf" in properties["shape"]
+    assert "anyOf" not in properties["shape"]
+    assert properties["direction"] == {"type": "null"}
+    assert properties["value"]["type"] == ["string", "integer"]
+    assert properties["format"]["enum"] == [0, 1]
+    assert properties["description"]["file_uploadable"] is True
 
-    # Vertex rejects a schema that sets any other field next to any_of.
-    def any_of_stands_alone(node: Any) -> bool:
-        if isinstance(node, list):
-            return all(any_of_stands_alone(item) for item in node)
-        if not isinstance(node, dict):
-            return True
-        if "any_of" in node and len(node) > 1:
-            return False
-        return all(any_of_stands_alone(value) for value in node.values())
+    from vertexai.generative_models import FunctionDeclaration, Tool as VertexTool
 
-    assert any_of_stands_alone(parameters)
+    assert isinstance(wrapped, FunctionDeclaration)
+    wire = VertexTool(function_declarations=[wrapped]).to_dict()
+    assert wire["function_declarations"][0]["parameters_json_schema"] == parameters
+    assert "parameters" not in wire["function_declarations"][0]
 
 
 def test_wrap_tool_accepts_boolean_schema_nodes() -> None:
@@ -180,10 +150,14 @@ def test_wrap_tool_accepts_boolean_schema_nodes() -> None:
         },
     )
 
-    properties = GoogleProvider().wrap_tool(tool).to_dict()["parameters"]["properties"]
+    properties = (
+        GoogleProvider()
+        .wrap_tool(tool)
+        .to_dict()["parameters_json_schema"]["properties"]
+    )
 
-    assert properties["params"] == {"type": "ARRAY", "nullable": True, "items": {}}
-    assert properties["options"]["type"] == "OBJECT"
+    assert properties["params"] == {"type": ["null", "array"], "items": True}
+    assert properties["options"]["type"] == "object"
 
 
 def _function_call_response() -> Any:
@@ -306,3 +280,38 @@ def test_execute_tool_call_requires_exactly_one_target() -> None:
         provider.execute_tool_call(
             user_id="user_123", session=_session(), function_call=function_call
         )
+
+
+def test_native_vertex_request_preserves_json_payload_keys() -> None:
+    """The real protobuf wire retains arbitrary keys independently of UI formatting."""
+    from google.cloud.aiplatform_v1beta1.types import GenerateContentRequest
+    from vertexai.generative_models import Tool as VertexTool
+
+    source = {
+        "type": "object",
+        "properties": {
+            "name_": {"type": "string"},
+            "literal": {"const": {"key_": "value", "$ref": "literal"}},
+        },
+        "patternProperties": {"^n_": {"type": "number"}},
+        "additionalProperties": False,
+    }
+    wrapped = GoogleProvider().wrap_tool(
+        Tool.model_construct(
+            slug="JSON_KEYS", description="Preserve JSON keys", input_parameters=source
+        )
+    )
+    assert wrapped.to_dict()["parameters_json_schema"] == source
+    native = VertexTool(function_declarations=[wrapped])
+    # This is the raw native tool passed by Vertex's generate-content request
+    # builder. Its unrelated to_dict diagnostic recursively strips underscores.
+    request = GenerateContentRequest(tools=[native._raw_tool])
+    restored = GenerateContentRequest.deserialize(
+        GenerateContentRequest.serialize(request)
+    )
+    wire = GenerateContentRequest.to_dict(
+        restored, including_default_value_fields=False
+    )
+    assert (
+        wire["tools"][0]["function_declarations"][0]["parameters_json_schema"] == source
+    )

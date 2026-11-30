@@ -1,6 +1,6 @@
 # composio-gemini
 
-Adapts Composio tools to the [`google-genai`](https://pypi.org/project/google-genai/) SDK as Python callables compatible with Gemini's Automatic Function Calling.
+Adapts Composio tools to native [`google-genai`](https://pypi.org/project/google-genai/) declarations. The model receives the complete effective JSON Schema, and `handle_response` validates raw arguments before executing each call.
 
 ## Installation
 
@@ -8,11 +8,11 @@ Adapts Composio tools to the [`google-genai`](https://pypi.org/project/google-ge
 pip install composio composio-gemini google-genai
 ```
 
-Set `COMPOSIO_API_KEY` (create one at https://dashboard.composio.dev/settings) and `GOOGLE_API_KEY` (from https://aistudio.google.com/apikey) in your environment.
+Set `COMPOSIO_API_KEY` and `GOOGLE_API_KEY` in your environment.
 
 ## Quickstart
 
-`GeminiProvider` wraps each Composio tool as a typed Python callable. Pass the callables to `GenerateContentConfig(tools=...)` and the `google-genai` SDK derives function declarations from their signatures and executes tool calls automatically inside the chat loop; there is no manual tool-call handling.
+Pass the native tools to Gemini, then send each response through the same Composio provider and session:
 
 ```python
 from composio import Composio
@@ -20,37 +20,38 @@ from composio_gemini import GeminiProvider
 from google import genai
 from google.genai import types
 
-composio = Composio(provider=GeminiProvider())
-client = genai.Client()
-
-# Create a session for your user
+provider = GeminiProvider()
+composio = Composio(provider=provider)
 session = composio.create(user_id="user_123")
+client = genai.Client()
 tools = session.tools()
-
-config = types.GenerateContentConfig(tools=tools)
-chat = client.chats.create(model="gemini-3-pro-preview", config=config)
-
-response = chat.send_message(
-    "Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'"
+chat = client.chats.create(
+    model="YOUR_GEMINI_MODEL",
+    config=types.GenerateContentConfig(
+        tools=tools,
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
+    ),
 )
+
+response = chat.send_message("Find my unread emails.")
+for _ in range(10):
+    parts, executed = provider.handle_response(response, session=session, tools=tools)
+    if not executed:
+        break
+    response = chat.send_message(parts)
+else:
+    raise RuntimeError("Tool call limit reached")
 print(response.text)
 ```
 
-If you disable Automatic Function Calling and handle function calls yourself, `composio.provider.handle_response(response, session=session)` executes the function calls in a Gemini response the way that session's tools would, and returns `Part` objects ready to send back. For tools fetched with `composio.tools.get(user_id=...)`, pass `user_id=` instead:
+For tools fetched with `composio.tools.get(user_id=...)`, call `handle_response(response, user_id=..., tools=tools)` instead. Pass the exact fetched `tools` to keep each response bound to its schema and executor, including concurrent fetches for the same user. Always pass the user or session when one provider serves multiple users. A response alone does not identify its execution context.
 
-```python
-function_responses, executed = composio.provider.handle_response(
-    response, user_id="user_123"
-)
-```
+## Migration from callable tools
 
-A Gemini response does not record which user it belongs to, so pass the user or session whenever one `Composio` instance serves more than one. Without one, `handle_response` raises a `ValueError` once the provider has wrapped tools for more than one user or session.
+`wrap_tool` and `wrap_tools` now return `google.genai.types.Tool` objects instead of Python callables. Use the response loop above instead of relying on Automatic Function Calling.
 
-## composio-gemini vs composio-google
+Google GenAI filters callable arguments through the Python signature before invoking them. That removes valid dynamic keys and can erase invalid unknown keys before Composio validates them. Native declarations plus explicit response handling preserve the complete argument object, including free-form and pattern-matched keys.
 
-This package targets the `google-genai` SDK (`from google import genai`). [`composio-google`](../google) targets the older Vertex AI SDK (`vertexai.generative_models`). For new projects, Google recommends `google-genai`, so use this package.
+## Choosing a Google provider
 
-## Links
-
-- Google provider docs: https://docs.composio.dev/docs/providers/google
-- Composio docs: https://docs.composio.dev
+This package uses `google-genai` (`from google import genai`). [`composio-google`](../google) uses `vertexai.generative_models`. [`composio-google-adk`](../google_adk) integrates with Google ADK agents.

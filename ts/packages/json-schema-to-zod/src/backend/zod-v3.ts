@@ -1,11 +1,18 @@
 import * as z from 'zod/v3';
+import { jsonSchemaFormats } from '../formats';
+
+import { protectJsonSchemaStructuralEdits, retainJsonSchemaSource } from '../source-schema';
 
 import type { Decorations, IssueSink, StringFormat, WholeSchemaGuard, ZodBackend } from './types';
 import { applyObjectPolicy, buildTuple, composeGuards, run, withPath } from './shared';
 
 type S = z.ZodTypeAny;
 
-type GuardedDef = z.ZodTypeDef & { wholeSchemaGuard?: WholeSchemaGuard };
+type GuardedDef = z.ZodTypeDef & {
+  wholeSchemaGuard?: WholeSchemaGuard;
+  materializedGuard?: WholeSchemaGuard;
+  defaultPlan?: (value: unknown) => unknown;
+};
 type ZodSchemaClass = {
   new (def: z.ZodTypeDef): z.ZodTypeAny;
   prototype: z.ZodTypeAny;
@@ -30,10 +37,30 @@ const guardedSchemaClass = (Base: ZodSchemaClass): ZodSchemaClass => {
   // oxlint-disable-next-line typescript/unbound-method -- called with the guarded instance as receiver
   const parseAsBase = Base.prototype._parse;
   class Guarded extends Base {
+    constructor(def: z.ZodTypeDef) {
+      super(def);
+      protectJsonSchemaStructuralEdits(this);
+    }
     override _parse(input: z.ParseInput): z.ParseReturnType<unknown> {
-      const failure = (this._def as GuardedDef).wholeSchemaGuard?.(input.data);
+      const def = this._def as GuardedDef;
+      const guard = def.wholeSchemaGuard;
+      const failure = guard?.(input.data);
       if (failure === undefined) {
-        return parseAsBase.call(this, input);
+        const result = parseAsBase.call(this, input);
+        const preserveValidInput = (
+          parsed: z.SyncParseReturnType<unknown>
+        ): z.SyncParseReturnType<unknown> => {
+          const validOriginal = def.defaultPlan && def.materializedGuard!(input.data) === undefined;
+          if (parsed.status !== 'valid')
+            return validOriginal ? { status: 'valid', value: input.data } : parsed;
+          const value = validOriginal ? def.defaultPlan!(input.data) : parsed.value;
+          return def.materializedGuard?.(value) !== undefined
+            ? { status: 'valid', value: input.data }
+            : { status: 'valid', value };
+        };
+        return result instanceof Promise
+          ? result.then(preserveValidInput)
+          : preserveValidInput(result);
       }
       z.addIssueToContext(this._getOrReturnCtx(input), {
         code: z.ZodIssueCode.custom,
@@ -93,28 +120,7 @@ const sink = (ctx: z.RefinementCtx): IssueSink => ({
 
 const stringFormat = (schema: S, format: StringFormat, message?: string): S => {
   const string = schema as z.ZodString;
-  switch (format) {
-    case 'email':
-      return string.email(message);
-    case 'ip':
-      return string.ip(message);
-    case 'ipv4':
-      return string.ip({ version: 'v4', message });
-    case 'ipv6':
-      return string.ip({ version: 'v6', message });
-    case 'uri':
-      return string.url(message);
-    case 'uuid':
-      return string.uuid(message);
-    case 'date-time':
-      return string.datetime({ offset: true, message });
-    case 'time':
-      return string.time(message);
-    case 'date':
-      return string.date(message);
-    case 'duration':
-      return string.duration(message);
-  }
+  return string.refine(jsonSchemaFormats[format], message);
 };
 
 /** Zod v3 output: descriptions on `_def`, refinements as `ZodEffects`, the guard as a subclass. */
@@ -123,6 +129,7 @@ export const zodV3Backend: ZodBackend<S> = {
   isNever: schema => schema instanceof z.ZodNever,
 
   any: () => z.any(),
+  lazy: schema => z.lazy(schema),
   never: () => z.never(),
   boolean: () => z.boolean(),
   null: () => z.null(),
@@ -152,7 +159,7 @@ export const zodV3Backend: ZodBackend<S> = {
 
   optional: schema => schema.optional(),
   nullable: schema => schema.nullable(),
-  withDefault: (schema, value) => schema.default(value),
+  withDefault: (schema, value) => schema.default(() => structuredClone(value)),
   readonly: schema => schema.readonly(),
   decorate: (schema, decorations: Decorations) =>
     decorations.description === undefined ? schema : schema.describe(decorations.description),
@@ -163,4 +170,10 @@ export const zodV3Backend: ZodBackend<S> = {
 
   run,
   attachGuard,
+  attachMaterializedGuard: (schema, materializedGuard, defaultPlan) => {
+    const Guarded = guardedSchemaClass(schema.constructor as ZodSchemaClass);
+    return new Guarded({ ...schema._def, materializedGuard, defaultPlan } as GuardedDef);
+  },
+  attachSource: retainJsonSchemaSource,
+  finalize: schema => protectJsonSchemaStructuralEdits(schema, true),
 };

@@ -16,7 +16,10 @@ from openai.types.shared_params.function_parameters import FunctionParameters
 
 from composio.core.provider import NonAgenticProvider, ToolCallSession
 from composio.types import Modifiers, Tool, ToolExecutionResponse
-from composio.utils.shared import normalize_tool_arguments
+from composio.utils.shared import (
+    normalize_tool_arguments,
+    prepare_json_schema_object_policy,
+)
 
 OpenAITool: t.TypeAlias = ChatCompletionToolParam
 OpenAIToolCollection: t.TypeAlias = t.List[OpenAITool]
@@ -32,7 +35,10 @@ class OpenAIProvider(
             function=FunctionDefinition(
                 name=tool.slug,
                 description=tool.description,
-                parameters=t.cast(FunctionParameters, tool.input_parameters),
+                parameters=t.cast(
+                    FunctionParameters,
+                    prepare_json_schema_object_policy(tool.input_parameters or {}),
+                ),
                 strict=None,
             ),
             type="function",

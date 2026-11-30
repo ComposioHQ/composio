@@ -1,0 +1,234 @@
+import { dequal } from 'dequal/lite';
+import type { JsonSchema } from './types';
+import {
+  createJsonSchemaReferenceResolver,
+  jsonSchemaDraft,
+  schemaChildPosition,
+  type SchemaPosition,
+} from './schema-policy';
+import { compilePattern } from './utils/compile-pattern';
+import { createWholeSchemaGuard, guardSchemaAt } from './whole-schema-validation';
+
+type Node = Record<string, unknown>;
+const object = (value: unknown): value is Node =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Defaults are materialization annotations, so incompatible values fail once. */
+export const assertJsonSchemaDefaults = (
+  schema: JsonSchema
+): ((value: unknown) => unknown) | undefined => {
+  const draft = jsonSchemaDraft(schema);
+  const resolver = createJsonSchemaReferenceResolver(schema);
+  const oldRefs =
+    object(schema) && typeof schema.$schema === 'string' && /draft-0[467]/.test(schema.$schema);
+  const locations = new WeakMap<object, Array<string | number>>();
+  const indexed = new WeakSet<object>();
+  const index = (value: unknown, path: Array<string | number>): void => {
+    if (typeof value !== 'object' || value === null || indexed.has(value)) return;
+    indexed.add(value);
+    locations.set(value, path);
+    Object.entries(value).forEach(([key, child]) =>
+      index(child, [...path, Array.isArray(value) ? Number(key) : key])
+    );
+  };
+  index(schema, []);
+  const guards = new WeakMap<object, ReturnType<typeof createWholeSchemaGuard>>();
+  const accepts = (node: unknown, value: unknown): boolean => {
+    if (typeof node === 'boolean') return node;
+    // Construction has already checked that branch schemas are objects or booleans.
+    const schemaNode = node as Node;
+    let guard = guards.get(schemaNode);
+    if (!guard) {
+      guard = createWholeSchemaGuard(
+        guardSchemaAt(schemaNode as JsonSchema, { root: schema, path: locations.get(schemaNode)! })
+      );
+      guards.set(schemaNode, guard);
+    }
+    return guard(value) === undefined;
+  };
+  const inheritedDefault = (node: unknown): Node | undefined => {
+    if (!object(node)) return undefined;
+    if (!(oldRefs && typeof node.$ref === 'string') && node.default !== undefined) return node;
+    return typeof node.$ref === 'string'
+      ? inheritedDefault(resolver.resolve(node, node.$ref))
+      : undefined;
+  };
+  const patterns = new WeakMap<object, Array<[RegExp, unknown]>>();
+  const apply = (
+    node: unknown,
+    value: unknown,
+    active: Set<object>,
+    budget: { nodes: number; exceeded: boolean },
+    depth = 0
+  ): unknown => {
+    if (--budget.nodes < 0 || depth >= 512) {
+      budget.exceeded = true;
+      return value;
+    }
+    if (!object(node)) return value;
+    const original = value;
+    const descend = (child: unknown, input: unknown): unknown =>
+      apply(child, input, active, budget, depth + 1);
+    if (typeof node.$ref === 'string') {
+      value = descend(resolver.resolve(node, node.$ref), value);
+      if (oldRefs) return value;
+    }
+    if (Array.isArray(node.allOf)) for (const child of node.allOf) value = descend(child, value);
+    for (const keyword of ['anyOf', 'oneOf'])
+      if (Array.isArray(node[keyword])) {
+        const branch = node[keyword].find(child => accepts(child, original));
+        value = descend(branch, value);
+      }
+    if (Object.hasOwn(node, 'if'))
+      value = descend(node[accepts(node.if, original) ? 'then' : 'else'], value);
+    if (object(value)) {
+      const result = { ...value };
+      const set = (key: string, input: unknown): void => {
+        Object.defineProperty(result, key, {
+          value: input,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+      };
+      const properties = object(node.properties) ? node.properties : {};
+      for (const [key, child] of Object.entries(properties)) {
+        if (Object.hasOwn(result, key)) set(key, descend(child, result[key]));
+        else {
+          const owner = inheritedDefault(child);
+          if (owner) {
+            if (active.has(owner))
+              throw new Error('Unsupported recursive JSON Schema default materialization.');
+            set(
+              key,
+              apply(
+                child,
+                structuredClone(owner.default),
+                new Set(active).add(owner),
+                budget,
+                depth + 1
+              )
+            );
+          }
+        }
+      }
+      let matchers = patterns.get(node);
+      if (!matchers) {
+        matchers = Object.entries(object(node.patternProperties) ? node.patternProperties : {}).map(
+          ([pattern, child]) => [
+            compilePattern('patternProperties', pattern, { path: locations.get(node)! }),
+            child,
+          ]
+        );
+        patterns.set(node, matchers);
+      }
+      for (const key of Object.keys(result)) {
+        let matched = false;
+        for (const [matcher, child] of matchers)
+          if (matcher.test(key)) {
+            matched = true;
+            set(key, descend(child, result[key]));
+          }
+        if (!Object.hasOwn(properties, key) && !matched)
+          set(key, descend(node.additionalProperties, result[key]));
+      }
+      value = result;
+      for (const keyword of ['dependencies', 'dependentSchemas'])
+        if ((keyword === 'dependencies' || draft !== '7') && object(node[keyword])) {
+          for (const [key, child] of Object.entries(node[keyword]))
+            if (object(original) && Object.hasOwn(original, key) && object(child))
+              value = descend(child, value);
+        }
+    }
+    if (Array.isArray(value)) {
+      const prefix =
+        draft === '2020-12' && Array.isArray(node.prefixItems)
+          ? node.prefixItems
+          : Array.isArray(node.items)
+            ? node.items
+            : [];
+      const rest =
+        draft === '2020-12' && Array.isArray(node.prefixItems)
+          ? node.items
+          : Array.isArray(node.items)
+            ? node.additionalItems
+            : node.items;
+      value = value.map((input, index) =>
+        descend(index < prefix.length ? prefix[index] : rest, input)
+      );
+    }
+    return node.readOnly && typeof value === 'object' && value !== null
+      ? Object.freeze(value)
+      : value;
+  };
+  let recursiveVocabulary = false;
+  let defaultsPresent = false;
+  const conflicts = (root: Node): void => {
+    const assignments = new Map<string, unknown>();
+    const collect = (value: unknown, path: string[], active: Set<object>): void => {
+      if (!object(value) || active.has(value)) return;
+      const next = new Set(active).add(value);
+      if (value.default !== undefined) {
+        const key = JSON.stringify(path);
+        if (assignments.has(key) && !dequal(assignments.get(key), value.default))
+          throw new Error(
+            `Unsupported conflicting JSON Schema defaults at ${path.join('.') || '<root>'}.`
+          );
+        assignments.set(key, value.default);
+      }
+      if (typeof value.$ref === 'string') collect(resolver.resolve(value, value.$ref), path, next);
+      if (object(value.properties))
+        Object.entries(value.properties).forEach(([key, child]) =>
+          collect(child, [...path, key], next)
+        );
+      if (Array.isArray(value.allOf)) value.allOf.forEach(branch => collect(branch, path, next));
+      if (Array.isArray(value.items))
+        value.items.forEach((child, index) => collect(child, [...path, String(index)], next));
+      else if (object(value.items)) collect(value.items, [...path, '*'], next);
+      if (draft === '2020-12' && Array.isArray(value.prefixItems))
+        value.prefixItems.forEach((child, index) => collect(child, [...path, String(index)], next));
+    };
+    collect(root, [], new Set());
+  };
+  const visited = new WeakSet<object>();
+  const visit = (value: unknown, position: SchemaPosition): void => {
+    if (position === 'value' || typeof value !== 'object' || value === null || visited.has(value))
+      return;
+    visited.add(value);
+    if (position === 'schema' && object(value)) {
+      if (oldRefs && typeof value.$ref === 'string') {
+        visit(resolver.resolve(value, value.$ref), 'schema');
+        return;
+      }
+      if (Array.isArray(value.allOf)) conflicts(value);
+      if (value.default !== undefined) {
+        defaultsPresent = true;
+        if (!accepts(value, value.default))
+          throw new Error(
+            `Invalid JSON Schema default at ${locations.get(value)!.join('.') || '<root>'}: value does not satisfy its schema.`
+          );
+        const budget = { nodes: 100_000, exceeded: false };
+        apply(value, value.default, new Set([value]), budget);
+        if (budget.exceeded)
+          throw new RangeError(
+            'JSON Schema default expansion exceeds the supported node or depth budget.'
+          );
+      }
+      if (draft !== '7' && typeof value.$recursiveRef === 'string') recursiveVocabulary = true;
+      if (typeof value.$ref === 'string') visit(resolver.resolve(value, value.$ref), 'schema');
+    }
+    Object.entries(value).forEach(([key, child]) =>
+      visit(child, schemaChildPosition(position, key, child, draft))
+    );
+  };
+  visit(schema, 'schema');
+  if (recursiveVocabulary && defaultsPresent)
+    throw new Error('Unsupported recursive JSON Schema default materialization.');
+  return defaultsPresent
+    ? value => {
+        const budget = { nodes: 100_000, exceeded: false };
+        const materialized = apply(schema, value, new Set(), budget);
+        return budget.exceeded ? value : materialized;
+      }
+    : undefined;
+};

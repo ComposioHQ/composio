@@ -619,7 +619,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
       expect(zodSchema.parse([1, 2, 3])).toEqual([1, 2, 3]);
     });
 
-    it('should handle arrays with object items having default null', () => {
+    it('rejects an invalid null item default and supports suppressing it', () => {
       const schema: JsonSchema = {
         type: 'array',
         items: {
@@ -631,11 +631,11 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
           required: ['name'],
         },
       };
-      const zodSchema = builder.convert(schema);
+      expect(() => builder.convert(schema)).toThrow('Invalid JSON Schema default');
+      const zodSchema = builder.convert(schema, { withoutDefaults: true });
 
-      // Should apply default null for missing status
       expect(zodSchema.parse([{ name: 'test1' }, { name: 'test2', status: 'active' }])).toEqual([
-        { name: 'test1', status: null },
+        { name: 'test1' },
         { name: 'test2', status: 'active' },
       ]);
 
@@ -944,7 +944,7 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
       });
     });
 
-    it('should handle default null values', () => {
+    it('rejects a null default outside the declared type and supports suppressing it', () => {
       const schema: JsonSchema = {
         type: 'object',
         properties: {
@@ -965,19 +965,15 @@ describe.each(builders)('jsonSchemaToZod ($name)', builder => {
         required: ['name'],
       };
 
-      const zodSchema = builder.convert(schema);
+      expect(() => builder.convert(schema)).toThrow('Invalid JSON Schema default');
+      const zodSchema = builder.convert(schema, { withoutDefaults: true });
 
-      // Test with required field only - should include null default
+      // Suppressing the annotation preserves the source assertion.
       expect(zodSchema.parse({ name: 'John' })).toEqual({
         name: 'John',
-        status: null,
       });
 
-      // Test with status explicitly set to null
-      expect(zodSchema.parse({ name: 'John', status: null })).toEqual({
-        name: 'John',
-        status: null,
-      });
+      expect(zodSchema.safeParse({ name: 'John', status: null }).success).toBe(false);
 
       // Test with status set to a string value
       expect(zodSchema.parse({ name: 'John', status: 'active' })).toEqual({
@@ -1562,10 +1558,7 @@ describe.each(builders)('issue paths ($name)', builder => {
     expect(issuePaths(schema, { x: { zzz: 1 } })).toEqual([['unrecognized_keys', ['x']]]);
   });
 
-  it('reports a nested oneOf failure at the property once', () => {
-    // `contentEncoding` is an annotation to the Draft 7 guard but a check to
-    // the native string parser, so the guard accepts exactly one branch while
-    // the parser rejects both and the oneOf refinement itself reports.
+  it('reports a complete-schema base64 failure once', () => {
     const schema: JsonSchema = {
       type: 'object',
       properties: {
@@ -1577,7 +1570,7 @@ describe.each(builders)('issue paths ($name)', builder => {
         },
       },
     };
-    expect(issuePaths(schema, { x: '!!!' })).toEqual([['invalid_union', ['x']]]);
+    expect(issuePaths(schema, { x: '!!!' })).toEqual([['custom', []]]);
   });
 });
 

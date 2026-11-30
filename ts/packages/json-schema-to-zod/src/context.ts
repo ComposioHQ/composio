@@ -1,4 +1,5 @@
 import type { ZodBackend } from './backend/types';
+import type { JsonSchemaReferenceResolver } from './schema-policy';
 import type { JsonSchema, JsonSchemaObject } from './types';
 
 export type ParserOverrideOf<S> = (schema: JsonSchemaObject, refs: RefsOf<S>) => S | undefined;
@@ -15,6 +16,7 @@ export type RefsOf<S> = OptionsOf<S> & {
   seen: Map<object | boolean, { n: number; r: S | undefined }>;
   /** The document that local `$ref` pointers resolve against. */
   root?: JsonSchema;
+  referenceResolver?: JsonSchemaReferenceResolver;
 };
 
 /** What every parser receives: the references plus the builder that turns JSON Schema into `S`. */

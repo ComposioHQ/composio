@@ -3,6 +3,7 @@ export {
   acceptedFor,
   assertCorpusInvariants,
   loadObjectCases,
+  loadProjectionCases,
   type CorpusCase,
   type CorpusInstance,
   type CorpusLanguage,

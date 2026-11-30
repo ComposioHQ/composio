@@ -1,5 +1,4 @@
 import asyncio
-import copy
 import json
 import typing as t
 
@@ -13,8 +12,12 @@ from composio.core.provider.base import BaseProviderConfig
 from composio.types import Tool
 from composio.utils.logging import get as get_logger
 from composio.utils.pydantic import parse_pydantic_error
-from composio.utils.schema_converter import object_is_open
-from composio.utils.shared import normalize_tool_arguments
+from composio.utils.shared import (
+    json_schema_to_model,
+    normalize_tool_arguments,
+    prepare_json_schema_object_policy,
+    validate_and_serialize_tool_arguments,
+)
 from composio.utils.strict_schema import omit_null_tool_arguments, to_strict_json_schema
 
 logger = get_logger(__name__)
@@ -26,51 +29,6 @@ _EMPTY_OBJECT_SCHEMA: t.Dict[str, t.Any] = {
     "required": [],
     "additionalProperties": False,
 }
-
-
-# Recursively remove unsupported annotation/validation keys from schema properties.
-def _remove_examples_from_schema(schema_obj: t.Dict[str, t.Any]) -> None:
-    """
-    Remove 'examples', 'pattern', and 'default' keys from all properties in the
-    schema, including nested ones.
-
-    Array item schemas are otherwise preserved verbatim. JSON Schema permits
-    ``items`` to use combiners, references, object keywords, or an empty schema
-    without declaring a direct ``type``.
-    """
-    # Handle properties directly
-    if "properties" in schema_obj and isinstance(schema_obj["properties"], dict):
-        for _, prop_value in schema_obj["properties"].items():
-            if isinstance(prop_value, dict):
-                # Remove examples, pattern, and default from this property
-                if "examples" in prop_value:
-                    del prop_value["examples"]
-                if "pattern" in prop_value:
-                    del prop_value["pattern"]
-                if "default" in prop_value:
-                    del prop_value["default"]
-
-                # Recursively process nested properties
-                _remove_examples_from_schema(prop_value)
-
-    # Handle array items
-    if "items" in schema_obj and isinstance(schema_obj["items"], dict):
-        if "examples" in schema_obj["items"]:
-            del schema_obj["items"]["examples"]
-        if "pattern" in schema_obj["items"]:
-            del schema_obj["items"]["pattern"]
-        if "default" in schema_obj["items"]:
-            del schema_obj["items"]["default"]
-        _remove_examples_from_schema(schema_obj["items"])
-
-    # Handle any other nested object properties
-    for _, value in schema_obj.items():
-        if isinstance(value, dict):
-            _remove_examples_from_schema(value)
-        elif isinstance(value, list):
-            for item in value:
-                if isinstance(item, dict):
-                    _remove_examples_from_schema(item)
 
 
 class OpenAIAgentsProvider(
@@ -110,6 +68,12 @@ class OpenAIAgentsProvider(
         # rewrite was computed from, or ``None`` when this tool isn't
         # registered under strict mode.
         strict_source: t.Optional[t.Dict[str, t.Any]] = None
+        source = prepare_json_schema_object_policy(
+            tool.input_parameters
+            if tool.input_parameters is not None
+            else _EMPTY_OBJECT_SCHEMA
+        )
+        args_schema = json_schema_to_model(source, skip_default=self.skip_default)
 
         # Create a function that accepts explicit JSON string for parameters
         # This avoids the issue with **kwargs in schema validation
@@ -120,6 +84,9 @@ class OpenAIAgentsProvider(
                 arguments = normalize_tool_arguments(payload)
                 if strict_source is not None:
                     arguments = omit_null_tool_arguments(arguments, strict_source)
+                arguments = validate_and_serialize_tool_arguments(
+                    args_schema, arguments
+                )
                 return json.dumps(
                     obj=(
                         await asyncio.to_thread(  # Running a thread since `execute_tool` is not async
@@ -147,12 +114,7 @@ class OpenAIAgentsProvider(
                 )
 
         if self.strict:
-            source = (
-                tool.input_parameters
-                if tool.input_parameters is not None
-                else dict(_EMPTY_OBJECT_SCHEMA)
-            )
-            strict = to_strict_json_schema(source)
+            strict = to_strict_json_schema(tool.input_parameters)
             if not strict.unsupported:
                 if strict.total_changes:
                     logger.debug(
@@ -162,13 +124,17 @@ class OpenAIAgentsProvider(
                         "; ".join(f"{c.path}: {c.reason}" for c in strict.changes),
                     )
                 strict_source = strict.source
-                return FunctionTool(
+                wrapped = FunctionTool(
                     name=tool.slug,
                     description=tool.description,
                     params_json_schema=strict.schema,
                     on_invoke_tool=execute_tool_wrapper,
-                    strict_json_schema=True,
+                    strict_json_schema=False,
                 )
+                # The shared projection already satisfies the strict contract.
+                # A second SDK rewrite inlines and changes reference siblings.
+                wrapped.strict_json_schema = True
+                return wrapped
             reasons = "; ".join(
                 f"{entry.path or '<root>'}: {entry.keyword} ({entry.detail})"
                 for entry in strict.unsupported
@@ -181,28 +147,11 @@ class OpenAIAgentsProvider(
                 reasons,
             )
 
-        # Advertise the root as open or closed exactly as the source schema
-        # does: an explicit ``additionalProperties`` (true, a schema, or false)
-        # is kept as-is, and an omitted one follows the shared object policy
-        # (open only when no properties are declared). Open is written out as
-        # ``true``, matching the TypeScript provider.
-        # Deep-copy so the in-place edits below (additionalProperties + the
-        # examples/pattern/default removal) never mutate the caller's
-        # Tool.input_parameters, matching the deepcopy contract in
-        # composio.utils.shared.
-        modified_schema = copy.deepcopy(tool.input_parameters)
-        if "additionalProperties" not in modified_schema:
-            modified_schema["additionalProperties"] = object_is_open(modified_schema)
-
-        # Apply the example removal function. This is done to optimize the
-        # schema as much as possible for Responses API
-        _remove_examples_from_schema(modified_schema)
-
         # Create a custom FunctionTool with the appropriate schema
         return FunctionTool(
             name=tool.slug,
             description=tool.description,
-            params_json_schema=modified_schema,
+            params_json_schema=args_schema.model_json_schema(),
             on_invoke_tool=execute_tool_wrapper,
             # To avoid schema errors due to required flags. Composio tools
             # already process to have optimal schemas.

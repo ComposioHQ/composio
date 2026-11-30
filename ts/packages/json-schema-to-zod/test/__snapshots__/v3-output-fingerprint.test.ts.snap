@@ -30,6 +30,10 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the local cases
                 {
                   "kind": "base64",
                 },
+                {
+                  "kind": "regex",
+                  "regex": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
+                },
               ],
               "typeName": "ZodString",
             },
@@ -51,48 +55,44 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the local cases
           },
           "date": {
             "innerType": {
-              "checks": [
-                {
-                  "kind": "date",
-                  "message": undefined,
-                },
-              ],
-              "typeName": "ZodString",
+              "effect": "refinement",
+              "schema": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+              "typeName": "ZodEffects",
             },
             "typeName": "ZodOptional",
           },
           "dateTime": {
             "innerType": {
-              "checks": [
-                {
-                  "kind": "datetime",
-                  "local": false,
-                  "offset": true,
-                  "precision": null,
-                },
-              ],
-              "typeName": "ZodString",
+              "effect": "refinement",
+              "schema": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+              "typeName": "ZodEffects",
             },
             "typeName": "ZodOptional",
           },
           "duration": {
             "innerType": {
-              "checks": [
-                {
-                  "kind": "duration",
-                },
-              ],
-              "typeName": "ZodString",
+              "effect": "refinement",
+              "schema": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+              "typeName": "ZodEffects",
             },
             "typeName": "ZodOptional",
           },
           "email": {
-            "checks": [
-              {
-                "kind": "email",
-              },
-            ],
-            "typeName": "ZodString",
+            "effect": "refinement",
+            "schema": {
+              "checks": [],
+              "typeName": "ZodString",
+            },
+            "typeName": "ZodEffects",
           },
           "hex": {
             "innerType": {
@@ -103,38 +103,34 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the local cases
           },
           "ip": {
             "innerType": {
-              "checks": [
-                {
-                  "kind": "ip",
-                },
-              ],
-              "typeName": "ZodString",
+              "effect": "refinement",
+              "schema": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+              "typeName": "ZodEffects",
             },
             "typeName": "ZodOptional",
           },
           "ipv4": {
             "innerType": {
-              "checks": [
-                {
-                  "kind": "ip",
-                  "message": undefined,
-                  "version": "v4",
-                },
-              ],
-              "typeName": "ZodString",
+              "effect": "refinement",
+              "schema": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+              "typeName": "ZodEffects",
             },
             "typeName": "ZodOptional",
           },
           "ipv6": {
             "innerType": {
-              "checks": [
-                {
-                  "kind": "ip",
-                  "message": undefined,
-                  "version": "v6",
-                },
-              ],
-              "typeName": "ZodString",
+              "effect": "refinement",
+              "schema": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+              "typeName": "ZodEffects",
             },
             "typeName": "ZodOptional",
           },
@@ -160,35 +156,34 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the local cases
           },
           "time": {
             "innerType": {
-              "checks": [
-                {
-                  "kind": "time",
-                  "precision": null,
-                },
-              ],
-              "typeName": "ZodString",
+              "effect": "refinement",
+              "schema": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+              "typeName": "ZodEffects",
             },
             "typeName": "ZodOptional",
           },
           "uri": {
             "innerType": {
-              "checks": [
-                {
-                  "kind": "url",
-                },
-              ],
-              "typeName": "ZodString",
+              "effect": "refinement",
+              "schema": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+              "typeName": "ZodEffects",
             },
             "typeName": "ZodOptional",
           },
           "uuid": {
             "innerType": {
-              "checks": [
-                {
-                  "kind": "uuid",
-                },
-              ],
-              "typeName": "ZodString",
+              "effect": "refinement",
+              "schema": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+              "typeName": "ZodEffects",
             },
             "typeName": "ZodOptional",
           },
@@ -205,6 +200,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the local cases
           },
           "base64": {
             "contentEncoding": "base64",
+            "pattern": "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$",
             "type": "string",
           },
           "binary": {
@@ -214,41 +210,27 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the local cases
             "type": "string",
           },
           "date": {
-            "format": "date",
             "type": "string",
           },
           "dateTime": {
-            "format": "date-time",
             "type": "string",
           },
           "duration": {
-            "format": "duration",
             "type": "string",
           },
           "email": {
-            "format": "email",
             "type": "string",
           },
           "hex": {
             "type": "string",
           },
           "ip": {
-            "anyOf": [
-              {
-                "format": "ipv4",
-              },
-              {
-                "format": "ipv6",
-              },
-            ],
             "type": "string",
           },
           "ipv4": {
-            "format": "ipv4",
             "type": "string",
           },
           "ipv6": {
-            "format": "ipv6",
             "type": "string",
           },
           "pattern": {
@@ -256,15 +238,12 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the local cases
             "type": "string",
           },
           "time": {
-            "format": "time",
             "type": "string",
           },
           "uri": {
-            "format": "uri",
             "type": "string",
           },
           "uuid": {
-            "format": "uuid",
             "type": "string",
           },
         },
@@ -397,6 +376,10 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the local cases
                   "kind": "int",
                   "message": undefined,
                 },
+                {
+                  "kind": "int",
+                  "message": undefined,
+                },
               ],
               "typeName": "ZodNumber",
             },
@@ -447,212 +430,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the local cases
   },
   {
     "fingerprint": {
-      "def": {
-        "catchall": {
-          "typeName": "ZodNever",
-        },
-        "description": "A request",
-        "guarded": true,
-        "shape": {
-          "anyOfNull": {
-            "defaultValue": null,
-            "innerType": {
-              "innerType": {
-                "defaultValue": null,
-                "innerType": {
-                  "options": [
-                    {
-                      "checks": [],
-                      "typeName": "ZodString",
-                    },
-                    {
-                      "typeName": "ZodNull",
-                    },
-                  ],
-                  "typeName": "ZodUnion",
-                },
-                "typeName": "ZodDefault",
-              },
-              "typeName": "ZodOptional",
-            },
-            "typeName": "ZodDefault",
-          },
-          "defaulted": {
-            "defaultValue": "x",
-            "innerType": {
-              "innerType": {
-                "defaultValue": "x",
-                "innerType": {
-                  "checks": [],
-                  "typeName": "ZodString",
-                },
-                "typeName": "ZodDefault",
-              },
-              "typeName": "ZodOptional",
-            },
-            "typeName": "ZodDefault",
-          },
-          "described": {
-            "description": "Named
-Example: "x"",
-            "innerType": {
-              "checks": [],
-              "description": "Named
-Example: "x"",
-              "typeName": "ZodString",
-            },
-            "typeName": "ZodOptional",
-          },
-          "nullDefault": {
-            "defaultValue": null,
-            "innerType": {
-              "innerType": {
-                "innerType": {
-                  "defaultValue": null,
-                  "innerType": {
-                    "checks": [],
-                    "typeName": "ZodString",
-                  },
-                  "typeName": "ZodDefault",
-                },
-                "typeName": "ZodNullable",
-              },
-              "typeName": "ZodOptional",
-            },
-            "typeName": "ZodDefault",
-          },
-          "nullable": {
-            "description": "Maybe",
-            "innerType": {
-              "description": "Maybe",
-              "innerType": {
-                "checks": [
-                  {
-                    "kind": "int",
-                    "message": undefined,
-                  },
-                ],
-                "typeName": "ZodNumber",
-              },
-              "typeName": "ZodNullable",
-            },
-            "typeName": "ZodOptional",
-          },
-          "nullableNullDefault": {
-            "defaultValue": null,
-            "innerType": {
-              "innerType": {
-                "defaultValue": null,
-                "innerType": {
-                  "defaultValue": null,
-                  "innerType": {
-                    "innerType": {
-                      "checks": [],
-                      "typeName": "ZodString",
-                    },
-                    "typeName": "ZodNullable",
-                  },
-                  "typeName": "ZodDefault",
-                },
-                "typeName": "ZodDefault",
-              },
-              "typeName": "ZodOptional",
-            },
-            "typeName": "ZodDefault",
-          },
-          "readOnly": {
-            "innerType": {
-              "innerType": {
-                "checks": [],
-                "typeName": "ZodString",
-              },
-              "typeName": "ZodReadonly",
-            },
-            "typeName": "ZodOptional",
-          },
-          "titled": {
-            "description": "Title only
-Examples:
-  "a"
-  "b"",
-            "innerType": {
-              "checks": [],
-              "description": "Title only
-Examples:
-  "a"
-  "b"",
-              "typeName": "ZodString",
-            },
-            "typeName": "ZodOptional",
-          },
-        },
-        "typeName": "ZodObject",
-        "unknownKeys": "strict",
-      },
-      "jsonSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
-        "description": "A request",
-        "properties": {
-          "anyOfNull": {
-            "default": null,
-            "type": [
-              "string",
-              "null",
-            ],
-          },
-          "defaulted": {
-            "default": "x",
-            "type": "string",
-          },
-          "described": {
-            "description": "Named
-Example: "x"",
-            "type": "string",
-          },
-          "nullDefault": {
-            "anyOf": [
-              {
-                "default": null,
-                "type": "string",
-              },
-              {
-                "type": "null",
-              },
-            ],
-            "default": null,
-          },
-          "nullable": {
-            "anyOf": [
-              {
-                "type": "integer",
-              },
-              {
-                "type": "null",
-              },
-            ],
-            "description": "Maybe",
-          },
-          "nullableNullDefault": {
-            "default": null,
-            "type": [
-              "string",
-              "null",
-            ],
-          },
-          "readOnly": {
-            "type": "string",
-          },
-          "titled": {
-            "description": "Title only
-Examples:
-  "a"
-  "b"",
-            "type": "string",
-          },
-        },
-        "type": "object",
-      },
+      "conversionError": "Error",
     },
     "id": "metadata-and-wrappers",
   },
@@ -697,10 +475,12 @@ Examples:
               "options": [
                 {
                   "checks": [],
+                  "guarded": true,
                   "typeName": "ZodString",
                 },
                 {
                   "checks": [],
+                  "guarded": true,
                   "typeName": "ZodNumber",
                 },
               ],
@@ -831,7 +611,7 @@ Examples:
           },
           "oneOf": {
             "innerType": {
-              "effect": "refinement",
+              "effect": "transform",
               "schema": {
                 "typeName": "ZodAny",
               },
@@ -973,20 +753,26 @@ Examples:
           },
           "anyOfArray": {
             "innerType": {
-              "element": {
+              "left": {
+                "element": {
+                  "typeName": "ZodAny",
+                },
+                "typeName": "ZodArray",
+              },
+              "right": {
                 "options": [
                   {
-                    "checks": [],
-                    "typeName": "ZodString",
+                    "guarded": true,
+                    "typeName": "ZodAny",
                   },
                   {
-                    "checks": [],
-                    "typeName": "ZodNumber",
+                    "guarded": true,
+                    "typeName": "ZodAny",
                   },
                 ],
                 "typeName": "ZodUnion",
               },
-              "typeName": "ZodArray",
+              "typeName": "ZodIntersection",
             },
             "typeName": "ZodOptional",
           },
@@ -1054,8 +840,12 @@ Examples:
           },
           "implicit": {
             "innerType": {
+              "effect": "transform",
               "guarded": true,
-              "typeName": "ZodAny",
+              "schema": {
+                "typeName": "ZodAny",
+              },
+              "typeName": "ZodEffects",
             },
             "typeName": "ZodOptional",
           },
@@ -1274,13 +1064,17 @@ Examples:
             "type": "array",
           },
           "anyOfArray": {
-            "items": {
-              "type": [
-                "string",
-                "number",
-              ],
-            },
-            "type": "array",
+            "allOf": [
+              {
+                "type": "array",
+              },
+              {
+                "anyOf": [
+                  {},
+                  {},
+                ],
+              },
+            ],
           },
           "bare": {
             "type": "array",
@@ -1461,8 +1255,14 @@ Examples:
               "shape": {
                 "ref": {
                   "innerType": {
+                    "checks": [
+                      {
+                        "kind": "regex",
+                        "regex": "^[a-z]+$",
+                      },
+                    ],
                     "guarded": true,
-                    "typeName": "ZodAny",
+                    "typeName": "ZodString",
                   },
                   "typeName": "ZodOptional",
                 },
@@ -1473,8 +1273,14 @@ Examples:
             "typeName": "ZodOptional",
           },
           "ref": {
+            "checks": [
+              {
+                "kind": "regex",
+                "regex": "^[a-z]+$",
+              },
+            ],
             "guarded": true,
-            "typeName": "ZodAny",
+            "typeName": "ZodString",
           },
           "unique": {
             "innerType": {
@@ -1501,11 +1307,17 @@ Examples:
           "nested": {
             "additionalProperties": false,
             "properties": {
-              "ref": {},
+              "ref": {
+                "pattern": "^[a-z]+$",
+                "type": "string",
+              },
             },
             "type": "object",
           },
-          "ref": {},
+          "ref": {
+            "pattern": "^[a-z]+$",
+            "type": "string",
+          },
           "unique": {
             "type": "array",
           },
@@ -1560,16 +1372,20 @@ Examples:
     "fingerprint": {
       "def": {
         "defaultValue": null,
+        "guarded": true,
         "innerType": {
-          "defaultValue": null,
-          "innerType": {
-            "innerType": {
+          "options": [
+            {
               "checks": [],
+              "guarded": true,
               "typeName": "ZodString",
             },
-            "typeName": "ZodNullable",
-          },
-          "typeName": "ZodDefault",
+            {
+              "guarded": true,
+              "typeName": "ZodNull",
+            },
+          ],
+          "typeName": "ZodUnion",
         },
         "typeName": "ZodDefault",
       },
@@ -1587,11 +1403,13 @@ Examples:
   {
     "fingerprint": {
       "def": {
+        "checks": [],
         "guarded": true,
-        "typeName": "ZodAny",
+        "typeName": "ZodNumber",
       },
       "jsonSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "number",
       },
     },
     "id": "root-ref",
@@ -2462,6 +2280,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared obje
         "guarded": true,
         "shape": {
           "anyOf": {
+            "guarded": true,
             "typeName": "ZodNull",
           },
           "typeArray": {
@@ -3360,16 +3179,12 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared obje
         "catchall": {
           "typeName": "ZodNever",
         },
+        "guarded": true,
         "shape": {
           "value": {
             "innerType": {
-              "left": {
-                "typeName": "ZodAny",
-              },
-              "right": {
-                "typeName": "ZodNever",
-              },
-              "typeName": "ZodIntersection",
+              "guarded": true,
+              "typeName": "ZodAny",
             },
             "typeName": "ZodOptional",
           },
@@ -3381,14 +3196,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared obje
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "value": {
-            "allOf": [
-              {},
-              {
-                "not": {},
-              },
-            ],
-          },
+          "value": {},
         },
         "type": "object",
       },
@@ -3837,8 +3645,28 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared obje
         "guarded": true,
         "shape": {
           "value": {
-            "effect": "refinement",
-            "schema": {
+            "left": {
+              "catchall": {
+                "typeName": "ZodNever",
+              },
+              "shape": {
+                "a": {
+                  "innerType": {
+                    "typeName": "ZodAny",
+                  },
+                  "typeName": "ZodOptional",
+                },
+                "b": {
+                  "innerType": {
+                    "typeName": "ZodAny",
+                  },
+                  "typeName": "ZodOptional",
+                },
+              },
+              "typeName": "ZodObject",
+              "unknownKeys": "strict",
+            },
+            "right": {
               "left": {
                 "catchall": {
                   "typeName": "ZodNever",
@@ -3867,7 +3695,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared obje
               },
               "typeName": "ZodIntersection",
             },
-            "typeName": "ZodEffects",
+            "typeName": "ZodIntersection",
           },
         },
         "typeName": "ZodObject",
@@ -3879,6 +3707,13 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared obje
         "properties": {
           "value": {
             "allOf": [
+              {
+                "properties": {
+                  "a": {},
+                  "b": {},
+                },
+                "type": "object",
+              },
               {
                 "additionalProperties": true,
                 "properties": {
@@ -3979,7 +3814,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared obje
         "guarded": true,
         "shape": {
           "value": {
-            "effect": "refinement",
+            "effect": "transform",
             "schema": {
               "typeName": "ZodAny",
             },
@@ -4348,10 +4183,12 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
               "options": [
                 {
                   "checks": [],
+                  "guarded": true,
                   "typeName": "ZodString",
                 },
                 {
                   "checks": [],
+                  "guarded": true,
                   "typeName": "ZodNumber",
                 },
               ],
@@ -4392,9 +4229,11 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
               "options": [
                 {
                   "checks": [],
+                  "guarded": true,
                   "typeName": "ZodString",
                 },
                 {
+                  "guarded": true,
                   "typeName": "ZodNull",
                 },
               ],
@@ -4597,7 +4436,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "either": {
-            "effect": "refinement",
+            "effect": "transform",
             "schema": {
               "typeName": "ZodAny",
             },
@@ -4729,6 +4568,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "catchall": {
           "typeName": "ZodNever",
         },
+        "guarded": true,
         "shape": {
           "count": {
             "checks": [
@@ -4777,15 +4617,16 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
             "typeName": "ZodString",
           },
           "untyped": {
+            "guarded": true,
             "typeName": "ZodAny",
           },
           "url": {
-            "checks": [
-              {
-                "kind": "url",
-              },
-            ],
-            "typeName": "ZodString",
+            "effect": "refinement",
+            "schema": {
+              "checks": [],
+              "typeName": "ZodString",
+            },
+            "typeName": "ZodEffects",
           },
         },
         "typeName": "ZodObject",
@@ -4829,7 +4670,6 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
           },
           "untyped": {},
           "url": {
-            "format": "uri",
             "type": "string",
           },
         },
@@ -4837,6 +4677,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
           "url",
           "file",
           "repos",
+          "untyped",
           "shouted",
           "count",
           "format",
@@ -4854,81 +4695,76 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         },
         "shape": {
           "date": {
-            "checks": [
-              {
-                "kind": "date",
-                "message": undefined,
-              },
-            ],
-            "typeName": "ZodString",
+            "effect": "refinement",
+            "schema": {
+              "checks": [],
+              "typeName": "ZodString",
+            },
+            "typeName": "ZodEffects",
           },
           "date-time": {
-            "checks": [
-              {
-                "kind": "datetime",
-                "local": false,
-                "offset": true,
-                "precision": null,
-              },
-            ],
-            "typeName": "ZodString",
+            "effect": "refinement",
+            "schema": {
+              "checks": [],
+              "typeName": "ZodString",
+            },
+            "typeName": "ZodEffects",
           },
           "duration": {
-            "checks": [
-              {
-                "kind": "duration",
-              },
-            ],
-            "typeName": "ZodString",
+            "effect": "refinement",
+            "schema": {
+              "checks": [],
+              "typeName": "ZodString",
+            },
+            "typeName": "ZodEffects",
           },
           "email": {
-            "checks": [
-              {
-                "kind": "email",
-              },
-            ],
-            "typeName": "ZodString",
+            "effect": "refinement",
+            "schema": {
+              "checks": [],
+              "typeName": "ZodString",
+            },
+            "typeName": "ZodEffects",
           },
           "hostname": {
-            "checks": [],
-            "typeName": "ZodString",
+            "effect": "refinement",
+            "schema": {
+              "checks": [],
+              "typeName": "ZodString",
+            },
+            "typeName": "ZodEffects",
           },
           "ipv4": {
-            "checks": [
-              {
-                "kind": "ip",
-                "message": undefined,
-                "version": "v4",
-              },
-            ],
-            "typeName": "ZodString",
+            "effect": "refinement",
+            "schema": {
+              "checks": [],
+              "typeName": "ZodString",
+            },
+            "typeName": "ZodEffects",
           },
           "ipv6": {
-            "checks": [
-              {
-                "kind": "ip",
-                "message": undefined,
-                "version": "v6",
-              },
-            ],
-            "typeName": "ZodString",
+            "effect": "refinement",
+            "schema": {
+              "checks": [],
+              "typeName": "ZodString",
+            },
+            "typeName": "ZodEffects",
           },
           "time": {
-            "checks": [
-              {
-                "kind": "time",
-                "precision": null,
-              },
-            ],
-            "typeName": "ZodString",
+            "effect": "refinement",
+            "schema": {
+              "checks": [],
+              "typeName": "ZodString",
+            },
+            "typeName": "ZodEffects",
           },
           "uuid": {
-            "checks": [
-              {
-                "kind": "uuid",
-              },
-            ],
-            "typeName": "ZodString",
+            "effect": "refinement",
+            "schema": {
+              "checks": [],
+              "typeName": "ZodString",
+            },
+            "typeName": "ZodEffects",
           },
         },
         "typeName": "ZodObject",
@@ -4939,38 +4775,30 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "additionalProperties": false,
         "properties": {
           "date": {
-            "format": "date",
             "type": "string",
           },
           "date-time": {
-            "format": "date-time",
             "type": "string",
           },
           "duration": {
-            "format": "duration",
             "type": "string",
           },
           "email": {
-            "format": "email",
             "type": "string",
           },
           "hostname": {
             "type": "string",
           },
           "ipv4": {
-            "format": "ipv4",
             "type": "string",
           },
           "ipv6": {
-            "format": "ipv6",
             "type": "string",
           },
           "time": {
-            "format": "time",
             "type": "string",
           },
           "uuid": {
-            "format": "uuid",
             "type": "string",
           },
         },
@@ -4996,22 +4824,30 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "catchall": {
           "typeName": "ZodNever",
         },
+        "guarded": true,
         "shape": {
           "cfg": {
-            "innerType": {
-              "catchall": {
-                "typeName": "ZodNever",
-              },
-              "shape": {
-                "a": {
-                  "checks": [],
-                  "typeName": "ZodString",
+            "options": [
+              {
+                "catchall": {
+                  "typeName": "ZodNever",
                 },
+                "guarded": true,
+                "shape": {
+                  "a": {
+                    "checks": [],
+                    "typeName": "ZodString",
+                  },
+                },
+                "typeName": "ZodObject",
+                "unknownKeys": "strict",
               },
-              "typeName": "ZodObject",
-              "unknownKeys": "strict",
-            },
-            "typeName": "ZodNullable",
+              {
+                "guarded": true,
+                "typeName": "ZodNull",
+              },
+            ],
+            "typeName": "ZodUnion",
           },
           "count": {
             "checks": [
@@ -5023,51 +4859,72 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
             "typeName": "ZodNumber",
           },
           "mode": {
-            "innerType": {
-              "left": {
-                "checks": [],
-                "typeName": "ZodString",
+            "options": [
+              {
+                "guarded": true,
+                "left": {
+                  "checks": [],
+                  "typeName": "ZodString",
+                },
+                "right": {
+                  "typeName": "ZodEnum",
+                  "values": [
+                    "asc",
+                    "desc",
+                  ],
+                },
+                "typeName": "ZodIntersection",
               },
-              "right": {
-                "typeName": "ZodEnum",
-                "values": [
-                  "asc",
-                  "desc",
-                ],
+              {
+                "guarded": true,
+                "typeName": "ZodNull",
               },
-              "typeName": "ZodIntersection",
-            },
-            "typeName": "ZodNullable",
+            ],
+            "typeName": "ZodUnion",
           },
           "note": {
             "innerType": {
-              "innerType": {
-                "checks": [],
-                "typeName": "ZodString",
-              },
-              "typeName": "ZodNullable",
+              "options": [
+                {
+                  "checks": [],
+                  "guarded": true,
+                  "typeName": "ZodString",
+                },
+                {
+                  "guarded": true,
+                  "typeName": "ZodNull",
+                },
+              ],
+              "typeName": "ZodUnion",
             },
             "typeName": "ZodOptional",
           },
           "rows": {
             "element": {
-              "innerType": {
-                "catchall": {
-                  "typeName": "ZodNever",
-                },
-                "shape": {
-                  "id": {
-                    "innerType": {
-                      "checks": [],
-                      "typeName": "ZodString",
-                    },
-                    "typeName": "ZodOptional",
+              "options": [
+                {
+                  "catchall": {
+                    "typeName": "ZodNever",
                   },
+                  "guarded": true,
+                  "shape": {
+                    "id": {
+                      "innerType": {
+                        "checks": [],
+                        "typeName": "ZodString",
+                      },
+                      "typeName": "ZodOptional",
+                    },
+                  },
+                  "typeName": "ZodObject",
+                  "unknownKeys": "strict",
                 },
-                "typeName": "ZodObject",
-                "unknownKeys": "strict",
-              },
-              "typeName": "ZodNullable",
+                {
+                  "guarded": true,
+                  "typeName": "ZodNull",
+                },
+              ],
+              "typeName": "ZodUnion",
             },
             "typeName": "ZodArray",
           },
@@ -5075,10 +4932,17 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
             "description": "anything",
             "innerType": {
               "description": "anything",
-              "innerType": {
-                "typeName": "ZodAny",
-              },
-              "typeName": "ZodNullable",
+              "options": [
+                {
+                  "guarded": true,
+                  "typeName": "ZodAny",
+                },
+                {
+                  "guarded": true,
+                  "typeName": "ZodNull",
+                },
+              ],
+              "typeName": "ZodUnion",
             },
             "typeName": "ZodOptional",
           },
@@ -5181,43 +5045,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
   },
   {
     "fingerprint": {
-      "def": {
-        "catchall": {
-          "typeName": "ZodNever",
-        },
-        "guarded": true,
-        "shape": {
-          "a": {
-            "guarded": true,
-            "typeName": "ZodAny",
-          },
-          "b": {
-            "guarded": true,
-            "typeName": "ZodAny",
-          },
-          "self": {
-            "guarded": true,
-            "typeName": "ZodAny",
-          },
-        },
-        "typeName": "ZodObject",
-        "unknownKeys": "strict",
-      },
-      "jsonSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
-        "properties": {
-          "a": {},
-          "b": {},
-          "self": {},
-        },
-        "required": [
-          "a",
-          "b",
-          "self",
-        ],
-        "type": "object",
-      },
+      "conversionError": "Error",
     },
     "id": "recursive-nullable-union-gets-null-branch",
   },
@@ -5645,6 +5473,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "catchall": {
           "typeName": "ZodNever",
         },
+        "guarded": true,
         "shape": {
           "pair": {
             "element": {
@@ -5681,8 +5510,25 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "cfg": {
+            "catchall": {
+              "typeName": "ZodNever",
+            },
             "guarded": true,
-            "typeName": "ZodAny",
+            "shape": {
+              "note": {
+                "innerType": {
+                  "checks": [],
+                  "typeName": "ZodString",
+                },
+                "typeName": "ZodOptional",
+              },
+              "url": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+            },
+            "typeName": "ZodObject",
+            "unknownKeys": "strict",
           },
         },
         "typeName": "ZodObject",
@@ -5692,7 +5538,21 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "cfg": {},
+          "cfg": {
+            "additionalProperties": false,
+            "properties": {
+              "note": {
+                "type": "string",
+              },
+              "url": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "url",
+            ],
+            "type": "object",
+          },
         },
         "required": [
           "cfg",
@@ -5713,9 +5573,19 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
           "cfg": {
             "description": "optional",
             "innerType": {
+              "catchall": {
+                "typeName": "ZodNever",
+              },
               "description": "optional",
               "guarded": true,
-              "typeName": "ZodAny",
+              "shape": {
+                "url": {
+                  "checks": [],
+                  "typeName": "ZodString",
+                },
+              },
+              "typeName": "ZodObject",
+              "unknownKeys": "strict",
             },
             "typeName": "ZodOptional",
           },
@@ -5728,7 +5598,17 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "additionalProperties": false,
         "properties": {
           "cfg": {
+            "additionalProperties": false,
             "description": "optional",
+            "properties": {
+              "url": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "url",
+            ],
+            "type": "object",
           },
         },
         "type": "object",
@@ -5745,8 +5625,25 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "node": {
+            "catchall": {
+              "typeName": "ZodNever",
+            },
             "guarded": true,
-            "typeName": "ZodAny",
+            "shape": {
+              "child": {
+                "innerType": {
+                  "guarded": true,
+                  "typeName": "ZodLazy",
+                },
+                "typeName": "ZodOptional",
+              },
+              "label": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+            },
+            "typeName": "ZodObject",
+            "unknownKeys": "strict",
           },
         },
         "typeName": "ZodObject",
@@ -5756,7 +5653,33 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "node": {},
+          "node": {
+            "additionalProperties": false,
+            "properties": {
+              "child": {
+                "additionalProperties": false,
+                "properties": {
+                  "child": {
+                    "$ref": "#/properties/node/properties/child",
+                  },
+                  "label": {
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "label",
+                ],
+                "type": "object",
+              },
+              "label": {
+                "$ref": "#/properties/node/properties/child/properties/label",
+              },
+            },
+            "required": [
+              "label",
+            ],
+            "type": "object",
+          },
         },
         "required": [
           "node",
@@ -5775,8 +5698,34 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "a": {
+            "catchall": {
+              "typeName": "ZodNever",
+            },
             "guarded": true,
-            "typeName": "ZodAny",
+            "shape": {
+              "b": {
+                "innerType": {
+                  "catchall": {
+                    "typeName": "ZodNever",
+                  },
+                  "guarded": true,
+                  "shape": {
+                    "a": {
+                      "innerType": {
+                        "guarded": true,
+                        "typeName": "ZodLazy",
+                      },
+                      "typeName": "ZodOptional",
+                    },
+                  },
+                  "typeName": "ZodObject",
+                  "unknownKeys": "strict",
+                },
+                "typeName": "ZodOptional",
+              },
+            },
+            "typeName": "ZodObject",
+            "unknownKeys": "strict",
           },
         },
         "typeName": "ZodObject",
@@ -5786,7 +5735,27 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "a": {},
+          "a": {
+            "additionalProperties": false,
+            "properties": {
+              "b": {
+                "additionalProperties": false,
+                "properties": {
+                  "a": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "b": {
+                        "$ref": "#/properties/a/properties/b",
+                      },
+                    },
+                    "type": "object",
+                  },
+                },
+                "type": "object",
+              },
+            },
+            "type": "object",
+          },
         },
         "required": [
           "a",
@@ -5805,8 +5774,21 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "cfg": {
+            "catchall": {
+              "typeName": "ZodNever",
+            },
             "guarded": true,
-            "typeName": "ZodAny",
+            "shape": {
+              "url": {
+                "innerType": {
+                  "checks": [],
+                  "typeName": "ZodString",
+                },
+                "typeName": "ZodOptional",
+              },
+            },
+            "typeName": "ZodObject",
+            "unknownKeys": "strict",
           },
         },
         "typeName": "ZodObject",
@@ -5816,7 +5798,15 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "cfg": {},
+          "cfg": {
+            "additionalProperties": false,
+            "properties": {
+              "url": {
+                "type": "string",
+              },
+            },
+            "type": "object",
+          },
         },
         "required": [
           "cfg",
@@ -5848,8 +5838,18 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
             "unknownKeys": "strict",
           },
           "b": {
+            "catchall": {
+              "typeName": "ZodNever",
+            },
             "guarded": true,
-            "typeName": "ZodAny",
+            "shape": {
+              "x": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+            },
+            "typeName": "ZodObject",
+            "unknownKeys": "strict",
           },
         },
         "typeName": "ZodObject",
@@ -5871,7 +5871,18 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
             ],
             "type": "object",
           },
-          "b": {},
+          "b": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "$ref": "#/properties/a/properties/x",
+              },
+            },
+            "required": [
+              "x",
+            ],
+            "type": "object",
+          },
         },
         "required": [
           "a",
@@ -5893,7 +5904,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
           "child": {
             "innerType": {
               "guarded": true,
-              "typeName": "ZodAny",
+              "typeName": "ZodLazy",
             },
             "typeName": "ZodOptional",
           },
@@ -5909,9 +5920,23 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "child": {},
+          "child": {
+            "additionalProperties": false,
+            "properties": {
+              "child": {
+                "$ref": "#/properties/child",
+              },
+              "label": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "label",
+            ],
+            "type": "object",
+          },
           "label": {
-            "type": "string",
+            "$ref": "#/properties/child/properties/label",
           },
         },
         "required": [
@@ -5924,61 +5949,13 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
   },
   {
     "fingerprint": {
-      "def": {
-        "catchall": {
-          "typeName": "ZodNever",
-        },
-        "guarded": true,
-        "shape": {
-          "cfg": {
-            "guarded": true,
-            "typeName": "ZodAny",
-          },
-        },
-        "typeName": "ZodObject",
-        "unknownKeys": "strict",
-      },
-      "jsonSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
-        "properties": {
-          "cfg": {},
-        },
-        "required": [
-          "cfg",
-        ],
-        "type": "object",
-      },
+      "conversionError": "Error",
     },
     "id": "dangling-ref-unsupported",
   },
   {
     "fingerprint": {
-      "def": {
-        "catchall": {
-          "typeName": "ZodNever",
-        },
-        "guarded": true,
-        "shape": {
-          "cfg": {
-            "guarded": true,
-            "typeName": "ZodAny",
-          },
-        },
-        "typeName": "ZodObject",
-        "unknownKeys": "strict",
-      },
-      "jsonSchema": {
-        "$schema": "http://json-schema.org/draft-07/schema#",
-        "additionalProperties": false,
-        "properties": {
-          "cfg": {},
-        },
-        "required": [
-          "cfg",
-        ],
-        "type": "object",
-      },
+      "conversionError": "Error",
     },
     "id": "external-ref-unsupported",
   },
@@ -6190,8 +6167,12 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "cfg": {
+            "effect": "transform",
             "guarded": true,
-            "typeName": "ZodAny",
+            "schema": {
+              "typeName": "ZodAny",
+            },
+            "typeName": "ZodEffects",
           },
         },
         "typeName": "ZodObject",
@@ -6214,8 +6195,12 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
   {
     "fingerprint": {
       "def": {
+        "effect": "transform",
         "guarded": true,
-        "typeName": "ZodAny",
+        "schema": {
+          "typeName": "ZodAny",
+        },
+        "typeName": "ZodEffects",
       },
       "jsonSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -6449,29 +6434,12 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "v": {
-            "options": [
-              {
-                "catchall": {
-                  "typeName": "ZodNever",
-                },
-                "shape": {
-                  "a": {
-                    "innerType": {
-                      "checks": [],
-                      "typeName": "ZodString",
-                    },
-                    "typeName": "ZodOptional",
-                  },
-                },
-                "typeName": "ZodObject",
-                "unknownKeys": "strict",
-              },
-              {
-                "checks": [],
-                "typeName": "ZodString",
-              },
-            ],
-            "typeName": "ZodUnion",
+            "effect": "transform",
+            "guarded": true,
+            "schema": {
+              "typeName": "ZodAny",
+            },
+            "typeName": "ZodEffects",
           },
         },
         "typeName": "ZodObject",
@@ -6481,22 +6449,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "v": {
-            "anyOf": [
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "a": {
-                    "type": "string",
-                  },
-                },
-                "type": "object",
-              },
-              {
-                "type": "string",
-              },
-            ],
-          },
+          "v": {},
         },
         "required": [
           "v",
@@ -6770,6 +6723,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "catchall": {
           "typeName": "ZodNever",
         },
+        "guarded": true,
         "shape": {
           "a": {
             "checks": [],
@@ -6837,6 +6791,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "shape": {
           "v": {
             "checks": [],
+            "guarded": true,
             "typeName": "ZodString",
           },
         },
@@ -6987,9 +6942,19 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "cfg": {
+            "catchall": {
+              "typeName": "ZodNever",
+            },
             "description": "cfg",
             "guarded": true,
-            "typeName": "ZodAny",
+            "shape": {
+              "a": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+            },
+            "typeName": "ZodObject",
+            "unknownKeys": "strict",
           },
         },
         "typeName": "ZodObject",
@@ -7000,7 +6965,17 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "additionalProperties": false,
         "properties": {
           "cfg": {
+            "additionalProperties": false,
             "description": "cfg",
+            "properties": {
+              "a": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "a",
+            ],
+            "type": "object",
           },
         },
         "required": [
@@ -7180,38 +7155,12 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "v": {
-            "options": [
-              {
-                "options": [
-                  {
-                    "catchall": {
-                      "typeName": "ZodNever",
-                    },
-                    "shape": {
-                      "a": {
-                        "innerType": {
-                          "checks": [],
-                          "typeName": "ZodString",
-                        },
-                        "typeName": "ZodOptional",
-                      },
-                    },
-                    "typeName": "ZodObject",
-                    "unknownKeys": "strict",
-                  },
-                  {
-                    "checks": [],
-                    "typeName": "ZodNumber",
-                  },
-                ],
-                "typeName": "ZodUnion",
-              },
-              {
-                "checks": [],
-                "typeName": "ZodString",
-              },
-            ],
-            "typeName": "ZodUnion",
+            "effect": "transform",
+            "guarded": true,
+            "schema": {
+              "typeName": "ZodAny",
+            },
+            "typeName": "ZodEffects",
           },
         },
         "typeName": "ZodObject",
@@ -7221,29 +7170,7 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "v": {
-            "anyOf": [
-              {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "a": {
-                        "type": "string",
-                      },
-                    },
-                    "type": "object",
-                  },
-                  {
-                    "type": "number",
-                  },
-                ],
-              },
-              {
-                "type": "string",
-              },
-            ],
-          },
+          "v": {},
         },
         "required": [
           "v",
@@ -7262,12 +7189,38 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "a": {
+            "catchall": {
+              "typeName": "ZodNever",
+            },
             "guarded": true,
-            "typeName": "ZodAny",
+            "shape": {
+              "x": {
+                "innerType": {
+                  "checks": [],
+                  "typeName": "ZodString",
+                },
+                "typeName": "ZodOptional",
+              },
+            },
+            "typeName": "ZodObject",
+            "unknownKeys": "strict",
           },
           "b": {
+            "catchall": {
+              "typeName": "ZodNever",
+            },
             "guarded": true,
-            "typeName": "ZodAny",
+            "shape": {
+              "y": {
+                "innerType": {
+                  "checks": [],
+                  "typeName": "ZodString",
+                },
+                "typeName": "ZodOptional",
+              },
+            },
+            "typeName": "ZodObject",
+            "unknownKeys": "strict",
           },
         },
         "typeName": "ZodObject",
@@ -7277,8 +7230,24 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "a": {},
-          "b": {},
+          "a": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "string",
+              },
+            },
+            "type": "object",
+          },
+          "b": {
+            "additionalProperties": false,
+            "properties": {
+              "y": {
+                "type": "string",
+              },
+            },
+            "type": "object",
+          },
         },
         "required": [
           "a",
@@ -7509,8 +7478,18 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "a": {
+            "catchall": {
+              "typeName": "ZodNever",
+            },
             "guarded": true,
-            "typeName": "ZodAny",
+            "shape": {
+              "x": {
+                "checks": [],
+                "typeName": "ZodString",
+              },
+            },
+            "typeName": "ZodObject",
+            "unknownKeys": "strict",
           },
         },
         "typeName": "ZodObject",
@@ -7520,7 +7499,18 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "a": {},
+          "a": {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "string",
+              },
+            },
+            "required": [
+              "x",
+            ],
+            "type": "object",
+          },
         },
         "required": [
           "a",
@@ -7780,9 +7770,11 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
                 "options": [
                   {
                     "checks": [],
+                    "guarded": true,
                     "typeName": "ZodString",
                   },
                   {
+                    "guarded": true,
                     "typeName": "ZodNull",
                   },
                 ],
@@ -7840,8 +7832,23 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "shape": {
           "direction": {
             "innerType": {
-              "guarded": true,
-              "typeName": "ZodAny",
+              "left": {
+                "typeName": "ZodAny",
+              },
+              "right": {
+                "options": [
+                  {
+                    "typeName": "ZodLiteral",
+                    "value": "asc",
+                  },
+                  {
+                    "typeName": "ZodLiteral",
+                    "value": null,
+                  },
+                ],
+                "typeName": "ZodUnion",
+              },
+              "typeName": "ZodIntersection",
             },
             "typeName": "ZodOptional",
           },
@@ -7853,7 +7860,21 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "direction": {},
+          "direction": {
+            "allOf": [
+              {},
+              {
+                "enum": [
+                  "asc",
+                  null,
+                ],
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+            ],
+          },
         },
         "type": "object",
       },
@@ -7871,7 +7892,16 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
           "note": {
             "innerType": {
               "guarded": true,
-              "typeName": "ZodAny",
+              "options": [
+                {
+                  "checks": [],
+                  "typeName": "ZodString",
+                },
+                {
+                  "typeName": "ZodNull",
+                },
+              ],
+              "typeName": "ZodUnion",
             },
             "typeName": "ZodOptional",
           },
@@ -7883,7 +7913,12 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "note": {},
+          "note": {
+            "type": [
+              "string",
+              "null",
+            ],
+          },
         },
         "type": "object",
       },
@@ -7900,8 +7935,12 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "shape": {
           "cfg": {
             "innerType": {
+              "effect": "transform",
               "guarded": true,
-              "typeName": "ZodAny",
+              "schema": {
+                "typeName": "ZodAny",
+              },
+              "typeName": "ZodEffects",
             },
             "typeName": "ZodOptional",
           },
@@ -7929,8 +7968,9 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "guarded": true,
         "shape": {
           "alias": {
+            "checks": [],
             "guarded": true,
-            "typeName": "ZodAny",
+            "typeName": "ZodString",
           },
           "value": {
             "innerType": {
@@ -7954,7 +7994,9 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
         "properties": {
-          "alias": {},
+          "alias": {
+            "type": "string",
+          },
           "value": {
             "allOf": [
               {
@@ -7974,6 +8016,374 @@ exports[`v3 output fingerprint > matches the pinned snapshot for the shared stri
       },
     },
     "id": "ref-into-wrapped-property-unsupported",
+  },
+  {
+    "fingerprint": {
+      "def": {
+        "catchall": {
+          "typeName": "ZodNever",
+        },
+        "guarded": true,
+        "shape": {
+          "payload": {
+            "left": {
+              "catchall": {
+                "typeName": "ZodNever",
+              },
+              "shape": {
+                "kind": {
+                  "innerType": {
+                    "typeName": "ZodAny",
+                  },
+                  "typeName": "ZodOptional",
+                },
+                "value": {
+                  "innerType": {
+                    "typeName": "ZodAny",
+                  },
+                  "typeName": "ZodOptional",
+                },
+              },
+              "typeName": "ZodObject",
+              "unknownKeys": "strict",
+            },
+            "right": {
+              "options": [
+                {
+                  "catchall": {
+                    "typeName": "ZodNever",
+                  },
+                  "guarded": true,
+                  "shape": {
+                    "kind": {
+                      "left": {
+                        "typeName": "ZodAny",
+                      },
+                      "right": {
+                        "typeName": "ZodLiteral",
+                        "value": "a",
+                      },
+                      "typeName": "ZodIntersection",
+                    },
+                    "value": {
+                      "innerType": {
+                        "checks": [],
+                        "typeName": "ZodString",
+                      },
+                      "typeName": "ZodOptional",
+                    },
+                  },
+                  "typeName": "ZodObject",
+                  "unknownKeys": "passthrough",
+                },
+                {
+                  "catchall": {
+                    "typeName": "ZodNever",
+                  },
+                  "guarded": true,
+                  "shape": {
+                    "kind": {
+                      "left": {
+                        "typeName": "ZodAny",
+                      },
+                      "right": {
+                        "typeName": "ZodLiteral",
+                        "value": "b",
+                      },
+                      "typeName": "ZodIntersection",
+                    },
+                    "value": {
+                      "innerType": {
+                        "options": [
+                          {
+                            "checks": [],
+                            "typeName": "ZodString",
+                          },
+                          {
+                            "typeName": "ZodNull",
+                          },
+                        ],
+                        "typeName": "ZodUnion",
+                      },
+                      "typeName": "ZodOptional",
+                    },
+                  },
+                  "typeName": "ZodObject",
+                  "unknownKeys": "passthrough",
+                },
+              ],
+              "typeName": "ZodUnion",
+            },
+            "typeName": "ZodIntersection",
+          },
+        },
+        "typeName": "ZodObject",
+        "unknownKeys": "strict",
+      },
+      "jsonSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "payload": {
+            "allOf": [
+              {
+                "properties": {
+                  "kind": {},
+                  "value": {},
+                },
+                "type": "object",
+              },
+              {
+                "anyOf": [
+                  {
+                    "additionalProperties": true,
+                    "properties": {
+                      "kind": {
+                        "allOf": [
+                          {},
+                          {
+                            "const": "a",
+                            "type": "string",
+                          },
+                        ],
+                      },
+                      "value": {
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "kind",
+                    ],
+                    "type": "object",
+                  },
+                  {
+                    "additionalProperties": true,
+                    "properties": {
+                      "kind": {
+                        "allOf": [
+                          {},
+                          {
+                            "const": "b",
+                            "type": "string",
+                          },
+                        ],
+                      },
+                      "value": {
+                        "type": [
+                          "string",
+                          "null",
+                        ],
+                      },
+                    },
+                    "required": [
+                      "kind",
+                    ],
+                    "type": "object",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+        "required": [
+          "payload",
+        ],
+        "type": "object",
+      },
+    },
+    "id": "null-omission-selects-matching-object-branch",
+  },
+  {
+    "fingerprint": {
+      "def": {
+        "guarded": true,
+        "left": {
+          "catchall": {
+            "typeName": "ZodNever",
+          },
+          "shape": {
+            "value": {
+              "innerType": {
+                "typeName": "ZodAny",
+              },
+              "typeName": "ZodOptional",
+            },
+          },
+          "typeName": "ZodObject",
+          "unknownKeys": "strict",
+        },
+        "right": {
+          "left": {
+            "catchall": {
+              "typeName": "ZodNever",
+            },
+            "shape": {
+              "value": {
+                "innerType": {
+                  "options": [
+                    {
+                      "checks": [],
+                      "typeName": "ZodString",
+                    },
+                    {
+                      "typeName": "ZodNull",
+                    },
+                  ],
+                  "typeName": "ZodUnion",
+                },
+                "typeName": "ZodOptional",
+              },
+            },
+            "typeName": "ZodObject",
+            "unknownKeys": "passthrough",
+          },
+          "right": {
+            "catchall": {
+              "typeName": "ZodNever",
+            },
+            "shape": {
+              "value": {
+                "innerType": {
+                  "checks": [],
+                  "typeName": "ZodString",
+                },
+                "typeName": "ZodOptional",
+              },
+            },
+            "typeName": "ZodObject",
+            "unknownKeys": "passthrough",
+          },
+          "typeName": "ZodIntersection",
+        },
+        "typeName": "ZodIntersection",
+      },
+      "jsonSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "allOf": [
+          {
+            "properties": {
+              "value": {},
+            },
+            "type": "object",
+          },
+          {
+            "additionalProperties": true,
+            "properties": {
+              "value": {
+                "type": [
+                  "string",
+                  "null",
+                ],
+              },
+            },
+            "type": "object",
+          },
+          {
+            "additionalProperties": true,
+            "properties": {
+              "value": {
+                "type": "string",
+              },
+            },
+            "type": "object",
+          },
+        ],
+      },
+    },
+    "id": "null-omission-conjoins-allof-clauses",
+  },
+  {
+    "fingerprint": {
+      "def": {
+        "catchall": {
+          "typeName": "ZodNever",
+        },
+        "guarded": true,
+        "shape": {
+          "cfg": {
+            "left": {
+              "catchall": {
+                "typeName": "ZodNever",
+              },
+              "shape": {
+                "base": {
+                  "innerType": {
+                    "typeName": "ZodAny",
+                  },
+                  "typeName": "ZodOptional",
+                },
+                "extra": {
+                  "innerType": {
+                    "checks": [],
+                    "typeName": "ZodString",
+                  },
+                  "typeName": "ZodOptional",
+                },
+              },
+              "typeName": "ZodObject",
+              "unknownKeys": "strict",
+            },
+            "right": {
+              "catchall": {
+                "typeName": "ZodNever",
+              },
+              "shape": {
+                "base": {
+                  "checks": [
+                    {
+                      "kind": "int",
+                      "message": undefined,
+                    },
+                  ],
+                  "typeName": "ZodNumber",
+                },
+              },
+              "typeName": "ZodObject",
+              "unknownKeys": "passthrough",
+            },
+            "typeName": "ZodIntersection",
+          },
+        },
+        "typeName": "ZodObject",
+        "unknownKeys": "strict",
+      },
+      "jsonSchema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "cfg": {
+            "allOf": [
+              {
+                "properties": {
+                  "base": {},
+                  "extra": {
+                    "type": "string",
+                  },
+                },
+                "type": "object",
+              },
+              {
+                "additionalProperties": true,
+                "properties": {
+                  "base": {
+                    "type": "integer",
+                  },
+                },
+                "required": [
+                  "base",
+                ],
+                "type": "object",
+              },
+            ],
+          },
+        },
+        "required": [
+          "cfg",
+        ],
+        "type": "object",
+      },
+    },
+    "id": "ref-object-siblings-require-explicit-strict-fallback",
   },
 ]
 `;

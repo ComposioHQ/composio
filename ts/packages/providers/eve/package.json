@@ -46,10 +46,11 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "safe-stable-stringify": "^3.0.0"
+    "safe-stable-stringify": "^3.0.0",
+    "@composio/json-schema-to-zod": "workspace:*"
   },
   "peerDependencies": {
-    "@composio/core": ">=0.11.0 <1.0.0 || >=1.0.0-beta.0 <1.0.0",
+    "@composio/core": "workspace:^",
     "eve": ">=1.4.0 <2.0.0"
   },
   "devDependencies": {

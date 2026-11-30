@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import semver from 'semver';
 import { z } from 'zod';
+import { resolveCorePeerRange } from './core-peer-range';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const providersDir = path.join(repoRoot, 'ts/packages/providers');
@@ -14,71 +15,58 @@ const jsonSchemaToZodDir = path.join(repoRoot, 'ts/packages/json-schema-to-zod')
 const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const pnpmBin = process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 
-// Published 0.x floors remain unchanged until the planned breaking release. These verified
-// floors keep the artifact gate green only for combinations the current providers can load.
+// Coordinated workspace peers are tested with the candidate core artifact.
 const PROVIDER_CONTRACTS: Record<
   string,
-  { agentic: boolean; exportName: string; verifiedMinimumCore: string }
+  { agentic: boolean; exportName: string }
 > = {
   '@composio/anthropic': {
     agentic: false,
     exportName: 'AnthropicProvider',
-    verifiedMinimumCore: '0.14.0',
   },
   '@composio/claude-agent-sdk': {
     agentic: true,
     exportName: 'ClaudeAgentSDKProvider',
-    verifiedMinimumCore: '0.11.0',
   },
   '@composio/cloudflare': {
     agentic: false,
     exportName: 'CloudflareProvider',
-    verifiedMinimumCore: '0.14.0',
   },
   '@composio/eve': {
     agentic: true,
     exportName: 'EveProvider',
-    verifiedMinimumCore: '0.11.0',
   },
   '@composio/google': {
     agentic: false,
     exportName: 'GoogleProvider',
-    verifiedMinimumCore: '0.16.0',
   },
   '@composio/langchain': {
     agentic: true,
     exportName: 'LangchainProvider',
-    verifiedMinimumCore: '0.11.0',
   },
   '@composio/llamaindex': {
     agentic: true,
     exportName: 'LlamaindexProvider',
-    verifiedMinimumCore: '0.14.0',
   },
   '@composio/mastra': {
     agentic: true,
     exportName: 'MastraProvider',
-    verifiedMinimumCore: '0.18.0',
   },
   '@composio/openai': {
     agentic: false,
     exportName: 'OpenAIProvider',
-    verifiedMinimumCore: '0.18.0',
   },
   '@composio/openai-agents': {
     agentic: true,
     exportName: 'OpenAIAgentsProvider',
-    verifiedMinimumCore: '0.18.0',
   },
   '@composio/typesafe': {
     agentic: false,
     exportName: 'TypesafeProvider',
-    verifiedMinimumCore: '0.18.1',
   },
   '@composio/vercel': {
     agentic: true,
     exportName: 'VercelProvider',
-    verifiedMinimumCore: '0.18.0',
   },
 };
 
@@ -103,6 +91,7 @@ export type ProviderCompatibilityCase = {
   agentic: boolean;
   providerExportName: string;
   externalPeers: Record<string, string>;
+  coordinatedCore: boolean;
 };
 
 export type CompatibilityLane = {
@@ -155,6 +144,7 @@ async function readInstalledPeerVersion(
 
 export async function discoverProviderCases(): Promise<ProviderCompatibilityCase[]> {
   const entries = await readdir(providersDir, { withFileTypes: true });
+  const core = await readJsonFile(path.join(coreDir, 'package.json'), PackageManifestSchema);
   const providers: ProviderCompatibilityCase[] = [];
 
   for (const entry of entries) {
@@ -174,7 +164,7 @@ export async function discoverProviderCases(): Promise<ProviderCompatibilityCase
       throw new Error(`${manifest.name} must declare @composio/core as a peer dependency`);
     }
 
-    const minimumCore = semver.minVersion(coreRange);
+    const minimumCore = semver.minVersion(resolveCorePeerRange(coreRange, core.version));
     if (!minimumCore) {
       throw new Error(`${manifest.name} has an invalid @composio/core peer range: ${coreRange}`);
     }
@@ -194,7 +184,8 @@ export async function discoverProviderCases(): Promise<ProviderCompatibilityCase
       name: manifest.name,
       version: manifest.version,
       advertisedMinimumCoreVersion: minimumCore.version,
-      verifiedMinimumCoreVersion: contract.verifiedMinimumCore,
+      verifiedMinimumCoreVersion: minimumCore.version,
+      coordinatedCore: coreRange === 'workspace:^',
       agentic: contract.agentic,
       providerExportName: contract.exportName,
       externalPeers,
@@ -225,7 +216,9 @@ export function buildCompatibilityPlan(
   for (const provider of providers) {
     lanes.push({
       id: `verified-minimum-core-${provider.verifiedMinimumCoreVersion}-${provider.name.replace('@', '').replace('/', '-')}`,
-      core: { kind: 'registry', specifier: provider.verifiedMinimumCoreVersion },
+      core: provider.coordinatedCore
+        ? { kind: 'workspace' }
+        : { kind: 'registry', specifier: provider.verifiedMinimumCoreVersion },
       providerNames: [provider.name],
       lifecycleScripts: 'skip',
     });
@@ -417,6 +410,14 @@ async function packWorkspaceArtifacts(
           })
         : packedProvider
     );
+    if (provider.coordinatedCore) {
+      tarballs.set(`${provider.name}@prerelease`, await repackCoreTarball(packedProvider, provider.name, {
+        version: provider.version,
+        jsonSchemaTarball,
+        corePeerRange: `^${prereleaseVersion}`,
+        artifactDirectory: path.join(artifactDirectory, `provider-prerelease-${path.basename(provider.directory)}`),
+      }));
+    }
   }
 
   return tarballs;
@@ -425,7 +426,7 @@ async function packWorkspaceArtifacts(
 export async function repackCoreTarball(
   tarballPath: string,
   packageName: string,
-  options: { version: string; jsonSchemaTarball: string; artifactDirectory: string }
+  options: { version: string; jsonSchemaTarball: string; artifactDirectory: string; corePeerRange?: string }
 ): Promise<string> {
   // Consumers install core and providers only, so the unpublished workspace helper must reach
   // them through core's own dependency declaration. A release gate also cannot depend on a
@@ -444,6 +445,7 @@ export async function repackCoreTarball(
   }
   manifest.version = options.version;
   manifest.dependencies[JSON_SCHEMA_TO_ZOD] = `file:${options.jsonSchemaTarball}`;
+  if (options.corePeerRange !== undefined) manifest.peerDependencies['@composio/core'] = options.corePeerRange;
   await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
   const repackedTarball = path.join(
@@ -487,7 +489,7 @@ async function writeConsumerFixture(
   };
 
   for (const provider of providers) {
-    const tarball = tarballs.get(provider.name);
+    const tarball = tarballs.get(lane.core.kind === 'workspace-prerelease' && provider.coordinatedCore ? `${provider.name}@prerelease` : provider.name);
     if (!tarball) throw new Error(`Missing packed artifact for ${provider.name}`);
     dependencies[provider.name] = `file:${tarball}`;
   }

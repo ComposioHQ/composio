@@ -5,14 +5,13 @@ import { parseBoolean } from './parse-boolean';
 import { parseConst } from './parse-const';
 import { parseDefault } from './parse-default';
 import { parseEnum } from './parse-enum';
-import { parseIfThenElse } from './parse-if-then-else';
 import { parseMultipleType } from './parse-multiple-type';
 import { parseNot } from './parse-not';
 import { parseNull } from './parse-null';
-import { parseNullable } from './parse-nullable';
 import { parseNumber } from './parse-number';
 import { parseObject } from './parse-object';
 import { parseOneOf } from './parse-one-of';
+import { parseRef, ignoresReferenceSiblings } from './parse-ref';
 import { parseString } from './parse-string';
 import {
   hasTypelessScalarConstraints,
@@ -40,24 +39,7 @@ const addDecorations = <S>(jsonSchema: JsonSchemaObject, zodSchema: S, ctx: Pars
 };
 
 const addDefaults = <S>(jsonSchema: JsonSchemaObject, zodSchema: S, ctx: ParseContext<S>): S => {
-  if (jsonSchema.default !== undefined) {
-    // Don't apply null defaults to non-nullable types within anyOf/oneOf contexts
-    if (jsonSchema.default === null) {
-      // Check if we're in an anyOf/oneOf context by examining the path
-      const inAnyOfOrOneOf = ctx.path.some(segment => segment === 'anyOf' || segment === 'oneOf');
-
-      // If we're in anyOf/oneOf and this is a non-nullable type, skip the default
-      if (
-        inAnyOfOrOneOf &&
-        jsonSchema.type &&
-        jsonSchema.type !== 'null' &&
-        // @ts-expect-error: `nullable` is not publicly available in Zod 4
-        !jsonSchema.nullable
-      ) {
-        return zodSchema;
-      }
-    }
-
+  if (jsonSchema.default !== undefined && !ignoresReferenceSiblings(jsonSchema, ctx)) {
     return ctx.backend.withDefault(zodSchema, jsonSchema.default);
   }
 
@@ -73,6 +55,24 @@ const addAnnotations = <S>(jsonSchema: JsonSchemaObject, zodSchema: S, ctx: Pars
 };
 
 const selectParser = <S>(schema: JsonSchemaObject, ctx: ParseContext<S>): S => {
+  if (typeof schema.$ref === 'string' && !ctx.withoutDefaults) return parseRef(schema, ctx);
+  // Properties apply only to object inputs. Reuse the object materializer
+  // conditionally so typeless compositions preserve defaults without rejecting
+  // null, scalar, or array values that their source schema admits.
+  if (schema.type === undefined && schema.properties && !ctx.withoutDefaults) {
+    const objectModel = parseObject({ ...schema, type: 'object' }, ctx);
+    const materialized = ctx.backend.rewrite<unknown>(ctx.backend.any(), (value, issues) => {
+      if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+      const result = ctx.backend.run(objectModel, value);
+      if (result.success) return result.data;
+      issues.forward(result.failure);
+      return value;
+    });
+    return ctx.backend.attachGuard(
+      materialized,
+      createWholeSchemaGuard(guardSchemaAt(schema, ctx))
+    );
+  }
   if (requiresPermissiveMaterialization(schema)) {
     // Widen only this node, and let it guard itself so combinators such as
     // `oneOf` still discriminate between branches that were widened.
@@ -80,8 +80,6 @@ const selectParser = <S>(schema: JsonSchemaObject, ctx: ParseContext<S>): S => {
       ctx.backend.any(),
       createWholeSchemaGuard(guardSchemaAt(schema, ctx))
     );
-  } else if (its.a.nullable(schema)) {
-    return parseNullable(schema, ctx);
   } else if (its.an.enum(schema)) {
     // `enum`/`const` intersect the declared type, so they must win over the
     // object and array parsers or a literal object/array value is never checked.
@@ -112,8 +110,6 @@ const selectParser = <S>(schema: JsonSchemaObject, ctx: ParseContext<S>): S => {
     return parseBoolean(schema, ctx);
   } else if (its.a.primitive(schema, 'null')) {
     return parseNull(schema, ctx);
-  } else if (its.a.conditional(schema)) {
-    return parseIfThenElse(schema, ctx);
   } else {
     return parseDefault(schema, ctx);
   }
@@ -135,22 +131,10 @@ export const parseSchema = <S>(
     }
   }
 
-  let seen = ctx.seen.get(jsonSchema);
-
-  if (seen) {
-    if (seen.r !== undefined) {
-      return seen.r;
-    }
-
-    if (ctx.depth === undefined || seen.n >= ctx.depth) {
-      return backend.any();
-    }
-
-    seen.n += 1;
-  } else {
-    seen = { r: undefined, n: 0 };
-    ctx.seen.set(jsonSchema, seen);
-  }
+  const seen = ctx.seen.get(jsonSchema);
+  if (seen) return seen.r !== undefined ? seen.r : backend.lazy(() => seen.r!);
+  const pending = { r: undefined as S | undefined, n: 0 };
+  ctx.seen.set(jsonSchema, pending);
 
   let parsedZodSchema = selectParser(jsonSchema, ctx);
   if (!blockMeta) {
@@ -163,7 +147,7 @@ export const parseSchema = <S>(
     parsedZodSchema = addAnnotations(jsonSchema, parsedZodSchema, ctx);
   }
 
-  seen.r = parsedZodSchema;
+  pending.r = parsedZodSchema;
 
   return parsedZodSchema;
 };

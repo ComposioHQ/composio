@@ -7,15 +7,20 @@ from __future__ import annotations
 import typing as t
 
 import typing_extensions as te
-
 from openai.types.responses.response import Response
 from openai.types.responses.response_output_item import ResponseFunctionToolCall
+from pydantic import BaseModel
 
 from composio.core.provider import NonAgenticProvider, ToolCallSession
 from composio.core.provider.base import BaseProviderConfig
 from composio.types import Modifiers, Tool, ToolExecutionResponse
 from composio.utils.logging import get as get_logger
-from composio.utils.shared import normalize_tool_arguments
+from composio.utils.schema_policy import prepare_json_schema_object_policy
+from composio.utils.shared import (
+    json_schema_to_model,
+    normalize_tool_arguments,
+    validate_and_serialize_tool_arguments,
+)
 from composio.utils.strict_schema import omit_null_tool_arguments, to_strict_json_schema
 
 logger = get_logger(__name__)
@@ -55,10 +60,11 @@ class OpenAIResponsesProvider(
         # slug, so tool-call arguments can be reconciled against the schema
         # the model actually saw.
         self._strict_input_schemas: dict[str, dict[str, t.Any]] = {}
+        self._strict_argument_models: dict[str, type[BaseModel]] = {}
 
     def wrap_tool(self, tool: Tool) -> ResponsesTool:
         """Wrap a tool for the Responses API format."""
-        parameters: t.Any = (
+        parameters: t.Any = prepare_json_schema_object_policy(
             tool.input_parameters if tool.input_parameters is not None else {}
         )
         wrapped: ResponsesTool = {
@@ -77,7 +83,7 @@ class OpenAIResponsesProvider(
         # and reports constructs it cannot express; such a tool is sent
         # without strict mode rather than with a narrower schema.
         source = (
-            parameters
+            tool.input_parameters
             if tool.input_parameters is not None
             else dict(_EMPTY_OBJECT_SCHEMA)
         )
@@ -95,7 +101,8 @@ class OpenAIResponsesProvider(
                 reasons,
             )
             self._strict_input_schemas.pop(tool.slug, None)
-            wrapped["parameters"] = source
+            self._strict_argument_models.pop(tool.slug, None)
+            wrapped["parameters"] = parameters
             wrapped["strict"] = False
             return wrapped
         if strict.total_changes:
@@ -105,6 +112,9 @@ class OpenAIResponsesProvider(
                 tool.slug,
                 "; ".join(f"{c.path}: {c.reason}" for c in strict.changes),
             )
+        self._strict_argument_models[tool.slug] = json_schema_to_model(
+            strict.source, skip_default=self.skip_default
+        )
         self._strict_input_schemas[tool.slug] = strict.source
         wrapped["parameters"] = strict.schema
         wrapped["strict"] = True
@@ -162,6 +172,9 @@ class OpenAIResponsesProvider(
             # required-nullable, so a ``null`` the tool's own schema does not
             # accept means "omitted".
             arguments = omit_null_tool_arguments(arguments, strict_schema)
+            arguments = validate_and_serialize_tool_arguments(
+                self._strict_argument_models[slug], arguments
+            )
 
         return self.execute_tool_for_target(
             target=target,

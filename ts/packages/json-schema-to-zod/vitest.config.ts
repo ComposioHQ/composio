@@ -17,6 +17,13 @@ const zodCopy = (alias: string) => ({
 
 export default defineConfig({
   test: {
+    coverage: {
+      provider: 'v8',
+      include: ['src/**'],
+      exclude: [],
+      reporter: ['text', 'json-summary', 'json'],
+      thresholds: { perFile: true, lines: 100, branches: 100 },
+    },
     exclude,
     projects: [
       {

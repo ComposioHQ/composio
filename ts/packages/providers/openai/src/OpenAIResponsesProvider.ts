@@ -1,3 +1,5 @@
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
+import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
 /**
  * OpenAI Toolset
  *
@@ -59,7 +61,10 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
    * so tool-call arguments can be reconciled against the schema the model
    * actually saw.
    */
-  private readonly strictInputSchemas = new Map<string, Record<string, unknown>>();
+  private readonly strictInputSchemas = new Map<
+    string,
+    { source: Record<string, unknown>; validator: ReturnType<typeof jsonSchemaToZod> }
+  >();
 
   /**
    * Creates a new instance of the OpenAIProvider.
@@ -139,7 +144,9 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
    * ```
    */
   override wrapTool(tool: Tool): OpenAiTool {
-    const inputParams = tool.inputParameters;
+    const inputParams = tool.inputParameters
+      ? prepareJsonSchemaObjectPolicy(tool.inputParameters)
+      : undefined;
     if (!this.strict) {
       return {
         name: tool.slug,
@@ -159,7 +166,7 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
     // reports constructs it cannot express; such a tool is sent without
     // strict mode rather than with a narrower schema.
     const source = (inputParams ?? EMPTY_OBJECT_SCHEMA) as Record<string, unknown>;
-    const strict = toStrictJsonSchema(source);
+    const strict = toStrictJsonSchema(tool.inputParameters ?? EMPTY_OBJECT_SCHEMA);
     if (strict.unsupported.length > 0) {
       const reasons = strict.unsupported
         .map(entry => `${entry.path || '<root>'}: ${entry.keyword} (${entry.detail})`)
@@ -183,7 +190,10 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
           .join('; ')}`
       );
     }
-    this.strictInputSchemas.set(tool.slug, strict.source);
+    this.strictInputSchemas.set(tool.slug, {
+      source: strict.source,
+      validator: jsonSchemaToZod(source as JsonSchema),
+    });
 
     return {
       name: tool.slug,
@@ -291,7 +301,9 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
     // so a `null` the tool's own schema does not accept means "omitted".
     const strictSchema = this.strictInputSchemas.get(tool.name);
     const arguments_ = strictSchema
-      ? omitNullToolArguments(normalizedArguments, strictSchema)
+      ? await strictSchema.validator.parseAsync(
+          omitNullToolArguments(normalizedArguments, strictSchema.source)
+        )
       : normalizedArguments;
     const result = await this.executeToolForTarget(
       executionTarget,

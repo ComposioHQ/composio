@@ -33,6 +33,8 @@ setup(
         "openai>=2.48.0,<4",
         "json-schema-to-pydantic>=0.4.11,<1",
         "jsonschema>=4.23.0,<5",
+        "rfc3986-validator>=0.1.1,<1",
+        "rpds-py>=0.7.1,<2027",
         # `get_connection_with_tls_context` (the pinning adapter's mount
         # point) is only called by `HTTPAdapter.send` on requests >= 2.32.2.
         # 2.32.4 fixes GHSA-9hjg-9r4m-mvj7 (.netrc credentials leak).

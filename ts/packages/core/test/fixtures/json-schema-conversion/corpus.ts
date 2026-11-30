@@ -3,6 +3,12 @@ import * as z from 'zod';
 
 import corpusDocument from '../../../../../../test/fixtures/json-schema/object-cases.json';
 import strictDocument from '../../../../../../test/fixtures/json-schema/strict-cases.json';
+import referenceDocument from '../../../../../../test/fixtures/json-schema/reference-cases.json';
+import semanticDocument from '../../../../../../test/fixtures/json-schema/semantic-cases.json';
+import rejectionDocument from '../../../../../../test/fixtures/json-schema/rejection-cases.json';
+
+import officialDocument from '../../../../../../test/fixtures/json-schema/official-cases.json';
+import modeDocument from '../../../../../../test/fixtures/json-schema/mode-cases.json';
 
 const JsonObject = z.record(z.string(), z.unknown());
 
@@ -79,7 +85,11 @@ export const acceptedFor = (instance: CorpusInstance, language: CorpusLanguage):
 
 const StrictIncompatibility = z.object({ path: z.string(), keyword: z.string().min(1) });
 const StrictChange = z.object({ path: z.string(), reason: z.string().min(1) });
-const StrictArguments = z.object({ input: JsonObject, output: JsonObject });
+const StrictArguments = z.object({
+  input: JsonObject,
+  output: JsonObject,
+  executeAccepted: z.boolean(),
+});
 
 /**
  * One strict-mode normalization case: either the exact strict schema the
@@ -95,6 +105,7 @@ const StrictCase = z.object({
   ]),
   changes: z.array(StrictChange).optional(),
   arguments: z.array(StrictArguments).optional(),
+  constructionError: z.enum(['nonproductive-reference-cycle', 'unresolved-reference']).optional(),
 });
 
 const StrictCorpus = z.object({ cases: z.array(StrictCase).min(1) });
@@ -116,3 +127,92 @@ export const loadStrictCases = (): ReadonlyArray<StrictCase> => {
   }
   return cachedStrict;
 };
+
+const ReferenceCase = z
+  .object({
+    id: z.string().min(1),
+    schema: z.union([z.boolean(), JsonObject]),
+    strategy: z.enum(['throw', 'sentinel']).optional(),
+    expected: z.union([z.boolean(), JsonObject]).optional(),
+    error: z.literal('reference-resolution').optional(),
+  })
+  .refine(value => (value.expected !== undefined) !== (value.error !== undefined), {
+    message: 'A reference case must declare exactly one result or error',
+  });
+
+export type ReferenceCase = z.infer<typeof ReferenceCase>;
+
+export const loadReferenceCases = (): ReadonlyArray<ReferenceCase> =>
+  z.object({ cases: z.array(ReferenceCase).min(1) }).parse(referenceDocument).cases;
+
+const SemanticInstance = CorpusInstance.extend({
+  input: z.unknown(),
+  accepted: z.boolean(),
+  output: z.unknown().optional(),
+  providerInputs: z.record(z.string(), JsonObject).optional(),
+  providerOutputs: z.record(z.string(), JsonObject).optional(),
+});
+const SemanticCase = z.object({
+  id: z.string().min(1),
+  description: z.string().optional(),
+  schema: z.union([z.boolean(), JsonObject]),
+  instances: z.array(SemanticInstance).min(1),
+  unsupportedProviders: z.array(z.string()).optional(),
+});
+
+export type SemanticCase = z.infer<typeof SemanticCase>;
+export type ProviderCase = CorpusCase | SemanticCase;
+
+export const loadProjectionCases = (): ReadonlyArray<SemanticCase> => [
+  ...z.object({ cases: z.array(SemanticCase).min(1) }).parse(semanticDocument).cases,
+  ...z.object({ cases: z.array(SemanticCase).min(1) }).parse(officialDocument).cases,
+];
+
+export const loadProviderCases = (): ReadonlyArray<ProviderCase> => [
+  ...loadObjectCases(),
+  ...loadProjectionCases().filter(
+    testCase => typeof testCase.schema === 'object' && testCase.schema.type === 'object'
+  ),
+];
+
+const RejectionCase = z.object({
+  id: z.string().min(1),
+  schema: z.union([z.boolean(), JsonObject]),
+  error: z.enum([
+    'unsupported-vocabulary',
+    'unsupported-pattern',
+    'nonproductive-reference-cycle',
+    'unresolved-reference',
+    'ambiguous-reference',
+    'invalid-composition',
+  ]),
+  keyword: z.string(),
+});
+
+export const loadRejectionCases = () =>
+  z.object({ cases: z.array(RejectionCase).min(1) }).parse(rejectionDocument).cases;
+
+const DefaultModeCase = z.object({
+  id: z.string().min(1),
+  schema: JsonObject,
+  defaultPaths: z.array(z.string()),
+  providerDefaultPaths: z.record(z.string(), z.array(z.string())).optional(),
+  unsupportedProviders: z.array(z.string()).optional(),
+  constructionErrors: z
+    .object({ preserve: z.string().optional(), suppress: z.string().optional() })
+    .optional(),
+  instances: z
+    .array(
+      z.object({
+        input: JsonObject,
+        accepted: z.boolean(),
+        outputs: z
+          .object({ preserve: JsonObject.optional(), suppress: JsonObject.optional() })
+          .optional(),
+      })
+    )
+    .min(1),
+});
+export type DefaultModeCase = z.infer<typeof DefaultModeCase>;
+export const loadDefaultModeCases = (): ReadonlyArray<DefaultModeCase> =>
+  z.object({ cases: z.array(DefaultModeCase).min(1) }).parse(modeDocument).cases;

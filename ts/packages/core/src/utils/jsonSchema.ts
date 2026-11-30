@@ -1,6 +1,13 @@
 import { z } from 'zod/v3';
 import { JsonSchemaRefResolutionError, JsonSchemaToZodError } from '../errors';
-import { jsonSchemaToZod } from '@composio/json-schema-to-zod';
+import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
+import { createJsonSchemaValidatorAt } from '@composio/json-schema-to-zod/validation';
+import {
+  createJsonSchemaReferenceResolver,
+  jsonSchemaDraft,
+  schemaChildPosition,
+  type SchemaPosition,
+} from '@composio/json-schema-to-zod/schema-policy';
 import logger from './logger';
 import { isPlainObject } from './modifiers/FileToolModifier.utils.neutral';
 
@@ -16,32 +23,45 @@ const MAX_NULL_CHECK_DEPTH = 64;
 const MAX_NULL_CHECK_NODES = 2_000;
 const CYCLE_BREAK_SENTINEL = { type: 'object', additionalProperties: true } as const;
 
-/** Keywords whose value is a single subschema. */
-const SCHEMA_KEYWORDS = new Set([
-  'additionalItems',
-  'additionalProperties',
-  'contains',
-  'contentSchema',
-  'else',
-  'if',
-  'not',
-  'propertyNames',
-  'then',
-  'unevaluatedItems',
-  'unevaluatedProperties',
+const REFERENCE_CONTROLS = new Set(['$id', 'id', '$anchor', '$recursiveAnchor']);
+const REFERENCE_ANNOTATIONS = new Set([
+  '$comment',
+  '$schema',
+  'title',
+  'description',
+  'default',
+  'examples',
+  'deprecated',
+  'readOnly',
+  'writeOnly',
 ]);
-/** Keywords whose value is an array of subschemas. */
-const SCHEMA_ARRAY_KEYWORDS = new Set(['allOf', 'anyOf', 'oneOf', 'prefixItems']);
-/** Keywords whose value is a map from name to subschema. */
-const SCHEMA_MAP_KEYWORDS = new Set([
-  '$defs',
-  'definitions',
-  'dependentSchemas',
-  'patternProperties',
-  'properties',
-]);
-/** Keywords whose values are instance data, never subschemas. */
-const INSTANCE_VALUE_KEYWORDS = new Set(['const', 'default', 'enum', 'examples']);
+
+function conjoinReference(resolved: unknown, siblings: Record<string, unknown>): unknown {
+  if (resolved === false) return false;
+  if (resolved === true) return siblings;
+  if (!isPlainObject(resolved)) return resolved;
+  const assertions = (value: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(value).filter(([key]) => !REFERENCE_ANNOTATIONS.has(key)));
+  const annotations = Object.fromEntries(
+    [...Object.entries(resolved), ...Object.entries(siblings)].filter(([key]) =>
+      REFERENCE_ANNOTATIONS.has(key)
+    )
+  );
+  const targetAssertions = assertions(resolved);
+  const siblingAssertions = Object.fromEntries(
+    Object.entries(assertions(siblings)).filter(([key]) => !REFERENCE_CONTROLS.has(key))
+  );
+  const controls = Object.fromEntries(
+    Object.entries(siblings).filter(([key]) => REFERENCE_CONTROLS.has(key))
+  );
+  if (
+    !Object.keys(targetAssertions).length ||
+    !Object.keys(siblingAssertions).length ||
+    JSON.stringify(targetAssertions) === JSON.stringify(siblingAssertions)
+  )
+    return { ...resolved, ...siblings };
+  return { ...annotations, ...controls, allOf: [targetAssertions, siblingAssertions] };
+}
 
 /**
  * In-band hint attached to the cycle-break sentinel when lenient mode
@@ -86,6 +106,8 @@ export type UnresolvedRefReason = 'missing-target' | 'malformed-pointer';
 
 export interface DereferenceJsonSchemaOptions {
   onUnresolved?: UnresolvedRefStrategy;
+  /** Finite declaration formats must reject recursive graphs instead of approximating them. */
+  onCycle?: 'sentinel' | 'throw';
   /**
    * Invoked once per replaced node in `'sentinel'` mode. The ref is the
    * original pointer string from the schema; reason distinguishes a
@@ -93,7 +115,6 @@ export interface DereferenceJsonSchemaOptions {
    */
   onReplace?: (ref: string, reason: UnresolvedRefReason) => void;
 }
-const POLLUTING_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const REF_RESOLUTION_FIXES = [
   'Ensure the $ref pointer matches a path in $defs or definitions',
   'External $ref pointers (http://, https://, file://, …) are not resolved by the SDK',
@@ -109,13 +130,17 @@ const decodePointerSegment = (segment: string): string =>
  */
 type ResolutionResult =
   | { kind: 'ok'; value: unknown }
-  | { kind: 'unresolved'; reason: UnresolvedRefReason; failedAt?: string };
+  | { kind: 'unresolved'; reason: 'malformed-pointer'; failedAt?: string }
+  | { kind: 'unresolved'; reason: 'missing-target'; failedAt: string };
 
 const tryStep = (cursor: unknown, segment: string): ResolutionResult => {
   if (cursor === null || typeof cursor !== 'object') {
     return { kind: 'unresolved', reason: 'missing-target', failedAt: segment };
   }
   if (Array.isArray(cursor)) {
+    if (!/^(?:0|[1-9]\d*)$/.test(segment)) {
+      return { kind: 'unresolved', reason: 'malformed-pointer', failedAt: segment };
+    }
     const i = Number(segment);
     if (!Number.isInteger(i) || i < 0 || i >= cursor.length) {
       return { kind: 'unresolved', reason: 'missing-target', failedAt: segment };
@@ -131,9 +156,15 @@ const tryStep = (cursor: unknown, segment: string): ResolutionResult => {
 
 const tryResolvePointer = (root: Record<string, unknown>, pointer: string): ResolutionResult => {
   if (pointer === '#' || pointer === '') return { kind: 'ok', value: root };
+  try {
+    pointer = decodeURIComponent(pointer);
+  } catch {
+    return { kind: 'unresolved', reason: 'malformed-pointer' };
+  }
   if (!pointer.startsWith('#/')) {
     return { kind: 'unresolved', reason: 'malformed-pointer' };
   }
+  if (/~(?:[^01]|$)/.test(pointer)) return { kind: 'unresolved', reason: 'malformed-pointer' };
   const segments = pointer.slice(2).split('/').map(decodePointerSegment);
   let cursor: unknown = root;
   for (const seg of segments) {
@@ -157,7 +188,7 @@ const throwResolutionError = (
   throw new JsonSchemaRefResolutionError(`Cannot resolve $ref ${pointer}`, {
     meta: {
       ref: pointer,
-      ...(result.failedAt !== undefined ? { failedAt: result.failedAt } : {}),
+      failedAt: result.failedAt,
     },
     possibleFixes: REF_RESOLUTION_FIXES,
   });
@@ -192,21 +223,38 @@ export function dereferenceJsonSchema<T = unknown>(
   const onReplace = options?.onReplace;
 
   const root = schema as Record<string, unknown>;
+  const references = createJsonSchemaReferenceResolver(root);
   const visiting = new WeakSet<object>();
   let visited = 0;
+  const cycle = (): unknown => {
+    if (options?.onCycle === 'throw') {
+      throw new JsonSchemaRefResolutionError(
+        'Unsupported recursive JSON Schema reference in a finite schema declaration.'
+      );
+    }
+    return { ...CYCLE_BREAK_SENTINEL };
+  };
 
-  // POLLUTING_KEYS filter prevents an attacker-shaped $defs entry from altering
-  // the cloned node's prototype.
   const cloneChildren = (
     obj: Record<string, unknown>,
     visitedRefs: ReadonlySet<string>,
     chainDepth: number,
-    nodeDepth: number
+    nodeDepth: number,
+    position: SchemaPosition
   ): Record<string, unknown> =>
     Object.fromEntries(
       Object.entries(obj)
-        .filter(([k]) => !POLLUTING_KEYS.has(k))
-        .map(([k, v]) => [k, walk(v, visitedRefs, chainDepth, nodeDepth + 1)])
+        .filter(([key]) => obj !== root || (key !== '$defs' && key !== 'definitions'))
+        .map(([key, value]) => [
+          key,
+          walk(
+            value,
+            visitedRefs,
+            chainDepth,
+            nodeDepth + 1,
+            schemaChildPosition(position, key, value, jsonSchemaDraft(root))
+          ),
+        ])
     );
 
   // `function` (not `const`) so `cloneChildren` above can call it via hoisting.
@@ -214,7 +262,8 @@ export function dereferenceJsonSchema<T = unknown>(
     node: unknown,
     visitedRefs: ReadonlySet<string>,
     chainDepth: number,
-    nodeDepth: number
+    nodeDepth: number,
+    position: SchemaPosition
   ): unknown {
     if (nodeDepth >= MAX_NODE_DEPTH) {
       throw new JsonSchemaRefResolutionError(
@@ -229,27 +278,36 @@ export function dereferenceJsonSchema<T = unknown>(
       );
     }
     if (Array.isArray(node)) {
-      if (visiting.has(node)) return { ...CYCLE_BREAK_SENTINEL };
+      if (visiting.has(node)) return cycle();
       visiting.add(node);
       try {
-        return node.map(item => walk(item, visitedRefs, chainDepth, nodeDepth + 1));
+        return node.map(item =>
+          walk(
+            item,
+            visitedRefs,
+            chainDepth,
+            nodeDepth + 1,
+            position === 'schema-array' ? 'schema' : 'value'
+          )
+        );
       } finally {
         visiting.delete(node);
       }
     }
     if (!isPlainObject(node)) return node;
-    if (visiting.has(node)) return { ...CYCLE_BREAK_SENTINEL };
+    if (visiting.has(node)) return cycle();
     visiting.add(node);
     try {
-      const ref = typeof node.$ref === 'string' ? node.$ref : null;
+      const ref = position === 'schema' && typeof node.$ref === 'string' ? node.$ref : null;
+      const bundledTarget = ref === null ? undefined : references.resolve(node, ref);
       // External refs and non-$ref nodes both pass through the same clone path.
-      if (ref === null || !ref.startsWith('#')) {
+      if (ref === null || (!ref.startsWith('#') && ref !== '' && bundledTarget === undefined)) {
         if (ref !== null) {
           // Audit signal for security-sensitive deployments: a downstream
           // resolver may fetch this and trigger SSRF or local-file disclosure.
           logger.warn(`Leaving external $ref untouched: ${ref}`);
         }
-        return cloneChildren(node, visitedRefs, chainDepth, nodeDepth);
+        return cloneChildren(node, visitedRefs, chainDepth, nodeDepth, position);
       }
 
       if (chainDepth >= MAX_REF_CHAIN_DEPTH) {
@@ -258,9 +316,13 @@ export function dereferenceJsonSchema<T = unknown>(
           { meta: { ref }, possibleFixes: REF_RESOLUTION_FIXES }
         );
       }
-      if (visitedRefs.has(ref)) return { ...CYCLE_BREAK_SENTINEL };
+      const reference = references.reference(node, ref);
+      if (visitedRefs.has(reference)) return cycle();
 
-      const result = tryResolvePointer(root, ref);
+      const result: ResolutionResult =
+        bundledTarget === undefined
+          ? tryResolvePointer(root, ref)
+          : { kind: 'ok', value: bundledTarget };
       let target: unknown;
       if (result.kind === 'ok') {
         target = result.value;
@@ -276,24 +338,32 @@ export function dereferenceJsonSchema<T = unknown>(
       } else {
         throwResolutionError(ref, result);
       }
-      const nextRefs = new Set(visitedRefs).add(ref);
-      const resolved = walk(target, nextRefs, chainDepth + 1, nodeDepth + 1);
+      const nextRefs = new Set(visitedRefs).add(reference);
+      const resolved = walk(target, nextRefs, chainDepth + 1, nodeDepth + 1, 'schema');
 
-      // Shallow-merge sibling keywords (Draft 2020-12 semantics: siblings win
-      // on collision). Draft 7 ignores siblings entirely, but the Composio
-      // tool surface admits both drafts so we honor siblings for safety.
+      // Unversioned tool schemas honor adjacent assertions. Explicit older
+      // dialects retain their reference-only semantics.
+      if (typeof root.$schema === 'string' && /draft-(?:04|06|07)\//.test(root.$schema))
+        return resolved;
       const siblings: Record<string, unknown> = { ...node };
       delete siblings.$ref;
-      if (Object.keys(siblings).length === 0 || !isPlainObject(resolved)) {
+      if (node === root) {
+        delete siblings.$defs;
+        delete siblings.definitions;
+      }
+      if (Object.keys(siblings).length === 0) {
         return resolved;
       }
-      return { ...resolved, ...cloneChildren(siblings, visitedRefs, chainDepth, nodeDepth) };
+      return conjoinReference(
+        resolved,
+        cloneChildren(siblings, visitedRefs, chainDepth, nodeDepth, 'schema')
+      );
     } finally {
       visiting.delete(node);
     }
   }
 
-  const out = walk(root, new Set(), 0, 0);
+  const out = walk(root, new Set(), 0, 0, 'schema');
   if (isPlainObject(out)) {
     delete out.$defs;
     delete out.definitions;
@@ -313,9 +383,7 @@ export function dereferenceJsonSchema<T = unknown>(
  * a `type` are left untouched.
  */
 export function ensureObjectTypeOnProperties<T = unknown>(schema: T): T {
-  type WalkMode = 'schema' | 'schema-array' | 'schema-map' | 'dependencies-map' | 'value';
-
-  function walk(value: unknown, mode: WalkMode, depth = 0): unknown {
+  function walk(value: unknown, mode: SchemaPosition, depth = 0): unknown {
     if (depth > MAX_NODE_DEPTH) {
       throw new RangeError(`JSON Schema exceeds maximum nesting depth of ${MAX_NODE_DEPTH}`);
     }
@@ -329,22 +397,7 @@ export function ensureObjectTypeOnProperties<T = unknown>(schema: T): T {
 
     const clone: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(value)) {
-      let childMode: WalkMode = 'value';
-      if (mode === 'schema-map') {
-        childMode = 'schema';
-      } else if (mode === 'dependencies-map') {
-        childMode = Array.isArray(child) ? 'value' : 'schema';
-      } else if (mode === 'schema') {
-        if (SCHEMA_MAP_KEYWORDS.has(key)) {
-          childMode = 'schema-map';
-        } else if (SCHEMA_ARRAY_KEYWORDS.has(key) || (key === 'items' && Array.isArray(child))) {
-          childMode = 'schema-array';
-        } else if (SCHEMA_KEYWORDS.has(key) || key === 'items') {
-          childMode = 'schema';
-        } else if (key === 'dependencies') {
-          childMode = 'dependencies-map';
-        }
-      }
+      const childMode = schemaChildPosition(mode, key, child);
 
       Object.defineProperty(clone, key, {
         configurable: true,
@@ -375,50 +428,44 @@ export function ensureObjectTypeOnProperties<T = unknown>(schema: T): T {
  * reapply it at their own emission boundary.
  */
 export function deduplicateJsonSchemaRequiredArrays<T = unknown>(schema: T): T {
-  const seenSchemaValues = new WeakMap<object, unknown>();
-  const seenInstanceValues = new WeakMap<object, unknown>();
+  const seenByPosition = new Map<SchemaPosition, WeakMap<object, unknown>>();
 
-  function walk(value: unknown, isSchema: boolean, depth = 0): unknown {
+  function walk(value: unknown, position: SchemaPosition, depth: number): unknown {
     if (depth > MAX_NODE_DEPTH) {
       throw new RangeError(`JSON Schema exceeds maximum nesting depth of ${MAX_NODE_DEPTH}`);
     }
-
-    const seen = isSchema ? seenSchemaValues : seenInstanceValues;
-
+    if (value === null || typeof value !== 'object') return value;
+    let seen = seenByPosition.get(position);
+    if (!seen) {
+      seen = new WeakMap();
+      seenByPosition.set(position, seen);
+    }
+    const existing = seen.get(value);
+    if (existing) return existing;
     if (Array.isArray(value)) {
-      const existing = seen.get(value);
-      if (existing) return existing;
-
       const clone: unknown[] = [];
       seen.set(value, clone);
       for (const item of value) {
-        clone.push(walk(item, isSchema, depth + 1));
+        clone.push(walk(item, position === 'schema-array' ? 'schema' : 'value', depth + 1));
       }
       return clone;
     }
-
-    if (!isPlainObject(value)) return value;
-
-    const existing = seen.get(value);
-    if (existing) return existing;
-
     const clone: Record<string, unknown> = {};
     seen.set(value, clone);
     for (const [key, child] of Object.entries(value)) {
-      Object.defineProperty(clone, key, {
-        configurable: true,
-        enumerable: true,
-        value:
-          isSchema && key === 'required' && Array.isArray(child)
-            ? [...new Set(walk(child, false, depth + 1) as unknown[])]
-            : walk(child, isSchema && !INSTANCE_VALUE_KEYWORDS.has(key), depth + 1),
-        writable: true,
-      });
+      const normalized = walk(child, schemaChildPosition(position, key, child), depth + 1);
+      setOwn(
+        clone,
+        key,
+        position === 'schema' && key === 'required' && Array.isArray(normalized)
+          ? [...new Set(normalized)]
+          : normalized
+      );
     }
     return clone;
   }
 
-  return walk(schema, true) as T;
+  return walk(schema, 'schema', 0) as T;
 }
 
 /**
@@ -431,18 +478,17 @@ export function deduplicateJsonSchemaRequiredArrays<T = unknown>(schema: T): T {
 export const removeNonRequiredProperties = <
   T extends {
     type: 'object';
-    properties: Record<string, unknown>;
+    properties?: Record<string, unknown>;
     required?: string[];
     additionalProperties?: unknown;
   },
 >(
   schema: T
 ): T => {
-  if (schema && schema.type === 'object' && (schema.required as string[])?.length) {
+  const required = schema.required;
+  if (required?.length) {
     schema.properties = Object.fromEntries(
-      Object.entries(schema.properties || {}).filter(([key]) =>
-        (schema.required as string[]).includes(key)
-      )
+      Object.entries(schema.properties || {}).filter(([key]) => required.includes(key))
     );
   }
   // In strict mode, we don't allow additional properties
@@ -453,7 +499,7 @@ export const removeNonRequiredProperties = <
 /**
  * Convert a JSON schema to a Zod schema
  * @param jsonSchema - The JSON schema to convert
- * @param strict - Eliminates all non-required properties from the schema
+ * @param strict - Uses the shared strict-provider projection, preserving optional fields as nullable
  * @returns The Zod schema
  *
  * @throws {JsonSchemaToZodError} If the JSON schema is invalid
@@ -486,6 +532,7 @@ export const removeNonRequiredProperties = <
  * // Output:
  * // z.object({
  * //   name: z.string(),
+ * //   age: z.number().nullable(),
  * // })
  * ```
  */
@@ -497,15 +544,14 @@ export function jsonSchemaToZodSchema<T extends z.ZodTypeAny>(
 ): T {
   try {
     let schema = jsonSchema;
-    // Remove all non-required properties from the schema if strict is true
-    if (strict && schema) {
-      schema = removeNonRequiredProperties(
-        schema as {
-          type: 'object';
-          properties: Record<string, unknown>;
-          required?: string[] | undefined;
-        }
-      );
+    if (strict) {
+      const projection = toStrictJsonSchema(schema);
+      if (projection.unsupported.length) {
+        throw new Error(
+          `Schema cannot be expressed as strict structured outputs: ${projection.unsupported.map(issue => `${issue.path || '<root>'}: ${issue.keyword}`).join('; ')}`
+        );
+      }
+      schema = projection.schema;
     }
     // Convert the JSON schema properties to Zod schema
     const zodSchema = jsonSchemaToZod(schema) as T;
@@ -522,7 +568,7 @@ export function jsonSchemaToZodSchema<T extends z.ZodTypeAny>(
 
 /**
  * Reason recorded when strict normalization rewrites a schema node. Every
- * rewrite is lossless: the model can still express the same values.
+ * rewrite follows the strict-provider compatibility contract.
  *
  * - `optional-property-nullable` — a property missing from `required` was
  *   added to it and widened to accept `null`, the emulation of optional
@@ -540,7 +586,7 @@ export type StrictSchemaChangeReason =
   | 'one-of-converted'
   | 'nullable-converted';
 
-/** A single lossless rewrite applied by {@link toStrictJsonSchema}. */
+/** A single strict-provider compatibility rewrite. */
 export interface StrictSchemaChange {
   /** Path to the changed node relative to the root, e.g. `properties.cfg.items`. */
   path: string;
@@ -574,7 +620,7 @@ export interface StrictJsonSchemaResult {
    * against this schema, so it is what `omitNullToolArguments` needs.
    */
   source: Record<string, unknown>;
-  /** Lossless rewrites, capped at 50 entries; see `totalChanges`. */
+  /** Compatibility rewrites, capped at 50 entries; see `totalChanges`. */
   changes: StrictSchemaChange[];
   totalChanges: number;
   /** Constructs strict mode cannot express. Non-empty means "do not use `schema`". */
@@ -628,7 +674,7 @@ const STRICT_UNSUPPORTED_KEYWORDS = [
 const isObjectType = (type: unknown): boolean =>
   type === 'object' || (Array.isArray(type) && type.length === 1 && type[0] === 'object');
 
-type StrictWalkMode = 'schema' | 'schema-array' | 'schema-map' | 'value';
+type StrictWalkMode = SchemaPosition;
 
 const joinPath = (parent: string, key: string): string => (parent ? `${parent}.${key}` : key);
 
@@ -695,15 +741,27 @@ function widenToNullable(
  * Follows local `$ref` pointers from `node` until a concrete schema node is
  * reached. Unresolvable or over-long chains return the last node seen.
  */
-function resolveLocalRefs(node: unknown, root: Record<string, unknown>): unknown {
+function resolveLocalRefs(
+  node: unknown,
+  root: Record<string, unknown>,
+  resolver: ReturnType<typeof createJsonSchemaReferenceResolver>
+): unknown {
   let current = node;
+  const siblings: Record<string, unknown>[] = [];
+  const oldDialect = typeof root.$schema === 'string' && /draft-0[467]/.test(root.$schema);
   for (let hops = 0; hops < MAX_REF_CHAIN_DEPTH; hops++) {
-    if (!isPlainObject(current) || typeof current.$ref !== 'string') return current;
-    const resolution = tryResolvePointer(root, current.$ref);
-    if (resolution.kind === 'unresolved') return current;
-    current = resolution.value;
+    if (!isPlainObject(current) || typeof current.$ref !== 'string') break;
+    const target = resolver.resolve(current, current.$ref);
+    if (target === undefined) break;
+    if (!oldDialect) {
+      const assertions = Object.fromEntries(
+        Object.entries(current).filter(([key]) => key !== '$ref' && !REFERENCE_ANNOTATIONS.has(key))
+      );
+      if (Object.keys(assertions).length) siblings.push(assertions);
+    }
+    current = target;
   }
-  return current;
+  return siblings.length ? { allOf: [current, ...siblings] } : current;
 }
 
 /**
@@ -738,12 +796,15 @@ function createNullCheck(
   strictOutput = false,
   followRefs = true
 ): (schema: unknown) => boolean {
+  const resolver = createJsonSchemaReferenceResolver(root);
+  const oldDialect = typeof root.$schema === 'string' && /draft-0[467]/.test(root.$schema);
   // Markers for what an answer leans on, besides the depth of a node on the path.
   const NOTHING = MAX_NULL_CHECK_DEPTH + 1;
   const A_BOUND = -1;
-  const answers = new Map<object, { answer: boolean; leansOn: number }>();
+  type Answer = { answer: boolean; leansOn: number };
+  const answers = new Map<object, Answer>();
   // Nodes whose answer is provisional, oldest first.
-  const provisional: object[] = [];
+  const provisional: { schema: object; entry: Answer }[] = [];
   // Nodes being evaluated, mapped to their depth on the current path.
   const path = new Map<object, number>();
   // Depths of the path nodes that were met again below themselves.
@@ -787,11 +848,10 @@ function createNullCheck(
     const below = provisional.splice(mark);
     if (answer && metAgain.has(depth)) {
       // The answers below took this node for rejecting null.
-      for (const other of below) answers.delete(other);
+      for (const other of below) answers.delete(other.schema);
     } else {
       for (const other of below) {
-        const entry = answers.get(other);
-        if (entry === undefined) continue;
+        const entry = other.entry;
         if (settled) {
           entry.leansOn = NOTHING;
         } else {
@@ -803,8 +863,9 @@ function createNullCheck(
     metAgain.delete(depth);
 
     if (depth === 0 && own === A_BOUND) answer = false;
-    answers.set(schema, { answer, leansOn: settled ? NOTHING : own });
-    if (!settled) provisional.push(schema);
+    const entry = { answer, leansOn: settled ? NOTHING : own };
+    answers.set(schema, entry);
+    if (!settled) provisional.push({ schema, entry });
     leansOn = settled ? outer : Math.min(outer, own);
     if (depth === 0) {
       // Whatever is still provisional leans on a bound, and stays so.
@@ -815,6 +876,10 @@ function createNullCheck(
   };
 
   const keywordsAccept = (node: Record<string, unknown>): boolean => {
+    if (oldDialect && typeof node.$ref === 'string') {
+      const target = resolver.resolve(node, node.$ref);
+      return followRefs && target !== undefined && accepts(target);
+    }
     // OpenAPI `nullable: true` admits null whatever the other keywords say,
     // as the Zod conversion reads it.
     if (node.nullable === true) return true;
@@ -825,10 +890,8 @@ function createNullCheck(
     if ('const' in node && node.const !== null) return false;
     if ('$ref' in node) {
       if (!followRefs) return false;
-      const resolution =
-        typeof node.$ref === 'string' ? tryResolvePointer(root, node.$ref) : undefined;
-      if (resolution === undefined || resolution.kind === 'unresolved') return false;
-      if (!accepts(resolution.value)) return false;
+      const target = typeof node.$ref === 'string' ? resolver.resolve(node, node.$ref) : undefined;
+      if (target === undefined || !accepts(target)) return false;
     }
     if (Array.isArray(node.anyOf) && !node.anyOf.some(accepts)) return false;
     if (Array.isArray(node.oneOf)) {
@@ -903,18 +966,7 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
   ): Record<string, unknown> {
     const clone: Record<string, unknown> = {};
     for (const [key, child] of Object.entries(node)) {
-      let childMode: StrictWalkMode = 'value';
-      if (mode === 'schema-map') {
-        childMode = 'schema';
-      } else if (mode === 'schema' && !INSTANCE_VALUE_KEYWORDS.has(key)) {
-        if (SCHEMA_MAP_KEYWORDS.has(key)) {
-          childMode = 'schema-map';
-        } else if (SCHEMA_ARRAY_KEYWORDS.has(key) || (key === 'items' && Array.isArray(child))) {
-          childMode = 'schema-array';
-        } else if (SCHEMA_KEYWORDS.has(key) || key === 'items') {
-          childMode = 'schema';
-        }
-      }
+      const childMode = schemaChildPosition(mode, key, child);
 
       if (childMode === 'schema-map' && isPlainObject(child)) {
         const mapClone: Record<string, unknown> = {};
@@ -1020,6 +1072,29 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
     const out = walkChildren(node, mode, depth, path);
 
     if (typeof node.$ref === 'string') {
+      if (
+        [
+          'properties',
+          'required',
+          'additionalProperties',
+          'minProperties',
+          'maxProperties',
+          'patternProperties',
+          'propertyNames',
+          'dependentSchemas',
+          'dependentRequired',
+          'dependencies',
+          'unevaluatedProperties',
+        ].some(keyword => Object.hasOwn(node, keyword)) ||
+        node.type === 'object' ||
+        (Array.isArray(node.type) && node.type.includes('object'))
+      ) {
+        unsupported.push({
+          path,
+          keyword: '$ref',
+          detail: 'object assertions beside $ref require a separate strict projection',
+        });
+      }
       const resolution =
         node.$ref === '#' || node.$ref.startsWith('#/')
           ? tryResolvePointer(root, node.$ref)
@@ -1151,53 +1226,155 @@ export function omitNullToolArguments(
   schema: unknown
 ): Record<string, unknown> {
   const root: Record<string, unknown> = isPlainObject(schema) ? schema : {};
-  return omitNulls(args, root, root, 0, createNullCheck(root)) as Record<string, unknown>;
+  return omitNulls(args, root, 0, createNullCheck(root), createBranchSelector(root)) as Record<
+    string,
+    unknown
+  >;
 }
 
-/**
- * Picks the composition branch that describes a value's shape: the first
- * branch with `properties` for an object, the first with `items` for an
- * array. Nodes without a composition are returned as they are.
- */
-function selectBranchFor(
-  schema: unknown,
-  value: unknown,
-  root: Record<string, unknown>
-): Record<string, unknown> | undefined {
-  const resolved = resolveLocalRefs(schema, root);
-  if (!isPlainObject(resolved)) return undefined;
-  const wanted = Array.isArray(value) ? 'items' : 'properties';
-  const find = (node: unknown, depth: number): Record<string, unknown> | undefined => {
-    const candidate = resolveLocalRefs(node, root);
-    if (!isPlainObject(candidate) || depth > MAX_NODE_DEPTH) return undefined;
-    if (candidate[wanted] !== undefined) return candidate;
-    for (const keyword of ['anyOf', 'oneOf']) {
-      const branches = candidate[keyword];
-      if (!Array.isArray(branches)) continue;
-      for (const branch of branches) {
-        const found = find(branch, depth + 1);
-        if (found) return found;
-      }
+/** Selects applicable union branches before removing strict null placeholders. */
+function createBranchSelector(root: Record<string, unknown>) {
+  const resolver = createJsonSchemaReferenceResolver(root);
+  const pointers = new WeakMap<object, string>();
+  const validators = new WeakMap<object, (value: unknown) => { valid: boolean }>();
+  const shapes = new WeakMap<object, unknown>();
+  const index = (node: unknown, position: SchemaPosition, pointer: string, depth: number): void => {
+    if (!node || typeof node !== 'object' || depth > MAX_NODE_DEPTH || pointers.has(node)) return;
+    pointers.set(node, pointer);
+    for (const [key, child] of Object.entries(node)) {
+      const childPosition = schemaChildPosition(position, key, child);
+      if (childPosition !== 'value')
+        index(
+          child,
+          childPosition,
+          `${pointer}/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`,
+          depth + 1
+        );
     }
-    return undefined;
   };
-  return find(resolved, 0) ?? resolved;
+  index(root, 'schema', '#', 0);
+
+  return (schema: unknown, value: unknown): Record<string, unknown> | undefined => {
+    const wanted = Array.isArray(value) ? 'items' : 'properties';
+    let remaining = MAX_NULL_CHECK_NODES;
+    let bounded = true;
+    const stripped = (item: unknown, depth: number): unknown => {
+      if (depth >= MAX_NODE_DEPTH || --remaining < 0) {
+        bounded = false;
+        return item;
+      }
+      if (Array.isArray(item)) return item.map(child => stripped(child, depth + 1));
+      if (isPlainObject(item))
+        return Object.fromEntries(
+          Object.entries(item)
+            .filter(([, child]) => child !== null)
+            .map(([key, child]) => [key, stripped(child, depth + 1)])
+        );
+      return item;
+    };
+    const withoutNulls = stripped(value, 0);
+    const accepts = (branch: unknown, candidate: unknown): boolean => {
+      if (!bounded || --remaining < 0) return false;
+      if (typeof branch === 'boolean') return branch;
+      if (!isPlainObject(branch)) return false;
+      const pointer = pointers.get(branch);
+      if (!pointer) return false;
+      try {
+        let validate = validators.get(branch);
+        if (!validate) {
+          validate = createJsonSchemaValidatorAt(root as JsonSchema, pointer);
+          validators.set(branch, validate);
+        }
+        return validate(candidate).valid;
+      } catch {
+        // Invalid source graphs are diagnosed at construction. This standalone
+        // argument utility conservatively preserves an unproven null.
+        return false;
+      }
+    };
+    const combine = (
+      nodes: Record<string, unknown>[],
+      keyword: 'allOf' | 'anyOf'
+    ): Record<string, unknown> => {
+      if (wanted === 'items') {
+        const clauses = nodes
+          .map(node => node.items)
+          .filter(item => typeof item === 'boolean' || isPlainObject(item));
+        return clauses.length
+          ? { items: clauses.length === 1 ? clauses[0] : { [keyword]: clauses } }
+          : {};
+      }
+      const names = new Set(
+        nodes.flatMap(node => (isPlainObject(node.properties) ? Object.keys(node.properties) : []))
+      );
+      const properties = Object.fromEntries(
+        [...names].map(name => {
+          const clauses = nodes.map(node =>
+            isPlainObject(node.properties) && Object.hasOwn(node.properties, name)
+              ? node.properties[name]
+              : true
+          );
+          return [name, clauses.length === 1 ? clauses[0] : { [keyword]: clauses }];
+        })
+      );
+      return names.size ? { properties } : {};
+    };
+    const find = (
+      node: unknown,
+      depth: number,
+      active: ReadonlySet<object>
+    ): Record<string, unknown> => {
+      let resolved: unknown = node;
+      if (isPlainObject(node)) {
+        if (!shapes.has(node)) shapes.set(node, resolveLocalRefs(node, root, resolver));
+        resolved = shapes.get(node);
+      }
+      if (
+        !isPlainObject(resolved) ||
+        depth >= MAX_NODE_DEPTH ||
+        --remaining < 0 ||
+        active.has(resolved)
+      )
+        return {};
+      const next = new Set(active).add(resolved);
+      const conjuncts: Record<string, unknown>[] = Object.hasOwn(resolved, wanted)
+        ? [{ [wanted]: resolved[wanted] }]
+        : [];
+      if (Array.isArray(resolved.allOf))
+        conjuncts.push(...resolved.allOf.map(branch => find(branch, depth + 1, next)));
+      for (const keyword of ['anyOf', 'oneOf']) {
+        const branches = resolved[keyword];
+        if (!Array.isArray(branches)) continue;
+        let selected = branches.filter(branch => accepts(branch, value));
+        if (!selected.length) selected = branches.filter(branch => accepts(branch, withoutNulls));
+        conjuncts.push(
+          combine(
+            (selected.length ? selected : branches).map(branch => find(branch, depth + 1, next)),
+            'anyOf'
+          )
+        );
+      }
+      return combine(conjuncts, 'allOf');
+    };
+    const selected = find(schema, 0, new Set());
+    return Object.keys(selected).length ? selected : undefined;
+  };
 }
 
 function omitNulls(
   value: unknown,
   schema: unknown,
-  root: Record<string, unknown>,
   depth: number,
-  acceptsNull: (schema: unknown) => boolean
+  acceptsNull: (schema: unknown) => boolean,
+  selectBranch: ReturnType<typeof createBranchSelector>
 ): unknown {
   if (depth > MAX_NODE_DEPTH) {
     throw new RangeError(`Tool arguments exceed maximum nesting depth of ${MAX_NODE_DEPTH}`);
   }
-  const node = selectBranchFor(schema, value, root);
+  const node = selectBranch(schema, value);
   if (Array.isArray(value)) {
     const items = node && isPlainObject(node.items) ? node.items : undefined;
-    return value.map(item => omitNulls(item, items, root, depth + 1, acceptsNull));
+    return value.map(item => omitNulls(item, items, depth + 1, acceptsNull, selectBranch));
   }
   if (!isPlainObject(value)) return value;
 
@@ -1213,7 +1390,7 @@ function omitNulls(
       }
       continue;
     }
-    setOwn(clone, key, omitNulls(child, propertySchema, root, depth + 1, acceptsNull));
+    setOwn(clone, key, omitNulls(child, propertySchema, depth + 1, acceptsNull, selectBranch));
   }
   return clone;
 }

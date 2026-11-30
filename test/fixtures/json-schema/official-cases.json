@@ -1,0 +1,804 @@
+{
+  "version": 1,
+  "upstream": {
+    "repository": "https://github.com/json-schema-org/JSON-Schema-Test-Suite",
+    "revision": "e2a68a15cd490750fd6b95e604e4054d7d978d1f",
+    "license": "MIT",
+    "selection": [
+      {
+        "id": "official-ref-5",
+        "path": "validation/tests/ref.json",
+        "description": "ref applies alongside sibling keywords",
+        "compatibility": "2019",
+        "groupIndex": 5
+      },
+      {
+        "id": "official-ref-6",
+        "path": "validation/tests/ref.json",
+        "description": "property named $ref that is not a reference",
+        "compatibility": "3",
+        "groupIndex": 6
+      },
+      {
+        "id": "official-ref-9",
+        "path": "validation/tests/ref.json",
+        "description": "$ref to boolean schema true",
+        "compatibility": "2019",
+        "groupIndex": 9
+      },
+      {
+        "id": "official-ref-10",
+        "path": "validation/tests/ref.json",
+        "description": "$ref to boolean schema false",
+        "compatibility": "2019",
+        "groupIndex": 10
+      },
+      {
+        "id": "official-allOf-2",
+        "path": "validation/tests/allOf.json",
+        "description": "allOf simple types",
+        "compatibility": "4",
+        "groupIndex": 2
+      },
+      {
+        "id": "official-allOf-10",
+        "path": "validation/tests/allOf.json",
+        "description": "nested allOf, to check validation semantics",
+        "compatibility": "4",
+        "groupIndex": 10
+      },
+      {
+        "id": "official-anyOf-0",
+        "path": "validation/tests/anyOf.json",
+        "description": "anyOf",
+        "compatibility": "4",
+        "groupIndex": 0
+      },
+      {
+        "id": "official-anyOf-1",
+        "path": "validation/tests/anyOf.json",
+        "description": "anyOf with base schema",
+        "compatibility": "4",
+        "groupIndex": 1
+      },
+      {
+        "id": "official-oneOf-0",
+        "path": "validation/tests/oneOf.json",
+        "description": "oneOf",
+        "compatibility": "4",
+        "groupIndex": 0
+      },
+      {
+        "id": "official-oneOf-7",
+        "path": "validation/tests/oneOf.json",
+        "description": "oneOf with empty schema",
+        "compatibility": "4",
+        "groupIndex": 7
+      },
+      {
+        "id": "official-not-0",
+        "path": "validation/tests/not.json",
+        "description": "not",
+        "compatibility": "4",
+        "groupIndex": 0
+      },
+      {
+        "id": "official-not-7",
+        "path": "validation/tests/not.json",
+        "description": "double negation",
+        "compatibility": "4",
+        "groupIndex": 7
+      },
+      {
+        "id": "official-items-2",
+        "path": "validation/tests/items.json",
+        "description": "an array of schemas for items",
+        "compatibility": "<=2019",
+        "groupIndex": 2
+      },
+      {
+        "id": "official-contains-0",
+        "path": "validation/tests/contains.json",
+        "description": "contains keyword validation",
+        "compatibility": "6",
+        "groupIndex": 0
+      },
+      {
+        "id": "official-contains-4",
+        "path": "validation/tests/contains.json",
+        "description": "items + contains",
+        "compatibility": "6",
+        "groupIndex": 4
+      },
+      {
+        "id": "official-multipleOf-0",
+        "path": "validation/tests/multipleOf.json",
+        "description": "multipleOf int",
+        "compatibility": "4",
+        "groupIndex": 0
+      },
+      {
+        "id": "official-multipleOf-2",
+        "path": "validation/tests/multipleOf.json",
+        "description": "multipleOf number",
+        "compatibility": "4",
+        "groupIndex": 2
+      },
+      {
+        "id": "official-const-4",
+        "path": "validation/tests/const.json",
+        "description": "const with false does not match 0",
+        "compatibility": "6",
+        "groupIndex": 4
+      },
+      {
+        "id": "official-const-8",
+        "path": "validation/tests/const.json",
+        "description": "const with {\"a\": false} does not match {\"a\": 0}",
+        "compatibility": "6",
+        "groupIndex": 8
+      },
+      {
+        "id": "official-enum-1",
+        "path": "validation/tests/enum.json",
+        "description": "heterogeneous enum validation",
+        "compatibility": null,
+        "groupIndex": 1
+      },
+      {
+        "id": "official-enum-7",
+        "path": "validation/tests/enum.json",
+        "description": "enum with [false] does not match [0]",
+        "compatibility": null,
+        "groupIndex": 7
+      }
+    ]
+  },
+  "policy": "Pinned validation-only selection. Source schemas and expected instance acceptance are retained; each schema receives the selected dialect URI. This subset avoids implicit object openness differences and external resources. It is not full specification conformance.",
+  "cases": [
+    {
+      "id": "official-ref-5",
+      "description": "ref applies alongside sibling keywords",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": {
+          "reffed": {
+            "type": "array"
+          }
+        },
+        "properties": {
+          "foo": {
+            "$ref": "#/$defs/reffed",
+            "maxItems": 2
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "foo": []
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "foo": [
+              1,
+              2,
+              3
+            ]
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "foo": "string"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-ref-6",
+      "description": "property named $ref that is not a reference",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {
+          "$ref": {
+            "type": "string"
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "$ref": "a"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "$ref": 2
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-ref-9",
+      "description": "$ref to boolean schema true",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$ref": "#/$defs/bool",
+        "$defs": {
+          "bool": true
+        }
+      },
+      "instances": [
+        {
+          "input": "foo",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "official-ref-10",
+      "description": "$ref to boolean schema false",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$ref": "#/$defs/bool",
+        "$defs": {
+          "bool": false
+        }
+      },
+      "instances": [
+        {
+          "input": "foo",
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-allOf-2",
+      "description": "allOf simple types",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "allOf": [
+          {
+            "maximum": 30
+          },
+          {
+            "minimum": 20
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": 25,
+          "accepted": true
+        },
+        {
+          "input": 35,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-allOf-10",
+      "description": "nested allOf, to check validation semantics",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "allOf": [
+          {
+            "allOf": [
+              {
+                "type": "null"
+              }
+            ]
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": null,
+          "accepted": true
+        },
+        {
+          "input": 123,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-anyOf-0",
+      "description": "anyOf",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "minimum": 2
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": 1,
+          "accepted": true
+        },
+        {
+          "input": 2.5,
+          "accepted": true
+        },
+        {
+          "input": 3,
+          "accepted": true
+        },
+        {
+          "input": 1.5,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-anyOf-1",
+      "description": "anyOf with base schema",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "string",
+        "anyOf": [
+          {
+            "maxLength": 2
+          },
+          {
+            "minLength": 4
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": 3,
+          "accepted": false
+        },
+        {
+          "input": "foobar",
+          "accepted": true
+        },
+        {
+          "input": "foo",
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-oneOf-0",
+      "description": "oneOf",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "oneOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "minimum": 2
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": 1,
+          "accepted": true
+        },
+        {
+          "input": 2.5,
+          "accepted": true
+        },
+        {
+          "input": 3,
+          "accepted": false
+        },
+        {
+          "input": 1.5,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-oneOf-7",
+      "description": "oneOf with empty schema",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "oneOf": [
+          {
+            "type": "number"
+          },
+          {}
+        ]
+      },
+      "instances": [
+        {
+          "input": "foo",
+          "accepted": true
+        },
+        {
+          "input": 123,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-not-0",
+      "description": "not",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "not": {
+          "type": "integer"
+        }
+      },
+      "instances": [
+        {
+          "input": "foo",
+          "accepted": true
+        },
+        {
+          "input": 1,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-not-7",
+      "description": "double negation",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "not": {
+          "not": {}
+        }
+      },
+      "instances": [
+        {
+          "input": "foo",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "official-items-2",
+      "description": "an array of schemas for items",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "items": [
+          {
+            "type": "integer"
+          },
+          {
+            "type": "string"
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": [
+            1,
+            "foo"
+          ],
+          "accepted": true
+        },
+        {
+          "input": [
+            "foo",
+            1
+          ],
+          "accepted": false
+        },
+        {
+          "input": [
+            1
+          ],
+          "accepted": true
+        },
+        {
+          "input": [
+            1,
+            "foo",
+            true
+          ],
+          "accepted": true
+        },
+        {
+          "input": [],
+          "accepted": true
+        },
+        {
+          "input": {
+            "0": "invalid",
+            "1": "valid",
+            "length": 2
+          },
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "official-contains-0",
+      "description": "contains keyword validation",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "contains": {
+          "minimum": 5
+        }
+      },
+      "instances": [
+        {
+          "input": [
+            3,
+            4,
+            5
+          ],
+          "accepted": true
+        },
+        {
+          "input": [
+            3,
+            4,
+            6
+          ],
+          "accepted": true
+        },
+        {
+          "input": [
+            3,
+            4,
+            5,
+            6
+          ],
+          "accepted": true
+        },
+        {
+          "input": [
+            2,
+            3,
+            4
+          ],
+          "accepted": false
+        },
+        {
+          "input": [],
+          "accepted": false
+        },
+        {
+          "input": {},
+          "accepted": true
+        },
+        {
+          "input": 42,
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "official-contains-4",
+      "description": "items + contains",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "items": {
+          "multipleOf": 2
+        },
+        "contains": {
+          "multipleOf": 3
+        }
+      },
+      "instances": [
+        {
+          "input": [
+            2,
+            4,
+            8
+          ],
+          "accepted": false
+        },
+        {
+          "input": [
+            3,
+            6,
+            9
+          ],
+          "accepted": false
+        },
+        {
+          "input": [
+            6,
+            12
+          ],
+          "accepted": true
+        },
+        {
+          "input": [
+            1,
+            5
+          ],
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-multipleOf-0",
+      "description": "multipleOf int",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "multipleOf": 2
+      },
+      "instances": [
+        {
+          "input": 10,
+          "accepted": true
+        },
+        {
+          "input": 7,
+          "accepted": false
+        },
+        {
+          "input": "foo",
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "official-multipleOf-2",
+      "description": "multipleOf number",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "multipleOf": 1.5
+      },
+      "instances": [
+        {
+          "input": 0,
+          "accepted": true
+        },
+        {
+          "input": 4.5,
+          "accepted": true
+        },
+        {
+          "input": -4.5,
+          "accepted": true
+        },
+        {
+          "input": 35,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-const-4",
+      "description": "const with false does not match 0",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "const": false
+      },
+      "instances": [
+        {
+          "input": false,
+          "accepted": true
+        },
+        {
+          "input": 0,
+          "accepted": false
+        },
+        {
+          "input": 0.0,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-const-8",
+      "description": "const with {\"a\": false} does not match {\"a\": 0}",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "const": {
+          "a": false
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "a": false
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "a": 0
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "a": 0.0
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-enum-1",
+      "description": "heterogeneous enum validation",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "enum": [
+          6,
+          "foo",
+          [],
+          true,
+          {
+            "foo": 12
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": [],
+          "accepted": true
+        },
+        {
+          "input": null,
+          "accepted": false
+        },
+        {
+          "input": {
+            "foo": false
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "foo": 12
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "foo": 12,
+            "boo": 42
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "official-enum-7",
+      "description": "enum with [false] does not match [0]",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "enum": [
+          [
+            false
+          ]
+        ]
+      },
+      "instances": [
+        {
+          "input": [
+            false
+          ],
+          "accepted": true
+        },
+        {
+          "input": [
+            0
+          ],
+          "accepted": false
+        },
+        {
+          "input": [
+            0.0
+          ],
+          "accepted": false
+        }
+      ]
+    }
+  ]
+}

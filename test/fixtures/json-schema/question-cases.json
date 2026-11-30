@@ -12,7 +12,11 @@
           "properties": {
             "priority": {
               "type": "string",
-              "enum": ["low", "medium", "high"],
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ],
               "description": "How urgent the ticket is."
             },
             "title": {
@@ -20,7 +24,10 @@
               "description": "Ticket title."
             }
           },
-          "required": ["priority", "title"]
+          "required": [
+            "priority",
+            "title"
+          ]
         },
         "tags": [],
         "toolkit": {
@@ -66,8 +73,13 @@
             "notStatedKey": "__not_stated__"
           }
         ],
-        "openEnded": ["title"],
-        "required": ["priority", "title"]
+        "openEnded": [
+          "title"
+        ],
+        "required": [
+          "priority",
+          "title"
+        ]
       }
     },
     {
@@ -143,13 +155,19 @@
               "type": "array",
               "items": {
                 "type": "string",
-                "enum": ["bug", "docs", "question"]
+                "enum": [
+                  "bug",
+                  "docs",
+                  "question"
+                ]
               },
               "maxItems": 2,
               "description": "Labels to add."
             }
           },
-          "required": ["labels"]
+          "required": [
+            "labels"
+          ]
         },
         "tags": [],
         "toolkit": {
@@ -202,7 +220,9 @@
           }
         ],
         "openEnded": [],
-        "required": ["labels"]
+        "required": [
+          "labels"
+        ]
       }
     },
     {
@@ -218,9 +238,13 @@
               "type": "string"
             }
           },
-          "required": ["confirm_name"]
+          "required": [
+            "confirm_name"
+          ]
         },
-        "tags": ["destructiveHint"],
+        "tags": [
+          "destructiveHint"
+        ],
         "toolkit": {
           "slug": "corpus",
           "name": "Corpus"
@@ -234,8 +258,12 @@
         "version": "20250909_00",
         "risk": "destructive",
         "arguments": [],
-        "openEnded": ["confirm_name"],
-        "required": ["confirm_name"]
+        "openEnded": [
+          "confirm_name"
+        ],
+        "required": [
+          "confirm_name"
+        ]
       }
     },
     {
@@ -310,7 +338,10 @@
             "kind": {
               "oneOf": [
                 {
-                  "enum": ["bug", "feature"]
+                  "enum": [
+                    "bug",
+                    "feature"
+                  ]
                 },
                 {
                   "const": "chore"
@@ -318,43 +349,72 @@
               ]
             },
             "milestone": {
-              "enum": ["v1", "v2", null],
+              "enum": [
+                "v1",
+                "v2",
+                null
+              ],
               "description": "Milestone name, or null to clear."
             },
             "label": {
               "type": "string",
-              "enum": ["bug", "docs"],
+              "enum": [
+                "bug",
+                "docs"
+              ],
               "nullable": true
             },
             "size": {
-              "type": ["string", "null"],
-              "enum": ["small", "large"]
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "small",
+                "large"
+              ]
             },
             "format": {
               "type": "string",
-              "enum": ["csv"]
+              "enum": [
+                "csv"
+              ]
             },
             "version": {
               "const": 2
             },
             "weight": {
               "type": "integer",
-              "enum": [1, 2, 3]
+              "enum": [
+                1,
+                2,
+                3
+              ]
             },
             "level": {
               "$ref": "#/$defs/Level"
             }
           },
-          "required": ["level", "ghost", "level"],
+          "required": [
+            "level",
+            "ghost",
+            "level"
+          ],
           "$defs": {
             "Level": {
               "type": "string",
-              "enum": ["info", "warn"],
+              "enum": [
+                "info",
+                "warn"
+              ],
               "description": "Log level."
             }
           }
         },
-        "tags": ["readOnlyHint", "idempotentHint"],
+        "tags": [
+          "readOnlyHint",
+          "idempotentHint"
+        ],
         "toolkit": {
           "slug": "corpus",
           "name": "Corpus"
@@ -617,7 +677,9 @@
           }
         ],
         "openEnded": [],
-        "required": ["level"]
+        "required": [
+          "level"
+        ]
       }
     },
     {
@@ -641,21 +703,29 @@
                 "__not_stated__",
                 "o0_x",
                 " padded",
-                "café 😀",
+                "caf\u00e9 \ud83d\ude00",
                 "10",
                 "2"
               ]
             },
             "a.b": {
               "type": "string",
-              "enum": ["one", "two"]
+              "enum": [
+                "one",
+                "two"
+              ]
             },
             "$top": {
               "type": "string",
-              "enum": ["one", "two"]
+              "enum": [
+                "one",
+                "two"
+              ]
             }
           },
-          "required": ["$top"]
+          "required": [
+            "$top"
+          ]
         },
         "tags": [],
         "toolkit": {
@@ -762,7 +832,7 @@
                 "o3___not_stated__": "The value \"__not_stated__\" for \"value\".",
                 "o4_o0_x": "The value \"o0_x\" for \"value\".",
                 "o5__padded": "The value \" padded\" for \"value\".",
-                "café 😀": "The value \"café 😀\" for \"value\".",
+                "caf\u00e9 \ud83d\ude00": "The value \"caf\u00e9 \ud83d\ude00\" for \"value\".",
                 "o7_10": "The value \"10\" for \"value\".",
                 "o8_2": "The value \"2\" for \"value\".",
                 "__not_stated__": "The request does not state a value for \"value\"."
@@ -794,8 +864,8 @@
                 "value": " padded"
               },
               {
-                "key": "café 😀",
-                "value": "café 😀"
+                "key": "caf\u00e9 \ud83d\ude00",
+                "value": "caf\u00e9 \ud83d\ude00"
               },
               {
                 "key": "o7_10",
@@ -810,7 +880,9 @@
           }
         ],
         "openEnded": [],
-        "required": ["$top"]
+        "required": [
+          "$top"
+        ]
       }
     },
     {
@@ -854,12 +926,18 @@
               ]
             },
             "mixed": {
-              "enum": [1, "1"]
+              "enum": [
+                1,
+                "1"
+              ]
             },
             "color": {
               "anyOf": [
                 {
-                  "enum": ["red", "blue"]
+                  "enum": [
+                    "red",
+                    "blue"
+                  ]
                 },
                 {
                   "type": "string"
@@ -871,18 +949,20 @@
               "properties": {
                 "state": {
                   "type": "string",
-                  "enum": ["open", "closed"]
+                  "enum": [
+                    "open",
+                    "closed"
+                  ]
                 }
               }
-            },
-            "data": {
-              "$ref": "#/$defs/Missing"
             },
             "when": {
               "type": "date"
             }
           },
-          "required": ["body"]
+          "required": [
+            "body"
+          ]
         },
         "tags": [],
         "toolkit": {
@@ -900,7 +980,6 @@
           "body",
           "color",
           "count",
-          "data",
           "due",
           "filter",
           "id",
@@ -910,14 +989,20 @@
           "payload",
           "when"
         ],
-        "required": ["body"]
+        "required": [
+          "body"
+        ]
       }
     }
   ],
   "sets": [
     {
       "name": "basic_routing",
-      "tools": ["TICKETS_CREATE", "REPOS_DELETE", "NO_DESCRIPTION"],
+      "tools": [
+        "TICKETS_CREATE",
+        "REPOS_DELETE",
+        "NO_DESCRIPTION"
+      ],
       "expected": {
         "question": {
           "type": "choice",
@@ -929,7 +1014,11 @@
             "__none__": "None of these tools carries out the request."
           }
         },
-        "keys": ["TICKETS_CREATE", "REPOS_DELETE", "NO_DESCRIPTION"]
+        "keys": [
+          "TICKETS_CREATE",
+          "REPOS_DELETE",
+          "NO_DESCRIPTION"
+        ]
       }
     },
     {
@@ -959,7 +1048,11 @@
             "__none__": "None of these tools carries out the request."
           }
         },
-        "keys": ["o0_123", "o1___none__", "SAFE_SLUG"]
+        "keys": [
+          "o0_123",
+          "o1___none__",
+          "SAFE_SLUG"
+        ]
       }
     }
   ]

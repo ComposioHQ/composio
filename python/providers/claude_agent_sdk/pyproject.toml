@@ -14,7 +14,8 @@ classifiers = [
 ]
 dependencies = [
     "claude-agent-sdk>=0.2.128,<1",
-    "composio",
+    "mcp>=1.23,<2",
+    "composio>=0.35.0,<1",
 ]
 
 [project.urls]

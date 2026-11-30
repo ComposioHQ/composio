@@ -112,6 +112,9 @@ TST_MATRIX_PROVIDERS = (
     "openai_agents",
     "google_adk",
     "llamaindex",
+    "anthropic",
+    "claude_agent_sdk",
+    "google",
 )
 
 
@@ -155,6 +158,7 @@ def tst_autogen(session: Session):
         "tests/test_provider.py::TestAgenticSkipDefaultsParity::test_autogen_signature_honors_skip_defaults",
         "tests/test_provider.py::TestAgenticSkipDefaultsParity::test_autogen_signature_preserves_default",
         "tests/test_provider_argument_serialization.py",
+        "tests/test_provider_schema_contract.py",
         "-v",
         "--tb=short",
         env={"COMPOSIO_EXPECTED_PROVIDERS": "autogen"},

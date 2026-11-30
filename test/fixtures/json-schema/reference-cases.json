@@ -1,0 +1,874 @@
+{
+  "cases": [
+    {
+      "id": "direct-local-reference",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/$defs/N"
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 2
+          }
+        }
+      },
+      "expected": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "minimum": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "legacy-definition-reference",
+      "schema": {
+        "properties": {
+          "value": {
+            "$ref": "#/definitions/N"
+          }
+        },
+        "definitions": {
+          "N": {
+            "type": "string"
+          }
+        }
+      },
+      "expected": {
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "opaque-const",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "const": {
+              "$ref": "#/$defs/N",
+              "required": [
+                "unchanged",
+                "unchanged"
+              ]
+            }
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 2
+          }
+        }
+      },
+      "expected": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "const": {
+              "$ref": "#/$defs/N",
+              "required": [
+                "unchanged",
+                "unchanged"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "opaque-default",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "default": {
+              "$ref": "#/$defs/N",
+              "required": [
+                "unchanged",
+                "unchanged"
+              ]
+            }
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 2
+          }
+        }
+      },
+      "expected": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "default": {
+              "$ref": "#/$defs/N",
+              "required": [
+                "unchanged",
+                "unchanged"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "opaque-enum",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "enum": [
+              {
+                "$ref": "#/$defs/N",
+                "required": [
+                  "unchanged",
+                  "unchanged"
+                ]
+              }
+            ]
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 2
+          }
+        }
+      },
+      "expected": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "enum": [
+              {
+                "$ref": "#/$defs/N",
+                "required": [
+                  "unchanged",
+                  "unchanged"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "opaque-examples",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "examples": [
+              {
+                "$ref": "#/$defs/N",
+                "required": [
+                  "unchanged",
+                  "unchanged"
+                ]
+              }
+            ]
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 2
+          }
+        }
+      },
+      "expected": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "examples": [
+              {
+                "$ref": "#/$defs/N",
+                "required": [
+                  "unchanged",
+                  "unchanged"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "unknown-keyword-is-annotation",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "x-extension": {
+              "$ref": "#/$defs/missing"
+            }
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 2
+          }
+        }
+      },
+      "expected": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "x-extension": {
+              "$ref": "#/$defs/missing"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "property-name-default",
+      "schema": {
+        "properties": {
+          "default": {
+            "$ref": "#/$defs/N"
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "string"
+          }
+        }
+      },
+      "expected": {
+        "properties": {
+          "default": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "property-name-const",
+      "schema": {
+        "properties": {
+          "const": {
+            "$ref": "#/$defs/N"
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "string"
+          }
+        }
+      },
+      "expected": {
+        "properties": {
+          "const": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "property-name-enum",
+      "schema": {
+        "properties": {
+          "enum": {
+            "$ref": "#/$defs/N"
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "string"
+          }
+        }
+      },
+      "expected": {
+        "properties": {
+          "enum": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "property-name-examples",
+      "schema": {
+        "properties": {
+          "examples": {
+            "$ref": "#/$defs/N"
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "string"
+          }
+        }
+      },
+      "expected": {
+        "properties": {
+          "examples": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "property-name-$ref",
+      "schema": {
+        "properties": {
+          "$ref": {
+            "$ref": "#/$defs/N"
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "string"
+          }
+        }
+      },
+      "expected": {
+        "properties": {
+          "$ref": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "property-name-constructor",
+      "schema": {
+        "properties": {
+          "constructor": {
+            "$ref": "#/$defs/N"
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "string"
+          }
+        }
+      },
+      "expected": {
+        "properties": {
+          "constructor": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "property-name-prototype",
+      "schema": {
+        "properties": {
+          "prototype": {
+            "$ref": "#/$defs/N"
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "string"
+          }
+        }
+      },
+      "expected": {
+        "properties": {
+          "prototype": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "sibling-annotation-precedence",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/$defs/N",
+            "description": "caller",
+            "default": 2
+          }
+        },
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 2
+          }
+        }
+      },
+      "expected": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer",
+            "minimum": 2,
+            "description": "caller",
+            "default": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "sibling-assertions-conjoin",
+      "schema": {
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 10
+          }
+        },
+        "$ref": "#/$defs/N",
+        "minimum": 0
+      },
+      "expected": {
+        "allOf": [
+          {
+            "type": "integer",
+            "minimum": 10
+          },
+          {
+            "minimum": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "sibling-equal-assertions",
+      "schema": {
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 2
+          }
+        },
+        "$ref": "#/$defs/N",
+        "minimum": 2
+      },
+      "expected": {
+        "allOf": [
+          {
+            "type": "integer",
+            "minimum": 2
+          },
+          {
+            "minimum": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "true-target-keeps-siblings",
+      "schema": {
+        "$defs": {
+          "N": true
+        },
+        "$ref": "#/$defs/N",
+        "type": "string"
+      },
+      "expected": {
+        "type": "string"
+      }
+    },
+    {
+      "id": "false-target-rejects-everything",
+      "schema": {
+        "$defs": {
+          "N": false
+        },
+        "$ref": "#/$defs/N",
+        "type": "string"
+      },
+      "expected": false
+    },
+    {
+      "id": "true-target-no-siblings",
+      "schema": {
+        "$defs": {
+          "N": true
+        },
+        "$ref": "#/$defs/N"
+      },
+      "expected": true
+    },
+    {
+      "id": "declared-draft7-ignores-siblings",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 10
+          }
+        },
+        "$ref": "#/$defs/N",
+        "minimum": 0
+      },
+      "expected": {
+        "type": "integer",
+        "minimum": 10
+      }
+    },
+    {
+      "id": "escaped-json-pointer",
+      "schema": {
+        "$defs": {
+          "a/b~c": {
+            "type": "string"
+          }
+        },
+        "$ref": "#/$defs/a~1b~0c"
+      },
+      "expected": {
+        "type": "string"
+      }
+    },
+    {
+      "id": "uri-fragment-percent-encoding",
+      "schema": {
+        "$defs": {
+          "white space": {
+            "type": "boolean"
+          }
+        },
+        "$ref": "#/$defs/white%20space"
+      },
+      "expected": {
+        "type": "boolean"
+      }
+    },
+    {
+      "id": "array-json-pointer",
+      "schema": {
+        "allOf": [
+          {
+            "type": "string"
+          }
+        ],
+        "properties": {
+          "v": {
+            "$ref": "#/allOf/0"
+          }
+        }
+      },
+      "expected": {
+        "allOf": [
+          {
+            "type": "string"
+          }
+        ],
+        "properties": {
+          "v": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "id": "dependency-schema-and-property-list",
+      "schema": {
+        "dependencies": {
+          "x": {
+            "properties": {
+              "v": {
+                "$ref": "#/$defs/N"
+              }
+            }
+          },
+          "y": [
+            "x"
+          ]
+        },
+        "$defs": {
+          "N": {
+            "type": "integer"
+          }
+        }
+      },
+      "expected": {
+        "dependencies": {
+          "x": {
+            "properties": {
+              "v": {
+                "type": "integer"
+              }
+            }
+          },
+          "y": [
+            "x"
+          ]
+        }
+      }
+    },
+    {
+      "id": "unused-definition-is-not-evaluated",
+      "schema": {
+        "type": "string",
+        "$defs": {
+          "unused": {
+            "$ref": "#/$defs/missing"
+          }
+        }
+      },
+      "expected": {
+        "type": "string"
+      }
+    },
+    {
+      "id": "external-reference-preserved",
+      "schema": {
+        "$ref": "https://example.invalid/schema.json"
+      },
+      "expected": {
+        "$ref": "https://example.invalid/schema.json"
+      }
+    },
+    {
+      "id": "dangling-reference",
+      "schema": {
+        "$ref": "#/$defs/missing"
+      },
+      "error": "reference-resolution"
+    },
+    {
+      "id": "anchor-not-supported",
+      "schema": {
+        "$ref": "#name"
+      },
+      "error": "reference-resolution"
+    },
+    {
+      "id": "invalid-escape",
+      "schema": {
+        "$ref": "#/$defs/a~2b"
+      },
+      "error": "reference-resolution"
+    },
+    {
+      "id": "invalid-percent",
+      "schema": {
+        "$ref": "#/%zz"
+      },
+      "error": "reference-resolution"
+    },
+    {
+      "id": "noncanonical-array-index",
+      "schema": {
+        "allOf": [
+          {
+            "type": "string"
+          }
+        ],
+        "properties": {
+          "v": {
+            "$ref": "#/allOf/00"
+          }
+        }
+      },
+      "error": "reference-resolution"
+    },
+    {
+      "id": "dangling-reference-sentinel",
+      "schema": {
+        "$ref": "#/$defs/missing",
+        "description": "preserve caller"
+      },
+      "expected": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "preserve caller"
+      },
+      "strategy": "sentinel"
+    },
+    {
+      "id": "bundled-anchor-resource",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": {
+          "Positive": {
+            "$anchor": "positive",
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#positive"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "expected": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "value": {
+            "$anchor": "positive",
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "id": "bundled-resource-relative-reference",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://schemas.example.test/root.json",
+        "$defs": {
+          "Value": {
+            "$id": "value.json",
+            "type": "string",
+            "minLength": 3
+          }
+        },
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "value.json"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "expected": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://schemas.example.test/root.json",
+        "type": "object",
+        "properties": {
+          "value": {
+            "$id": "value.json",
+            "type": "string",
+            "minLength": 3
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    },
+    {
+      "id": "noncolliding-object-assertion-scope",
+      "schema": {
+        "$defs": {
+          "closed": {
+            "type": "object",
+            "additionalProperties": false
+          }
+        },
+        "$ref": "#/$defs/closed",
+        "properties": {
+          "x": {
+            "type": "string"
+          }
+        }
+      },
+      "expected": {
+        "allOf": [
+          {
+            "type": "object",
+            "additionalProperties": false
+          },
+          {
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "subset-object-assertion-scope",
+      "schema": {
+        "$defs": {
+          "closed": {
+            "additionalProperties": false
+          }
+        },
+        "$ref": "#/$defs/closed",
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "type": "string"
+          }
+        }
+      },
+      "expected": {
+        "allOf": [
+          {
+            "additionalProperties": false
+          },
+          {
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "encoded-anchor-resource",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": {
+          "Value": {
+            "$anchor": "modern",
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#%6Dodern"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "expected": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "value": {
+            "$anchor": "modern",
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "value"
+        ]
+      }
+    }
+  ]
+}

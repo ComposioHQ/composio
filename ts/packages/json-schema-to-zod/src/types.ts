@@ -39,6 +39,23 @@ export interface JsonSchemaObject extends Omit<
   exclusiveMinimum?: number | boolean;
   exclusiveMaximum?: number | boolean;
 
+  /** OpenAPI and legacy annotations accepted by Composio tool schemas. */
+  nullable?: boolean;
+  id?: string;
+  $anchor?: string;
+  $recursiveRef?: string;
+  $recursiveAnchor?: boolean;
+  /** These dynamic keywords currently produce a precise construction error. */
+  $dynamicRef?: string;
+  $dynamicAnchor?: string;
+  prefixItems?: JsonSchema[];
+  dependentSchemas?: JsonSchemaDefinitions;
+  dependentRequired?: Record<string, string[]>;
+  unevaluatedProperties?: JsonSchema;
+  unevaluatedItems?: JsonSchema;
+  minContains?: number;
+  maxContains?: number;
+  contentSchema?: JsonSchema;
   $defs?: JsonSchemaDefinitions;
   definitions?: JsonSchemaDefinitions;
   items?: JsonSchema | JsonSchema[];

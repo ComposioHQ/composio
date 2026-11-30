@@ -13,18 +13,20 @@ describe('v4 intersections', () => {
     ],
   };
 
-  it('reports a failure instead of throwing when the branches cannot merge', () => {
+  it('rejects conflicting default materialization at construction', () => {
     expect(() =>
       z4.intersection(z4.any().prefault('left'), z4.any().prefault('right')).safeParse(undefined)
     ).toThrow('Unmergable intersection');
-    expect(toV3(conflicting).safeParse({}).success).toBe(false);
-    const result = toV4(conflicting).safeParse({});
-    expect(result.success).toBe(false);
-    expect(result.success ? [] : result.error.issues.map(issue => issue.code)).toEqual(['custom']);
+    expect(() => toV3(conflicting)).toThrow('Unsupported conflicting JSON Schema defaults');
+    expect(() => toV4(conflicting)).toThrow('Unsupported conflicting JSON Schema defaults');
   });
 
-  it('keeps the failure through a described clone', () => {
-    expect(toV4(conflicting).describe('conflict').safeParse({}).success).toBe(false);
-    expect(toV4(conflicting).describe('conflict').safeParse({ a: 'same' }).success).toBe(true);
+  it('suppresses conflicting annotations while preserving source-valid arguments', () => {
+    for (const convert of [toV3, toV4]) {
+      const model = convert(conflicting, { withoutDefaults: true }).describe('conflict');
+      expect(model.parse({})).toEqual({});
+      expect(model.parse({ a: 'same' })).toEqual({ a: 'same' });
+      expect(model.safeParse({ a: 1 }).success).toBe(false);
+    }
   });
 });

@@ -13,12 +13,12 @@ import time
 import typing as t
 
 import pytest
-from jsonschema import Draft201909Validator, Draft202012Validator
-from pydantic import TypeAdapter, ValidationError
-
+from composio.exceptions import InvalidSchemaError
 from composio.utils import schema_converter
 from composio.utils.schema_converter import json_schema_to_pydantic_type
 from composio.utils.shared import json_schema_to_model
+from jsonschema import Draft201909Validator, Draft202012Validator
+from pydantic import TypeAdapter, ValidationError
 
 # Look-around forces the `re` fallback; the nested quantifier is exponential.
 LOOKAROUND_CATASTROPHIC = "^(?=a)(a+)+$"
@@ -39,19 +39,6 @@ class _Timer:
 
 def _adapter(schema: t.Dict[str, t.Any]) -> TypeAdapter:
     return TypeAdapter(json_schema_to_pydantic_type(schema))
-
-
-@pytest.fixture
-def warnings(monkeypatch: pytest.MonkeyPatch) -> t.List[str]:
-    """Capture converter warnings; clear the warn-once matcher cache."""
-    schema_converter._string_pattern_matcher.cache_clear()
-    messages: t.List[str] = []
-
-    def capture(message: str, *args: t.Any, **_: t.Any) -> None:
-        messages.append(message % args)
-
-    monkeypatch.setattr(schema_converter.logger, "warning", capture)
-    return messages
 
 
 @pytest.mark.unit
@@ -84,33 +71,24 @@ def test_rust_supported_pattern_property_routes_keys_in_linear_time(
 
 @pytest.mark.unit
 @pytest.mark.schema
-def test_lookaround_catastrophic_pattern_is_not_enforced(
-    warnings: t.List[str],
-) -> None:
+def test_lookaround_catastrophic_pattern_is_rejected_before_matching() -> None:
     schema = {
         "type": "object",
         "properties": {"value": {"type": "string", "pattern": LOOKAROUND_CATASTROPHIC}},
     }
-    model = json_schema_to_model(schema)
-    assert any(LOOKAROUND_CATASTROPHIC in message for message in warnings)
-
     with _Timer() as timer:
-        model.model_validate({"value": EVIL})
+        with pytest.raises(InvalidSchemaError, match="Unsupported JSON Schema pattern"):
+            json_schema_to_model(schema)
     assert timer.elapsed < TIME_LIMIT
 
 
 @pytest.mark.unit
 @pytest.mark.schema
-def test_forced_fallback_polynomial_pattern_is_not_enforced(
-    warnings: t.List[str],
-) -> None:
+def test_forced_fallback_polynomial_pattern_is_rejected_before_matching() -> None:
     pattern = "(?=a).*.*.*.*.*!"
-    assert not schema_converter._fallback_pattern_is_safe(pattern)
-    adapter = _adapter({"type": "string", "pattern": pattern})
-    assert any(pattern in message for message in warnings)
-
     with _Timer() as timer:
-        assert adapter.validate_python("a" * 900) == "a" * 900
+        with pytest.raises(InvalidSchemaError, match="Unsupported JSON Schema pattern"):
+            _adapter({"type": "string", "pattern": pattern, "maxLength": 1000})
     assert timer.elapsed < TIME_LIMIT
 
 
@@ -123,16 +101,13 @@ def test_forced_fallback_polynomial_pattern_is_not_enforced(
         "^z|(?=a)" + "(?:a|aa)" * 5 + "a*a*b$",
     ],
 )
-def test_fixed_repeats_and_unanchored_alternatives_are_not_enforced(
+def test_fixed_repeats_and_unanchored_alternatives_are_rejected(
     pattern: str,
-    warnings: t.List[str],
 ) -> None:
     # Assert rejection before matching, so a regression cannot execute the attack.
     assert not schema_converter._fallback_pattern_is_safe(pattern)
-    adapter = _adapter({"type": "string", "pattern": pattern})
-    assert any(pattern in message for message in warnings)
-    value = "a" * schema_converter._BACKTRACKING_FALLBACK_MAX_INPUT
-    assert adapter.validate_python(value) == value
+    with pytest.raises(InvalidSchemaError, match="Unsupported JSON Schema pattern"):
+        _adapter({"type": "string", "pattern": pattern, "maxLength": 1000})
 
 
 @pytest.mark.unit
@@ -181,30 +156,33 @@ def test_invalid_pattern_property_keeps_invalid_error() -> None:
 @pytest.mark.unit
 @pytest.mark.schema
 def test_safe_lookaround_pattern_is_enforced_on_bounded_input() -> None:
-    adapter = _adapter({"type": "string", "pattern": "^(?=.*[a-y])a"})
+    adapter = _adapter(
+        {"type": "string", "pattern": "^(?=.*[a-y])a", "maxLength": 1000}
+    )
     assert adapter.validate_python("ab") == "ab"
     with pytest.raises(ValidationError):
         adapter.validate_python("ba")
     with pytest.raises(ValidationError):
         adapter.validate_python("z" * 1000)
 
-    # Past the fallback input cap the constraint widens to "satisfied".
-    long_value = "z" * (schema_converter._BACKTRACKING_FALLBACK_MAX_INPUT + 1)
-    assert adapter.validate_python(long_value) == long_value
+    # The declared bound remains an assertion on the exported schema.
+    long_value = "z" * 1001
+    with pytest.raises(ValidationError):
+        adapter.validate_python(long_value)
 
 
 @pytest.mark.unit
 @pytest.mark.schema
 def test_typeless_catastrophic_patterns_complete_in_linear_time() -> None:
     enforced = _adapter({"pattern": RUST_CATASTROPHIC, "minLength": 1})
-    ignored = _adapter({"pattern": LOOKAROUND_CATASTROPHIC, "minLength": 1})
+    with pytest.raises(InvalidSchemaError, match="Unsupported JSON Schema pattern"):
+        _adapter({"pattern": LOOKAROUND_CATASTROPHIC, "minLength": 1})
 
     with _Timer() as timer:
         with pytest.raises(ValidationError):
             enforced.validate_python(EVIL)
         assert enforced.validate_python("aaa") == "aaa"
         assert enforced.validate_python(1) == 1
-        assert ignored.validate_python(EVIL) == EVIL
     assert timer.elapsed < TIME_LIMIT
 
 
@@ -224,13 +202,13 @@ def test_catastrophic_pattern_inside_dynamic_key_schema(dynamic_keyword: str) ->
         return {"type": "object", "title": "Dynamic", dynamic_keyword: dynamic}
 
     enforced = json_schema_to_model(schema_for(RUST_CATASTROPHIC))
-    ignored = json_schema_to_model(schema_for(LOOKAROUND_CATASTROPHIC))
+    with pytest.raises(InvalidSchemaError, match="Unsupported JSON Schema pattern"):
+        json_schema_to_model(schema_for(LOOKAROUND_CATASTROPHIC))
 
     with _Timer() as timer:
         with pytest.raises(ValidationError):
             enforced.model_validate({"k1": EVIL})
         enforced.model_validate({"k1": "aaa"})
-        ignored.model_validate({"k1": EVIL})
     assert timer.elapsed < TIME_LIMIT
 
 
@@ -251,14 +229,14 @@ def test_catastrophic_pattern_inside_any_of_branch() -> None:
         }
 
     enforced = json_schema_to_model(schema_for(RUST_CATASTROPHIC))
-    ignored = json_schema_to_model(schema_for(LOOKAROUND_CATASTROPHIC))
+    with pytest.raises(InvalidSchemaError, match="Unsupported JSON Schema pattern"):
+        json_schema_to_model(schema_for(LOOKAROUND_CATASTROPHIC))
 
     with _Timer() as timer:
         with pytest.raises(ValidationError):
             enforced.model_validate({"value": EVIL})
         enforced.model_validate({"value": "aaa"})
         enforced.model_validate({"value": 1})
-        ignored.model_validate({"value": EVIL})
     assert timer.elapsed < TIME_LIMIT
 
 
@@ -306,6 +284,7 @@ def test_subschema_dialect_switch_keeps_linear_regex() -> None:
     schema = {
         "type": "object",
         "title": "DialectSwitch",
+        "$schema": "https://json-schema.org/draft-07/schema",
         "properties": {
             "value": {
                 "$schema": "http://json-schema.org/draft-07/schema#",
@@ -392,7 +371,7 @@ def test_draft7_keeps_unsupported_dialect_keywords_as_annotations() -> None:
 
 @pytest.mark.unit
 @pytest.mark.schema
-def test_shared_reference_is_checked_under_each_effective_dialect() -> None:
+def test_shared_reference_with_mixed_dialects_rejects_at_construction() -> None:
     schema = {
         "type": "object",
         "properties": {
@@ -409,7 +388,9 @@ def test_shared_reference_is_checked_under_each_effective_dialect() -> None:
             },
         },
     }
-    with pytest.raises(ValueError, match="Unsupported patternProperties"):
+    with pytest.raises(
+        InvalidSchemaError, match="mixed resource dialects are not supported"
+    ):
         _adapter(schema)
 
 
@@ -460,3 +441,23 @@ def test_static_check_accepts_bounded_patterns(pattern: str) -> None:
 )
 def test_static_check_rejects_backtracking_patterns(pattern: str) -> None:
     assert not schema_converter._fallback_pattern_is_safe(pattern)
+
+
+@pytest.mark.unit
+@pytest.mark.schema
+@pytest.mark.parametrize("bound", [None, 1001, True, -1])
+def test_lookaround_requires_explicit_supported_length_bound(bound: t.Any) -> None:
+    schema = {"type": "string", "pattern": "(?<=a)b"}
+    if bound is not None:
+        schema["maxLength"] = bound
+    with pytest.raises(InvalidSchemaError, match="requires explicit maxLength"):
+        _adapter(schema)
+
+
+@pytest.mark.unit
+@pytest.mark.schema
+def test_linear_pattern_does_not_require_fallback_bound() -> None:
+    value = "a" * 10001
+    assert (
+        _adapter({"type": "string", "pattern": "^a+$"}).validate_python(value) == value
+    )

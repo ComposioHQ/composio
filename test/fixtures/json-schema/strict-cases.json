@@ -10,7 +10,9 @@
             "type": "string"
           }
         },
-        "required": ["query"],
+        "required": [
+          "query"
+        ],
         "additionalProperties": false
       },
       "strict": {
@@ -21,7 +23,9 @@
               "type": "string"
             }
           },
-          "required": ["query"],
+          "required": [
+            "query"
+          ],
           "additionalProperties": false
         }
       }
@@ -43,10 +47,14 @@
                 "description": "optional note"
               }
             },
-            "required": ["url"]
+            "required": [
+              "url"
+            ]
           }
         },
-        "required": ["cfg"]
+        "required": [
+          "cfg"
+        ]
       },
       "strict": {
         "schema": {
@@ -59,15 +67,23 @@
                   "type": "string"
                 },
                 "note": {
-                  "type": ["string", "null"],
+                  "type": [
+                    "string",
+                    "null"
+                  ],
                   "description": "optional note"
                 }
               },
-              "required": ["url", "note"],
+              "required": [
+                "url",
+                "note"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["cfg"],
+          "required": [
+            "cfg"
+          ],
           "additionalProperties": false
         }
       },
@@ -89,13 +105,15 @@
             "cfg": {
               "url": "u"
             }
-          }
+          },
+          "executeAccepted": true
         },
         {
           "input": {
             "cfg": null
           },
-          "output": {}
+          "output": {},
+          "executeAccepted": false
         },
         {
           "input": {
@@ -109,7 +127,8 @@
               "url": "u",
               "extra": null
             }
-          }
+          },
+          "executeAccepted": false
         }
       ]
     },
@@ -132,13 +151,22 @@
           "type": "object",
           "properties": {
             "a": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "b": {
-              "type": ["number", "null"]
+              "type": [
+                "number",
+                "null"
+              ]
             }
           },
-          "required": ["a", "b"],
+          "required": [
+            "a",
+            "b"
+          ],
           "additionalProperties": false
         }
       },
@@ -162,7 +190,8 @@
           "output": {
             "b": 1,
             "unknown": null
-          }
+          },
+          "executeAccepted": false
         }
       ]
     },
@@ -183,10 +212,15 @@
           "type": "object",
           "properties": {
             "a": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
-          "required": ["a"],
+          "required": [
+            "a"
+          ],
           "additionalProperties": false
         }
       },
@@ -204,22 +238,32 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "description": "identifier"
           }
         },
-        "required": ["id"]
+        "required": [
+          "id"
+        ]
       },
       "strict": {
         "schema": {
           "type": "object",
           "properties": {
             "id": {
-              "type": ["string", "null"],
+              "type": [
+                "string",
+                "null"
+              ],
               "description": "identifier"
             }
           },
-          "required": ["id"],
+          "required": [
+            "id"
+          ],
           "additionalProperties": false
         }
       },
@@ -230,7 +274,8 @@
           },
           "output": {
             "id": null
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -241,33 +286,47 @@
         "type": "object",
         "properties": {
           "cfg": {
-            "type": ["object", "null"],
+            "type": [
+              "object",
+              "null"
+            ],
             "properties": {
               "a": {
                 "type": "string"
               }
             },
-            "required": ["a"]
+            "required": [
+              "a"
+            ]
           }
         },
-        "required": ["cfg"]
+        "required": [
+          "cfg"
+        ]
       },
       "strict": {
         "schema": {
           "type": "object",
           "properties": {
             "cfg": {
-              "type": ["object", "null"],
+              "type": [
+                "object",
+                "null"
+              ],
               "properties": {
                 "a": {
                   "type": "string"
                 }
               },
-              "required": ["a"],
+              "required": [
+                "a"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["cfg"],
+          "required": [
+            "cfg"
+          ],
           "additionalProperties": false
         }
       },
@@ -278,7 +337,8 @@
           },
           "output": {
             "cfg": null
-          }
+          },
+          "executeAccepted": true
         },
         {
           "input": {
@@ -290,7 +350,8 @@
             "cfg": {
               "a": "x"
             }
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -301,26 +362,36 @@
         "type": "object",
         "properties": {
           "xs": {
-            "type": ["array", "null"],
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string"
             }
           }
         },
-        "required": ["xs"]
+        "required": [
+          "xs"
+        ]
       },
       "strict": {
         "schema": {
           "type": "object",
           "properties": {
             "xs": {
-              "type": ["array", "null"],
+              "type": [
+                "array",
+                "null"
+              ],
               "items": {
                 "type": "string"
               }
             }
           },
-          "required": ["xs"],
+          "required": [
+            "xs"
+          ],
           "additionalProperties": false
         }
       },
@@ -331,15 +402,21 @@
           },
           "output": {
             "xs": null
-          }
+          },
+          "executeAccepted": true
         },
         {
           "input": {
-            "xs": [null]
+            "xs": [
+              null
+            ]
           },
           "output": {
-            "xs": [null]
-          }
+            "xs": [
+              null
+            ]
+          },
+          "executeAccepted": false
         }
       ]
     },
@@ -379,7 +456,9 @@
               ]
             }
           },
-          "required": ["value"],
+          "required": [
+            "value"
+          ],
           "additionalProperties": false
         }
       },
@@ -423,7 +502,9 @@
               ]
             }
           },
-          "required": ["value"],
+          "required": [
+            "value"
+          ],
           "additionalProperties": false
         }
       },
@@ -440,7 +521,8 @@
           },
           "output": {
             "value": null
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -451,7 +533,10 @@
         "type": "object",
         "properties": {
           "choice": {
-            "enum": ["a", "b"],
+            "enum": [
+              "a",
+              "b"
+            ],
             "description": "pick one",
             "title": "Choice"
           }
@@ -466,7 +551,10 @@
               "title": "Choice",
               "anyOf": [
                 {
-                  "enum": ["a", "b"]
+                  "enum": [
+                    "a",
+                    "b"
+                  ]
                 },
                 {
                   "type": "null"
@@ -474,7 +562,9 @@
               ]
             }
           },
-          "required": ["choice"],
+          "required": [
+            "choice"
+          ],
           "additionalProperties": false
         }
       },
@@ -489,7 +579,8 @@
           "input": {
             "choice": null
           },
-          "output": {}
+          "output": {},
+          "executeAccepted": true
         }
       ]
     },
@@ -519,7 +610,9 @@
               ]
             }
           },
-          "required": ["kind"],
+          "required": [
+            "kind"
+          ],
           "additionalProperties": false
         }
       },
@@ -545,7 +638,9 @@
           "properties": {
             "anything": {}
           },
-          "required": ["anything"],
+          "required": [
+            "anything"
+          ],
           "additionalProperties": false
         }
       },
@@ -563,7 +658,10 @@
         "type": "object",
         "properties": {
           "value": {
-            "type": ["string", "number"]
+            "type": [
+              "string",
+              "number"
+            ]
           }
         }
       },
@@ -572,10 +670,16 @@
           "type": "object",
           "properties": {
             "value": {
-              "type": ["string", "number", "null"]
+              "type": [
+                "string",
+                "number",
+                "null"
+              ]
             }
           },
-          "required": ["value"],
+          "required": [
+            "value"
+          ],
           "additionalProperties": false
         }
       },
@@ -603,7 +707,9 @@
             ]
           }
         },
-        "required": ["either"]
+        "required": [
+          "either"
+        ]
       },
       "strict": {
         "schema": {
@@ -620,7 +726,9 @@
               ]
             }
           },
-          "required": ["either"],
+          "required": [
+            "either"
+          ],
           "additionalProperties": false
         }
       },
@@ -649,11 +757,15 @@
                   "type": "string"
                 }
               },
-              "required": ["id"]
+              "required": [
+                "id"
+              ]
             }
           }
         },
-        "required": ["rows"]
+        "required": [
+          "rows"
+        ]
       },
       "strict": {
         "schema": {
@@ -668,15 +780,23 @@
                     "type": "string"
                   },
                   "tag": {
-                    "type": ["string", "null"]
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
-                "required": ["id", "tag"],
+                "required": [
+                  "id",
+                  "tag"
+                ],
                 "additionalProperties": false
               }
             }
           },
-          "required": ["rows"],
+          "required": [
+            "rows"
+          ],
           "additionalProperties": false
         }
       },
@@ -704,7 +824,8 @@
               },
               null
             ]
-          }
+          },
+          "executeAccepted": false
         }
       ]
     },
@@ -716,11 +837,15 @@
         "properties": {
           "name": {
             "type": "string",
-            "examples": ["a"],
+            "examples": [
+              "a"
+            ],
             "default": "x"
           }
         },
-        "required": ["name"]
+        "required": [
+          "name"
+        ]
       },
       "strict": {
         "schema": {
@@ -730,7 +855,9 @@
               "type": "string"
             }
           },
-          "required": ["name"],
+          "required": [
+            "name"
+          ],
           "additionalProperties": false
         }
       },
@@ -756,7 +883,10 @@
             "format": "uri"
           },
           "file": {
-            "type": ["string", "null"],
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "path"
           },
           "repos": {
@@ -779,10 +909,21 @@
           },
           "format": {
             "type": "string",
-            "enum": ["json", "csv"]
+            "enum": [
+              "json",
+              "csv"
+            ]
           }
         },
-        "required": ["url", "file", "repos", "untyped", "shouted", "count", "format"]
+        "required": [
+          "url",
+          "file",
+          "repos",
+          "untyped",
+          "shouted",
+          "count",
+          "format"
+        ]
       },
       "strict": {
         "schema": {
@@ -792,7 +933,10 @@
               "type": "string"
             },
             "file": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "repos": {
               "type": "array",
@@ -810,10 +954,21 @@
             },
             "format": {
               "type": "string",
-              "enum": ["json", "csv"]
+              "enum": [
+                "json",
+                "csv"
+              ]
             }
           },
-          "required": ["url", "file", "repos", "untyped", "shouted", "count", "format"],
+          "required": [
+            "url",
+            "file",
+            "repos",
+            "untyped",
+            "shouted",
+            "count",
+            "format"
+          ],
           "additionalProperties": false
         }
       },
@@ -966,7 +1121,9 @@
                 "type": "string"
               }
             },
-            "required": ["a"]
+            "required": [
+              "a"
+            ]
           },
           "note": {
             "type": "string",
@@ -974,7 +1131,10 @@
           },
           "mode": {
             "type": "string",
-            "enum": ["asc", "desc"],
+            "enum": [
+              "asc",
+              "desc"
+            ],
             "nullable": true
           },
           "untyped": {
@@ -998,30 +1158,46 @@
             }
           }
         },
-        "required": ["cfg", "mode", "count", "rows"]
+        "required": [
+          "cfg",
+          "mode",
+          "count",
+          "rows"
+        ]
       },
       "strict": {
         "schema": {
           "type": "object",
           "properties": {
             "cfg": {
-              "type": ["object", "null"],
+              "type": [
+                "object",
+                "null"
+              ],
               "properties": {
                 "a": {
                   "type": "string"
                 }
               },
-              "required": ["a"],
+              "required": [
+                "a"
+              ],
               "additionalProperties": false
             },
             "note": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "mode": {
               "anyOf": [
                 {
                   "type": "string",
-                  "enum": ["asc", "desc"]
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
                 },
                 {
                   "type": "null"
@@ -1037,18 +1213,33 @@
             "rows": {
               "type": "array",
               "items": {
-                "type": ["object", "null"],
+                "type": [
+                  "object",
+                  "null"
+                ],
                 "properties": {
                   "id": {
-                    "type": ["string", "null"]
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
-                "required": ["id"],
+                "required": [
+                  "id"
+                ],
                 "additionalProperties": false
               }
             }
           },
-          "required": ["cfg", "note", "mode", "untyped", "count", "rows"],
+          "required": [
+            "cfg",
+            "note",
+            "mode",
+            "untyped",
+            "count",
+            "rows"
+          ],
           "additionalProperties": false
         }
       },
@@ -1110,8 +1301,12 @@
             "note": null,
             "mode": null,
             "untyped": null,
-            "rows": [null, {}]
-          }
+            "rows": [
+              null,
+              {}
+            ]
+          },
+          "executeAccepted": false
         }
       ]
     },
@@ -1132,7 +1327,11 @@
             "nullable": true
           }
         },
-        "required": ["a", "b", "self"],
+        "required": [
+          "a",
+          "b",
+          "self"
+        ],
         "$defs": {
           "A": {
             "anyOf": [
@@ -1157,7 +1356,10 @@
             "nullable": true
           },
           "Nullable": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -1182,7 +1384,11 @@
               ]
             }
           },
-          "required": ["a", "b", "self"],
+          "required": [
+            "a",
+            "b",
+            "self"
+          ],
           "$defs": {
             "A": {
               "anyOf": [
@@ -1211,7 +1417,10 @@
               ]
             },
             "Nullable": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "additionalProperties": false
@@ -1242,9 +1451,11 @@
             "a": null,
             "b": null,
             "self": null
-          }
+          },
+          "executeAccepted": true
         }
-      ]
+      ],
+      "constructionError": "nonproductive-reference-cycle"
     },
     {
       "id": "enum-values-are-data-not-keywords",
@@ -1262,7 +1473,9 @@
             ]
           }
         },
-        "required": ["opts"]
+        "required": [
+          "opts"
+        ]
       },
       "strict": {
         "schema": {
@@ -1278,7 +1491,9 @@
               ]
             }
           },
-          "required": ["opts"],
+          "required": [
+            "opts"
+          ],
           "additionalProperties": false
         }
       },
@@ -1289,7 +1504,8 @@
           },
           "output": {
             "opts": null
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -1323,26 +1539,48 @@
           "type": "object",
           "properties": {
             "default": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "$ref": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "type": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "properties": {
-              "type": ["object", "null"],
+              "type": [
+                "object",
+                "null"
+              ],
               "properties": {
                 "x": {
-                  "type": ["string", "null"]
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
-              "required": ["x"],
+              "required": [
+                "x"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["default", "$ref", "type", "properties"],
+          "required": [
+            "default",
+            "$ref",
+            "type",
+            "properties"
+          ],
           "additionalProperties": false
         }
       },
@@ -1381,7 +1619,8 @@
           "output": {
             "$ref": "x",
             "properties": {}
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -1404,13 +1643,22 @@
           "type": "object",
           "properties": {
             "__proto__": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             },
             "constructor": {
-              "type": ["number", "null"]
+              "type": [
+                "number",
+                "null"
+              ]
             }
           },
-          "required": ["__proto__", "constructor"],
+          "required": [
+            "__proto__",
+            "constructor"
+          ],
           "additionalProperties": false
         }
       },
@@ -1438,7 +1686,9 @@
             }
           }
         },
-        "required": ["headers"]
+        "required": [
+          "headers"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -1460,7 +1710,9 @@
             "additionalProperties": true
           }
         },
-        "required": ["open"]
+        "required": [
+          "open"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -1482,7 +1734,9 @@
             "additionalProperties": {}
           }
         },
-        "required": ["open"]
+        "required": [
+          "open"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -1504,7 +1758,9 @@
             "description": "any json"
           }
         },
-        "required": ["meta"]
+        "required": [
+          "meta"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -1530,7 +1786,9 @@
             }
           }
         },
-        "required": ["tagged"]
+        "required": [
+          "tagged"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -1552,7 +1810,9 @@
             "additionalProperties": false
           }
         },
-        "required": ["empty"]
+        "required": [
+          "empty"
+        ]
       },
       "strict": {
         "schema": {
@@ -1565,7 +1825,9 @@
               "required": []
             }
           },
-          "required": ["empty"],
+          "required": [
+            "empty"
+          ],
           "additionalProperties": false
         }
       }
@@ -1584,7 +1846,9 @@
             ]
           }
         },
-        "required": ["all"]
+        "required": [
+          "all"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -1610,7 +1874,9 @@
             ]
           }
         },
-        "required": ["pair"]
+        "required": [
+          "pair"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -1631,7 +1897,9 @@
             "$ref": "#/$defs/Config"
           }
         },
-        "required": ["cfg"],
+        "required": [
+          "cfg"
+        ],
         "$defs": {
           "Config": {
             "type": "object",
@@ -1643,7 +1911,9 @@
                 "type": "string"
               }
             },
-            "required": ["url"]
+            "required": [
+              "url"
+            ]
           }
         }
       },
@@ -1655,7 +1925,9 @@
               "$ref": "#/$defs/Config"
             }
           },
-          "required": ["cfg"],
+          "required": [
+            "cfg"
+          ],
           "$defs": {
             "Config": {
               "type": "object",
@@ -1664,10 +1936,16 @@
                   "type": "string"
                 },
                 "note": {
-                  "type": ["string", "null"]
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
-              "required": ["url", "note"],
+              "required": [
+                "url",
+                "note"
+              ],
               "additionalProperties": false
             }
           },
@@ -1692,7 +1970,8 @@
             "cfg": {
               "url": "u"
             }
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -1715,7 +1994,9 @@
                 "type": "string"
               }
             },
-            "required": ["url"]
+            "required": [
+              "url"
+            ]
           }
         }
       },
@@ -1743,11 +2024,15 @@
                   "type": "string"
                 }
               },
-              "required": ["url"],
+              "required": [
+                "url"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["cfg"],
+          "required": [
+            "cfg"
+          ],
           "additionalProperties": false
         }
       },
@@ -1762,7 +2047,8 @@
           "input": {
             "cfg": null
           },
-          "output": {}
+          "output": {},
+          "executeAccepted": true
         }
       ]
     },
@@ -1776,7 +2062,9 @@
             "$ref": "#/$defs/Node"
           }
         },
-        "required": ["node"],
+        "required": [
+          "node"
+        ],
         "$defs": {
           "Node": {
             "type": "object",
@@ -1788,7 +2076,9 @@
                 "type": "string"
               }
             },
-            "required": ["label"]
+            "required": [
+              "label"
+            ]
           }
         }
       },
@@ -1800,7 +2090,9 @@
               "$ref": "#/$defs/Node"
             }
           },
-          "required": ["node"],
+          "required": [
+            "node"
+          ],
           "$defs": {
             "Node": {
               "type": "object",
@@ -1819,7 +2111,10 @@
                   "type": "string"
                 }
               },
-              "required": ["child", "label"],
+              "required": [
+                "child",
+                "label"
+              ],
               "additionalProperties": false
             }
           },
@@ -1850,7 +2145,8 @@
                 "label": "b"
               }
             }
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -1864,7 +2160,9 @@
             "$ref": "#/$defs/A"
           }
         },
-        "required": ["a"],
+        "required": [
+          "a"
+        ],
         "$defs": {
           "A": {
             "type": "object",
@@ -1892,7 +2190,9 @@
               "$ref": "#/$defs/A"
             }
           },
-          "required": ["a"],
+          "required": [
+            "a"
+          ],
           "$defs": {
             "A": {
               "type": "object",
@@ -1908,7 +2208,9 @@
                   ]
                 }
               },
-              "required": ["b"],
+              "required": [
+                "b"
+              ],
               "additionalProperties": false
             },
             "B": {
@@ -1925,7 +2227,9 @@
                   ]
                 }
               },
-              "required": ["a"],
+              "required": [
+                "a"
+              ],
               "additionalProperties": false
             }
           },
@@ -1953,7 +2257,9 @@
             "$ref": "#/definitions/Config"
           }
         },
-        "required": ["cfg"],
+        "required": [
+          "cfg"
+        ],
         "definitions": {
           "Config": {
             "type": "object",
@@ -1973,16 +2279,23 @@
               "$ref": "#/definitions/Config"
             }
           },
-          "required": ["cfg"],
+          "required": [
+            "cfg"
+          ],
           "definitions": {
             "Config": {
               "type": "object",
               "properties": {
                 "url": {
-                  "type": ["string", "null"]
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
-              "required": ["url"],
+              "required": [
+                "url"
+              ],
               "additionalProperties": false
             }
           },
@@ -2009,13 +2322,18 @@
                 "type": "string"
               }
             },
-            "required": ["x"]
+            "required": [
+              "x"
+            ]
           },
           "b": {
             "$ref": "#/properties/a"
           }
         },
-        "required": ["a", "b"]
+        "required": [
+          "a",
+          "b"
+        ]
       },
       "strict": {
         "schema": {
@@ -2028,14 +2346,19 @@
                   "type": "string"
                 }
               },
-              "required": ["x"],
+              "required": [
+                "x"
+              ],
               "additionalProperties": false
             },
             "b": {
               "$ref": "#/properties/a"
             }
           },
-          "required": ["a", "b"],
+          "required": [
+            "a",
+            "b"
+          ],
           "additionalProperties": false
         }
       }
@@ -2053,7 +2376,9 @@
             "type": "string"
           }
         },
-        "required": ["label"]
+        "required": [
+          "label"
+        ]
       },
       "strict": {
         "schema": {
@@ -2073,7 +2398,10 @@
               "type": "string"
             }
           },
-          "required": ["child", "label"],
+          "required": [
+            "child",
+            "label"
+          ],
           "additionalProperties": false
         }
       },
@@ -2094,7 +2422,9 @@
             "$ref": "#/$defs/Nope"
           }
         },
-        "required": ["cfg"]
+        "required": [
+          "cfg"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -2103,7 +2433,8 @@
             "keyword": "$ref"
           }
         ]
-      }
+      },
+      "constructionError": "unresolved-reference"
     },
     {
       "id": "external-ref-unsupported",
@@ -2115,7 +2446,9 @@
             "$ref": "https://example.com/schema.json"
           }
         },
-        "required": ["cfg"]
+        "required": [
+          "cfg"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -2124,7 +2457,8 @@
             "keyword": "$ref"
           }
         ]
-      }
+      },
+      "constructionError": "unresolved-reference"
     },
     {
       "id": "duplicate-required-deduped",
@@ -2136,7 +2470,10 @@
             "type": "string"
           }
         },
-        "required": ["a", "a"]
+        "required": [
+          "a",
+          "a"
+        ]
       },
       "strict": {
         "schema": {
@@ -2146,7 +2483,9 @@
               "type": "string"
             }
           },
-          "required": ["a"],
+          "required": [
+            "a"
+          ],
           "additionalProperties": false
         }
       }
@@ -2161,7 +2500,10 @@
             "type": "string"
           }
         },
-        "required": ["a", "ghost"]
+        "required": [
+          "a",
+          "ghost"
+        ]
       },
       "strict": {
         "schema": {
@@ -2171,7 +2513,9 @@
               "type": "string"
             }
           },
-          "required": ["a"],
+          "required": [
+            "a"
+          ],
           "additionalProperties": false
         }
       }
@@ -2193,10 +2537,15 @@
           "type": "object",
           "properties": {
             "a": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
-          "required": ["a"],
+          "required": [
+            "a"
+          ],
           "additionalProperties": false
         }
       },
@@ -2226,13 +2575,18 @@
           "type": "object",
           "properties": {
             "a": {
-              "type": ["integer", "null"],
+              "type": [
+                "integer",
+                "null"
+              ],
               "description": "count",
               "title": "Count",
               "minimum": 0
             }
           },
-          "required": ["a"],
+          "required": [
+            "a"
+          ],
           "additionalProperties": false
         }
       },
@@ -2262,7 +2616,10 @@
       "id": "nullable-root-unsupported",
       "description": "The root must not be nullable.",
       "schema": {
-        "type": ["object", "null"],
+        "type": [
+          "object",
+          "null"
+        ],
         "properties": {
           "a": {
             "type": "string"
@@ -2298,7 +2655,9 @@
             }
           }
         },
-        "required": ["cfg"]
+        "required": [
+          "cfg"
+        ]
       },
       "strict": {
         "schema": {
@@ -2307,15 +2666,22 @@
             "cfg": {
               "properties": {
                 "a": {
-                  "type": ["string", "null"]
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "type": "object",
-              "required": ["a"],
+              "required": [
+                "a"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["cfg"],
+          "required": [
+            "cfg"
+          ],
           "additionalProperties": false
         }
       },
@@ -2340,11 +2706,16 @@
         "schema": {
           "properties": {
             "a": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "type": "object",
-          "required": ["a"],
+          "required": [
+            "a"
+          ],
           "additionalProperties": false
         }
       },
@@ -2359,23 +2730,31 @@
       "id": "root-single-element-type-array-accepted",
       "description": "A root typed [\"object\"] is an object root.",
       "schema": {
-        "type": ["object"],
+        "type": [
+          "object"
+        ],
         "properties": {
           "a": {
             "type": "string"
           }
         },
-        "required": ["a"]
+        "required": [
+          "a"
+        ]
       },
       "strict": {
         "schema": {
-          "type": ["object"],
+          "type": [
+            "object"
+          ],
           "properties": {
             "a": {
               "type": "string"
             }
           },
-          "required": ["a"],
+          "required": [
+            "a"
+          ],
           "additionalProperties": false
         }
       }
@@ -2387,7 +2766,11 @@
         "type": "object",
         "properties": {
           "v": {
-            "type": ["string", "number", "boolean"]
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
           }
         }
       },
@@ -2396,10 +2779,17 @@
           "type": "object",
           "properties": {
             "v": {
-              "type": ["string", "number", "boolean", "null"]
+              "type": [
+                "string",
+                "number",
+                "boolean",
+                "null"
+              ]
             }
           },
-          "required": ["v"],
+          "required": [
+            "v"
+          ],
           "additionalProperties": false
         }
       },
@@ -2429,7 +2819,9 @@
               "type": "null"
             }
           },
-          "required": ["nothing"],
+          "required": [
+            "nothing"
+          ],
           "additionalProperties": false
         }
       },
@@ -2446,7 +2838,8 @@
           },
           "output": {
             "nothing": null
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -2457,7 +2850,10 @@
         "type": "object",
         "properties": {
           "choice": {
-            "enum": ["a", null]
+            "enum": [
+              "a",
+              null
+            ]
           }
         }
       },
@@ -2466,10 +2862,15 @@
           "type": "object",
           "properties": {
             "choice": {
-              "enum": ["a", null]
+              "enum": [
+                "a",
+                null
+              ]
             }
           },
-          "required": ["choice"],
+          "required": [
+            "choice"
+          ],
           "additionalProperties": false
         }
       },
@@ -2486,7 +2887,8 @@
           },
           "output": {
             "choice": null
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -2509,7 +2911,9 @@
               "const": null
             }
           },
-          "required": ["nothing"],
+          "required": [
+            "nothing"
+          ],
           "additionalProperties": false
         }
       },
@@ -2526,7 +2930,8 @@
           },
           "output": {
             "nothing": null
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -2552,7 +2957,9 @@
             ]
           }
         },
-        "required": ["v"]
+        "required": [
+          "v"
+        ]
       },
       "strict": {
         "schema": {
@@ -2564,10 +2971,15 @@
                   "type": "object",
                   "properties": {
                     "a": {
-                      "type": ["string", "null"]
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
-                  "required": ["a"],
+                  "required": [
+                    "a"
+                  ],
                   "additionalProperties": false
                 },
                 {
@@ -2576,7 +2988,9 @@
               ]
             }
           },
-          "required": ["v"],
+          "required": [
+            "v"
+          ],
           "additionalProperties": false
         }
       },
@@ -2595,13 +3009,15 @@
           },
           "output": {
             "v": {}
-          }
+          },
+          "executeAccepted": true
         },
         {
           "input": {
             "v": null
           },
-          "output": {}
+          "output": {},
+          "executeAccepted": false
         }
       ]
     },
@@ -2614,7 +3030,10 @@
           "rows": {
             "type": "array",
             "items": {
-              "type": ["object", "null"],
+              "type": [
+                "object",
+                "null"
+              ],
               "properties": {
                 "id": {
                   "type": "string"
@@ -2623,7 +3042,9 @@
             }
           }
         },
-        "required": ["rows"]
+        "required": [
+          "rows"
+        ]
       },
       "strict": {
         "schema": {
@@ -2632,18 +3053,28 @@
             "rows": {
               "type": "array",
               "items": {
-                "type": ["object", "null"],
+                "type": [
+                  "object",
+                  "null"
+                ],
                 "properties": {
                   "id": {
-                    "type": ["string", "null"]
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
-                "required": ["id"],
+                "required": [
+                  "id"
+                ],
                 "additionalProperties": false
               }
             }
           },
-          "required": ["rows"],
+          "required": [
+            "rows"
+          ],
           "additionalProperties": false
         }
       },
@@ -2664,8 +3095,12 @@
             ]
           },
           "output": {
-            "rows": [null, {}]
-          }
+            "rows": [
+              null,
+              {}
+            ]
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -2687,7 +3122,9 @@
             ]
           }
         },
-        "required": ["pair"]
+        "required": [
+          "pair"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -2709,7 +3146,9 @@
             "items": true
           }
         },
-        "required": ["xs"]
+        "required": [
+          "xs"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -2732,7 +3171,9 @@
             }
           }
         },
-        "required": ["v"]
+        "required": [
+          "v"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -2762,7 +3203,9 @@
             }
           }
         },
-        "required": ["v"]
+        "required": [
+          "v"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -2791,7 +3234,9 @@
             "type": "string"
           }
         },
-        "required": ["a"],
+        "required": [
+          "a"
+        ],
         "dependentSchemas": {
           "a": {
             "type": "object",
@@ -2828,7 +3273,9 @@
             "type": "string"
           }
         },
-        "required": ["a"],
+        "required": [
+          "a"
+        ],
         "propertyNames": {
           "pattern": "^a"
         }
@@ -2861,7 +3308,9 @@
             ]
           }
         },
-        "required": ["v"]
+        "required": [
+          "v"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -2881,7 +3330,10 @@
           "anything": true,
           "nothing": false
         },
-        "required": ["anything", "nothing"]
+        "required": [
+          "anything",
+          "nothing"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -2902,7 +3354,9 @@
       "schema": {
         "type": "object",
         "properties": "not-a-map",
-        "required": ["a"]
+        "required": [
+          "a"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -2925,7 +3379,9 @@
             "title": "Config"
           }
         },
-        "required": ["cfg"],
+        "required": [
+          "cfg"
+        ],
         "$defs": {
           "Config": {
             "type": "object",
@@ -2934,7 +3390,9 @@
                 "type": "string"
               }
             },
-            "required": ["a"]
+            "required": [
+              "a"
+            ]
           }
         }
       },
@@ -2948,7 +3406,9 @@
               "title": "Config"
             }
           },
-          "required": ["cfg"],
+          "required": [
+            "cfg"
+          ],
           "$defs": {
             "Config": {
               "type": "object",
@@ -2957,7 +3417,9 @@
                   "type": "string"
                 }
               },
-              "required": ["a"],
+              "required": [
+                "a"
+              ],
               "additionalProperties": false
             }
           },
@@ -2978,7 +3440,11 @@
             "type": "string"
           }
         },
-        "required": ["a", 1, null]
+        "required": [
+          "a",
+          1,
+          null
+        ]
       },
       "strict": {
         "schema": {
@@ -2988,10 +3454,16 @@
               "type": "string"
             },
             "b": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
-          "required": ["a", "b"],
+          "required": [
+            "a",
+            "b"
+          ],
           "additionalProperties": false
         }
       },
@@ -3020,7 +3492,9 @@
             }
           }
         },
-        "required": ["m"]
+        "required": [
+          "m"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -3042,7 +3516,9 @@
             "properties": {}
           }
         },
-        "required": ["m"]
+        "required": [
+          "m"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -3070,10 +3546,15 @@
           "type": "object",
           "properties": {
             "a": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
-          "required": ["a"],
+          "required": [
+            "a"
+          ],
           "additionalProperties": false
         }
       },
@@ -3117,7 +3598,9 @@
             ]
           }
         },
-        "required": ["v"]
+        "required": [
+          "v"
+        ]
       },
       "strict": {
         "schema": {
@@ -3131,10 +3614,15 @@
                       "type": "object",
                       "properties": {
                         "a": {
-                          "type": ["string", "null"]
+                          "type": [
+                            "string",
+                            "null"
+                          ]
                         }
                       },
-                      "required": ["a"],
+                      "required": [
+                        "a"
+                      ],
                       "additionalProperties": false
                     },
                     {
@@ -3148,7 +3636,9 @@
               ]
             }
           },
-          "required": ["v"],
+          "required": [
+            "v"
+          ],
           "additionalProperties": false
         }
       },
@@ -3167,7 +3657,8 @@
           },
           "output": {
             "v": {}
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -3184,7 +3675,10 @@
             "$ref": "#/definitions/B"
           }
         },
-        "required": ["a", "b"],
+        "required": [
+          "a",
+          "b"
+        ],
         "$defs": {
           "A": {
             "type": "object",
@@ -3217,16 +3711,24 @@
               "$ref": "#/definitions/B"
             }
           },
-          "required": ["a", "b"],
+          "required": [
+            "a",
+            "b"
+          ],
           "$defs": {
             "A": {
               "type": "object",
               "properties": {
                 "x": {
-                  "type": ["string", "null"]
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
-              "required": ["x"],
+              "required": [
+                "x"
+              ],
               "additionalProperties": false
             }
           },
@@ -3235,10 +3737,15 @@
               "type": "object",
               "properties": {
                 "y": {
-                  "type": ["string", "null"]
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
-              "required": ["y"],
+              "required": [
+                "y"
+              ],
               "additionalProperties": false
             }
           },
@@ -3298,34 +3805,54 @@
                                                 }
                                               }
                                             },
-                                            "required": ["child"]
+                                            "required": [
+                                              "child"
+                                            ]
                                           }
                                         },
-                                        "required": ["child"]
+                                        "required": [
+                                          "child"
+                                        ]
                                       }
                                     },
-                                    "required": ["child"]
+                                    "required": [
+                                      "child"
+                                    ]
                                   }
                                 },
-                                "required": ["child"]
+                                "required": [
+                                  "child"
+                                ]
                               }
                             },
-                            "required": ["child"]
+                            "required": [
+                              "child"
+                            ]
                           }
                         },
-                        "required": ["child"]
+                        "required": [
+                          "child"
+                        ]
                       }
                     },
-                    "required": ["child"]
+                    "required": [
+                      "child"
+                    ]
                   }
                 },
-                "required": ["child"]
+                "required": [
+                  "child"
+                ]
               }
             },
-            "required": ["child"]
+            "required": [
+              "child"
+            ]
           }
         },
-        "required": ["child"]
+        "required": [
+          "child"
+        ]
       },
       "strict": {
         "schema": {
@@ -3362,50 +3889,75 @@
                                                   "type": "object",
                                                   "properties": {
                                                     "leaf": {
-                                                      "type": ["string", "null"]
+                                                      "type": [
+                                                        "string",
+                                                        "null"
+                                                      ]
                                                     }
                                                   },
-                                                  "required": ["leaf"],
+                                                  "required": [
+                                                    "leaf"
+                                                  ],
                                                   "additionalProperties": false
                                                 }
                                               },
-                                              "required": ["child"],
+                                              "required": [
+                                                "child"
+                                              ],
                                               "additionalProperties": false
                                             }
                                           },
-                                          "required": ["child"],
+                                          "required": [
+                                            "child"
+                                          ],
                                           "additionalProperties": false
                                         }
                                       },
-                                      "required": ["child"],
+                                      "required": [
+                                        "child"
+                                      ],
                                       "additionalProperties": false
                                     }
                                   },
-                                  "required": ["child"],
+                                  "required": [
+                                    "child"
+                                  ],
                                   "additionalProperties": false
                                 }
                               },
-                              "required": ["child"],
+                              "required": [
+                                "child"
+                              ],
                               "additionalProperties": false
                             }
                           },
-                          "required": ["child"],
+                          "required": [
+                            "child"
+                          ],
                           "additionalProperties": false
                         }
                       },
-                      "required": ["child"],
+                      "required": [
+                        "child"
+                      ],
                       "additionalProperties": false
                     }
                   },
-                  "required": ["child"],
+                  "required": [
+                    "child"
+                  ],
                   "additionalProperties": false
                 }
               },
-              "required": ["child"],
+              "required": [
+                "child"
+              ],
               "additionalProperties": false
             }
           },
-          "required": ["child"],
+          "required": [
+            "child"
+          ],
           "additionalProperties": false
         }
       },
@@ -3426,7 +3978,9 @@
             "$ref": "#/$defs/Alias"
           }
         },
-        "required": ["a"],
+        "required": [
+          "a"
+        ],
         "$defs": {
           "Alias": {
             "$ref": "#/$defs/Real"
@@ -3438,7 +3992,9 @@
                 "type": "string"
               }
             },
-            "required": ["x"]
+            "required": [
+              "x"
+            ]
           }
         }
       },
@@ -3450,7 +4006,9 @@
               "$ref": "#/$defs/Alias"
             }
           },
-          "required": ["a"],
+          "required": [
+            "a"
+          ],
           "$defs": {
             "Alias": {
               "$ref": "#/$defs/Real"
@@ -3462,7 +4020,9 @@
                   "type": "string"
                 }
               },
-              "required": ["x"],
+              "required": [
+                "x"
+              ],
               "additionalProperties": false
             }
           },
@@ -3478,13 +4038,15 @@
           },
           "output": {
             "a": {}
-          }
+          },
+          "executeAccepted": false
         },
         {
           "input": {
             "a": null
           },
-          "output": {}
+          "output": {},
+          "executeAccepted": false
         }
       ]
     },
@@ -3496,7 +4058,10 @@
         "properties": {
           "direction": {
             "type": "string",
-            "enum": ["asc", "desc"],
+            "enum": [
+              "asc",
+              "desc"
+            ],
             "description": "sort order"
           }
         }
@@ -3510,7 +4075,10 @@
               "anyOf": [
                 {
                   "type": "string",
-                  "enum": ["asc", "desc"]
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
                 },
                 {
                   "type": "null"
@@ -3518,7 +4086,9 @@
               ]
             }
           },
-          "required": ["direction"],
+          "required": [
+            "direction"
+          ],
           "additionalProperties": false
         }
       },
@@ -3533,7 +4103,8 @@
           "input": {
             "direction": null
           },
-          "output": {}
+          "output": {},
+          "executeAccepted": true
         },
         {
           "input": {
@@ -3541,7 +4112,8 @@
           },
           "output": {
             "direction": "asc"
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -3552,8 +4124,14 @@
         "type": "object",
         "properties": {
           "direction": {
-            "type": ["string", "null"],
-            "enum": ["asc", "desc"]
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "asc",
+              "desc"
+            ]
           }
         }
       },
@@ -3564,8 +4142,14 @@
             "direction": {
               "anyOf": [
                 {
-                  "type": ["string", "null"],
-                  "enum": ["asc", "desc"]
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ]
                 },
                 {
                   "type": "null"
@@ -3573,7 +4157,9 @@
               ]
             }
           },
-          "required": ["direction"],
+          "required": [
+            "direction"
+          ],
           "additionalProperties": false
         }
       },
@@ -3588,7 +4174,8 @@
           "input": {
             "direction": null
           },
-          "output": {}
+          "output": {},
+          "executeAccepted": true
         }
       ]
     },
@@ -3620,7 +4207,9 @@
               ]
             }
           },
-          "required": ["mode"],
+          "required": [
+            "mode"
+          ],
           "additionalProperties": false
         }
       },
@@ -3635,7 +4224,8 @@
           "input": {
             "mode": null
           },
-          "output": {}
+          "output": {},
+          "executeAccepted": true
         }
       ]
     },
@@ -3646,8 +4236,14 @@
         "type": "object",
         "properties": {
           "direction": {
-            "type": ["string", "null"],
-            "enum": ["asc", null]
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "asc",
+              null
+            ]
           }
         }
       },
@@ -3656,11 +4252,19 @@
           "type": "object",
           "properties": {
             "direction": {
-              "type": ["string", "null"],
-              "enum": ["asc", null]
+              "type": [
+                "string",
+                "null"
+              ],
+              "enum": [
+                "asc",
+                null
+              ]
             }
           },
-          "required": ["direction"],
+          "required": [
+            "direction"
+          ],
           "additionalProperties": false
         }
       },
@@ -3677,7 +4281,8 @@
           },
           "output": {
             "direction": null
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -3688,7 +4293,10 @@
         "type": "object",
         "properties": {
           "direction": {
-            "enum": ["asc", "desc"],
+            "enum": [
+              "asc",
+              "desc"
+            ],
             "anyOf": [
               {
                 "type": "string"
@@ -3707,7 +4315,10 @@
             "direction": {
               "anyOf": [
                 {
-                  "enum": ["asc", "desc"],
+                  "enum": [
+                    "asc",
+                    "desc"
+                  ],
                   "anyOf": [
                     {
                       "type": "string"
@@ -3723,7 +4334,9 @@
               ]
             }
           },
-          "required": ["direction"],
+          "required": [
+            "direction"
+          ],
           "additionalProperties": false
         }
       },
@@ -3738,7 +4351,8 @@
           "input": {
             "direction": null
           },
-          "output": {}
+          "output": {},
+          "executeAccepted": true
         }
       ]
     },
@@ -3755,7 +4369,10 @@
         },
         "$defs": {
           "Direction": {
-            "enum": ["asc", null]
+            "enum": [
+              "asc",
+              null
+            ]
           }
         }
       },
@@ -3777,10 +4394,15 @@
           },
           "$defs": {
             "Direction": {
-              "enum": ["asc", null]
+              "enum": [
+                "asc",
+                null
+              ]
             }
           },
-          "required": ["direction"],
+          "required": [
+            "direction"
+          ],
           "additionalProperties": false
         }
       },
@@ -3795,7 +4417,8 @@
           "input": {
             "direction": null
           },
-          "output": {}
+          "output": {},
+          "executeAccepted": true
         }
       ]
     },
@@ -3811,7 +4434,10 @@
         },
         "$defs": {
           "Note": {
-            "type": ["string", "null"]
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -3825,10 +4451,15 @@
           },
           "$defs": {
             "Note": {
-              "type": ["string", "null"]
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
-          "required": ["note"],
+          "required": [
+            "note"
+          ],
           "additionalProperties": false
         }
       },
@@ -3845,7 +4476,8 @@
           },
           "output": {
             "note": null
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -3866,7 +4498,9 @@
                 "type": "string"
               }
             },
-            "required": ["url"]
+            "required": [
+              "url"
+            ]
           }
         }
       },
@@ -3892,12 +4526,16 @@
                   "type": "string"
                 }
               },
-              "required": ["url"],
+              "required": [
+                "url"
+              ],
               "type": "object",
               "additionalProperties": false
             }
           },
-          "required": ["cfg"],
+          "required": [
+            "cfg"
+          ],
           "additionalProperties": false
         }
       },
@@ -3914,7 +4552,8 @@
           },
           "output": {
             "cfg": null
-          }
+          },
+          "executeAccepted": true
         },
         {
           "input": {
@@ -3926,7 +4565,8 @@
             "cfg": {
               "url": "u"
             }
-          }
+          },
+          "executeAccepted": true
         }
       ]
     },
@@ -3938,7 +4578,9 @@
         "properties": {
           "value": {
             "type": "string",
-            "enum": ["asc"],
+            "enum": [
+              "asc"
+            ],
             "$defs": {
               "Text": {
                 "type": "string"
@@ -3949,7 +4591,9 @@
             "$ref": "#/properties/value/$defs/Text"
           }
         },
-        "required": ["alias"]
+        "required": [
+          "alias"
+        ]
       },
       "strict": {
         "unsupported": [
@@ -3965,6 +4609,242 @@
           "reason": "optional-property-nullable"
         }
       ]
+    },
+    {
+      "id": "null-omission-selects-matching-object-branch",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "a"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "b"
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      },
+      "arguments": [
+        {
+          "input": {
+            "payload": {
+              "kind": "b",
+              "value": null
+            }
+          },
+          "output": {
+            "payload": {
+              "kind": "b",
+              "value": null
+            }
+          },
+          "executeAccepted": true
+        },
+        {
+          "input": {
+            "payload": {
+              "kind": "a",
+              "value": null
+            }
+          },
+          "output": {
+            "payload": {
+              "kind": "a"
+            }
+          },
+          "executeAccepted": true
+        }
+      ],
+      "strict": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "payload": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "a"
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "const": "b"
+                    },
+                    "value": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "required": [
+            "payload"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "changes": [
+        {
+          "path": "properties.payload.anyOf[0].properties.value",
+          "reason": "optional-property-nullable"
+        },
+        {
+          "path": "properties.payload.anyOf[1].properties.value",
+          "reason": "optional-property-nullable"
+        }
+      ]
+    },
+    {
+      "id": "null-omission-conjoins-allof-clauses",
+      "schema": {
+        "type": "object",
+        "allOf": [
+          {
+            "properties": {
+              "value": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "value": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "arguments": [
+        {
+          "input": {
+            "value": null
+          },
+          "output": {},
+          "executeAccepted": false
+        }
+      ],
+      "strict": {
+        "unsupported": [
+          {
+            "path": "",
+            "keyword": "allOf"
+          },
+          {
+            "path": "",
+            "keyword": "properties"
+          }
+        ]
+      },
+      "changes": [
+        {
+          "path": "allOf[0].properties.value",
+          "reason": "optional-property-nullable"
+        },
+        {
+          "path": "allOf[1].properties.value",
+          "reason": "optional-property-nullable"
+        }
+      ]
+    },
+    {
+      "id": "ref-object-siblings-require-explicit-strict-fallback",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "Base": {
+            "type": "object",
+            "properties": {
+              "base": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "base"
+            ]
+          }
+        },
+        "properties": {
+          "cfg": {
+            "$ref": "#/$defs/Base",
+            "properties": {
+              "extra": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "cfg"
+        ]
+      },
+      "strict": {
+        "unsupported": [
+          {
+            "path": "properties.cfg",
+            "keyword": "$ref"
+          }
+        ]
+      }
     }
   ]
 }

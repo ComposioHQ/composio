@@ -32,6 +32,14 @@ const withVersion = (contents: string, pattern: RegExp, version: string) =>
     (_match, prefix: string, quote: string) => `${prefix}${quote}${version}${quote}`
   );
 
+const withCoreRequirement = (contents: string, field: string, version: string): string => {
+  const requirement = `composio>=${version},<${Number(version.split('.')[0]) + 1}`;
+  const array = new RegExp(String.raw`(\b${field}\s*=\s*\[)((?:[^\]"'#]|\#[^\n]*(?:\n|$)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*)(\])`, 'g');
+  return contents.replace(array, (_match, prefix: string, entries: string, suffix: string) =>
+    `${prefix}${entries.replace(/(["'])composio(?:[<>=!~][^"']*)?\1/g, (_entry, quote: string) => `${quote}${requirement}${quote}`)}${suffix}`
+  );
+};
+
 /** Providers mirror their version in setup.py; the core package keeps it in pyproject.toml only. */
 const hasSetupMirror = (directory: string) => directory !== CORE_DIRECTORY;
 
@@ -106,7 +114,10 @@ const editVersion = (absolutePath: string, pattern: RegExp, version: string, mis
   Effect.gen(function* () {
     const contents = yield* readFile(absolutePath);
     yield* ensure(pattern.test(contents), missing);
-    const updated = withVersion(contents, pattern, version);
+    const versioned = withVersion(contents, pattern, version);
+    const updated = pattern === SETUP_VERSION
+      ? withCoreRequirement(versioned, 'install_requires', version)
+      : versioned;
     return updated === contents
       ? undefined
       : ({ path: absolutePath, contents: updated } satisfies Edit);
@@ -115,7 +126,10 @@ const editVersion = (absolutePath: string, pattern: RegExp, version: string, mis
 const editPyProject = (absolutePath: string, directory: string, version: string) =>
   Effect.gen(function* () {
     const contents = yield* readFile(absolutePath);
-    const updated = withVersion(contents, PROJECT_VERSION, version);
+    const versioned = withVersion(contents, PROJECT_VERSION, version);
+    const updated = hasSetupMirror(directory)
+      ? withCoreRequirement(versioned, 'dependencies', version)
+      : versioned;
     const project = yield* parsePyProject(updated);
     yield* ensure(
       project.project.version === version,

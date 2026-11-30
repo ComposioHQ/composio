@@ -1,0 +1,256 @@
+{
+  "cases": [
+    {
+      "id": "unsupported-dynamicRef",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "$dynamicRef": "#node"
+          }
+        }
+      },
+      "error": "unsupported-vocabulary",
+      "keyword": "$dynamicRef"
+    },
+    {
+      "id": "unsupported-dynamicAnchor",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "$dynamicAnchor": "node"
+          }
+        }
+      },
+      "error": "unsupported-vocabulary",
+      "keyword": "$dynamicAnchor"
+    },
+    {
+      "id": "unsafe-backtracking-pattern",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "string",
+            "pattern": "^(?=(a+)+$)a+$"
+          }
+        }
+      },
+      "error": "unsupported-pattern",
+      "keyword": "pattern"
+    },
+    {
+      "id": "unbounded-native-lookaround",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "string",
+            "pattern": "(?=.*a)a"
+          }
+        }
+      },
+      "error": "unsupported-pattern",
+      "keyword": "pattern"
+    },
+    {
+      "id": "native-lookaround-over-budget",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "string",
+            "pattern": "(?=.*a)a",
+            "maxLength": 1001
+          }
+        }
+      },
+      "error": "unsupported-pattern",
+      "keyword": "pattern"
+    },
+    {
+      "id": "nonproductive-reference-cycle",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/A"
+          }
+        },
+        "$defs": {
+          "A": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/A"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          }
+        }
+      },
+      "error": "nonproductive-reference-cycle",
+      "keyword": "$ref"
+    },
+    {
+      "id": "missing-local-reference",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/Missing"
+          }
+        }
+      },
+      "error": "unresolved-reference",
+      "keyword": "$ref"
+    },
+    {
+      "id": "unresolved-external-reference",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "$ref": "https://schemas.example.test/unavailable.json"
+          }
+        }
+      },
+      "error": "unresolved-reference",
+      "keyword": "$ref"
+    },
+    {
+      "id": "invalid-empty-allOf",
+      "schema": {
+        "type": "object",
+        "allOf": []
+      },
+      "error": "invalid-composition",
+      "keyword": "allOf"
+    },
+    {
+      "id": "invalid-empty-anyOf",
+      "schema": {
+        "type": "object",
+        "anyOf": []
+      },
+      "error": "invalid-composition",
+      "keyword": "anyOf"
+    },
+    {
+      "id": "invalid-empty-oneOf",
+      "schema": {
+        "type": "object",
+        "oneOf": []
+      },
+      "error": "invalid-composition",
+      "keyword": "oneOf"
+    },
+    {
+      "id": "ambiguous-id-reference",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "A": {
+            "$id": "https://example.test/duplicate",
+            "type": "integer"
+          },
+          "B": {
+            "$id": "https://example.test/duplicate",
+            "type": "string"
+          }
+        },
+        "properties": {
+          "payload": {
+            "$ref": "https://example.test/duplicate"
+          }
+        }
+      },
+      "error": "ambiguous-reference",
+      "keyword": "$id"
+    },
+    {
+      "id": "ambiguous-anchor-reference",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "A": {
+            "$anchor": "duplicate",
+            "type": "integer"
+          },
+          "B": {
+            "$anchor": "duplicate",
+            "type": "string"
+          }
+        },
+        "properties": {
+          "payload": {
+            "$ref": "#duplicate"
+          }
+        }
+      },
+      "error": "ambiguous-reference",
+      "keyword": "$anchor"
+    },
+    {
+      "id": "nonroot-recursive-reference-is-unsupported",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2019-09/schema",
+        "type": "object",
+        "$defs": {
+          "Value": {
+            "type": "integer"
+          }
+        },
+        "properties": {
+          "payload": {
+            "$recursiveRef": "#/$defs/Value"
+          }
+        }
+      },
+      "error": "unsupported-vocabulary",
+      "keyword": "$recursiveRef"
+    },
+    {
+      "id": "mixed-active-schema-dialects-without-resource-id",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$defs": {
+          "Value": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "integer"
+          }
+        },
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/Value"
+          }
+        }
+      },
+      "error": "unsupported-vocabulary",
+      "keyword": "$schema"
+    },
+    {
+      "id": "mixed-reference-adjacency-profiles",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "Value": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "$id": "https://example.test/value",
+            "type": "integer"
+          }
+        },
+        "properties": {
+          "payload": {
+            "$ref": "https://example.test/value"
+          }
+        }
+      },
+      "error": "unsupported-vocabulary",
+      "keyword": "$schema"
+    }
+  ]
+}

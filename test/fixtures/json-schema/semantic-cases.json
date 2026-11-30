@@ -1,0 +1,4951 @@
+{
+  "cases": [
+    {
+      "id": "composition-parent-anyOf",
+      "description": "Implicit closure applies after parent and composition declarations combine.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "anyOf": [
+          {
+            "properties": {
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email"
+            ]
+          },
+          {
+            "properties": {
+              "phone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "phone"
+            ]
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "message": "hi",
+            "email": "a"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "message": "hi",
+            "phone": "1"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "message": "hi",
+            "email": "a",
+            "phone": "1"
+          },
+          "accepted": true
+        },
+        {
+          "input": {},
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "hi"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "hi",
+            "email": "a",
+            "phone": "1",
+            "extra": true
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/typesafe",
+        "typescript/typesafe"
+      ]
+    },
+    {
+      "id": "composition-parent-anyOf-nested",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "message"
+            ],
+            "anyOf": [
+              {
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              },
+              {
+                "properties": {
+                  "phone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "phone"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "payload": {
+              "message": "hi",
+              "email": "a"
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "payload": {}
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "composition-parent-anyOf-array",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "message"
+              ],
+              "anyOf": [
+                {
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "email"
+                  ]
+                },
+                {
+                  "properties": {
+                    "phone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "phone"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "payload": [
+              {
+                "message": "hi",
+                "email": "a"
+              }
+            ]
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "payload": [
+              {}
+            ]
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "composition-parent-oneOf",
+      "description": "Implicit closure applies after parent and composition declarations combine.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "oneOf": [
+          {
+            "properties": {
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email"
+            ]
+          },
+          {
+            "properties": {
+              "phone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "phone"
+            ]
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "message": "hi",
+            "email": "a"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "message": "hi",
+            "phone": "1"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "message": "hi",
+            "email": "a",
+            "phone": "1"
+          },
+          "accepted": false
+        },
+        {
+          "input": {},
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "hi"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "hi",
+            "email": "a",
+            "phone": "1",
+            "extra": true
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/typesafe",
+        "typescript/typesafe"
+      ]
+    },
+    {
+      "id": "composition-parent-oneOf-nested",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "message"
+            ],
+            "oneOf": [
+              {
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              },
+              {
+                "properties": {
+                  "phone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "phone"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "payload": {
+              "message": "hi",
+              "email": "a"
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "payload": {}
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "composition-parent-oneOf-array",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "message"
+              ],
+              "oneOf": [
+                {
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "email"
+                  ]
+                },
+                {
+                  "properties": {
+                    "phone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "phone"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "payload": [
+              {
+                "message": "hi",
+                "email": "a"
+              }
+            ]
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "payload": [
+              {}
+            ]
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "composition-parent-allOf",
+      "description": "Implicit closure applies after parent and composition declarations combine.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email"
+            ]
+          },
+          {
+            "properties": {
+              "phone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "phone"
+            ]
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "message": "hi",
+            "email": "a"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "hi",
+            "phone": "1"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "hi",
+            "email": "a",
+            "phone": "1"
+          },
+          "accepted": true
+        },
+        {
+          "input": {},
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "hi"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "hi",
+            "email": "a",
+            "phone": "1",
+            "extra": true
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/typesafe",
+        "typescript/typesafe"
+      ]
+    },
+    {
+      "id": "composition-parent-allOf-nested",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "message"
+            ],
+            "allOf": [
+              {
+                "properties": {
+                  "email": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "email"
+                ]
+              },
+              {
+                "properties": {
+                  "phone": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "phone"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "payload": {
+              "message": "hi",
+              "email": "a",
+              "phone": "1"
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "payload": {}
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "composition-parent-allOf-array",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "message"
+              ],
+              "allOf": [
+                {
+                  "properties": {
+                    "email": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "email"
+                  ]
+                },
+                {
+                  "properties": {
+                    "phone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "phone"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "payload": [
+              {
+                "message": "hi",
+                "email": "a",
+                "phone": "1"
+              }
+            ]
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "payload": [
+              {}
+            ]
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "reference-allof-combined-properties",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "A": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          },
+          "B": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "b"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "$ref": "#/$defs/A"
+          },
+          {
+            "$ref": "#/$defs/B"
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "a": "x",
+            "b": 1
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "a": "x"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "a": "x",
+            "b": 1,
+            "extra": true
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/typesafe",
+        "typescript/typesafe"
+      ]
+    },
+    {
+      "id": "reference-modern-sibling-assertions",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 10
+          }
+        },
+        "properties": {
+          "value": {
+            "$ref": "#/$defs/N",
+            "minimum": 12
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 12
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 11
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": 9
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "time-rfc3339-full-time",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "time"
+          }
+        },
+        "required": [
+          "at"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "at": "10:30:00Z"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "at": "10:30:00+05:30"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "at": "23:59:60Z"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "at": "01:29:60+01:30"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "at": "10:30"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "at": "10:30:00"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "at": "23:58:60Z"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "at": "24:00:00Z"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "at": "10:30:00+24:00"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "projection-oneof-exclusivity",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 1.5
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "reference-property-retains-minimum",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/$defs/N"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 2
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 3
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "3"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "reference-scalar-retains-minimum",
+      "schema": {
+        "$defs": {
+          "N": {
+            "type": "integer",
+            "minimum": 2
+          }
+        },
+        "$ref": "#/$defs/N"
+      },
+      "instances": [
+        {
+          "input": 3,
+          "accepted": true
+        },
+        {
+          "input": 1,
+          "accepted": false
+        },
+        {
+          "input": "3",
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "scalar-allof-retains-bounds",
+      "schema": {
+        "allOf": [
+          {
+            "type": "integer",
+            "minimum": 2
+          },
+          {
+            "maximum": 5
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": 3,
+          "accepted": true
+        },
+        {
+          "input": 1,
+          "accepted": false
+        },
+        {
+          "input": 100,
+          "accepted": false
+        },
+        {
+          "input": "3",
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "scalar-oneof-retains-exclusivity",
+      "schema": {
+        "type": "number",
+        "oneOf": [
+          {
+            "minimum": 0
+          },
+          {
+            "maximum": 10
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": -1,
+          "accepted": true
+        },
+        {
+          "input": 11,
+          "accepted": true
+        },
+        {
+          "input": 5,
+          "accepted": false
+        },
+        {
+          "input": "5",
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "provider-allof-retains-bounds",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "allOf": [
+              {
+                "type": "integer",
+                "minimum": 2
+              },
+              {
+                "maximum": 5
+              }
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 3
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 100
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "3"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "provider-oneof-retains-exclusivity",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 1.5
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "1"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "root-sibling-anyof-retains-assertions",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "anyOf": [
+          {
+            "properties": {
+              "value": {
+                "minimum": 2
+              }
+            }
+          },
+          {
+            "properties": {
+              "value": {
+                "maximum": 0
+              }
+            }
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 3
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": -1
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": false
+        },
+        {
+          "input": {},
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/typesafe",
+        "typescript/typesafe"
+      ]
+    },
+    {
+      "id": "parent-properties-allOf",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "allOf": [
+          {
+            "properties": {
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email"
+            ]
+          },
+          {
+            "properties": {
+              "phone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "phone"
+            ]
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "message": "ok",
+            "email": "a",
+            "phone": "b"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "message": "ok"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "ok",
+            "email": "a",
+            "unknown": 1
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/typesafe",
+        "typescript/typesafe"
+      ]
+    },
+    {
+      "id": "parent-properties-anyOf",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "anyOf": [
+          {
+            "properties": {
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email"
+            ]
+          },
+          {
+            "properties": {
+              "phone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "phone"
+            ]
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "message": "ok",
+            "email": "a"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "message": "ok",
+            "phone": "b"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "message": "ok",
+            "email": "a",
+            "phone": "b"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "message": "ok"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "ok",
+            "email": "a",
+            "unknown": 1
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/typesafe",
+        "typescript/typesafe"
+      ]
+    },
+    {
+      "id": "parent-properties-oneOf",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "oneOf": [
+          {
+            "properties": {
+              "email": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "email"
+            ]
+          },
+          {
+            "properties": {
+              "phone": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "phone"
+            ]
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "message": "ok",
+            "email": "a"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "message": "ok",
+            "phone": "b"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "message": "ok"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "ok",
+            "email": "a",
+            "unknown": 1
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "message": "ok",
+            "email": "a",
+            "phone": "b"
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/typesafe",
+        "typescript/typesafe"
+      ]
+    },
+    {
+      "id": "literal-reference-data-const",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "const": {
+              "$ref": "#/$defs/N"
+            }
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": {
+              "$ref": "#/$defs/N"
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": {
+              "type": "integer"
+            }
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": {
+              "$ref": "different"
+            }
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/langchain",
+        "python/langgraph"
+      ]
+    },
+    {
+      "id": "literal-reference-data-enum",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "object",
+            "enum": [
+              {
+                "$ref": "#/$defs/N"
+              }
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": {
+              "$ref": "#/$defs/N"
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": {
+              "type": "integer"
+            }
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": {
+              "$ref": "different"
+            }
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/langchain",
+        "python/langgraph"
+      ]
+    },
+    {
+      "id": "alias-composition-allOf",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "$top": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "$top"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "filter"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "filter": {
+              "$top": 10
+            }
+          },
+          "accepted": true,
+          "providerInputs": {
+            "python/anthropic": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/claude_agent_sdk": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/autogen": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/gemini": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/google_adk": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/langchain": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/langgraph": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/llamaindex": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "typescript/anthropic": {
+              "filter": {
+                "dollar_top": 10
+              }
+            }
+          }
+        },
+        {
+          "input": {
+            "filter": {
+              "$top": "10"
+            }
+          },
+          "accepted": false,
+          "providerInputs": {
+            "python/anthropic": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/claude_agent_sdk": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/autogen": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/gemini": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/google_adk": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/langchain": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/langgraph": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/llamaindex": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "typescript/anthropic": {
+              "filter": {
+                "dollar_top": "10"
+              }
+            }
+          }
+        }
+      ],
+      "unsupportedProviders": []
+    },
+    {
+      "id": "alias-composition-anyOf",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "$top": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "$top"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "filter"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "filter": {
+              "$top": 10
+            }
+          },
+          "accepted": true,
+          "providerInputs": {
+            "python/anthropic": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/claude_agent_sdk": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/autogen": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/gemini": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/google_adk": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/langchain": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/langgraph": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/llamaindex": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "typescript/anthropic": {
+              "filter": {
+                "dollar_top": 10
+              }
+            }
+          }
+        },
+        {
+          "input": {
+            "filter": {
+              "$top": "10"
+            }
+          },
+          "accepted": false,
+          "providerInputs": {
+            "python/anthropic": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/claude_agent_sdk": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/autogen": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/gemini": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/google_adk": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/langchain": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/langgraph": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/llamaindex": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "typescript/anthropic": {
+              "filter": {
+                "dollar_top": "10"
+              }
+            }
+          }
+        }
+      ],
+      "unsupportedProviders": []
+    },
+    {
+      "id": "alias-composition-oneOf",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "$top": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "$top"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "filter"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "filter": {
+              "$top": 10
+            }
+          },
+          "accepted": true,
+          "providerInputs": {
+            "python/anthropic": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/claude_agent_sdk": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/autogen": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/gemini": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/google_adk": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/langchain": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/langgraph": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "python/llamaindex": {
+              "filter": {
+                "param_top": 10
+              }
+            },
+            "typescript/anthropic": {
+              "filter": {
+                "dollar_top": 10
+              }
+            }
+          }
+        },
+        {
+          "input": {
+            "filter": {
+              "$top": "10"
+            }
+          },
+          "accepted": false,
+          "providerInputs": {
+            "python/anthropic": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/claude_agent_sdk": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/autogen": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/gemini": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/google_adk": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/langchain": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/langgraph": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "python/llamaindex": {
+              "filter": {
+                "param_top": "10"
+              }
+            },
+            "typescript/anthropic": {
+              "filter": {
+                "dollar_top": "10"
+              }
+            }
+          }
+        }
+      ],
+      "unsupportedProviders": []
+    },
+    {
+      "id": "alias-nested-array",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "$top": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "$top"
+                ]
+              }
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "items": [
+              [
+                {
+                  "$top": 10
+                }
+              ]
+            ]
+          },
+          "accepted": true,
+          "providerInputs": {
+            "python/anthropic": {
+              "items": [
+                [
+                  {
+                    "param_top": 10
+                  }
+                ]
+              ]
+            },
+            "python/claude_agent_sdk": {
+              "items": [
+                [
+                  {
+                    "param_top": 10
+                  }
+                ]
+              ]
+            },
+            "python/autogen": {
+              "items": [
+                [
+                  {
+                    "param_top": 10
+                  }
+                ]
+              ]
+            },
+            "python/gemini": {
+              "items": [
+                [
+                  {
+                    "param_top": 10
+                  }
+                ]
+              ]
+            },
+            "python/google_adk": {
+              "items": [
+                [
+                  {
+                    "param_top": 10
+                  }
+                ]
+              ]
+            },
+            "python/langchain": {
+              "items": [
+                [
+                  {
+                    "param_top": 10
+                  }
+                ]
+              ]
+            },
+            "python/langgraph": {
+              "items": [
+                [
+                  {
+                    "param_top": 10
+                  }
+                ]
+              ]
+            },
+            "python/llamaindex": {
+              "items": [
+                [
+                  {
+                    "param_top": 10
+                  }
+                ]
+              ]
+            },
+            "typescript/anthropic": {
+              "items": [
+                [
+                  {
+                    "dollar_top": 10
+                  }
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "input": {
+            "items": [
+              [
+                {
+                  "$top": "10"
+                }
+              ]
+            ]
+          },
+          "accepted": false,
+          "providerInputs": {
+            "python/anthropic": {
+              "items": [
+                [
+                  {
+                    "param_top": "10"
+                  }
+                ]
+              ]
+            },
+            "python/claude_agent_sdk": {
+              "items": [
+                [
+                  {
+                    "param_top": "10"
+                  }
+                ]
+              ]
+            },
+            "python/autogen": {
+              "items": [
+                [
+                  {
+                    "param_top": "10"
+                  }
+                ]
+              ]
+            },
+            "python/gemini": {
+              "items": [
+                [
+                  {
+                    "param_top": "10"
+                  }
+                ]
+              ]
+            },
+            "python/google_adk": {
+              "items": [
+                [
+                  {
+                    "param_top": "10"
+                  }
+                ]
+              ]
+            },
+            "python/langchain": {
+              "items": [
+                [
+                  {
+                    "param_top": "10"
+                  }
+                ]
+              ]
+            },
+            "python/langgraph": {
+              "items": [
+                [
+                  {
+                    "param_top": "10"
+                  }
+                ]
+              ]
+            },
+            "python/llamaindex": {
+              "items": [
+                [
+                  {
+                    "param_top": "10"
+                  }
+                ]
+              ]
+            },
+            "typescript/anthropic": {
+              "items": [
+                [
+                  {
+                    "dollar_top": "10"
+                  }
+                ]
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "format-email-assertions",
+      "description": "Shared deterministic format assertion including compatibility policy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "email"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "alice@example.com"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "\"a b\"@example.com"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "alice@[127.0.0.1]"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "alice@[IPv6:::1]"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "alice@[127.000.0.1]"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "a..b@example.com"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "missing-at"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-ip-assertions",
+      "description": "Shared deterministic format assertion including compatibility policy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "ip"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "127.0.0.1"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "::1"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "127.01.0.1"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "fe80::1%eth0"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "bad"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-ipv4-assertions",
+      "description": "Shared deterministic format assertion including compatibility policy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "ipv4"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "192.168.1.1"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "0.0.0.0"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "127.01.0.1"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "256.1.1.1"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "::1"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-ipv6-assertions",
+      "description": "Shared deterministic format assertion including compatibility policy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "ipv6"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "::1"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "::ffff:192.0.2.1"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "2001:db8::1"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "fe80::1%eth0"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "::ffff:192.000.2.1"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "127.0.0.1"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-uri-assertions",
+      "description": "Shared deterministic format assertion including compatibility policy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "https://example.com/a?b=c#d"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "mailto:alice@example.com"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "urn:example:test"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "  https://example.com  "
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "https://example.com/a b"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "/relative"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-uuid-assertions",
+      "description": "Shared deterministic format assertion including compatibility policy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "123e4567-e89b-12d3-a456-426614174000"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "123e4567-e89b-12d3-c456-426614174000"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "not-a-uuid"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-date-time-assertions",
+      "description": "Shared deterministic format assertion including compatibility policy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "2024-02-29T10:30:00Z"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "2024-02-29t10:30:00+05:30"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "2024-06-30T23:59:60Z"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "2024-02-30T10:30:00Z"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "2024-01-01 10:30:00Z"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "2024-01-01T10:30:00"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-date-assertions",
+      "description": "Shared deterministic format assertion including compatibility policy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "2024-02-29"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "0000-02-29"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "2000-02-29"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "1900-02-29"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "2024-02-30"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-duration-assertions",
+      "description": "Shared deterministic format assertion including compatibility policy.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "duration"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "P1Y2M3DT4H5M6S"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "P2W"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "PT0S"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "P"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "P1W2D"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "PT1.5S"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-unknown-is-annotation",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "vendor-unknown"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "arbitrary"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 3
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-email-boundaries",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "email"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "x@localhost"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "\"\"@example.com"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "\"a\\\"b\"@example.com"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "a!#$%&'*+-/=?^_`{|}~@example.com"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": ".a@example.com"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "a.@example.com"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "a..b@example.com"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "a@-host"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "a@host-"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "a@host..name"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "a@"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "@host"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "\"unterminated@host"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "\"a\\\"@host"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "\"a\u001f\"@host"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "a@[IPv6:bad]"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "a@[999.0.0.1]"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@host"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "a@aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-date-boundaries",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "0000-02-29"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "2400-02-29"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "2024-01-31"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "2024-00-01"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "2024-13-01"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "2024-01-00"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "2024-01-32"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "2024-2-01"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "2100-02-29"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-date-time-boundaries",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "0000-02-29T23:59:60z"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "x"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "2024-01-01X00:00:00Z"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-time-boundaries",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "time"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "00:00:00-00:00"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "23:59:59.123Z"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "00:59:60+01:00"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "15:59:60-08:00"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "24:00:00Z"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "23:60:00Z"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "23:59:61Z"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "23:59:00+24:00"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "23:59:00+00:60"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "12:00:60Z"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "23:59:59.Z"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-uri-boundaries",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "https://example.com/%20"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "urn:x:y"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "mailto:x@localhost"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "https://example.com/%zz"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "https://example.com/\u00e9"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "https://example.com\n"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "relative"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "https://[bad]"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-uuid-boundaries",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "00000000-0000-0000-0000-000000000000"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "123e4567e89b12d3a456426614174000"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "g23e4567-e89b-12d3-a456-426614174000"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-duration-boundaries",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "duration"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "P1Y"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "P1M"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "P1D"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "PT1H"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "PT1M"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "PT1S"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "PT"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "P1DT"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "P1Y2D"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "-P1D"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "format-assertions-type-scoped",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "format": "email"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 3
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "x@host"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "bad"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-pattern-constraint-conflict",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "$top": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "$top"
+        ],
+        "patternProperties": {
+          "^\\$": {
+            "minimum": 5
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "$top": 7
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "$top": "wrong"
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/claude_agent_sdk",
+        "python/autogen",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic",
+        "python/gemini"
+      ]
+    },
+    {
+      "id": "alias-property-names-constraint-conflict",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "$top": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "$top"
+        ],
+        "propertyNames": {
+          "pattern": "^\\$"
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "$top": 7
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "$top": "wrong"
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/claude_agent_sdk",
+        "python/autogen",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic",
+        "python/gemini"
+      ]
+    },
+    {
+      "id": "bounded-lookaround-supported",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "pattern": "(?=.*a)a",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "a"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "b"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "unsupported-keywords-inside-literal-data-are-opaque",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "const": {
+              "$dynamicRef": "ordinary data",
+              "pattern": "^(a+)+$"
+            }
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": {
+              "$dynamicRef": "ordinary data",
+              "pattern": "^(a+)+$"
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": {}
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "content-encoding-assertion-versus-annotation",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "encoded": {
+            "type": "string",
+            "contentEncoding": "base64"
+          },
+          "binary": {
+            "type": "string",
+            "format": "binary"
+          },
+          "hex": {
+            "type": "string",
+            "contentEncoding": "base16"
+          }
+        },
+        "required": [
+          "encoded",
+          "binary",
+          "hex"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "encoded": "YQ==",
+            "binary": "not-base64",
+            "hex": "not-hex"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "encoded": "??",
+            "binary": "text",
+            "hex": "text"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "bundled-anchor-resource",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": {
+          "Positive": {
+            "$anchor": "positive",
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#positive"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 0
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "bundled-resource-relative-reference",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://schemas.example.test/root.json",
+        "$defs": {
+          "Value": {
+            "$id": "value.json",
+            "type": "string",
+            "minLength": 3
+          }
+        },
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "value.json"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "abc"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "x"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "productive-recursive-object-graph",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer"
+          },
+          "child": {
+            "$ref": "#"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 1,
+            "child": {
+              "value": 2
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 1,
+            "child": {
+              "value": "x"
+            }
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "child": {
+              "value": 2
+            }
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/langchain",
+        "python/langgraph",
+        "python/typesafe",
+        "typescript/typesafe"
+      ]
+    },
+    {
+      "id": "scalar-json-integer-types",
+      "schema": {
+        "type": "integer"
+      },
+      "instances": [
+        {
+          "input": 1,
+          "accepted": true
+        },
+        {
+          "input": 1.0,
+          "accepted": true
+        },
+        {
+          "input": 1.5,
+          "accepted": false
+        },
+        {
+          "input": true,
+          "accepted": false
+        },
+        {
+          "input": "1",
+          "accepted": false
+        },
+        {
+          "input": null,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "scalar-json-number-types",
+      "schema": {
+        "type": "number"
+      },
+      "instances": [
+        {
+          "input": 1,
+          "accepted": true
+        },
+        {
+          "input": 1.5,
+          "accepted": true
+        },
+        {
+          "input": true,
+          "accepted": false
+        },
+        {
+          "input": "1",
+          "accepted": false
+        },
+        {
+          "input": null,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "scalar-json-string-types",
+      "schema": {
+        "type": "string"
+      },
+      "instances": [
+        {
+          "input": "x",
+          "accepted": true
+        },
+        {
+          "input": 1,
+          "accepted": false
+        },
+        {
+          "input": false,
+          "accepted": false
+        },
+        {
+          "input": null,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "scalar-json-boolean-types",
+      "schema": {
+        "type": "boolean"
+      },
+      "instances": [
+        {
+          "input": true,
+          "accepted": true
+        },
+        {
+          "input": false,
+          "accepted": true
+        },
+        {
+          "input": "false",
+          "accepted": false
+        },
+        {
+          "input": 0,
+          "accepted": false
+        },
+        {
+          "input": null,
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "extension-union-type-scoped-aliases",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "string",
+              "number",
+              "array",
+              "null"
+            ],
+            "min": 2,
+            "max": 3
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "aa"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "a"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": 2
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": []
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": [
+              1,
+              2
+            ]
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": null
+          },
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "extension-union-integer-multiple",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "boolean"
+            ],
+            "multipleOf": 1
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": true
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 2
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 0.5
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": 2.2250738585072014e-308
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "extension-union-int64",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "int64"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": null
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 2
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 0.5
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "extension-union-base64",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "contentEncoding": "BASE64"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": null
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "YQ=="
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "invalid"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": ""
+          },
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "inactive-draft7-keywords-are-annotations",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer"
+          }
+        },
+        "dependentSchemas": {
+          "value": {
+            "properties": {
+              "annotationField": {
+                "type": "string"
+              }
+            },
+            "patternProperties": {
+              "^(?=a)": false
+            }
+          }
+        },
+        "prefixItems": [
+          {
+            "$ref": "#/missing"
+          }
+        ],
+        "unevaluatedProperties": false,
+        "$recursiveRef": "#"
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "bad"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": 1,
+            "annotationField": "x"
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/langchain",
+        "python/langgraph"
+      ]
+    },
+    {
+      "id": "opaque-extension-constraints-are-data",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "integer"
+          }
+        },
+        "x": {
+          "$dynamicRef": "#unused",
+          "pattern": "^(?=(a+)+$)a+$"
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "bad"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "composition-bundled-anchor-object",
+      "schema": {
+        "$id": "https://example.com/tool.json",
+        "type": "object",
+        "properties": {
+          "parent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "parent"
+        ],
+        "allOf": [
+          {
+            "$ref": "#part"
+          }
+        ],
+        "$defs": {
+          "part": {
+            "$anchor": "part",
+            "type": "object",
+            "properties": {
+              "branch": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "branch"
+            ]
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "parent": "x",
+            "branch": 1
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "parent": "x"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "parent": "x",
+            "branch": 1,
+            "extra": true
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "typescript/typesafe",
+        "python/typesafe"
+      ]
+    },
+    {
+      "id": "composition-bundled-relative-resource-object",
+      "schema": {
+        "$id": "https://example.com/tool.json",
+        "type": "object",
+        "properties": {
+          "parent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "parent"
+        ],
+        "allOf": [
+          {
+            "$ref": "./part.json"
+          }
+        ],
+        "$defs": {
+          "part": {
+            "$id": "./part.json",
+            "type": "object",
+            "properties": {
+              "branch": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "branch"
+            ]
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "parent": "x",
+            "branch": 1
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "parent": "x"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "parent": "x",
+            "branch": 1,
+            "extra": true
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "typescript/typesafe",
+        "python/typesafe"
+      ]
+    },
+    {
+      "id": "format-hostname-assertions",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string",
+            "format": "hostname"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "localhost"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "example.com"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "example.com."
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": "bad host"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "bad_host"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "-bad.com"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "reference-object-assertions-retain-additional-property-scope",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "Base": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "properties": {
+          "payload": {
+            "$ref": "#/$defs/Base",
+            "properties": {
+              "b": {
+                "type": "integer"
+              }
+            }
+          }
+        },
+        "required": [
+          "payload"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "payload": {}
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "payload": {
+              "a": 1
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "payload": {
+              "b": 1
+            }
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "payload": {
+              "a": 1,
+              "b": 1
+            }
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-const-object-literal-requires-rejection",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "$top": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "$top"
+        ],
+        "const": {
+          "$top": 1
+        }
+      },
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/claude_agent_sdk",
+        "python/autogen",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic",
+        "python/gemini"
+      ],
+      "instances": [
+        {
+          "input": {
+            "$top": 1
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "$top": 3
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-enum-object-literal-requires-rejection",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "$top": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "$top"
+        ],
+        "enum": [
+          {
+            "$top": 1
+          },
+          {
+            "$top": 2
+          }
+        ]
+      },
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/claude_agent_sdk",
+        "python/autogen",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic",
+        "python/gemini"
+      ],
+      "instances": [
+        {
+          "input": {
+            "$top": 1
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "$top": 3
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-dependent-required-name-requires-rejection",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "$a": {
+            "type": "integer"
+          },
+          "$b": {
+            "type": "integer"
+          }
+        },
+        "dependentRequired": {
+          "$a": [
+            "$b"
+          ]
+        }
+      },
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/claude_agent_sdk",
+        "python/autogen",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic",
+        "python/gemini",
+        "python/typesafe",
+        "typescript/typesafe"
+      ],
+      "instances": [
+        {
+          "input": {},
+          "accepted": true
+        },
+        {
+          "input": {
+            "$a": 1,
+            "$b": 2
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "$a": 1
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-composed-property-name-constraint-requires-rejection",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "$top": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "$top"
+        ],
+        "allOf": [
+          {
+            "propertyNames": {
+              "pattern": "^\\$"
+            }
+          }
+        ]
+      },
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/claude_agent_sdk",
+        "python/autogen",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic",
+        "python/gemini",
+        "python/typesafe",
+        "typescript/typesafe"
+      ],
+      "instances": [
+        {
+          "input": {
+            "$top": 7
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "$top": "wrong"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-open-property-namespace-requires-rejection",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "$top": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": true
+      },
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/claude_agent_sdk",
+        "python/autogen",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic",
+        "python/gemini"
+      ],
+      "instances": [
+        {
+          "input": {
+            "$top": 7,
+            "param_top": "extra"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "$top": "wrong"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "encoded-anchor-resource",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$defs": {
+          "Value": {
+            "$anchor": "modern",
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#%6Dodern"
+          }
+        },
+        "required": [
+          "value"
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "value": 2
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 0
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "value": "2"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "referenced-extension-target-inherits-object-closure",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "$ref": "#/x"
+          }
+        },
+        "required": [
+          "payload"
+        ],
+        "x": {
+          "type": "object",
+          "properties": {
+            "nested": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "payload": {
+              "nested": {
+                "name": "a"
+              }
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "payload": {
+              "nested": {
+                "name": "a",
+                "extra": 1
+              }
+            }
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "payload": {
+              "extra": 1
+            }
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-dependency-trigger-wire-name-requires-rejection",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "$top": {
+            "type": "integer"
+          }
+        },
+        "dependentSchemas": {
+          "param_top": {
+            "required": [
+              "q"
+            ]
+          },
+          "dollar_top": {
+            "required": [
+              "q"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/autogen",
+        "python/claude_agent_sdk",
+        "python/gemini",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic",
+        "typescript/typesafe",
+        "python/typesafe"
+      ],
+      "instances": [
+        {
+          "input": {
+            "$top": 1
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "$top": "bad"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-active-unevaluated-properties-requires-rejection",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "unevaluatedProperties": {
+          "type": "object",
+          "properties": {
+            "$nested": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "$nested"
+          ]
+        }
+      },
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/autogen",
+        "python/claude_agent_sdk",
+        "python/gemini",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic"
+      ],
+      "instances": [
+        {
+          "input": {
+            "extra": {
+              "$nested": 2
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "extra": {
+              "$nested": "bad"
+            }
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-active-unevaluated-items-requires-rejection",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "array",
+            "unevaluatedItems": {
+              "type": "object",
+              "properties": {
+                "$nested": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "$nested"
+              ]
+            }
+          }
+        }
+      },
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/autogen",
+        "python/claude_agent_sdk",
+        "python/gemini",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic"
+      ],
+      "instances": [
+        {
+          "input": {
+            "payload": [
+              {
+                "$nested": 2
+              }
+            ]
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "payload": [
+              {
+                "$nested": "bad"
+              }
+            ]
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "composition-explicit-open-scope-true",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "parent": {
+            "type": "integer"
+          }
+        },
+        "allOf": [
+          {
+            "properties": {
+              "child": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "parent": 1,
+            "child": "ok",
+            "extra": 2
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "parent": "bad",
+            "child": "ok"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "parent": 1,
+            "child": 2
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "typescript/typesafe",
+        "python/typesafe"
+      ]
+    },
+    {
+      "id": "composition-explicit-open-scope-typed",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "parent": {
+            "type": "integer"
+          }
+        },
+        "allOf": [
+          {
+            "properties": {
+              "child": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "parent": 1,
+            "child": "ok",
+            "extra": 2
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "parent": "bad",
+            "child": "ok"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "parent": 1,
+            "child": 2
+          },
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "typescript/typesafe",
+        "python/typesafe"
+      ]
+    },
+    {
+      "id": "legacy-reference-siblings-ignore-nullable",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#/$defs/S",
+            "nullable": true
+          }
+        },
+        "$defs": {
+          "S": {
+            "type": "string"
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "valid"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": null
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-undeclared-dependency-trigger-collision",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "$top": {
+            "type": "integer"
+          },
+          "param_other": {
+            "type": "integer"
+          }
+        },
+        "dependencies": {
+          "$other": [
+            "param_other"
+          ]
+        },
+        "additionalProperties": false
+      },
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/autogen",
+        "python/claude_agent_sdk",
+        "python/gemini",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "python/typesafe",
+        "typescript/anthropic",
+        "typescript/typesafe"
+      ],
+      "instances": [
+        {
+          "input": {
+            "$top": 1,
+            "param_other": 2
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "$top": 1,
+            "param_other": "bad"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-composition-inherited-required",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "$top": {
+            "type": "integer"
+          }
+        },
+        "allOf": [
+          true,
+          {
+            "required": [
+              "$top"
+            ]
+          }
+        ]
+      },
+      "instances": [
+        {
+          "input": {
+            "$top": 1
+          },
+          "accepted": true,
+          "providerInputs": {
+            "python/anthropic": {
+              "param_top": 1
+            },
+            "python/claude_agent_sdk": {
+              "param_top": 1
+            },
+            "python/autogen": {
+              "param_top": 1
+            },
+            "python/gemini": {
+              "param_top": 1
+            },
+            "python/google_adk": {
+              "param_top": 1
+            },
+            "python/langchain": {
+              "param_top": 1
+            },
+            "python/langgraph": {
+              "param_top": 1
+            },
+            "python/llamaindex": {
+              "param_top": 1
+            },
+            "typescript/anthropic": {
+              "dollar_top": 1
+            }
+          }
+        },
+        {
+          "input": {
+            "$top": "1"
+          },
+          "accepted": false,
+          "providerInputs": {
+            "python/anthropic": {
+              "param_top": "1"
+            },
+            "python/claude_agent_sdk": {
+              "param_top": "1"
+            },
+            "python/autogen": {
+              "param_top": "1"
+            },
+            "python/gemini": {
+              "param_top": "1"
+            },
+            "python/google_adk": {
+              "param_top": "1"
+            },
+            "python/langchain": {
+              "param_top": "1"
+            },
+            "python/langgraph": {
+              "param_top": "1"
+            },
+            "python/llamaindex": {
+              "param_top": "1"
+            },
+            "typescript/anthropic": {
+              "dollar_top": "1"
+            }
+          }
+        },
+        {
+          "input": {},
+          "accepted": false
+        }
+      ],
+      "unsupportedProviders": [
+        "python/typesafe",
+        "typescript/typesafe"
+      ]
+    },
+    {
+      "id": "alias-enum-wire-name-literal-requires-rejection",
+      "description": "Generated wire names inside literal data must not make an unsatisfiable source satisfiable after aliasing.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "$top": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "$top"
+        ],
+        "enum": [
+          {
+            "param_top": 5
+          },
+          {
+            "dollar_top": 5
+          }
+        ]
+      },
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/claude_agent_sdk",
+        "python/autogen",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic",
+        "python/gemini"
+      ],
+      "instances": [
+        {
+          "input": {},
+          "accepted": false
+        },
+        {
+          "input": {
+            "$top": 5
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "param_top": 5
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "dollar_top": 5
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "alias-enum-ancestor-wire-name-literal-requires-rejection",
+      "description": "Ancestor literal assertions must also reject nested generated wire names before alias restoration changes their meaning.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "nested": {
+            "type": "object",
+            "properties": {
+              "$top": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "$top"
+            ]
+          }
+        },
+        "required": [
+          "nested"
+        ],
+        "enum": [
+          {
+            "nested": {
+              "param_top": 5
+            }
+          },
+          {
+            "nested": {
+              "dollar_top": 5
+            }
+          }
+        ]
+      },
+      "unsupportedProviders": [
+        "python/anthropic",
+        "python/claude_agent_sdk",
+        "python/autogen",
+        "python/google_adk",
+        "python/langchain",
+        "python/langgraph",
+        "python/llamaindex",
+        "typescript/anthropic",
+        "python/gemini"
+      ],
+      "instances": [
+        {
+          "input": {},
+          "accepted": false
+        },
+        {
+          "input": {
+            "nested": {
+              "$top": 5
+            }
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "nested": {
+              "param_top": 5
+            }
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "nested": {
+              "dollar_top": 5
+            }
+          },
+          "accepted": false
+        }
+      ]
+    }
+  ]
+}

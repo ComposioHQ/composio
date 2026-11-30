@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import semver from 'semver';
+import { resolveCorePeerRange } from './core-peer-range';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const corePkgPackageJson = path.resolve(__dirname, '../packages/core/package.json');
@@ -30,7 +31,7 @@ for (const dir of providerDirs) {
     continue;
   }
 
-  if (!semver.satisfies(coreVersion, declaredCoreVersion)) {
+  if (!semver.satisfies(coreVersion, resolveCorePeerRange(declaredCoreVersion, coreVersion))) {
     console.error(
       `[ERROR] Provider ${dir} declares incompatible core version range: ${declaredCoreVersion} (current: ${coreVersion})`
     );

@@ -1,0 +1,851 @@
+{
+  "version": 1,
+  "surveyRevision": "1dedd9f94b7a17825c2c8793691affe02d99179a",
+  "scope": "All 12 TypeScript and 13 Python provider packages. Listed mode families and canonical behavioral suites are contracts to verify; this inventory alone is not test or coverage evidence.",
+  "primaryReferences": [
+    "https://developers.openai.com/api/docs/guides/structured-outputs",
+    "https://aistudio.google.com/docs/function-calling#limitations",
+    "https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools",
+    "https://developers.cloudflare.com/workers-ai/features/function-calling/"
+  ],
+  "normalizationPolicy": "One effective input source: close named-property objects by default over each same-instance composition group; retain explicit openness and branch-local explicit closure; canonicalize legacy nullable/bounds; retain literal data unchanged. Strict projection is a separate authored transform with a source validator after null omission.",
+  "providers": [
+    {
+      "id": "typescript/openai",
+      "language": "typescript",
+      "package": "@composio/openai",
+      "declaration": "json-schema",
+      "modes": [
+        "chat",
+        "responses",
+        "responses-strict"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Raw declaration modes forward normalized arguments to the SDK execution target; the backend owns argument validation. Supported strict Responses projections additionally validate the effective source after omitting null placeholders.",
+      "emissionAdapter": "OpenAIProvider.wrapTool.function.parameters; OpenAIResponsesProvider.wrapTool.parameters",
+      "invocationAdapter": "executeToolCall with recording session target; assert normalized arguments and strict null omission",
+      "behavioralTests": [
+        "ts/packages/providers/openai/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/strict-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/openai/openai-node/blob/1662d1e175bd73b9528105862b8cd0cac9ba00ee/src/resources/shared.ts"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/core/src/provider/OpenAIProvider.ts",
+        "ts/packages/providers/openai/src/OpenAIResponsesProvider.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/openai-agents",
+      "language": "typescript",
+      "package": "@composio/openai-agents",
+      "declaration": "json-schema",
+      "modes": [
+        "default",
+        "strict"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "Real tool factory receives the canonical JSON Schema without a second strict projection, then its public strict metadata is set to the shared transform result.",
+      "invocationAdapter": "tool.invoke through a real RunContext and recording execute callback",
+      "behavioralTests": [
+        "ts/packages/providers/openai-agents/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/strict-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/openai/openai-agents-js/blob/8e862b3380a577df1315bef17f351c1b58c2938b/packages/agents-core/src/tool.ts"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/providers/openai-agents/src/index.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/anthropic",
+      "language": "typescript",
+      "package": "@composio/anthropic",
+      "declaration": "json-schema",
+      "modes": [
+        "default"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction. Finite reference expansion is required only when property names need aliases; cyclic alias restoration is explicitly unsupported.",
+      "localValidation": "JSON Schema declaration transport. Invocation delegates to core source validation; strict Responses also validates the normalized source after null-placeholder omission.",
+      "emissionAdapter": "wrapTool.input_schema as passed to real Anthropic message request serialization",
+      "invocationAdapter": "executeToolCall on wrapped slug with recording target; nested original names restored",
+      "behavioralTests": [
+        "ts/packages/providers/anthropic/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "A property rename that conflicts with patternProperties/propertyNames, dynamic value positions, or another composition branch fails rather than changing assertions or sending unrestored names."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/anthropics/anthropic-sdk-typescript/blob/4140e0eaa597c0ad35218ffb20b66ef7fce7f639/src/resources/messages/messages.ts"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/providers/anthropic/src/index.ts",
+        "ts/packages/providers/anthropic/src/sanitize-keys.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/claude-agent-sdk",
+      "language": "typescript",
+      "package": "@composio/claude-agent-sdk",
+      "declaration": "native-model",
+      "modes": [
+        "default"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "Real createSdkMcpServer + Client.listTools over an InMemoryTransport pair. Final native Zod object carries effective source metadata; boolean schema property slots use equivalent object schemas.",
+      "invocationAdapter": "MCP Client.callTool with recording execute callback",
+      "behavioralTests": [
+        "ts/packages/providers/claude-agent-sdk/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/anthropics/claude-agent-sdk-typescript/blob/a79d677cbd0a627bddf8ad37d8d010c727c71fc7/README.md"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/providers/claude-agent-sdk/src/index.ts",
+        "ts/packages/providers/claude-agent-sdk/test/claude-agent-sdk-schema.test.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/cloudflare",
+      "language": "typescript",
+      "package": "@composio/cloudflare",
+      "declaration": "json-schema",
+      "modes": [
+        "default"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "JSON Schema declaration transport. Invocation delegates to core source validation; strict Responses also validates the normalized source after null-placeholder omission.",
+      "emissionAdapter": "wrapTool.function.parameters serialized as Workers AI tools",
+      "invocationAdapter": "executeToolCall with recording execution target",
+      "behavioralTests": [
+        "ts/packages/providers/cloudflare/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://developers.cloudflare.com/workers-ai/features/function-calling/"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/providers/cloudflare/src/index.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/eve",
+      "language": "typescript",
+      "package": "@composio/eve",
+      "declaration": "json-schema",
+      "modes": [
+        "default",
+        "strict"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "defineTool inputSchema through Eve serializeInputSchema / Standard JSON Schema protocol",
+      "invocationAdapter": "defineTool.execute with framework context and recording callback",
+      "behavioralTests": [
+        "ts/packages/providers/eve/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/strict-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/vercel/eve/blob/eb5949a622801b35a2a6f78bb58d9eef27273cac/packages/eve/src/tools/schema.ts"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/providers/eve/src/provider.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/google",
+      "language": "typescript",
+      "package": "@composio/google",
+      "declaration": "json-schema",
+      "modes": [
+        "default"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "JSON Schema declaration transport. Invocation delegates to core source validation; strict Responses also validates the normalized source after null-placeholder omission.",
+      "emissionAdapter": "wrapTool.parametersJsonSchema through @google/genai request conversion",
+      "invocationAdapter": "executeToolCall with actual Google functionCall shape and recording target",
+      "behavioralTests": [
+        "ts/packages/providers/google/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/googleapis/js-genai/blob/7b5ef39e3d69da292890decd5093629533609ef9/src/types.ts"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/providers/google/src/index.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/langchain",
+      "language": "typescript",
+      "package": "@composio/langchain",
+      "declaration": "native-model",
+      "modes": [
+        "default"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Public native Zod refinement validates with the owned JSON Schema parser before the function runs; argument materialization uses the same parser.",
+      "emissionAdapter": "convertToOpenAITool on DynamicStructuredTool with public Zod v4 metadata preserving the prepared source and its explicit dialect.",
+      "invocationAdapter": "DynamicStructuredTool.invoke with recording callback",
+      "behavioralTests": [
+        "ts/packages/providers/langchain/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/langchain-ai/langchainjs/blob/3c03d16da6b17bfa9c07bd86284bdd2c88258db0/libs/langchain-core/src/utils/function_calling.ts",
+        "https://github.com/langchain-ai/langchainjs/blob/3c03d16da6b17bfa9c07bd86284bdd2c88258db0/libs/langchain-core/src/tools/types.ts"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/providers/langchain/src/index.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/llamaindex",
+      "language": "typescript",
+      "package": "@composio/llamaindex",
+      "declaration": "json-schema",
+      "modes": [
+        "default"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "FunctionTool.metadata.parameters through real LlamaIndex tool rendering",
+      "invocationAdapter": "FunctionTool.call with recording execute callback",
+      "behavioralTests": [
+        "ts/packages/providers/llamaindex/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/run-llama/LlamaIndexTS/blob/ba24377def1b056f7eae066247e9ae1230509164/packages/core/src/tools/function-tool.ts"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/providers/llamaindex/src/index.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/mastra",
+      "language": "typescript",
+      "package": "@composio/mastra",
+      "declaration": "json-schema",
+      "modes": [
+        "default",
+        "strict"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "Real createTool + public standardSchemaToJSONSchema(inputSchema, {io: input}); owned StandardSchema retains the effective declaration, native execute pre-validation precedes Mastra null-erasure retry.",
+      "invocationAdapter": "createTool.execute with recording callback and framework context",
+      "behavioralTests": [
+        "ts/packages/providers/mastra/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/strict-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/mastra-ai/mastra/blob/df54c91d0de9fe3d4ca43fff52ab65731d3f2e3e/packages/schema-compat/src/utils.ts",
+        "https://github.com/mastra-ai/mastra/blob/df54c91d0de9fe3d4ca43fff52ab65731d3f2e3e/packages/core/src/tools/tool.ts"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/providers/mastra/src/index.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/typesafe",
+      "language": "typescript",
+      "package": "@composio/typesafe",
+      "declaration": "questions",
+      "modes": [
+        "default"
+      ],
+      "referencePolicy": "Expand finite internal graphs for question projection; reject unresolved references and graphs requiring cyclic expansion.",
+      "localValidation": "Question compilation and decision binding use their authored projection corpus; final tool execution delegates to the SDK source contract.",
+      "emissionAdapter": "compileTool questions and openEnded fields through actual TypeSafe SDK contract",
+      "invocationAdapter": "provider execute/decide with recording executor and deterministic client fixture",
+      "behavioralTests": [
+        "ts/packages/providers/typesafe/test/compile.test.ts",
+        "ts/packages/providers/typesafe/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/question-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Question generation projects supported boolean/enum/enum-array properties; other properties remain explicitly open-ended. Root composition is rejected. This mode does not publish a JSON Schema."
+      ],
+      "upstreamSourceLinks": [
+        "https://docs.typesafe.ai/sdk/javascript"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/providers/typesafe/src/compile.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/vercel",
+      "language": "typescript",
+      "package": "@composio/vercel",
+      "declaration": "json-schema",
+      "modes": [
+        "default",
+        "strict"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "AI SDK asSchema(wrapped.inputSchema).jsonSchema",
+      "invocationAdapter": "real AI SDK schema validate plus wrapped.execute recording callback",
+      "behavioralTests": [
+        "ts/packages/providers/vercel/test/schema-contract.test.ts"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/strict-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/vercel/ai/blob/abb9ebfd688daf1ef8302fe9cf2fad2a20d8e9c2/packages/provider-utils/src/types/tool.ts"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": [
+        "ts/packages/providers/vercel/src/index.ts"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/openai",
+      "language": "python",
+      "package": "composio-openai",
+      "declaration": "json-schema",
+      "modes": [
+        "chat",
+        "responses",
+        "responses-strict"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Raw declaration modes forward normalized arguments to the SDK execution target; the backend owns argument validation. Supported strict Responses projections additionally validate the effective source after omitting null placeholders.",
+      "emissionAdapter": "core OpenAIProvider.wrap_tool and OpenAIResponsesProvider.wrap_tool parameters",
+      "invocationAdapter": "execute_tool_call with SDK tool-call type and recording session target",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json",
+        "test/fixtures/json-schema/strict-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/openai/openai-python/blob/3cc8d784ad05f75a265012ee86638adaf93d8bf2/src/openai/types/shared/function_definition.py"
+      ],
+      "sources": [
+        "python/composio/core/provider/_openai.py",
+        "python/composio/core/provider/_openai_responses.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/openai_agents",
+      "language": "python",
+      "package": "composio-openai-agents",
+      "declaration": "json-schema",
+      "modes": [
+        "default",
+        "strict"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "real agents.FunctionTool.params_json_schema after __post_init__",
+      "invocationAdapter": "FunctionTool.on_invoke_tool with RunContextWrapper and recording callback",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py",
+        "python/providers/openai_agents/tests/test_openai_agents_provider.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json",
+        "test/fixtures/json-schema/strict-cases.json",
+        "test/fixtures/json-schema/mode-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/openai/openai-agents-python/blob/89c02c828ee8510fe9a84ee6675608193aa13b02/src/agents/tool.py"
+      ],
+      "sources": [
+        "python/providers/openai_agents/composio_openai_agents/provider.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/anthropic",
+      "language": "python",
+      "package": "composio-anthropic",
+      "declaration": "json-schema",
+      "modes": [
+        "default"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Raw declaration adapter; execution delegates normalized arguments to the SDK target and backend validation.",
+      "emissionAdapter": "ToolParam.input_schema through real Anthropic request object serialization",
+      "invocationAdapter": "execute_tool_call with ToolUseBlock and recording target",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Python-only name aliases must restore authored property names before backend execution; ambiguous or dynamically un-restorable renames reject construction."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/anthropics/anthropic-sdk-python/blob/370ee927ca8a8d3b5d4f907555e890b2df685786/src/anthropic/types/tool_param.py"
+      ],
+      "sources": [
+        "python/providers/anthropic/composio_anthropic/provider.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/claude_agent_sdk",
+      "language": "python",
+      "package": "composio-claude-agent-sdk",
+      "declaration": "json-schema",
+      "modes": [
+        "default"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "Native SdkMcpTool declaration and MCP list_tools serialization.",
+      "invocationAdapter": "ClientSession.call_tool over in-memory transport through public MCP Server registration with duplicate upstream validation disabled; the owned args model validates before execution.",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Python-only name aliases must restore authored property names before backend execution; ambiguous or dynamically un-restorable renames reject construction."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/anthropics/claude-agent-sdk-python/blob/0b08ed120ac6dd4ec132b997ddf44b4dc81545c2/src/claude_agent_sdk/__init__.py"
+      ],
+      "sources": [
+        "python/providers/claude_agent_sdk/composio_claude_agent_sdk/provider.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/autogen",
+      "language": "python",
+      "package": "composio-autogen",
+      "declaration": "signature",
+      "modes": [
+        "skip-defaults",
+        "preserve-defaults"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "Real autogen_core FunctionTool.schema + AG2 ConversableAgent.update_tool_signature using the complete schema, avoiding AG2 signature regeneration.",
+      "invocationAdapter": "run_json with CancellationToken; registered AG2 function path where available",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json",
+        "test/fixtures/json-schema/mode-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Python-only name aliases must restore authored property names before backend execution; ambiguous or dynamically un-restorable renames reject construction."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/microsoft/autogen/blob/027ecf0a379bcc1d09956d46d12d44a3ad9cee14/python/packages/autogen-core/src/autogen_core/tools/_base.py"
+      ],
+      "sources": [
+        "python/providers/autogen/composio_autogen/provider.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/crewai",
+      "language": "python",
+      "package": "composio-crewai",
+      "declaration": "native-model",
+      "modes": [
+        "skip-defaults",
+        "preserve-defaults"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "CrewAI BaseTool.to_structured_tool / args_schema.model_json_schema and framework description",
+      "invocationAdapter": "real tool.run/_run and to_structured_tool.invoke with recording callback",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json",
+        "test/fixtures/json-schema/mode-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Python-only name aliases must restore authored property names before backend execution; ambiguous or dynamically un-restorable renames reject construction."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/crewAIInc/crewAI/blob/a024115e4ead2dd504faa42f990ea93f1cf87cad/lib/crewai/src/crewai/tools/base_tool.py"
+      ],
+      "sources": [
+        "python/providers/crewai/composio_crewai/providers.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/gemini",
+      "language": "python",
+      "package": "composio-gemini",
+      "declaration": "json-schema",
+      "modes": [
+        "manual-function-calling"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "Native google.genai.types.Tool JSON Schema declaration serialized by actual Client.models.generate_content through a fake HTTP transport; never a callable.",
+      "invocationAdapter": "Real GenerateContentResponse through handle_response(..., tools=fetched_tools, user_id/session), using immutable per-fetch private native-tool snapshots and raw validation before execution.",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py",
+        "python/providers/gemini/tests/test_native_declarations.py",
+        "python/tests/test_gemini_provider.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json",
+        "test/fixtures/json-schema/mode-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Python-only name aliases must restore authored property names before backend execution; ambiguous or dynamically un-restorable renames reject construction.",
+        "Major migration from callable AFC to native tools plus explicit response handling. Upstream AFC discards undeclared arguments before provider validation and cannot guarantee this contract.",
+        "Repeated fetches for a user/slug require tools=fetched_tools; legacy implicit selection rejects ambiguity. Native snapshots must match both provider and user/session."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/googleapis/python-genai/blob/c58c6c7dbee50fbaaf72747e086e4fdc3cfbbc87/google/genai/types.py"
+      ],
+      "sources": [
+        "python/providers/gemini/composio_gemini/provider.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/google",
+      "language": "python",
+      "package": "composio-google",
+      "declaration": "json-schema",
+      "modes": [
+        "vertex"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Raw declaration adapter; execution delegates normalized arguments to the SDK target and backend validation.",
+      "emissionAdapter": "Real vertexai.Tool(function_declarations=[wrapped]).to_dict. Small native FunctionDeclaration subclass bridges parameters_json_schema into its native GAPIC wire declaration, verified at google-cloud-aiplatform 1.162.0.",
+      "invocationAdapter": "execute_tool_call with actual Part/function_call and recording target",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py",
+        "python/tests/test_google_provider.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Python-only name aliases must restore authored property names before backend execution; ambiguous or dynamically un-restorable renames reject construction.",
+        "Upstream vertexai.Tool.to_dict diagnostic formatting strips trailing underscores inside arbitrary JSON values; actual RPC protobuf request serialization preserves them. The owned FunctionDeclaration.to_dict bypasses that formatter and is verified against the real protobuf wire."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/googleapis/python-aiplatform/blob/7c942774be1c8b149e6d2740dbcca3afc072092c/vertexai/generative_models/_generative_models.py"
+      ],
+      "sources": [
+        "python/providers/google/composio_google/provider.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/google_adk",
+      "language": "python",
+      "package": "composio-google-adk",
+      "declaration": "json-schema",
+      "modes": [
+        "default",
+        "skip-defaults",
+        "preserve-defaults"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "Real Google ADK FunctionTool._get_declaration returns native genai FunctionDeclaration.parameters_json_schema; native run_async validates executor arguments.",
+      "invocationAdapter": "real run_async/_prepare_invocation_args and function with recording callback",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json",
+        "test/fixtures/json-schema/mode-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Python-only name aliases must restore authored property names before backend execution; ambiguous or dynamically un-restorable renames reject construction."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/google/adk-python/blob/30e0a2675689a5ac205becfbc2c7c4953ed87ef0/src/google/adk/tools/function_tool.py"
+      ],
+      "sources": [
+        "python/providers/google_adk/composio_google_adk/provider.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/langchain",
+      "language": "python",
+      "package": "composio-langchain",
+      "declaration": "native-model",
+      "modes": [
+        "skip-defaults",
+        "preserve-defaults"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "Public tool_call_schema exports the complete owned source after finite reference inlining; construction verifies native convert_to_openai_tool does not change assertions or literal data.",
+      "invocationAdapter": "wrapped.invoke with recording executor",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json",
+        "test/fixtures/json-schema/mode-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Python-only name aliases must restore authored property names before backend execution; ambiguous or dynamically un-restorable renames reject construction.",
+        "Native LangChain serialization recursively dereferences literal data and removes title keys. Sources it cannot preserve and productive recursive graphs fail explicitly at construction. The shared corpus marks these provider-specific unsupported cases."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/langchain-ai/langchain/blob/0d50cbddd9963ceb28fc48dcacd26f7258f2a05d/libs/core/langchain_core/utils/function_calling.py"
+      ],
+      "sources": [
+        "python/providers/langchain/composio_langchain/provider.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/langgraph",
+      "language": "python",
+      "package": "composio-langgraph",
+      "declaration": "native-model",
+      "modes": [
+        "skip-defaults",
+        "preserve-defaults"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "Public tool_call_schema exports the complete owned source after finite reference inlining; construction verifies native convert_to_openai_tool does not change assertions or literal data.",
+      "invocationAdapter": "wrapped.invoke and LangGraph ToolNode with recording executor",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json",
+        "test/fixtures/json-schema/mode-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Python-only name aliases must restore authored property names before backend execution; ambiguous or dynamically un-restorable renames reject construction.",
+        "Native LangChain serialization recursively dereferences literal data and removes title keys. Sources it cannot preserve and productive recursive graphs fail explicitly at construction. The shared corpus marks these provider-specific unsupported cases."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/langchain-ai/langgraph/blob/81bf17b23123e4ef8b9d5f49fa09a0122fc2edd1/libs/prebuilt/langgraph/prebuilt/tool_node.py"
+      ],
+      "sources": [
+        "python/providers/langgraph/composio_langgraph/provider.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/llamaindex",
+      "language": "python",
+      "package": "composio-llamaindex",
+      "declaration": "signature",
+      "modes": [
+        "skip-defaults",
+        "preserve-defaults"
+      ],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. Strict modes omit only null placeholders not accepted by the source.",
+      "emissionAdapter": "Real FunctionTool metadata.to_openai_tool/get_parameters_dict using an owned ToolMetadata subclass that retains all source keywords; model source export and call/acall validated.",
+      "invocationAdapter": "FunctionTool.call/acall with recording executor",
+      "behavioralTests": [
+        "python/tests/test_provider_schema_contract.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json",
+        "test/fixtures/json-schema/mode-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Python-only name aliases must restore authored property names before backend execution; ambiguous or dynamically un-restorable renames reject construction."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/run-llama/llama_index/blob/d2ac544a27c73d2a68e9c57efec4b2ac0ef99892/llama-index-core/llama_index/core/tools/types.py",
+        "https://github.com/run-llama/llama_index/blob/d2ac544a27c73d2a68e9c57efec4b2ac0ef99892/llama-index-core/llama_index/core/tools/function_tool.py"
+      ],
+      "sources": [
+        "python/providers/llamaindex/composio_llamaindex/provider.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "python/typesafe",
+      "language": "python",
+      "package": "composio-typesafe",
+      "declaration": "questions",
+      "modes": [
+        "default"
+      ],
+      "referencePolicy": "Expand finite internal graphs for question projection; reject unresolved references and graphs requiring cyclic expansion.",
+      "localValidation": "Question compilation and decision binding use their authored projection corpus; final tool execution delegates to the SDK source contract.",
+      "emissionAdapter": "compile_tool question object plus actual typesafe-sdk client request",
+      "invocationAdapter": "provider decide/execute path with deterministic client and recording executor",
+      "behavioralTests": [
+        "python/tests/test_typesafe_provider.py"
+      ],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/question-cases.json",
+        "test/fixtures/json-schema/rejection-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword.",
+        "Question generation projects supported boolean/enum/enum-array properties; other properties remain explicitly open-ended. Root composition is rejected. This mode does not publish a JSON Schema."
+      ],
+      "upstreamSourceLinks": [
+        "https://docs.typesafe.ai/sdk/python"
+      ],
+      "sources": [
+        "python/providers/typesafe/composio_typesafe/compile.py"
+      ],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    }
+  ]
+}

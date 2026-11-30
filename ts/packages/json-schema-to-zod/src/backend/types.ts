@@ -1,8 +1,9 @@
-import type { Serializable } from '../types';
+import type { JsonSchema, Serializable } from '../types';
 
 /** String formats the string parser asserts; every other `format` is an annotation. */
 export const ASSERTED_STRING_FORMATS = [
   'email',
+  'hostname',
   'ip',
   'ipv4',
   'ipv6',
@@ -76,6 +77,7 @@ export interface ZodBackend<S> {
   isNever(schema: S): boolean;
 
   any(): S;
+  lazy(schema: () => S): S;
   never(): S;
   boolean(): S;
   null(): S;
@@ -118,4 +120,12 @@ export interface ZodBackend<S> {
   run(schema: S, value: unknown): RunResult;
   /** Checks the source value before the schema parses it. Composes with an existing guard: own first, then inner. */
   attachGuard(schema: S, guard: WholeSchemaGuard): S;
+  /** Keep the original input when default materialization violates source assertions. */
+  attachMaterializedGuard(
+    schema: S,
+    guard: WholeSchemaGuard,
+    defaultPlan?: (value: unknown) => unknown
+  ): S;
+  attachSource(schema: S, source: JsonSchema): S;
+  finalize(schema: S): S;
 }

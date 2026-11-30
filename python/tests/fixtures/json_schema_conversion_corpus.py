@@ -11,6 +11,9 @@ CORPUS_DIRECTORY = (
 )
 CORPUS_PATH = CORPUS_DIRECTORY / "object-cases.json"
 STRICT_CORPUS_PATH = CORPUS_DIRECTORY / "strict-cases.json"
+REFERENCE_CORPUS_PATH = CORPUS_DIRECTORY / "reference-cases.json"
+SEMANTIC_CORPUS_PATH = CORPUS_DIRECTORY / "semantic-cases.json"
+REJECTION_CORPUS_PATH = CORPUS_DIRECTORY / "rejection-cases.json"
 
 Language = t.Literal["zod", "effect", "python"]
 LANGUAGES: t.Tuple[Language, ...] = ("zod", "effect", "python")
@@ -146,6 +149,7 @@ class StrictArguments(BaseModel):
 
     input: t.Dict[str, t.Any]
     output: t.Dict[str, t.Any]
+    execute_accepted: bool = Field(alias="executeAccepted")
 
 
 class StrictExpectation(BaseModel):
@@ -168,6 +172,9 @@ class StrictCase(BaseModel):
     strict: StrictExpectation
     changes: t.Optional[t.List[StrictChange]] = None
     arguments: t.Optional[t.List[StrictArguments]] = None
+    construction_error: t.Optional[
+        t.Literal["nonproductive-reference-cycle", "unresolved-reference"]
+    ] = Field(default=None, alias="constructionError")
 
 
 class StrictCorpus(BaseModel):
@@ -195,3 +202,146 @@ def load_strict_cases() -> t.List[StrictCase]:
                 raise ValueError(f"Strict case {case.id} must pin exactly one outcome")
         _cached_strict = cases
     return _cached_strict
+
+
+class ReferenceCase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1)
+    schema_: t.Union[bool, t.Dict[str, t.Any]] = Field(alias="schema")
+    strategy: t.Literal["throw", "sentinel"] = "throw"
+    expected: t.Union[bool, t.Dict[str, t.Any], None] = None
+    error: t.Optional[t.Literal["reference-resolution"]] = None
+
+
+class ReferenceCorpus(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cases: t.List[ReferenceCase] = Field(min_length=1)
+
+
+def load_reference_cases() -> t.List[ReferenceCase]:
+    return ReferenceCorpus.model_validate_json(
+        REFERENCE_CORPUS_PATH.read_text(encoding="utf-8")
+    ).cases
+
+
+class SemanticInstance(CorpusInstance):
+    input: t.Any
+    accepted: bool
+    output: t.Any = None
+    provider_inputs: t.Dict[str, t.Dict[str, t.Any]] = Field(
+        default_factory=dict, alias="providerInputs"
+    )
+    provider_outputs: t.Dict[str, t.Dict[str, t.Any]] = Field(
+        default_factory=dict, alias="providerOutputs"
+    )
+
+
+class SemanticCase(CorpusCase):
+    id: str = Field(min_length=1)
+    description: t.Optional[str] = None
+    schema_: t.Union[bool, t.Dict[str, t.Any]] = Field(alias="schema")
+    instances: t.List[SemanticInstance] = Field(min_length=1)
+    unsupported_providers: t.List[str] = Field(
+        default_factory=list, alias="unsupportedProviders"
+    )
+
+
+class SemanticCorpus(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cases: t.List[SemanticCase] = Field(min_length=1)
+
+
+class OfficialCorpus(SemanticCorpus):
+    version: t.Literal[1]
+    upstream: t.Dict[str, t.Any]
+    policy: str
+
+
+def load_projection_cases() -> t.List[SemanticCase]:
+    return (
+        SemanticCorpus.model_validate_json(
+            SEMANTIC_CORPUS_PATH.read_text(encoding="utf-8")
+        ).cases
+        + OfficialCorpus.model_validate_json(
+            (CORPUS_DIRECTORY / "official-cases.json").read_text(encoding="utf-8")
+        ).cases
+    )
+
+
+def load_provider_cases() -> t.List[SemanticCase]:
+    objects = [
+        SemanticCase.model_validate(case.model_dump(by_alias=True, exclude_none=True))
+        for case in load_object_cases()
+    ]
+    return objects + [
+        case
+        for case in load_projection_cases()
+        if isinstance(case.schema_, dict) and case.schema_.get("type") == "object"
+    ]
+
+
+class RejectionCase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    schema_: t.Union[bool, t.Dict[str, t.Any]] = Field(alias="schema")
+    error: t.Literal[
+        "unsupported-vocabulary",
+        "unsupported-pattern",
+        "nonproductive-reference-cycle",
+        "unresolved-reference",
+        "ambiguous-reference",
+        "invalid-composition",
+    ]
+    keyword: str
+
+
+class RejectionCorpus(BaseModel):
+    cases: t.List[RejectionCase]
+
+
+def load_rejection_cases() -> t.List[RejectionCase]:
+    return RejectionCorpus.model_validate_json(
+        REJECTION_CORPUS_PATH.read_text(encoding="utf-8")
+    ).cases
+
+
+class DefaultModeInstance(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    input: t.Dict[str, t.Any]
+    accepted: bool
+    outputs: t.Dict[t.Literal["preserve", "suppress"], t.Dict[str, t.Any]] = Field(
+        default_factory=dict
+    )
+
+
+class DefaultModeCase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    schema_: t.Dict[str, t.Any] = Field(alias="schema")
+    default_paths: t.List[str] = Field(alias="defaultPaths")
+    provider_default_paths: t.Dict[str, t.List[str]] = Field(
+        default_factory=dict, alias="providerDefaultPaths"
+    )
+    unsupported_providers: t.List[str] = Field(
+        default_factory=list, alias="unsupportedProviders"
+    )
+    construction_errors: t.Dict[t.Literal["preserve", "suppress"], str] = Field(
+        default_factory=dict, alias="constructionErrors"
+    )
+    instances: t.List[DefaultModeInstance] = Field(min_length=1)
+
+
+class DefaultModeCorpus(BaseModel):
+    cases: t.List[DefaultModeCase] = Field(min_length=1)
+
+
+def load_default_mode_cases() -> t.List[DefaultModeCase]:
+    return DefaultModeCorpus.model_validate_json(
+        (CORPUS_DIRECTORY / "mode-cases.json").read_text(encoding="utf-8")
+    ).cases

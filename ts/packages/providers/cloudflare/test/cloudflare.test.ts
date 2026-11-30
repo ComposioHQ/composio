@@ -82,7 +82,7 @@ describe('CloudflareProvider', () => {
         function: {
           name: mockTool.slug,
           description: mockTool.description,
-          parameters: mockTool.inputParameters,
+          parameters: { ...mockTool.inputParameters, additionalProperties: false },
         },
       });
     });
@@ -120,7 +120,7 @@ describe('CloudflareProvider', () => {
         function: {
           name: toolWithoutDescription.slug,
           description: undefined,
-          parameters: toolWithoutDescription.inputParameters,
+          parameters: { ...toolWithoutDescription.inputParameters, additionalProperties: false },
         },
       });
     });
@@ -160,7 +160,7 @@ describe('CloudflareProvider', () => {
         function: {
           name: mockTool.slug,
           description: mockTool.description,
-          parameters: mockTool.inputParameters,
+          parameters: { ...mockTool.inputParameters, additionalProperties: false },
         },
       });
 
@@ -169,7 +169,7 @@ describe('CloudflareProvider', () => {
         function: {
           name: anotherTool.slug,
           description: anotherTool.description,
-          parameters: anotherTool.inputParameters,
+          parameters: { ...anotherTool.inputParameters, additionalProperties: false },
         },
       });
     });
@@ -280,7 +280,10 @@ describe('CloudflareProvider', () => {
       expect(wrapped).toHaveProperty('function');
       expect(wrapped.function).toHaveProperty('name', mockTool.slug);
       expect(wrapped.function).toHaveProperty('description', mockTool.description);
-      expect(wrapped.function).toHaveProperty('parameters', mockTool.inputParameters);
+      expect(wrapped.function).toHaveProperty('parameters', {
+        ...mockTool.inputParameters,
+        additionalProperties: false,
+      });
 
       // The structure should match what Cloudflare AI expects
       expect(wrapped.type).toBe('function');
