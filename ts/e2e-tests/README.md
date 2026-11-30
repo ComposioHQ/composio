@@ -29,6 +29,8 @@ ts/e2e-tests/
     │   ├── claude-agent-sdk/                # @composio/claude-agent-sdk + Claude Agent SDK MCP tests
     │   ├── custom-tools/                    # Custom local tools execution (session.execute, proxyExecute, Zod validation)
     │   ├── esm-basic/                       # ESM compatibility tests
+    │   ├── eve/                             # @composio/eve in a built eve server: restart and steering (no API keys)
+    │   ├── eve-live/                        # @composio/eve in a built eve server against the live API and Claude
     │   ├── json-schema-to-zod-v3/           # @composio/json-schema-to-zod + Zod v3 tests
     │   ├── json-schema-to-zod-v4/           # @composio/json-schema-to-zod + Zod v4 tests
     │   ├── mastra-tool-router-zod-v3/       # @composio/mastra Tool Router + Zod v3 tests

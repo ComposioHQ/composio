@@ -33,10 +33,6 @@
     "./workbench": {
       "types": "./dist/workbench/index.d.mts",
       "default": "./dist/workbench/index.mjs"
-    },
-    "./eve": {
-      "types": "./dist/eve/index.d.mts",
-      "default": "./dist/eve/index.mjs"
     }
   },
   "files": [
@@ -56,7 +52,6 @@
     "experimental",
     "pi",
     "coding-agent",
-    "eve",
     "tools",
     "agent"
   ],
@@ -68,21 +63,16 @@
   },
   "peerDependencies": {
     "@composio/core": ">=0.10.0 <1.0.0",
-    "@earendil-works/pi-coding-agent": ">=0.79.0 <2.0.0",
-    "eve": ">=1.4.0 <2.0.0"
+    "@earendil-works/pi-coding-agent": ">=0.79.0 <2.0.0"
   },
   "peerDependenciesMeta": {
     "@earendil-works/pi-coding-agent": {
-      "optional": true
-    },
-    "eve": {
       "optional": true
     }
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
     "@earendil-works/pi-coding-agent": "^1.5.2",
-    "eve": "^1.5.0",
     "tsdown": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

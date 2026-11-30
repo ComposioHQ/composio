@@ -1,18 +1,12 @@
 ---
 title: Eve
 description: Use Composio tools inside eve agents.
-keywords: [eve, agent framework, provider, experimental, typescript]
-experimental: true
+keywords: [eve, agent framework, provider, typescript]
 ---
 
-{/* code-example: single-language-page reason="eve and @composio/experimental/eve are TypeScript-only" */}
+{/* code-example: single-language-page reason="eve and @composio/eve are TypeScript-only" */}
 
 The eve provider adapts Composio tools for the [eve](https://github.com/vercel/eve) agent framework. With `EveProvider` registered, `session.tools()` returns eve-native `defineTool`s, so an eve agent gets the Tool Router meta-tools and any preloaded custom toolkits from one call. The provider also ships a `(ctx, next)` hook interface to intercept, allow, deny, or rewrite meta-tool calls before the model sees the result.
-
-<Callout type="warning">
-  The eve provider is experimental and currently ships from `@composio/experimental` for TypeScript
-  projects.
-</Callout>
 
 ## Usage
 
@@ -23,10 +17,10 @@ eve owns the agent loop and discovers tools from files, so you register the prov
 **Install**
 
 ```bash
-npm install @composio/core @composio/experimental eve @ai-sdk/openai
+npm install @composio/core @composio/eve eve @ai-sdk/openai
 ```
 
-`@composio/experimental/eve` supports eve 1.4 or later.
+`@composio/eve` supports eve 1.4 or later and Node.js 24 or later.
 
 This walkthrough uses OpenAI directly as one concrete model provider. OpenAI is only an example:
 you can use any model provider supported by eve by installing its AI SDK package and configuring
@@ -72,7 +66,7 @@ Gateway instead.
 ```typescript title="agent/session.ts"
 // @noErrors
 import { Composio } from '@composio/core';
-import { EveProvider } from '@composio/experimental/eve';
+import { EveProvider } from '@composio/eve';
 
 const composio = new Composio({ provider: new EveProvider() });
 
@@ -88,7 +82,7 @@ export const session = composio.sessions.create('user_123', {
 
 ```typescript title="agent/tools/composio.ts"
 // @noErrors
-import { defineComposioTools } from '@composio/experimental/eve';
+import { defineComposioTools } from '@composio/eve';
 import { session } from '../session';
 
 export default defineComposioTools(session);
@@ -115,7 +109,7 @@ Pass a `hooks` object to the constructor to wrap the Tool Router meta-tools. Eac
 
 ```typescript
 // @noErrors
-import { EveProvider } from '@composio/experimental/eve';
+import { EveProvider } from '@composio/eve';
 
 const provider = new EveProvider({
   hooks: {
@@ -156,7 +150,7 @@ Map Composio tools onto eve's durable approval flow with `needsApproval`. The ca
 
 ```typescript
 // @noErrors
-import { EveProvider, requireApprovalForTools } from '@composio/experimental/eve';
+import { EveProvider, requireApprovalForTools } from '@composio/eve';
 
 const provider = new EveProvider({
   needsApproval: requireApprovalForTools('LOCAL_IMESSAGE_SEND'),
