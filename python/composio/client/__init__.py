@@ -26,6 +26,7 @@ from composio_client import (
 from composio_client import Composio as BaseComposio
 from httpx import URL, Client, Response, Timeout
 
+from composio.client.observations import ClientObservations, ObservingHttpxClient
 from composio.exceptions import ComposioError, sanitize_error_text
 from composio.utils.logging import LogLevel, WithLogger, _VerbosityWrapper
 from composio.utils.toolkit_deprecation import (
@@ -421,6 +422,7 @@ class HttpClient(BaseComposio, WithLogger):
         http_client: t.Optional[Client] = None,
         logger: t.Optional[logging.Logger] = None,
         logging_level: t.Optional[LogLevel] = None,
+        client_observations: bool = False,
         _strict_response_validation: bool = False,
     ) -> None:
         """
@@ -444,8 +446,21 @@ class HttpClient(BaseComposio, WithLogger):
         :param identity: How the client reports the SDK; derived from ``provider``
             when omitted. Clones pass the parent's.
         :param http_client: The HTTP client to use for the client.
+        :param client_observations: Record client observations and send them to
+            the API (see :mod:`composio.client.observations`). Applies only when
+            the client builds its own HTTP client: a caller-supplied
+            ``http_client`` is used as given, because replacing its transport
+            means writing private ``httpx`` attributes on an object the caller
+            owns and may share. Clones built from a client that observes keep
+            sharing its buffer.
         """
         WithLogger.__init__(self, logger=logger, logging_level=logging_level)
+        observations: t.Optional[ClientObservations] = None
+        if isinstance(http_client, ObservingHttpxClient):
+            observations = http_client.client_observations
+        elif http_client is None and client_observations:
+            observations = ClientObservations()
+            http_client = ObservingHttpxClient(observations)
         BaseComposio.__init__(
             self,
             auth=auth,
@@ -464,6 +479,9 @@ class HttpClient(BaseComposio, WithLogger):
         # session MCP config, the realtime channel auth). The client reads no
         # key back, and `auth` is the generated `/auth` resource.
         self.sdk_auth: Auth = auth
+        self.client_observations = observations
+        if observations is not None:
+            observations.set_api_origin(self.base_url)
         _install_client_log_forwarder(self._logger)
         # Warns once per deprecated toolkit version reported through the
         # `Composio-Deprecated-Toolkits` response header. The hook lives on the

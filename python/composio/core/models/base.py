@@ -18,8 +18,8 @@ from composio.utils.logging import WithLogger
 
 PayloadT = t.TypeVar("PayloadT", bound=dict)
 
-#: Kept importable for test suites that set it to turn tracking off. The SDK
-#: sends no telemetry, so nothing reads it.
+#: Set to ``False`` to turn off client observations for the ``Composio``
+#: instances constructed in this context, like ``allow_tracking=False``.
 allow_tracking = contextvars.ContextVar[bool]("allow_tracking", default=True)
 
 

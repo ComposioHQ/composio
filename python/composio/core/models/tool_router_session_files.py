@@ -22,6 +22,7 @@ from composio_client.types.tool_router.session.file_list_response import (
 )
 
 from composio.client import HttpClient
+from composio.client.observations import observe_local_failures
 from composio.exceptions import (
     RemoteFileDownloadError,
     UnsafePathComponentError,
@@ -373,6 +374,7 @@ class ToolRouterSessionFilesMount:
             "Use str (path/URL), Path, bytes, or bytearray."
         )
 
+    @observe_local_failures("files.upload")
     def upload(
         self,
         input: t.Union[str, Path, bytes, bytearray],
@@ -422,6 +424,7 @@ class ToolRouterSessionFilesMount:
 
         return RemoteFile.from_api_response(download_resp)
 
+    @observe_local_failures("files.download")
     def download(
         self,
         file_path: str,

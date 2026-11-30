@@ -39,6 +39,12 @@ import { Sessions } from './models/Sessions';
 import { CONFIG_DEFAULTS } from './utils/config-defaults';
 import { expandHomeAndResolve, expandHomeAndResolveMany } from './utils/fileDirs';
 import { createToolkitDeprecationFetch } from './utils/toolkitDeprecation';
+import {
+  ClientObservations,
+  clientObservationsEnabled,
+  createObservingFetch,
+  observeLocalFailures,
+} from './utils/clientObservations';
 export type ComposioConfig<
   TProvider extends BaseComposioProvider<unknown, unknown, unknown> = OpenAIProvider,
 > = {
@@ -108,7 +114,14 @@ export type ComposioConfig<
    */
   baseURL?: string | null;
   /**
-   * @deprecated Ignored. The SDK no longer collects or sends telemetry.
+   * Set to `false` to turn off client observations. While they are on, the SDK
+   * records the method, route, status, outcome and duration of each request to
+   * the Composio API, and the class name of errors raised inside SDK code, and
+   * sends them in the `x-composio-client-telemetry` header of the next request
+   * to the API. Messages, stacks, arguments and query strings are never sent.
+   * Setting `COMPOSIO_DISABLE_TELEMETRY`, `DO_NOT_TRACK` or `TELEMETRY_DISABLED`
+   * to `1`, `true` or `yes` also turns them off.
+   * @default true
    */
   allowTracking?: boolean;
   /**
@@ -552,6 +565,12 @@ export class Composio<
       projectId: scope.projectId,
     };
 
+    // Resolved once per instance; `createSession()` clones resolve their own.
+    const observations = clientObservationsEnabled(this.config.allowTracking, getEnvVariable)
+      ? new ClientObservations()
+      : undefined;
+    const deprecationFetch = createToolkitDeprecationFetch();
+
     /**
      * Initialize the Composio SDK client.
      * The client is used to make API calls to the Composio API. It sends the
@@ -575,8 +594,18 @@ export class Composio<
       logLevel: toClientLogLevel(logger.getLevel()),
       // Warns once per deprecated toolkit version reported through the
       // `Composio-Deprecated-Toolkits` response header. `createSession()`
-      // clones go through this same constructor and inherit it.
-      transport: createFetchTransport({ fetch: createToolkitDeprecationFetch() }),
+      // clones go through this same constructor and inherit it. With client
+      // observations on, requests to the API origin also carry and record them.
+      transport: createFetchTransport({
+        fetch:
+          observations === undefined
+            ? deprecationFetch
+            : createObservingFetch(deprecationFetch, {
+                observations,
+                baseURL: baseURLParsed,
+                timeoutMs: () => this.client.timeout,
+              }),
+      }),
     });
 
     this.tools = new Tools(this.client, this.config);
@@ -598,6 +627,22 @@ export class Composio<
     this.sessions = new Sessions(this.client, this.config);
     this.toolRouter = this.sessions;
     this.sessionConfigs = new SessionConfigs(this.client);
+
+    if (observations !== undefined) {
+      observeLocalFailures(this.tools, 'tools', observations);
+      observeLocalFailures(this.toolkits, 'toolkits', observations);
+      observeLocalFailures(this.triggers, 'triggers', observations);
+      observeLocalFailures(this.connectedAccounts, 'connected_accounts', observations);
+      observeLocalFailures(this.authConfigs, 'auth_configs', observations);
+      observeLocalFailures(this.sessions, 'sessions', observations);
+      observeLocalFailures(this.files, 'files', observations);
+      observeLocalFailures(this.mcp, 'mcp', observations);
+      observeLocalFailures(this.provider, 'provider', observations, [
+        'wrapTool',
+        'wrapTools',
+        'executeTool',
+      ]);
+    }
 
     /**
      * Initialize session aliases.
@@ -699,8 +744,9 @@ export class Composio<
   }
 
   /**
-   * @deprecated No-op. The SDK no longer sends telemetry, so there is nothing
-   * to flush. Kept so existing `await composio.flush()` calls still compile.
+   * @deprecated No-op. Client observations ride on the next API request
+   * (see `allowTracking`), so there is nothing to flush. Kept so existing
+   * `await composio.flush()` calls still compile.
    */
   async flush(): Promise<void> {}
 }
