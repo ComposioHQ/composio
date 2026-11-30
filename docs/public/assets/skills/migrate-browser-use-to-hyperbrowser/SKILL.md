@@ -14,8 +14,8 @@ Work in order: inventory, plan, check schemas, rewrite, verify. Ask the user bef
 
 ## Reference flow
 
-Every call goes through one tool router session. `execute` returns `{data, error, log_id}`; stop on
-a non-empty `error` or a 4xx.
+Every call goes through one tool router session. `execute` returns `{data, error, log_id, result_type}`;
+stop unless the status is 2xx, `error` is empty and `result_type` is `"completed"`.
 
 ```
 POST {host}/api/v3.1/tool_router/session          {"user_id": U, "toolkits": {"enable": ["hyperbrowser"]}}
@@ -33,7 +33,7 @@ always: HYPERBROWSER_STOP_SESSION {"session_id": B}   (in finally, on Ctrl+C and
 
 ## 1. Inventory every Browser Use touchpoint
 
-Run the scanner that ships with this skill (standard-library Python). `--check` exits 1 while references remain, 0 when none do. It includes README,
+Run the scanner that ships with this skill (standard-library Python). `--check` exits 1 while references remain, 0 when none do, and 2 if the path is not a folder. It includes README,
 `AGENTS.md`/`CLAUDE.md`, `.env.example` and config files by default:
 
 ```bash
@@ -78,8 +78,10 @@ what each becomes before you edit. The `style` column tells you which section of
   with different argument names.
 - **Enable the new toolkit.** Change the session's toolkit list (`toolkits.enable`) from
   `browser_use` to the new toolkit. With the SDK's direct execute, also pass the Instant account.
-- **Check success explicitly.** The execute response is `{data, error, log_id, ...}` with no
-  `successful` field: a call succeeded only when the HTTP status is 2xx **and** `error` is empty.
+- **Check success explicitly.** The session execute response is
+  `{data, error, log_id, result_type}` with no `successful` field (that field belongs to the
+  direct `tools.execute` API). A call succeeded only when the HTTP status is 2xx, `error` is
+  empty **and** `result_type` is `"completed"` (`resultType` in the TypeScript SDK).
   Many refusals come back as HTTP 200 with an `error` string (a refused field, or a provider
   404); some as HTTP 4xx (6602 refused ID, 6604 tool not allowed on Instant). Check both, and
   match provider codes in the `error` text. A task

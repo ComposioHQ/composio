@@ -93,6 +93,9 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="exit 1 if any reference is left")
     ap.add_argument("--exclude", action="append", default=[], metavar="GLOB")
     a = ap.parse_args()
+    if not os.path.isdir(a.repo):
+        print(f"error: {a.repo} is not a directory", file=sys.stderr)
+        return 2
     found = scan(a.repo, a.exclude)
     if a.json:
         print(json.dumps({"count": len(found), "findings": found}, indent=2))
