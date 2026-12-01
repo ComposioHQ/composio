@@ -556,6 +556,34 @@ def _declare_like_the_sdk(func):
 
 
 @pytest.mark.skipif(not HAS_GENAI, reason="google-genai package not installed")
+def test_reserved_validate_property_stays_required_and_executes():
+    from composio_gemini import GeminiProvider
+
+    calls: list = []
+    tool = Tool.model_construct(
+        slug="CHECK",
+        description="Check",
+        input_parameters={
+            "type": "object",
+            "properties": {
+                "validate": {"type": "boolean", "description": "Run checks"},
+                "note": {"type": "string"},
+            },
+            "required": ["validate"],
+        },
+    )
+    fn = GeminiProvider().wrap_tool(
+        tool, lambda slug, arguments: calls.append(arguments) or {"data": {}}
+    )
+
+    declared = _declare_like_the_sdk(fn)
+    assert declared["required"] == ["validate_"]
+    assert declared["properties"]["validate_"]["description"] == "Run checks"
+    fn(validate_=True)
+    assert calls == [{"validate": True}]
+
+
+@pytest.mark.skipif(not HAS_GENAI, reason="google-genai package not installed")
 def test_declaration_keeps_schema_metadata_and_optional_params():
     from composio_gemini import GeminiProvider
     from google.genai import _extra_utils
@@ -939,6 +967,28 @@ class TestHandleResponse:
             slug="GITHUB_STAR_REPO",
             arguments={"repo": "composio/composio"},
         )
+
+    def test_restores_reserved_validate_name(self):
+        from composio_gemini import GeminiProvider
+
+        provider = GeminiProvider()
+        tool = create_mock_tool(
+            "CHECK",
+            "test",
+            input_parameters={
+                "type": "object",
+                "properties": {"validate": {"type": "boolean"}},
+                "required": ["validate"],
+            },
+        )
+        execute_tool = create_mock_execute_tool()
+        provider.wrap_tools([tool], execute_tool)
+
+        provider.handle_response(
+            self._create_mock_response([("CHECK", {"validate_": True})])
+        )
+
+        execute_tool.assert_called_once_with(slug="CHECK", arguments={"validate": True})
 
     def test_rejects_invalid_arguments_like_afc(self):
         """Manual function calling validates the source schema like the AFC callable."""

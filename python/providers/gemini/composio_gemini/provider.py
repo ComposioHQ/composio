@@ -27,6 +27,7 @@ from composio.utils.shared import (
     get_pydantic_signature_format_from_schema_params,
     json_schema_to_model,
     normalize_tool_arguments,
+    reserved_names,
     validate_and_serialize_tool_arguments,
 )
 
@@ -112,6 +113,15 @@ def _afc_annotation(annotation: t.Any, schema: t.Any = None) -> t.Any:
     if annotation is t.Any:
         return _literal_type(schema)
     return annotation
+
+
+def _schema_names(properties: t.Dict[str, t.Any]) -> t.Dict[str, str]:
+    """Map signature parameter names to the schema property names they came from.
+
+    The signature renames Pydantic-reserved properties (``validate`` becomes
+    ``validate_``), so the model sends the renamed key.
+    """
+    return {f"{name}_" if name in reserved_names else name: name for name in properties}
 
 
 def _afc_parameter(param: Parameter, schema: t.Any, required: bool) -> Parameter:
@@ -258,6 +268,9 @@ class GeminiProvider(AgenticProvider[t.Callable, list[t.Callable]], name="gemini
         # validation model needs them: without a default every optional field
         # would be required.
         args_schema = json_schema_to_model(aliases.schema, skip_default=False)
+        properties = aliases.schema.get("properties") or {}
+        required = set(aliases.schema.get("required") or [])
+        schema_names = _schema_names(properties)
         context = _execution_context(execute_tool)
         with self._lock:
             self._wrapped_tools.setdefault(context, {})[tool.slug] = _WrappedTool(
@@ -266,6 +279,7 @@ class GeminiProvider(AgenticProvider[t.Callable, list[t.Callable]], name="gemini
 
         def function(**kwargs: t.Any) -> t.Dict:
             """Composio tool execution wrapper."""
+            kwargs = {schema_names.get(k, k): v for k, v in kwargs.items()}
             kwargs = _to_serializable(kwargs)
             kwargs = validate_and_serialize_tool_arguments(
                 args_schema,
@@ -290,10 +304,12 @@ class GeminiProvider(AgenticProvider[t.Callable, list[t.Callable]], name="gemini
         # parameterized generics (e.g. List[str] instead of bare List).
         # The google-genai SDK requires parameterized array types — bare List
         # generates {"type": "ARRAY"} without "items", which the API rejects.
-        properties = aliases.schema.get("properties") or {}
-        required = set(aliases.schema.get("required") or [])
         sig_params = [
-            _afc_parameter(param, properties.get(param.name), param.name in required)
+            _afc_parameter(
+                param,
+                properties.get(schema_names.get(param.name, param.name)),
+                schema_names.get(param.name, param.name) in required,
+            )
             for param in get_pydantic_signature_format_from_schema_params(
                 schema_params=aliases.schema,
                 skip_default=True,
@@ -311,7 +327,7 @@ class GeminiProvider(AgenticProvider[t.Callable, list[t.Callable]], name="gemini
         # which Pydantic rejects; attach their description via ``__doc__``.
         annotations: t.Dict[str, t.Any] = {}
         for index, param in enumerate(sig_params):
-            prop_schema = properties.get(param.name)
+            prop_schema = properties.get(schema_names.get(param.name, param.name))
             if isinstance(param.annotation, type) and issubclass(
                 param.annotation, BaseModel
             ):
@@ -422,9 +438,13 @@ class GeminiProvider(AgenticProvider[t.Callable, list[t.Callable]], name="gemini
         function_responses: list = []
         for fc, execute_tool, aliases, args_schema in calls:
             # Same validate -> serialize -> alias sequence as the AFC callable.
+            schema_names = _schema_names(aliases.schema.get("properties") or {})
+            model_arguments = {
+                schema_names.get(k, k): v for k, v in dict(fc.args).items()
+            }
             arguments = validate_and_serialize_tool_arguments(
                 args_schema,
-                normalize_tool_arguments(_to_serializable(dict(fc.args))),
+                normalize_tool_arguments(_to_serializable(model_arguments)),
             )
             arguments = aliases.restore_arguments(arguments)
             result = execute_tool(slug=fc.name, arguments=arguments)
