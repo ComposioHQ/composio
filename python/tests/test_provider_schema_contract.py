@@ -243,6 +243,7 @@ def test_provider_rejects_unsupported_schema_before_execution(name, case):
         "nonproductive-reference-cycle": r"(?i)reference.*(?:cycle|progress)",
         "unresolved-reference": r"(?i)(?:unresolved|cannot resolve).*reference",
         "invalid-composition": r"(?i)nonempty array",
+        "invalid-schema-map": r"Invalid JSON Schema (?:properties|patternProperties): expected an object",
         "ambiguous-reference": r"(?i)ambiguous.*(?:reference|resource|anchor)",
     }
     with pytest.raises((ValueError, TypeError), match=messages[case.error]):
@@ -397,7 +398,10 @@ if SELECTED & {"openai_responses", "openai_agents"}:
         if case.construction_error:
             with pytest.raises(
                 (ValueError, TypeError),
-                match="(?i)reference.*(?:cycle|progress)|unresolved.*reference",
+                match=(
+                    "(?i)reference.*(?:cycle|progress)|unresolved.*reference"
+                    "|invalid json schema properties: expected an object"
+                ),
             ):
                 provider.wrap_tool(*args)
             assert not received

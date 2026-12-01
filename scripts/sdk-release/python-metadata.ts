@@ -32,6 +32,28 @@ const withVersion = (contents: string, pattern: RegExp, version: string) =>
     (_match, prefix: string, quote: string) => `${prefix}${quote}${version}${quote}`
   );
 
+/**
+ * The core requirement every Python provider declares: the coordinated core
+ * release, up to its next major. Providers never derive it from their own
+ * version, so a provider-only release cannot raise the floor past any core.
+ */
+export const pythonCoreRequirement = (coreVersion: string): string =>
+  `composio>=${coreVersion},<${Number(coreVersion.split('.')[0]) + 1}`;
+
+/** Rewrite every bare or ranged `composio` entry in a `field = [...]` dependency list. */
+const withCoreRequirement = (contents: string, field: string, coreVersion: string): string => {
+  const requirement = pythonCoreRequirement(coreVersion);
+  const array = new RegExp(
+    String.raw`(\b${field}\s*=\s*\[)((?:[^\]"'#]|\#[^\n]*(?:\n|$)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*)(\])`,
+    'g'
+  );
+  return contents.replace(
+    array,
+    (_match, prefix: string, entries: string, suffix: string) =>
+      `${prefix}${entries.replace(/(["'])composio(?:[<>=!~][^"']*)?\1/g, (_entry, quote: string) => `${quote}${requirement}${quote}`)}${suffix}`
+  );
+};
+
 /** Providers mirror their version in setup.py; the core package keeps it in pyproject.toml only. */
 const hasSetupMirror = (directory: string) => directory !== CORE_DIRECTORY;
 
@@ -102,20 +124,38 @@ interface Edit {
   readonly contents: string;
 }
 
-const editVersion = (absolutePath: string, pattern: RegExp, version: string, missing: string) =>
+const editVersion = (
+  absolutePath: string,
+  pattern: RegExp,
+  version: string,
+  missing: string,
+  coreVersion?: string
+) =>
   Effect.gen(function* () {
     const contents = yield* readFile(absolutePath);
     yield* ensure(pattern.test(contents), missing);
-    const updated = withVersion(contents, pattern, version);
+    const versioned = withVersion(contents, pattern, version);
+    const updated =
+      coreVersion === undefined
+        ? versioned
+        : withCoreRequirement(versioned, 'install_requires', coreVersion);
     return updated === contents
       ? undefined
       : ({ path: absolutePath, contents: updated } satisfies Edit);
   });
 
-const editPyProject = (absolutePath: string, directory: string, version: string) =>
+const editPyProject = (
+  absolutePath: string,
+  directory: string,
+  version: string,
+  coreVersion: string
+) =>
   Effect.gen(function* () {
     const contents = yield* readFile(absolutePath);
-    const updated = withVersion(contents, PROJECT_VERSION, version);
+    const versioned = withVersion(contents, PROJECT_VERSION, version);
+    const updated = hasSetupMirror(directory)
+      ? withCoreRequirement(versioned, 'dependencies', coreVersion)
+      : versioned;
     const project = yield* parsePyProject(updated);
     yield* ensure(
       project.project.version === version,
@@ -147,13 +187,17 @@ export const synchronizePythonMetadata = (
     );
     const path = yield* Path.Path;
     const packages = yield* discoverPythonPackages(cwd);
+    // Python core and every provider release together, so the core version
+    // providers require is the version this release gives the core package.
+    const coreVersion = version;
     const edits: Array<Edit | undefined> = [];
     for (const pkg of packages) {
       edits.push(
         yield* editPyProject(
           path.resolve(cwd, pkg.directory, 'pyproject.toml'),
           pkg.directory,
-          version
+          version,
+          coreVersion
         )
       );
       if (hasSetupMirror(pkg.directory))
@@ -162,7 +206,8 @@ export const synchronizePythonMetadata = (
             path.resolve(cwd, pkg.directory, 'setup.py'),
             SETUP_VERSION,
             version,
-            `Cannot find provider setup version in ${pkg.directory}/setup.py`
+            `Cannot find provider setup version in ${pkg.directory}/setup.py`,
+            coreVersion
           )
         );
     }

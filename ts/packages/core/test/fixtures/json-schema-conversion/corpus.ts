@@ -107,7 +107,9 @@ const StrictCase = z.object({
   ]),
   changes: z.array(StrictChange).optional(),
   arguments: z.array(StrictArguments).optional(),
-  constructionError: z.enum(['nonproductive-reference-cycle', 'unresolved-reference']).optional(),
+  constructionError: z
+    .enum(['nonproductive-reference-cycle', 'unresolved-reference', 'invalid-schema-map'])
+    .optional(),
 });
 
 const StrictCorpus = z.object({ cases: z.array(StrictCase).min(1) });
@@ -188,6 +190,7 @@ const RejectionCase = z.object({
     'unresolved-reference',
     'ambiguous-reference',
     'invalid-composition',
+    'invalid-schema-map',
   ]),
   keyword: z.string(),
 });

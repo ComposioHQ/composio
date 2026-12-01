@@ -177,7 +177,11 @@ class StrictCase(BaseModel):
     changes: t.Optional[t.List[StrictChange]] = None
     arguments: t.Optional[t.List[StrictArguments]] = None
     construction_error: t.Optional[
-        t.Literal["nonproductive-reference-cycle", "unresolved-reference"]
+        t.Literal[
+            "nonproductive-reference-cycle",
+            "unresolved-reference",
+            "invalid-schema-map",
+        ]
     ] = Field(default=None, alias="constructionError")
 
 
@@ -300,6 +304,7 @@ class RejectionCase(BaseModel):
         "unresolved-reference",
         "ambiguous-reference",
         "invalid-composition",
+        "invalid-schema-map",
     ]
     keyword: str
 

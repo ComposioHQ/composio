@@ -75,6 +75,8 @@ describe.each(builders)('source schema contract ($name)', builder => {
         'unresolved-reference': /Unresolved JSON Schema reference/,
         'ambiguous-reference': /Ambiguous JSON Schema resource/,
         'invalid-composition': /Invalid JSON Schema/,
+        'invalid-schema-map':
+          /Invalid JSON Schema (?:properties|patternProperties): expected an object/,
       };
       const message = messages[error];
       expect(() => builder.convert(schema)).toThrow(message);

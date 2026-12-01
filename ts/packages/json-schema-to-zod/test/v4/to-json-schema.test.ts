@@ -6,7 +6,11 @@ import type { JsonSchema } from '../../src/types';
 import { loadObjectCases, loadStrictCases } from '../fixtures/corpus';
 
 const everyCase = [
-  ...loadObjectCases().map(({ id, schema }) => ({ id: `object:${id}`, schema })),
+  ...loadObjectCases().map(({ id, schema }) => ({
+    id: `object:${id}`,
+    schema,
+    constructionError: undefined,
+  })),
   ...loadStrictCases().map(({ id, schema, constructionError }) => ({
     id: `strict:${id}`,
     schema,
@@ -18,11 +22,14 @@ describe('v4 JSON Schema rendering', () => {
   describe.each(['input', 'output'] as const)('with io %s', io => {
     it.each(everyCase)('renders $id', testCase => {
       const { schema } = testCase;
-      if ('constructionError' in testCase && testCase.constructionError) {
+      if (testCase.constructionError) {
         expect(() => jsonSchemaToZod(schema as JsonSchema)).toThrow(
-          testCase.constructionError === 'unresolved-reference'
-            ? /Unresolved JSON Schema reference/
-            : /Unsupported JSON Schema reference cycle without input progress/
+          {
+            'unresolved-reference': /Unresolved JSON Schema reference/,
+            'nonproductive-reference-cycle':
+              /Unsupported JSON Schema reference cycle without input progress/,
+            'invalid-schema-map': /Invalid JSON Schema properties: expected an object/,
+          }[testCase.constructionError]
         );
         return;
       }

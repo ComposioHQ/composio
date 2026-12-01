@@ -13,10 +13,9 @@ on:
       - 'mise.lock'
       - 'toolchain-versions.json'
       - 'python/pyproject.toml'
+      - 'python/config/coverage-json-schema.toml'
       - 'uv.lock'
       - 'python/requirements*.txt'
-      # The TypeSafe provider tests read the question corpus of the TypeScript provider.
-      - 'ts/packages/providers/typesafe/test/fixtures/question-corpus.json'
   pull_request:
     branches: [master, next, main]
     paths:
@@ -29,10 +28,9 @@ on:
       - 'mise.lock'
       - 'toolchain-versions.json'
       - 'python/pyproject.toml'
+      - 'python/config/coverage-json-schema.toml'
       - 'uv.lock'
       - 'python/requirements*.txt'
-      # The TypeSafe provider tests read the question corpus of the TypeScript provider.
-      - 'ts/packages/providers/typesafe/test/fixtures/question-corpus.json'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
@@ -93,7 +91,7 @@ jobs:
           # The free-form argument matrix fails, rather than skips, for every
           # provider this leg installs.
           echo "COMPOSIO_EXPECTED_PROVIDERS=$expected" >> "$GITHUB_ENV"
-          uv pip install hypothesis pytest pytest-mock
+          uv pip install hypothesis pytest pytest-mock 'pytest-cov>=7,<8'
 
       - name: Run Import Tests
         run: |
@@ -119,6 +117,7 @@ jobs:
             tests/test_provider.py::TestAgenticSkipDefaultsParity::test_autogen_signature_honors_skip_defaults \
             tests/test_provider.py::TestAgenticSkipDefaultsParity::test_autogen_signature_preserves_default \
             tests/test_provider_argument_serialization.py \
+            tests/test_provider_schema_contract.py \
             -v --tb=short
 
       - name: Test TypeSafe Provider
@@ -136,7 +135,14 @@ jobs:
         run: |
           cd python/
           source .venv/bin/activate
-          python -m pytest tests/ -v --tb=short
+          if [[ '${{ matrix.python-version }}' == '3.11' ]]; then
+            python -m pytest tests/ -v --tb=short --cov \
+              --cov-config=config/coverage-json-schema.toml \
+              --cov-report=term-missing --cov-report=json:schema-coverage.json
+            python scripts/check_json_schema_coverage.py schema-coverage.json
+          else
+            python -m pytest tests/ -v --tb=short
+          fi
 
       - name: Run Provider Package Tests
         run: |
@@ -147,6 +153,7 @@ jobs:
           python -m pytest providers/openai_agents/tests -v --tb=short
           python -m pytest providers/claude_agent_sdk/tests -v --tb=short
           python -m pytest providers/anthropic/tests -v --tb=short
+          python -m pytest providers/gemini/tests -v --tb=short
 
       - name: Test Package Installation
         run: |

@@ -172,10 +172,11 @@ class TestWrapTool:
         declaration = wrapped.function_declarations[0]
         assert declaration.name == "MY_TOOL"
         assert declaration.description == "Native description"
+        # Contract §10: the declaration is the source document (closed by §4),
+        # not a Pydantic round trip, so no generated model title appears.
         assert declaration.parameters_json_schema == {
             **tool.input_parameters,
             "additionalProperties": False,
-            "title": "GeneratedModel",
         }
 
     def test_executes_raw_arguments_and_processes_backend_errors(self):
@@ -362,20 +363,27 @@ class TestWrapTools:
 
 @requires_genai
 class TestHandleResponse:
-    def _create_mock_response(self, function_calls: list[tuple[str, dict]]):
-        parts = []
-        for name, args in function_calls:
-            part = MagicMock()
-            part.function_call = MagicMock()
-            part.function_call.name = name
-            part.function_call.args = args
-            parts.append(part)
-
-        response = MagicMock()
-        response.candidates = [MagicMock()]
-        response.candidates[0].content = MagicMock()
-        response.candidates[0].content.parts = parts
-        return response
+    def _create_mock_response(
+        self, function_calls: list[tuple[str, dict]], call_id: str | None = None
+    ):
+        # Real google-genai types: a mocked FunctionCall would hand the provider
+        # a MagicMock `id`, which no Gemini response can contain.
+        return genai_types.GenerateContentResponse(
+            candidates=[
+                genai_types.Candidate(
+                    content=genai_types.Content(
+                        parts=[
+                            genai_types.Part(
+                                function_call=genai_types.FunctionCall(
+                                    id=call_id, name=name, args=args
+                                )
+                            )
+                            for name, args in function_calls
+                        ]
+                    )
+                )
+            ]
+        )
 
     def test_executes_function_call(self):
         from composio_gemini import GeminiProvider
@@ -386,12 +394,14 @@ class TestHandleResponse:
         provider.wrap_tools([tool], execute_tool)
 
         response = self._create_mock_response(
-            [("GITHUB_STAR_REPO", {"repo": "composio/composio"})]
+            [("GITHUB_STAR_REPO", {"repo": "composio/composio"})], call_id="call-1"
         )
         function_responses, executed = provider.handle_response(response)
 
         assert executed is True
         assert len(function_responses) == 1
+        # The response echoes the call id so Gemini can pair them.
+        assert function_responses[0].function_response.id == "call-1"
         execute_tool.assert_called_once_with(
             slug="GITHUB_STAR_REPO",
             arguments={"repo": "composio/composio"},

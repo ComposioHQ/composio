@@ -232,6 +232,18 @@ describe('interpreter compatibility boundaries', () => {
     expect(validate({ p: 'one' }).valid).toBe(false);
   });
 
+  it('skips a malformed definition map instead of indexing it as schemas', () => {
+    // Construction rejects malformed `properties`/`patternProperties`
+    // (invalid-schema-map); other schema maps such as `$defs` stay inert here.
+    const validate = createInterpreter({
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      $defs: 5,
+    } as unknown as JsonSchema);
+    expect(validate({ a: 'x' }).valid).toBe(true);
+    expect(validate({ a: 1 }).valid).toBe(false);
+  });
+
   it('reports input the interpreter cannot represent as a guard failure', () => {
     const model = jsonSchemaToZod({ type: 'object', minProperties: 1 });
     const result = model.safeParse(1n);

@@ -11,15 +11,21 @@ const providersDir = path.resolve(__dirname, '../packages/providers');
 const corePkg = JSON.parse(fs.readFileSync(corePkgPackageJson, 'utf-8'));
 const coreVersion = corePkg.version;
 
-const providerDirs = fs.readdirSync(providersDir).filter(name => {
-  const fullPath = path.resolve(providersDir, name);
-  return fs.existsSync(path.join(fullPath, 'package.json'));
-});
+// Every published package that peers on core: the providers, plus
+// `@composio/experimental`, which a core major would otherwise strand.
+const packageDirs = [
+  ...fs
+    .readdirSync(providersDir)
+    .map(name => path.resolve(providersDir, name))
+    .filter(fullPath => fs.existsSync(path.join(fullPath, 'package.json'))),
+  path.resolve(__dirname, '../packages/experimental'),
+];
 
 let hasError = false;
 
-for (const dir of providerDirs) {
-  const pkgPath = path.resolve(providersDir, dir, 'package.json');
+for (const packageDir of packageDirs) {
+  const dir = path.basename(packageDir);
+  const pkgPath = path.join(packageDir, 'package.json');
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
 
   const peerDeps = pkg.peerDependencies || {};
@@ -42,5 +48,7 @@ for (const dir of providerDirs) {
 if (hasError) {
   process.exit(1);
 } else {
-  console.log('✅ All providers declare compatible @composio/core peerDependencies.');
+  console.log(
+    '✅ All providers and @composio/experimental declare compatible @composio/core peerDependencies.'
+  );
 }

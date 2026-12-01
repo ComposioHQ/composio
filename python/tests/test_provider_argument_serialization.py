@@ -644,11 +644,7 @@ def _matrix_call(row: str, input_parameters: t.Dict[str, t.Any], arguments):
     provider = _matrix_provider(row)
     tool = _make_tool(input_parameters)
     wrapped = provider.wrap_tool(tool, execute_tool)
-    try:
-        result = _matrix_invoke(row, provider, wrapped, arguments)
-    except pydantic.ValidationError as error:
-        # Gemini's callable raises; google-genai reports it back to the model.
-        result = error
+    result = _matrix_invoke(row, provider, wrapped, arguments)
     return received, result
 
 
@@ -891,8 +887,13 @@ def _rejection_error(row: str, result: t.Any) -> t.Optional[str]:
         assert result == "Tool input validation error"
         return None
     if row == "gemini":
-        assert isinstance(result, pydantic.ValidationError)
-        return str(result)
+        # handle_response returns the validation error to the model as a
+        # repair response rather than raising.
+        parts, handled = result
+        assert handled is True and len(parts) == 1
+        response = parts[0].function_response.response
+        assert response["error"] == "Invalid tool arguments"
+        return response["details"]
     if row == "autogen_ag2":
         # AG2 returns the tool result serialized into the function message.
         result = ast.literal_eval(result["content"])

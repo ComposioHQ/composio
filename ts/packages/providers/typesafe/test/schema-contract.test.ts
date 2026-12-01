@@ -16,7 +16,7 @@ describe('typescript/typesafe shared question projection contract', () => {
       const invalid = document.parse(testCase.schema);
       const source = invalid;
       expect(() => provider.wrapTool(toolForSchema(source))).toThrow(
-        /unsupported|unresolved|ambiguous|pattern|reference|nonempty array/i
+        /unsupported|unresolved|ambiguous|pattern|reference|nonempty array|expected an object/i
       );
     });
   }

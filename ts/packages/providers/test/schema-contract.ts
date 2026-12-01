@@ -43,7 +43,9 @@ export const providerStrictSchemaContract = (
         if (testCase.constructionError) {
           await expect(
             Promise.resolve().then(() => create(toolForSchema(structuredClone(testCase.schema))))
-          ).rejects.toThrow(/reference.*(?:cycle|progress)|unresolved.*reference/i);
+          ).rejects.toThrow(
+            /reference.*(?:cycle|progress)|unresolved.*reference|invalid json schema properties: expected an object/i
+          );
           return;
         }
         let harness: ProviderSchemaHarness;
@@ -151,6 +153,8 @@ export const providerSchemaContract = (
           expect(message).toMatch(/pattern|lookaround|backtracking/i);
         } else if (testCase.error === 'invalid-composition') {
           expect(message).toContain(testCase.keyword);
+        } else if (testCase.error === 'invalid-schema-map') {
+          expect(message).toContain(`Invalid JSON Schema ${testCase.keyword}: expected an object`);
         } else if (testCase.error === 'ambiguous-reference') {
           expect(message).toMatch(/ambiguous.*(?:reference|resource|anchor)/i);
         } else if (testCase.error === 'unresolved-reference') {

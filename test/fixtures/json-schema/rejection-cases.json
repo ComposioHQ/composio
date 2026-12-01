@@ -341,6 +341,45 @@
       },
       "error": "unsupported-vocabulary",
       "keyword": "$schema"
+    },
+    {
+      "id": "invalid-array-properties",
+      "schema": {
+        "type": "object",
+        "properties": [
+          {
+            "name": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "error": "invalid-schema-map",
+      "keyword": "properties"
+    },
+    {
+      "id": "invalid-string-patternProperties",
+      "schema": {
+        "type": "object",
+        "patternProperties": "^x_"
+      },
+      "error": "invalid-schema-map",
+      "keyword": "patternProperties"
+    },
+    {
+      "id": "invalid-nested-properties-beside-default",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "cfg": {
+            "type": "object",
+            "properties": [],
+            "default": {}
+          }
+        }
+      },
+      "error": "invalid-schema-map",
+      "keyword": "properties"
     }
   ]
 }

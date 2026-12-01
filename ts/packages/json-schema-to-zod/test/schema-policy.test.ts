@@ -34,9 +34,12 @@ describe('effective schema normalization', () => {
       const { schema } = testCase;
       if ('constructionError' in testCase && testCase.constructionError) {
         expect(() => prepareJsonSchemaObjectPolicy(schema)).toThrow(
-          testCase.constructionError === 'unresolved-reference'
-            ? /Unresolved JSON Schema reference/
-            : /Unsupported JSON Schema reference cycle without input progress/
+          {
+            'unresolved-reference': /Unresolved JSON Schema reference/,
+            'nonproductive-reference-cycle':
+              /Unsupported JSON Schema reference cycle without input progress/,
+            'invalid-schema-map': /Invalid JSON Schema properties: expected an object/,
+          }[testCase.constructionError]
         );
         return;
       }

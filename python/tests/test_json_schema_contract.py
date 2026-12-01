@@ -103,6 +103,10 @@ def test_unsupported_schema_contracts_fail_during_construction(case):
         assert "ambiguous json schema resource" in message
     elif case.error == "invalid-composition":
         assert "expected a nonempty array" in message
+    elif case.error == "invalid-schema-map":
+        assert (
+            f"invalid json schema {case.keyword.lower()}: expected an object" in message
+        )
     else:
         assert "pattern" in message
 

@@ -44,7 +44,7 @@ else:
 print(response.text)
 ```
 
-For tools fetched with `composio.tools.get(user_id=...)`, call `handle_response(response, user_id=..., tools=tools)` instead. Pass the exact fetched `tools` to keep each response bound to its schema and executor, including concurrent fetches for the same user. Always pass the user or session when one provider serves multiple users. A response alone does not identify its execution context.
+For tools fetched with `composio.tools.get(user_id=...)`, call `handle_response(response, user_id=..., tools=tools)` instead. Pass the exact fetched `tools` to keep each response bound to its schema and executor. This is required once the same tool has been fetched more than once for a user or session, whether the fetches are concurrent or sequential, such as calling `session.tools()` again. Always pass the user or session when one provider serves multiple users. A response alone does not identify its execution context.
 
 ## Migration from callable tools
 
