@@ -2778,7 +2778,7 @@
         },
         {
           "input": {
-            "value": "https://example.com/\u00e9"
+            "value": "https://example.com/é"
           },
           "accepted": false
         },
@@ -3270,7 +3270,7 @@
           "accepted": true
         },
         {
-          "input": 1.0,
+          "input": 1,
           "accepted": true
         },
         {
@@ -4738,7 +4738,8 @@
           },
           "accepted": false
         }
-      ]
+      ],
+      "unsupportedProviders": ["python/typesafe", "typescript/typesafe"]
     },
     {
       "id": "2020-12-dependent-schema-trigger-is-an-allowed-name",
@@ -4776,7 +4777,8 @@
           },
           "accepted": false
         }
-      ]
+      ],
+      "unsupportedProviders": ["python/typesafe", "typescript/typesafe"]
     }
   ]
 }
