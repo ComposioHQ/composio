@@ -156,7 +156,8 @@ function createWorld(init: WorldInit = {}) {
         const error = w.failOn?.('get', String(number));
         return error ? Effect.fail(error) : Effect.sync(() => issue(number));
       },
-      listByLabel: () => Effect.succeed((init.openFailed ?? []).map(number => ({ number, state: 'open', labels: [] }))),
+      listByLabel: () =>
+        Effect.sync(() => (init.openFailed ?? []).map(number => ({ number, state: w.state, labels: [...w.labels] }))),
       listComments: () => Effect.succeed(init.githubComments ?? []),
       canWrite: () =>
         Effect.suspend(() => {
@@ -480,18 +481,22 @@ describe('apply', () => {
       commentBy('helper[bot]', 'NONE', 'Bot'),
       commentBy('sohambasu963', 'NONE', 'User', 'Thanks, fixed now.', 80603154),
     ];
-    const w = createWorld({ state: 'closed', labels: ['support', FORWARDED], githubComments });
+    const w = createWorld({ state: 'closed', labels: ['support', FORWARDED], githubComments, openFailed: [42] });
     w.plainState.failComment = true;
     const event = { eventName: 'issue_comment', payload: { action: 'created', comment }, actor: 'outsider' } as const;
     expect(await w.run(applyOne(none), event)).toBeDefined();
     expect(w.sorted()).toEqual(['support', 'support: forward failed', FORWARDED]);
     w.plainState.failComment = false;
+    expect(await w.run(classify)).toBeUndefined();
+    expect(w.outputs.get('classification')).toBe(JSON.stringify(sweep));
+    expect(JSON.parse(w.outputs.get('batches') ?? '[]')).toMatchObject([{ numbers: [42] }]);
     expect(await w.run(applyOne(sweep))).toBeUndefined();
-    expect(await w.run(applyOne(none), { ...event, attempt: 2 })).toBeUndefined();
     expect(w.sorted()).toEqual(['support', FORWARDED]);
     expect(w.world.state).toBe('closed');
     expect(w.plainState.chats).toHaveLength(1);
     expect(w.plainState.notes.slice(1)).toEqual([expect.stringContaining('Still broken.')]);
+    expect(await w.run(applyOne(none), { ...event, attempt: 2 })).toBeUndefined();
+    expect(w.plainState.notes.slice(1)).toHaveLength(1);
   });
 
   test('the reporter reply survives a failed redirect recovery and is replayed by a dispatch', async () => {
