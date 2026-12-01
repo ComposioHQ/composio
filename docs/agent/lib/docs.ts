@@ -2,9 +2,8 @@
  * Shared docs access for the agent's retrieval tools.
  *
  * Builds a lazy in-memory index over `content/` (docs, reference, examples,
- * toolkits and the public knowledge base guides under `content/kb`), maps page
- * URLs to files, and flags legacy pages so the search tool can heavily downrank
- * them.
+ * toolkits), maps page URLs to files, and flags legacy pages so the search tool
+ * can heavily downrank them.
  */
 
 import { resolveToolkitCount } from '../../lib/toolkit-count';
@@ -45,7 +44,7 @@ function resolveAppRoot(): string {
 
 const APP_ROOT = resolveAppRoot();
 const CONTENT_ROOT = join(APP_ROOT, 'content');
-const COLLECTIONS = ['docs', 'reference', 'examples', 'toolkits', 'kb'] as const;
+const COLLECTIONS = ['docs', 'reference', 'examples', 'toolkits'] as const;
 
 /** URL prefixes for the legacy, pre-session / direct-execution docs. */
 const LEGACY_URL_PATTERNS = [
@@ -178,7 +177,6 @@ export function urlFromContentPath(absPath: string): string | undefined {
   if (collection === 'docs') return `/docs/${parts.join('/')}`.replace(/\/index$/, '');
   if (collection === 'examples') return `/examples/${parts.join('/')}`.replace(/\/index$/, '');
   if (collection === 'reference') return `/reference/${parts.join('/')}`.replace(/\/index$/, '');
-  if (collection === 'kb') return `/kb/${parts.join('/')}`.replace(/\/index$/, '');
   if (collection === 'toolkits') {
     if (parts[0] === 'faq') return undefined;
     return `/toolkits/${parts.join('/')}`.replace(/\/index$/, '');

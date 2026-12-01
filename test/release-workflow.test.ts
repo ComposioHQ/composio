@@ -459,12 +459,8 @@ if (
   const publicTsReleaseWorkspaces = readTypeScriptWorkspacePackages().filter(
     ({ manifest }) => manifest.private !== true
   );
-  // @typesafe-ai/sdk 0.6.0 terminates the process after a handled cancellation on Node
-  // releases before 24.17 (typesafe-ai/typesafe-sdk-js#2), so that provider advertises a
-  // higher floor until the SDK is fixed.
   const NODE_VERSION_EXCEPTIONS = {
     '@composio/eve': '>=24',
-    '@composio/typesafe': '>=24.17.0',
   };
   const invalidNodeEngines = publicTsReleaseWorkspaces.filter(
     ({ manifest }) =>
@@ -772,7 +768,10 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     mkdirSync(fakeBin);
     const fixturePath = join(fixtureDir, 'assets.json');
     const ghPath = join(fakeBin, 'gh');
-    writeFileSync(ghPath, '#!/bin/sh\ncat "$CLI_RELEASE_ASSETS_FIXTURE"\n');
+    writeFileSync(
+      ghPath,
+      '#!/bin/sh\ncase "$*" in *"release list"*) echo "@composio/cli@1.2.3" ;; *) cat "$CLI_RELEASE_ASSETS_FIXTURE" ;; esac\n'
+    );
     chmodSync(ghPath, 0o755);
     const assets = [
       'composio-linux-x64.zip',
@@ -805,6 +804,126 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     const complete = verify(assets);
     if (complete.status !== 0) {
       throw new Error(`complete CLI release must pass verification: ${complete.stderr}`);
+    }
+    const arm64Asset = { name: 'composio-windows-aarch64.zip', state: 'uploaded' };
+    [true, false].forEach(x64Verified => {
+      [true, false].forEach(arm64Verified => {
+        const rows = assets.filter(
+          asset => asset.name !== 'composio-windows-x64.zip' || x64Verified
+        );
+        if (arm64Verified) rows.push(arm64Asset);
+        const result = verify(rows, {
+          WINDOWS_VERIFIED: String(x64Verified),
+          WINDOWS_ARM64_VERIFIED: String(arm64Verified),
+        });
+        if (result.status !== 0) {
+          throw new Error(
+            `independent Windows outcomes must verify (${x64Verified}, ${arm64Verified}): ${result.stdout}`
+          );
+        }
+      });
+    });
+    const unexpectedArm64 = verify([...assets, arm64Asset]);
+    if (unexpectedArm64.status === 0 || !unexpectedArm64.stdout.includes('unexpected assets')) {
+      throw new Error(
+        'legacy verifier callers must not require or accept an unverified ARM64 archive'
+      );
+    }
+    const missingArm64 = verify(assets, { WINDOWS_ARM64_VERIFIED: 'true' });
+    const pendingArm64 = verify([...assets, { ...arm64Asset, state: 'new' }], {
+      WINDOWS_ARM64_VERIFIED: 'true',
+    });
+    [missingArm64, pendingArm64].forEach(result => {
+      if (result.status === 0 || !result.stdout.includes(arm64Asset.name)) {
+        throw new Error('verified Windows ARM64 must be uploaded before publication');
+      }
+    });
+    const selectionOutput = join(fixtureDir, 'selection.out');
+    const selectInstallTargets = (rows, extraEnv = {}) => {
+      writeFileSync(fixturePath, JSON.stringify({ assets: rows }));
+      writeFileSync(selectionOutput, '');
+      const result = spawnSync(
+        'bash',
+        [
+          new URL(
+            '../.github/scripts/cli-release/resolve-windows-install-targets.sh',
+            import.meta.url
+          ).pathname,
+        ],
+        {
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PATH: `${fakeBin}:${process.env.PATH}`,
+            CLI_RELEASE_ASSETS_FIXTURE: fixturePath,
+            GITHUB_OUTPUT: selectionOutput,
+            VERSION_INPUT: '1.2.3',
+            WINDOWS_X64: 'auto',
+            WINDOWS_ARM64: 'auto',
+            ...extraEnv,
+          },
+        }
+      );
+      const output = Object.fromEntries(
+        readFileSync(selectionOutput, 'utf8')
+          .trim()
+          .split('\n')
+          .filter(Boolean)
+          .map(line => {
+            const equals = line.indexOf('=');
+            return [line.slice(0, equals), line.slice(equals + 1)];
+          })
+      );
+      return { ...result, output };
+    };
+    [true, false].forEach(hasX64 => {
+      [true, false].forEach(hasArm64 => {
+        const rows = assets.filter(asset => asset.name !== 'composio-windows-x64.zip' || hasX64);
+        if (hasArm64) rows.push(arm64Asset);
+        const selection = selectInstallTargets(rows);
+        const expected = [
+          ...(hasX64 ? [{ arch: 'x64', runner: 'windows-2025' }] : []),
+          ...(hasArm64 ? [{ arch: 'arm64', runner: 'windows-11-arm' }] : []),
+        ];
+        if (
+          selection.status !== 0 ||
+          JSON.stringify(JSON.parse(selection.output.matrix)) !== JSON.stringify(expected) ||
+          selection.output.release_tag !== '@composio/cli@1.2.3'
+        ) {
+          throw new Error(
+            `published Windows selection must match available assets: ${selection.stderr}`
+          );
+        }
+      });
+    });
+    const requiredMissing = selectInstallTargets(assets, { WINDOWS_ARM64: 'true' });
+    const pendingRequired = selectInstallTargets([...assets, { ...arm64Asset, state: 'new' }], {
+      WINDOWS_ARM64: 'true',
+    });
+    [requiredMissing, pendingRequired].forEach(result => {
+      if (result.status === 0 || !result.stderr.includes(arm64Asset.name)) {
+        throw new Error('explicit Windows ARM64 installation must reject absent or pending assets');
+      }
+    });
+    const explicitX64Missing = selectInstallTargets([], { WINDOWS_X64: 'true' });
+    if (
+      explicitX64Missing.status === 0 ||
+      !explicitX64Missing.stderr.includes('composio-windows-x64.zip')
+    ) {
+      throw new Error('explicit Windows x64 installation must reject missing assets');
+    }
+    const noInstall = selectInstallTargets([...assets, arm64Asset], {
+      WINDOWS_X64: 'false',
+      WINDOWS_ARM64: 'false',
+    });
+    if (noInstall.status !== 0 || noInstall.output.matrix !== '[]') {
+      throw new Error('explicitly omitted Windows platforms must not schedule installation');
+    }
+    const latestInstall = selectInstallTargets([...assets, arm64Asset], {
+      VERSION_INPUT: 'latest',
+    });
+    if (latestInstall.status !== 0 || latestInstall.output.release_tag !== '@composio/cli@1.2.3') {
+      throw new Error('latest published Windows checks must pin the resolved stable release');
     }
     const withoutWindows = assets.filter(asset => asset.name !== 'composio-windows-x64.zip');
     const missing = verify(withoutWindows);
@@ -846,7 +965,7 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     const binariesDir = join(fixtureDir, 'binaries');
     mkdirSync(fakeBin);
     mkdirSync(binariesDir);
-    for (const name of ['composio-linux-x64.zip', 'checksums.txt']) {
+    for (const name of ['composio-linux-x64.zip', 'composio-windows-x64.zip', 'checksums.txt']) {
       writeFileSync(join(binariesDir, name), '');
     }
     const ghLog = join(fixtureDir, 'gh.log');
@@ -858,7 +977,7 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
         'echo "$*" >> "$GH_LOG"',
         'case "$*" in',
         '  *isDraft*) echo true ;;',
-        '  *assets*) printf "%s\\n" composio-linux-x64.zip composio-windows-x64.zip checksums.txt ;;',
+        '  *assets*) printf "%s\\n" composio-linux-x64.zip composio-windows-x64.zip composio-windows-aarch64.zip checksums.txt ;;',
         'esac',
         '',
       ].join('\n')
@@ -890,7 +1009,7 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     if (
       resumed.status !== 0 ||
       deletions.length !== 1 ||
-      !deletions[0].includes('composio-windows-x64.zip')
+      !deletions[0].includes('composio-windows-aarch64.zip')
     ) {
       throw new Error(
         `a resumed draft must drop only the assets this run does not ship: ${resumed.stderr}${deletions.join('\n')}`

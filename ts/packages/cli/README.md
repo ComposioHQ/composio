@@ -13,13 +13,17 @@ The CLI is built using:
 - [Bun](https://bun.sh/)
 - [Vitest](https://vitest.dev/)
 
-## Windows x64 (experimental)
+<a id="windows-x64-experimental"></a>
+
+## Windows x64 and ARM64 (experimental)
 
 Run in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
 ```
+
+The installer selects the native x64 or ARM64 bundle, including from an emulated PowerShell session.
 
 See [INSTALL.md](../../../INSTALL.md#windows-x64-experimental) for options, requirements, and known limitations.
 
