@@ -14,7 +14,7 @@ Set `COMPOSIO_API_KEY` (create one at https://dashboard.composio.dev/settings) a
 
 Pin `@typesafe-ai/sdk` to an exact version in the supported range `>=0.7.0 <0.8.0`.
 
-Use Node.js 22.22.3 or newer.
+Use Node.js 22.22.3 or newer. TypeSafe SDK 0.7.0 can fail to read response bodies on Bun.
 
 ## Quickstart
 

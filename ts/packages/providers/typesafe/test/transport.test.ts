@@ -149,7 +149,7 @@ describe('the client the provider builds', () => {
     expect(debug).not.toHaveBeenCalled();
   });
 
-  it('maps mid-response cancellation without an unhandled rejection on Node.js 22', async () => {
+  it('maps mid-response cancellation without an unhandled rejection', async () => {
     const server = createServer((_request, response) => {
       response.writeHead(200, { 'content-type': 'application/json' });
       response.flushHeaders();
