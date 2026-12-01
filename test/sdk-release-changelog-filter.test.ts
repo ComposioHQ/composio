@@ -16,19 +16,9 @@ test('suppresses SDK changelog automation and optionally skips generated CLI doc
   );
   await writeText(release, '---\ntitle: Release\nsdkRelease: "51"\n---\nChanges\n');
   await writeText(cli, '---\ntitle: CLI release\ncliRelease: "0.6.5"\n---\nChanges\n');
-  const filter = await resolvePath('scripts/sdk-release/changelog-filter.sh');
-  const kept = (flag?: string) =>
-    runRelease(
-      run('bash', [
-        '-c',
-        `printf '%s\\n' "$1" "$2" "$3" | bash "$0" "\${@:4}"`,
-        filter,
-        ordinary,
-        release,
-        cli,
-        ...(flag ? [flag] : []),
-      ])
-    );
+  const filter = await resolvePath('scripts/sdk-release/changelog-filter.ts');
+  const input = [ordinary, release, cli].join('\n') + '\n';
+  const kept = (...args: string[]) => runRelease(run('bun', [filter, ...args], { input }));
   expect(await kept()).toBe(`${ordinary}\n${cli}\n`);
   expect(await kept('--skip-cli-releases')).toBe(`${ordinary}\n`);
 });

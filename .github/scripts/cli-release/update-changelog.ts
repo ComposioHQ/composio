@@ -1,5 +1,12 @@
-import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { Config, Effect, FileSystem, Path, Stdio, Stream } from 'effect';
+import { Command } from 'effect/cli';
+import {
+  ensure,
+  fail,
+  run,
+  runMain,
+  withoutReleaseTokens,
+} from '../../../scripts/sdk-release/runtime';
 
 const packageChangelogPath = 'ts/packages/cli/CHANGELOG.md';
 const docsChangelogDir = 'docs/content/changelog';
@@ -18,26 +25,27 @@ function splitChangelog(markdown: string) {
   };
 }
 
-function pendingNotes(markdown: string): Note[] {
-  // Older stable tags predate the Unreleased section.
-  if (!markdown.startsWith(header + '\n')) return [];
+const pendingNotes = (markdown: string) =>
+  Effect.gen(function* () {
+    // Older stable tags predate the Unreleased section.
+    if (!markdown.startsWith(header + '\n')) return [];
 
-  const notes: Note[] = [];
-  let heading = '';
-  const { unreleased } = splitChangelog(markdown);
-  for (const block of unreleased.split(/(?=^### |^- )/m)) {
-    const text = block.trimEnd();
-    if (!text) continue;
-    if (text.startsWith('### ') && !text.includes('\n')) {
-      heading = text;
-    } else if (text.startsWith('- ')) {
-      notes.push({ heading, text });
-    } else {
-      throw new Error(`Unexpected Unreleased content: ${text}`);
+    const notes: Note[] = [];
+    let heading = '';
+    const { unreleased } = splitChangelog(markdown);
+    for (const block of unreleased.split(/(?=^### |^- )/m)) {
+      const text = block.trimEnd();
+      if (!text) continue;
+      if (text.startsWith('### ') && !text.includes('\n')) {
+        heading = text;
+      } else if (text.startsWith('- ')) {
+        notes.push({ heading, text });
+      } else {
+        return yield* fail(`Unexpected Unreleased content: ${text}`);
+      }
     }
-  }
-  return notes;
-}
+    return notes;
+  });
 
 function withoutNotes(notes: Note[], removed: Note[]): Note[] {
   const counts = new Map<string, number>();
@@ -62,110 +70,128 @@ function renderNotes(notes: Note[]): string {
   return blocks.join('\n\n');
 }
 
-export function rollChangelog(
+export const rollChangelog = (
   current: string,
   releases: { tag: string; markdown: string }[],
   repository: string
-): string {
-  if (!current.startsWith(header + '\n')) {
-    throw new Error('CLI changelog is missing its Unreleased section');
-  }
-  if (releases.length < 2) return current;
+) =>
+  Effect.gen(function* () {
+    yield* ensure(
+      current.startsWith(header + '\n'),
+      'CLI changelog is missing its Unreleased section'
+    );
+    if (releases.length < 2) return current;
 
-  let { history } = splitChangelog(current);
-  let pending = pendingNotes(current);
-  // Version sections contain both notes and standalone text such as compare links.
-  const previouslyShipped = new Set(
-    history
-      .split(/(?=^#{2,3} |^- |^\n\S)/m)
-      .filter(block => block.startsWith('- '))
-      .map(block => block.trimEnd())
-  );
+    let { history } = splitChangelog(current);
+    let pending = yield* pendingNotes(current);
+    // Version sections contain both notes and standalone text such as compare links.
+    const previouslyShipped = new Set(
+      history
+        .split(/(?=^#{2,3} |^- |^\n\S)/m)
+        .filter(block => block.startsWith('- '))
+        .map(block => block.trimEnd())
+    );
 
-  for (let index = 1; index < releases.length; index++) {
-    const previous = releases[index - 1];
-    const release = releases[index];
+    for (let index = 1; index < releases.length; index++) {
+      const previous = releases[index - 1];
+      const release = releases[index];
+      const version = release.tag.slice(tagPrefix.length);
+      for (const { text } of yield* pendingNotes(previous.markdown)) previouslyShipped.add(text);
+      const releaseNotes = yield* pendingNotes(release.markdown);
+      const shipped = releaseNotes.filter(({ text }) => !previouslyShipped.has(text));
+      pending = withoutNotes(pending, releaseNotes);
+      const notes = renderNotes(shipped);
+      const compare = `[Compare with ${previous.tag.slice(tagPrefix.length)}](https://github.com/${repository}/compare/${encodeURIComponent(previous.tag)}...${encodeURIComponent(release.tag)})`;
+      history = [`## ${version}`, notes, compare, history].filter(Boolean).join('\n\n');
+    }
+
+    return [header, renderNotes(pending), history].filter(Boolean).join('\n\n');
+  });
+
+const writePublicEntry = (changelog: string, release: PublishedRelease, repository: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
     const version = release.tag.slice(tagPrefix.length);
-    for (const { text } of pendingNotes(previous.markdown)) previouslyShipped.add(text);
-    const releaseNotes = pendingNotes(release.markdown);
-    const shipped = releaseNotes.filter(({ text }) => !previouslyShipped.has(text));
-    pending = withoutNotes(pending, releaseNotes);
-    const notes = renderNotes(shipped);
-    const compare = `[Compare with ${previous.tag.slice(tagPrefix.length)}](https://github.com/${repository}/compare/${encodeURIComponent(previous.tag)}...${encodeURIComponent(release.tag)})`;
-    history = [`## ${version}`, notes, compare, history].filter(Boolean).join('\n\n');
-  }
+    const date = release.publishedAt.slice(0, 10);
+    const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    if (!dateParts) return yield* fail(`Missing or invalid publication date for ${release.tag}`);
+    const [, year, month, day] = dateParts;
+    const file = path.join(
+      docsChangelogDir,
+      `${month}-${day}-${year.slice(-2)}-cli-${version.replaceAll('.', '-')}.mdx`
+    );
+    const heading = `## ${version}\n`;
+    const section = changelog.split(/\n(?=## )/).find(block => block.startsWith(heading));
+    if (!section) return yield* fail(`Missing CLI changelog section for ${release.tag}`);
 
-  return [header, renderNotes(pending), history].filter(Boolean).join('\n\n');
-}
+    const notes = section
+      .slice(heading.length)
+      .trim()
+      .replace(/(?:^|\n+)\[Compare with [^\n]+$/, '');
+    const frontmatter = [
+      '---',
+      `title: "CLI ${version}"`,
+      `date: "${date}"`,
+      `cliRelease: "${version}"`,
+      '---',
+    ].join('\n');
+    const link = `[GitHub release notes](https://github.com/${repository}/releases/tag/${encodeURIComponent(release.tag)})`;
+    const contents = [frontmatter, notes, link].filter(Boolean).join('\n\n') + '\n';
 
-function writePublicEntry(changelog: string, release: PublishedRelease, repository: string) {
-  const version = release.tag.slice(tagPrefix.length);
-  const date = release.publishedAt.slice(0, 10);
-  const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
-  if (!dateParts) throw new Error(`Missing or invalid publication date for ${release.tag}`);
-  const [, year, month, day] = dateParts;
-  const file = `${docsChangelogDir}/${month}-${day}-${year.slice(-2)}-cli-${version.replaceAll('.', '-')}.mdx`;
-  const heading = `## ${version}\n`;
-  const section = changelog.split(/\n(?=## )/).find(block => block.startsWith(heading));
-  if (!section) throw new Error(`Missing CLI changelog section for ${release.tag}`);
+    yield* fs
+      .writeFileString(file, contents, { flag: 'wx' })
+      .pipe(Effect.catchReason('PlatformError', 'AlreadyExists', () => Effect.void));
+  });
 
-  const notes = section
-    .slice(heading.length)
-    .trim()
-    .replace(/(?:^|\n+)\[Compare with [^\n]+$/, '');
-  const frontmatter = [
-    '---',
-    `title: "CLI ${version}"`,
-    `date: "${date}"`,
-    `cliRelease: "${version}"`,
-    '---',
-  ].join('\n');
-  const link = `[GitHub release notes](https://github.com/${repository}/releases/tag/${encodeURIComponent(release.tag)})`;
-  const contents = [frontmatter, notes, link].filter(Boolean).join('\n\n') + '\n';
+const git = (...args: string[]) => run('git', args, { env: withoutReleaseTokens });
 
-  try {
-    writeFileSync(file, contents, { flag: 'wx' });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-  }
-}
-
-function git(...args: string[]): string {
-  return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
-}
-
-if (import.meta.main) {
-  const repository = process.env.GH_REPO ?? 'ComposioHQ/composio';
-  const current = readFileSync(packageChangelogPath, 'utf8');
+const updateChangelog = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const stdio = yield* Stdio.Stdio;
+  const repository = yield* Config.String('GH_REPO').pipe(
+    Config.withDefault('ComposioHQ/composio')
+  );
+  const current = yield* fs.readFileString(packageChangelogPath);
   const version = splitChangelog(current).history.match(/^## (\d+\.\d+\.\d+)\n/)?.[1];
-  if (!version) throw new Error('CLI changelog is missing its latest stable version');
+  if (!version) return yield* fail('CLI changelog is missing its latest stable version');
 
-  // gh supplies published stable releases. Sort the matching, checked-out tags
-  // numerically and use only the releases after the last documented version.
+  // GitHub supplies published stable releases. Local tags supply their order and contents.
+  const input = yield* stdio.stdin.pipe(Stream.decodeText(), Stream.mkString);
   const published = new Map<string, string>();
-  for (const line of readFileSync(0, 'utf8').trim().split('\n')) {
+  for (const line of input.trim().split('\n')) {
     const [tag, publishedAt] = line.split('\t');
     if (stableTag.test(tag)) published.set(tag, publishedAt ?? '');
   }
-  const tags = git('tag', '--list', '--sort=version:refname', '@composio/cli@*')
+  const localTags = yield* git('tag', '--list', '--sort=version:refname', '@composio/cli@*');
+  const tags = localTags
     .trim()
     .split('\n')
     .flatMap(tag => {
       const publishedAt = published.get(tag);
       return publishedAt === undefined ? [] : [{ tag, publishedAt }];
     });
-  if (tags.length !== published.size)
-    throw new Error('Published CLI release tags are missing locally');
+  yield* ensure(tags.length === published.size, 'Published CLI release tags are missing locally');
   const baseline = tags.findIndex(({ tag }) => tag === tagPrefix + version);
-  if (baseline === -1) throw new Error(`No published CLI release found for ${version}`);
+  if (baseline === -1) return yield* fail(`No published CLI release found for ${version}`);
+
   // A manually built beta may come from a release branch outside next.
-  const releases = tags.slice(baseline).map(release => ({
-    ...release,
-    markdown: git('show', `refs/tags/${release.tag}:${packageChangelogPath}`),
-  }));
-  const changelog = rollChangelog(current, releases, repository);
+  const releases = yield* Effect.forEach(tags.slice(baseline), release =>
+    git('show', `refs/tags/${release.tag}:${packageChangelogPath}`).pipe(
+      Effect.map(markdown => ({ ...release, markdown }))
+    )
+  );
+  const changelog = yield* rollChangelog(current, releases, repository);
   // Include the baseline so a rerun can recover a missing public entry after
   // the package changelog has already been rolled.
-  for (const release of releases) writePublicEntry(changelog, release, repository);
-  if (changelog !== current) writeFileSync(packageChangelogPath, changelog);
-}
+  for (const release of releases) yield* writePublicEntry(changelog, release, repository);
+  if (changelog !== current) yield* fs.writeFileString(packageChangelogPath, changelog);
+});
+
+const command = Command.make('update-cli-changelog', {}, () => updateChangelog).pipe(
+  Command.withDescription(
+    'Update the CLI changelogs from published stable tags and dates supplied as TSV on stdin.'
+  )
+);
+
+if (import.meta.main) runMain(Command.run(command, { version: '1', renderErrors: false }));

@@ -38,6 +38,7 @@ jobs:
       - uses: ./.github/actions/setup-node-pnpm-bun
         with:
           enable-caching: 'false'
+      - run: pnpm install --filter . --frozen-lockfile --ignore-scripts
       - run: bun test ./.github/scripts/cli-release/update-changelog.test.ts
       - name: Update the changelog from published stable tags
         env:
