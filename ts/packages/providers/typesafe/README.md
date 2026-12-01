@@ -7,14 +7,14 @@ Jev is not an LLM and has no tool calling. It takes a state plus typed questions
 ## Installation
 
 ```bash
-npm install @composio/core @composio/typesafe @typesafe-ai/sdk@0.6.0 zod
+npm install @composio/core @composio/typesafe @typesafe-ai/sdk@0.7.0 zod
 ```
 
 Set `COMPOSIO_API_KEY` (create one at https://dashboard.composio.dev/settings) and `TYPESAFE_API_KEY` in your environment.
 
-Pin `@typesafe-ai/sdk` to an exact version. It is a young 0.x package and 0.6.0 was a breaking release, so this provider accepts `>=0.6.0 <0.7.0` only.
+Pin `@typesafe-ai/sdk` to an exact version in the supported range `>=0.7.0 <0.8.0`.
 
-This package needs Node.js 24.17 or newer. `@typesafe-ai/sdk` 0.6.0 terminates the process after a cancelled request on older Node.js releases, even when you catch the error ([typesafe-sdk-js#2](https://github.com/typesafe-ai/typesafe-sdk-js/issues/2)).
+Use Node.js 22.22.3 or newer.
 
 ## Quickstart
 

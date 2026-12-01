@@ -14,17 +14,19 @@ The TypeSafe provider lets [Jev](https://docs.typesafe.ai/introduction) choose a
 
 <PackageInstall packages="composio composio-typesafe typesafe-sdk==0.6.0" ecosystem="python" />
 
+The Python provider supports `typesafe-sdk` 0.6.x. Pin it to `0.6.0`.
+
 </Tab>
 <Tab value="TypeScript">
 
-Use Node.js 24.17 or newer.
+Use Node.js 22.22.3 or newer with `@composio/typesafe` 0.2.x. If you use 0.1.x, use Node.js 24.17 or newer.
 
-<PackageInstall packages="@composio/core @composio/typesafe @typesafe-ai/sdk@0.6.0 zod" />
+<PackageInstall packages="@composio/core @composio/typesafe zod" />
+
+If you install the peer dependency explicitly, pin `@typesafe-ai/sdk@0.7.0` for provider 0.2.x or `@typesafe-ai/sdk@0.6.0` for provider 0.1.x.
 
 </Tab>
 </Tabs>
-
-Keep the TypeSafe SDK pinned to `0.6.0`. The provider supports the `0.6.x` SDK API.
 
 Set `COMPOSIO_API_KEY` from [your project settings](https://dashboard.composio.dev/~/project/settings/api-keys?utm_source=docs&utm_medium=content&utm_campaign=docs-providers-typesafe) and `TYPESAFE_API_KEY` from [TypeSafe](https://docs.typesafe.ai/introduction/quickstart).
 

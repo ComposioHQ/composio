@@ -1,4 +1,7 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { inspect } from 'node:util';
+import { zstdDecompressSync } from 'node:zlib';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TypesafeApiError, TypesafeProvider } from '../src';
 import { corpusTool, failingClient, mockClient } from './helpers';
@@ -125,7 +128,7 @@ describe('the client the provider builds', () => {
       gate_1: { type: 'noul', noul: 0.9 },
       gate_2: { type: 'noul', noul: 0.9 },
     };
-    const fetchSpy = vi.fn(
+    const fetchSpy = vi.fn<typeof fetch>(
       async () =>
         new Response(JSON.stringify({ model: 'jev-1.13', answers }), {
           headers: { 'content-type': 'application/json' },
@@ -134,8 +137,44 @@ describe('the client the provider builds', () => {
     vi.stubGlobal('fetch', fetchSpy);
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     const provider = new TypesafeProvider({ apiKey: KEY_SENTINEL });
-    await provider.decide(provider.wrapTools([corpusTool('no_input_parameters')]), STATE_SENTINEL);
+    const state = { request: STATE_SENTINEL, context: { values: [null, 7, false], text: 'x'.repeat(1024) } };
+    await provider.decide(provider.wrapTools([corpusTool('no_input_parameters')]), state, {
+      contextScope: 'all',
+    });
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const request = new Request(...fetchSpy.mock.calls[0]!);
+    expect(request.headers.get('content-encoding')).toBe('zstd');
+    const decoded = zstdDecompressSync(Buffer.from(await request.arrayBuffer())).toString('utf8');
+    expect(JSON.parse(decoded)).toMatchObject({ state });
     expect(debug).not.toHaveBeenCalled();
+  });
+
+  it('maps mid-response cancellation without an unhandled rejection on Node.js 22', async () => {
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.flushHeaders();
+    }).listen(0, '127.0.0.1');
+    try {
+      await once(server, 'listening');
+      const address = server.address();
+      if (address === null || typeof address === 'string') throw new Error('Expected a TCP server');
+      vi.stubEnv('TYPESAFE_BASE_URL', `http://127.0.0.1:${address.port}`);
+      const controller = new AbortController();
+      const realFetch = globalThis.fetch;
+      vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+        const response = await realFetch(...args);
+        setImmediate(() => controller.abort());
+        return response;
+      });
+      const provider = new TypesafeProvider({ apiKey: KEY_SENTINEL });
+      await expect(
+        provider.decide(provider.wrapTools([tickets]), 'open a ticket', {
+          signal: controller.signal,
+        })
+      ).rejects.toMatchObject({ reason: 'aborted' });
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
   });
 });
