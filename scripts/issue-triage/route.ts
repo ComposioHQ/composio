@@ -12,7 +12,7 @@ export type SupportStateLabel = (typeof SUPPORT_STATE_LABELS)[number];
 export const LABEL_METADATA: Readonly<Record<string, { readonly color: string; readonly description: string }>> = {
   [SUPPORT_LABEL]: { color: '0e8a16', description: 'Needs support team follow-up' },
   [REDIRECT_PENDING]: { color: 'cfd3d7', description: 'Redirect started; apply can finish it on retry' },
-  [REDIRECTED]: { color: 'cfd3d7', description: 'Asked to email the support team' },
+  [REDIRECTED]: { color: 'cfd3d7', description: 'Redirected to the dashboard Support page' },
   [NEEDS_HUMAN]: { color: 'fbca04', description: 'Support signal unclear; needs maintainer triage' },
 };
 export const ASSIGNEES: Readonly<Record<SdkArea, readonly string[]>> = {
@@ -22,12 +22,12 @@ export const ASSIGNEES: Readonly<Record<SdkArea, readonly string[]>> = {
   cli: ['CryogenicPlanet'],
 };
 
-export const SUPPORT_EMAIL = 'support@composio.dev';
+export const DASHBOARD_SUPPORT_URL = 'https://dashboard.composio.dev/~/org/support';
 // Deterministic marker so a retried redirect can detect that its comment was already posted.
 export const REDIRECT_MARKER = '<!-- composio-support-redirected -->';
 export const REDIRECT_COMMENT = [
   REDIRECT_MARKER,
-  `This looks like a support request. Please send us an email at ${SUPPORT_EMAIL} instead, and make sure you send it from the email address of your Composio account so the team can look into your connections and logs.`,
+  `This looks like a support request. Please open a ticket from the Support page in your Composio dashboard instead: ${DASHBOARD_SUPPORT_URL}. Tickets filed there are tied to your account, so the team can inspect your connections and logs and reply directly.`,
   '',
   'This repository is only for issues with the code in it, such as the SDKs, the CLI, and the docs. If you believe this is not a support request, reply here and this issue will be reopened for a maintainer to look at.',
 ].join('\n');

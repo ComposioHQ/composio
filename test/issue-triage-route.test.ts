@@ -4,7 +4,7 @@ import {
   REDIRECT_COMMENT,
   REDIRECT_MARKER,
   REDIRECT_PENDING,
-  SUPPORT_EMAIL,
+  DASHBOARD_SUPPORT_URL,
   THRESHOLDS,
   TOOL_REQUEST_COMMENT,
   needsClassification,
@@ -125,13 +125,13 @@ describe('support routing outcomes', () => {
     expect(added(actions)).toEqual(['support', 'support: redirected']);
     const comment = actions.find(a => a.type === 'comment')?.body;
     expect(comment).toBe(REDIRECT_COMMENT);
-    expect(comment).toContain(SUPPORT_EMAIL);
+    expect(comment).toContain(DASHBOARD_SUPPORT_URL);
     expect(comment).toContain('reply here');
     expect(actions.some(a => a.type === 'close')).toBe(true);
     expect(actions.some(a => a.type === 'add-assignees')).toBe(false);
   });
 
-  test('hosted above threshold redirects to email like an account issue, even with SDK signals', () => {
+  test('hosted above threshold redirects to the dashboard like an account issue, even with SDK signals', () => {
     const hosted = runAnswers({
       hosted_problem: 0.9,
       is_bug: 0.9,

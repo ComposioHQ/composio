@@ -355,11 +355,10 @@ describe('apply', () => {
     expect(w.sorted()).toEqual(['triage']);
   });
 
-  test('a maintainer support label redirects the issue to email', async () => {
+  test('a maintainer support label redirects the issue to the dashboard', async () => {
     const w = createWorld({ labels: ['support'] });
     expect(await w.run(applyOne(none), { eventName: 'issues', payload: { action: 'labeled', label: { name: 'support' } } })).toBeUndefined();
     expect(w.comments).toEqual([REDIRECT_COMMENT]);
-    expect(w.comments[0]).toContain('support@composio.dev');
     expect(w.world.state).toBe('closed');
     expect(w.sorted()).toEqual(['support', 'support: redirected']);
   });
