@@ -208,13 +208,11 @@ dispatch authorizes publication, with no separate approver or release credential
 
 3. Watch the run through publication and installation tests. Verify the stable
    GitHub Release and its uploaded assets.
-4. Confirm **Update CLI Changelog** opened or updated a PR for
-   `ts/packages/cli/CHANGELOG.md`. If the run was missed, dispatch
+4. Confirm **Update CLI Changelog** opened or updated one PR for both
+   `ts/packages/cli/CHANGELOG.md` and the public release entry in
+   `docs/content/changelog/`. If the run was missed, dispatch
    `cli.changelog.yml` on `next`.
-5. Open a PR to `next` with a public entry in `docs/content/changelog/`. Use
-   the published release date and the changes in the promoted tag. Follow the
-   [changelog guide](../../../docs/agent-guidance/guides/changelog.md), then
-   verify the entry on the docs site after the PR merges and deploys.
+5. After the bot PR merges and deploys, verify the entry on the docs site.
 
 `@composio/cli` stays excluded from Changesets. Add CLI release notes under
 `## Unreleased` in `ts/packages/cli/CHANGELOG.md`.

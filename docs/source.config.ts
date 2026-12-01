@@ -199,6 +199,7 @@ export const changelog = defineCollections({
   schema: frontmatterSchema.extend({
     sdkRelease: z.string().optional(),
     sdkReleaseTargets: z.record(z.string(), z.string()).optional(),
+    cliRelease: z.string().optional(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, {
       message: 'Date must be in YYYY-MM-DD format (e.g., "2025-12-29")',
     }),
