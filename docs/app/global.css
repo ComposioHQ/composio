@@ -1363,3 +1363,18 @@ html.docs-product-transition .docs-product-shell {
     padding-inline: 0.5rem;
   }
 }
+
+/* Match landing's AI Search snippet to the docs theme across its shadow root. */
+search-modal-snippet {
+  --search-snippet-font-family: var(--font-sans);
+  --search-snippet-font-family-mono: var(--font-mono);
+  --search-snippet-primary-color: var(--composio-orange);
+  --search-snippet-background: var(--color-fd-background);
+  --search-snippet-surface: var(--color-fd-card);
+  --search-snippet-text-color: var(--color-fd-foreground);
+  --search-snippet-text-secondary: var(--color-fd-muted-foreground);
+  --search-snippet-text-description: var(--color-fd-muted-foreground);
+  --search-snippet-border-color: var(--color-fd-border);
+  --search-snippet-hover-background: var(--color-fd-accent);
+  --search-snippet-border-radius: 0;
+}

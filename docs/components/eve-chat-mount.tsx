@@ -9,6 +9,13 @@ const EveChat = dynamic(() => import('./eve-chat').then((m) => m.EveChat), {
   ssr: false,
 });
 
+const CloudflareChat = dynamic(() => import('./cloudflare-chat').then((m) => m.CloudflareChat), {
+  ssr: false,
+});
+
 export function EveChatMount() {
-  return <EveChat />;
+  const apiUrl = process.env.NEXT_PUBLIC_AI_SEARCH_URL;
+  return apiUrl && process.env.NEXT_PUBLIC_AI_CHAT_ENABLED === 'true'
+    ? <CloudflareChat apiUrl={apiUrl} />
+    : <EveChat />;
 }
