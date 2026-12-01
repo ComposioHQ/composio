@@ -5,7 +5,7 @@ import { GitHubApiError } from '../scripts/lib/github.ts';
 import { Issues, WORKFLOW_BOT, type Issue } from '../scripts/issue-triage/issues.ts';
 import { Jev, JevError, type JevAnswers } from '../scripts/issue-triage/jev.ts';
 import { Unreachable } from '../scripts/issue-triage/http.ts';
-import { REDIRECT_COMMENT, REDIRECT_PENDING } from '../scripts/issue-triage/route.ts';
+import { REDIRECT_COMMENT, REDIRECT_PENDING, REDIRECTED } from '../scripts/issue-triage/route.ts';
 import {
   admission,
   apply,
@@ -36,6 +36,7 @@ type Workflow = {
   };
   on: {
     issues: { types: string[] };
+    issue_comment: { types: string[] };
     workflow_dispatch: { inputs: { issue_number: { required: boolean } } };
   };
 };
@@ -65,7 +66,7 @@ describe('workflow', () => {
     expect(rawWorkflow).not.toContain('actions/github-script');
 
     expect(workflow.on.issues.types).toEqual(['opened', 'reopened', 'edited', 'labeled']);
-    expect(Object.keys(workflow.on).sort()).toEqual(['issues', 'workflow_dispatch']);
+    expect(workflow.on.issue_comment.types).toEqual(['created']);
     expect(workflow.on.workflow_dispatch.inputs.issue_number.required).toBe(true);
     for (const job of [auth, cls, app]) {
       const checkout = job.steps.find(step => step.uses?.startsWith('actions/checkout@'));
@@ -77,6 +78,7 @@ describe('workflow', () => {
   test('apply runs per issue group, serialized, and never cancels a sibling batch', () => {
     const app = workflow.jobs.apply;
     // The job-level pre-filter must match the script's admission rule.
+    expect(workflow.jobs.authorize.if).toContain(`contains(github.event.issue.labels.*.name, '${REDIRECTED}')`);
     expect(workflow.jobs.authorize.if).toContain(`contains(fromJSON('${JSON.stringify(REQUEST_LABELS)}'), github.event.label.name)`);
     expect(app.needs).toBe('classify');
     expect(app.if).toBe("needs.classify.outputs.classification != ''");
@@ -192,12 +194,26 @@ function createWorld(init: WorldInit = {}) {
 
 const opened = { eventName: 'issues', payload: { action: 'opened' } } as const;
 const triageLabeled = { eventName: 'issues', payload: { action: 'labeled', label: { name: 'triage' } } } as const;
+const reply = { eventName: 'issue_comment', payload: { action: 'created' } } as const;
 const fresh = (overrides: Partial<JevAnswers>): Classification => ({ kind: 'answers', answers: answers(overrides) });
 const none: Classification = { kind: 'none' };
 
 describe('authorize', () => {
-  test('admits opened issues without a permission check', () => {
-    expect(admission('issues', { action: 'opened' })).toBe('allow');
+  const issuePayload = (login: string, labels: string[], extra: object = {}): EventPayload => ({
+    action: 'created',
+    issue: { number: 1, user: { login }, labels: labels.map(name => ({ name })), ...extra },
+  });
+
+  test('admits opened issues and reporter replies on redirected issues without a permission check', () => {
+    expect(admission('issues', { action: 'opened' }, 'outsider')).toBe('allow');
+    expect(admission('issue_comment', issuePayload('reporter', ['support: redirected']), 'reporter')).toBe('allow');
+    for (const payload of [
+      issuePayload('other', ['support: redirected']),
+      issuePayload('reporter', ['support: needs human']),
+      issuePayload('reporter', ['support: redirected'], { pull_request: {} }),
+    ]) {
+      expect(admission('issue_comment', payload, 'reporter')).toBe('deny');
+    }
   });
 
   test.each([
@@ -206,7 +222,7 @@ describe('authorize', () => {
     ['support: forwarded', 'deny'],
     ['bug', 'deny'],
   ])('a %p label event needs %p', (name, expected) => {
-    expect(admission('issues', { action: 'labeled', label: { name } })).toBe(expected);
+    expect(admission('issues', { action: 'labeled', label: { name } }, 'maintainer')).toBe(expected);
   });
 
   test('labels, edits, reopens, and dispatch need write access; lookup errors fail the job', async () => {
@@ -233,7 +249,7 @@ describe('classify', () => {
   test('a Jev failure is handed to apply as failed', async () => {
     const w = createWorld();
     const jev = () => Effect.fail(new JevError({ reason: new Unreachable() }));
-    expect(await w.run(classify, { ...opened, payload: { action: 'opened', issue: { number: 42 } }, jev })).toBeUndefined();
+    expect(await w.run(classify, { ...opened, payload: { action: 'opened', issue: { number: 42, user: null, labels: [] } }, jev })).toBeUndefined();
     expect(JSON.parse(w.outputs.get('classification') ?? '')).toEqual({ kind: 'failed' });
   });
 
@@ -346,6 +362,21 @@ describe('apply', () => {
     expect(w.comments[0]).toContain('support@composio.dev');
     expect(w.world.state).toBe('closed');
     expect(w.sorted()).toEqual(['support', 'support: redirected']);
+  });
+
+  test('a reporter reply reopens a workflow-closed redirect for a maintainer, never a human-closed one', async () => {
+    const redirected = { state: 'closed' as const, labels: ['support', 'support: redirected'] };
+    const w = createWorld(redirected);
+    expect(await w.run(applyOne(none), reply)).toBeUndefined();
+    expect(w.calls[0]).toBe('reopen');
+    expect(w.world.state).toBe('open');
+    expect(w.sorted()).toEqual(['support', 'support: needs human']);
+    expect(w.comments).toEqual([]);
+
+    const human = createWorld({ ...redirected, closedBy: 'synthetic-maintainer' });
+    expect(await human.run(applyOne(none), reply)).toBeUndefined();
+    expect(human.calls).toEqual([]);
+    expect(human.world.state).toBe('closed');
   });
 
   test('a batch keeps going after an issue fails to load', async () => {

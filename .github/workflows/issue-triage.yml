@@ -3,6 +3,8 @@ name: Issue Triage
 on:
   issues:
     types: [opened, reopened, edited, labeled]
+  issue_comment:
+    types: [created]
   workflow_dispatch:
     inputs:
       issue_number:
@@ -15,10 +17,13 @@ permissions: {}
 # Every job runs the trusted scripts from next, never from the event's ref.
 jobs:
   authorize:
-    # Skip labels that do not request triage before installing anything. The script enforces the full rule.
+    # Skip events the script would deny before installing anything: comments are admitted only on
+    # redirected issues, and labels only when they request triage. The script enforces the full rule.
     if: >-
-      github.event.action != 'labeled' ||
-      contains(fromJSON('["triage","support"]'), github.event.label.name)
+      (github.event_name != 'issue_comment' ||
+      contains(github.event.issue.labels.*.name, 'support: redirected')) &&
+      (github.event.action != 'labeled' ||
+      contains(fromJSON('["triage","support"]'), github.event.label.name))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

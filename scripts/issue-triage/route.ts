@@ -28,6 +28,8 @@ export const REDIRECT_MARKER = '<!-- composio-support-redirected -->';
 export const REDIRECT_COMMENT = [
   REDIRECT_MARKER,
   `This looks like a support request. Please send us an email at ${SUPPORT_EMAIL} instead, and make sure you send it from the email address of your Composio account so the team can look into your connections and logs.`,
+  '',
+  'This repository is only for issues with the code in it, such as the SDKs, the CLI, and the docs. If you believe this is not a support request, reply here and this issue will be reopened for a maintainer to look at.',
 ].join('\n');
 
 export const TOOL_REQUEST_COMMENT = [
@@ -68,7 +70,7 @@ export const THRESHOLDS = {
 export type Thresholds = Readonly<{ [K in keyof typeof THRESHOLDS]: number }>;
 
 export type TriageEvent =
-  | { readonly type: 'opened' | 'reopened' | 'edited' | 'dispatch' }
+  | { readonly type: 'opened' | 'reopened' | 'edited' | 'author-comment' | 'dispatch' }
   | { readonly type: 'labeled'; readonly label: string };
 export type IssueContext = {
   readonly labels: readonly string[];
@@ -84,7 +86,8 @@ export type TriageAction =
   | { readonly type: 'add-label' | 'remove-label'; readonly label: string }
   | { readonly type: 'add-assignees'; readonly assignees: readonly string[] }
   | { readonly type: 'comment'; readonly body: string }
-  | { readonly type: 'close'; readonly reason?: 'completed' | 'not_planned' };
+  | { readonly type: 'close'; readonly reason?: 'completed' | 'not_planned' }
+  | { readonly type: 'reopen' };
 
 export const isSupportStateLabel = (label: string): label is SupportStateLabel =>
   (SUPPORT_STATE_LABELS as readonly string[]).includes(label);
@@ -114,6 +117,7 @@ const isTriageRequest = (event: TriageEvent) =>
   event.type === 'dispatch' || (event.type === 'labeled' && event.label === TRIAGE_LABEL);
 
 export function needsClassification(event: TriageEvent, labels: readonly string[]): boolean {
+  if (event.type === 'author-comment') return false;
   const states = labels.filter(isSupportStateLabel);
   // Triage on needs human requests a fresh classification; a redirect is preserved.
   if (isTriageRequest(event)) return states.every(label => label === NEEDS_HUMAN);
@@ -175,6 +179,12 @@ function issueTriage(
   ];
 }
 
+/** A reporter's reply reopens a redirect the workflow closed and hands it to a maintainer. */
+function replyRecovery({ labels, state, closedByWorkflow }: IssueContext): TriageAction[] {
+  const resumable = labels.includes(REDIRECTED) && state === 'closed' && closedByWorkflow;
+  return resumable ? [{ type: 'reopen' }, ...moveTo(labels, NEEDS_HUMAN)] : [];
+}
+
 /** Without fresh answers: clear a reopened redirect, or redirect an issue a maintainer labeled `support`. */
 function withoutAnswers(event: TriageEvent, labels: readonly string[]): TriageAction[] {
   if (event.type === 'reopened') return removePresent(labels, REDIRECT_PENDING);
@@ -191,6 +201,7 @@ export function route(
 ): TriageAction[] {
   const { labels } = issue;
   const unfinishedRedirect = labels.includes(REDIRECTED) && labels.includes(REDIRECT_PENDING);
+  if (event.type === 'author-comment') return replyRecovery(issue);
   if (issue.state === 'closed') {
     // A rerun only finishes the cleanup of a redirect it already closed.
     const cleanup = issue.rerun === true && issue.closedByWorkflow && unfinishedRedirect;

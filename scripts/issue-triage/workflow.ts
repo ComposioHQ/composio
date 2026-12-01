@@ -8,6 +8,7 @@ import {
   REDIRECT_COMMENT,
   REDIRECT_MARKER,
   REDIRECT_PENDING,
+  REDIRECTED,
   SUPPORT_LABEL,
   TRIAGE_LABEL,
   needsClassification,
@@ -16,11 +17,18 @@ import {
   type TriageEvent,
 } from './route.ts';
 
-/** The fields of an `issues` or `workflow_dispatch` payload that triage reads. */
+/** The fields of an `issues`, `issue_comment`, or `workflow_dispatch` payload that triage reads. */
 export const EventPayload = Schema.Struct({
   action: Schema.optionalKey(Schema.String),
   label: Schema.optionalKey(Schema.Struct({ name: Schema.String })),
-  issue: Schema.optionalKey(Schema.Struct({ number: PositiveInt })),
+  issue: Schema.optionalKey(
+    Schema.Struct({
+      number: PositiveInt,
+      user: Schema.NullOr(Schema.Struct({ login: Schema.String })),
+      labels: Schema.Array(Schema.Struct({ name: Schema.String })),
+      pull_request: Schema.optionalKey(Schema.Unknown),
+    })
+  ),
   // An API dispatch without inputs sends `"inputs": null`.
   inputs: Schema.optionalKey(Schema.NullOr(Schema.Struct({ issue_number: Schema.optionalKey(Schema.String) }))),
 });
@@ -58,6 +66,7 @@ const IssueAction = Schema.Literals(['opened', 'reopened', 'edited']);
 
 export const triageEvent = (eventName: string, payload: EventPayload): TriageEvent => {
   if (eventName === 'workflow_dispatch') return { type: 'dispatch' };
+  if (eventName === 'issue_comment') return { type: 'author-comment' };
   if (payload.action === 'labeled') return { type: 'labeled', label: payload.label?.name ?? '' };
   return { type: Schema.is(IssueAction)(payload.action) ? payload.action : 'opened' };
 };
@@ -65,16 +74,28 @@ export const triageEvent = (eventName: string, payload: EventPayload): TriageEve
 /** Labels whose `labeled` event a maintainer can use to request triage. */
 export const REQUEST_LABELS: readonly string[] = [TRIAGE_LABEL, SUPPORT_LABEL];
 
-/** Anyone opening an issue may start triage without a permission check. Other events need write access. */
-export const admission = (eventName: string, payload: EventPayload) => {
+/**
+ * Who may start triage without a permission check: anyone opening an issue, and a reporter
+ * replying on their own redirected issue. Other events need write access.
+ */
+export const admission = (eventName: string, payload: EventPayload, actor: string) => {
   if (eventName === 'issues' && payload.action === 'opened') return 'allow';
+  if (eventName === 'issue_comment') {
+    const issue = payload.issue;
+    const reporterReply =
+      payload.action === 'created' &&
+      issue?.pull_request === undefined &&
+      issue?.user?.login === actor &&
+      issue.labels.some(label => label.name === REDIRECTED);
+    return reporterReply ? 'allow' : 'deny';
+  }
   if (payload.action === 'labeled' && !REQUEST_LABELS.includes(payload.label?.name ?? '')) return 'deny';
   return 'check-permission';
 };
 
 export const authorize = Effect.gen(function* () {
   const run = yield* WorkflowRun;
-  const decision = admission(run.eventName, run.payload);
+  const decision = admission(run.eventName, run.payload, run.actor);
   const allowed = decision === 'check-permission' ? yield* (yield* Issues).canWrite(run.actor) : decision === 'allow';
   yield* (yield* StepOutputs).set('allowed', String(allowed));
 });
@@ -139,7 +160,7 @@ export const classify = Effect.gen(function* () {
   const issue = yield* issues.get(number);
   if (issue.isPullRequest) return yield* new NotAnIssue({ number });
   const event = triageEvent(run.eventName, run.payload);
-  if (issue.state === 'closed') return;
+  if (issue.state === 'closed' && event.type !== 'author-comment') return;
   const classification = needsClassification(event, issue.labels)
     ? yield* classifyIssue(issue)
     : ({ kind: 'none' } as const);
@@ -205,8 +226,11 @@ const finishRedirect = Effect.fnUntraced(function* (issue: Issue, actions: Reado
 const DEFERRED_REMOVALS = [TRIAGE_LABEL, REDIRECT_PENDING];
 
 const applyActions = Effect.fnUntraced(function* (issue: Issue, actions: ReadonlyArray<TriageAction>) {
-  const write = issueWriter(yield* Issues, issue.number);
+  const issues = yield* Issues;
+  const write = issueWriter(issues, issue.number);
   const removes = labelsOf(actions, 'remove-label');
+  // Reopening first leaves any later failure on an open issue, where a maintainer sees it.
+  if (actions.some(action => action.type === 'reopen')) yield* issues.setState(issue.number, 'open');
   yield* write.add(labelsOf(actions, 'add-label'));
   yield* write.remove(removes.filter(label => !DEFERRED_REMOVALS.includes(label)));
   yield* Effect.forEach(actions, write.perform, { discard: true });

@@ -40,6 +40,7 @@ describe('needsClassification', () => {
     expect(needsClassification({ type: 'opened' }, [])).toBe(true);
     expect(needsClassification({ type: 'edited' }, ['support'])).toBe(false);
     expect(needsClassification({ type: 'reopened' }, ['support: redirected'])).toBe(false);
+    expect(needsClassification({ type: 'author-comment' }, ['support: redirected'])).toBe(false);
     expect(needsClassification({ type: 'labeled', label: 'support' }, ['support'])).toBe(false);
     expect(needsClassification({ type: 'labeled', label: 'triage' }, ['support', 'triage'])).toBe(true);
     // Triage or a numbered dispatch on needs human is a fresh classification; a redirect is preserved.
@@ -125,6 +126,7 @@ describe('support routing outcomes', () => {
     const comment = actions.find(a => a.type === 'comment')?.body;
     expect(comment).toBe(REDIRECT_COMMENT);
     expect(comment).toContain(SUPPORT_EMAIL);
+    expect(comment).toContain('reply here');
     expect(actions.some(a => a.type === 'close')).toBe(true);
     expect(actions.some(a => a.type === 'add-assignees')).toBe(false);
   });
@@ -215,7 +217,7 @@ describe('overrides, recovery, closed issues, and boundaries', () => {
     expect(REDIRECT_COMMENT.startsWith(REDIRECT_MARKER)).toBe(true);
   });
 
-  test('closed issues ignore all events; failures add only triage', () => {
+  test('closed issues ignore all events except author-comment; failures add only triage', () => {
     for (const event of [{ type: 'opened' }, { type: 'edited' }, { type: 'labeled', label: 'triage' }, { type: 'dispatch' }] as const) {
       expect(runAnswers({ hosted_problem: 0.95 }, { state: 'closed', closedByWorkflow: true }, event)).toEqual([]);
     }
