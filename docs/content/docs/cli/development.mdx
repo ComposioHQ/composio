@@ -96,6 +96,8 @@ composio generate ts --toolkits github,gmail
 composio generate py --toolkits github,gmail
 ```
 
+Generated TypeScript includes comments from tool and trigger schemas by default. To produce smaller files, pass `--no-comments` to `composio generate ts` or to `composio generate` when it detects a TypeScript project.
+
 Reach for this section when you're debugging auth configs, connected accounts, trigger delivery, or tool execution in a Composio project. For user-facing app development, start with the SDK and session docs and keep the CLI as a local debugging companion.
 
 ## Building on top of the CLI
