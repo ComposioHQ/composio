@@ -274,11 +274,14 @@ def dereference_json_schema(
                     f"({MAX_REF_CHAIN_DEPTH}): {ref}",
                     meta={"ref": ref},
                 )
-            resolution = (
-                _Resolution(ok=True, value=scoped_target)
-                if scoped_resolved
-                else _try_resolve_pointer(root, ref)
-            )
+            if scoped_resolved:
+                resolution = _Resolution(ok=True, value=scoped_target)
+            else:
+                # The root walk only classifies the failure: a pointer missing
+                # from its own resource must not resolve against the root.
+                resolution = _try_resolve_pointer(root, ref)
+                if resolution.ok:
+                    resolution = _Resolution(ok=False, reason="missing-target")
             if resolution.ok:
                 target: t.Any = resolution.value
             elif on_unresolved == "sentinel":

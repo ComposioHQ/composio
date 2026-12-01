@@ -221,3 +221,26 @@ def test_bounded_fallback_rejects_oversized_runtime_input():
     assert model.model_validate({"value": "a"}).model_dump() == {"value": "a"}
     with pytest.raises(ValidationError, match="bounded matcher limit"):
         model.model_validate({"value": "a" * 1001})
+
+
+def test_nullable_rewrite_keeps_percent_escaped_reference_tokens():
+    source = {
+        "type": "object",
+        "properties": {
+            "n": {
+                "type": "object",
+                "nullable": True,
+                "properties": {"a%b": {"type": "integer"}},
+            },
+            "direct": {"$ref": "#/properties/n/properties/a%25b"},
+        },
+    }
+    normalized = normalize_schema_extensions(copy.deepcopy(source))
+    assert (
+        normalized["properties"]["direct"]["$ref"]
+        == "#/properties/n/anyOf/0/properties/a%25b"
+    )
+    model = json_schema_to_model(source)
+    assert model.model_validate({"direct": 1}).model_dump()["direct"] == 1
+    with pytest.raises(ValidationError):
+        model.model_validate({"direct": "wrong"})

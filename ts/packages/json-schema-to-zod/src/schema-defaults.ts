@@ -53,6 +53,16 @@ export const assertJsonSchemaDefaults = (
       ? inheritedDefault(resolver.resolve(node, node.$ref))
       : undefined;
   };
+  const arrayLayout = (node: Node): { prefix: unknown[]; rest: unknown } => {
+    const modern = draft === '2020-12' && Array.isArray(node.prefixItems);
+    const prefix = modern ? node.prefixItems : Array.isArray(node.items) ? node.items : [];
+    const rest = modern
+      ? node.items
+      : Array.isArray(node.items)
+        ? node.additionalItems
+        : node.items;
+    return { prefix: prefix as unknown[], rest };
+  };
   const patterns = new WeakMap<object, Array<[RegExp, unknown]>>();
   const apply = (
     node: unknown,
@@ -141,18 +151,7 @@ export const assertJsonSchemaDefaults = (
         }
     }
     if (Array.isArray(value)) {
-      const prefix =
-        draft === '2020-12' && Array.isArray(node.prefixItems)
-          ? node.prefixItems
-          : Array.isArray(node.items)
-            ? node.items
-            : [];
-      const rest =
-        draft === '2020-12' && Array.isArray(node.prefixItems)
-          ? node.items
-          : Array.isArray(node.items)
-            ? node.additionalItems
-            : node.items;
+      const { prefix, rest } = arrayLayout(node);
       value = value.map((input, index) =>
         descend(index < prefix.length ? prefix[index] : rest, input)
       );
@@ -162,18 +161,37 @@ export const assertJsonSchemaDefaults = (
       : value;
   };
   let defaultsPresent = false;
+  // A path step is a property name or the array positions [start, end) it covers.
+  type Step = string | { start: number; end?: number };
+  const overlaps = (left: Step[], right: Step[]): boolean =>
+    left.every((step, index) => {
+      const other = right[index]!;
+      if (typeof step === 'string' || typeof other === 'string') return step === other;
+      return (
+        (step.end === undefined || other.start < step.end) &&
+        (other.end === undefined || step.start < other.end)
+      );
+    });
+  const label = (path: Step[]): string =>
+    path
+      .map(step =>
+        typeof step === 'string' ? step : `${step.start}${step.end === undefined ? '..' : ''}`
+      )
+      .join('.') || '<root>';
   const conflicts = (root: Node): void => {
-    const assignments = new Map<string, unknown>();
-    const collect = (value: unknown, path: string[], active: Set<object>): void => {
+    // Only paths with the same property names can overlap, so group by that shape.
+    const assignments = new Map<string, Array<[Step[], unknown]>>();
+    const collect = (value: unknown, path: Step[], active: Set<object>): void => {
       if (!object(value) || active.has(value)) return;
       const next = new Set(active).add(value);
       if (value.default !== undefined) {
-        const key = JSON.stringify(path);
-        if (assignments.has(key) && !dequal(assignments.get(key), value.default))
-          throw new Error(
-            `Unsupported conflicting JSON Schema defaults at ${path.join('.') || '<root>'}.`
-          );
-        assignments.set(key, value.default);
+        const shape = JSON.stringify(path.map(step => (typeof step === 'string' ? step : null)));
+        const group = assignments.get(shape) ?? [];
+        assignments.set(shape, group);
+        for (const [other, previous] of group)
+          if (overlaps(path, other) && !dequal(previous, value.default))
+            throw new Error(`Unsupported conflicting JSON Schema defaults at ${label(path)}.`);
+        group.push([path, value.default]);
       }
       if (typeof value.$ref === 'string') collect(resolver.resolve(value, value.$ref), path, next);
       if (object(value.properties))
@@ -181,11 +199,9 @@ export const assertJsonSchemaDefaults = (
           collect(child, [...path, key], next)
         );
       if (Array.isArray(value.allOf)) value.allOf.forEach(branch => collect(branch, path, next));
-      if (Array.isArray(value.items))
-        value.items.forEach((child, index) => collect(child, [...path, String(index)], next));
-      else if (object(value.items)) collect(value.items, [...path, '*'], next);
-      if (draft === '2020-12' && Array.isArray(value.prefixItems))
-        value.prefixItems.forEach((child, index) => collect(child, [...path, String(index)], next));
+      const { prefix, rest } = arrayLayout(value);
+      prefix.forEach((child, start) => collect(child, [...path, { start, end: start + 1 }], next));
+      collect(rest, [...path, { start: prefix.length }], next);
     };
     collect(root, [], new Set());
   };

@@ -47,14 +47,14 @@ const withCoreRequirement = (
   coreVersion: string
 ): string => {
   const requirement = pythonCoreRequirement(coreVersion);
-  const array = new RegExp(
-    String.raw`(\b${field}\s*=\s*\[)((?:[^\]"'#]|\#[^\n]*(?:\n|$)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*)(\])`,
-    'g'
-  );
+  const array =
+    /(\b(install_requires|dependencies)\s*=\s*\[)((?:[^\]"'#]|\#[^\n]*(?:\n|$)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*)(\])/g;
   return contents.replace(
     array,
-    (_match, prefix: string, entries: string, suffix: string) =>
-      `${prefix}${entries.replace(/(["'])composio(?:[<>=!~][^"']*)?\1/g, (_entry, quote: string) => `${quote}${requirement}${quote}`)}${suffix}`
+    (match, prefix: string, name: string, entries: string, suffix: string) =>
+      name === field
+        ? `${prefix}${entries.replace(/(["'])composio(?:[<>=!~][^"']*)?\1/g, (_entry, quote: string) => `${quote}${requirement}${quote}`)}${suffix}`
+        : match
   );
 };
 

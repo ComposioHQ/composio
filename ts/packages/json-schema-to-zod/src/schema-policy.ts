@@ -540,6 +540,11 @@ const createReferenceInliner = (
   return inlineTarget;
 };
 
+const encodeFragmentToken = (token: string): string =>
+  escapeJsonPointerToken(token).replace(/[^\w\-.~!$&'()*+,;=:@]/gu, char =>
+    encodeURIComponent(char)
+  );
+
 type NullablePointerContext = {
   wrapped: string[][];
   resources: ReadonlyMap<string, readonly string[]>;
@@ -586,7 +591,7 @@ const rewriteNullablePointers = (
           // references have already passed the same decoding preflight.
           if (parts) {
             const target = relocate([...root, ...parts]).slice(relocate(root).length);
-            value.$ref = `${prefix}#/${target.map(escapeJsonPointerToken).join('/')}`;
+            value.$ref = `${prefix}#/${target.map(encodeFragmentToken).join('/')}`;
           }
         }
       }

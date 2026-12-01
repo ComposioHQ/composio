@@ -6,6 +6,7 @@ import typing as t
 import pytest
 from composio.exceptions import InvalidParams, InvalidSchemaError
 from composio.utils.schema_converter import (
+    _UnsatisfiableSchema,
     json_schema_from_pydantic_type,
     json_schema_to_pydantic_type,
 )
@@ -66,6 +67,95 @@ def test_nested_export_owns_reference_context_without_changing_literal_values():
     adapter.validate_python({"value": 3})
     with pytest.raises(ValidationError):
         adapter.validate_python({"value": 2})
+
+
+def test_nested_export_keeps_plain_name_anchor_references():
+    root = {
+        "$defs": {"Name": {"$anchor": "name", "type": "string", "minLength": 2}},
+        "properties": {
+            "child": {
+                "type": "object",
+                "properties": {"name": {"$ref": "#name"}},
+                "required": ["name"],
+            }
+        },
+    }
+    annotation = json_schema_to_pydantic_type(
+        root["properties"]["child"], root_schema=root
+    )
+    exported = json_schema_from_pydantic_type(annotation)
+    assert exported["properties"]["name"] == {"$ref": "#name"}
+    adapter = TypeAdapter(json_schema_to_pydantic_type(exported))
+    adapter.validate_python({"name": "ab"})
+    with pytest.raises(ValidationError):
+        adapter.validate_python({"name": "a"})
+
+
+@pytest.mark.parametrize(
+    ("dialect", "inactive"),
+    [
+        (
+            {},
+            {
+                "prefixItems": [{"$ref": "#/$defs/Value"}],
+                "dependentSchemas": {"value": {"$ref": "#/$defs/Value"}},
+                "unevaluatedProperties": {"$ref": "#/$defs/Value"},
+            },
+        ),
+        (
+            {"$schema": "https://json-schema.org/draft/2020-12/schema"},
+            {"additionalItems": {"$ref": "#/$defs/Value"}},
+        ),
+    ],
+)
+def test_nested_export_leaves_inactive_keyword_references_as_data(dialect, inactive):
+    child = {
+        "type": "object",
+        "properties": {"value": {"$ref": "#/$defs/Value"}},
+        **inactive,
+    }
+    root = {
+        **dialect,
+        "$defs": {"Value": {"type": "integer"}},
+        "properties": {"child": child},
+    }
+    annotation = json_schema_to_pydantic_type(child, root_schema=root)
+    exported = json_schema_from_pydantic_type(annotation)
+    assert {key: exported[key] for key in inactive} == inactive
+    adapter = TypeAdapter(json_schema_to_pydantic_type(exported))
+    adapter.validate_python({"value": 3})
+    with pytest.raises(ValidationError):
+        adapter.validate_python({"value": "3"})
+
+
+def test_nested_export_keeps_the_document_dialect():
+    child = {"type": "array", "prefixItems": [{"type": "integer"}]}
+    root = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {"child": child},
+    }
+    annotation = json_schema_to_pydantic_type(child, root_schema=root)
+    exported = json_schema_from_pydantic_type(annotation)
+    assert exported["$schema"] == root["$schema"]
+    for candidate in [annotation, json_schema_to_pydantic_type(exported)]:
+        adapter = TypeAdapter(candidate)
+        adapter.validate_python([1])
+        with pytest.raises(ValidationError):
+            adapter.validate_python(["x"])
+
+
+def test_unsatisfiable_reference_markers_skip_inactive_keywords():
+    from composio.utils.schema_converter import _resolve_unsatisfiable_references
+
+    inactive = {"prefixItems": [{"$ref": "#/$defs/Never"}]}
+    schema = {
+        "$defs": {"Never": _UnsatisfiableSchema},
+        "properties": {"never": {"$ref": "#/$defs/Never"}},
+        **inactive,
+    }
+    resolved = _resolve_unsatisfiable_references(schema)
+    assert resolved["properties"]["never"] is _UnsatisfiableSchema
+    assert resolved["prefixItems"] == inactive["prefixItems"]
 
 
 def test_owned_model_rejects_invalid_defaults_and_can_suppress_annotations():

@@ -72,7 +72,7 @@ from composio.utils.schema_positions import (
     SchemaDraft,
     SchemaPosition,
     check_supported_schema_keywords,
-    child_schema_position,
+    dialect_child_position,
     json_schema_draft,
     keyword_is_active,
 )
@@ -100,21 +100,32 @@ def _project_source_schema(source: _SourceJsonSchema) -> t.Dict[str, t.Any]:
     )
     if source.schema is source.root_schema:
         return schema
+    if "$schema" in source.root_schema:
+        schema = {"$schema": source.root_schema["$schema"], **schema}
+    root_draft = json_schema_draft(source.root_schema)
 
-    def has_reference(value: t.Any, position: SchemaPosition = "schema") -> bool:
+    def has_reference(
+        value: t.Any,
+        position: SchemaPosition = "schema",
+        draft: SchemaDraft = root_draft,
+    ) -> bool:
         if isinstance(value, list):
             return any(
                 has_reference(
-                    child, "schema" if position == "schema-array" else "value"
+                    child, "schema" if position == "schema-array" else "value", draft
                 )
                 for child in value
             )
         if not isinstance(value, dict):
             return False
-        if position == "schema" and isinstance(value.get("$ref"), str):
-            return True
+        if position == "schema":
+            draft = json_schema_draft(value, draft)
+            if isinstance(value.get("$ref"), str):
+                return True
         return any(
-            has_reference(child, child_schema_position(position, key, child))
+            has_reference(
+                child, dialect_child_position(position, key, child, draft), draft
+            )
             for key, child in value.items()
         )
 
@@ -127,20 +138,31 @@ def _project_source_schema(source: _SourceJsonSchema) -> t.Dict[str, t.Any]:
         document_name += "_"
     prefix = f"#/$defs/{document_name}"
 
-    def rebase(value: t.Any, position: SchemaPosition = "schema") -> t.Any:
+    def rebase(
+        value: t.Any,
+        position: SchemaPosition = "schema",
+        draft: SchemaDraft = root_draft,
+    ) -> t.Any:
         if isinstance(value, list):
             return [
-                rebase(child, "schema" if position == "schema-array" else "value")
+                rebase(
+                    child, "schema" if position == "schema-array" else "value", draft
+                )
                 for child in value
             ]
         if not isinstance(value, dict):
             return value
+        if position == "schema":
+            draft = json_schema_draft(value, draft)
         result = {}
         for key, child in value.items():
             if position == "schema" and key == "$ref" and isinstance(child, str):
-                result[key] = prefix + child[1:] if child.startswith("#") else child
+                is_pointer = child == "#" or child.startswith("#/")
+                result[key] = prefix + child[1:] if is_pointer else child
             else:
-                result[key] = rebase(child, child_schema_position(position, key, child))
+                result[key] = rebase(
+                    child, dialect_child_position(position, key, child, draft), draft
+                )
         return result
 
     projected = rebase(schema)
@@ -459,7 +481,9 @@ def _filter_boolean_schemas(
     return result
 
 
-def _resolve_unsatisfiable_references(schema: t.Any) -> t.Any:
+def _resolve_unsatisfiable_references(
+    schema: t.Any, document_draft: SchemaDraft = "7"
+) -> t.Any:
     """Replace local references to unsatisfiable definitions with the marker."""
     if not isinstance(schema, dict):
         return schema
@@ -476,16 +500,24 @@ def _resolve_unsatisfiable_references(schema: t.Any) -> t.Any:
     if not unsatisfiable_refs:
         return schema
 
-    def replace(value: t.Any, position: SchemaPosition = "schema") -> t.Any:
+    def replace(
+        value: t.Any,
+        position: SchemaPosition = "schema",
+        draft: SchemaDraft = document_draft,
+    ) -> t.Any:
         if position == "value":
             return value
         if isinstance(value, list):
             return [
-                replace(item, "schema" if position == "schema-array" else "value")
+                replace(
+                    item, "schema" if position == "schema-array" else "value", draft
+                )
                 for item in value
             ]
         if not isinstance(value, dict):
             return value
+        if position == "schema":
+            draft = json_schema_draft(value, draft)
         reference = value.get("$ref") if position == "schema" else None
         if isinstance(reference, str) and reference in unsatisfiable_refs:
             return _UnsatisfiableSchema
@@ -498,13 +530,13 @@ def _resolve_unsatisfiable_references(schema: t.Any) -> t.Any:
                 and isinstance(item, dict)
             ):
                 replaced[key] = {
-                    name: replace(definition, "schema")
+                    name: replace(definition, "schema", draft)
                     for name, definition in item.items()
                     if not _is_unsatisfiable_schema(definition)
                 }
             else:
                 replaced[key] = replace(
-                    item, child_schema_position(position, key, item)
+                    item, dialect_child_position(position, key, item, draft), draft
                 )
         return replaced
 
@@ -1019,7 +1051,9 @@ def json_schema_to_pydantic_type(
     )
     # Pre-filter boolean schemas from combiners
     filtered_schema = _filter_boolean_schemas(json_schema)
-    filtered_schema = _resolve_unsatisfiable_references(filtered_schema)
+    filtered_schema = _resolve_unsatisfiable_references(
+        filtered_schema, json_schema_draft(document)
+    )
     document_root = root_schema if root_schema is not None else json_schema
     _validate_dynamic_object_policies(json_schema, document_root)
     annotation = _filtered_schema_to_pydantic_type(

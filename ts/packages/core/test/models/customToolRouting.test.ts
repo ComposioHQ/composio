@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, assert } from 'vitest';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { ToolRouter } from '../../src/models/ToolRouter';
 import { ToolRouterSession } from '../../src/models/ToolRouterSession';
 import {

@@ -85,6 +85,19 @@ describe('effective schema normalization', () => {
     expect(prepareJsonSchemaObjectPolicy(prepared)).toEqual(prepared);
   });
 
+  it('keeps percent-escaped references into a nullable schema valid', () => {
+    const source = {
+      type: 'object',
+      properties: {
+        n: { type: 'object', nullable: true, properties: { 'a%b': { type: 'integer' } } },
+        direct: { $ref: '#/properties/n/properties/a%25b' },
+      },
+    };
+    const prepared = prepareJsonSchemaObjectPolicy(source);
+    expect(prepared.properties.direct.$ref).toBe('#/properties/n/anyOf/0/properties/a%25b');
+    expect(prepareJsonSchemaObjectPolicy(prepared)).toEqual(prepared);
+  });
+
   it('rejects cyclic input data and bounded normalization overflow', () => {
     const cyclic: Record<string, unknown> = { type: 'object' };
     cyclic.default = cyclic;

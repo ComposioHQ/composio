@@ -90,3 +90,64 @@ it('keeps source-valid original input if optional materialization exceeds its bu
   for (let index = 0; index < 260; index++) value = { child: value };
   expect(plan(value)).toBe(value);
 });
+
+describe.each(builders)('array default overlap ($name)', builder => {
+  const item = (value: number, name = 'n'): JsonSchema => ({
+    type: 'object',
+    properties: { [name]: { default: value } },
+    additionalProperties: true,
+  });
+  const rows = (branches: JsonSchema[], modern = true): JsonSchema => ({
+    ...(modern ? { $schema: 'https://json-schema.org/draft/2020-12/schema' } : {}),
+    type: 'object',
+    properties: { rows: { type: 'array', allOf: branches } },
+  });
+  it.each([
+    ['items and prefixItems', [{ items: item(1) }, { prefixItems: [item(2)] }]],
+    [
+      'a tuple tail and a later prefix position',
+      [{ prefixItems: [true], items: item(1) }, { prefixItems: [true, item(2)] }],
+    ],
+    [
+      'two tuple tails with different starts',
+      [
+        { prefixItems: [true], items: item(1) },
+        { prefixItems: [true, true], items: item(2) },
+      ],
+    ],
+    [
+      'nested array items',
+      [{ items: { type: 'array', items: item(1) } }, { items: { type: 'array', items: item(2) } }],
+    ],
+  ] as Array<[string, JsonSchema[]]>)('rejects conflicting defaults from %s', (_, branches) => {
+    expect(() => builder.convert(rows(branches))).toThrow(
+      'Unsupported conflicting JSON Schema defaults'
+    );
+    expect(builder.convert(rows(branches), { withoutDefaults: true }).parse({ rows: [] })).toEqual({
+      rows: [],
+    });
+  });
+  it.each([true, false])('keeps disjoint prefix and tail defaults (modern: %s)', modern => {
+    const [prefix, tail] = modern ? ['prefixItems', 'items'] : ['items', 'additionalItems'];
+    for (const branches of [
+      [
+        { [prefix]: [item(1)], [tail]: true },
+        { [prefix]: [true], [tail]: item(2) },
+      ],
+      [
+        { [prefix]: [true], [tail]: item(2) },
+        { [prefix]: [item(1)], [tail]: true },
+      ],
+    ] as JsonSchema[][])
+      expect(builder.convert(rows(branches, modern)).parse({ rows: [{}, {}] })).toEqual({
+        rows: [{ n: 1 }, { n: 2 }],
+      });
+  });
+  it('rejects a draft-07 additionalItems default that overlaps a later tuple position', () => {
+    expect(() =>
+      builder.convert(
+        rows([{ items: [true], additionalItems: item(1) }, { items: [true, item(2)] }], false)
+      )
+    ).toThrow('Unsupported conflicting JSON Schema defaults');
+  });
+});

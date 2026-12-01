@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import typing as t
-from urllib.parse import unquote, urldefrag, urljoin
+from urllib.parse import quote, unquote, urldefrag, urljoin
 
 from composio.exceptions import JSONSchemaRefResolutionError
 from composio.utils.json_schema import (
@@ -252,7 +252,10 @@ def normalize_schema_extensions(
                         uri
                         + "#/"
                         + "/".join(
-                            part.replace("~", "~0").replace("/", "~1")
+                            quote(
+                                part.replace("~", "~0").replace("/", "~1"),
+                                safe="!$&'()*+,;=:@",
+                            )
                             for part in target
                         )
                     )

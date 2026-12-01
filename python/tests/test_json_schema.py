@@ -492,3 +492,23 @@ def test_non_schema_pointer_target_is_preserved_by_standalone_dereference():
     assert (
         dereference_json_schema({"$ref": "#/literal", "literal": 4, "minimum": 1}) == 4
     )
+
+
+def test_pointer_missing_from_its_resource_does_not_resolve_against_the_root():
+    schema = {
+        "$defs": {"Root": {"type": "string"}},
+        "type": "object",
+        "properties": {
+            "inner": {"$id": "https://example.test/inner", "$ref": "#/$defs/Root"}
+        },
+    }
+    with pytest.raises(JSONSchemaRefResolutionError):
+        dereference_json_schema(schema)
+    replaced: t.List[t.Tuple[str, str]] = []
+    out = dereference_json_schema(
+        schema,
+        on_unresolved="sentinel",
+        on_replace=lambda ref, reason: replaced.append((ref, reason)),
+    )
+    assert replaced == [("#/$defs/Root", "missing-target")]
+    assert {"type": "string"} not in out["properties"]["inner"].get("allOf", [])
