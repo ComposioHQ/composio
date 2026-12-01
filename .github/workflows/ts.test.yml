@@ -70,6 +70,7 @@ jobs:
           pnpm run test:toolchain
           && pnpm run test:install-sh
           && pnpm run test:release-workflow
+          && pnpm run test:issue-triage
           && pnpm run test:provider-compatibility
           && pnpm run test:context7
           && pnpm exec turbo run test --filter='./ts/packages/**' --filter='!@e2e-tests/*' --filter='!@composio/cli'
