@@ -140,12 +140,6 @@
   {
     "ruleId": "py-unchecked-ignore",
     "file": "python/providers/gemini/composio_gemini/provider.py",
-    "source": "        action_func.__signature__ = Signature(parameters=sig_params)  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/providers/gemini/composio_gemini/provider.py",
     "source": "    genai_types = None  # type: ignore",
     "count": 1
   },
