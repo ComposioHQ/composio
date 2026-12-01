@@ -3,10 +3,9 @@
 import asyncio
 import copy
 import importlib.util
-import inspect
+import os
 import re
 import sys
-import types
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -22,6 +21,20 @@ from composio.utils.shared import (
 
 PYTHON_ROOT = Path(__file__).resolve().parents[1]
 ANTHROPIC_PROPERTY_RE = re.compile(r"^[a-zA-Z0-9_.-]{1,64}$")
+
+
+def _optional_sdk(module_name: str, provider: str):
+    selected = set(os.environ.get("COMPOSIO_SCHEMA_PROVIDERS", "").split())
+    if not selected:
+        selected = set(os.environ.get("COMPOSIO_EXPECTED_PROVIDERS", "").split())
+    if provider in selected:
+        # Selected provider lanes must fail if their real dependency is missing.
+        return importlib.import_module(module_name)
+    return pytest.importorskip(
+        module_name,
+        reason=f"Optional {provider} SDK is not installed and the provider is not selected",
+        exc_type=ImportError,
+    )
 
 
 def _load_module(monkeypatch, module_name: str, path: Path):
@@ -152,26 +165,7 @@ def test_alias_tool_input_schema_dereferences_refs_before_aliasing():
 
 
 def test_gemini_manual_response_restores_provider_visible_aliases(monkeypatch):
-    google_module = types.ModuleType("google")
-    genai_module = types.ModuleType("google.genai")
-    genai_types_module = types.ModuleType("google.genai.types")
-
-    class FunctionResponse:
-        def __init__(self, name, response):
-            self.name = name
-            self.response = response
-
-    class Part:
-        def __init__(self, function_response):
-            self.function_response = function_response
-
-    genai_types_module.FunctionResponse = FunctionResponse
-    genai_types_module.Part = Part
-    genai_module.types = genai_types_module
-    google_module.genai = genai_module
-    monkeypatch.setitem(sys.modules, "google", google_module)
-    monkeypatch.setitem(sys.modules, "google.genai", genai_module)
-    monkeypatch.setitem(sys.modules, "google.genai.types", genai_types_module)
+    genai_types = _optional_sdk("google.genai.types", "gemini")
 
     provider_module = _load_module(
         monkeypatch,
@@ -191,13 +185,13 @@ def test_gemini_manual_response_restores_provider_visible_aliases(monkeypatch):
     )
     provider.wrap_tools([tool], execute_tool)
 
-    response = SimpleNamespace(
+    response = genai_types.GenerateContentResponse(
         candidates=[
-            SimpleNamespace(
-                content=SimpleNamespace(
+            genai_types.Candidate(
+                content=genai_types.Content(
                     parts=[
-                        SimpleNamespace(
-                            function_call=SimpleNamespace(
+                        genai_types.Part(
+                            function_call=genai_types.FunctionCall(
                                 name="TOOL_WITH_RESERVED",
                                 args={"for_rs": "recipient@example.com"},
                             )
@@ -217,21 +211,9 @@ def test_gemini_manual_response_restores_provider_visible_aliases(monkeypatch):
     )
 
 
-def test_google_adk_wrap_tool_aliases_signature_and_restores_arguments(monkeypatch):
-    google_module = types.ModuleType("google")
-    adk_module = types.ModuleType("google.adk")
-    tools_module = types.ModuleType("google.adk.tools")
-
-    class FunctionTool:
-        def __init__(self, func):
-            self.func = func
-
-    tools_module.FunctionTool = FunctionTool
-    adk_module.tools = tools_module
-    google_module.adk = adk_module
-    monkeypatch.setitem(sys.modules, "google", google_module)
-    monkeypatch.setitem(sys.modules, "google.adk", adk_module)
-    monkeypatch.setitem(sys.modules, "google.adk.tools", tools_module)
+def test_google_adk_wrap_tool_declares_aliases_and_restores_arguments(monkeypatch):
+    adk_tools = _optional_sdk("google.adk.tools", "google_adk")
+    _optional_sdk("google.genai.types", "google_adk")
 
     provider_module = _load_module(
         monkeypatch,
@@ -255,8 +237,11 @@ def test_google_adk_wrap_tool_aliases_signature_and_restores_arguments(monkeypat
 
     wrapped = provider.wrap_tool(tool, execute_tool)
 
-    assert list(inspect.signature(wrapped.func).parameters) == ["from_rs", "limit"]
-    assert "from_rs: Sender" in (wrapped.func.__doc__ or "")
+    assert isinstance(wrapped, adk_tools.FunctionTool)
+    declaration = wrapped._get_declaration().parameters_json_schema
+    assert list(declaration["properties"]) == ["from_rs", "limit"]
+    assert declaration["required"] == ["from_rs"]
+    assert declaration["properties"]["from_rs"]["description"] == "Sender"
     wrapped.func(from_rs="sender@example.com", limit=10)
     execute_tool.assert_called_once_with(
         slug="TOOL_WITH_RESERVED",
@@ -265,48 +250,7 @@ def test_google_adk_wrap_tool_aliases_signature_and_restores_arguments(monkeypat
 
 
 def test_anthropic_wrap_tool_aliases_schema_and_restores_arguments(monkeypatch):
-    anthropic_module = types.ModuleType("anthropic")
-    types_module = types.ModuleType("anthropic.types")
-    beta_module = types.ModuleType("anthropic.types.beta")
-    beta_tool_use_module = types.ModuleType("anthropic.types.beta.beta_tool_use_block")
-    cache_control_module = types.ModuleType(
-        "anthropic.types.cache_control_ephemeral_param"
-    )
-    message_module = types.ModuleType("anthropic.types.message")
-    tool_param_module = types.ModuleType("anthropic.types.tool_param")
-    tool_use_module = types.ModuleType("anthropic.types.tool_use_block")
-
-    class BetaToolUseBlock:
-        pass
-
-    class Message:
-        def __init__(self, **kwargs):
-            self.__dict__.update(kwargs)
-
-    class ToolUseBlock:
-        pass
-
-    beta_tool_use_module.BetaToolUseBlock = BetaToolUseBlock
-    cache_control_module.CacheControlEphemeralParam = dict
-    message_module.Message = Message
-    tool_param_module.ToolParam = dict
-    tool_use_module.ToolUseBlock = ToolUseBlock
-    monkeypatch.setitem(sys.modules, "anthropic", anthropic_module)
-    monkeypatch.setitem(sys.modules, "anthropic.types", types_module)
-    monkeypatch.setitem(sys.modules, "anthropic.types.beta", beta_module)
-    monkeypatch.setitem(
-        sys.modules,
-        "anthropic.types.beta.beta_tool_use_block",
-        beta_tool_use_module,
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "anthropic.types.cache_control_ephemeral_param",
-        cache_control_module,
-    )
-    monkeypatch.setitem(sys.modules, "anthropic.types.message", message_module)
-    monkeypatch.setitem(sys.modules, "anthropic.types.tool_param", tool_param_module)
-    monkeypatch.setitem(sys.modules, "anthropic.types.tool_use_block", tool_use_module)
+    anthropic_types = _optional_sdk("anthropic.types", "anthropic")
 
     provider_module = _load_module(
         monkeypatch,
@@ -338,7 +282,8 @@ def test_anthropic_wrap_tool_aliases_schema_and_restores_arguments(monkeypatch):
     assert len(aliased_names[2]) == 64
     assert all(ANTHROPIC_PROPERTY_RE.fullmatch(name) for name in aliased_names)
 
-    tool_call = SimpleNamespace(
+    tool_call = anthropic_types.ToolUseBlock(
+        type="tool_use",
         id="use-odata",
         name="TOOL_WITH_ODATA",
         input={
@@ -387,22 +332,8 @@ def test_anthropic_wrap_tool_aliases_schema_and_restores_arguments(monkeypatch):
 
 
 def test_claude_agent_sdk_wrap_tool_aliases_schema_and_restores_arguments(monkeypatch):
-    claude_agent_sdk_module = types.ModuleType("claude_agent_sdk")
-
-    def sdk_tool(name, description, input_schema):
-        def decorator(fn):
-            fn._tool_name = name
-            fn._tool_description = description
-            fn._input_schema = input_schema
-            return fn
-
-        return decorator
-
-    claude_agent_sdk_module.McpSdkServerConfig = dict
-    claude_agent_sdk_module.SdkMcpTool = object
-    claude_agent_sdk_module.create_sdk_mcp_server = Mock()
-    claude_agent_sdk_module.tool = sdk_tool
-    monkeypatch.setitem(sys.modules, "claude_agent_sdk", claude_agent_sdk_module)
+    sdk = _optional_sdk("claude_agent_sdk", "claude_agent_sdk")
+    _optional_sdk("mcp.server", "claude_agent_sdk")
 
     provider_module = _load_module(
         monkeypatch,
@@ -424,9 +355,10 @@ def test_claude_agent_sdk_wrap_tool_aliases_schema_and_restores_arguments(monkey
 
     wrapped = provider.wrap_tool(tool, execute_tool)
 
-    assert list(wrapped._input_schema["properties"]) == ["param_top"]
-    assert wrapped._input_schema["required"] == ["param_top"]
-    result = asyncio.run(wrapped({"param_top": 5}))
+    assert isinstance(wrapped, sdk.SdkMcpTool)
+    assert list(wrapped.input_schema["properties"]) == ["param_top"]
+    assert wrapped.input_schema["required"] == ["param_top"]
+    result = asyncio.run(wrapped.handler({"param_top": 5}))
 
     assert result["content"][0]["type"] == "text"
     execute_tool.assert_called_once_with("TOOL_WITH_ODATA", {"$top": 5})

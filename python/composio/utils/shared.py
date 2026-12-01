@@ -9,31 +9,45 @@ import json
 import keyword
 import typing as t
 import uuid
-from functools import reduce
 from inspect import Parameter
 
 from pydantic import BaseModel, Field, create_model
 from pydantic.fields import FieldInfo
 
 from composio.exceptions import InvalidParams, InvalidSchemaError
-from composio.utils.json_schema import dereference_json_schema
+from composio.utils.json_schema import MAX_NODE_DEPTH
 from composio.utils.logging import get as get_logger
 from composio.utils.schema_converter import (
-    _EXPLICIT_DEFAULT_FIELDS_ATTRIBUTE,
+    _ASSERTION_KEYWORDS,
     CONTAINER_TYPE,
     FALLBACK_VALUES,
     PYDANTIC_TYPE_TO_PYTHON_TYPE,
-    _mark_explicit_default_fields,
+    _compile_pattern_property,
+    _iter_reachable_schemas,
+    _validate_json_schema,
     _with_exact_validation,
     apply_object_policy,
+    json_schema_from_pydantic_type,
     json_schema_to_pydantic_type,
+    prepare_json_schema_object_policy,
 )
+from composio.utils.schema_extensions import suppress_schema_defaults
+from composio.utils.schema_positions import (
+    SchemaDraft,
+    SchemaPosition,
+    dialect_child_position,
+    json_schema_draft,
+    keyword_is_active,
+)
+from composio.utils.schema_references import SchemaReferenceResolver
 
 logger = get_logger(__name__)
 
 # Re-export for backward compatibility
 __all__ = [
     "json_schema_to_pydantic_type",
+    "json_schema_from_pydantic_type",
+    "prepare_json_schema_object_policy",
     "PYDANTIC_TYPE_TO_PYTHON_TYPE",
     "CONTAINER_TYPE",
     "FALLBACK_VALUES",
@@ -57,6 +71,8 @@ reserved_names = ["validate"]
 
 _OBJ_MARKER = "-_object_-"
 _ARR_MARKER = "-_array_-"
+_ITEMS_MARKER = "-_items_-"
+_TUPLE_MARKER = "-_tuple_-"
 _MAX_PROVIDER_ALIAS_LENGTH = 64
 _MISSING_ARGUMENT = object()
 
@@ -116,10 +132,9 @@ def validate_and_serialize_tool_arguments(
     Pydantic models use ``None`` for optional fields that were not supplied, so a
     plain ``model_dump()`` changes omission into an explicit null. Conversely,
     ``exclude_unset=True`` also drops defaults declared by the source JSON Schema.
-    Generated models track fields with declared defaults. Combining that metadata
-    recursively with each selected model's ``model_fields_set`` preserves aliases,
-    explicit nulls, defaults, and validated dynamic extras without replaying the
-    source schema during execution.
+    The source default plan supplies valid defaults before parsing, so each
+    selected model's ``model_fields_set`` preserves aliases, explicit nulls,
+    defaults, and validated dynamic extras.
     """
     validated = args_schema.model_validate(arguments)
     return t.cast(
@@ -154,9 +169,6 @@ def _serialize_present_arguments(
     if isinstance(validated, BaseModel) and isinstance(serialized, dict):
         fields = _model_field_aliases(type(validated))
         included_fields = set(validated.model_fields_set)
-        included_fields.update(
-            getattr(type(validated), _EXPLICIT_DEFAULT_FIELDS_ATTRIBUTE, ())
-        )
         supplied_values = supplied if isinstance(supplied, dict) else {}
         result: t.Dict[str, t.Any] = {}
         for key, value in serialized.items():
@@ -235,8 +247,6 @@ def _make_python_identifier(name: str) -> str:
         safe = "param"
     if safe[0].isdigit() or safe[0] == "_":
         safe = f"param_{safe.lstrip('_') or 'value'}"
-    if keyword.iskeyword(safe):
-        safe = _make_safe_name(safe)
     if len(safe) > _MAX_PROVIDER_ALIAS_LENGTH:
         hash_suffix = hashlib.sha256(name.encode()).hexdigest()[:8]
         safe = (
@@ -272,80 +282,452 @@ def alias_tool_input_schema(schema: t.Dict) -> ToolSchemaAliases:
     the same safe names. If two properties would expose the same alias, an
     :class:`InvalidSchemaError` is raised instead of guessing.
     """
-    aliased_schema = t.cast(
-        t.Dict[str, t.Any],
-        dereference_json_schema(
-            copy.deepcopy(schema),
-            on_unresolved="sentinel",
-        ),
-    )
+    effective = prepare_json_schema_object_policy(schema)
+    nodes = list(_iter_reachable_schemas(effective, effective))
+    if not any(
+        _make_python_identifier(name) != name
+        for node in nodes
+        for name in node.get("properties", {})
+    ):
+        return ToolSchemaAliases(schema=effective, aliases={})
+    for node in nodes:
+        draft = json_schema_draft(node, json_schema_draft(effective))
+        for schema_keyword in ("unevaluatedProperties", "unevaluatedItems"):
+            target = node.get(schema_keyword)
+            if (
+                keyword_is_active(schema_keyword, draft)
+                and isinstance(target, dict)
+                and any(
+                    _make_python_identifier(name) != name
+                    for candidate in _iter_reachable_schemas(target, effective)
+                    for name in candidate.get("properties", {})
+                )
+            ):
+                raise InvalidSchemaError(
+                    f"Aliasing property names inside {schema_keyword} is not supported"
+                )
+    resolver = SchemaReferenceResolver(effective)
+
+    def inline(
+        value: t.Any,
+        position: SchemaPosition = "schema",
+        active: t.FrozenSet[int] = frozenset(),
+        depth: int = 0,
+        draft: SchemaDraft = "7",
+    ) -> t.Any:
+        if position == "value":
+            return copy.deepcopy(value)
+        if depth >= MAX_NODE_DEPTH:
+            raise InvalidSchemaError(
+                "Tool argument alias projection exceeds schema depth limit"
+            )
+        if isinstance(value, list):
+            return [
+                inline(
+                    child,
+                    "schema" if position == "schema-array" else "value",
+                    active,
+                    depth + 1,
+                    draft,
+                )
+                for child in value
+            ]
+        if not isinstance(value, dict):
+            return value
+        if position == "schema":
+            draft = json_schema_draft(value, draft)
+        if id(value) in active:
+            raise InvalidSchemaError(
+                "Tool argument alias projection cannot inline recursive renamed properties"
+            )
+        active = active | {id(value)}
+        reference = value.get("$ref") if position == "schema" else None
+        if isinstance(reference, str):
+            target = inline(
+                resolver.resolve(reference, value), "schema", active, depth + 1, draft
+            )
+            siblings = {
+                key: child
+                for key, child in value.items()
+                if key not in ("$ref", "$defs", "definitions")
+            }
+            old_dialect = effective.get("$schema", "")
+            if not siblings or any(
+                draft in old_dialect for draft in ("draft-04", "draft-06", "draft-07")
+            ):
+                return target
+            return {
+                "allOf": [target, inline(siblings, "schema", active, depth + 1, draft)]
+            }
+        return {
+            key: inline(
+                child,
+                dialect_child_position(position, key, child, draft),
+                active,
+                depth + 1,
+                draft,
+            )
+            for key, child in value.items()
+            if position != "schema" or key not in ("$defs", "definitions")
+        }
+
+    aliased_schema = inline(effective)
     schema_params, aliases = _alias_schema_properties(aliased_schema)
+    _reject_literal_alias_projections(schema_params, aliases, {})
     return ToolSchemaAliases(schema=schema_params, aliases=aliases)
 
 
-def _alias_schema_properties(schema: t.Dict[str, t.Any]) -> t.Tuple[dict, dict]:
+def _literal_changes_under_aliases(value: t.Any, objects: dict, items: dict) -> bool:
+    """Check both source and wire names at the exact positions restoration uses."""
+    if not objects and not items:
+        return False
+    if isinstance(value, list):
+        for index, child in enumerate(value):
+            mapping = items.get(f"{_TUPLE_MARKER}{index}", items)
+            if _literal_changes_under_aliases(
+                child, mapping, mapping.get(_ITEMS_MARKER, {})
+            ):
+                return True
+        return False
+    if not isinstance(value, dict):
+        return False
+    renames = {
+        wire: original
+        for wire, original in objects.items()
+        if isinstance(original, str) and wire != original
+    }
+    originals = set(renames.values())
+    for name, child in value.items():
+        if name in renames or name in originals:
+            return True
+        if _literal_changes_under_aliases(
+            child,
+            objects.get(f"{name}{_OBJ_MARKER}", {}),
+            objects.get(f"{name}{_ARR_MARKER}", {}),
+        ):
+            return True
+    return False
+
+
+def _reject_literal_alias_projections(
+    schema: t.Any, objects: dict, items: dict, draft: SchemaDraft = "7"
+) -> None:
+    """An ancestor literal must agree with every nested inverse argument mapping."""
+    if not isinstance(schema, dict) or not (objects or items):
+        return
+    draft = json_schema_draft(schema, draft)
+    literals = [schema["const"]] if "const" in schema else []
+    if isinstance(schema.get("enum"), list):
+        literals.extend(schema["enum"])
+    if any(_literal_changes_under_aliases(value, objects, items) for value in literals):
+        raise InvalidSchemaError(
+            "Aliasing property names changes const/enum object data"
+        )
+    for key in ("allOf", "anyOf", "oneOf", "if", "then", "else", "not"):
+        value = schema.get(key)
+        for child in value if isinstance(value, list) else [value]:
+            _reject_literal_alias_projections(child, objects, items, draft)
+    for key in ("dependencies", "dependentSchemas"):
+        if keyword_is_active(key, draft) and isinstance(schema.get(key), dict):
+            for child in schema[key].values():
+                _reject_literal_alias_projections(child, objects, items, draft)
+    for name, child in (schema.get("properties") or {}).items():
+        _reject_literal_alias_projections(
+            child,
+            objects.get(f"{name}{_OBJ_MARKER}", {}),
+            objects.get(f"{name}{_ARR_MARKER}", {}),
+            draft,
+        )
+    children = (
+        schema.get("prefixItems")
+        if keyword_is_active("prefixItems", draft)
+        and isinstance(schema.get("prefixItems"), list)
+        else schema.get("items")
+    )
+    if isinstance(children, list):
+        for index, child in enumerate(children):
+            mapping = items.get(f"{_TUPLE_MARKER}{index}", items)
+            _reject_literal_alias_projections(
+                child, mapping, mapping.get(_ITEMS_MARKER, {}), draft
+            )
+    elif isinstance(children, dict):
+        _reject_literal_alias_projections(
+            children, items, items.get(_ITEMS_MARKER, {}), draft
+        )
+
+
+def _alias_schema_properties(
+    schema: t.Dict[str, t.Any],
+    inherited: SchemaDraft = "7",
+    closed_namespace: bool = False,
+    inherited_names: t.Optional[t.Dict[str, str]] = None,
+) -> t.Tuple[dict, dict]:
+    draft = json_schema_draft(schema, inherited)
+    closed_namespace = closed_namespace or schema.get("additionalProperties") is False
+    scope_names = dict(inherited_names or {})
+    scope_names.update(_check_composition_aliases(schema, draft, closed_namespace))
+    aliases: t.Dict[str, t.Any] = {}
+    for schema_keyword in (
+        "anyOf",
+        "oneOf",
+        "allOf",
+        "dependentSchemas",
+        "dependencies",
+    ):
+        if not keyword_is_active(schema_keyword, draft):
+            continue
+        branches = schema.get(schema_keyword)
+        if isinstance(branches, dict):
+            aliased_branches = {}
+            for name, branch in branches.items():
+                if isinstance(branch, dict):
+                    branch, branch_aliases = _alias_schema_properties(
+                        branch, draft, closed_namespace, scope_names
+                    )
+                    _merge_aliases(aliases, branch_aliases)
+                aliased_branches[name] = branch
+            schema[schema_keyword] = aliased_branches
+        elif isinstance(branches, list):
+            for index, branch in enumerate(branches):
+                if isinstance(branch, dict):
+                    branches[index], branch_aliases = _alias_schema_properties(
+                        branch, draft, closed_namespace, scope_names
+                    )
+                    _merge_aliases(aliases, branch_aliases)
+    for schema_keyword in ("if", "then", "else", "not"):
+        branch = schema.get(schema_keyword)
+        if isinstance(branch, dict):
+            schema[schema_keyword], branch_aliases = _alias_schema_properties(
+                branch, draft, closed_namespace, scope_names
+            )
+            _merge_aliases(aliases, branch_aliases)
+
+    if "required" in schema:
+        reverse = {original: safe for safe, original in scope_names.items()}
+        schema["required"] = [reverse.get(name, name) for name in schema["required"]]
+
     properties = schema.get("properties")
     if not isinstance(properties, dict):
-        return schema, {}
+        return schema, aliases
 
-    aliases: t.Dict[str, t.Any] = {}
     aliased_properties: t.Dict[str, t.Any] = {}
 
     for original_name, property_schema in properties.items():
         safe_name = _make_python_identifier(original_name)
-        if safe_name in aliased_properties:
-            raise InvalidSchemaError(
-                "Tool input schema property names produce a duplicate Python "
-                f"parameter alias {safe_name!r}"
-            )
-
         nested_object_aliases: t.Dict[str, t.Any] = {}
         nested_array_aliases: t.Dict[str, t.Any] = {}
         if isinstance(property_schema, dict):
             property_schema, nested_object_aliases = _alias_nested_object_schema(
-                property_schema
+                property_schema, draft
             )
             property_schema, nested_array_aliases = _alias_nested_array_schema(
-                property_schema
+                property_schema, draft
             )
 
         aliased_properties[safe_name] = property_schema
+        property_aliases: t.Dict[str, t.Any] = {}
         if safe_name != original_name or nested_object_aliases or nested_array_aliases:
-            aliases[safe_name] = original_name
+            property_aliases[safe_name] = original_name
         if nested_object_aliases:
-            aliases[f"{safe_name}{_OBJ_MARKER}"] = nested_object_aliases
+            property_aliases[f"{safe_name}{_OBJ_MARKER}"] = nested_object_aliases
         if nested_array_aliases:
-            aliases[f"{safe_name}{_ARR_MARKER}"] = nested_array_aliases
+            property_aliases[f"{safe_name}{_ARR_MARKER}"] = nested_array_aliases
+        _merge_aliases(aliases, property_aliases)
 
     schema["properties"] = aliased_properties
-    if aliases and "required" in schema:
-        reverse = {
-            original: safe
-            for safe, original in aliases.items()
-            if not safe.endswith(_OBJ_MARKER) and not safe.endswith(_ARR_MARKER)
-        }
-        schema["required"] = [reverse.get(r, r) for r in schema["required"]]
-
     return schema, aliases
+
+
+def _merge_aliases(target: dict, incoming: dict) -> None:
+    for name, original in incoming.items():
+        if name not in target:
+            target[name] = original
+        elif isinstance(original, dict) and isinstance(target[name], dict):
+            _merge_aliases(target[name], original)
+        elif target[name] != original:
+            raise InvalidSchemaError(
+                f"Tool input schema has conflicting Python parameter alias {name!r}"
+            )
+
+
+def _check_composition_aliases(
+    schema: dict, inherited: SchemaDraft = "7", closed_namespace: bool = False
+) -> t.Dict[str, str]:
+    names: t.Dict[str, str] = {}
+    nodes: t.List[dict] = []
+    closed_nodes: t.Set[int] = set()
+
+    def collect(
+        node: t.Any, inherited: SchemaDraft = inherited, closed_namespace: bool = False
+    ) -> None:
+        if not isinstance(node, dict):
+            return
+        nodes.append(node)
+        closed_namespace = closed_namespace or node.get("additionalProperties") is False
+        if closed_namespace:
+            closed_nodes.add(id(node))
+        draft = json_schema_draft(node, inherited)
+        properties = node.get("properties", {})
+        if isinstance(properties, dict):
+            for name in properties:
+                safe = _make_python_identifier(name)
+                if safe in names and names[safe] != name:
+                    raise InvalidSchemaError(
+                        "Tool input schema property names produce a duplicate Python "
+                        f"parameter alias {safe!r}"
+                    )
+                names[safe] = name
+        for schema_keyword in ("anyOf", "oneOf", "allOf"):
+            for branch in node.get(schema_keyword, []):
+                collect(branch, draft, closed_namespace)
+        for schema_keyword in ("if", "then", "else", "not"):
+            collect(node.get(schema_keyword), draft, closed_namespace)
+        for schema_keyword in ("dependentSchemas", "dependencies"):
+            if not keyword_is_active(schema_keyword, draft):
+                continue
+            branches = node.get(schema_keyword)
+            if isinstance(branches, dict):
+                for branch in branches.values():
+                    collect(branch, draft, closed_namespace)
+
+    collect(schema, closed_namespace=closed_namespace)
+    for safe_name, original_name in names.items():
+        if safe_name == original_name:
+            continue
+        for node in nodes:
+            additional = node.get("additionalProperties")
+            if id(node) not in closed_nodes and (
+                additional is True or isinstance(additional, dict)
+            ):
+                raise InvalidSchemaError(
+                    "Aliasing property names changes an open argument namespace"
+                )
+            literals = [node["const"]] if "const" in node else []
+            if isinstance(node.get("enum"), list):
+                literals.extend(node["enum"])
+            if any(
+                isinstance(literal, dict)
+                and (original_name in literal or safe_name in literal)
+                for literal in literals
+            ):
+                raise InvalidSchemaError(
+                    "Aliasing property names changes const/enum object data"
+                )
+            for dependency_keyword in (
+                "dependentRequired",
+                "dependentSchemas",
+                "dependencies",
+            ):
+                dependencies = node.get(dependency_keyword)
+                if keyword_is_active(
+                    dependency_keyword, json_schema_draft(node, inherited)
+                ) and isinstance(dependencies, dict):
+                    dependency_names = [
+                        name
+                        for trigger, requirement in dependencies.items()
+                        for name in (
+                            trigger,
+                            *(requirement if isinstance(requirement, list) else []),
+                        )
+                    ]
+                    if any(
+                        _make_python_identifier(name) != name
+                        for name in dependency_names
+                    ):
+                        raise InvalidSchemaError(
+                            "Aliasing property names changes active dependency constraints"
+                        )
+                    if (
+                        original_name in dependencies
+                        or safe_name in dependencies
+                        or any(
+                            isinstance(required, list)
+                            and (original_name in required or safe_name in required)
+                            for required in dependencies.values()
+                        )
+                    ):
+                        raise InvalidSchemaError(
+                            "Aliasing property names changes active dependency constraints"
+                        )
+            property_names = node.get("propertyNames")
+            if isinstance(property_names, (bool, dict)):
+                validate = _validate_json_schema(property_names, schema)
+
+                def accepts(name: str) -> bool:
+                    try:
+                        validate(name)
+                        return True
+                    except ValueError:
+                        return False
+
+                if accepts(original_name) != accepts(safe_name):
+                    raise InvalidSchemaError(
+                        f"Aliasing {original_name!r} changes propertyNames semantics"
+                    )
+            for pattern, pattern_schema in (
+                node.get("patternProperties") or {}
+            ).items():
+                matches = _compile_pattern_property(pattern)
+                if matches(safe_name):
+                    raise InvalidSchemaError(
+                        "Aliasing property names conflicts with a pattern argument namespace"
+                    )
+                if pattern_schema is True or (
+                    isinstance(pattern_schema, dict)
+                    and not (_ASSERTION_KEYWORDS | {"format"}).intersection(
+                        pattern_schema
+                    )
+                ):
+                    continue
+                if matches(original_name) != matches(safe_name):
+                    raise InvalidSchemaError(
+                        f"Aliasing {original_name!r} changes patternProperties semantics"
+                    )
+
+    return names
 
 
 def _alias_nested_object_schema(
     property_schema: t.Dict[str, t.Any],
+    inherited: SchemaDraft = "7",
 ) -> t.Tuple[dict, dict]:
-    if not isinstance(property_schema.get("properties"), dict):
-        return property_schema, {}
-    return _alias_schema_properties(property_schema)
+    return _alias_schema_properties(property_schema, inherited)
 
 
 def _alias_nested_array_schema(
     property_schema: t.Dict[str, t.Any],
+    inherited: SchemaDraft = "7",
 ) -> t.Tuple[dict, dict]:
+    draft = json_schema_draft(property_schema, inherited)
+    aliases: t.Dict[str, t.Any] = {}
+    for schema_keyword in ("anyOf", "oneOf", "allOf"):
+        for branch in property_schema.get(schema_keyword, []):
+            if isinstance(branch, dict):
+                _, branch_aliases = _alias_nested_array_schema(branch, draft)
+                _merge_aliases(aliases, branch_aliases)
     items_schema = property_schema.get("items")
-    if not isinstance(items_schema, dict):
-        return property_schema, {}
-    aliased_items, aliases = _alias_schema_properties(items_schema)
-    if aliases:
+    if isinstance(items_schema, dict):
+        aliased_items, object_aliases = _alias_schema_properties(items_schema, draft)
+        _, array_aliases = _alias_nested_array_schema(aliased_items, draft)
+        if array_aliases:
+            object_aliases[_ITEMS_MARKER] = array_aliases
+        _merge_aliases(aliases, object_aliases)
         property_schema["items"] = aliased_items
+    else:
+        tuple_schemas = (
+            property_schema.get("prefixItems", items_schema)
+            if keyword_is_active("prefixItems", draft)
+            else items_schema
+        )
+        if isinstance(tuple_schemas, list):
+            for index, item in enumerate(tuple_schemas):
+                if isinstance(item, dict):
+                    _, object_aliases = _alias_schema_properties(item, draft)
+                    _, array_aliases = _alias_nested_array_schema(item, draft)
+                    if array_aliases:
+                        object_aliases[_ITEMS_MARKER] = array_aliases
+                    if object_aliases:
+                        aliases[f"{_TUPLE_MARKER}{index}"] = object_aliases
     return property_schema, aliases
 
 
@@ -354,14 +736,16 @@ def restore_tool_arguments(request: dict, aliases: dict) -> dict:
 
     Modifies *request* in-place and returns it.
     """
-    alias_keys = [
-        key
-        for key in aliases
-        if not key.endswith(_OBJ_MARKER) and not key.endswith(_ARR_MARKER)
-    ]
+    alias_keys = [key for key in aliases if isinstance(aliases[key], str)]
     for clean_key in sorted(alias_keys, reverse=True):
         if clean_key not in request:
             continue
+
+        original_name = aliases.get(clean_key, clean_key)
+        if original_name != clean_key and original_name in request:
+            raise InvalidParams(
+                f"Tool arguments contain both alias {clean_key!r} and original name {original_name!r}"
+            )
 
         original_value = request.pop(clean_key)
         object_aliases = aliases.get(f"{clean_key}{_OBJ_MARKER}", {})
@@ -373,13 +757,23 @@ def restore_tool_arguments(request: dict, aliases: dict) -> dict:
             )
         if array_aliases and isinstance(original_value, list):
             original_value = [
-                restore_tool_arguments(item, array_aliases)
-                if isinstance(item, dict)
-                else item
-                for item in original_value
+                _restore_array_item(item, array_aliases, index)
+                for index, item in enumerate(original_value)
             ]
         request[aliases.get(clean_key, clean_key)] = original_value
     return request
+
+
+def _restore_array_item(item: t.Any, aliases: dict, index: int) -> t.Any:
+    item_aliases = aliases.get(f"{_TUPLE_MARKER}{index}", aliases)
+    if isinstance(item, dict):
+        return restore_tool_arguments(item, item_aliases)
+    if isinstance(item, list) and _ITEMS_MARKER in item_aliases:
+        return [
+            _restore_array_item(value, item_aliases[_ITEMS_MARKER], item_index)
+            for item_index, value in enumerate(item)
+        ]
+    return item
 
 
 def substitute_reserved_python_keywords(
@@ -404,74 +798,6 @@ def reinstate_reserved_python_keywords(
     return restore_tool_arguments(request=request, aliases=keywords)
 
 
-def _coerce_default_value(
-    default: t.Any,
-    json_schema: t.Dict[str, t.Any],
-) -> t.Any:
-    """
-    Coerce a default value to match the expected type from JSON schema.
-
-    Handles common mismatches where string defaults should be boolean/int/float.
-    This fixes issues where API returns stringified defaults like "true" instead of true.
-
-    Coercion precedence: boolean > integer > float. This means values like "1" and "0"
-    become booleans when both bool and int are expected types.
-
-    :param default: The default value from the JSON schema.
-    :param json_schema: The JSON schema property definition.
-    :return: The coerced default value, or original if no coercion possible.
-    """
-    if default is None or not isinstance(default, str):
-        return default
-
-    # Collect expected types from schema
-    expected_types: t.Set[t.Any] = set()
-
-    def add_types(schema_type: t.Any) -> None:
-        # `type` may be a single name or a list of names (e.g. ["string", "null"]).
-        names = schema_type if isinstance(schema_type, list) else [schema_type]
-        for type_name in names:
-            if isinstance(type_name, str):
-                py_type = PYDANTIC_TYPE_TO_PYTHON_TYPE.get(type_name)
-                if py_type is not None:
-                    expected_types.add(py_type)
-
-    add_types(json_schema.get("type"))
-
-    for combiner in ("anyOf", "oneOf", "allOf"):
-        for option in json_schema.get(combiner, []):
-            if isinstance(option, dict):
-                add_types(option.get("type"))
-
-    # If string is expected, no coercion needed
-    if str in expected_types:
-        return default
-
-    # Boolean coercion (takes precedence over int for "1"/"0")
-    if bool in expected_types:
-        lower_default = default.lower()
-        if lower_default in ("true", "yes", "1"):
-            return True
-        if lower_default in ("false", "no", "0"):
-            return False
-
-    # Integer coercion
-    if int in expected_types:
-        try:
-            return int(default)
-        except ValueError:
-            pass
-
-    # Float coercion
-    if float in expected_types:
-        try:
-            return float(default)
-        except ValueError:
-            pass
-
-    return default
-
-
 def json_schema_to_pydantic_field(
     name: str,
     json_schema: t.Union[t.Dict[str, t.Any], bool],
@@ -492,25 +818,31 @@ def json_schema_to_pydantic_field(
     # A property schema may be the literal `true`/`false` (JSON Schema
     # draft-06+); those carry no metadata, so read annotations from an empty
     # object and let `json_schema_to_pydantic_type` decide the type.
+    if skip_default:
+        json_schema = suppress_schema_defaults(json_schema)
+        if root_schema is not None:
+            root_schema = suppress_schema_defaults(root_schema)
     schema_object = json_schema if isinstance(json_schema, dict) else {}
     description = schema_object.get("description")
     if "oneOf" in schema_object:
         description = " | ".join(
-            [option.get("description", "") for option in schema_object["oneOf"]]
+            [
+                option.get("description", "") if isinstance(option, dict) else ""
+                for option in schema_object["oneOf"]
+            ]
         )
         description = f"Any of the following options(separated by |): {description}"
 
     examples = schema_object.get("examples", [])
     default = schema_object.get("default")
 
-    # Coerce default value to match expected type from schema
-    if default is not None:
-        default = _coerce_default_value(default, schema_object)
-
     # Check if the field name is a reserved Pydantic name
     original_name = name
-    if name in reserved_names:
-        name = f"{name}_"
+    if name in reserved_names or name.startswith("_"):
+        name = f"field_{name.lstrip('_')}" if name.startswith("_") else f"{name}_"
+        taken = (root_schema or {}).get("properties", {})
+        while name in taken or name in reserved_names:
+            name += "_"
         alias = original_name
     else:
         alias = None
@@ -520,8 +852,7 @@ def json_schema_to_pydantic_field(
         "examples": examples,
         "alias": alias,
     }
-    if not skip_default:
-        field["default"] = ... if original_name in required else default
+    field["default"] = ... if original_name in required else default
 
     return (
         name,
@@ -575,6 +906,13 @@ def json_schema_to_model(
     :param skip_default: Skip the default values when building field object
     :return: Pydantic `BaseModel` type
     """
+    json_schema = prepare_json_schema_object_policy(json_schema)
+    if skip_default:
+        json_schema = prepare_json_schema_object_policy(
+            suppress_schema_defaults(json_schema)
+        )
+    if not isinstance(json_schema.get("properties", {}), dict):
+        raise InvalidSchemaError("Invalid JSON Schema properties: expected an object")
     model_name = json_schema.get("title")
     if model_name is None:
         model_name = "GeneratedModel"
@@ -584,17 +922,17 @@ def json_schema_to_model(
             name,
             prop,
             json_schema.get("required", []),
-            skip_default=skip_default,
+            skip_default=False,
             root_schema=json_schema,
         )
+        if not pydantic_field.is_required():
+            # Keep the public field helper's native default, while owned
+            # models let the source plan insert defaults before parsing.
+            pydantic_field = FieldInfo.merge_field_infos(pydantic_field, default=None)
         field_definitions[updated_name] = (pydantic_type, pydantic_field)
     # The dynamic-key policy is shared with `json_schema_to_pydantic_type` so the
     # two entry points cannot disagree about which arguments survive conversion.
     base_model = create_model(model_name, **field_definitions)  # type: ignore
-    if skip_default:
-        setattr(base_model, _EXPLICIT_DEFAULT_FIELDS_ATTRIBUTE, frozenset())
-    else:
-        _mark_explicit_default_fields(base_model, json_schema, json_schema)
     # Exact acceptance is shared with `json_schema_to_pydantic_type` so every
     # Python entry point agrees with the Zod and Effect converters about which
     # inputs a schema admits.
@@ -708,57 +1046,42 @@ def get_signature_format_from_schema_params(
         <Parameter "repo: str">
     ]
     """
+    if skip_default:
+        schema_params = suppress_schema_defaults(schema_params)
     default_parameters = []
     none_default_parameters = []
 
     required_params = schema_params.get("required", [])
     schema_params_object = schema_params.get("properties", {})
     for param_name, param_schema in schema_params_object.items():
-        param_type = param_schema.get("type", None)
-        param_oneOf = param_schema.get("oneOf", None)
-        param_anyOf = param_schema.get("anyOf", None)
-        param_allOf = param_schema.get("allOf", None)
-        if param_allOf is not None and len(param_allOf) == 1:
-            param_type = param_allOf[0].get("type", None)
-        if param_oneOf is not None or param_anyOf is not None:
-            param_types = [ptype.get("type") for ptype in (param_oneOf or param_anyOf)]
-            # Map each option to a Python type, falling back to t.Any for options
-            # that are missing a "type" key or use an unrecognized type, then build
-            # a Union for any count of members (no 1/2/3-member cap).
-            mapped_types: t.List[t.Any] = [
-                _annotation_from_json_schema_type(ptype) for ptype in param_types
-            ]
-            if len(mapped_types) == 1:
-                annotation = mapped_types[0]
-            else:
-                annotation = reduce(lambda a, b: t.Union[a, b], mapped_types)
-            param_default = param_schema.get("default", "")
+        schema_object = param_schema if isinstance(param_schema, dict) else {}
+        annotation = json_schema_to_pydantic_type(
+            param_schema, root_schema=schema_params
+        )
+        param_type = schema_object.get("type")
+        combiners = any(key in schema_object for key in ("oneOf", "anyOf"))
+        if combiners:
+            param_default = schema_object.get("default", "")
         elif isinstance(param_type, list):
-            annotation = _annotation_from_json_schema_type(param_type)
             scalar_type = param_type[0] if len(param_type) == 1 else None
-            if isinstance(scalar_type, str) and scalar_type in FALLBACK_VALUES:
-                param_default = param_schema.get(
-                    "default", FALLBACK_VALUES[scalar_type]
-                )
-            else:
-                param_default = param_schema.get("default", "")
-        elif param_type in PYDANTIC_TYPE_TO_PYTHON_TYPE:
-            annotation = PYDANTIC_TYPE_TO_PYTHON_TYPE[param_type]
-            param_default = param_schema.get("default", FALLBACK_VALUES[param_type])
+            param_default = schema_object.get(
+                "default",
+                FALLBACK_VALUES.get(scalar_type, "")
+                if isinstance(scalar_type, str)
+                else "",
+            )
+        elif isinstance(param_type, str) and param_type in FALLBACK_VALUES:
+            param_default = schema_object.get("default", FALLBACK_VALUES[param_type])
         else:
-            annotation = pydantic_model_from_param_schema(param_schema)
-            if param_type is None or param_type == "null":
-                param_default = None
-            else:
-                param_default = param_schema.get("default", FALLBACK_VALUES[param_type])
+            param_default = schema_object.get("default")
 
         default = param_default
-        required = param_schema.get("required", False) or param_name in required_params
+        required = schema_object.get("required", False) or param_name in required_params
         if required:
             default = Parameter.empty
 
-        if skip_default:
-            default = Parameter.empty
+        if skip_default and not required:
+            default = None
 
         parameter = Parameter(
             name=param_name,
@@ -771,27 +1094,6 @@ def get_signature_format_from_schema_params(
             continue
         none_default_parameters.append(parameter)
     return default_parameters + none_default_parameters
-
-
-def _annotation_from_json_schema_type(schema_type: t.Any) -> t.Any:
-    """Convert a JSON Schema ``type`` value to a Python annotation.
-
-    JSON Schema Draft 2020-12 and OpenAPI 3.1 allow ``type`` to be an array,
-    including inside ``anyOf`` and ``oneOf`` branches.  Keep that form from
-    reaching the scalar dictionary lookup, where a list would be unhashable.
-    """
-    if isinstance(schema_type, list):
-        mapped_types = [_annotation_from_json_schema_type(item) for item in schema_type]
-        if not mapped_types:
-            return t.Any
-        if len(mapped_types) == 1:
-            return mapped_types[0]
-        return reduce(lambda left, right: t.Union[left, right], mapped_types)
-
-    if isinstance(schema_type, str):
-        return PYDANTIC_TYPE_TO_PYTHON_TYPE.get(schema_type, t.Any)
-
-    return t.Any
 
 
 def get_pydantic_signature_format_from_schema_params(
@@ -825,13 +1127,15 @@ def get_pydantic_signature_format_from_schema_params(
     ```
     """
     all_parameters = []
+    if skip_default:
+        schema_params = suppress_schema_defaults(schema_params)
     field_definitions = json_schema_to_fields_dict(schema_params)
     for param_name, (param_dtype, parame_field) in field_definitions.items():
         param = Parameter(
             name=param_name,
             kind=Parameter.POSITIONAL_OR_KEYWORD,
             annotation=param_dtype,
-            default=Parameter.empty if skip_default else parame_field.default,
+            default=parame_field.default,
         )
         all_parameters.append(param)
 

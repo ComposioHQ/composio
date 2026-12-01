@@ -22,6 +22,10 @@ setup(
     ],
     python_requires=">=3.11,<3.16",
     packages=find_packages(exclude=["tests", "tests.*"]),
-    install_requires=["claude-agent-sdk>=0.2.128,<1", "composio"],
+    install_requires=[
+        "claude-agent-sdk>=0.2.128,<1",
+        "mcp>=1.23,<2",
+        "composio>=0.35.0,<1",
+    ],
     include_package_data=True,
 )

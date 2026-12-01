@@ -14,7 +14,7 @@ classifiers = [
 ]
 dependencies = [
     "openai>=2.48.0,<4",
-    "composio",
+    "composio>=0.35.0,<1",
 ]
 
 [project.urls]

@@ -10,14 +10,7 @@ from composio_openai_agents.provider import OpenAIAgentsProvider
 
 
 def test_wrap_tool_does_not_mutate_input_parameters():
-    """wrap_tool must not strip default/examples/pattern from the caller's schema.
-
-    ``wrap_tool`` removes ``examples``/``pattern``/``default`` from the schema it
-    hands to the OpenAI Agents SDK. It must do so on a *copy*: a shallow
-    ``dict.copy()`` left the nested ``properties`` dicts shared with the original,
-    so those in-place deletions leaked back into the caller's
-    ``Tool.input_parameters``.
-    """
+    """Keep input assertions and annotations in both the caller and declaration."""
     tool = MagicMock(
         slug="GITHUB_GET_REPO",
         name="Github Get Repo",
@@ -42,12 +35,12 @@ def test_wrap_tool_does_not_mutate_input_parameters():
     assert owner["examples"] == ["octocat"]
     assert tool.input_parameters["properties"]["repo"]["pattern"] == "^[a-z]+$"
 
-    # The provider-local schema should still be normalized for OpenAI Agents.
+    # The declaration retains the effective source contract.
     assert wrapped_tool.params_json_schema == {
         "type": "object",
         "properties": {
-            "owner": {"type": "string"},
-            "repo": {"type": "string"},
+            "owner": {"type": "string", "default": "me", "examples": ["octocat"]},
+            "repo": {"type": "string", "pattern": "^[a-z]+$"},
         },
         "required": ["owner"],
         "additionalProperties": False,
@@ -107,10 +100,18 @@ def test_wrap_tool_preserves_array_item_schemas(items_schema):
 
     wrapped_tool = OpenAIAgentsProvider().wrap_tool(tool, lambda **kwargs: {})
 
-    assert (
-        wrapped_tool.params_json_schema["properties"]["records"]["items"]
-        == items_schema
-    )
+    advertised = wrapped_tool.params_json_schema["properties"]["records"]["items"]
+    for keyword, value in items_schema.items():
+        if keyword == "anyOf":
+            value = [
+                {**branch, "additionalProperties": True}
+                if branch.get("type") == "object" and branch.get("properties")
+                else branch
+                for branch in value
+            ]
+        assert advertised[keyword] == value
+    if "type" not in items_schema:
+        assert "type" not in advertised
 
 
 def test_strict_mode_registers_a_strict_schema_with_optional_params_nullable():
@@ -307,7 +308,6 @@ def test_root_without_properties_is_advertised_open():
 
     assert wrapped_tool.params_json_schema == {
         "type": "object",
-        "additionalProperties": True,
     }
 
 
@@ -340,5 +340,4 @@ def test_strict_mode_free_form_root_falls_back_and_is_advertised_open():
     assert wrapped_tool.params_json_schema == {
         "type": "object",
         "properties": {},
-        "additionalProperties": True,
     }

@@ -580,7 +580,10 @@ class TestOpenAIResponsesProviderStrict:
         wrapped = provider.wrap_tool(self._tool(input_parameters))
 
         assert wrapped["strict"] is False
-        assert wrapped["parameters"] == input_parameters
+        assert wrapped["parameters"] == {
+            **input_parameters,
+            "additionalProperties": False,
+        }
 
     def test_wrap_tool_emits_empty_closed_object_without_parameters(self):
         from composio.core.provider._openai_responses import OpenAIResponsesProvider

@@ -427,9 +427,7 @@ class _Walker:
         clone: dict[str, t.Any] = {}
         for key, child in node.items():
             child_mode = "value"
-            if mode == "schema-map":
-                child_mode = "schema"
-            elif mode == "schema" and key not in INSTANCE_VALUE_KEYWORDS:
+            if mode == "schema" and key not in INSTANCE_VALUE_KEYWORDS:
                 if key in SCHEMA_MAP_KEYWORDS:
                     child_mode = "schema-map"
                 elif key in SCHEMA_ARRAY_KEYWORDS or (
@@ -532,6 +530,30 @@ class _Walker:
                 self.reject(path, "$ref", f'unresolved $ref "{ref}"')
             else:
                 self.references.append((path, ref))
+            object_keywords = {
+                "properties",
+                "required",
+                "additionalProperties",
+                "minProperties",
+                "maxProperties",
+                "patternProperties",
+                "propertyNames",
+                "dependencies",
+                "dependentSchemas",
+                "dependentRequired",
+                "unevaluatedProperties",
+            }
+            declared_type = node.get("type")
+            if (
+                object_keywords.intersection(node)
+                or declared_type == "object"
+                or (isinstance(declared_type, list) and "object" in declared_type)
+            ):
+                self.reject(
+                    path,
+                    "$ref",
+                    "object-scoped reference siblings cannot be expressed faithfully in strict mode",
+                )
             # The referenced definition is normalized where it is declared.
             return out
 
@@ -608,13 +630,14 @@ def to_strict_json_schema(schema: t.Any) -> StrictJsonSchemaResult:
     """
     root: dict[str, t.Any] = schema if isinstance(schema, dict) else {}
     walker = _Walker(root)
-    normalized = _dedupe_required(walker.walk(root, "schema", 0, ""))
-    if isinstance(normalized, dict):
-        # Wrapping a property in a null branch moves everything nested in it.
-        for path, ref in walker.references:
-            if not _try_resolve_pointer(normalized, ref).ok:
-                walker.reject(path, "$ref", f'$ref "{ref}" target moved by the rewrite')
-    if not isinstance(normalized, dict) or not _is_object_type(normalized.get("type")):
+    normalized = t.cast(
+        dict[str, t.Any], _dedupe_required(walker.walk(root, "schema", 0, ""))
+    )
+    # Wrapping a property in a null branch moves everything nested in it.
+    for path, ref in walker.references:
+        if not _try_resolve_pointer(normalized, ref).ok:
+            walker.reject(path, "$ref", f'$ref "{ref}" target moved by the rewrite')
+    if not _is_object_type(normalized.get("type")):
         walker.reject("", "type", "root must be a non-nullable object")
     return StrictJsonSchemaResult(
         schema=normalized,
@@ -648,29 +671,111 @@ def omit_null_tool_arguments(
 def _select_branch_for(
     schema: t.Any, value: t.Any, root: dict[str, t.Any]
 ) -> dict[str, t.Any] | None:
-    """Pick the composition branch that describes a value's shape."""
-    resolved = _resolve_local_refs(schema, root)
-    if not isinstance(resolved, dict):
-        return None
-    wanted = "items" if isinstance(value, list) else "properties"
+    """Combine applicable branch shapes without discarding a legitimate null."""
+    from jsonschema import validators
+    from referencing.exceptions import Unresolvable
 
-    def find(node: t.Any, depth: int) -> dict[str, t.Any] | None:
-        candidate = _resolve_local_refs(node, root)
-        if not isinstance(candidate, dict) or depth > MAX_NODE_DEPTH:
-            return None
-        if wanted in candidate:
-            return candidate
+    from composio.utils.schema_converter import _exact_validator_class
+    from composio.utils.schema_references import SchemaReferenceResolver
+
+    wanted = "items" if isinstance(value, list) else "properties"
+    remaining = MAX_NULL_CHECK_NODES
+    bounded = True
+
+    def stripped(item: t.Any, depth: int = 0) -> t.Any:
+        nonlocal remaining, bounded
+        remaining -= 1
+        if depth >= MAX_NODE_DEPTH or remaining < 0:
+            bounded = False
+            return item
+        if isinstance(item, dict):
+            return {
+                key: stripped(child, depth + 1)
+                for key, child in item.items()
+                if child is not None
+            }
+        if isinstance(item, list):
+            return [stripped(child, depth + 1) for child in item]
+        return item
+
+    without_nulls = stripped(value)
+    validator = _exact_validator_class(
+        validators.validator_for(root, default=validators.Draft7Validator)
+    )(root, registry=SchemaReferenceResolver(root).registry)
+
+    def accepts(branch: t.Any, candidate: t.Any) -> bool:
+        nonlocal remaining
+        remaining -= 1
+        if not bounded or remaining < 0:
+            return False
+        try:
+            return (
+                next(validator.evolve(schema=branch).iter_errors(candidate), None)
+                is None
+            )
+        except (ValueError, TypeError, RecursionError, Unresolvable):
+            return False
+
+    def combine(nodes: list[dict[str, t.Any]], keyword: str) -> dict[str, t.Any]:
+        if wanted == "items":
+            clauses = [
+                node[wanted]
+                for node in nodes
+                if isinstance(node.get(wanted), (dict, bool))
+            ]
+            return (
+                {wanted: clauses[0] if len(clauses) == 1 else {keyword: clauses}}
+                if clauses
+                else {}
+            )
+        names = dict.fromkeys(
+            name for node in nodes for name in node.get("properties", {})
+        )
+        result = {}
+        for name in names:
+            clauses = [node.get("properties", {}).get(name, True) for node in nodes]
+            result[name] = clauses[0] if len(clauses) == 1 else {keyword: clauses}
+        return {wanted: result} if names else {}
+
+    def find(node: t.Any, depth: int, active: frozenset[int]) -> dict[str, t.Any]:
+        nonlocal remaining
+        remaining -= 1
+        resolved = _resolve_local_refs(node, root)
+        if (
+            not isinstance(resolved, dict)
+            or depth >= MAX_NODE_DEPTH
+            or remaining < 0
+            or id(resolved) in active
+        ):
+            return {}
+        active = active | {id(resolved)}
+        conjuncts = [{wanted: resolved[wanted]}] if wanted in resolved else []
+        all_of = resolved.get("allOf")
+        if isinstance(all_of, list):
+            conjuncts.extend(find(branch, depth + 1, active) for branch in all_of)
         for keyword in ("anyOf", "oneOf"):
-            branches = candidate.get(keyword)
+            branches = resolved.get(keyword)
             if not isinstance(branches, list):
                 continue
-            for branch in branches:
-                found = find(branch, depth + 1)
-                if found is not None:
-                    return found
-        return None
+            selected = [branch for branch in branches if accepts(branch, value)]
+            if not selected:
+                selected = [
+                    branch for branch in branches if accepts(branch, without_nulls)
+                ]
+            # If no branch can be selected, preserve all null possibilities.
+            # The source validator will reject invalid arguments separately.
+            conjuncts.append(
+                combine(
+                    [
+                        find(branch, depth + 1, active)
+                        for branch in selected or branches
+                    ],
+                    "anyOf",
+                )
+            )
+        return combine(conjuncts, "allOf")
 
-    return find(resolved, 0) or resolved
+    return find(schema, 0, frozenset()) or None
 
 
 def _omit_nulls(
