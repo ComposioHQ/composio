@@ -47,6 +47,27 @@ def test_wrap_tool_does_not_mutate_input_parameters():
     }
 
 
+def test_strict_mode_covers_a_tool_without_input_parameters():
+    tool = MagicMock(
+        slug="NO_PARAMS",
+        name="No Params",
+        description="Takes nothing",
+        input_parameters=None,
+    )
+
+    wrapped_tool = OpenAIAgentsProvider(strict=True).wrap_tool(
+        tool, lambda **kwargs: {}
+    )
+
+    assert wrapped_tool.strict_json_schema is True
+    assert wrapped_tool.params_json_schema == {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": False,
+    }
+
+
 @pytest.mark.parametrize(
     "items_schema",
     [

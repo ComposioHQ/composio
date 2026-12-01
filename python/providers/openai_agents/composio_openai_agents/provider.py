@@ -114,7 +114,11 @@ class OpenAIAgentsProvider(
                 )
 
         if self.strict:
-            strict = to_strict_json_schema(tool.input_parameters)
+            strict = to_strict_json_schema(
+                tool.input_parameters
+                if tool.input_parameters is not None
+                else dict(_EMPTY_OBJECT_SCHEMA)
+            )
             if not strict.unsupported:
                 if strict.total_changes:
                     logger.debug(
