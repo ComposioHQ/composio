@@ -95,7 +95,7 @@ Run `bun run inventory:code-examples` for JSON records with source path, line, k
 - `PackageInstall`, `FileBuildup`, and `RepoBrowser` invocations and their committed source files/stages. Shared source-runtime reasons live in `lib/example-sources.ts`; new sources require an explicit classification.
 - Agent-only Markdown examples injected from `lib/llm-guardrails`. The checks use `#rendered.md` projections with source-line padding, not the TypeScript template-literal syntax.
 
-The maintained-file checks read `content/docs`, `content/examples`, authored `content/reference`, `content/toolkits`, `api-overviews`, `kb/source`, `kb/articles`, and the injected guardrail projections. Generated API overview and KB copies are checked through their maintained inputs, not treated as independent editable examples.
+The maintained-file checks read `content/docs`, `content/examples`, authored `content/reference`, `content/toolkits`, `api-overviews`, and the injected guardrail projections. Generated API overview copies are checked through their maintained inputs, not treated as independent editable examples.
 
 Generated SDK references are language-specific. Run `pnpm run check:docs-reference` at the repository root for TypeScript and `bun run check:python-snippets --reference` from `docs/` for Python. Both checks skip display signatures and list each `nocheck="<reason>"` opt-out. Historical release examples are inventory-only. Edit JSDoc or Python docstrings, then regenerate the pages.
 
