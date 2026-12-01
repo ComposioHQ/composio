@@ -630,6 +630,12 @@ importers:
         specifier: workspace:*
         version: link:../../../_utils
 
+  ts/e2e-tests/runtimes/node/google-genai:
+    devDependencies:
+      '@e2e-tests/utils':
+        specifier: workspace:*
+        version: link:../../../_utils
+
   ts/e2e-tests/runtimes/node/json-schema-to-zod-v3:
     dependencies:
       '@composio/json-schema-to-zod':
@@ -970,7 +976,7 @@ importers:
         version: link:../../packages/providers/google-adk
       '@google/adk':
         specifier: ^2.5.0
-        version: 2.5.0(@grpc/grpc-js@1.14.7)(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.6)(zod@4.6.7))(express@5.3.0)
+        version: 2.5.0(@grpc/grpc-js@1.14.7)(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.6)(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)
       dotenv:
         specifier: 'catalog:'
         version: 18.0.10
@@ -1846,7 +1852,7 @@ importers:
         version: link:../../core
       '@google/adk':
         specifier: ^2.5.0
-        version: 2.5.0(@grpc/grpc-js@1.14.7)(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.6)(zod@4.6.7))(express@5.3.0)
+        version: 2.5.0(@grpc/grpc-js@1.14.7)(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.6)(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)
       tsdown:
         specifier: 'catalog:'
         version: 0.23.7(@arethetypeswrong/core@0.18.5)(publint@0.3.25)(tsx@4.23.15)(typescript@7.0.2)(unrun@0.2.27(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2))
@@ -8936,7 +8942,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@google/adk@2.5.0(@grpc/grpc-js@1.14.7)(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.6)(zod@4.6.7))(express@5.3.0)':
+  '@google/adk@2.5.0(@grpc/grpc-js@1.14.7)(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.6)(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)':
     dependencies:
       '@a2a-js/sdk': 0.3.14(@grpc/grpc-js@1.14.7)(express@5.3.0)
       '@google-cloud/vertexai': 1.12.0(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.6)(zod@4.6.7))
@@ -8964,7 +8970,7 @@ snapshots:
       zod-to-json-schema: 3.25.2(zod@4.6.7)
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.2(@cfworker/json-schema@4.1.6)(zod@4.6.7)
-      dockerode: 5.0.1
+      dockerode: 5.0.1(supports-color@10.2.2)
       express: 5.3.0
     transitivePeerDependencies:
       - '@bufbuild/protobuf'
@@ -11124,7 +11130,7 @@ snapshots:
 
   diff@8.0.4: {}
 
-  docker-modem@5.0.7:
+  docker-modem@5.0.7(supports-color@10.2.2):
     dependencies:
       debug: 4.4.3(supports-color@10.2.2)
       readable-stream: 3.6.2
@@ -11134,12 +11140,12 @@ snapshots:
       - supports-color
     optional: true
 
-  dockerode@5.0.1:
+  dockerode@5.0.1(supports-color@10.2.2):
     dependencies:
       '@balena/dockerignore': 1.0.2
       '@grpc/grpc-js': 1.14.7
       '@grpc/proto-loader': 0.7.15
-      docker-modem: 5.0.7
+      docker-modem: 5.0.7(supports-color@10.2.2)
       protobufjs: 7.6.5
       tar-fs: 2.1.6
     transitivePeerDependencies:
