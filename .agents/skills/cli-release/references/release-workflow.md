@@ -18,7 +18,7 @@
 - `.github/scripts/cli-release/verify-assets.sh` defines the required asset set.
 - `ts/packages/cli/scripts/upgrade-from-release.ts` checks, on every native build leg, that the latest stable release can `composio upgrade` to the new archive. Run it locally (`pnpm --filter @composio/cli test:upgrade-from-release --archive <zip> --to <tag>`) after changing what an archive contains or how `upgrade` validates it.
 - `.github/workflows/cli.test-installation.yml` validates installers after publication.
-- `.github/workflows/cli.changelog.yml` opens a changelog PR as the SDK release App after a successful promotion.
+- `.github/workflows/cli.changelog.yml` opens one PR for the package and public changelogs as the SDK release App after a successful promotion.
 - `.changeset/config.json` ignores `@composio/cli`.
 
 `sdk.release.yml` owns stable and beta Python/TypeScript publication from `next`; `ts.release.yml` retains the 1.0 prerelease train on `main`. CLI binary releases use their own workflow.
@@ -44,8 +44,9 @@ An ignored-package changeset makes `changesets/action` enter version-PR mode, wh
 
 Add human-facing CLI notes as bullets under `## Unreleased` in
 `ts/packages/cli/CHANGELOG.md`. The changelog workflow compares the changelog
-snapshots at published stable tags and opens or updates a PR that moves shipped
-notes into version sections. If that PR was missed, dispatch
+snapshots at published stable tags. Its PR moves shipped notes into version
+sections and adds the same notes to the public docs changelog using each
+release's publication date. If that PR was missed, dispatch
 `cli.changelog.yml` on `next` to regenerate it.
 
 Run this guard before handoff:
@@ -178,6 +179,7 @@ Do not call the release complete until all of these are true:
 2. The stable release is published with `isDraft: false` and `isPrerelease: false`.
 3. The four Linux/macOS archives, skill bundle and checksums are uploaded, plus each independently verified Windows archive. There are six to eight assets.
 4. The workflow's installation-test matrix passed.
+5. **Update CLI Changelog** opened or updated the bot PR for the package and public changelogs. After the PR merges and deploys, verify the public entry on the docs site.
 
 ```bash
 gh release view "$STABLE_TAG" \
