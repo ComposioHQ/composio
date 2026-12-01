@@ -163,7 +163,7 @@ class GoogleProvider(
         warnings.warn(
             "composio-google is deprecated: it targets vertexai.generative_models, "
             "which Google is removing from the Vertex AI SDK. "
-            "It will be removed in an SDK release on or after 2026-12-15. "
+            "It will be removed in an SDK release on or after 2026-12-08. "
             "Migrate to composio-gemini (google-genai): "
             "https://github.com/ComposioHQ/composio/issues/5642",
             DeprecationWarning,

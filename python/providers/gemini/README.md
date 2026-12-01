@@ -48,7 +48,7 @@ A Gemini response does not record which user it belongs to, so pass the user or 
 
 ## composio-gemini vs composio-google
 
-This package targets the `google-genai` SDK (`from google import genai`). [`composio-google`](../google) targets the older Vertex AI SDK (`vertexai.generative_models`) and is deprecated; it will be removed on or after December 15, 2026. `google-genai` also works with Vertex AI (`genai.Client(vertexai=True, project=..., location=...)`), so use this package. [Migration guide](https://github.com/ComposioHQ/composio/issues/5642).
+This package targets the `google-genai` SDK (`from google import genai`). [`composio-google`](../google) targets the older Vertex AI SDK (`vertexai.generative_models`) and is deprecated; it will be removed on or after December 8, 2026. `google-genai` also works with Vertex AI (`genai.Client(vertexai=True, project=..., location=...)`), so use this package. [Migration guide](https://github.com/ComposioHQ/composio/issues/5642).
 
 ## Links
 
