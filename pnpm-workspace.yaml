@@ -8,6 +8,7 @@ packages:
   - ts/examples/*
   - ts/packages/cli
   - ts/packages/cli-keyring
+  - ts/packages/convex
   - ts/packages/core
   - ts/packages/experimental
   - ts/packages/json-schema-to-effect-schema

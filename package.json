@@ -13,6 +13,7 @@
     "ts/packages/json-schema-to-zod",
     "ts/packages/cli",
     "ts/packages/cli-keyring",
+    "ts/packages/convex",
     "ts/packages/ts-builders",
     "ts/packages/providers/*",
     "python"

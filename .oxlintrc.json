@@ -26,6 +26,7 @@
     "ts/packages/core/pack/generated/**",
     "ts/packages/slim/generated/**",
     "ts/packages/**/.generated/**",
+    "**/_generated/**",
     "node_modules/**",
     "ts/examples/**/dist-worker/**",
     "ts/examples/cloudflare-wrangler/worker-configuration.d.ts",
