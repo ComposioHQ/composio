@@ -181,7 +181,7 @@ Python commands run from `python/`; see [`python/README.md`](python/README.md). 
 - [Documentation](https://docs.composio.dev)
 - [Discord community](https://discord.gg/composio)
 - [Open an issue](https://github.com/ComposioHQ/composio/issues)
-- [Email support](mailto:support@composio.dev), from the email address of your Composio account
+- [Support in the dashboard](https://dashboard.composio.dev/~/org/support)
 
 ## License
 
