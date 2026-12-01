@@ -20,12 +20,14 @@ import {
   type TypesafeDecideOptions,
   type TypesafeDecision,
   type TypesafeDecisionMeta,
+  type TypesafeJsonObject,
   type TypesafeJsonValue,
   type TypesafeJudgement,
   type TypesafeNoulQuestion,
   type TypesafeQuestion,
   type TypesafeRequestOptions,
   type TypesafeState,
+  type TypesafeSystemOneRequest,
   type TypesafeThresholds,
   type TypesafeToolQuestions,
   type TypesafeToolSet,
@@ -111,6 +113,8 @@ const notJson = (): TypesafeInvalidOptionsError =>
  * Throws on a value JSON cannot hold, which `JSON.stringify` would drop or rewrite silently:
  * `undefined` is rejected wherever it appears, and `null` stays JSON null.
  */
+export function stable(value: Record<string, unknown>): TypesafeJsonObject;
+export function stable(value: unknown, ancestors?: ReadonlySet<object>): TypesafeJsonValue;
 export function stable(
   value: unknown,
   ancestors: ReadonlySet<object> = new Set()
@@ -140,9 +144,9 @@ export function stable(
 interface NormalizedState {
   request: string;
   /** What routing and the action gate see. */
-  requestOnly: TypesafeJsonValue;
+  requestOnly: TypesafeSystemOneRequest['state'];
   /** What argument questions see. */
-  full: TypesafeJsonValue;
+  full: TypesafeSystemOneRequest['state'];
   hasContext: boolean;
 }
 
@@ -181,7 +185,7 @@ export interface AskResult extends ValidatedAnswers {
 }
 
 export type Ask = (
-  state: TypesafeJsonValue,
+  state: TypesafeSystemOneRequest['state'],
   questions: Record<string, TypesafeQuestion>
 ) => Promise<AskResult>;
 
