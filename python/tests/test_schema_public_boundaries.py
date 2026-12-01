@@ -679,6 +679,115 @@ def test_reference_into_nullable_embedded_resource_matches_relative_and_absolute
         adapter.validate_python({"copy": 7})
 
 
+@pytest.mark.parametrize(
+    "reference,inner_reference",
+    [
+        ("https://example.test/root#/properties/x/properties/y", None),
+        ("root#/properties/x/properties/y", None),
+        ("#/properties/x/properties/y", "#/properties/x/properties/y"),
+    ],
+)
+def test_fragment_identifier_does_not_take_its_parent_resource_in_nullable_rewrite(
+    reference, inner_reference
+):
+    tagged: dict[str, t.Any] = {"$id": "#tagged", "type": "object"}
+    if inner_reference is not None:
+        tagged["properties"] = {"w": {"$ref": inner_reference}}
+    source = {
+        "$id": "https://example.test/root",
+        "type": "object",
+        "properties": {
+            "x": {
+                "type": "object",
+                "nullable": True,
+                "properties": {"y": {"type": "integer"}},
+            },
+            "tagged": tagged,
+            "r": {"$ref": reference},
+        },
+    }
+    adapter = TypeAdapter(json_schema_to_pydantic_type(source))
+    adapter.validate_python({"r": 1})
+    with pytest.raises(ValidationError):
+        adapter.validate_python({"r": "text"})
+    if inner_reference is not None:
+        adapter.validate_python({"tagged": {"w": 2}})
+        with pytest.raises(ValidationError):
+            adapter.validate_python({"tagged": {"w": "text"}})
+
+
+def test_empty_nested_identifier_is_an_ambiguous_resource_in_nullable_rewrite():
+    source = {
+        "$id": "https://example.test/root",
+        "type": "object",
+        "properties": {
+            "x": {"type": "string", "nullable": True},
+            "tagged": {"$id": "", "type": "object"},
+            "r": {"$ref": "https://example.test/root#/properties/x"},
+        },
+    }
+    with pytest.raises(InvalidSchemaError, match="Ambiguous JSON Schema resource"):
+        json_schema_to_pydantic_type(source)
+
+
+@pytest.mark.parametrize("root_id", [None, "https://example.test/root"])
+def test_resource_inlined_into_a_composition_keeps_other_references_unambiguous(
+    root_id,
+):
+    from composio.utils.shared import json_schema_to_model
+
+    resource = {
+        "$id": "item.json",
+        "$defs": {"text": {"$anchor": "text", "type": "string"}},
+        "type": "object",
+        "properties": {
+            "name": {"$ref": "#/$defs/text"},
+            "label": {"$ref": "#text"},
+        },
+    }
+    source: dict[str, t.Any] = {
+        "type": "object",
+        "$defs": {"item": resource},
+        "allOf": [{"$ref": "#/$defs/item"}],
+        "properties": {"nested": {"$ref": "item.json"}},
+    }
+    if root_id is not None:
+        source["$id"] = root_id
+    model = json_schema_to_model(source)
+    valid = {"name": "a", "label": "b", "nested": {"name": "c"}}
+    assert validate_and_serialize_tool_arguments(model, valid) == valid
+    for invalid in ({"name": 1}, {"label": 2}, {"nested": {"name": 3}}):
+        with pytest.raises(ValidationError):
+            model(**invalid)
+
+
+def test_resource_inlined_across_relative_directories_keeps_its_references():
+    from composio.utils.shared import json_schema_to_model
+
+    source = {
+        "type": "object",
+        "$defs": {
+            "outer": {"$id": "sub/outer.json", "allOf": [{"$ref": "inner.json"}]},
+            "inner": {
+                "$id": "sub/inner.json",
+                "$defs": {"count": {"type": "integer"}},
+                "type": "object",
+                "properties": {"count": {"$ref": "#/$defs/count"}},
+            },
+        },
+        "properties": {
+            "outer": {"$ref": "sub/outer.json"},
+            "inner": {"$ref": "sub/inner.json"},
+        },
+    }
+    model = json_schema_to_model(source)
+    valid = {"outer": {"count": 1}, "inner": {"count": 2}}
+    assert validate_and_serialize_tool_arguments(model, valid) == valid
+    for invalid in ({"outer": {"count": "x"}}, {"inner": {"count": "y"}}):
+        with pytest.raises(ValidationError):
+            model(**invalid)
+
+
 def test_subschema_policy_inherits_explicit_root_draft_reference_semantics():
     from composio.utils.schema_policy import prepare_json_schema_object_policy
 

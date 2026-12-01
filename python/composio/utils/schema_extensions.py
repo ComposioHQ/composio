@@ -200,7 +200,16 @@ def normalize_schema_extensions(
             ),
             "",
         )
-        resource_uris[path] = urldefrag(urljoin(base, resource_ids[path]))[0]
+        identifier = resource_ids[path]
+        uri, fragment = (
+            (base, identifier[1:])
+            if identifier.startswith("#")
+            else urldefrag(urljoin(base, identifier))
+        )
+        # Like SchemaReferenceResolver, a fragment on the parent's URI names
+        # an anchor and leaves the node inside its parent's resource.
+        if not fragment or uri != base:
+            resource_uris[path] = uri
     resources_by_uri = {uri: path for path, uri in resource_uris.items()}
 
     def relocate(parts: tuple[str, ...]) -> tuple[str, ...]:
@@ -230,8 +239,9 @@ def normalize_schema_extensions(
             return
         if position == "schema":
             draft = json_schema_draft(value, draft)
-            if isinstance(value.get("$id"), str):
-                resource = origins.get(id(value), resource)
+            origin = origins.get(id(value))
+            if origin is not None and origin in resource_uris:
+                resource = origin
             reference = value.get("$ref")
             if isinstance(reference, str):
                 uri, separator, fragment = reference.partition("#")

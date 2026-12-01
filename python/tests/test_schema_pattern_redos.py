@@ -442,7 +442,9 @@ def test_static_check_rejects_backtracking_patterns(pattern: str) -> None:
 
 @pytest.mark.unit
 @pytest.mark.schema
-@pytest.mark.parametrize("bound", [None, 1001, True, -1])
+@pytest.mark.parametrize(
+    "bound", [None, 1001, True, -1, 1000.5, "1000", [1000], {"n": 1000}]
+)
 def test_lookaround_requires_explicit_supported_length_bound(bound: t.Any) -> None:
     schema = {"type": "string", "pattern": "(?<=a)b"}
     if bound is not None:

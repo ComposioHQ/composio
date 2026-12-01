@@ -542,6 +542,7 @@ def test_provider_serialization_validates_pattern_only_schemas(name: str):
 
     assert received == [{"count_valid": 2}]
     if name == "crewai":
+        assert invalid_result is not None
         assert invalid_result["successful"] is False
         assert invalid_result["data"] is None
 

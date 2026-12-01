@@ -151,3 +151,36 @@ describe.each(builders)('array default overlap ($name)', builder => {
     ).toThrow('Unsupported conflicting JSON Schema defaults');
   });
 });
+
+describe.each(builders)('draft-07 reference siblings in default conflicts ($name)', builder => {
+  const DRAFT_07 = 'http://json-schema.org/draft-07/schema#';
+  const definitions = { A: { type: 'number', default: 1 } } as const;
+  it('ignores a default beside an allOf reference', () => {
+    const schema: JsonSchema = {
+      $schema: DRAFT_07,
+      allOf: [{ $ref: '#/definitions/A', default: 2 }],
+      definitions,
+    };
+    expect(builder.convert(schema).parse(5)).toBe(5);
+    const { $schema: _, ...conjunctive } = schema;
+    expect(() => builder.convert(conjunctive)).toThrow(
+      'Unsupported conflicting JSON Schema defaults'
+    );
+  });
+  it('ignores property defaults beside an allOf reference', () => {
+    const schema: JsonSchema = {
+      $schema: DRAFT_07,
+      type: 'object',
+      allOf: [
+        { $ref: '#/definitions/O', properties: { n: { default: 2 } } },
+        { properties: { n: { type: 'number', default: 1 } } },
+      ],
+      definitions: { O: { type: 'object' } },
+    };
+    expect(builder.convert(schema).parse({})).toEqual({ n: 1 });
+    const { $schema: _, ...conjunctive } = schema;
+    expect(() => builder.convert(conjunctive)).toThrow(
+      'Unsupported conflicting JSON Schema defaults'
+    );
+  });
+});

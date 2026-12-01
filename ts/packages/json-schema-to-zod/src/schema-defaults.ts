@@ -184,6 +184,8 @@ export const assertJsonSchemaDefaults = (
     const collect = (value: unknown, path: Step[], active: Set<object>): void => {
       if (!object(value) || active.has(value)) return;
       const next = new Set(active).add(value);
+      if (oldRefs && typeof value.$ref === 'string')
+        return collect(resolver.resolve(value, value.$ref), path, next);
       if (value.default !== undefined) {
         const shape = JSON.stringify(path.map(step => (typeof step === 'string' ? step : null)));
         const group = assignments.get(shape) ?? [];

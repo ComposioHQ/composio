@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import posixpath
 import typing as t
+from urllib.parse import urldefrag, urljoin
 
 from composio.exceptions import InvalidSchemaError, JSONSchemaRefResolutionError
 from composio.utils.json_schema import (
@@ -45,6 +47,27 @@ class _Walk(t.NamedTuple):
 def _dialect_profile(schema: dict) -> t.Tuple[SchemaDraft, bool]:
     """A node's vocabulary and whether keywords beside ``$ref`` conjoin."""
     return json_schema_draft(schema), not ignores_ref_siblings(schema)
+
+
+def _relative_reference(target: str, base: str) -> str:
+    """Spell absolute reference ``target`` so it resolves from ``base``."""
+    document, _, fragment = target.partition("#")
+    base_document = urldefrag(base)[0]
+    if document == base_document:
+        return "#" + fragment
+    if urljoin(base, target) == target:
+        return target
+    relative = (
+        posixpath.relpath(
+            document, posixpath.dirname(base_document) or posixpath.curdir
+        )
+        + target[len(document) :]
+    )
+    if urljoin(base, relative) != target:
+        raise InvalidSchemaError(
+            f"Unresolved JSON Schema reference {target!r} from {base!r}"
+        )
+    return relative
 
 
 def _reject_nonproductive_reference_cycles(
@@ -223,9 +246,58 @@ def prepare_json_schema_object_policy(
     )
     promoted: t.Set[int] = set()
     contexts: t.Dict[int, dict] = {}
+    # Keeps inlined copies alive so their ids in ``contexts`` stay unique.
+    inlined: t.List[dict] = []
 
     def resolve(reference: str, node: dict) -> t.Any:
         return resolver.resolve(reference, contexts.get(id(node), node))
+
+    def base_of(node: dict) -> str:
+        return resolver._bases.get(id(node), resolver._root_base)
+
+    def inline(target: dict, destination: dict, draft: SchemaDraft) -> dict:
+        """Copy a referenced resource without its identifiers.
+
+        The original keeps its ``$id`` and anchors, so a copy that kept them
+        would make every reference to the resource ambiguous.
+        """
+        context = contexts.get(id(destination), destination)
+        destination_base = base_of(context)
+
+        def copy(value: t.Any, position: SchemaPosition, draft: SchemaDraft) -> t.Any:
+            if isinstance(value, list):
+                item: SchemaPosition = (
+                    "schema" if position == "schema-array" else "value"
+                )
+                return [copy(child, item, draft) for child in value]
+            if not isinstance(value, dict) or position == "value":
+                return value
+            if position == "schema":
+                draft = json_schema_draft(value, draft)
+            output: dict = {}
+            for key, child in value.items():
+                if position == "schema" and key in ("$id", "id", "$anchor"):
+                    continue
+                if position == "schema" and key == "$ref" and isinstance(child, str):
+                    base = base_of(contexts.get(id(value), value))
+                    absolute = (
+                        urldefrag(base)[0] + child
+                        if child.startswith("#")
+                        else urljoin(base, child)
+                    )
+                    output[key] = _relative_reference(absolute, destination_base)
+                else:
+                    output[key] = copy(
+                        child,
+                        dialect_child_position(position, key, child, draft),
+                        draft,
+                    )
+            if position == "schema":
+                contexts[id(output)] = context
+                inlined.append(output)
+            return output
+
+        return copy(target, "schema", draft)
 
     visited = 0
 
@@ -329,6 +401,7 @@ def prepare_json_schema_object_policy(
         ):
             target = resolve(reference, value)
             if isinstance(target, dict):
+                target = inline(target, value, state.draft)
                 siblings = {key: child for key, child in value.items() if key != "$ref"}
                 specialized = {"allOf": [target, siblings]} if siblings else target
                 return walk(

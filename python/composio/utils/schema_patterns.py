@@ -219,11 +219,30 @@ def _fallback_pattern_is_safe(pattern: str) -> bool:
     return degree <= MAX_FALLBACK_DEGREE
 
 
-@functools.lru_cache(maxsize=_PATTERN_CACHE_SIZE)
 def _string_pattern_matcher(
     pattern: str, max_length: t.Any = None
 ) -> t.Callable[[str], bool]:
     """Compile a pattern or reject an assertion that cannot be enforced safely."""
+    return _cached_string_pattern_matcher(pattern, _fallback_input_bound(max_length))
+
+
+def _fallback_input_bound(max_length: t.Any) -> t.Optional[int]:
+    # Normalized before the cache key is hashed, so a malformed keyword such as
+    # a list reaches the typed rejection instead of raising TypeError.
+    if (
+        not isinstance(max_length, (int, float))
+        or isinstance(max_length, bool)
+        or not 0 <= max_length <= FALLBACK_MAX_INPUT_LENGTH
+        or (isinstance(max_length, float) and not max_length.is_integer())
+    ):
+        return None
+    return int(max_length)
+
+
+@functools.lru_cache(maxsize=_PATTERN_CACHE_SIZE)
+def _cached_string_pattern_matcher(
+    pattern: str, max_length: t.Optional[int]
+) -> t.Callable[[str], bool]:
     if _pattern_too_long(pattern):
         raise InvalidSchemaError(
             f"Unsupported JSON Schema pattern: pattern exceeds {MAX_PATTERN_LENGTH} characters"
@@ -242,12 +261,7 @@ def _string_pattern_matcher(
             f"Unsupported JSON Schema pattern {pattern!r}: no bounded matcher is available"
         )
 
-    if (
-        not isinstance(max_length, (int, float))
-        or isinstance(max_length, bool)
-        or not 0 <= max_length <= FALLBACK_MAX_INPUT_LENGTH
-        or (isinstance(max_length, float) and not max_length.is_integer())
-    ):
+    if max_length is None:
         raise InvalidSchemaError(
             f"Unsupported JSON Schema pattern {pattern!r}: fallback requires explicit maxLength <= {FALLBACK_MAX_INPUT_LENGTH}"
         )
