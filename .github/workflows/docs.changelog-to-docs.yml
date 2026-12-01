@@ -50,8 +50,8 @@ jobs:
             FILES=$(git diff --name-only --diff-filter=AM "$BEFORE".."$AFTER" | grep '^docs/content/changelog/.*\.mdx$' || echo "")
           fi
 
-          # Skip generated SDK release entries (frontmatter `sdkRelease:`); their release PR covers them.
-          FILES=$(printf '%s\n' "$FILES" | bash scripts/sdk-release/changelog-filter.sh)
+          # The generated SDK and CLI release entries are reviewed in their release PRs.
+          FILES=$(printf '%s\n' "$FILES" | bash scripts/sdk-release/changelog-filter.sh --skip-cli-releases)
 
           if [ -z "$FILES" ]; then
             echo "found=false" >> $GITHUB_OUTPUT

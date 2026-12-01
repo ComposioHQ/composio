@@ -1,12 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const path = 'ts/packages/cli/CHANGELOG.md';
+const packageChangelogPath = 'ts/packages/cli/CHANGELOG.md';
+const docsChangelogDir = 'docs/content/changelog';
 const tagPrefix = '@composio/cli@';
 const stableTag = /^@composio\/cli@(\d+\.\d+\.\d+)$/;
 const header = '# @composio/cli\n\n## Unreleased';
 
 type Note = { heading: string; text: string };
+type PublishedRelease = { tag: string; publishedAt: string };
 
 function splitChangelog(markdown: string) {
   const boundary = markdown.indexOf('\n## ', header.length);
@@ -96,31 +98,74 @@ export function rollChangelog(
   return [header, renderNotes(pending), history].filter(Boolean).join('\n\n');
 }
 
+function writePublicEntry(changelog: string, release: PublishedRelease, repository: string) {
+  const version = release.tag.slice(tagPrefix.length);
+  const date = release.publishedAt.slice(0, 10);
+  const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!dateParts) throw new Error(`Missing or invalid publication date for ${release.tag}`);
+  const [, year, month, day] = dateParts;
+  const file = `${docsChangelogDir}/${month}-${day}-${year.slice(-2)}-cli-${version.replaceAll('.', '-')}.mdx`;
+  const heading = `## ${version}\n`;
+  const section = changelog.split(/\n(?=## )/).find(block => block.startsWith(heading));
+  if (!section) throw new Error(`Missing CLI changelog section for ${release.tag}`);
+
+  const notes = section
+    .slice(heading.length)
+    .trim()
+    .replace(/(?:^|\n+)\[Compare with [^\n]+$/, '');
+  const frontmatter = [
+    '---',
+    `title: "CLI ${version}"`,
+    `date: "${date}"`,
+    `cliRelease: "${version}"`,
+    '---',
+  ].join('\n');
+  const link = `[GitHub release notes](https://github.com/${repository}/releases/tag/${encodeURIComponent(release.tag)})`;
+  const contents = [frontmatter, notes, link].filter(Boolean).join('\n\n') + '\n';
+
+  try {
+    writeFileSync(file, contents, { flag: 'wx' });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+}
+
 function git(...args: string[]): string {
   return execFileSync('git', args, { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
 }
 
 if (import.meta.main) {
   const repository = process.env.GH_REPO ?? 'ComposioHQ/composio';
-  const current = readFileSync(path, 'utf8');
+  const current = readFileSync(packageChangelogPath, 'utf8');
   const version = splitChangelog(current).history.match(/^## (\d+\.\d+\.\d+)\n/)?.[1];
   if (!version) throw new Error('CLI changelog is missing its latest stable version');
 
   // gh supplies published stable releases. Sort the matching, checked-out tags
   // numerically and use only the releases after the last documented version.
-  const published = new Set(process.argv.slice(2).filter(tag => stableTag.test(tag)));
+  const published = new Map<string, string>();
+  for (const line of readFileSync(0, 'utf8').trim().split('\n')) {
+    const [tag, publishedAt] = line.split('\t');
+    if (stableTag.test(tag)) published.set(tag, publishedAt ?? '');
+  }
   const tags = git('tag', '--list', '--sort=version:refname', '@composio/cli@*')
     .trim()
     .split('\n')
-    .filter(tag => published.has(tag));
+    .flatMap(tag => {
+      const publishedAt = published.get(tag);
+      return publishedAt === undefined ? [] : [{ tag, publishedAt }];
+    });
   if (tags.length !== published.size)
     throw new Error('Published CLI release tags are missing locally');
-  const baseline = tags.indexOf(tagPrefix + version);
+  const baseline = tags.findIndex(({ tag }) => tag === tagPrefix + version);
   if (baseline === -1) throw new Error(`No published CLI release found for ${version}`);
   // A manually built beta may come from a release branch outside next.
-  const releases = tags.slice(baseline).map(tag => ({
-    tag,
-    markdown: git('show', `refs/tags/${tag}:${path}`),
+  const releases = tags.slice(baseline).map(release => ({
+    ...release,
+    markdown: git('show', `refs/tags/${release.tag}:${packageChangelogPath}`),
   }));
-  writeFileSync(path, rollChangelog(current, releases, repository));
+  const changelog = rollChangelog(current, releases, repository);
+  // Include the baseline so a rerun can recover a missing public entry after
+  // the package changelog has already been rolled.
+  for (const release of releases) writePublicEntry(changelog, release, repository);
+  if (changelog !== current) writeFileSync(packageChangelogPath, changelog);
 }
