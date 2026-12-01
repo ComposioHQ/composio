@@ -98,6 +98,11 @@ minimumReleaseAgeExclude:
   # the hour it is published, so the release-age wait never applies to them.
   - '@composio/*'
   - chrome-devtools-mcp
+  # temporary: GHSA-ghv9-86vm-4v8m (cross-spawn command injection on Windows) is
+  # patched in 7.1.0, published 2026-11-28. Publisher (same maintainer as 7.0.6),
+  # signatures, and the absence of install scripts were checked by hand for this
+  # exact version only. Remove once 7.1.0 is older than the cutoff.
+  - cross-spawn@7.1.0
   # temporary: 0.6.0 (2026-09-15) is the first release with the API that
   # @composio/typesafe targets. Publisher, provenance, and the absence of install
   # scripts were checked by hand for this exact version only, so later releases
@@ -129,6 +134,9 @@ patchedDependencies:
   'typedoc@0.28.20': patches/typedoc@0.28.20.patch
 
 overrides:
+  # temporary: GHSA-ghv9-86vm-4v8m; every dependent accepts the patched 7.x line.
+  # Drop when its lockfile resolution is >=7.1.0 without an override.
+  'cross-spawn@>=7.0.0 <7.1.0': '>=7.1.0 <8'
   # temporary: @mastra/mcp 1.17.3 raised its @mastra/core peer floor to 1.64,
   # above the Workers-compatible ceiling pinned in the catalog above. Drop this
   # once @mastra/core can move.

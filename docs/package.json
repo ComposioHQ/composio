@@ -142,6 +142,7 @@
     "next@16.4.5": "patches/next@16.4.5.patch"
   },
   "overrides": {
+    "cross-spawn": "7.1.0",
     "@hono/node-server": "2.1.6",
     "@mastra/mcp": "1.17.2",
     "@modelcontextprotocol/client": "2.4.0",
