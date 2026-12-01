@@ -113,6 +113,20 @@ describe('oracle grading', () => {
     expect(accepts(property({ enum: [] }), 'anything')).toBe(false);
   });
 
+  it('lets a declared draft-07 reference ignore an empty enum beside it', () => {
+    const document = (extra: Json) =>
+      property(
+        { $ref: '#/definitions/S', enum: [] },
+        { definitions: { S: { type: 'string' } }, ...extra }
+      );
+    // Siblings of `$ref` are ignored, so the reference alone decides.
+    expect(accepts(document({ $schema: DRAFT_07 }), 'text')).toBe(true);
+    expect(accepts(document({ $schema: DRAFT_07 }), 7)).toBe(false);
+    // Unversioned and 2020-12 documents conjoin the empty enum, which accepts nothing.
+    expect(accepts(document({}), 'text')).toBe(false);
+    expect(accepts(document({ $schema: DRAFT_2020_12 }), 'text')).toBe(false);
+  });
+
   it('compares multipleOf as exact decimals', () => {
     expect(exactDecimalMultiple(0.1, 0.3)).toBe(true);
     expect(exactDecimalMultiple(0.01, 19.99)).toBe(true);

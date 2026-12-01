@@ -145,6 +145,7 @@ Construction errors carry one of these codes:
 | `ambiguous-reference`           | Duplicate resource or anchor identifiers                  |
 | `invalid-composition`           | `allOf`, `anyOf`, or `oneOf` that is not a nonempty array |
 | `invalid-schema-map`            | `properties` or `patternProperties` that is not an object |
+| `invalid-default`               | A default that fails its schema, conflicts, or never ends |
 
 ## 14. Verification
 

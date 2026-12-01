@@ -111,6 +111,7 @@ export const MAX_FALLBACK_REPEAT_COUNT = 64;
 export const ERROR_CODES = [
   'ambiguous-reference',
   'invalid-composition',
+  'invalid-default',
   'invalid-schema-map',
   'nonproductive-reference-cycle',
   'unresolved-reference',

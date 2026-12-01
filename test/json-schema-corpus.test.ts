@@ -6,6 +6,11 @@ import {
   render as renderContractConstants,
   targets as generatedTargets,
 } from './fixtures/json-schema/generate-contract-constants.mjs';
+import {
+  assertPinnedUpstream,
+  OFFICIAL_SUITE_REPOSITORY,
+  pinnedUpstream,
+} from './fixtures/json-schema/run-official-suite.mjs';
 import { forEachSchema, UnsupportedDialectError } from './json-schema-oracle';
 
 const root = path.join(import.meta.dir, '..');
@@ -24,9 +29,12 @@ const instance = z.object({
   ajv: override.optional(),
   divergence: z.object({ reason: z.string().min(1) }).optional(),
 });
+/** What every case file shares; the checks that span files read this view. */
 const entry = z.object({
   id: z.string().min(1),
   schema,
+  expected: schema.optional(),
+  strict: z.object({ schema: schema.optional() }).optional(),
   instances: z.array(instance).optional(),
   unsupportedProviders: z.array(z.string()).optional(),
 });
@@ -82,6 +90,188 @@ const supportedUris = new Set(contract.dialects.supported.flatMap(item => item.u
 
 const casesIn = (name: string) =>
   z.object({ cases: z.array(entry).min(1) }).parse(read(`${name}-cases.json`)).cases;
+
+const errorCode = z.enum(Object.keys(contract.errors) as [string, ...string[]]);
+const pointer = z.string().regex(/^(\/[^/]*)*$/);
+const strictInstance = z.strictObject({
+  input: z.unknown(),
+  accepted: z.boolean(),
+  zod: override.optional(),
+  effect: override.optional(),
+  python: override.optional(),
+  ajv: override.optional(),
+  divergence: z.strictObject({ reason: z.string().min(1) }).optional(),
+  providerInputs: z.unknown().optional(),
+});
+const withInstances = z.array(strictInstance).min(1);
+const modeProfiles = Object.keys(read('mode-cases.json').profiles);
+const changeReason = z.enum([
+  'optional-property-nullable',
+  'one-of-converted',
+  'unsupported-keyword-stripped',
+  'nullable-converted',
+]);
+/**
+ * The exact answer shape of each case file. Strict objects make a deleted,
+ * renamed, or misspelled answer field fail here instead of silently dropping
+ * out of every later check.
+ */
+const answerShapes = {
+  object: z.strictObject({
+    id: z.string().min(1),
+    description: z.string().min(1),
+    schema,
+    instances: withInstances,
+    ingress: z.strictObject({ accepted: z.boolean(), preserved: z.unknown() }).optional(),
+    divergesFromJsonSchema: z.string().min(1).optional(),
+  }),
+  semantic: z.strictObject({
+    id: z.string().min(1),
+    description: z.string().min(1).optional(),
+    schema,
+    instances: withInstances,
+    unsupportedProviders: z.array(z.string()).optional(),
+  }),
+  reference: z
+    .strictObject({
+      id: z.string().min(1),
+      schema,
+      expected: schema.optional(),
+      error: z.literal('reference-resolution').optional(),
+      strategy: z.literal('sentinel').optional(),
+    })
+    .refine(item => (item.expected === undefined) !== (item.error === undefined), {
+      message: 'a reference row has exactly one of expected or error',
+    })
+    .refine(item => item.strategy === undefined || item.expected !== undefined, {
+      message: 'a sentinel strategy needs an expected projection',
+    }),
+  strict: z.strictObject({
+    id: z.string().min(1),
+    description: z.string().min(1).optional(),
+    schema,
+    strict: z.union([
+      z.strictObject({ schema: z.record(z.string(), z.unknown()) }),
+      z.strictObject({
+        unsupported: z
+          .array(z.strictObject({ path: z.string(), keyword: z.string().min(1) }))
+          .min(1),
+      }),
+    ]),
+    changes: z.array(z.strictObject({ path: z.string().min(1), reason: changeReason })).optional(),
+    arguments: z
+      .array(
+        z.strictObject({ input: z.unknown(), output: z.unknown(), executeAccepted: z.boolean() })
+      )
+      .min(1)
+      .optional(),
+    constructionError: errorCode.optional(),
+  }),
+  mode: z.strictObject({
+    id: z.string().min(1),
+    schema,
+    defaultPaths: z.array(pointer),
+    providerDefaultPaths: z.record(z.string(), z.array(pointer)).optional(),
+    instances: z
+      .array(
+        z.strictObject({
+          input: z.unknown(),
+          accepted: z.boolean(),
+          outputs: z
+            .partialRecord(z.enum(modeProfiles as [string, ...string[]]), z.unknown())
+            .optional(),
+        })
+      )
+      .min(1),
+    constructionErrors: z
+      .partialRecord(z.enum(modeProfiles as [string, ...string[]]), errorCode)
+      .optional(),
+    unsupportedProviders: z.array(z.string()).optional(),
+  }),
+  rejection: z.strictObject({
+    id: z.string().min(1),
+    schema,
+    error: errorCode,
+    keyword: z.string().min(1),
+  }),
+  official: z.strictObject({
+    id: z.string().min(1),
+    description: z.string().min(1),
+    schema,
+    instances: z.array(z.strictObject({ input: z.unknown(), accepted: z.boolean() })).min(1),
+  }),
+};
+const shaped = <Name extends keyof typeof answerShapes>(name: Name) =>
+  z.object({ cases: z.array(answerShapes[name]).min(1) }).parse(read(`${name}-cases.json`)).cases;
+
+const questionSlug = z.string().min(1);
+const questions = z
+  .object({
+    version: count,
+    tools: z
+      .array(
+        z.object({
+          name: z.string().min(1),
+          tool: z.looseObject({ slug: questionSlug, inputParameters: schema.optional() }),
+          expected: z.looseObject({
+            slug: questionSlug,
+            arguments: z.array(z.looseObject({ name: z.string().min(1), required: z.boolean() })),
+            openEnded: z.array(z.string()),
+            required: z.array(z.string()),
+          }),
+        })
+      )
+      .min(1),
+    sets: z
+      .array(
+        z.looseObject({
+          name: z.string().min(1),
+          tools: z.array(z.union([questionSlug, z.looseObject({ slug: questionSlug })])).min(1),
+          expected: z.looseObject({ keys: z.array(z.string()).min(1) }),
+        })
+      )
+      .min(1),
+  })
+  .parse(read('question-cases.json'));
+
+/** Every schema document a case file supplies, including projected answers. */
+const documentsOf = (name: string): Array<[string, unknown]> =>
+  casesIn(name).flatMap(item => [
+    [`${name}/${item.id}`, item.schema],
+    ...(item.expected === undefined ? [] : [[`${name}/${item.id} expected`, item.expected]]),
+    ...(item.strict?.schema === undefined
+      ? []
+      : [[`${name}/${item.id} strict`, item.strict.schema]]),
+  ]) as Array<[string, unknown]>;
+const questionDocuments = (): Array<[string, unknown]> =>
+  questions.tools.flatMap(item =>
+    item.tool.inputParameters === undefined
+      ? []
+      : [[`question/${item.name}`, item.tool.inputParameters] as [string, unknown]]
+  );
+const allDocuments = (): Array<[string, unknown]> => [
+  ...caseFiles.filter(name => name !== 'rejection').flatMap(documentsOf),
+  ...questionDocuments(),
+];
+
+/** One path step. `Object.hasOwn` keeps names such as `__proto__` and `toString` honest. */
+const step = (at: { value: unknown } | undefined, key: string) =>
+  typeof at?.value === 'object' && at.value !== null && Object.hasOwn(at.value, key)
+    ? { value: Reflect.get(at.value, key) as unknown }
+    : undefined;
+const resolves = (source: unknown, keys: string[]) =>
+  keys.reduce<{ value: unknown } | undefined>(step, { value: source }) !== undefined;
+/** Keys of a strict-case path such as `allOf[0].properties.value`. */
+const dottedKeys = (expression: string) =>
+  [...expression.matchAll(/[^.[\]]+|\[(\d+)\]/g)].map(match => match[1] ?? match[0]);
+/** Keys of a JSON Pointer such as `/properties/a~1b`. */
+const pointerKeys = (expression: string) =>
+  expression === ''
+    ? []
+    : expression
+        .slice(1)
+        .split('/')
+        .map(token => token.replaceAll('~1', '/').replaceAll('~0', '~'));
 
 /** Every `$schema` value at an active schema position, up to the first unsupported one. */
 const declaredDialects = (document: unknown): unknown[] => {
@@ -251,17 +441,13 @@ describe('shared JSON Schema data contracts', () => {
         expect(unsupported, item.id).toEqual([]);
       }
     }
-    for (const name of caseFiles.filter(name => name !== 'rejection')) {
-      for (const item of casesIn(name)) {
-        const declared = declaredDialects(item.schema);
-        expect(
-          declared.filter(value => typeof value !== 'string' || !supportedUris.has(value)),
-          `${name}/${item.id}`
-        ).toEqual([]);
-        expect(new Set(declared.map(dialectIdOf)).size, `${name}/${item.id}`).toBeLessThanOrEqual(
-          1
-        );
-      }
+    for (const [label, document] of allDocuments()) {
+      const declared = declaredDialects(document);
+      expect(
+        declared.filter(value => typeof value !== 'string' || !supportedUris.has(value)),
+        label
+      ).toEqual([]);
+      expect(new Set(declared.map(dialectIdOf)).size, label).toBeLessThanOrEqual(1);
     }
     for (const rejected of contract.dialects.rejected) {
       const [uri] = rejected.uris;
@@ -289,16 +475,76 @@ describe('shared JSON Schema data contracts', () => {
       if (unsupported.has(item.keyword))
         expect(activeUnsupported(item.schema), item.id).toContain(item.keyword);
     }
-    for (const name of caseFiles.filter(name => name !== 'rejection'))
-      for (const item of casesIn(name))
-        expect(activeUnsupported(item.schema), `${name}/${item.id}`).toEqual([]);
+    for (const [label, document] of allDocuments())
+      expect(activeUnsupported(document), label).toEqual([]);
+  });
+
+  it('pins the exact answer shape of every case file', () => {
+    for (const name of Object.keys(answerShapes) as Array<keyof typeof answerShapes>)
+      expect(shaped(name).length, name).toBe(casesIn(name).length);
+    expect(questions.tools.length).toBeGreaterThan(0);
+  });
+
+  it('keeps strict declaration and change positions inside the source schema', () => {
+    for (const item of shaped('strict')) {
+      const at = `strict/${item.id}`;
+      if ('unsupported' in item.strict)
+        for (const entry of item.strict.unsupported)
+          expect(resolves(item.schema, dottedKeys(entry.path)), `${at}: ${entry.path}`).toBe(true);
+      for (const change of item.changes ?? [])
+        expect(resolves(item.schema, dottedKeys(change.path)), `${at}: ${change.path}`).toBe(true);
+    }
+  });
+
+  it('keeps construction errors and default positions consistent with the contract', () => {
+    for (const item of shaped('mode')) {
+      const at = `mode/${item.id}`;
+      for (const path of item.defaultPaths)
+        expect(resolves(item.schema, pointerKeys(path)), `${at}: ${path}`).toBe(true);
+      // A profile that fails to construct cannot also record an output.
+      for (const profile of Object.keys(item.constructionErrors ?? {}))
+        for (const [index, value] of item.instances.entries())
+          expect(
+            Object.keys(value.outputs ?? {}),
+            `${at}: instances[${index}] outputs a profile that fails to construct`
+          ).not.toContain(profile);
+    }
+    for (const item of shaped('reference'))
+      if (item.error !== undefined) expect(item.expected, `reference/${item.id}`).toBeUndefined();
+  });
+
+  it('ties every question set to a declared tool and every argument to its schema', () => {
+    const slugs = new Set(questions.tools.map(item => item.tool.slug));
+    expect(slugs.size).toBe(questions.tools.length);
+    for (const item of questions.tools) {
+      expect(item.expected.slug, item.name).toBe(item.tool.slug);
+      const declared = z
+        .object({
+          properties: z.record(z.string(), z.unknown()).optional(),
+          required: z.array(z.string()).optional(),
+        })
+        .parse(item.tool.inputParameters ?? {});
+      const properties = Object.keys(declared.properties ?? {});
+      // The projection keeps each declared required property that exists, once.
+      expect(item.expected.required, item.name).toEqual(
+        [...new Set(declared.required ?? [])].filter(name => properties.includes(name))
+      );
+      for (const argument of item.expected.arguments)
+        expect(properties, `${item.name}: ${argument.name}`).toContain(argument.name);
+      for (const name of item.expected.openEnded)
+        expect(properties, `${item.name}: ${name}`).toContain(name);
+    }
+    for (const set of questions.sets)
+      for (const member of set.tools)
+        if (typeof member === 'string')
+          expect(slugs.has(member), `${set.name}: ${member}`).toBe(true);
   });
 
   it('pins upstream test provenance and retains both acceptance outcomes', () => {
     const upstream = z
       .object({
         upstream: z.object({
-          repository: z.url(),
+          repository: z.literal(OFFICIAL_SUITE_REPOSITORY),
           revision: z.string().regex(/^[0-9a-f]{40}$/),
           selection: z.array(
             z.object({
@@ -323,5 +569,25 @@ describe('shared JSON Schema data contracts', () => {
     expect(readFileSync(path.join(directory, 'OFFICIAL-SUITE-LICENSE'), 'utf8')).toContain(
       'Permission is hereby granted'
     );
+  });
+
+  it('lets the suite runner download only the pinned official revision', () => {
+    expect(pinnedUpstream()).toEqual({
+      repository: OFFICIAL_SUITE_REPOSITORY,
+      revision: read('official-cases.json').upstream.revision,
+    });
+    const revision = 'e2a68a15cd490750fd6b95e604e4054d7d978d1f';
+    for (const repository of [
+      'https://github.com/attacker/JSON-Schema-Test-Suite',
+      'https://example.com/json-schema-org/JSON-Schema-Test-Suite',
+      `${OFFICIAL_SUITE_REPOSITORY}/`,
+      'not a url',
+    ])
+      expect(() => assertPinnedUpstream({ repository, revision }), repository).toThrow();
+    for (const movable of ['main', 'v1', revision.slice(0, 7), revision.toUpperCase(), undefined])
+      expect(
+        () => assertPinnedUpstream({ repository: OFFICIAL_SUITE_REPOSITORY, revision: movable }),
+        String(movable)
+      ).toThrow();
   });
 });

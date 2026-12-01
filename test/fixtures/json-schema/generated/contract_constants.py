@@ -135,6 +135,7 @@ ERROR_CODES = frozenset(
     {
         "ambiguous-reference",
         "invalid-composition",
+        "invalid-default",
         "invalid-schema-map",
         "nonproductive-reference-cycle",
         "unresolved-reference",

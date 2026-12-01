@@ -97,16 +97,34 @@ const loadAdapter = async name => {
   return module.adapter;
 };
 
+/** The only repository this runner downloads from. */
+export const OFFICIAL_SUITE_REPOSITORY =
+  'https://github.com/json-schema-org/JSON-Schema-Test-Suite';
+
+/**
+ * Accept only the official suite at an immutable commit. The pin is data, so a
+ * change to official-cases.json must not redirect this runner to another
+ * repository or a movable ref.
+ */
+export const assertPinnedUpstream = ({ repository, revision }) => {
+  if (repository !== OFFICIAL_SUITE_REPOSITORY)
+    throw new Error(`Refusing to download the suite from ${JSON.stringify(repository)}`);
+  if (typeof revision !== 'string' || !/^[0-9a-f]{40}$/.test(revision))
+    throw new Error(`Refusing a suite revision that is not a 40-character commit SHA`);
+  return { repository, revision };
+};
+
 /** The pinned upstream revision; official-cases.json is the single provenance record. */
 export const pinnedUpstream = () => {
   const { upstream } = JSON.parse(
     readFileSync(path.join(directory, 'official-cases.json'), 'utf8')
   );
-  return { repository: upstream.repository, revision: upstream.revision };
+  return assertPinnedUpstream({ repository: upstream.repository, revision: upstream.revision });
 };
 
 /** Download the pinned suite into a new, empty directory and return its root. */
-const downloadSuite = ({ repository, revision }) => {
+const downloadSuite = upstream => {
+  const { repository, revision } = assertPinnedUpstream(upstream);
   const destination = mkdtempSync(path.join(tmpdir(), 'json-schema-test-suite-'));
   const archive = path.join(destination, 'suite.tar.gz');
   const slug = new URL(repository).pathname.replace(/^\//, '');
@@ -115,10 +133,20 @@ const downloadSuite = ({ repository, revision }) => {
     '--silent',
     '--show-error',
     '--location',
+    '--proto',
+    '=https',
     '--output',
     archive,
     `https://codeload.github.com/${slug}/tar.gz/${revision}`,
   ]);
+  // GitHub names the archive's root directory after the commit it was cut
+  // from, so a wrong or substituted download fails here before extraction.
+  const root = execFileSync('tar', ['-tzf', archive], {
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+  }).split('\n', 1)[0];
+  if (!root.endsWith(`-${revision}/`))
+    throw new Error(`Downloaded archive does not belong to commit ${revision}`);
   execFileSync('tar', ['-xzf', archive, '-C', destination, '--strip-components=1']);
   return destination;
 };
