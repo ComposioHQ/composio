@@ -105,15 +105,18 @@ const sampleIssue: PlainIssue = {
   title: 'Hosted toolkit broken',
   body: 'Secret issue body',
   htmlUrl: 'https://github.com/ComposioHQ/composio/issues/42',
+  createdAt: '2026-11-30T09:00:00Z',
   author: { login: 'reporter', id: 7 },
 };
-const forward = (issue: PlainIssue, fetch: Fetch) =>
-  runWith(Effect.flatMap(Plain, plain => plain.forward(issue)).pipe(Effect.provide(plainLayer())), fetch);
+const forward = (issue: PlainIssue, fetch: Fetch, comments: readonly PlainComment[] = []) =>
+  runWith(Effect.flatMap(Plain, plain => plain.forward(issue, comments)).pipe(Effect.provide(plainLayer())), fetch);
 
 describe('Plain', () => {
   test('identifies the customer by namespaced GitHub user ID with an unverified placeholder address, never by profile data', async () => {
     const plain = fakePlain();
-    expect(valueOf(await forward(sampleIssue, plain.fetch))).toEqual({ id: 't_1', ref: 'T-1', customer: { id: 'c_1' } });
+    expect(valueOf(await forward(sampleIssue, plain.fetch))).toEqual({
+      id: 't_1', ref: 'T-1', channel: 'CHAT', customer: { id: 'c_1' },
+    });
     expect(plain.state.operations).toEqual(NEW_THREAD);
     expect(plain.state.requests.every(request => request.authorization === 'Bearer plain-secret-sentinel')).toBe(true);
     const customer = plain.state.requests[1];
@@ -174,12 +177,7 @@ describe('Plain', () => {
     plain.state.thread = true;
     plain.state.chats = ['GitHub issue opened by @reporter\n\n<https://github.com/ComposioHQ/composio/issues/42>'];
     expect(valueOf(await forward({ ...sampleIssue, author: { login: 'reporter' } }, plain.fetch))).toMatchObject({ id: 't_1' });
-    expect(plain.state.operations).toEqual(['supportThread', 'publicLabel', 'addLabels', 'threadEntries', 'createNote']);
-
-    // A rerun repeats nothing.
-    plain.state.operations = [];
     await forward(sampleIssue, plain.fetch);
-    expect(plain.state.operations).toEqual(['supportThread', 'publicLabel', 'addLabels', 'threadEntries']);
     expect(plain.state.notes).toEqual([publicNote(sampleIssue.htmlUrl)]);
     expect(plain.state.chats).toHaveLength(1);
   });
@@ -193,26 +191,49 @@ describe('Plain', () => {
     expect(plain.state.chats).toEqual([]);
   });
 
-  test('a comment joins the thread once as a backdated customer chat', async () => {
+  test('a reporter reply follows the issue body in timeline order and is deduplicated across pages', async () => {
     const plain = fakePlain();
     const comment: PlainComment = {
       url: `${sampleIssue.htmlUrl}#issuecomment-9`,
       body: 'Still broken today',
       login: 'reporter',
+      userId: 7,
       createdAt: '2026-11-30T10:00:00Z',
     };
-    const send = () =>
-      runWith(Effect.flatMap(Plain, plain => plain.forwardComment(sampleIssue, comment)).pipe(Effect.provide(plainLayer())), plain.fetch);
+    const issue = { ...sampleIssue, body: `See ${comment.url}` };
+    const send = () => forward(issue, plain.fetch, [comment]);
     valueOf(await send());
-    // The thread is created with its body first, so the comment never stands in for the issue.
     expect(plain.state.chats).toHaveLength(2);
-    expect(plain.state.chats[1]).toBe(`GitHub comment by @reporter: ${comment.url}\n\nStill broken today`);
-    expect(plain.state.requests.at(-1)?.variables).toMatchObject({ input: { timestamp: '2026-11-30T10:00:00Z' } });
+    expect(plain.state.chats[1]).toContain('Still broken today');
+    expect(plain.state.requests.filter(request => request.operation === 'sendCustomerChat').map(request => request.variables))
+      .toMatchObject([{ input: { timestamp: sampleIssue.createdAt } }, { input: { timestamp: comment.createdAt } }]);
 
+    plain.state.notes[0] += '\n';
+    plain.state.notes.push(...Array.from({ length: 130 }, (_, index) => `note ${index}`));
+    plain.state.chats.push(...Array.from({ length: 70 }, (_, index) => `chat ${index}`));
     plain.state.operations = [];
     valueOf(await send());
     expect(plain.state.operations).not.toContain('sendCustomerChat');
-    expect(plain.state.chats).toHaveLength(2);
+    expect(plain.state.operations).not.toContain('createNote');
+    expect(plain.state.chats.filter(text => text.includes('Still broken today'))).toHaveLength(1);
+  });
+
+  test.each(['CHAT', 'API'])('third-party replies become attributed notes on %s threads', async channel => {
+    const plain = fakePlain();
+    plain.state.thread = true;
+    plain.state.channel = channel;
+    const comment = {
+      url: `${sampleIssue.htmlUrl}#issuecomment-10`,
+      body: 'Another reproduction',
+      login: 'outsider',
+      userId: 8,
+      createdAt: '2026-11-30T10:00:00Z',
+    };
+    for (let i = 0; i < 2; i++) valueOf(await forward(sampleIssue, plain.fetch, [comment]));
+    expect(plain.state.chats).toHaveLength(channel === 'CHAT' ? 1 : 0);
+    expect(plain.state.notes.filter(note => note.includes(comment.url))).toEqual([
+      `GitHub comment: ${comment.url}\nAuthor: @outsider · ${comment.createdAt}\n\nAnother reproduction`,
+    ]);
   });
 
   test('rejections report the operation, status, and allowlisted codes without leaking data', async () => {

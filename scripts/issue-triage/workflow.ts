@@ -1,7 +1,7 @@
 import { Array as Arr, Config, Console, Context, Effect, FileSystem, Layer, Result, Schema } from 'effect';
 import { annotate, StepOutputs } from '../lib/actions.ts';
 import { PositiveInt, PositiveIntFromString } from '../lib/github.ts';
-import { Issues, type Issue } from './issues.ts';
+import { GitHubComment, Issues, type Issue } from './issues.ts';
 import { Jev, JevAnswers } from './jev.ts';
 import { Plain, type PlainComment, type PlainIssue } from './plain.ts';
 import {
@@ -33,15 +33,7 @@ export const EventPayload = Schema.Struct({
       pull_request: Schema.optionalKey(Schema.Unknown),
     })
   ),
-  comment: Schema.optionalKey(
-    Schema.Struct({
-      html_url: Schema.String,
-      body: Schema.optionalKey(Schema.NullOr(Schema.String)),
-      created_at: Schema.String,
-      author_association: Schema.String,
-      user: Schema.NullOr(Schema.Struct({ login: Schema.String, type: Schema.String })),
-    })
-  ),
+  comment: Schema.optionalKey(GitHubComment),
   // An API dispatch without inputs sends `"inputs": null`.
   inputs: Schema.optionalKey(Schema.NullOr(Schema.Struct({ issue_number: Schema.optionalKey(Schema.String) }))),
 });
@@ -90,16 +82,23 @@ export const triageEvent = (eventName: string, payload: EventPayload): TriageEve
 export const REQUEST_LABELS: readonly string[] = [TRIAGE_LABEL, SUPPORT_LABEL, FORWARDED];
 
 const ORG_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
-/** The support portal ends every comment it posts with this, so its own replies never echo back into Plain. */
-export const DESK_MARKER = '<!-- composio-desk -->';
+// GitHub user ID of the support portal's configured PAT writer, sohambasu963.
+const SUPPORT_PORTAL_USER_ID = 80603154;
 
-/** A new comment by a person outside the org, which Plain gets as the customer's message. */
-export const outsiderComment = (payload: EventPayload): PlainComment | undefined => {
-  const comment = payload.comment;
-  if (payload.action !== 'created' || !comment?.user || comment.user.type === 'Bot') return undefined;
-  if (ORG_ASSOCIATIONS.includes(comment.author_association) || (comment.body ?? '').includes(DESK_MARKER)) return undefined;
-  return { url: comment.html_url, body: comment.body ?? '', login: comment.user.login, createdAt: comment.created_at };
+const outsiderComment = (comment: GitHubComment | undefined): PlainComment | undefined => {
+  if (!comment?.user || comment.user.type === 'Bot' || comment.user.id === SUPPORT_PORTAL_USER_ID) return undefined;
+  if (ORG_ASSOCIATIONS.includes(comment.author_association)) return undefined;
+  return {
+    url: comment.html_url,
+    body: comment.body ?? '',
+    login: comment.user.login,
+    userId: comment.user.id,
+    createdAt: comment.created_at,
+  };
 };
+
+const forwardedIssue = (labels: readonly string[]) =>
+  labels.includes(FORWARDED) && !labels.includes(REDIRECTED) && !labels.includes(REDIRECT_PENDING);
 
 /**
  * Who may start triage without a permission check: anyone opening an issue, and a reporter
@@ -113,7 +112,7 @@ export const admission = (eventName: string, payload: EventPayload, actor: strin
     if (payload.action !== 'created' || issue === undefined || issue.pull_request !== undefined) return 'deny';
     const has = (name: string) => issue.labels.some(label => label.name === name);
     if (issue.user?.login === actor && has(REDIRECTED)) return 'allow';
-    return has(FORWARDED) && outsiderComment(payload) ? 'check-outsider' : 'deny';
+    return forwardedIssue(issue.labels.map(label => label.name)) && outsiderComment(payload.comment) ? 'check-outsider' : 'deny';
   }
   if (payload.action === 'labeled' && !REQUEST_LABELS.includes(payload.label?.name ?? '')) return 'deny';
   return 'check-permission';
@@ -189,9 +188,11 @@ export const classify = Effect.gen(function* () {
     run.eventName === 'workflow_dispatch'
       ? (run.payload.inputs?.issue_number ?? '').trim()
       : String(run.payload.issue?.number ?? '');
-  // A blank dispatch retries forwarding for every open issue whose forward failed.
+  // A closed issue only retries an interrupted sync to an existing forwarded thread.
   if (requested === '') {
-    const failed = yield* issues.listOpen(FORWARD_FAILED);
+    const failed = (yield* issues.listByLabel(FORWARD_FAILED))
+      .filter(issue => issue.state === 'open' || forwardedIssue(issue.labels))
+      .map(issue => issue.number);
     return failed.length === 0 ? undefined : yield* publish({ kind: 'sweep' }, failed);
   }
   const number = yield* Schema.decodeUnknownEffect(PositiveIntFromString)(requested).pipe(
@@ -200,7 +201,11 @@ export const classify = Effect.gen(function* () {
   const issue = yield* issues.get(number);
   if (issue.isPullRequest) return yield* new NotAnIssue({ number });
   const event = triageEvent(run.eventName, run.payload);
-  if (issue.state === 'closed' && event.type !== 'author-comment') return;
+  if (
+    issue.state === 'closed' &&
+    event.type !== 'author-comment' &&
+    !(event.type === 'dispatch' && forwardedIssue(issue.labels) && issue.labels.includes(FORWARD_FAILED))
+  ) return;
   const classification = needsClassification(event, issue.labels)
     ? yield* classifyIssue(issue)
     : ({ kind: 'none' } as const);
@@ -245,8 +250,33 @@ const issueWriter = (issues: Issues['Service'], number: number) => ({
 
 const plainIssue = (issue: Issue, repository: string): PlainIssue => {
   const [owner = '', repo = ''] = repository.split('/');
-  return { owner, repo, number: issue.number, title: issue.title, body: issue.body, htmlUrl: issue.url, author: issue.author };
+  return {
+    owner, repo, number: issue.number, title: issue.title, body: issue.body,
+    createdAt: issue.createdAt, htmlUrl: issue.url, author: issue.author,
+  };
 };
+
+const forwardToPlain = Effect.fnUntraced(function* (issue: Issue, comment?: PlainComment) {
+  const issues = yield* Issues;
+  const run = yield* WorkflowRun;
+  const comments = comment
+    ? [comment]
+    : (yield* issues.listComments(issue.number)).flatMap(entry => outsiderComment(entry) ?? []);
+  const writers = new Set(
+    yield* Effect.filter([...new Set(comments.map(comment => comment.login))], issues.canWrite)
+  );
+  return yield* Effect.flatMap(Plain, plain =>
+    plain.forward(plainIssue(issue, run.repository), comments.filter(comment => !writers.has(comment.login)))
+  );
+});
+
+const syncForwardedIssue = Effect.fnUntraced(function* (issue: Issue, comment?: PlainComment) {
+  const issues = yield* Issues;
+  const pending = issue.labels.includes(FORWARD_FAILED);
+  if (!pending) yield* issueWriter(issues, issue.number).add([FORWARD_FAILED]);
+  yield* forwardToPlain(issue, pending ? undefined : comment);
+  yield* issues.removeLabel(issue.number, FORWARD_FAILED);
+});
 
 /**
  * A redirect saves its recovery labels before it comments, comments at most once, and clears the
@@ -276,15 +306,12 @@ const DEFERRED_REMOVALS = [TRIAGE_LABEL, REDIRECT_PENDING];
  */
 const applyActions = Effect.fnUntraced(function* (issue: Issue, actions: ReadonlyArray<TriageAction>) {
   const issues = yield* Issues;
-  const run = yield* WorkflowRun;
   const write = issueWriter(issues, issue.number);
   const has = (type: TriageAction['type']) => actions.some(action => action.type === type);
   const forwarding = has('forward');
   if (forwarding) yield* write.add([SUPPORT_LABEL, FORWARD_FAILED].filter(label => !issue.labels.includes(label)));
   if (has('reopen')) yield* issues.setState(issue.number, 'open');
-  const forwarded = forwarding
-    ? yield* Effect.result(Effect.flatMap(Plain, plain => plain.forward(plainIssue(issue, run.repository))))
-    : Result.succeed(undefined);
+  const forwarded = forwarding ? yield* Effect.result(forwardToPlain(issue)) : Result.succeed(undefined);
   const failure = Result.isFailure(forwarded) ? forwarded.failure : undefined;
 
   const adds = labelsOf(actions, 'add-label').filter(label => failure === undefined || label !== FORWARDED);
@@ -308,8 +335,19 @@ export const applyIssue = Effect.fnUntraced(function* (number: number, classific
   // Re-fetched under the per-issue lock; everything below decides from this fresh state.
   const issue = yield* issues.get(number);
   if (issue.isPullRequest) return;
-  if (classification.kind === 'sweep' && !(issue.state === 'open' && issue.labels.includes(FORWARD_FAILED)))
-    return yield* Console.log(`Skipping #${number}: no longer an open issue awaiting a Plain retry.`);
+  const forwarded = forwardedIssue(issue.labels);
+  const retryPending = issue.labels.includes(FORWARD_FAILED);
+  if (run.eventName === 'issue_comment') {
+    if (forwarded) {
+      const comment = run.payload.action === 'created' ? outsiderComment(run.payload.comment) : undefined;
+      if (comment) yield* syncForwardedIssue(issue, comment);
+      return;
+    }
+    if (run.actor !== issue.author.login || !issue.labels.includes(REDIRECTED)) return;
+  }
+  if (run.eventName === 'workflow_dispatch' && retryPending && forwarded) return yield* syncForwardedIssue(issue);
+  if (classification.kind === 'sweep' && !(issue.state === 'open' && retryPending))
+    return yield* Console.log(`Skipping #${number}: no longer awaiting a Plain retry.`);
   const actions = route(
     triageEvent(run.eventName, run.payload),
     { labels: issue.labels, state: issue.state, closedByWorkflow: issue.closedByWorkflow, rerun: run.attempt > 1 },
@@ -318,10 +356,6 @@ export const applyIssue = Effect.fnUntraced(function* (number: number, classific
   yield* actions.some(action => action.type === 'comment' && action.body === REDIRECT_COMMENT)
     ? finishRedirect(issue, actions)
     : applyActions(issue, actions);
-  // A comment on a forwarded issue, including the reply that just forwarded a redirect, joins its Plain thread.
-  const comment = run.eventName === 'issue_comment' ? outsiderComment(run.payload) : undefined;
-  if (comment && (issue.labels.includes(FORWARDED) || actions.some(action => action.type === 'forward')))
-    yield* Effect.flatMap(Plain, plain => plain.forwardComment(plainIssue(issue, run.repository), comment));
   if (classification.kind === 'failed') return yield* new ClassificationFailed();
 });
 

@@ -99,23 +99,25 @@ export const PlainIssue = Schema.Struct({
   number: PositiveInt,
   title: Schema.String,
   body: Schema.String,
+  createdAt: Schema.String,
   htmlUrl: Schema.String,
   // Identity comes only from the numeric GitHub user ID; public profile fields (email, name) are never used.
   author: Schema.Struct({ login: Schema.String, id: Schema.optionalKey(Schema.Number) }),
 });
 export type PlainIssue = typeof PlainIssue.Type;
 
-/** A GitHub comment from someone outside the org, sent to Plain as the customer's chat message. */
 export interface PlainComment {
   readonly url: string;
   readonly body: string;
   readonly login: string;
+  readonly userId: number;
   readonly createdAt: string;
 }
 
 const Thread = Schema.Struct({
   id: Schema.NonEmptyString,
   ref: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  channel: Schema.String,
   customer: Schema.Struct({ id: Schema.NonEmptyString }),
 });
 export type PlainThread = typeof Thread.Type;
@@ -138,15 +140,20 @@ const LabelTypeLookup = Schema.Struct({
 });
 const LabelsAdded = Schema.Struct({ addLabels: Schema.Struct({ error: MutationError }) });
 const EntryTexts = Schema.Struct({
+  pageInfo: Schema.Struct({ hasNextPage: Schema.Boolean, endCursor: Schema.NullOr(Schema.String) }),
   edges: Schema.Array(
     Schema.Struct({
       node: Schema.Struct({
-        entry: Schema.Struct({ __typename: Schema.String, text: Schema.optionalKey(Schema.NullOr(Schema.String)) }),
+        entry: Schema.Struct({
+          __typename: Schema.String,
+          noteText: Schema.optionalKey(Schema.String),
+          chatText: Schema.optionalKey(Schema.NullOr(Schema.String)),
+        }),
       }),
     })
   ),
 });
-const ThreadEntries = Schema.Struct({ thread: Schema.NullOr(Schema.Struct({ head: EntryTexts, tail: EntryTexts })) });
+const ThreadEntries = Schema.Struct({ thread: Schema.NullOr(Schema.Struct({ timelineEntries: EntryTexts })) });
 const NoteCreation = Schema.Struct({
   createNote: Schema.Struct({ note: Schema.optionalKey(Schema.NullOr(Schema.Struct({ id: Schema.String }))), error: MutationError }),
 });
@@ -169,18 +176,23 @@ const reportableCodes = (errors: unknown) =>
 
 const QUERIES: Record<PlainOperation, string> = {
   supportThread:
-    'query supportThread($externalId: ID!) { threadsByExternalId(externalId: $externalId, first: 1) { edges { node { id ref customer { id } } } } }',
+    'query supportThread($externalId: ID!) { threadsByExternalId(externalId: $externalId, first: 1) { edges { node { id ref channel customer { id } } } } }',
   upsertCustomer:
     'mutation upsertCustomer($input: UpsertCustomerInput!) { upsertCustomer(input: $input) { result customer { id } error { message type code } } }',
   createThread:
-    'mutation createThread($input: CreateThreadInput!) { createThread(input: $input) { thread { id ref customer { id } } error { message type code } } }',
+    'mutation createThread($input: CreateThreadInput!) { createThread(input: $input) { thread { id ref channel customer { id } } error { message type code } } }',
   publicLabel: 'query publicLabel($externalId: ID!) { labelTypeByExternalId(externalId: $externalId) { id } }',
   addLabels:
     'mutation addLabels($input: AddLabelsInput!) { addLabels(input: $input) { error { message type code } } }',
   // The note and the issue body are the first entries; a new comment is among the last.
-  threadEntries: `query threadEntries($threadId: ID!) { thread(threadId: $threadId) { ${['head: timelineEntries(first: 50', 'tail: timelineEntries(last: 50']
-    .map(page => `${page}, filters: { entryTypes: [NOTE, CHAT] }) { edges { node { entry { __typename ... on NoteEntry { text } ... on ChatEntry { text } } } } }`)
-    .join(' ')} } }`,
+  threadEntries: `query threadEntries($threadId: ID!, $after: String) {
+    thread(threadId: $threadId) {
+      timelineEntries(first: 100, after: $after, filters: { entryTypes: [NOTE, CHAT] }) {
+        pageInfo { hasNextPage endCursor }
+        edges { node { entry { __typename ... on NoteEntry { noteText: text } ... on ChatEntry { chatText: text } } } }
+      }
+    }
+  }`,
   createNote:
     'mutation createNote($input: CreateNoteInput!) { createNote(input: $input) { note { id } error { message type code } } }',
   sendCustomerChat:
@@ -188,11 +200,13 @@ const QUERIES: Record<PlainOperation, string> = {
 };
 
 const truncate = (text: string) => (text.length > BODY_LIMIT ? `${text.slice(0, BODY_LIMIT)}\n\n[truncated]` : text);
+const issueHeader = (url: string) => `GitHub issue routed as support: ${url}`;
+const commentHeader = (url: string) => `GitHub comment: ${url}`;
 
 const threadText = (issue: PlainIssue) => {
   const body = issue.body || '_No issue body provided._';
   return [
-    `GitHub issue routed as support: ${issue.htmlUrl}`,
+    issueHeader(issue.htmlUrl),
     `Reporter: @${issue.author.login || 'unknown'}`,
     '',
     'Issue body:',
@@ -201,13 +215,17 @@ const threadText = (issue: PlainIssue) => {
 };
 
 const commentText = (comment: PlainComment) =>
-  [`GitHub comment by @${comment.login || 'unknown'}: ${comment.url}`, '', truncate(comment.body || '_No comment body._')].join('\n');
+  [
+    commentHeader(comment.url),
+    `Author: @${comment.login} · ${comment.createdAt}`,
+    '',
+    truncate(comment.body || '_No comment body._'),
+  ].join('\n');
 
 export class Plain extends Context.Service<
   Plain,
   {
-    readonly forward: (issue: PlainIssue) => Effect.Effect<PlainThread, PlainError>;
-    readonly forwardComment: (issue: PlainIssue, comment: PlainComment) => Effect.Effect<PlainThread, PlainError>;
+    readonly forward: (issue: PlainIssue, comments?: readonly PlainComment[]) => Effect.Effect<PlainThread, PlainError>;
   }
 >()('issue-triage/Plain') {
   static readonly make = (key: Option.Option<Redacted.Redacted>, timeout: Duration.Input = '30 seconds') =>
@@ -281,25 +299,44 @@ export class Plain extends Context.Service<
         return createThread.thread;
       });
 
-      /** The thread's first and last notes and chats, which hold every marker this client checks. */
       const entries = Effect.fnUntraced(function* (threadId: string) {
-        const { thread } = yield* graphql('threadEntries', { threadId }, ThreadEntries);
-        const all = [...(thread?.head.edges ?? []), ...(thread?.tail.edges ?? [])].map(edge => edge.node.entry);
-        const texts = (type: string) => all.flatMap(entry => (entry.__typename === type ? [entry.text ?? ''] : []));
-        return { notes: texts('NoteEntry'), chats: texts('ChatEntry') };
+        const notes: string[] = [];
+        const chats: string[] = [];
+        let after: string | null = null;
+        while (true) {
+          const page: typeof ThreadEntries.Type = yield* graphql('threadEntries', { threadId, after }, ThreadEntries);
+          const { thread } = page;
+          if (thread === null)
+            return yield* new PlainError({ operation: 'threadEntries', reason: new InvalidResponse({ status: 200 }) });
+          const { edges, pageInfo } = thread.timelineEntries;
+          for (const { node: { entry } } of edges) {
+            if (entry.__typename === 'NoteEntry' && entry.noteText !== undefined) notes.push(entry.noteText);
+            if (entry.__typename === 'ChatEntry' && entry.chatText != null) chats.push(entry.chatText);
+          }
+          if (!pageInfo.hasNextPage) return { notes, chats };
+          if (!pageInfo.endCursor || pageInfo.endCursor === after)
+            return yield* new PlainError({ operation: 'threadEntries', reason: new InvalidResponse({ status: 200 }) });
+          after = pageInfo.endCursor;
+        }
       });
 
-      const sendChat = Effect.fnUntraced(function* (thread: PlainThread, text: string, timestamp?: string) {
-        const input = { customerId: thread.customer.id, threadId: thread.id, text, ...(timestamp ? { timestamp } : {}) };
+      const sendChat = Effect.fnUntraced(function* (thread: PlainThread, text: string, timestamp: string) {
+        const input = { customerId: thread.customer.id, threadId: thread.id, text, timestamp };
         const { sendCustomerChat } = yield* graphql('sendCustomerChat', { input }, ChatSent);
         if (!sendCustomerChat.chat) return yield* notCreated('sendCustomerChat', 'chat', sendCustomerChat.error?.type);
+      });
+
+      const addNote = Effect.fnUntraced(function* (thread: PlainThread, text: string) {
+        const input = { customerId: thread.customer.id, threadId: thread.id, text };
+        const { createNote } = yield* graphql('createNote', { input }, NoteCreation);
+        if (!createNote.note) return yield* notCreated('createNote', 'note', createNote.error?.type);
       });
 
       /**
        * Every thread is labeled public, carries the warning note, and starts with the issue body.
        * Each step is checked first, so a retry finishes a thread an earlier run left half set up.
        */
-      const forward = Effect.fnUntraced(function* (issue: PlainIssue) {
+      const forward = Effect.fnUntraced(function* (issue: PlainIssue, comments: readonly PlainComment[] = []) {
         const thread = yield* findOrCreate(issue);
         const { labelTypeByExternalId: label } = yield* graphql(
           'publicLabel',
@@ -313,27 +350,26 @@ export class Plain extends Context.Service<
 
         const { notes, chats } = yield* entries(thread.id);
         const note = publicNote(issue.htmlUrl);
-        if (!notes.includes(note)) {
-          const { createNote } = yield* graphql(
-            'createNote',
-            { input: { customerId: thread.customer.id, threadId: thread.id, text: note } },
-            NoteCreation
-          );
-          if (!createNote.note) return yield* notCreated('createNote', 'note', createNote.error?.type);
+        if (!notes.some(text => text.trim() === note)) yield* addNote(thread, note);
+        const isBody = (text: string) =>
+          text.split('\n', 1)[0] === issueHeader(issue.htmlUrl) ||
+          (text.startsWith('GitHub issue opened by @') && text.split('\n')[2] === `<${issue.htmlUrl}>`);
+        // Legacy API threads were created with their body in the same mutation.
+        if (thread.channel === 'CHAT' && !chats.some(isBody))
+          yield* sendChat(thread, threadText(issue), issue.createdAt);
+        const headers = new Set([...chats, ...notes].map(text => text.split('\n', 1)[0]?.trim()));
+        for (const comment of comments) {
+          const header = commentHeader(comment.url);
+          if (headers.has(header)) continue;
+          const text = commentText(comment);
+          if (thread.channel === 'CHAT' && comment.userId === issue.author.id)
+            yield* sendChat(thread, text, comment.createdAt);
+          else yield* addNote(thread, text);
+          headers.add(header);
         }
-        // Comment chats link the issue URL too, but always with an #issuecomment- anchor.
-        const isBody = (text: string) => text.includes(issue.htmlUrl) && !text.includes(`${issue.htmlUrl}#issuecomment-`);
-        if (!chats.some(isBody)) yield* sendChat(thread, threadText(issue));
         return thread;
       });
-
-      const forwardComment = Effect.fnUntraced(function* (issue: PlainIssue, comment: PlainComment) {
-        const thread = yield* forward(issue);
-        if (!(yield* entries(thread.id)).chats.some(text => text.includes(comment.url)))
-          yield* sendChat(thread, commentText(comment), comment.createdAt);
-        return thread;
-      });
-      return Plain.of({ forward, forwardComment });
+      return Plain.of({ forward });
     });
 
   static readonly layer = Layer.effect(

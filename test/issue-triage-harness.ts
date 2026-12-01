@@ -53,19 +53,27 @@ export const fakePlain = () => {
     operations: [] as string[],
     requests: [] as PlainRequest[],
     thread: false,
+    channel: 'CHAT',
     labelType: true as boolean,
     labels: [] as string[],
     notes: [] as string[],
     chats: [] as string[],
     down: false,
+    failComment: false,
   };
-  const thread = { id: 't_1', ref: 'T-1', customer: { id: 'c_1' } };
-  const entries = () => ({
-    edges: [
-      ...state.notes.map(text => ({ node: { entry: { __typename: 'NoteEntry', text } } })),
-      ...state.chats.map(text => ({ node: { entry: { __typename: 'ChatEntry', text } } })),
-    ],
-  });
+  const thread = () => ({ id: 't_1', ref: 'T-1', channel: state.channel, customer: { id: 'c_1' } });
+  const entries = (after: unknown) => {
+    const all = [
+      ...state.notes.map(noteText => ({ node: { entry: { __typename: 'NoteEntry', noteText } } })),
+      ...state.chats.map(chatText => ({ node: { entry: { __typename: 'ChatEntry', chatText } } })),
+    ];
+    const offset = after === null ? 0 : Number(after);
+    const end = offset + 100;
+    return {
+      edges: all.slice(offset, end),
+      pageInfo: { hasNextPage: end < all.length, endCursor: String(end) },
+    };
+  };
   const fetch: Fetch = async (input, init) => {
     const request = await readPlainRequest(input, init);
     const input_ = request.variables.input as Record<string, unknown> | undefined;
@@ -74,7 +82,7 @@ export const fakePlain = () => {
     if (state.down) return json({ errors: [{ extensions: { code: 'INTERNAL_SERVER_ERROR' } }] }, 500);
     switch (request.operation) {
       case 'supportThread':
-        return json({ data: { threadsByExternalId: { edges: state.thread ? [{ node: thread }] : [] } } });
+        return json({ data: { threadsByExternalId: { edges: state.thread ? [{ node: thread() }] : [] } } });
       case 'upsertCustomer':
         return json({ data: { upsertCustomer: { customer: { id: 'c_1' } } } });
       case 'publicLabel':
@@ -83,16 +91,20 @@ export const fakePlain = () => {
         for (const id of input_?.labelTypeIds as string[]) if (!state.labels.includes(id)) state.labels.push(id);
         return json({ data: { addLabels: { error: null } } });
       case 'threadEntries':
-        return json({ data: { thread: { head: entries(), tail: entries() } } });
+        return json({ data: { thread: { timelineEntries: entries(request.variables.after) } } });
       case 'createNote':
+        if (state.failComment && String(input_?.text).startsWith('GitHub comment:'))
+          return json({ data: { createNote: { error: { type: 'INTERNAL_SERVER_ERROR' } } } });
         state.notes.push(String(input_?.text));
         return json({ data: { createNote: { note: { id: 'n_1' } } } });
       case 'sendCustomerChat':
+        if (state.channel !== 'CHAT' || (state.failComment && String(input_?.text).startsWith('GitHub comment:')))
+          return json({ data: { sendCustomerChat: { error: { type: 'INVALID_INPUT' } } } });
         state.chats.push(String(input_?.text));
         return json({ data: { sendCustomerChat: { chat: { id: 'ch_1' } } } });
       default:
         state.thread = true;
-        return json({ data: { createThread: { thread } } });
+        return json({ data: { createThread: { thread: thread() } } });
     }
   };
   return { state, fetch };

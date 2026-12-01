@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       issue_number:
-        description: "Issue number to triage (omit to retry open support: forward failed issues)"
+        description: "Issue number to triage (omit to retry failed support forwards)"
         required: false
         type: string
 

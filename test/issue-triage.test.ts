@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { Cause, Effect, Exit, Layer, Option } from 'effect';
 import { StepOutputs } from '../scripts/lib/actions.ts';
 import { GitHubApiError } from '../scripts/lib/github.ts';
-import { Issues, WORKFLOW_BOT, type Issue } from '../scripts/issue-triage/issues.ts';
+import { Issues, WORKFLOW_BOT, type GitHubComment, type Issue } from '../scripts/issue-triage/issues.ts';
 import { Jev, JevError, type JevAnswers } from '../scripts/issue-triage/jev.ts';
 import { Unreachable } from '../scripts/issue-triage/http.ts';
 import { FORWARDED, REDIRECT_PENDING, REDIRECTED } from '../scripts/issue-triage/route.ts';
@@ -114,6 +114,7 @@ interface WorldInit {
   readonly pullRequest?: boolean;
   readonly openFailed?: number[];
   readonly permission?: boolean | GitHubApiError;
+  readonly githubComments?: readonly GitHubComment[];
 }
 
 function createWorld(init: WorldInit = {}) {
@@ -140,6 +141,7 @@ function createWorld(init: WorldInit = {}) {
     number,
     title: 'Synthetic title',
     body: 'Synthetic body',
+    createdAt: '2026-11-30T09:00:00Z',
     url: `https://example.invalid/issues/${number}`,
     state: w.state,
     labels: [...w.labels],
@@ -154,7 +156,8 @@ function createWorld(init: WorldInit = {}) {
         const error = w.failOn?.('get', String(number));
         return error ? Effect.fail(error) : Effect.sync(() => issue(number));
       },
-      listOpen: () => Effect.succeed(init.openFailed ?? []),
+      listByLabel: () => Effect.succeed((init.openFailed ?? []).map(number => ({ number, state: 'open', labels: [] }))),
+      listComments: () => Effect.succeed(init.githubComments ?? []),
       canWrite: () =>
         Effect.suspend(() => {
           w.permissionChecks++;
@@ -204,13 +207,16 @@ function createWorld(init: WorldInit = {}) {
 
 const opened = { eventName: 'issues', payload: { action: 'opened' } } as const;
 const triageLabeled = { eventName: 'issues', payload: { action: 'labeled', label: { name: 'triage' } } } as const;
-const reply = { eventName: 'issue_comment', payload: { action: 'created' } } as const;
-const commentBy = (login: string, association = 'NONE', type = 'User', body = `Comment from ${login}`): EventPayload['comment'] => ({
+const reply = { eventName: 'issue_comment', payload: { action: 'created' }, actor: 'synthetic-reporter' } as const;
+const commentBy = (
+  login: string, association = 'NONE', type = 'User', body = `Comment from ${login}`,
+  id = login === 'synthetic-reporter' ? 4242 : 123
+): GitHubComment => ({
   html_url: `https://github.com/ComposioHQ/composio/issues/42#issuecomment-${login}`,
   body,
   created_at: '2026-11-30T10:00:00Z',
   author_association: association,
-  user: { login, type },
+  user: { login, type, id },
 });
 const fresh = (overrides: Partial<JevAnswers>): Classification => ({ kind: 'answers', answers: answers(overrides) });
 const none: Classification = { kind: 'none' };
@@ -252,9 +258,15 @@ describe('authorize', () => {
       commentBy('owner', 'OWNER'),
       commentBy('collaborator', 'COLLABORATOR'),
       commentBy('github-actions[bot]', 'NONE', 'Bot'),
-      commentBy('desk-poster', 'NONE', 'User', 'Thanks, fixed now.\n<!-- composio-desk -->'),
+      commentBy('sohambasu963', 'NONE', 'User', 'Thanks, fixed now.', 80603154),
     ])
       expect(admission('issue_comment', forwarded(comment), comment?.user?.login ?? '')).toBe('deny');
+    const quote = commentBy('reporter', 'NONE', 'User', '> <!-- composio-desk -->\n\nStill broken.');
+    expect(admission('issue_comment', forwarded(quote), 'reporter')).toBe('check-outsider');
+    for (const label of [REDIRECTED, REDIRECT_PENDING]) {
+      const transition = { ...issuePayload('reporter', [FORWARDED, label]), comment: quote };
+      expect(admission('issue_comment', transition, 'passerby')).toBe('deny');
+    }
     expect(admission('issue_comment', { ...issuePayload('reporter', ['support']), comment: commentBy('reporter') }, 'reporter')).toBe('deny');
 
     // A member whose org membership is private still has write access, which denies the comment.
@@ -460,36 +472,49 @@ describe('apply', () => {
     expect(w.sorted()).toEqual(['support', 'support: forward failed']);
   });
 
-  test('an outsider comment on a forwarded issue joins its Plain thread once, even on a closed issue', async () => {
-    const w = createWorld({ state: 'closed', labels: ['support', 'support: forwarded'] });
-    const comment = { eventName: 'issue_comment', payload: { action: 'created', comment: commentBy('reporter') } } as const;
-    expect(await w.run(applyOne(none), comment)).toBeUndefined();
-    expect(w.calls).toEqual([]);
-    expect(w.plainState.chats).toHaveLength(2);
-    expect(w.plainState.chats[1]).toContain('Comment from reporter');
-
-    expect(await w.run(applyOne(none), { ...comment, attempt: 2 })).toBeUndefined();
-    expect(w.plainState.chats).toHaveLength(2);
-
-    // Members, bots, and the support portal's own replies stay off the thread even when the event reaches apply.
-    for (const payload of [
+  test('a failed outsider comment on a closed forwarded issue is recovered by the sweep exactly once', async () => {
+    const comment = commentBy('outsider', 'NONE', 'User', '> <!-- composio-desk -->\n\nStill broken.');
+    const githubComments = [
+      comment,
       commentBy('teammate', 'MEMBER'),
       commentBy('helper[bot]', 'NONE', 'Bot'),
-      commentBy('desk-poster', 'NONE', 'User', 'Thanks, fixed now.\n<!-- composio-desk -->'),
-    ]) {
-      const other = createWorld({ labels: ['support', 'support: forwarded'] });
-      expect(await other.run(applyOne(none), { eventName: 'issue_comment', payload: { action: 'created', comment: payload } })).toBeUndefined();
-      expect(other.plainState.operations).toEqual([]);
-    }
+      commentBy('sohambasu963', 'NONE', 'User', 'Thanks, fixed now.', 80603154),
+    ];
+    const w = createWorld({ state: 'closed', labels: ['support', FORWARDED], githubComments });
+    w.plainState.failComment = true;
+    const event = { eventName: 'issue_comment', payload: { action: 'created', comment }, actor: 'outsider' } as const;
+    expect(await w.run(applyOne(none), event)).toBeDefined();
+    expect(w.sorted()).toEqual(['support', 'support: forward failed', FORWARDED]);
+    w.plainState.failComment = false;
+    expect(await w.run(applyOne(sweep))).toBeUndefined();
+    expect(await w.run(applyOne(none), { ...event, attempt: 2 })).toBeUndefined();
+    expect(w.sorted()).toEqual(['support', FORWARDED]);
+    expect(w.world.state).toBe('closed');
+    expect(w.plainState.chats).toHaveLength(1);
+    expect(w.plainState.notes.slice(1)).toEqual([expect.stringContaining('Still broken.')]);
   });
 
-  test('the reply that forwards a redirect also joins the new thread', async () => {
-    const w = createWorld({ state: 'closed', labels: ['support', 'support: redirected'] });
-    const payload = { action: 'created', comment: commentBy('synthetic-reporter') } as const;
-    expect(await w.run(applyOne(none), { eventName: 'issue_comment', payload })).toBeUndefined();
+  test('the reporter reply survives a failed redirect recovery and is replayed by a dispatch', async () => {
+    const comment = commentBy('synthetic-reporter');
+    const w = createWorld({ state: 'closed', labels: ['support', REDIRECTED], githubComments: [comment] });
+    w.plainState.failComment = true;
+    expect(await w.run(applyOne(none), { ...reply, payload: { action: 'created', comment } })).toBeDefined();
+    expect(w.sorted()).toEqual(['support', 'support: forward failed']);
+    w.plainState.failComment = false;
+    expect(await w.run(applyOne(none))).toBeUndefined();
     expect(w.sorted()).toEqual(['support', 'support: forwarded']);
     expect(w.plainState.chats).toHaveLength(2);
     expect(w.plainState.chats[1]).toContain('Comment from synthetic-reporter');
+  });
+
+  test('a stale outsider event never resumes a redirect under the issue lock', async () => {
+    const w = createWorld({ state: 'closed', labels: ['support', FORWARDED, REDIRECTED, REDIRECT_PENDING] });
+    const comment = commentBy('outsider');
+    expect(await w.run(applyOne(none), {
+      eventName: 'issue_comment', actor: 'outsider', payload: { action: 'created', comment },
+    })).toBeUndefined();
+    expect(w.world.state).toBe('closed');
+    expect(w.plainState.thread).toBe(false);
   });
 
   test('sweep re-checks each issue under its lock and only retries open forward-failed issues', async () => {
