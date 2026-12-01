@@ -79,11 +79,21 @@ def test_argument_aliases_follow_the_shared_provider_instances(case):
 @pytest.mark.parametrize("case", load_rejection_cases(), ids=lambda case: case.id)
 def test_unsupported_schema_contracts_fail_during_construction(case):
     from composio.exceptions import InvalidSchemaError
+    from composio.utils.schema_positions import UnsupportedDialectError
 
     with pytest.raises(InvalidSchemaError) as raised:
         json_schema_to_pydantic_type(case.schema_)
     message = str(raised.value).lower()
-    if case.error == "unsupported-vocabulary":
+    if case.error == "unsupported-dialect":
+        assert isinstance(raised.value, UnsupportedDialectError)
+        assert raised.value.code == "unsupported-dialect"
+        for fragment in (
+            "$schema",
+            "http://json-schema.org/draft-07/schema#",
+            "https://json-schema.org/draft/2020-12/schema",
+        ):
+            assert fragment in str(raised.value)
+    elif case.error == "unsupported-vocabulary":
         assert case.keyword.lower() in message
     elif case.error == "nonproductive-reference-cycle":
         assert "reference cycle" in message

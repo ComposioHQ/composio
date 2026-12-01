@@ -10,6 +10,7 @@ from pathlib import Path
 
 MODULES = {
     "json_schema.py",
+    "schema_contract_constants.py",
     "schema_converter.py",
     "schema_defaults.py",
     "schema_extensions.py",

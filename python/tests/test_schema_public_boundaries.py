@@ -560,30 +560,25 @@ def test_array_of_false_schema_preserves_annotations_and_accepts_empty_array():
         TypeAdapter(annotation).validate_python({"empty": [1]})
 
 
-def test_recursive_reference_profile_accepts_root_and_rejects_other_active_targets():
+@pytest.mark.parametrize(
+    "dialect", [None, "https://json-schema.org/draft/2020-12/schema"]
+)
+def test_recursive_reference_keywords_are_inactive_data(dialect):
     from composio.utils.schema_policy import prepare_json_schema_object_policy
 
+    # Draft 2019-09 is unsupported; `$recursiveRef` and `$recursiveAnchor` are
+    # inactive in both supported dialects, so they neither resolve nor reject.
     source = {
-        "$schema": "https://json-schema.org/draft/2019-09/schema",
         "$recursiveAnchor": True,
         "type": "object",
-        "properties": {"child": {"$recursiveRef": "#"}},
+        "properties": {"child": {"$recursiveRef": "#/$defs/Missing"}},
     }
-    prepare_json_schema_object_policy(source)
-    TypeAdapter(json_schema_to_pydantic_type(source)).validate_python(
-        {"child": {"child": {}}}
-    )
-    source["properties"]["child"]["$recursiveRef"] = "#/$defs/Target"
-    source["$defs"] = {"Target": {"type": "object"}}
-    with pytest.raises(InvalidSchemaError, match="only the local root is supported"):
-        prepare_json_schema_object_policy(source)
-    source.pop("$schema")
-    assert (
-        prepare_json_schema_object_policy(source)["properties"]["child"][
-            "$recursiveRef"
-        ]
-        == "#/$defs/Target"
-    )
+    if dialect is not None:
+        source["$schema"] = dialect
+    prepared = prepare_json_schema_object_policy(source)
+    assert prepared["properties"]["child"]["$recursiveRef"] == "#/$defs/Missing"
+    adapter = TypeAdapter(json_schema_to_pydantic_type(source))
+    assert adapter.dump_python(adapter.validate_python({"child": 3})) == {"child": 3}
 
 
 @pytest.mark.parametrize("binding", ["$id", "$anchor", "id"])
@@ -616,8 +611,7 @@ def test_referenced_ambiguous_resource_binding_rejects_without_last_wins(binding
     "dialect",
     [
         "http://json-schema.org/draft-07/schema#",
-        "http://json-schema.org/draft-06/schema#",
-        "http://json-schema.org/draft-04/schema#",
+        "https://json-schema.org/draft-07/schema",
     ],
 )
 def test_old_draft_reference_nullable_sibling_does_not_widen_target(dialect):
@@ -863,6 +857,96 @@ def test_owned_model_rejects_malformed_properties_with_typed_error(properties):
 
     with pytest.raises(InvalidSchemaError, match="properties: expected an object"):
         json_schema_to_model({"type": "object", "properties": properties})
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        # A sibling default used to reach DefaultPlan and raise AttributeError.
+        {
+            "type": "object",
+            "properties": {"cfg": {"type": "object", "properties": [], "default": {}}},
+        },
+        # Without a default the malformed map converted, then failed at validation.
+        {"type": "object", "properties": {"cfg": {"type": "object", "properties": []}}},
+        {"type": "object", "patternProperties": ["^a"]},
+        {"type": "object", "properties": [{"a": 1}]},
+    ],
+)
+def test_malformed_schema_maps_fail_at_construction_on_every_entry_point(schema):
+    from composio.utils.schema_policy import prepare_json_schema_object_policy
+    from composio.utils.shared import alias_tool_input_schema, json_schema_to_model
+
+    for construct in (
+        prepare_json_schema_object_policy,
+        json_schema_to_pydantic_type,
+        json_schema_to_model,
+        alias_tool_input_schema,
+    ):
+        with pytest.raises(InvalidSchemaError, match="expected an object"):
+            construct(schema)
+
+
+def test_pattern_length_limit_applies_to_patterns_and_property_keys():
+    from composio.utils.schema_contract_constants import MAX_PATTERN_LENGTH
+    from composio.utils.schema_policy import prepare_json_schema_object_policy
+
+    longest = "a" * MAX_PATTERN_LENGTH
+    prepare_json_schema_object_policy({"type": "string", "pattern": longest})
+    prepare_json_schema_object_policy(
+        {"type": "object", "patternProperties": {longest: {}}}
+    )
+    with pytest.raises(InvalidSchemaError, match="pattern exceeds 1024 characters"):
+        prepare_json_schema_object_policy({"type": "string", "pattern": longest + "a"})
+    with pytest.raises(ValueError, match="pattern exceeds 1024 characters"):
+        prepare_json_schema_object_policy(
+            {"type": "object", "patternProperties": {longest + "a": {}}}
+        )
+
+
+@pytest.mark.parametrize(
+    "dialect",
+    [
+        "http://json-schema.org/draft-04/schema#",
+        "https://json-schema.org/draft/2019-09/schema",
+        "urn:example:draft-07",
+        "http://json-schema.org/draft-07/schema#/",
+        None,
+    ],
+)
+def test_unsupported_dialect_in_unused_definition_fails_at_construction(dialect):
+    from composio.utils.schema_policy import prepare_json_schema_object_policy
+    from composio.utils.schema_positions import UnsupportedDialectError
+
+    source = {
+        "type": "object",
+        "properties": {"value": {"type": "integer"}},
+        "$defs": {"Unused": {"$schema": dialect, "type": "string"}},
+    }
+    with pytest.raises(UnsupportedDialectError) as raised:
+        prepare_json_schema_object_policy(source)
+    assert raised.value.code == "unsupported-dialect"
+    assert raised.value.dialect == dialect
+
+
+def test_different_supported_dialect_fails_only_when_its_definition_is_used():
+    from composio.utils.schema_policy import prepare_json_schema_object_policy
+
+    source = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {"value": {"type": "string"}},
+        "$defs": {
+            "Modern": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "type": "string",
+            }
+        },
+    }
+    prepare_json_schema_object_policy(source)
+    source["properties"]["value"] = {"$ref": "#/$defs/Modern"}
+    with pytest.raises(InvalidSchemaError, match="mixed resource dialects"):
+        prepare_json_schema_object_policy(source)
 
 
 def test_aliases_reject_undeclared_dependency_trigger_that_would_corrupt_valid_field():

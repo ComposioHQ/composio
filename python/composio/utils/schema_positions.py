@@ -2,47 +2,46 @@
 
 from __future__ import annotations
 
-import typing as t
+import json
 import math
+import typing as t
 
 from composio.exceptions import InvalidSchemaError
+from composio.utils import schema_contract_constants as contract
 
 SchemaPosition = t.Literal[
     "schema", "schema-map", "schema-array", "dependencies-map", "value"
 ]
 
-SCHEMA_MAP_KEYWORDS = frozenset(
-    {"properties", "patternProperties", "$defs", "definitions", "dependentSchemas"}
-)
-SCHEMA_ARRAY_KEYWORDS = frozenset({"allOf", "anyOf", "oneOf", "prefixItems"})
-SCHEMA_VALUE_KEYWORDS = frozenset(
-    {
-        "additionalItems",
-        "additionalProperties",
-        "contains",
-        "contentSchema",
-        "else",
-        "if",
-        "not",
-        "propertyNames",
-        "then",
-        "unevaluatedItems",
-        "unevaluatedProperties",
-    }
-)
-ANNOTATION_KEYWORDS = frozenset(
-    {
-        "$comment",
-        "default",
-        "deprecated",
-        "description",
-        "examples",
-        "readOnly",
-        "title",
-        "writeOnly",
-    }
-)
-UNSUPPORTED_SCHEMA_KEYWORDS = frozenset({"$dynamicRef", "$dynamicAnchor"})
+SCHEMA_MAP_KEYWORDS = contract.SCHEMA_MAP_KEYWORDS
+SCHEMA_ARRAY_KEYWORDS = contract.SCHEMA_ARRAY_KEYWORDS
+SCHEMA_VALUE_KEYWORDS = contract.SCHEMA_VALUE_KEYWORDS
+ANNOTATION_KEYWORDS = contract.ANNOTATION_KEYWORDS
+LITERAL_DATA_KEYWORDS = contract.LITERAL_DATA_KEYWORDS
+UNSUPPORTED_SCHEMA_KEYWORDS = contract.UNSUPPORTED_KEYWORDS
+SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS = contract.SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS
+SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS = contract.SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS
+DRAFT_7_INACTIVE_KEYWORDS = contract.INACTIVE_KEYWORDS["draft-07"]
+
+
+class UnsupportedDialectError(InvalidSchemaError):
+    """``$schema`` names a dialect outside contract section 1."""
+
+    code = "unsupported-dialect"
+
+    def __init__(self, dialect: t.Any) -> None:
+        self.dialect = dialect
+        supported = contract.SUPPORTED_DIALECT_URIS
+        super().__init__(
+            f"Unsupported JSON Schema dialect {json.dumps(dialect, default=repr)} "
+            f"in $schema. Declare $schema as {supported['draft-07'][0]} or "
+            f"{supported['2020-12'][0]}, or omit it to use draft-07."
+        )
+
+
+def _require_object(schema: dict, keyword: str) -> None:
+    if keyword in schema and not isinstance(schema[keyword], dict):
+        raise InvalidSchemaError(f"Invalid JSON Schema {keyword}: expected an object.")
 
 
 def check_supported_schema_keywords(schema: dict) -> None:
@@ -58,6 +57,8 @@ def check_supported_schema_keywords(schema: dict) -> None:
             raise InvalidSchemaError(
                 f"Invalid JSON Schema {keyword}: expected a nonempty array."
             )
+    _require_object(schema, "properties")
+    _require_object(schema, "patternProperties")
     if "multipleOf" in schema:
         multiple = schema["multipleOf"]
         if (
@@ -93,40 +94,54 @@ def child_schema_position(
     return "value"
 
 
-SchemaDraft = t.Literal["7", "2019-09", "2020-12"]
-_NEW_VOCABULARY = frozenset(
-    {
-        "dependentSchemas",
-        "dependentRequired",
-        "prefixItems",
-        "unevaluatedItems",
-        "unevaluatedProperties",
-        "$recursiveRef",
-        "$recursiveAnchor",
-        "minContains",
-        "maxContains",
-    }
-)
+SchemaDraft = t.Literal["7", "2020-12"]
+_DRAFT_OF_DIALECT: t.Mapping[str, SchemaDraft] = {"draft-07": "7", "2020-12": "2020-12"}
+_DIALECT_OF_URI = {
+    uri: dialect
+    for dialect, uris in contract.SUPPORTED_DIALECT_URIS.items()
+    for uri in uris
+}
+_INACTIVE: t.Mapping[SchemaDraft, t.FrozenSet[str]] = {
+    "7": DRAFT_7_INACTIVE_KEYWORDS,
+    "2020-12": contract.INACTIVE_KEYWORDS["2020-12"],
+}
+
+
+def _supported_dialect(schema: t.Any) -> t.Optional[str]:
+    declared = schema.get("$schema") if isinstance(schema, dict) else None
+    return _DIALECT_OF_URI.get(declared) if isinstance(declared, str) else None
+
+
+def declared_dialect(declared: t.Any) -> str:
+    """The supported dialect a ``$schema`` value names, by exact URI match."""
+    dialect = _DIALECT_OF_URI.get(declared) if isinstance(declared, str) else None
+    if dialect is None:
+        raise UnsupportedDialectError(declared)
+    return dialect
 
 
 def json_schema_draft(schema: t.Any, inherited: SchemaDraft = "7") -> SchemaDraft:
-    dialect = schema.get("$schema") if isinstance(schema, dict) else None
-    if not isinstance(dialect, str):
-        return inherited
-    if "2020-12" in dialect:
-        return "2020-12"
-    if "2019-09" in dialect:
-        return "2019-09"
-    return "7"
+    """The vocabulary a schema node selects.
+
+    Total: an unsupported ``$schema`` reads as the inherited vocabulary here;
+    ``prepare_json_schema_object_policy`` rejects it during construction.
+    """
+    dialect = _supported_dialect(schema)
+    return inherited if dialect is None else _DRAFT_OF_DIALECT[dialect]
+
+
+def ignores_ref_siblings(schema: t.Any) -> bool:
+    """Whether the document rooted at ``schema`` ignores keywords beside ``$ref``.
+
+    Declared Draft 7 ignores them; unversioned and Draft 2020-12 documents
+    apply them conjunctively.
+    """
+    dialect = _supported_dialect(schema) or "unversioned"
+    return contract.DIALECT_REFERENCE_SIBLINGS[dialect] == "ignored"
 
 
 def keyword_is_active(keyword: str, draft: SchemaDraft) -> bool:
-    return not (
-        keyword == "contentSchema"
-        or (draft == "7" and keyword in _NEW_VOCABULARY)
-        or (draft != "2020-12" and keyword == "prefixItems")
-        or (draft == "2020-12" and keyword == "additionalItems")
-    )
+    return keyword not in _INACTIVE[draft]
 
 
 def dialect_child_position(
@@ -144,7 +159,7 @@ def assert_finite_schema_numbers(schema: t.Any) -> None:
     while pending:
         value = pending.pop()
         if isinstance(value, float) and not math.isfinite(value):
-            raise TypeError("JSON Schema must contain finite JSON numbers.")
+            raise InvalidSchemaError("JSON Schema must contain finite JSON numbers.")
         if isinstance(value, (dict, list)) and id(value) not in seen:
             seen.add(id(value))
             pending.extend(value.values() if isinstance(value, dict) else value)

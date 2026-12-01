@@ -17,9 +17,11 @@ from composio.utils.json_schema import (
     MAX_NODE_DEPTH,
     _try_resolve_pointer,
 )
-from composio.utils.schema_positions import SchemaPosition, child_schema_position
-
-_LITERAL_KEYWORDS = frozenset({"const", "default", "enum", "example", "examples"})
+from composio.utils.schema_positions import (
+    LITERAL_DATA_KEYWORDS,
+    SchemaPosition,
+    child_schema_position,
+)
 
 
 class SchemaReferenceResolver:
@@ -95,7 +97,7 @@ class SchemaReferenceResolver:
                     name=anchor, resource=resource(node)
                 )
             for key, child in node.items():
-                if key in _LITERAL_KEYWORDS and position not in (
+                if key in LITERAL_DATA_KEYWORDS and position not in (
                     "schema-map",
                     "dependencies-map",
                 ):

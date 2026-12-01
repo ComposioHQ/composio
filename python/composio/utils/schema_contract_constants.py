@@ -1,0 +1,89 @@
+"""Generated from test/fixtures/json-schema/contract.json by generate-contract-constants.mjs. Do not edit."""
+
+from types import MappingProxyType
+
+SUPPORTED_DIALECT_URIS = MappingProxyType(
+    {
+        "draft-07": (
+            "http://json-schema.org/draft-07/schema#",
+            "http://json-schema.org/draft-07/schema",
+            "https://json-schema.org/draft-07/schema#",
+            "https://json-schema.org/draft-07/schema",
+        ),
+        "2020-12": (
+            "https://json-schema.org/draft/2020-12/schema",
+            "https://json-schema.org/draft/2020-12/schema#",
+        ),
+    }
+)
+DIALECT_REFERENCE_SIBLINGS = MappingProxyType(
+    {
+        "draft-07": "ignored",
+        "2020-12": "conjunctive",
+        "unversioned": "conjunctive",
+    }
+)
+SCHEMA_MAP_KEYWORDS = frozenset(
+    {"$defs", "definitions", "dependentSchemas", "patternProperties", "properties"}
+)
+SCHEMA_ARRAY_KEYWORDS = frozenset({"allOf", "anyOf", "oneOf", "prefixItems"})
+SCHEMA_VALUE_KEYWORDS = frozenset(
+    {
+        "additionalItems",
+        "additionalProperties",
+        "contains",
+        "else",
+        "if",
+        "not",
+        "propertyNames",
+        "then",
+        "unevaluatedItems",
+        "unevaluatedProperties",
+    }
+)
+SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS = frozenset({"items"})
+SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS = frozenset({"dependencies"})
+ANNOTATION_KEYWORDS = frozenset(
+    {
+        "$comment",
+        "contentSchema",
+        "default",
+        "deprecated",
+        "description",
+        "examples",
+        "readOnly",
+        "title",
+        "writeOnly",
+    }
+)
+LITERAL_DATA_KEYWORDS = frozenset({"const", "default", "enum", "example", "examples"})
+UNSUPPORTED_KEYWORDS = frozenset({"$dynamicAnchor", "$dynamicRef"})
+INACTIVE_KEYWORDS = MappingProxyType(
+    {
+        "draft-07": frozenset(
+            {
+                "$recursiveAnchor",
+                "$recursiveRef",
+                "dependentRequired",
+                "dependentSchemas",
+                "maxContains",
+                "minContains",
+                "prefixItems",
+                "unevaluatedItems",
+                "unevaluatedProperties",
+            }
+        ),
+        "2020-12": frozenset({"$recursiveAnchor", "$recursiveRef", "additionalItems"}),
+    }
+)
+MAX_REF_CHAIN_DEPTH = 100
+MAX_NODE_DEPTH = 512
+MAX_DEREFERENCED_NODES = 100000
+MAX_NULL_CHECK_DEPTH = 64
+MAX_NULL_CHECK_NODES = 2000
+MAX_PATTERN_LENGTH = 1024
+FALLBACK_MAX_INPUT_LENGTH = 1000
+LARGE_QUANTIFIER_SPAN = 16
+MAX_FALLBACK_DEGREE = 2
+MAX_FALLBACK_CHOICES = 64
+MAX_FALLBACK_REPEAT_COUNT = 64

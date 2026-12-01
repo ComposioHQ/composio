@@ -32,12 +32,21 @@ from __future__ import annotations
 import typing as t
 
 from composio.utils.json_schema import MAX_REF_CHAIN_DEPTH, _try_resolve_pointer
+from composio.utils.schema_contract_constants import (
+    MAX_NODE_DEPTH,
+    MAX_NULL_CHECK_DEPTH,
+    MAX_NULL_CHECK_NODES,
+)
+from composio.utils.schema_positions import (
+    LITERAL_DATA_KEYWORDS,
+    SCHEMA_ARRAY_KEYWORDS,
+    SCHEMA_MAP_KEYWORDS,
+    SCHEMA_VALUE_KEYWORDS,
+)
 
-MAX_NODE_DEPTH = 512
 MAX_CHANGES = 50
-# Bounds on one null-acceptance check; past either, null is not proven accepted.
-MAX_NULL_CHECK_DEPTH = 64
-MAX_NULL_CHECK_NODES = 2_000
+# MAX_NULL_CHECK_DEPTH and MAX_NULL_CHECK_NODES bound one null-acceptance
+# check; past either, null is not proven accepted.
 
 # Annotation-only keywords OpenAI structured outputs rejects; safe to strip.
 STRICT_STRIP_KEYWORDS = frozenset({"examples", "default"})
@@ -57,29 +66,6 @@ STRICT_STRING_FORMATS = frozenset(
         "ipv6",
         "uuid",
     }
-)
-
-# Keywords whose values are literal data, not schemas - never recursed as schemas.
-INSTANCE_VALUE_KEYWORDS = frozenset({"const", "default", "enum", "examples"})
-
-SCHEMA_KEYWORDS = frozenset(
-    {
-        "additionalItems",
-        "additionalProperties",
-        "contains",
-        "contentSchema",
-        "else",
-        "if",
-        "not",
-        "propertyNames",
-        "then",
-        "unevaluatedItems",
-        "unevaluatedProperties",
-    }
-)
-SCHEMA_ARRAY_KEYWORDS = frozenset({"allOf", "anyOf", "oneOf", "prefixItems"})
-SCHEMA_MAP_KEYWORDS = frozenset(
-    {"$defs", "definitions", "dependentSchemas", "patternProperties", "properties"}
 )
 
 # Keywords OpenAI structured outputs reject and that have no lossless rewrite.
@@ -395,7 +381,7 @@ def _dedupe_required(value: t.Any, is_schema: bool = True, depth: int = 0) -> t.
             clone[key] = list(dict.fromkeys(child))
         else:
             clone[key] = _dedupe_required(
-                child, is_schema and key not in INSTANCE_VALUE_KEYWORDS, depth + 1
+                child, is_schema and key not in LITERAL_DATA_KEYWORDS, depth + 1
             )
     return clone
 
@@ -427,14 +413,14 @@ class _Walker:
         clone: dict[str, t.Any] = {}
         for key, child in node.items():
             child_mode = "value"
-            if mode == "schema" and key not in INSTANCE_VALUE_KEYWORDS:
+            if mode == "schema" and key not in LITERAL_DATA_KEYWORDS:
                 if key in SCHEMA_MAP_KEYWORDS:
                     child_mode = "schema-map"
                 elif key in SCHEMA_ARRAY_KEYWORDS or (
                     key == "items" and isinstance(child, list)
                 ):
                     child_mode = "schema-array"
-                elif key in SCHEMA_KEYWORDS or key == "items":
+                elif key in SCHEMA_VALUE_KEYWORDS or key == "items":
                     child_mode = "schema"
 
             if child_mode == "schema-map" and isinstance(child, dict):

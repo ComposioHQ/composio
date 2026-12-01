@@ -17,6 +17,9 @@ REJECTION_CORPUS_PATH = CORPUS_DIRECTORY / "rejection-cases.json"
 
 Language = t.Literal["zod", "effect", "python"]
 LANGUAGES: t.Tuple[Language, ...] = ("zod", "effect", "python")
+# The Ajv oracle records its own answer where its format profile differs; like
+# a language override, it needs a divergence reason.
+OVERRIDES: t.Tuple[str, ...] = (*LANGUAGES, "ajv")
 
 _UNSET = object()
 
@@ -48,6 +51,7 @@ class CorpusInstance(BaseModel):
     zod: t.Optional[LanguageExpectation] = None
     effect: t.Optional[LanguageExpectation] = None
     python: t.Optional[LanguageExpectation] = None
+    ajv: t.Optional[LanguageExpectation] = None
     divergence: t.Optional[Divergence] = None
 
     def accepted_for(self, language: Language) -> bool:
@@ -91,7 +95,7 @@ def assert_corpus_invariants(cases: t.Sequence[CorpusCase]) -> None:
         seen.add(case.id)
 
         for index, instance in enumerate(case.instances):
-            for language in LANGUAGES:
+            for language in OVERRIDES:
                 expectation: t.Optional[LanguageExpectation] = getattr(
                     instance, language
                 )
@@ -289,6 +293,7 @@ class RejectionCase(BaseModel):
     id: str
     schema_: t.Union[bool, t.Dict[str, t.Any]] = Field(alias="schema")
     error: t.Literal[
+        "unsupported-dialect",
         "unsupported-vocabulary",
         "unsupported-pattern",
         "nonproductive-reference-cycle",

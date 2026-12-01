@@ -237,6 +237,7 @@ def test_provider_rejects_unsupported_schema_before_execution(name, case):
     tool = _make_tool(case.schema_)
     args = (tool,) if name in DECLARATION_ONLY else (tool, execute_tool)
     messages = {
+        "unsupported-dialect": r"Unsupported JSON Schema dialect .* in \$schema",
         "unsupported-vocabulary": r"Unsupported.*(?:keyword|vocabulary)",
         "unsupported-pattern": r"(?i)(?:unsupported|invalid|unsafe).*pattern|pattern.*(?:unsupported|invalid|unsafe|bounded|maxLength)",
         "nonproductive-reference-cycle": r"(?i)reference.*(?:cycle|progress)",

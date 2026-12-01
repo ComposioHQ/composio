@@ -9,26 +9,14 @@ from composio.utils.json_schema import MAX_NODE_DEPTH, MAX_DEREFERENCED_NODES
 from composio.utils.schema_patterns import _linear_pattern_matcher
 from composio.utils.schema_positions import (
     dialect_child_position,
+    ignores_ref_siblings,
     json_schema_draft,
+    json_values_equal,
     keyword_is_active,
 )
 from composio.utils.schema_references import SchemaReferenceResolver
 
 Validator = t.Callable[[t.Any], t.Any]
-
-
-def _same_value(left: t.Any, right: t.Any) -> bool:
-    if isinstance(left, bool) or isinstance(right, bool):
-        return type(left) is type(right) and left == right
-    if isinstance(left, dict) and isinstance(right, dict):
-        return left.keys() == right.keys() and all(
-            _same_value(value, right[key]) for key, value in left.items()
-        )
-    if isinstance(left, list) and isinstance(right, list):
-        return len(left) == len(right) and all(
-            _same_value(a, b) for a, b in zip(left, right)
-        )
-    return left == right
 
 
 def _locations_overlap(left: t.Tuple[t.Any, ...], right: t.Tuple[t.Any, ...]) -> bool:
@@ -44,8 +32,11 @@ def _locations_overlap(left: t.Tuple[t.Any, ...], right: t.Tuple[t.Any, ...]) ->
     return True
 
 
-def _mentions_defaults(value: t.Any, seen: t.Optional[t.Set[int]] = None) -> bool:
-    """Avoid resolving a document when there are no default annotations at all."""
+def mentions_defaults(value: t.Any, seen: t.Optional[t.Set[int]] = None) -> bool:
+    """Whether any ``default`` key appears, so callers can skip default work.
+
+    Identity-cyclic input terminates: each container is inspected once.
+    """
     if not isinstance(value, (dict, list)):
         return False
     if seen is None:
@@ -55,9 +46,9 @@ def _mentions_defaults(value: t.Any, seen: t.Optional[t.Set[int]] = None) -> boo
     seen.add(id(value))
     if isinstance(value, dict):
         return "default" in value or any(
-            _mentions_defaults(child, seen) for child in value.values()
+            mentions_defaults(child, seen) for child in value.values()
         )
-    return any(_mentions_defaults(child, seen) for child in value)
+    return any(mentions_defaults(child, seen) for child in value)
 
 
 class DefaultPlan:
@@ -72,14 +63,11 @@ class DefaultPlan:
         self.schema = schema
         self.resolver = SchemaReferenceResolver(root)
         self.draft = json_schema_draft(root)
-        self.old_refs = isinstance(root.get("$schema"), str) and any(
-            version in root["$schema"]
-            for version in ("draft-04", "draft-06", "draft-07")
-        )
+        self.old_refs = ignores_ref_siblings(root)
         self.factory = validate
         self.validators: t.Dict[int, Validator] = {}
         self.has_defaults = False
-        if not _mentions_defaults(root):
+        if not mentions_defaults(root):
             return
         visited: t.Set[int] = set()
         preflight_budget = [MAX_DEREFERENCED_NODES]
@@ -162,7 +150,7 @@ class DefaultPlan:
             default = self._default(child)
             if default is not None:
                 value, _ = default
-                if location in assignments and not _same_value(
+                if location in assignments and not json_values_equal(
                     assignments[location], value
                 ):
                     raise InvalidSchemaError(
@@ -171,9 +159,9 @@ class DefaultPlan:
                 if any(part[0] == "item" for part in location):
                     for other, previous in assignments.items():
                         self._spend(self.preflight_budget, len(path))
-                        if _locations_overlap(location, other) and not _same_value(
-                            previous, value
-                        ):
+                        if _locations_overlap(
+                            location, other
+                        ) and not json_values_equal(previous, value):
                             raise InvalidSchemaError(
                                 f"Conflicting JSON Schema defaults for array property {key!r}"
                             )

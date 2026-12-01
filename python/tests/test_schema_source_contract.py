@@ -407,9 +407,11 @@ def test_base64_assertion_conjoins_existing_pattern_and_is_idempotent():
             adapter.validate_python(value)
 
 
-def test_draft4_extensions_and_integer_format_have_standard_export_assertions():
+def test_openapi_extensions_and_integer_format_have_standard_export_assertions():
+    # OpenAPI 3.0 boolean exclusive bounds are SDK extensions (contract section
+    # 7), not a dialect, so they normalize under a declared Draft 7 document.
     schema = {
-        "$schema": "http://json-schema.org/draft-04/schema#",
+        "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "number",
         "format": "int64",
         "minimum": 1,

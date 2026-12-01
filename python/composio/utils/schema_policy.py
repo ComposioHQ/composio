@@ -13,11 +13,14 @@ from composio.utils.schema_extensions import normalize_schema_extensions
 from composio.utils.schema_patterns import assert_schema_patterns
 from composio.utils.schema_positions import (
     ANNOTATION_KEYWORDS,
+    LITERAL_DATA_KEYWORDS,
     SchemaDraft,
     SchemaPosition,
     assert_finite_schema_numbers,
     check_supported_schema_keywords,
+    declared_dialect,
     dialect_child_position,
+    ignores_ref_siblings,
     json_schema_draft,
     json_values_equal,
     keyword_is_active,
@@ -29,16 +32,19 @@ _SAME_LOCATION = frozenset({"then", "else", "dependencies", "dependentSchemas"})
 _PREDICATES = frozenset({"if", "not", "contains", "propertyNames"})
 
 
-def _assert_supported_active_keywords(schema: dict, draft: SchemaDraft) -> None:
-    check_supported_schema_keywords(schema)
-    if (
-        draft != "7"
-        and "$recursiveRef" in schema
-        and schema["$recursiveRef"] not in ("#", "")
-    ):
-        raise InvalidSchemaError(
-            "Unsupported JSON Schema keyword $recursiveRef: only the local root is supported."
-        )
+class _Walk(t.NamedTuple):
+    """Traversal state ``prepare_json_schema_object_policy`` threads per node."""
+
+    in_composition: bool = False
+    references: t.FrozenSet[str] = frozenset()
+    predicate: bool = False
+    draft: SchemaDraft = "7"
+    literal: bool = False
+
+
+def _dialect_profile(schema: dict) -> t.Tuple[SchemaDraft, bool]:
+    """A node's vocabulary and whether keywords beside ``$ref`` conjoin."""
+    return json_schema_draft(schema), not ignores_ref_siblings(schema)
 
 
 def _reject_nonproductive_reference_cycles(
@@ -47,32 +53,25 @@ def _reject_nonproductive_reference_cycles(
     draft: SchemaDraft = "7",
     conjoins_references: bool = True,
 ) -> t.Set[int]:
-    """A reference cycle must move to a property or array element to terminate."""
+    """A reference cycle must move to a property or array element to terminate.
+
+    ``draft`` and ``conjoins_references`` are the root document's profile;
+    a node declaring a different one is rejected.
+    """
     checked: t.Set[int] = set()
     visits = 0
     literal_targets: t.Set[int] = set()
     root_profile = (draft, conjoins_references)
 
-    def group(
-        node: t.Any,
-        active: t.FrozenSet[int] = frozenset(),
-        draft: SchemaDraft = draft,
-        conjoins: bool = conjoins_references,
-    ) -> None:
+    def group(node: t.Any, active: t.FrozenSet[int] = frozenset()) -> None:
         nonlocal visits
         if not isinstance(node, dict):
             return
-        draft = json_schema_draft(node, draft)
-        dialect = node.get("$schema")
-        if isinstance(dialect, str):
-            conjoins = not any(
-                version in dialect for version in ("draft-04", "draft-06", "draft-07")
-            )
-        if isinstance(node.get("$schema"), str) and (draft, conjoins) != root_profile:
+        if "$schema" in node and _dialect_profile(node) != root_profile:
             raise InvalidSchemaError(
                 "Unsupported JSON Schema keyword '$schema': mixed resource dialects are not supported."
             )
-        _assert_supported_active_keywords(node, draft)
+        check_supported_schema_keywords(node)
         assert_schema_patterns(node)
         identity = id(node)
         if identity in active:
@@ -87,56 +86,53 @@ def _reject_nonproductive_reference_cycles(
                 "JSON Schema reference graph exceeds safety cap"
             )
         active = active | {identity}
-        for keyword in ("$ref", "$recursiveRef"):
-            reference = node.get(keyword)
-            if keyword_is_active(keyword, draft) and isinstance(reference, str):
-                target = resolver.resolve(reference, node)
-                if (
-                    isinstance(target, dict)
-                    and not resolver.is_registered(target)
-                    and id(target) not in literal_targets
+        reference = node.get("$ref")
+        if isinstance(reference, str):
+            target = resolver.resolve(reference, node)
+            if (
+                isinstance(target, dict)
+                and not resolver.is_registered(target)
+                and id(target) not in literal_targets
+            ):
+                literal_targets.add(id(target))
+                complex_target = any(
+                    key
+                    in {
+                        "$ref",
+                        "$dynamicRef",
+                        "$dynamicAnchor",
+                        "$id",
+                        "id",
+                        "$anchor",
+                        "$schema",
+                    }
+                    or dialect_child_position("schema", key, child, draft) != "value"
+                    for key, child in target.items()
+                )
+                if complex_target or not json_values_equal(
+                    prepare_json_schema_object_policy(target), target
                 ):
-                    literal_targets.add(id(target))
-                    complex_target = any(
-                        key
-                        in {
-                            "$ref",
-                            "$recursiveRef",
-                            "$dynamicRef",
-                            "$dynamicAnchor",
-                            "$id",
-                            "id",
-                            "$anchor",
-                            "$schema",
-                        }
-                        or dialect_child_position("schema", key, child, draft)
-                        != "value"
-                        for key, child in target.items()
+                    raise InvalidSchemaError(
+                        "Unsupported JSON Schema reference into annotation data: target requires normalization."
                     )
-                    if complex_target or not json_values_equal(
-                        prepare_json_schema_object_policy(target), target
-                    ):
-                        raise InvalidSchemaError(
-                            "Unsupported JSON Schema reference into annotation data: target requires normalization."
-                        )
-                group(target, active, draft, conjoins)
-        if not conjoins and isinstance(node.get("$ref"), str):
+            group(target, active)
+        if not conjoins_references and isinstance(reference, str):
             checked.add(identity)
             return
         for keyword in _COMPOSITIONS:
             branches = node.get(keyword)
             if isinstance(branches, list):
                 for branch in branches:
-                    group(branch, active, draft, conjoins)
+                    group(branch, active)
         for keyword in ("if", "not", "then", "else"):
-            group(node.get(keyword), active, draft, conjoins)
+            group(node.get(keyword), active)
         for keyword in ("dependencies", "dependentSchemas"):
             if not keyword_is_active(keyword, draft):
                 continue
             branches = node.get(keyword)
             if isinstance(branches, dict):
                 for branch in branches.values():
-                    group(branch, active, draft, conjoins)
+                    group(branch, active)
         checked.add(identity)
         # These assertions validate a distinct instance; recursive references
         # reached through them are productive and begin a new traversal group.
@@ -144,7 +140,7 @@ def _reject_nonproductive_reference_cycles(
             children = node.get(keyword)
             if isinstance(children, dict):
                 for child in children.values():
-                    group(child, draft=draft, conjoins=conjoins)
+                    group(child)
         for keyword in (
             "items",
             "prefixItems",
@@ -159,7 +155,7 @@ def _reject_nonproductive_reference_cycles(
                 continue
             children = node.get(keyword)
             for child in children if isinstance(children, list) else [children]:
-                group(child, draft=draft, conjoins=conjoins)
+                group(child)
 
     group(schema)
     return checked
@@ -177,13 +173,7 @@ def prepare_json_schema_object_policy(
     """
     root = schema if root_schema is None else root_schema
     root_draft = json_schema_draft(root)
-    root_dialect = root.get("$schema") if isinstance(root, dict) else None
-    root_conjoins = not (
-        isinstance(root_dialect, str)
-        and any(
-            version in root_dialect for version in ("draft-04", "draft-06", "draft-07")
-        )
-    )
+    root_conjoins = not ignores_ref_siblings(root)
     assert_finite_schema_numbers(root)
     declaration_visits = 0
 
@@ -211,8 +201,12 @@ def prepare_json_schema_object_policy(
                 )
         elif isinstance(value, dict):
             if position == "schema":
+                # Every declared dialect must be supported, even in a
+                # definition no reference reaches (contract section 1).
+                if "$schema" in value:
+                    declared_dialect(value["$schema"])
                 draft = json_schema_draft(value, draft)
-                _assert_supported_active_keywords(value, draft)
+                check_supported_schema_keywords(value)
                 assert_schema_patterns(value)
             for key, child in value.items():
                 declarations(
@@ -286,21 +280,11 @@ def prepare_json_schema_object_policy(
         collect(node)
         return names, patterns, infer, open_scope
 
-    def walk(
-        value: t.Any,
-        position: SchemaPosition,
-        depth: int,
-        in_composition: bool = False,
-        references: t.FrozenSet[str] = frozenset(),
-        conjoins_references: bool = True,
-        predicate: bool = False,
-        draft: SchemaDraft = "7",
-        literal: bool = False,
-    ) -> t.Any:
+    def walk(value: t.Any, position: SchemaPosition, depth: int, state: _Walk) -> t.Any:
         nonlocal visited
         if (
             position == "value"
-            and not literal
+            and not state.literal
             and isinstance(value, dict)
             and id(value) in evaluated
         ):
@@ -311,37 +295,21 @@ def prepare_json_schema_object_policy(
                 "JSON Schema object policy exceeds safety cap"
             )
         if isinstance(value, list):
-            return [
-                walk(
-                    child,
-                    "schema" if position == "schema-array" else "value",
-                    depth + 1,
-                    in_composition,
-                    references,
-                    conjoins_references,
-                    predicate,
-                    draft,
-                    literal,
-                )
-                for child in value
-            ]
+            item_position: SchemaPosition = (
+                "schema" if position == "schema-array" else "value"
+            )
+            return [walk(child, item_position, depth + 1, state) for child in value]
         if not isinstance(value, dict):
             return value
         if position == "schema":
-            draft = json_schema_draft(value, draft)
-            _assert_supported_active_keywords(value, draft)
+            state = state._replace(draft=json_schema_draft(value, state.draft))
+            check_supported_schema_keywords(value)
             assert_schema_patterns(value)
-
-        dialect = value.get("$schema") if position == "schema" else None
-        if isinstance(dialect, str):
-            conjoins_references = not any(
-                draft in dialect for draft in ("draft-04", "draft-06", "draft-07")
-            )
 
         reference = value.get("$ref") if position == "schema" else None
         if (
             position == "schema"
-            and conjoins_references
+            and root_conjoins
             and isinstance(reference, str)
             and set(value)
             - ANNOTATION_KEYWORDS
@@ -352,22 +320,12 @@ def prepare_json_schema_object_policy(
             combined["allOf"] = [reference_node, *combined.get("allOf", [])]
             contexts[id(reference_node)] = contexts.get(id(value), value)
             contexts[id(combined)] = contexts.get(id(value), value)
-            return walk(
-                combined,
-                position,
-                depth + 1,
-                in_composition,
-                references,
-                conjoins_references,
-                predicate,
-                draft,
-                literal,
-            )
+            return walk(combined, position, depth + 1, state)
         if (
-            in_composition
-            and conjoins_references
+            state.in_composition
+            and root_conjoins
             and isinstance(reference, str)
-            and reference not in references
+            and reference not in state.references
         ):
             target = resolve(reference, value)
             if isinstance(target, dict):
@@ -377,47 +335,41 @@ def prepare_json_schema_object_policy(
                     specialized,
                     "schema",
                     depth + 1,
-                    True,
-                    references | {reference},
-                    conjoins_references,
-                    predicate,
-                    draft,
-                    literal,
+                    state._replace(
+                        in_composition=True,
+                        references=state.references | {reference},
+                    ),
                 )
 
         result = {}
         for key, child in value.items():
-            child_position = dialect_child_position(position, key, child, draft)
             same_scope = position == "schema" and key in _COMPOSITIONS | _SAME_LOCATION
             result[key] = walk(
                 child,
-                child_position,
+                dialect_child_position(position, key, child, state.draft),
                 depth + 1,
-                in_composition
-                if position in ("schema-array", "schema-map", "dependencies-map")
-                else same_scope,
-                references,
-                conjoins_references,
-                predicate or (position == "schema" and key in _PREDICATES),
-                draft,
-                literal
-                or (
-                    position == "schema"
-                    and key in {"const", "default", "enum", "example", "examples"}
+                state._replace(
+                    in_composition=state.in_composition
+                    if position in ("schema-array", "schema-map", "dependencies-map")
+                    else same_scope,
+                    predicate=state.predicate
+                    or (position == "schema" and key in _PREDICATES),
+                    literal=state.literal
+                    or (position == "schema" and key in LITERAL_DATA_KEYWORDS),
                 ),
             )
         if position == "schema":
             promoted.add(id(result))
         if (
             position == "schema"
-            and not in_composition
-            and not predicate
+            and not state.in_composition
+            and not state.predicate
             and (
                 "properties" in value
                 or (_COMPOSITIONS | _SAME_LOCATION).intersection(value)
             )
         ):
-            names, patterns, infer, open_scope = scope(value, draft)
+            names, patterns, infer, open_scope = scope(value, state.draft)
             if (
                 names
                 and infer
@@ -440,16 +392,14 @@ def prepare_json_schema_object_policy(
                 result["additionalProperties"] = True
         elif (
             position == "schema"
-            and (predicate or in_composition)
+            and (state.predicate or state.in_composition)
             and isinstance(value.get("properties"), dict)
         ):
             result.setdefault("additionalProperties", True)
         return result
 
     try:
-        effective = walk(
-            schema, "schema", 0, conjoins_references=root_conjoins, draft=root_draft
-        )
+        effective = walk(schema, "schema", 0, _Walk(draft=root_draft))
         return normalize_schema_extensions(
             effective,
             promoted_schema_ids=promoted,

@@ -67,12 +67,41 @@ export const targets = [
       'MAX_NULL_CHECK_NODES',
     ],
   },
+  {
+    id: 'composio-python',
+    language: 'python',
+    file: path.join(repository, 'python/composio/utils/schema_contract_constants.py'),
+    names: [
+      'SUPPORTED_DIALECT_URIS',
+      'DIALECT_REFERENCE_SIBLINGS',
+      'SCHEMA_MAP_KEYWORDS',
+      'SCHEMA_ARRAY_KEYWORDS',
+      'SCHEMA_VALUE_KEYWORDS',
+      'SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS',
+      'SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS',
+      'ANNOTATION_KEYWORDS',
+      'LITERAL_DATA_KEYWORDS',
+      'UNSUPPORTED_KEYWORDS',
+      'INACTIVE_KEYWORDS',
+      'MAX_REF_CHAIN_DEPTH',
+      'MAX_NODE_DEPTH',
+      'MAX_DEREFERENCED_NODES',
+      'MAX_NULL_CHECK_DEPTH',
+      'MAX_NULL_CHECK_NODES',
+      'MAX_PATTERN_LENGTH',
+      'FALLBACK_MAX_INPUT_LENGTH',
+      'LARGE_QUANTIFIER_SPAN',
+      'MAX_FALLBACK_DEGREE',
+      'MAX_FALLBACK_CHOICES',
+      'MAX_FALLBACK_REPEAT_COUNT',
+    ],
+  },
 ];
 export const outputs = Object.fromEntries(targets.map(target => [target.id, target.file]));
 
 const banner = 'Generated from contract.json by generate-contract-constants.mjs. Do not edit.';
 // Package modules live far from the contract, so their banner names its path.
-const tsBanner =
+const packageBanner =
   'Generated from test/fixtures/json-schema/contract.json by generate-contract-constants.mjs. Do not edit.';
 const sorted = values => [...values].sort();
 
@@ -179,7 +208,7 @@ const tsValue = (kind, value, lead) => {
 
 export const renderTypeScript = (contract, names) =>
   [
-    `// ${tsBanner}`,
+    `// ${packageBanner}`,
     '',
     ...constants(contract, names).map(([name, kind, value]) => {
       const head = `export const ${name} = `;
@@ -242,7 +271,7 @@ const pyValue = (kind, value, lead) => {
 
 export const renderPython = (contract, names) =>
   [
-    `"""${banner}"""`,
+    `"""${names === undefined ? banner : packageBanner}"""`,
     '',
     'from types import MappingProxyType',
     '',

@@ -2,6 +2,7 @@
 branch = true
 source_pkgs = [
   "composio.utils.json_schema",
+  "composio.utils.schema_contract_constants",
   "composio.utils.schema_converter",
   "composio.utils.schema_defaults",
   "composio.utils.schema_extensions",

@@ -178,12 +178,32 @@ describe('shared JSON Schema data contracts', () => {
     expect(new Set(manifest.providers.map(item => item.id)).size).toBe(manifest.providers.length);
     for (const item of manifest.providers) {
       expect(new Set(item.modes).size).toBe(item.modes.length);
-      // Python behavioral tests join this check when the Python SDK adopts the contract.
-      const tests = item.behavioralTests.filter(filename => filename.startsWith('ts/'));
-      for (const filename of [...tests, ...item.sources]) {
+      for (const filename of [...item.behavioralTests, ...item.sources]) {
         expect(existsSync(path.join(root, filename)), `${item.id}: ${filename}`).toBe(true);
       }
     }
+  });
+
+  it('keeps every Python schema module in the line and branch gate', async () => {
+    const config = readFileSync(path.join(root, 'python/config/coverage-json-schema.toml'), 'utf8');
+    const modules = [
+      'composio.utils.json_schema',
+      'composio.utils.shared',
+      'composio.utils.strict_schema',
+    ];
+    for await (const filename of new Bun.Glob('python/composio/utils/schema*.py').scan({
+      cwd: root,
+    }))
+      modules.push(
+        filename
+          .replace(/^python\//, '')
+          .replace(/\.py$/, '')
+          .replaceAll('/', '.')
+      );
+    for (const name of modules) expect(config, name).toContain(`"${name}"`);
+    expect(config).toContain('branch = true');
+    expect(config).toContain('fail_under = 100');
+    expect(config).toContain('exclude_lines = []');
   });
 
   it('keeps case identities unique and unsupported outcomes tied to an inventoried provider', () => {

@@ -14,10 +14,10 @@ import typing as t
 
 import pytest
 from composio.exceptions import InvalidSchemaError
-from composio.utils import schema_converter
+from composio.utils import schema_converter, schema_patterns
 from composio.utils.schema_converter import json_schema_to_pydantic_type
 from composio.utils.shared import json_schema_to_model
-from jsonschema import Draft201909Validator, Draft202012Validator
+from jsonschema import Draft202012Validator
 from pydantic import TypeAdapter, ValidationError
 
 # Look-around forces the `re` fallback; the nested quantifier is exponential.
@@ -105,7 +105,7 @@ def test_fixed_repeats_and_unanchored_alternatives_are_rejected(
     pattern: str,
 ) -> None:
     # Assert rejection before matching, so a regression cannot execute the attack.
-    assert not schema_converter._fallback_pattern_is_safe(pattern)
+    assert not schema_patterns._fallback_pattern_is_safe(pattern)
     with pytest.raises(InvalidSchemaError, match="Unsupported JSON Schema pattern"):
         _adapter({"type": "string", "pattern": pattern, "maxLength": 1000})
 
@@ -245,7 +245,6 @@ def test_catastrophic_pattern_inside_any_of_branch() -> None:
 @pytest.mark.parametrize(
     ("validator_class", "dialect"),
     [
-        (Draft201909Validator, "https://json-schema.org/draft/2019-09/schema"),
         (Draft202012Validator, "https://json-schema.org/draft/2020-12/schema"),
     ],
 )
@@ -313,15 +312,13 @@ def test_subschema_dialect_switch_keeps_linear_regex() -> None:
 @pytest.mark.parametrize(
     ("draft", "keyword"),
     [
-        (draft, keyword)
-        for draft in ["2019-09", "2020-12"]
+        ("2020-12", keyword)
         for keyword in [
             "dependentSchemas",
             "unevaluatedProperties",
             "unevaluatedItems",
             "prefixItems",
         ]
-        if keyword != "prefixItems" or draft == "2020-12"
     ],
 )
 def test_switched_dialect_rejects_unsupported_key_patterns_at_conversion(
@@ -407,7 +404,7 @@ def test_shared_reference_with_mixed_dialects_rejects_at_construction() -> None:
     ],
 )
 def test_static_check_accepts_bounded_patterns(pattern: str) -> None:
-    assert schema_converter._fallback_pattern_is_safe(pattern)
+    assert schema_patterns._fallback_pattern_is_safe(pattern)
 
 
 @pytest.mark.unit
@@ -440,7 +437,7 @@ def test_static_check_accepts_bounded_patterns(pattern: str) -> None:
     ],
 )
 def test_static_check_rejects_backtracking_patterns(pattern: str) -> None:
-    assert not schema_converter._fallback_pattern_is_safe(pattern)
+    assert not schema_patterns._fallback_pattern_is_safe(pattern)
 
 
 @pytest.mark.unit

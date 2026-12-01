@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-import re
 import typing as t
 from urllib.parse import unquote
 
 from composio.exceptions import JSONSchemaRefResolutionError
-from composio.utils.json_schema import MAX_DEREFERENCED_NODES, MAX_NODE_DEPTH
+from composio.utils.json_schema import (
+    MAX_DEREFERENCED_NODES,
+    MAX_NODE_DEPTH,
+    decode_pointer_segment,
+)
 from composio.utils.schema_positions import (
+    LITERAL_DATA_KEYWORDS,
     SchemaDraft,
     SchemaPosition,
     dialect_child_position,
@@ -29,7 +33,6 @@ _NULLABLE_OUTER = frozenset(
         "$defs",
         "definitions",
         "$anchor",
-        "$recursiveAnchor",
     }
 )
 
@@ -56,7 +59,6 @@ def normalize_schema_extensions(
         path: tuple[str, ...],
         draft: SchemaDraft = "7",
         literal: bool = False,
-        ignores_ref_siblings: bool = False,
     ) -> t.Any:
         nonlocal visits
         if (
@@ -81,7 +83,6 @@ def normalize_schema_extensions(
                     (*path, str(index)),
                     draft,
                     literal,
-                    ignores_ref_siblings,
                 )
                 for index, child in enumerate(value)
             ]
@@ -89,30 +90,19 @@ def normalize_schema_extensions(
             return value
         if position == "schema":
             draft = json_schema_draft(value, draft)
-            dialect = value.get("$schema")
-            if isinstance(dialect, str):
-                ignores_ref_siblings = bool(re.search(r"draft-0[467]", dialect))
         result = {
             key: walk(
                 child,
                 dialect_child_position(position, key, child, draft),
                 (*path, key),
                 draft,
-                literal
-                or (
-                    position == "schema"
-                    and key in {"const", "default", "enum", "example", "examples"}
-                ),
-                ignores_ref_siblings,
+                literal or (position == "schema" and key in LITERAL_DATA_KEYWORDS),
             )
             for key, child in value.items()
         }
         if position != "schema":
             return result
         if ignores_ref_siblings and isinstance(result.get("$ref"), str):
-            dialect = result.get("$schema")
-            if isinstance(dialect, str) and re.search(r"draft-0[46]", dialect):
-                result["$schema"] = "http://json-schema.org/draft-07/schema#"
             origins[id(result)] = path
             if isinstance(result.get("$id"), str):
                 resources[result["$id"]] = path
@@ -170,9 +160,6 @@ def normalize_schema_extensions(
                 result[exclusive] = result.pop(bound)
             elif isinstance(result.get(exclusive), bool):
                 result.pop(exclusive)
-        dialect = result.get("$schema")
-        if isinstance(dialect, str) and re.search(r"draft-0[46]", dialect):
-            result["$schema"] = "http://json-schema.org/draft-07/schema#"
         encoding = result.get("contentEncoding")
         if (
             "string" in kinds
@@ -199,9 +186,7 @@ def normalize_schema_extensions(
             resources[result["$id"]] = path
         return result
 
-    effective = walk(
-        schema, "schema", (), inherited_draft, ignores_ref_siblings=ignores_ref_siblings
-    )
+    effective = walk(schema, "schema", (), inherited_draft)
 
     def relocate(parts: tuple[str, ...]) -> tuple[str, ...]:
         output = []
@@ -238,7 +223,7 @@ def normalize_schema_extensions(
                 base = resource if not uri else resources.get(uri)
                 if separator and base is not None and fragment.startswith("/"):
                     parts = tuple(
-                        part.replace("~1", "/").replace("~0", "~")
+                        decode_pointer_segment(part)
                         for part in unquote(fragment[1:]).split("/")
                     )
                     target = relocate((*base, *parts))[len(relocate(base)) :]

@@ -36,6 +36,7 @@ from composio.utils.schema_positions import (
     SchemaDraft,
     SchemaPosition,
     dialect_child_position,
+    ignores_ref_siblings,
     json_schema_draft,
     keyword_is_active,
 )
@@ -351,10 +352,7 @@ def alias_tool_input_schema(schema: t.Dict) -> ToolSchemaAliases:
                 for key, child in value.items()
                 if key not in ("$ref", "$defs", "definitions")
             }
-            old_dialect = effective.get("$schema", "")
-            if not siblings or any(
-                draft in old_dialect for draft in ("draft-04", "draft-06", "draft-07")
-            ):
+            if not siblings or ignores_ref_siblings(effective):
                 return target
             return {
                 "allOf": [target, inline(siblings, "schema", active, depth + 1, draft)]
@@ -567,16 +565,15 @@ def _check_composition_aliases(
         if closed_namespace:
             closed_nodes.add(id(node))
         draft = json_schema_draft(node, inherited)
-        properties = node.get("properties", {})
-        if isinstance(properties, dict):
-            for name in properties:
-                safe = _make_python_identifier(name)
-                if safe in names and names[safe] != name:
-                    raise InvalidSchemaError(
-                        "Tool input schema property names produce a duplicate Python "
-                        f"parameter alias {safe!r}"
-                    )
-                names[safe] = name
+        # Construction already rejected a non-object `properties`.
+        for name in node.get("properties", {}):
+            safe = _make_python_identifier(name)
+            if safe in names and names[safe] != name:
+                raise InvalidSchemaError(
+                    "Tool input schema property names produce a duplicate Python "
+                    f"parameter alias {safe!r}"
+                )
+            names[safe] = name
         for schema_keyword in ("anyOf", "oneOf", "allOf"):
             for branch in node.get(schema_keyword, []):
                 collect(branch, draft, closed_namespace)
@@ -911,8 +908,6 @@ def json_schema_to_model(
         json_schema = prepare_json_schema_object_policy(
             suppress_schema_defaults(json_schema)
         )
-    if not isinstance(json_schema.get("properties", {}), dict):
-        raise InvalidSchemaError("Invalid JSON Schema properties: expected an object")
     model_name = json_schema.get("title")
     if model_name is None:
         model_name = "GeneratedModel"

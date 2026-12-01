@@ -10,6 +10,14 @@ import typing as t
 from pydantic import Field, TypeAdapter, ValidationError
 
 from composio.exceptions import InvalidSchemaError
+from composio.utils.schema_contract_constants import (
+    FALLBACK_MAX_INPUT_LENGTH,
+    LARGE_QUANTIFIER_SPAN,
+    MAX_FALLBACK_CHOICES,
+    MAX_FALLBACK_DEGREE,
+    MAX_FALLBACK_REPEAT_COUNT,
+    MAX_PATTERN_LENGTH,
+)
 
 # Schema-supplied regular expressions.
 #
@@ -25,30 +33,31 @@ from composio.exceptions import InvalidSchemaError
 #   fallback for the ECMA constructs the Rust engine rejects (look-around,
 #   backreferences). The fallback runs only when `_fallback_pattern_is_safe`
 #   proves the pattern cannot backtrack catastrophically, and only on input of
-#   at most `_BACKTRACKING_FALLBACK_MAX_INPUT` characters, with that bound
+#   at most `FALLBACK_MAX_INPUT_LENGTH` characters, with that bound
 #   explicitly declared by maxLength. Unsupported assertions fail at construction.
 #
-# The static check matches the TypeScript SDK's fallback check.
+# A pattern longer than `MAX_PATTERN_LENGTH` fails before either engine runs.
+# The budgets below come from the shared contract (section 8), so the static
+# check matches the TypeScript SDK's fallback check:
+#
+# - FALLBACK_MAX_INPUT_LENGTH: the authored maxLength must bound the quadratic
+#   scan over start positions that unanchored fallback search performs.
+# - LARGE_QUANTIFIER_SPAN: a quantifier is "large" when it is unbounded or
+#   spans more than this many repetitions (`m - n` in `{n,m}`).
+# - MAX_FALLBACK_DEGREE: one implicit factor for unanchored search, plus the
+#   large quantifiers outside look-around, plus the most in one look-around.
+# - MAX_FALLBACK_CHOICES: the product of small quantifier spans and
+#   alternation widths.
+# - MAX_FALLBACK_REPEAT_COUNT: absolute explicit repeat bounds, which also
+#   limit zero-width assertion work.
 
 _PATTERN_CACHE_SIZE = 1024
 
-# The authored maxLength must bound the quadratic scan over start positions
-# that unanchored fallback search performs.
-_BACKTRACKING_FALLBACK_MAX_INPUT = 1000
 
-# A quantifier is "large" when it is unbounded or spans more than this many
-# repetitions (`m - n` in `{n,m}`).
-_LARGE_QUANTIFIER_SPAN = 16
-
-# Polynomial degree budget: one implicit factor for unanchored search, plus
-# the large quantifiers outside look-around, plus the most in one look-around.
-_MAX_FALLBACK_DEGREE = 2
-
-# Budget for the product of small quantifier spans and alternation widths.
-_MAX_FALLBACK_CHOICES = 64
-
-# Absolute explicit repeat bounds also limit zero-width assertion work.
-_MAX_FALLBACK_REPEAT_COUNT = 64
+def _pattern_too_long(pattern: t.Any) -> bool:
+    # Non-string keys only reach here from Python callers; the compilers below
+    # reject them with their own message.
+    return isinstance(pattern, str) and len(pattern) > MAX_PATTERN_LENGTH
 
 
 @functools.lru_cache(maxsize=_PATTERN_CACHE_SIZE)
@@ -121,7 +130,7 @@ class _FallbackPatternCheck:
 
     def multiply_choices(self, factor: int) -> None:
         self.choices *= factor
-        if self.choices > _MAX_FALLBACK_CHOICES:
+        if self.choices > MAX_FALLBACK_CHOICES:
             raise _BacktrackingRisk("too many backtracking choices")
 
     def visit(
@@ -138,13 +147,13 @@ class _FallbackPatternCheck:
                 if in_repeat:
                     raise _BacktrackingRisk("quantified group contains a quantifier")
                 low, high, body = av
-                if low > _MAX_FALLBACK_REPEAT_COUNT or (
+                if low > MAX_FALLBACK_REPEAT_COUNT or (
                     high != _REGEX_CONSTANTS.MAXREPEAT
-                    and high > _MAX_FALLBACK_REPEAT_COUNT
+                    and high > MAX_FALLBACK_REPEAT_COUNT
                 ):
                     raise _BacktrackingRisk("repeat count exceeds the work budget")
                 if high == _REGEX_CONSTANTS.MAXREPEAT or (
-                    high - low > _LARGE_QUANTIFIER_SPAN
+                    high - low > LARGE_QUANTIFIER_SPAN
                 ):
                     large += 1
                 elif high > low:
@@ -186,8 +195,8 @@ def _fallback_pattern_is_safe(pattern: str) -> bool:
     Rejects backreferences, quantified groups (look-around included) that
     contain a quantifier or alternation, excessive explicit repeat bounds,
     nested look-around, more than
-    `_MAX_FALLBACK_DEGREE` nested polynomial factors, and more than
-    `_MAX_FALLBACK_CHOICES` combined small-quantifier and alternation choices.
+    `MAX_FALLBACK_DEGREE` nested polynomial factors, and more than
+    `MAX_FALLBACK_CHOICES` combined small-quantifier and alternation choices.
 
     :raises re.error: `pattern` is not a valid Python regular expression.
     """
@@ -207,7 +216,7 @@ def _fallback_pattern_is_safe(pattern: str) -> bool:
         and not parsed.state.flags & re.MULTILINE
     )
     degree = (0 if anchored else 1) + large_outside + check.max_large_in_lookaround
-    return degree <= _MAX_FALLBACK_DEGREE
+    return degree <= MAX_FALLBACK_DEGREE
 
 
 @functools.lru_cache(maxsize=_PATTERN_CACHE_SIZE)
@@ -215,6 +224,10 @@ def _string_pattern_matcher(
     pattern: str, max_length: t.Any = None
 ) -> t.Callable[[str], bool]:
     """Compile a pattern or reject an assertion that cannot be enforced safely."""
+    if _pattern_too_long(pattern):
+        raise InvalidSchemaError(
+            f"Unsupported JSON Schema pattern: pattern exceeds {MAX_PATTERN_LENGTH} characters"
+        )
     linear = _linear_pattern_matcher(pattern)
     if linear is not None:
         return linear
@@ -232,17 +245,17 @@ def _string_pattern_matcher(
     if (
         not isinstance(max_length, (int, float))
         or isinstance(max_length, bool)
-        or not 0 <= max_length <= _BACKTRACKING_FALLBACK_MAX_INPUT
+        or not 0 <= max_length <= FALLBACK_MAX_INPUT_LENGTH
         or (isinstance(max_length, float) and not max_length.is_integer())
     ):
         raise InvalidSchemaError(
-            f"Unsupported JSON Schema pattern {pattern!r}: fallback requires explicit maxLength <= {_BACKTRACKING_FALLBACK_MAX_INPUT}"
+            f"Unsupported JSON Schema pattern {pattern!r}: fallback requires explicit maxLength <= {FALLBACK_MAX_INPUT_LENGTH}"
         )
 
     def match_with_re(value: str) -> bool:
-        if len(value) > _BACKTRACKING_FALLBACK_MAX_INPUT:
+        if len(value) > FALLBACK_MAX_INPUT_LENGTH:
             raise ValueError(
-                f"JSON Schema pattern input exceeds bounded matcher limit ({_BACKTRACKING_FALLBACK_MAX_INPUT})"
+                f"JSON Schema pattern input exceeds bounded matcher limit ({FALLBACK_MAX_INPUT_LENGTH})"
             )
         return compiled.search(value) is not None
 
@@ -257,6 +270,11 @@ def _compile_pattern_property(pattern: str) -> t.Callable[[str], bool]:
     engine rejects (look-around, backreferences) fail conversion instead of
     running on Python's backtracking `re` against attacker-chosen keys.
     """
+    if _pattern_too_long(pattern):
+        raise ValueError(
+            "Unsupported patternProperties regular expression: "
+            f"pattern exceeds {MAX_PATTERN_LENGTH} characters"
+        )
     matcher = _linear_pattern_matcher(pattern)
     if matcher is not None:
         return matcher

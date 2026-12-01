@@ -49,7 +49,7 @@ from pydantic_core import core_schema
 
 from composio.exceptions import InvalidSchemaError
 from composio.utils.logging import get as get_logger
-from composio.utils.schema_defaults import DefaultPlan
+from composio.utils.schema_defaults import DefaultPlan, mentions_defaults
 from composio.utils.schema_formats import (
     matches_json_schema_encoding,
     matches_json_schema_format,
@@ -61,11 +61,15 @@ from composio.utils.schema_patterns import (
     _string_pattern_matcher,
     _unsupported_pattern_property_message,
 )
-from composio.utils.schema_patterns import (
-    _fallback_pattern_is_safe as _fallback_pattern_is_safe,
-)
 from composio.utils.schema_policy import prepare_json_schema_object_policy
 from composio.utils.schema_positions import (
+    DRAFT_7_INACTIVE_KEYWORDS,
+    SCHEMA_ARRAY_KEYWORDS,
+    SCHEMA_MAP_KEYWORDS,
+    SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS,
+    SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS,
+    SCHEMA_VALUE_KEYWORDS,
+    SchemaDraft,
     SchemaPosition,
     check_supported_schema_keywords,
     child_schema_position,
@@ -598,39 +602,27 @@ def object_is_open(schema: t.Dict[str, t.Any]) -> bool:
     return not (schema.get("properties") or {}) and additional in (_MISSING, True)
 
 
-def _contains_default(schema: t.Any) -> bool:
-    """Whether Pydantic must run after validation to materialize a default."""
-    if isinstance(schema, list):
-        return any(_contains_default(item) for item in schema)
-    if not isinstance(schema, dict):
-        return False
-    return "default" in schema or any(
-        _contains_default(value) for value in schema.values()
+_VALIDATOR_FOR_DRAFT: t.Mapping[SchemaDraft, t.Any] = {
+    "7": jsonschema_validators.Draft7Validator,
+    "2020-12": jsonschema_validators.Draft202012Validator,
+}
+
+
+def _validator_class_for(schema: t.Any, inherited: SchemaDraft = "7") -> t.Any:
+    """The jsonschema validator for a document's dialect.
+
+    The dialect comes from the contract's exact URI table, not jsonschema's
+    metaschema registry, so both SDKs select the same vocabulary.
+    """
+    return _VALIDATOR_FOR_DRAFT[json_schema_draft(schema, inherited)]
+
+
+def _draft_of_validator(validator_class: t.Any) -> SchemaDraft:
+    return (
+        "2020-12"
+        if issubclass(validator_class, jsonschema_validators.Draft202012Validator)
+        else "7"
     )
-
-
-# Draft 7 keywords whose value is itself a schema. `items` and `dependencies`
-# are handled separately because they also accept non-schema forms.
-_SCHEMA_VALUED_KEYWORDS = frozenset(
-    {
-        "additionalItems",
-        "additionalProperties",
-        "contains",
-        "else",
-        "if",
-        "not",
-        "propertyNames",
-        "then",
-    }
-)
-
-# Draft 7 keywords whose value is a list of schemas.
-_SCHEMA_LIST_KEYWORDS = frozenset({"allOf", "anyOf", "oneOf"})
-
-# Draft 7 keywords whose value maps names to schemas.
-_SCHEMA_MAP_KEYWORDS = frozenset(
-    {"$defs", "definitions", "patternProperties", "properties"}
-)
 
 
 def _validate_dynamic_key_schema(
@@ -654,7 +646,7 @@ def _dynamic_key_validator(
     _validate_dynamic_key_schema(schema, root_schema, root_validator)
 
     materializer = None
-    if _contains_default(schema):
+    if mentions_defaults(schema):
         annotation = json_schema_to_pydantic_type(schema, root_schema=root_schema)
         materializer = TypeAdapter(annotation)
 
@@ -669,12 +661,7 @@ def _validate_object_policy_schema(
     root_schema: t.Dict[str, t.Any],
 ) -> None:
     """Validate a dynamic object policy without materializing defaults."""
-    validator_type = _with_safe_regex_keywords(
-        jsonschema_validators.validator_for(
-            root_schema,
-            default=jsonschema_validators.Draft7Validator,
-        )
-    )
+    validator_type = _with_safe_regex_keywords(_validator_class_for(root_schema))
     root_validator = validator_type(
         root_schema, registry=SchemaReferenceResolver(root_schema).registry
     )
@@ -699,12 +686,7 @@ def _compile_object_policy(
     document_root = root_schema if root_schema is not None else schema
     declared = frozenset(schema.get("properties") or {})
     additional = schema.get("additionalProperties", _MISSING)
-    validator_type = _with_safe_regex_keywords(
-        jsonschema_validators.validator_for(
-            document_root,
-            default=jsonschema_validators.Draft7Validator,
-        )
-    )
+    validator_type = _with_safe_regex_keywords(_validator_class_for(document_root))
     root_validator = validator_type(
         document_root, registry=SchemaReferenceResolver(document_root).registry
     )
@@ -748,9 +730,7 @@ def _iter_reachable_schemas(
     if reference_resolver is None:
         reference_resolver = SchemaReferenceResolver(root_schema)
     if validator_class is None:
-        validator_class = jsonschema_validators.validator_for(
-            root_schema, default=jsonschema_validators.Draft7Validator
-        )
+        validator_class = _validator_class_for(root_schema)
     if isinstance(schema, list):
         for item in schema:
             yield from _iter_reachable_schemas(
@@ -760,9 +740,10 @@ def _iter_reachable_schemas(
     if not isinstance(schema, dict):
         return
     if "$schema" in schema:
-        validator_class = jsonschema_validators.validator_for(
-            schema, default=validator_class
+        validator_class = _validator_class_for(
+            schema, _draft_of_validator(validator_class)
         )
+    draft = _draft_of_validator(validator_class)
     visit_key = (id(schema), validator_class)
     if visit_key in visited:
         return
@@ -778,7 +759,7 @@ def _iter_reachable_schemas(
             )
 
     for keyword in ("properties", "patternProperties", "dependentSchemas"):
-        if keyword == "dependentSchemas" and keyword not in validator_class.VALIDATORS:
+        if not keyword_is_active(keyword, draft):
             continue
         values = schema.get(keyword)
         if isinstance(values, dict):
@@ -787,21 +768,8 @@ def _iter_reachable_schemas(
                     child, root_schema, visited, validator_class, reference_resolver
                 )
 
-    value_keywords = _SCHEMA_VALUED_KEYWORDS | (
-        {"unevaluatedItems", "unevaluatedProperties"}
-        & validator_class.VALIDATORS.keys()
-    )
-    for keyword in value_keywords:
-        if not keyword_is_active(
-            keyword,
-            json_schema_draft(
-                {
-                    "$schema": validator_class.META_SCHEMA.get(
-                        "$id", validator_class.META_SCHEMA.get("id", "")
-                    )
-                }
-            ),
-        ):
+    for keyword in SCHEMA_VALUE_KEYWORDS:
+        if not keyword_is_active(keyword, draft):
             continue
         child = schema.get(keyword)
         if isinstance(child, (dict, list)):
@@ -809,10 +777,9 @@ def _iter_reachable_schemas(
                 child, root_schema, visited, validator_class, reference_resolver
             )
 
-    list_keywords = _SCHEMA_LIST_KEYWORDS | (
-        {"prefixItems"} & validator_class.VALIDATORS.keys()
-    )
-    for keyword in list_keywords:
+    for keyword in SCHEMA_ARRAY_KEYWORDS:
+        if not keyword_is_active(keyword, draft):
+            continue
         children = schema.get(keyword)
         if isinstance(children, list):
             yield from _iter_reachable_schemas(
@@ -1367,29 +1334,15 @@ def _schema_for_exact_validation(value: t.Any) -> t.Any:
     return value
 
 
-_EXACT_SCHEMA_MAP_KEYWORDS = frozenset(
-    {
-        "$defs",
-        "definitions",
-        "dependencies",
-        "patternProperties",
-        "properties",
-    }
-)
-_EXACT_SCHEMA_ARRAY_KEYWORDS = frozenset({"allOf", "anyOf", "oneOf"})
-_EXACT_SCHEMA_VALUE_KEYWORDS = frozenset(
-    {
-        "additionalItems",
-        "additionalProperties",
-        "contains",
-        "else",
-        "if",
-        "items",
-        "not",
-        "propertyNames",
-        "then",
-    }
-)
+# The Draft 7 schema positions, with `dependencies` and `items` folded into the
+# families whose shape they share at the nodes these walkers inspect.
+_EXACT_SCHEMA_MAP_KEYWORDS = (
+    SCHEMA_MAP_KEYWORDS - DRAFT_7_INACTIVE_KEYWORDS
+) | SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS
+_EXACT_SCHEMA_ARRAY_KEYWORDS = SCHEMA_ARRAY_KEYWORDS - DRAFT_7_INACTIVE_KEYWORDS
+_EXACT_SCHEMA_VALUE_KEYWORDS = (
+    SCHEMA_VALUE_KEYWORDS - DRAFT_7_INACTIVE_KEYWORDS
+) | SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS
 
 _REQUIRES_WHOLE_SCHEMA_VALIDATION = frozenset(
     {
@@ -1691,7 +1644,7 @@ def _unsupported_unevaluated_properties(
 
 
 def _linear_unevaluated_properties(keyword: t.Any) -> t.Any:
-    """Rebind jsonschema's `unevaluatedProperties` (2019-09 and 2020-12) so its
+    """Rebind jsonschema's `unevaluatedProperties` (Draft 2020-12) so its
     `patternProperties` key matching uses `_LinearRegexModule`.
 
     The keyword's semantics are long and version-specific, so the original
@@ -1831,19 +1784,17 @@ def _install_safe_regex_evolve(validator_class: t.Any) -> t.Any:
     return validator_class
 
 
-def _close_all_of_branches(schema: t.Any, root_schema: t.Any = None) -> t.Any:
-    return prepare_json_schema_object_policy(schema, root_schema=root_schema)
-
-
 def _validate_json_schema(
     schema: t.Union[bool, t.Dict[str, t.Any]],
     root_schema: t.Dict[str, t.Any],
 ) -> t.Callable[[t.Any], t.Any]:
     """Compile an exact JSON Schema acceptance check for a Pydantic model."""
-    validation_root = _close_all_of_branches(_schema_for_exact_validation(root_schema))
-    validation_schema = _close_all_of_branches(
-        _schema_for_exact_validation(schema),
-        validation_root,
+    # Exact validation sees the same closed objects as native conversion.
+    validation_root = prepare_json_schema_object_policy(
+        _schema_for_exact_validation(root_schema)
+    )
+    validation_schema = prepare_json_schema_object_policy(
+        _schema_for_exact_validation(schema), root_schema=validation_root
     )
     # The SDK contract is Draft 7 plus the OpenAPI 3.0 boolean spelling for
     # exclusive bounds. Falling the entire document back to Draft 4 would make
@@ -1852,11 +1803,7 @@ def _validate_json_schema(
     # key matching) never run on unbounded Python `re`, which is exponential
     # on inputs such as `(a+)+$`.
     _validate_dynamic_object_policies(validation_schema, validation_root)
-    validator_class = _exact_validator_class(
-        jsonschema_validators.validator_for(
-            validation_root, default=jsonschema_validators.Draft7Validator
-        )
-    )
+    validator_class = _exact_validator_class(_validator_class_for(validation_root))
     validator = validator_class(
         validation_root,
         registry=SchemaReferenceResolver(validation_root).registry,
