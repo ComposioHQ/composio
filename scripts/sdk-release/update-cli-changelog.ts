@@ -111,10 +111,13 @@ const writePublicEntry = (changelog: string, release: PublishedRelease, reposito
     const dateParts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
     if (!dateParts) return yield* fail(`Missing or invalid publication date for ${release.tag}`);
     const [, year, month, day] = dateParts;
-    const file = path.join(
-      docsChangelogDir,
-      `${month}-${day}-${year.slice(-2)}-cli-${version.replaceAll('.', '-')}.mdx`
-    );
+    const slug = `cli-${version.replaceAll('.', '-')}`;
+    // An entry written by hand may carry a different date than the publication date.
+    const existing = yield* fs
+      .readDirectory(docsChangelogDir)
+      .pipe(Effect.catchReason('PlatformError', 'NotFound', () => Effect.succeed([] as string[])));
+    if (existing.some(name => name.endsWith(`-${slug}.mdx`))) return;
+    const file = path.join(docsChangelogDir, `${month}-${day}-${year.slice(-2)}-${slug}.mdx`);
     const heading = `## ${version}\n`;
     const section = changelog.split(/\n(?=## )/).find(block => block.startsWith(heading));
     if (!section) return yield* fail(`Missing CLI changelog section for ${release.tag}`);
