@@ -120,7 +120,7 @@ A provider adapts Composio tools to your agent framework's native tool format:
 | Anthropic | [`@composio/anthropic`](ts/packages/providers/anthropic) | [`composio-anthropic`](python/providers/anthropic) |
 | Claude Agent SDK | [`@composio/claude-agent-sdk`](ts/packages/providers/claude-agent-sdk) | [`composio-claude-agent-sdk`](python/providers/claude_agent_sdk) |
 | Vercel AI SDK | [`@composio/vercel`](ts/packages/providers/vercel) | — |
-| Google GenAI | [`@composio/google`](ts/packages/providers/google) | [`composio-gemini`](python/providers/gemini), [`composio-google`](python/providers/google) |
+| Google GenAI | [`@composio/google`](ts/packages/providers/google) | [`composio-gemini`](python/providers/gemini), [`composio-google`](python/providers/google) (deprecated) |
 | Google ADK | — | [`composio-google-adk`](python/providers/google_adk) |
 | LangChain | [`@composio/langchain`](ts/packages/providers/langchain) | [`composio-langchain`](python/providers/langchain) |
 | LangGraph | via `@composio/langchain` | [`composio-langgraph`](python/providers/langgraph) |
