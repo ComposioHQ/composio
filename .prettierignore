@@ -2,3 +2,5 @@
 ts/packages/convex/src/component/_generated/**
 # Convex app codegen output; `convex dev` regenerates it.
 ts/examples/convex/convex/_generated/**
+# Convex app codegen output in the Convex runtime E2E fixtures; see their README.
+ts/e2e-tests/runtimes/convex/*/convex/_generated/**

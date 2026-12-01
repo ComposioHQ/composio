@@ -5,6 +5,7 @@ packages:
   - ts/e2e-tests/cli/**/*
   - ts/e2e-tests/runtimes/node/*
   - ts/e2e-tests/runtimes/cloudflare/*
+  - ts/e2e-tests/runtimes/convex/*
   - ts/examples/*
   - ts/packages/cli
   - ts/packages/cli-keyring

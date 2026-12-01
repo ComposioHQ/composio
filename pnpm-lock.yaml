@@ -533,6 +533,34 @@ importers:
         specifier: 'catalog:'
         version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@4.1.12)
 
+  ts/e2e-tests/runtimes/convex/convex-basic:
+    dependencies:
+      '@composio/convex':
+        specifier: workspace:*
+        version: link:../../../../packages/convex
+      '@composio/core':
+        specifier: workspace:*
+        version: link:../../../../packages/core
+      ai:
+        specifier: 'catalog:'
+        version: 7.0.187(zod@4.6.7)
+      convex:
+        specifier: ^1.51.0
+        version: 1.51.0
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.6
+        version: 26.6.11
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
   ts/e2e-tests/runtimes/node/cjs-basic:
     devDependencies:
       '@composio/core':

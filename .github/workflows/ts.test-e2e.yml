@@ -357,3 +357,40 @@ jobs:
           COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
           COMPOSIO_BASE_URL: ${{ secrets.COMPOSIO_BASE_URL_STAGING }}
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+  # Convex runtime E2E tests. The suite runs a local Convex backend against a
+  # mock Composio API, so it needs no secrets and runs on every PR, fork and
+  # Dependabot PRs included.
+  test-e2e-convex:
+    name: E2E Test Convex Runtime
+    runs-on: ubuntu-24.04
+    permissions: read-all
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          enable-turbo-cache: 'true'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build
+        run: pnpm --filter @composio/core... --filter @composio/convex... build
+
+      # The suite pins the backend release in test/backend.ts and downloads it
+      # into the Convex CLI cache on first use.
+      - name: Cache Convex local backend
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/convex/binaries
+          key: convex-local-backend-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ts/e2e-tests/runtimes/convex/*/test/backend.ts') }}
+
+      - name: Typecheck Convex E2E Suite
+        run: pnpm --filter @e2e-tests/convex-basic typecheck
+
+      - name: Run Convex E2E Tests
+        run: pnpm run test:e2e:convex
