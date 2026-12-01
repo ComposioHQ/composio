@@ -58,17 +58,20 @@ export const fakePlain = () => {
     labels: [] as string[],
     notes: [] as string[],
     chats: [] as string[],
-    customerChats: [] as string[],
+    customerChats: [] as { text: string; machineUserId?: string }[],
     down: false,
     failComment: false,
   };
   const thread = () => ({ id: 't_1', ref: 'T-1', channel: state.channel, customer: { id: 'c_1' } });
+  const machineUser = { id: 'mu_triage' };
   const entries = (after: unknown) => {
-    const customer = { __typename: 'CustomerActor' };
-    const machine = { __typename: 'MachineUserActor' };
+    const customer = {};
+    const machine = { machineUserId: machineUser.id };
     const all = [
       ...state.notes.map(noteText => ({ node: { actor: machine, createdBy: machine, entry: { __typename: 'NoteEntry', noteText } } })),
-      ...state.customerChats.map(chatText => ({ node: { actor: customer, createdBy: customer, entry: { __typename: 'ChatEntry', chatText } } })),
+      ...state.customerChats.map(({ text: chatText, machineUserId }) => ({
+        node: { actor: customer, createdBy: machineUserId ? { machineUserId } : customer, entry: { __typename: 'ChatEntry', chatText } },
+      })),
       ...state.chats.map(chatText => ({ node: { actor: customer, createdBy: machine, entry: { __typename: 'ChatEntry', chatText } } })),
     ];
     const offset = after === null ? 0 : Number(after);
@@ -95,7 +98,7 @@ export const fakePlain = () => {
         for (const id of input_?.labelTypeIds as string[]) if (!state.labels.includes(id)) state.labels.push(id);
         return json({ data: { addLabels: { error: null } } });
       case 'threadEntries':
-        return json({ data: { thread: { timelineEntries: entries(request.variables.after) } } });
+        return json({ data: { myMachineUser: machineUser, thread: { timelineEntries: entries(request.variables.after) } } });
       case 'createNote':
         if (state.failComment && String(input_?.text).startsWith('GitHub comment:'))
           return json({ data: { createNote: { error: { type: 'INTERNAL_SERVER_ERROR' } } } });

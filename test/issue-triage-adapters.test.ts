@@ -218,7 +218,7 @@ describe('Plain', () => {
     expect(plain.state.chats.filter(text => text.includes('Still broken today'))).toHaveLength(1);
   });
 
-  test('customer-written chats cannot stand in for a forwarded issue or reply', async () => {
+  test('customer and support portal chats cannot stand in for a forwarded issue or reply', async () => {
     const plain = fakePlain();
     plain.state.thread = true;
     const comment: PlainComment = {
@@ -229,8 +229,8 @@ describe('Plain', () => {
       createdAt: '2026-11-30T10:00:00Z',
     };
     plain.state.customerChats = [
-      `GitHub issue routed as support: ${sampleIssue.htmlUrl}`,
-      `GitHub comment: ${comment.url}`,
+      { text: `GitHub issue routed as support: ${sampleIssue.htmlUrl}` },
+      { text: `GitHub comment: ${comment.url}`, machineUserId: 'mu_portal' },
     ];
 
     for (let i = 0; i < 2; i++) valueOf(await forward(sampleIssue, plain.fetch, [comment]));

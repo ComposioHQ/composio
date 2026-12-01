@@ -139,14 +139,14 @@ const LabelTypeLookup = Schema.Struct({
   labelTypeByExternalId: Schema.NullOr(Schema.Struct({ id: Schema.NonEmptyString })),
 });
 const LabelsAdded = Schema.Struct({ addLabels: Schema.Struct({ error: MutationError }) });
-const ActorType = Schema.Struct({ __typename: Schema.String });
+const Actor = Schema.Struct({ machineUserId: Schema.optionalKey(Schema.NonEmptyString) });
 const EntryTexts = Schema.Struct({
   pageInfo: Schema.Struct({ hasNextPage: Schema.Boolean, endCursor: Schema.NullOr(Schema.String) }),
   edges: Schema.Array(
     Schema.Struct({
       node: Schema.Struct({
-        actor: ActorType,
-        createdBy: Schema.NullOr(ActorType),
+        actor: Actor,
+        createdBy: Schema.NullOr(Actor),
         entry: Schema.Struct({
           __typename: Schema.String,
           noteText: Schema.optionalKey(Schema.String),
@@ -156,7 +156,10 @@ const EntryTexts = Schema.Struct({
     })
   ),
 });
-const ThreadEntries = Schema.Struct({ thread: Schema.NullOr(Schema.Struct({ timelineEntries: EntryTexts })) });
+const ThreadEntries = Schema.Struct({
+  myMachineUser: Schema.Struct({ id: Schema.NonEmptyString }),
+  thread: Schema.NullOr(Schema.Struct({ timelineEntries: EntryTexts })),
+});
 const NoteCreation = Schema.Struct({
   createNote: Schema.Struct({ note: Schema.optionalKey(Schema.NullOr(Schema.Struct({ id: Schema.String }))), error: MutationError }),
 });
@@ -189,13 +192,14 @@ const QUERIES: Record<PlainOperation, string> = {
     'mutation addLabels($input: AddLabelsInput!) { addLabels(input: $input) { error { message type code } } }',
   // The note and the issue body are the first entries; a new comment is among the last.
   threadEntries: `query threadEntries($threadId: ID!, $after: String) {
+    myMachineUser { id }
     thread(threadId: $threadId) {
       timelineEntries(first: 100, after: $after, filters: { entryTypes: [NOTE, CHAT] }) {
         pageInfo { hasNextPage endCursor }
         edges {
           node {
-            actor { __typename }
-            createdBy { __typename }
+            actor { ... on MachineUserActor { machineUserId } }
+            createdBy { ... on MachineUserActor { machineUserId } }
             entry { __typename ... on NoteEntry { noteText: text } ... on ChatEntry { chatText: text } }
           }
         }
@@ -314,14 +318,14 @@ export class Plain extends Context.Service<
         let after: string | null = null;
         while (true) {
           const page: typeof ThreadEntries.Type = yield* graphql('threadEntries', { threadId, after }, ThreadEntries);
-          const { thread } = page;
+          const { myMachineUser, thread } = page;
           if (thread === null)
             return yield* new PlainError({ operation: 'threadEntries', reason: new InvalidResponse({ status: 200 }) });
           const { edges, pageInfo } = thread.timelineEntries;
           for (const { node: { actor, createdBy, entry } } of edges) {
             if (entry.__typename === 'NoteEntry' && entry.noteText !== undefined) notes.push(entry.noteText);
-            // Forwarded chats are attributed to the reporter. Trust their writer, falling back to the actor on older entries.
-            if (entry.__typename === 'ChatEntry' && (createdBy ?? actor).__typename === 'MachineUserActor' && entry.chatText != null)
+            // Forwarded chats are attributed to the reporter. Use the writer when Plain recorded it.
+            if (entry.__typename === 'ChatEntry' && (createdBy ?? actor).machineUserId === myMachineUser.id && entry.chatText != null)
               chats.push(entry.chatText);
           }
           if (!pageInfo.hasNextPage) return { notes, chats };
