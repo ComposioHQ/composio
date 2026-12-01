@@ -49,7 +49,7 @@
   "license": "ISC",
   "peerDependencies": {
     "@composio/core": ">=0.16.0 <1.0.0 || >=1.0.0-beta.0 <1.0.0",
-    "@google/adk": "^1.0.0 || ^2.0.0"
+    "@google/adk": "^2.5.0"
   },
   "devDependencies": {
     "@composio/core": "workspace:*",

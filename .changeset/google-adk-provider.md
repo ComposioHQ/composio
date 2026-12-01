@@ -2,4 +2,4 @@
 '@composio/google-adk': minor
 ---
 
-Add `@composio/google-adk`, the Composio provider for the Agent Development Kit for TypeScript (`@google/adk` 1.x and 2.x). `GoogleAdkProvider` wraps each Composio tool as an ADK `FunctionTool`: the tool declares its input schema to Gemini as JSON Schema, with `$ref` pointers inlined, and runs each call through Composio for the user or session that produced the tools.
+Add `@composio/google-adk`, the Composio provider for the Agent Development Kit for TypeScript (`@google/adk` 2.5 or later). `GoogleAdkProvider` wraps each Composio tool as an ADK `FunctionTool`: the tool declares its input schema to Gemini as JSON Schema, with `$ref` pointers inlined, and runs each call through Composio for the user or session that produced the tools.

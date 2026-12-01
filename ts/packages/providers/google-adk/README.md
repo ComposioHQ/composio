@@ -4,7 +4,7 @@ Composio provider for the [Agent Development Kit for TypeScript](https://google.
 
 ## Installation
 
-You need **Node.js 22.22.3 or newer** and `@google/adk` 1.x or 2.x. The SDK is **ESM-only**: use `import` rather than CommonJS `require()`, and set `"type": "module"` in your project's `package.json`.
+You need **Node.js 22.22.3 or newer** and `@google/adk` 2.5 or later. The SDK is **ESM-only**: use `import` rather than CommonJS `require()`, and set `"type": "module"` in your project's `package.json`.
 
 ```bash
 npm install @composio/core @composio/google-adk @google/adk
