@@ -83,6 +83,14 @@ test('updates the package and public changelogs together and preserves existing 
           '11-09-26-cli-0-5-0.mdx',
           '12-02-26-cli-0-6-0.mdx',
         ]);
+
+        // A hand-written entry dated differently from the publication still counts.
+        yield* fs.rename(publicEntry, join(docsChangelog, '12-01-26-cli-0-6-0.mdx'));
+        yield* update();
+        expect((yield* fs.readDirectory(docsChangelog)).sort()).toEqual([
+          '11-09-26-cli-0-5-0.mdx',
+          '12-01-26-cli-0-6-0.mdx',
+        ]);
       })
     )
   ));
