@@ -744,6 +744,87 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     },
   },
   {
+    "id": "pattern-leading-case-insensitive-flag",
+    "jsonSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "order": {
+          "pattern": "(?i)^(asc|desc)$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "order",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "id": "pattern-leading-dotall-flag",
+    "jsonSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "pair": {
+          "pattern": "(?s)^a.b$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "pair",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "id": "pattern-leading-dotall-flag-multiline-text",
+    "jsonSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "pattern": "(?s)^\\s*(\\S.*\\S|\\S)\\s*$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "body",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "id": "pattern-leading-combined-flags",
+    "jsonSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "marker": {
+          "pattern": "(?is)^begin.end$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "marker",
+      ],
+      "type": "object",
+    },
+  },
+  {
+    "id": "pattern-property-leading-case-insensitive-flag",
+    "jsonSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "patternProperties": {
+        "(?i)^x-": {
+          "type": "number",
+        },
+      },
+      "type": "object",
+    },
+  },
+  {
     "id": "primitive-draft4-boolean-exclusive-bounds",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",

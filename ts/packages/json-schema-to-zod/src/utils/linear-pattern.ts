@@ -113,13 +113,28 @@ const readClass = (pattern: string, index: number): [string, number] | undefined
   return [`[${negated ? '^' : ''}${body}]`, cursor + 1];
 };
 
+const LEADING_FLAG_GROUP = /^\(\?(i|s|is|si)\)/;
+
+/**
+ * Splits the one leading flag group contract v1 allows (`(?i)`, `(?s)`,
+ * `(?is)` or `(?si)`) off a pattern, as native `RegExp` flags for the rest.
+ * Any other inline flag syntax stays in `body`, where `RegExp` rejects it.
+ */
+export const splitFlagGroup = (pattern: string): { flags: string; body: string } => {
+  const group = LEADING_FLAG_GROUP.exec(pattern);
+  return group
+    ? { flags: group[1], body: pattern.slice(group[0].length) }
+    : { flags: '', body: pattern };
+};
+
 /**
  * Translates a pattern written in the ECMAScript Unicode (`u` flag) grammar
  * into RE2 syntax with the same meaning. The input must already compile with
  * the `u` flag. Returns `undefined` for constructs that need a backtracking
- * engine (lookaround, backreferences) or that RE2 spells differently.
+ * engine (lookaround, backreferences) or that RE2 spells differently. With
+ * `dotAll`, `.` is left for RE2's `DOTALL` flag to widen.
  */
-export const unicodePatternToRe2 = (pattern: string): string | undefined => {
+export const unicodePatternToRe2 = (pattern: string, dotAll = false): string | undefined => {
   let result = '';
   let index = 0;
   while (index < pattern.length) {
@@ -137,7 +152,7 @@ export const unicodePatternToRe2 = (pattern: string): string | undefined => {
       result += spelled;
       index = next;
     } else if (char === '.') {
-      result += DOT;
+      result += dotAll ? '.' : DOT;
       index++;
     } else if (char === '(' && pattern[index + 1] === '?') {
       if (pattern[index + 2] === ':') {
@@ -160,16 +175,20 @@ export const unicodePatternToRe2 = (pattern: string): string | undefined => {
 
 /**
  * Compiles a Unicode-grammar pattern for RE2JS, whose matching time is linear
- * in the input for every pattern. Returns `undefined` when RE2 cannot express
- * the pattern.
+ * in the input for every pattern. `flags` holds native `i` and `s` flags.
+ * Returns `undefined` when RE2 cannot express the pattern.
  */
-export const compileLinearPattern = (unicodePattern: string): RE2JS | undefined => {
-  const re2 = unicodePatternToRe2(unicodePattern);
+export const compileLinearPattern = (unicodePattern: string, flags = ''): RE2JS | undefined => {
+  const dotAll = flags.includes('s');
+  const re2 = unicodePatternToRe2(unicodePattern, dotAll);
   if (re2 === undefined) {
     return undefined;
   }
   try {
-    return RE2JS.compile(re2);
+    return RE2JS.compile(
+      re2,
+      (flags.includes('i') ? RE2JS.CASE_INSENSITIVE : 0) | (dotAll ? RE2JS.DOTALL : 0)
+    );
   } catch {
     return undefined;
   }
@@ -361,17 +380,19 @@ export type PatternMatcher =
 
 /**
  * Builds the matcher for a schema pattern in the legacy (no `u` flag) grammar
- * the rest of this package accepts. `pattern` must already compile as a
- * `RegExp`.
+ * the rest of this package accepts, after its leading flag group, if any. The
+ * rest of `pattern` must already compile as a `RegExp` with those flags.
  */
 export const createPatternMatcher = (pattern: string): PatternMatcher | undefined => {
-  const unicodePattern = toUnicodePattern(pattern);
-  const linear = unicodePattern === undefined ? undefined : compileLinearPattern(unicodePattern);
+  const { flags, body } = splitFlagGroup(pattern);
+  const unicodePattern = toUnicodePattern(body);
+  const linear =
+    unicodePattern === undefined ? undefined : compileLinearPattern(unicodePattern, flags);
   if (linear !== undefined) {
     return { kind: 'linear', regex: linear };
   }
-  if (isSafeForBacktracking(pattern)) {
-    return { kind: 'backtracking', regex: new RegExp(pattern) };
+  if (isSafeForBacktracking(body)) {
+    return { kind: 'backtracking', regex: new RegExp(body, flags) };
   }
   return undefined;
 };

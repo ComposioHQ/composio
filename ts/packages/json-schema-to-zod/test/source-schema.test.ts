@@ -15,6 +15,18 @@ import {
   loadRejectionCases,
 } from './fixtures/corpus';
 
+const LEADING_FLAG_GROUP = /^\(\?(i|s|is|si)\)/;
+/** Ajv's pattern engine plus the contract's leading `(?i)`/`(?s)` flag group. */
+const contractRegExp = Object.assign(
+  (pattern: string, flags: string): RegExp => {
+    const group = LEADING_FLAG_GROUP.exec(pattern);
+    return group
+      ? new RegExp(pattern.slice(group[0].length), flags + group[1])
+      : new RegExp(pattern, flags);
+  },
+  { code: 'contractRegExp' }
+);
+
 const sourceOracle = (source: unknown) => {
   const options = {
     strict: false,
@@ -22,6 +34,7 @@ const sourceOracle = (source: unknown) => {
     unicodeRegExp: false,
     multipleOfPrecision: 12,
     formats: jsonSchemaFormats,
+    code: { regExp: contractRegExp },
   };
   const draft = schemaDraft(source);
   const oracle = draft === '2020-12' ? new Ajv2020(options) : new Ajv(options);

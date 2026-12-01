@@ -46,6 +46,39 @@ describe('regex grammar compatibility and fallback budgets', () => {
     }
   });
 
+  it.each([
+    String.raw`(?i)^[a-z\d]+$`,
+    String.raw`(?i)^é$`,
+    String.raw`(?i)^[^x]\W?$`,
+    String.raw`(?s)^.$`,
+    String.raw`(?s)^[\s\S].$`,
+    String.raw`(?is)^\x41.$`,
+    String.raw`(?si)^[^a].$`,
+  ])('runs the leading flag group of %s on RE2 like the native flags', pattern => {
+    const matcher = createPatternMatcher(pattern);
+    expect(matcher?.kind).toBe('linear');
+    const [, flags, body] = /^\(\?([is]+)\)(.*)$/s.exec(pattern)!;
+    const native = new RegExp(body, flags);
+    for (const value of [
+      'a',
+      'A',
+      'é',
+      'É',
+      'x',
+      'X',
+      '1',
+      '\n',
+      '\r',
+      '\u2028',
+      'aB',
+      'a\n',
+      'A\r',
+      'b\n',
+    ]) {
+      expect(patternMatches(matcher!, value), JSON.stringify(value)).toBe(native.test(value));
+    }
+  });
+
   it('permits bounded variable repetitions and rejects excessive search products', () => {
     expect(isSafeForBacktracking('^a{0,17}(?=b)b$')).toBe(true);
     expect(isSafeForBacktracking('^a{0,8}b{0,8}(?=c)c$')).toBe(false);
