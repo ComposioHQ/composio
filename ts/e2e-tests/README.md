@@ -31,6 +31,7 @@ ts/e2e-tests/
     │   ├── esm-basic/                       # ESM compatibility tests
     │   ├── eve/                             # @composio/eve in a built eve server: restart and steering (no API keys)
     │   ├── eve-live/                        # @composio/eve in a built eve server against the live API and Claude
+    │   ├── google-adk/                      # @composio/google-adk agent in @google/adk against the live API and Gemini
     │   ├── google-genai/                    # @composio/google tool loop with @google/genai against the live API and Gemini
     │   ├── json-schema-to-zod-v3/           # @composio/json-schema-to-zod + Zod v3 tests
     │   ├── json-schema-to-zod-v4/           # @composio/json-schema-to-zod + Zod v4 tests
