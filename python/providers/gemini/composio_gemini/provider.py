@@ -23,13 +23,18 @@ from composio.utils.shared import (
 )
 
 # google-genai is only needed for handle_response (backward compat)
-try:
+if t.TYPE_CHECKING:
     from google.genai import types as genai_types
 
     HAS_GENAI = True
-except ImportError:
-    genai_types = None  # type: ignore
-    HAS_GENAI = False
+else:
+    try:
+        from google.genai import types as genai_types
+
+        HAS_GENAI = True
+    except ImportError:
+        genai_types = None
+        HAS_GENAI = False
 
 
 def _to_serializable(value: t.Any) -> t.Any:
