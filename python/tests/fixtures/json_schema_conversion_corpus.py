@@ -251,6 +251,8 @@ class SemanticCase(BaseModel):
 
     id: str = Field(min_length=1)
     description: t.Optional[str] = None
+    divergesFromJsonSchema: t.Optional[str] = None  # noqa: N815
+    ingress: t.Optional[Ingress] = None
     schema_: t.Union[bool, t.Dict[str, t.Any]] = Field(alias="schema")
     instances: t.List[SemanticInstance] = Field(min_length=1)
     unsupported_providers: t.List[str] = Field(
