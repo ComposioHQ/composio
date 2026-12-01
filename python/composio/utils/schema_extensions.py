@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import typing as t
-from urllib.parse import unquote
+from urllib.parse import unquote, urldefrag, urljoin
 
 from composio.exceptions import JSONSchemaRefResolutionError
 from composio.utils.json_schema import (
@@ -47,7 +47,7 @@ def normalize_schema_extensions(
     """Preserve literals and pointer locations while making extensions explicit."""
     wrapped: set[tuple[str, ...]] = set()
     origins: dict[int, tuple[str, ...]] = {}
-    resources: dict[str, tuple[str, ...]] = {}
+    resource_ids: dict[tuple[str, ...], str] = {}
     visits = 0
 
     def numeric(value: t.Any) -> bool:
@@ -105,7 +105,7 @@ def normalize_schema_extensions(
         if ignores_ref_siblings and isinstance(result.get("$ref"), str):
             origins[id(result)] = path
             if isinstance(result.get("$id"), str):
-                resources[result["$id"]] = path
+                resource_ids[path] = result["$id"]
             return result
         if result.get("enum") == []:
             result.pop("enum")
@@ -183,10 +183,25 @@ def normalize_schema_extensions(
             wrapped.add(path)
         origins[id(result)] = path
         if isinstance(result.get("$id"), str):
-            resources[result["$id"]] = path
+            resource_ids[path] = result["$id"]
         return result
 
     effective = walk(schema, "schema", (), inherited_draft)
+
+    # Each resource is addressed by its absolute URI: a nested `$id` and a
+    # reference to it may be spelled relative to different bases.
+    resource_uris: dict[tuple[str, ...], str] = {}
+    for path in sorted(resource_ids, key=len):
+        base = next(
+            (
+                resource_uris[path[:length]]
+                for length in range(len(path) - 1, -1, -1)
+                if path[:length] in resource_uris
+            ),
+            "",
+        )
+        resource_uris[path] = urldefrag(urljoin(base, resource_ids[path]))[0]
+    resources_by_uri = {uri: path for path, uri in resource_uris.items()}
 
     def relocate(parts: tuple[str, ...]) -> tuple[str, ...]:
         output = []
@@ -220,7 +235,13 @@ def normalize_schema_extensions(
             reference = value.get("$ref")
             if isinstance(reference, str):
                 uri, separator, fragment = reference.partition("#")
-                base = resource if not uri else resources.get(uri)
+                base = (
+                    resource
+                    if not uri
+                    else resources_by_uri.get(
+                        urldefrag(urljoin(resource_uris.get(resource, ""), uri))[0]
+                    )
+                )
                 if separator and base is not None and fragment.startswith("/"):
                     parts = tuple(
                         decode_pointer_segment(part)

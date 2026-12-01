@@ -11,6 +11,49 @@ import {
 import { jsonSchemaToZod } from '../src/index';
 import type { JsonSchema } from '../src/types';
 
+describe('review regressions', () => {
+  it('builds a schema whose embedded resource points inside itself', () => {
+    const schema: JsonSchema = {
+      type: 'object',
+      properties: { value: { $ref: 'leaf' } },
+      $defs: {
+        leaf: {
+          $id: 'leaf',
+          type: 'object',
+          properties: {
+            obj: { type: 'object', properties: { name: { type: 'string' } } },
+            copy: { $ref: '#/properties/obj/properties/name' },
+          },
+        },
+      },
+    };
+    const parsed = jsonSchemaToZod(schema);
+    expect(parsed.safeParse({ value: { copy: 'text' } }).success).toBe(true);
+    expect(parsed.safeParse({ value: { copy: 7 } }).success).toBe(false);
+  });
+
+  it.each([
+    ['draft-07', 'http://json-schema.org/draft-07/schema#', 'dependencies', ['value']],
+    [
+      '2020-12',
+      'https://json-schema.org/draft/2020-12/schema',
+      'dependentSchemas',
+      { required: ['value'] },
+    ],
+  ])('keeps %s dependency triggers inside the closed object', (_name, $schema, keyword, rule) => {
+    const parsed = jsonSchemaToZod({
+      $schema,
+      type: 'object',
+      properties: { value: { type: 'string' } },
+      [keyword]: { enabled: rule },
+    } as JsonSchema);
+    expect(parsed.safeParse({ enabled: true, value: 'ok' }).success).toBe(true);
+    expect(parsed.safeParse({ value: 'ok' }).success).toBe(true);
+    expect(parsed.safeParse({ enabled: true }).success).toBe(false);
+    expect(parsed.safeParse({ value: 'ok', other: 1 }).success).toBe(false);
+  });
+});
+
 describe('pure validation boundaries', () => {
   it('checks authored defaults through the public validation entry point', () => {
     expect(() => assertJsonSchemaDefaults({ type: 'string', default: 'valid' })).not.toThrow();

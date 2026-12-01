@@ -41,7 +41,11 @@ export const pythonCoreRequirement = (coreVersion: string): string =>
   `composio>=${coreVersion},<${Number(coreVersion.split('.')[0]) + 1}`;
 
 /** Rewrite every bare or ranged `composio` entry in a `field = [...]` dependency list. */
-const withCoreRequirement = (contents: string, field: string, coreVersion: string): string => {
+const withCoreRequirement = (
+  contents: string,
+  field: 'install_requires' | 'dependencies',
+  coreVersion: string
+): string => {
   const requirement = pythonCoreRequirement(coreVersion);
   const array = new RegExp(
     String.raw`(\b${field}\s*=\s*\[)((?:[^\]"'#]|\#[^\n]*(?:\n|$)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')*)(\])`,

@@ -512,7 +512,8 @@ const renameRefThroughPatternKeys = (
     }
     const renamedKey =
       position === 'patternKey' && isObject(node) ? renamePatternKeys(node).get(key) : undefined;
-    const child = (node as Record<string, unknown>)[key];
+    // A pointer into an embedded `$id` resource may leave the root document.
+    const child = isObject(node) || Array.isArray(node) ? Reflect.get(node, key) : undefined;
     position = positionAfter(position, key, child);
     node = child;
     return encodePointer(renamedKey ?? key);

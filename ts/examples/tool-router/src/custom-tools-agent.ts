@@ -18,7 +18,7 @@ import "dotenv/config";
 import { Composio, experimental_createTool, experimental_createToolkit } from "@composio/core";
 import { OpenAIAgentsProvider } from "@composio/openai-agents";
 import { Agent, run } from "@openai/agents";
-import { z } from "zod/v3";
+import { z } from "zod";
 
 // ── In-memory user store (shared across tools) ───────────────────
 

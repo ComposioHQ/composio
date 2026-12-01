@@ -649,6 +649,36 @@ def test_old_reference_root_retains_resource_context_when_target_nullable_is_low
         adapter.validate_python(None)
 
 
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "https://example.test/thing#/properties/name",
+        "thing#/properties/name",
+    ],
+)
+def test_reference_into_nullable_embedded_resource_matches_relative_and_absolute_ids(
+    reference,
+):
+    source = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://example.test/root",
+        "type": "object",
+        "properties": {"copy": {"$ref": reference}},
+        "$defs": {
+            "thing": {
+                "$id": "thing",
+                "type": "object",
+                "nullable": True,
+                "properties": {"name": {"type": "string"}},
+            }
+        },
+    }
+    adapter = TypeAdapter(json_schema_to_pydantic_type(source))
+    assert adapter.validate_python({"copy": "accepted"}) == {"copy": "accepted"}
+    with pytest.raises(ValidationError):
+        adapter.validate_python({"copy": 7})
+
+
 def test_subschema_policy_inherits_explicit_root_draft_reference_semantics():
     from composio.utils.schema_policy import prepare_json_schema_object_policy
 

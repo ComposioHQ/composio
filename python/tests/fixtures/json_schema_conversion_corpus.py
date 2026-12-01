@@ -246,7 +246,9 @@ class SemanticInstance(CorpusInstance):
     )
 
 
-class SemanticCase(CorpusCase):
+class SemanticCase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     id: str = Field(min_length=1)
     description: t.Optional[str] = None
     schema_: t.Union[bool, t.Dict[str, t.Any]] = Field(alias="schema")

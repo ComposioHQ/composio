@@ -454,7 +454,10 @@ const objectGroup = (
     for (const keyword of sameInstanceMaps) {
       if (inactiveKeyword(keyword, draft)) continue;
       const entries = node[keyword];
-      if (isObject(entries)) Object.values(entries).forEach(branch => visit(branch, predicate));
+      if (isObject(entries)) {
+        Object.keys(entries).forEach(trigger => result.names.add(trigger));
+        Object.values(entries).forEach(branch => visit(branch, predicate));
+      }
     }
   };
   visit(source);

@@ -308,7 +308,11 @@ class GeminiProvider(
                     )
                 declarations = tool.function_declarations or []
                 slug = getattr(tool, "_composio_slug", None)
-                if len(declarations) != 1 or declarations[0].name != slug:
+                if (
+                    not isinstance(slug, str)
+                    or len(declarations) != 1
+                    or declarations[0].name != slug
+                ):
                     raise ValueError(
                         "Tool declaration no longer matches its fetched snapshot."
                     )
