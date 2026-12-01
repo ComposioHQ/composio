@@ -28,3 +28,9 @@ Run the full official suite through the Ajv reference adapter (informational):
 ```sh
 node test/fixtures/json-schema/run-official-suite.mjs
 ```
+
+Run it through the TypeScript converter after building it with `pnpm --filter @composio/json-schema-to-zod build`:
+
+```sh
+node test/fixtures/json-schema/run-official-suite.mjs --adapter test/fixtures/json-schema/adapters/json-schema-to-zod.mjs
+```

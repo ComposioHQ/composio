@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import * as z3 from 'zod/v3';
 import * as z4 from 'zod/v4';
-import { version } from 'zod/v4/core';
-import { createConverter } from '../src/convert';
-import { zodV3Backend } from '../src/backend/zod-v3';
-import { zodV4Backend } from '../src/backend/zod-v4';
-import { meetsZodV4Floor } from '../src/backend/zod-v4-floor';
+import { jsonSchemaToZod } from '../src/convert';
+import { backend } from '../src/backend/zod';
 import { parseObjectShape } from '../src/parsers/parse-object-shape';
 import { parseOneOf } from '../src/parsers/parse-one-of';
-import type { ZodBackend } from '../src/backend/types';
 import { builders } from './support/builders';
 
 describe.each(builders)('static parser contracts ($name)', builder => {
@@ -31,8 +26,8 @@ describe.each(builders)('static parser contracts ($name)', builder => {
   });
 });
 
-function rawShapeContext<S>(name: string, backend: ZodBackend<S>): void {
-  it(`${name} raw shapes resolve local definitions when the caller omits a document context`, () => {
+describe('parser contexts', () => {
+  it(`raw shapes resolve local definitions when the caller omits a document context`, () => {
     const shape = parseObjectShape(
       {
         type: 'object',
@@ -40,7 +35,6 @@ function rawShapeContext<S>(name: string, backend: ZodBackend<S>): void {
         $defs: { Count: { type: 'integer', minimum: 2 } },
       },
       {
-        backend,
         path: [],
         seen: new Map(),
       }
@@ -49,10 +43,9 @@ function rawShapeContext<S>(name: string, backend: ZodBackend<S>): void {
     expect(backend.run(shape.value, 1).success).toBe(false);
   });
 
-  it(`${name} oneOf errors respect branch guards when a caller override accepts extra native values`, () => {
+  it(`oneOf errors respect branch guards when a caller override accepts extra native values`, () => {
     const source = { oneOf: [{ type: 'string' as const }, { type: 'number' as const }] };
     const model = parseOneOf(source, {
-      backend,
       path: [],
       seen: new Map(),
       root: source,
@@ -66,19 +59,16 @@ function rawShapeContext<S>(name: string, backend: ZodBackend<S>): void {
       { code: 'invalid_union', message: 'Invalid input: Should pass single schema' },
     ]);
   });
-}
-rawShapeContext('Zod 3', zodV3Backend);
-if (meetsZodV4Floor(version)) rawShapeContext('Zod 4', zodV4Backend);
+});
 
 describe('native parser override diagnostics', () => {
-  it('forwards a selected Zod 3 oneOf branch error without replacing its message', () => {
-    const convert = createConverter(zodV3Backend).jsonSchemaToZod;
-    const model = convert(
+  it('forwards a selected oneOf branch error without replacing its message', () => {
+    const model = jsonSchemaToZod(
       { oneOf: [{ type: 'string' }, { type: 'number' }] },
       {
         parserOverride: schema =>
           schema.type === 'string'
-            ? z3.string().refine(value => value.length > 2, 'Caller rejected a short string')
+            ? z4.string().refine(value => value.length > 2, 'Caller rejected a short string')
             : undefined,
       }
     );
@@ -88,22 +78,4 @@ describe('native parser override diagnostics', () => {
     expect(result.error.issues).toMatchObject([{ message: 'Caller rejected a short string' }]);
     expect(model.safeParse('valid').success).toBe(true);
   });
-
-  if (meetsZodV4Floor(version))
-    it('forwards a selected Zod 4 oneOf branch error without replacing its message', () => {
-      const convert = createConverter(zodV4Backend).jsonSchemaToZod;
-      const model = convert(
-        { oneOf: [{ type: 'string' }, { type: 'number' }] },
-        {
-          parserOverride: schema =>
-            schema.type === 'string'
-              ? z4.string().refine(value => value.length > 2, 'Caller rejected a short string')
-              : undefined,
-        }
-      );
-      const result = model.safeParse('x');
-      expect(result.success).toBe(false);
-      if (result.success) throw new Error('Expected override rejection');
-      expect(result.error.issues).toMatchObject([{ message: 'Caller rejected a short string' }]);
-    });
 });

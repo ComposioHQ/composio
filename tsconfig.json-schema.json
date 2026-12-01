@@ -15,6 +15,7 @@
   "include": [
     "test/json-schema-*.ts",
     "test/fixtures/json-schema/generated/*.ts",
-    "test/fixtures/json-schema/*.mjs"
+    "test/fixtures/json-schema/*.mjs",
+    "test/fixtures/json-schema/adapters/*.mjs"
   ]
 }

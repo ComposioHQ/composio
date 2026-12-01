@@ -1,16 +1,59 @@
 import * as z from 'zod/v4';
 import { jsonSchemaFormats } from '../formats';
+import type { JsonSchema } from '../types';
 
+import { schemaObjectOf } from '../schema-policy';
 import {
   getJsonSchemaSource,
   protectJsonSchemaStructuralEdits,
   retainJsonSchemaSource,
 } from '../source-schema';
 
-import type { Decorations, IssueSink, StringFormat, WholeSchemaGuard, ZodBackend } from './types';
-import { applyObjectPolicy, buildTuple, composeGuards, run, withPath } from './shared';
+import type {
+  Decorations,
+  IssueSink,
+  NumberBound,
+  ObjectPolicy,
+  RunFailure,
+  RunResult,
+  StringFormat,
+  WholeSchemaGuard,
+} from './types';
 
 type S = z.ZodType;
+
+/** The schema type the converter builds. */
+export type ZodType = z.ZodType;
+
+/** Spreads an optional relative issue path into an issue body. */
+const withPath = (path: ReadonlyArray<string | number> | undefined) =>
+  path === undefined ? {} : { path: [...path] };
+
+/** Runs `guard` first and falls back to the guard already on the schema. */
+const composeGuards = (
+  guard: WholeSchemaGuard,
+  inner: WholeSchemaGuard | undefined
+): WholeSchemaGuard => (inner ? value => guard(value) ?? inner(value) : guard);
+
+/** Runs the schema; the failure carries zod's own error with its issues. */
+const run = (schema: S, value: unknown): RunResult => {
+  const result = schema.safeParse(value);
+  return result.success
+    ? { success: true, data: result.data }
+    : { success: false, failure: result.error as RunFailure };
+};
+
+/** Applies one of the object policies the parsers use to a built object schema. */
+const applyObjectPolicy = (base: z.ZodObject, policy: ObjectPolicy): S => {
+  switch (policy.kind) {
+    case 'strict':
+      return base.strict();
+    case 'loose':
+      return base.passthrough();
+    case 'catchall':
+      return base.catchall(policy.schema);
+  }
+};
 
 type Payload = { value: unknown; issues: unknown[] };
 type RunContext = { readonly direction?: 'forward' | 'backward' };
@@ -48,7 +91,7 @@ const baseClasses = new WeakMap<SchemaConstructor, SchemaConstructor>();
  * The wrapper reads its configuration from the definition on every run:
  * `wholeSchemaGuard` checks the source value before the base parse, and an
  * intersection turns the exception zod throws for values its branches
- * cannot merge into an issue, as v3 reports it.
+ * cannot merge into an issue.
  */
 const instrumentedClass = (Base: SchemaConstructor): SchemaConstructor => {
   const cached = instrumentedClasses.get(Base);
@@ -69,7 +112,7 @@ const instrumentedClass = (Base: SchemaConstructor): SchemaConstructor => {
         if (metadata) z.globalRegistry.add(inst, metadata);
         delete zod.parent;
       }
-      return typeof source === 'boolean' ? (source ? {} : { not: {} }) : source;
+      return source === undefined ? undefined : schemaObjectOf(source);
     };
     zod.constr = Instrumented as unknown as SchemaConstructor;
     const runAsBase = zod.run;
@@ -159,7 +202,7 @@ const intersection = (left: S, right: S): S => {
   return rebuild(schema, internals(schema).def);
 };
 
-/** Wrappers carry the inner description, as every v3 wrapper does through its `_def`. */
+/** Wrappers carry the inner description, so `.optional()` keeps a property's description. */
 const carryDescription = (inner: S, wrapper: S): S => {
   const description = z.globalRegistry.get(inner)?.description;
   if (description !== undefined) {
@@ -252,70 +295,86 @@ const stringFormat = (schema: S, format: StringFormat, message?: string): S => {
   return refined;
 };
 
-/** Zod v4 output: metadata in the global registry, refinements as checks, the guard as a run wrapper. */
-export const zodV4Backend: ZodBackend<S> = {
-  isSchema: (value): value is S => value instanceof z.ZodType,
-  isNever: schema => schema instanceof z.ZodNever,
+/**
+ * The Zod vocabulary the parsers speak. The JSON Schema semantics live in the
+ * parsers; this builds Zod 4 output: metadata in the global registry,
+ * refinements as checks, and the whole-schema guard as a run wrapper.
+ */
+export const backend = {
+  isSchema: (value: unknown): value is S => value instanceof z.ZodType,
+  isNever: (schema: S): boolean => schema instanceof z.ZodNever,
 
-  any: () => z.any(),
-  lazy: schema => z.lazy(schema),
-  never: () => z.never(),
-  boolean: () => z.boolean(),
-  null: () => z.null(),
-  string: () => z.string(),
-  number: () => z.number(),
-  literal: value => z.literal(value),
-  enum: values => z.enum(values as [string, ...string[]]),
-  // `z.custom()` cannot be rendered as JSON Schema; a refined `any` can.
-  predicate: test => z.any().refine(test),
+  any: (): S => z.any(),
+  lazy: (schema: () => S): S => z.lazy(schema),
+  never: (): S => z.never(),
+  boolean: (): S => z.boolean(),
+  null: (): S => z.null(),
+  string: (): S => z.string(),
+  number: (): S => z.number(),
+  literal: (value: string | number | boolean | null): S => z.literal(value),
+  enum: (values: readonly [string, ...string[]]): S => z.enum(values as [string, ...string[]]),
+  /** A schema accepting whatever `test` admits. `z.custom()` cannot be rendered as JSON Schema; a refined `any` can. */
+  predicate: (test: (value: unknown) => boolean): S => z.any().refine(test),
 
   stringFormat,
-  base64: (schema, message) => (schema as z.ZodString).base64(message),
-  regex: (schema, pattern, message) => (schema as z.ZodString).regex(pattern, message),
+  base64: (schema: S, message?: string): S => (schema as z.ZodString).base64(message),
+  regex: (schema: S, pattern: RegExp, message?: string): S =>
+    (schema as z.ZodString).regex(pattern, message),
 
   // Native `.int()` is a safe-integer check that also emits ±2^53-1 bounds;
-  // JSON Schema integers, v3, and Ajv accept any integral number.
-  integer: (schema, message) => {
+  // JSON Schema integers and Ajv accept any integral number.
+  integer: (schema: S, message?: string): S => {
     const integer = schema.refine(value => Number.isInteger(value), message);
     z.globalRegistry.add(integer, { ...z.globalRegistry.get(integer), type: 'integer' });
     return integer;
   },
-  bound: (schema, kind, value, message) => (schema as z.ZodNumber)[kind](value, message),
+  bound: (schema: S, kind: NumberBound, value: number, message?: string): S =>
+    (schema as z.ZodNumber)[kind](value, message),
 
-  array: item => z.array(item),
-  minItems: (schema, count, message) => (schema as z.ZodArray<S>).min(count, message),
-  maxItems: (schema, count, message) => (schema as z.ZodArray<S>).max(count, message),
-  tuple: (items, rest) => buildTuple<S>(z.tuple(items as unknown as [S]), rest),
+  array: (item: S): S => z.array(item),
+  minItems: (schema: S, count: number, message?: string): S =>
+    (schema as z.ZodArray<S>).min(count, message),
+  maxItems: (schema: S, count: number, message?: string): S =>
+    (schema as z.ZodArray<S>).max(count, message),
+  tuple: (items: readonly S[], rest: S | undefined): S => {
+    const tuple = z.tuple(items as unknown as [S]);
+    return rest === undefined ? tuple : tuple.rest(rest);
+  },
 
-  object: (shape, policy) => applyObjectPolicy<S>(z.object(shape), policy),
-  record: value => z.record(z.string(), value),
+  object: (shape: Readonly<Record<string, S>>, policy: ObjectPolicy): S =>
+    applyObjectPolicy(z.object(shape), policy),
+  record: (value: S): S => z.record(z.string(), value),
 
-  union: options => z.union(options as unknown as [S, S]),
+  /** A union of two or more options. */
+  union: (options: readonly S[]): S => z.union(options as unknown as [S, S]),
   intersection,
 
-  optional: schema => carryDescription(schema, schema.optional()),
-  nullable: schema => carryDescription(schema, schema.nullable()),
-  // `.default()` short-circuits past the inner schema; `.prefault()` parses the default through it, as v3 does.
-  withDefault: (schema, value) =>
+  optional: (schema: S): S => carryDescription(schema, schema.optional()),
+  nullable: (schema: S): S => carryDescription(schema, schema.nullable()),
+  // `.default()` short-circuits past the inner schema; `.prefault()` parses the default through it.
+  withDefault: (schema: S, value: unknown): S =>
     carryDescription(
       schema,
       schema.prefault(() => structuredClone(value))
     ),
-  readonly: schema => carryDescription(schema, schema.readonly()),
+  readonly: (schema: S): S => carryDescription(schema, schema.readonly()),
   decorate,
 
-  refine: <T>(schema: S, test: (value: T) => boolean, message?: string) =>
+  refine: <T>(schema: S, test: (value: T) => boolean, message?: string): S =>
     schema.refine(value => test(value as T), message),
-  superRefine: <T>(schema: S, check: (value: T, issues: IssueSink) => void) =>
+  superRefine: <T>(schema: S, check: (value: T, issues: IssueSink) => void): S =>
     schema.superRefine((value, ctx) =>
       check(
         value as T,
         sinkFor(issue => ctx.addIssue(issue as unknown as z.core.$ZodRawIssue))
       )
     ),
-  // A check that replaces the payload value keeps the schema's kind, where
-  // `.transform()` would produce a pipe that cannot be rendered as JSON Schema.
-  rewrite: <T>(schema: S, fn: (value: T, issues: IssueSink) => unknown) =>
+  /**
+   * Replaces the parsed value. A check that replaces the payload value keeps
+   * the schema's kind, where `.transform()` would produce a pipe that cannot
+   * be rendered as JSON Schema.
+   */
+  rewrite: <T>(schema: S, fn: (value: T, issues: IssueSink) => unknown): S =>
     schema.check(payload => {
       const sink = sinkFor(issue =>
         payload.issues.push({
@@ -328,8 +387,14 @@ export const zodV4Backend: ZodBackend<S> = {
     }),
 
   run,
+  /** Checks the source value before the schema parses it. Composes with an existing guard: own first, then inner. */
   attachGuard,
-  attachMaterializedGuard: (schema, materializedGuard, defaultPlan) =>
+  /** Keep the original input when default materialization violates source assertions. */
+  attachMaterializedGuard: (
+    schema: S,
+    materializedGuard: WholeSchemaGuard,
+    defaultPlan?: (value: unknown) => unknown
+  ): S =>
     rebuild(
       schema,
       z.core.util.mergeDefs(internals(schema).def, {
@@ -337,7 +402,7 @@ export const zodV4Backend: ZodBackend<S> = {
         defaultPlan,
       }) as InstrumentedDef
     ),
-  finalize: schema => protectJsonSchemaStructuralEdits(schema, true),
-  attachSource: (schema, source) =>
+  finalize: (schema: S): S => protectJsonSchemaStructuralEdits(schema, true),
+  attachSource: (schema: S, source: JsonSchema): S =>
     retainJsonSchemaSource(rebuild(schema, internals(schema).def), source),
 };

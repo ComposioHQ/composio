@@ -66,15 +66,15 @@ describe('jsonSchemaToEffectSchema', () => {
     expectParity({ type: 'string', format: 'ip' }, 'not-an-ip', false);
   });
 
-  it('honors the boolean exclusive bound under an explicit Draft 4', () => {
+  it('honors the OpenAPI boolean exclusive bound in either supported dialect', () => {
     const schema = { type: 'number', minimum: 1, exclusiveMinimum: true } satisfies JsonSchema;
-    const accepts = (input: unknown, draft?: '4'): boolean =>
+    const accepts = (input: unknown, draft?: '7' | '2020-12'): boolean =>
       Option.isSome(Schema.decodeUnknownOption(jsonSchemaToEffectSchema(schema, { draft }))(input));
 
-    expect(accepts(1, '4')).toBe(false);
-    expect(accepts(2, '4')).toBe(true);
-    expect(accepts(1)).toBe(false);
-    expect(accepts(2)).toBe(true);
+    for (const draft of [undefined, '7', '2020-12'] as const) {
+      expect(accepts(1, draft)).toBe(false);
+      expect(accepts(2, draft)).toBe(true);
+    }
   });
 
   it('supports JSON Schema composition without generated code', () => {

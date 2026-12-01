@@ -1,3 +1,4 @@
+import { backend, type ZodType } from '../backend/zod';
 import { parseSchema } from './parse-schema';
 import type { ParseContext } from '../context';
 import type { JsonSchemaObject, JsonSchema } from '../types';
@@ -20,7 +21,7 @@ const ensureOriginalIndex = (arr: JsonSchema[]) => {
   return newArr;
 };
 
-const intersect = <S>(branches: JsonSchema[], ctx: ParseContext<S>): S => {
+const intersect = (branches: JsonSchema[], ctx: ParseContext): ZodType => {
   if (branches.length === 1) {
     const item = branches[0];
 
@@ -31,12 +32,12 @@ const intersect = <S>(branches: JsonSchema[], ctx: ParseContext<S>): S => {
   }
 
   const [left, right] = half(branches);
-  return ctx.backend.intersection(intersect(left, ctx), intersect(right, ctx));
+  return backend.intersection(intersect(left, ctx), intersect(right, ctx));
 };
 
-export function parseAllOf<S>(
+export function parseAllOf(
   jsonSchema: JsonSchemaObject & { allOf: JsonSchema[] },
-  ctx: ParseContext<S>
-): S {
+  ctx: ParseContext
+): ZodType {
   return intersect(ensureOriginalIndex(jsonSchema.allOf), ctx);
 }

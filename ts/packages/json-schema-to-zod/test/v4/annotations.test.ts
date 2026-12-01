@@ -2,8 +2,8 @@ import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import * as z4 from 'zod/v4';
 
-import { jsonSchemaToZod } from '../../src/v4';
-import { zodV4Backend } from '../../src/backend/zod-v4';
+import { jsonSchemaToZod } from '../../src/index';
+import { backend } from '../../src/backend/zod';
 import type { JsonSchema } from '../../src/types';
 
 type Json = Record<string, unknown>;
@@ -160,15 +160,15 @@ describe('v4 annotation forwarding', () => {
 describe('v4 decorate across wrapper kinds', () => {
   /** Every wrapper kind `annotateInnermost` can receive, built through the backend itself. */
   it.each([
-    ['optional', (inner: z4.ZodString) => zodV4Backend.optional(inner)],
-    ['nullable', (inner: z4.ZodString) => zodV4Backend.nullable(inner)],
-    ['prefault', (inner: z4.ZodString) => zodV4Backend.withDefault(inner, 'fallback')],
-    ['readonly', (inner: z4.ZodString) => zodV4Backend.readonly(inner)],
+    ['optional', (inner: z4.ZodString) => backend.optional(inner)],
+    ['nullable', (inner: z4.ZodString) => backend.nullable(inner)],
+    ['prefault', (inner: z4.ZodString) => backend.withDefault(inner, 'fallback')],
+    ['readonly', (inner: z4.ZodString) => backend.readonly(inner)],
   ] as const)(
     'puts forwarded annotations on the innermost node under a %s wrapper',
     (_name, make) => {
       const inner = z4.string();
-      const decorated = zodV4Backend.decorate(make(inner).meta({ title: 'Wrapper' }), {
+      const decorated = backend.decorate(make(inner).meta({ title: 'Wrapper' }), {
         annotations: { format: 'binary' },
       });
 

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as z4 from 'zod/v4';
 
-import { jsonSchemaToZod as toV3 } from '../../src/index';
-import { jsonSchemaToZod as toV4 } from '../../src/v4';
+import { jsonSchemaToZod } from '../../src/index';
 import type { JsonSchema } from '../../src/types';
 
 describe('v4 intersections', () => {
@@ -17,12 +16,13 @@ describe('v4 intersections', () => {
     expect(() =>
       z4.intersection(z4.any().prefault('left'), z4.any().prefault('right')).safeParse(undefined)
     ).toThrow('Unmergable intersection');
-    expect(() => toV3(conflicting)).toThrow('Unsupported conflicting JSON Schema defaults');
-    expect(() => toV4(conflicting)).toThrow('Unsupported conflicting JSON Schema defaults');
+    expect(() => jsonSchemaToZod(conflicting)).toThrow(
+      'Unsupported conflicting JSON Schema defaults'
+    );
   });
 
   it('suppresses conflicting annotations while preserving source-valid arguments', () => {
-    for (const convert of [toV3, toV4]) {
+    for (const convert of [jsonSchemaToZod]) {
       const model = convert(conflicting, { withoutDefaults: true }).describe('conflict');
       expect(model.parse({})).toEqual({});
       expect(model.parse({ a: 'same' })).toEqual({ a: 'same' });

@@ -3,8 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import {
-  outputs as generatedOutputs,
   render as renderContractConstants,
+  targets as generatedTargets,
 } from './fixtures/json-schema/generate-contract-constants.mjs';
 import { forEachSchema, UnsupportedDialectError } from './json-schema-oracle';
 
@@ -150,8 +150,9 @@ describe('JSON Schema contract artifact', () => {
   it('keeps the generated constant modules in sync and deterministic', () => {
     const first = renderContractConstants(contract);
     expect(renderContractConstants(structuredClone(contract))).toEqual(first);
-    expect(readFileSync(generatedOutputs.typescript, 'utf8')).toBe(first.typescript);
-    expect(readFileSync(generatedOutputs.python, 'utf8')).toBe(first.python);
+    expect(Object.keys(first).sort()).toEqual(generatedTargets.map(target => target.id).sort());
+    for (const target of generatedTargets)
+      expect(readFileSync(target.file, 'utf8'), target.id).toBe(first[target.id]);
   });
 });
 
@@ -177,7 +178,9 @@ describe('shared JSON Schema data contracts', () => {
     expect(new Set(manifest.providers.map(item => item.id)).size).toBe(manifest.providers.length);
     for (const item of manifest.providers) {
       expect(new Set(item.modes).size).toBe(item.modes.length);
-      for (const filename of item.sources) {
+      // Python behavioral tests join this check when the Python SDK adopts the contract.
+      const tests = item.behavioralTests.filter(filename => filename.startsWith('ts/'));
+      for (const filename of [...tests, ...item.sources]) {
         expect(existsSync(path.join(root, filename)), `${item.id}: ${filename}`).toBe(true);
       }
     }

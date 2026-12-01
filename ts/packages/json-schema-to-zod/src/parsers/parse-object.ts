@@ -1,3 +1,4 @@
+import { backend, type ZodType } from '../backend/zod';
 import { parseAllOf } from './parse-all-of';
 import { parseAnyOf } from './parse-any-of';
 import { parseOneOf } from './parse-one-of';
@@ -5,9 +6,18 @@ import { parseSchema } from './parse-schema';
 import { propertyPresenceSchema } from './parse-ref';
 import { applyPropertyPresence } from './property-presence';
 import type { ParseContext } from '../context';
-import type { JsonSchemaObject } from '../types';
+import type { JsonSchema, JsonSchemaObject } from '../types';
 import { compilePattern } from '../utils/compile-pattern';
-import { its } from '../utils/its';
+
+const COMPOSITIONS = ['anyOf', 'oneOf', 'allOf'] as const;
+type Composition = (typeof COMPOSITIONS)[number];
+
+type CompositionSchema = JsonSchemaObject & Record<Composition, JsonSchema[]>;
+
+const compositionParsers: Record<
+  Composition,
+  (schema: CompositionSchema, ctx: ParseContext) => ZodType
+> = { anyOf: parseAnyOf, oneOf: parseOneOf, allOf: parseAllOf };
 
 /**
  * Build the static part of an object parser, or `undefined` when the schema
@@ -20,10 +30,10 @@ import { its } from '../utils/its';
  * is the defect it was masking, and the OpenAI provider suite is part of this
  * package's verification precisely so the claim stays checked.
  */
-function parseObjectProperties<S>(
+function parseObjectProperties(
   objectSchema: JsonSchemaObject & { type?: 'object' },
-  ctx: ParseContext<S>
-): Record<string, S> | undefined {
+  ctx: ParseContext
+): Record<string, ZodType> | undefined {
   if (!objectSchema.properties) {
     return undefined;
   }
@@ -33,8 +43,7 @@ function parseObjectProperties<S>(
     return undefined;
   }
 
-  const { backend } = ctx;
-  const properties: Record<string, S> = {};
+  const properties: Record<string, ZodType> = {};
 
   for (const key of propertyKeys) {
     const propJsonSchema = objectSchema.properties[key];
@@ -49,7 +58,6 @@ function parseObjectProperties<S>(
       : false;
 
     properties[key] = applyPropertyPresence(
-      backend,
       propertyPresenceSchema(propJsonSchema, { ...ctx, path: [...ctx.path, 'properties', key] }),
       propZodSchema,
       required
@@ -67,13 +75,12 @@ function parseObjectProperties<S>(
  * property claims the key. A catch-all union would instead let a key sneak past
  * its own pattern by satisfying an unrelated one.
  */
-function parseDynamicKeyObject<S>(
+function parseDynamicKeyObject(
   normalizedSchema: JsonSchemaObject & { type?: 'object' },
-  shape: Record<string, S> | undefined,
-  additionalProperties: S | undefined,
-  ctx: ParseContext<S>
-): S {
-  const { backend } = ctx;
+  shape: Record<string, ZodType> | undefined,
+  additionalProperties: ZodType | undefined,
+  ctx: ParseContext
+): ZodType {
   const patterns = Object.entries(normalizedSchema.patternProperties!).map(([pattern, schema]) => ({
     regex: compilePattern('patternProperties', pattern, ctx),
     parser: parseSchema(schema, {
@@ -142,11 +149,10 @@ function parseDynamicKeyObject<S>(
   });
 }
 
-export function parseObject<S>(
+export function parseObject(
   objectSchema: JsonSchemaObject & { type?: 'object' },
-  ctx: ParseContext<S>
-): S {
-  const { backend } = ctx;
+  ctx: ParseContext
+): ZodType {
   const hasPatternProperties = Object.keys(objectSchema.patternProperties ?? {}).length > 0;
 
   const normalizedSchema = objectSchema;
@@ -164,7 +170,7 @@ export function parseObject<S>(
   // Track if additionalProperties was explicitly set to true
   const isAdditionalPropertiesTrue = normalizedSchema.additionalProperties === true;
 
-  let output: S;
+  let output: ZodType;
   if (hasPatternProperties) {
     output = parseDynamicKeyObject(normalizedSchema, shape, additionalProperties, ctx);
   } else if (shape) {
@@ -200,58 +206,21 @@ export function parseObject<S>(
     }
   }
 
-  if (its.an.anyOf(objectSchema)) {
-    output = backend.intersection(
-      output,
-      parseAnyOf(
-        {
-          ...objectSchema,
-          anyOf: objectSchema.anyOf.map(x =>
-            typeof x === 'object' &&
-            !x.type &&
-            (x.properties ?? x.additionalProperties ?? x.patternProperties)
-              ? { ...x, type: 'object' }
-              : x
-          ),
-        },
-        ctx
-      )
+  for (const keyword of COMPOSITIONS) {
+    const branches = objectSchema[keyword];
+    if (branches === undefined) continue;
+    // A typeless branch that constrains properties applies to this object.
+    const objectBranches = branches.map(branch =>
+      typeof branch === 'object' &&
+      !branch.type &&
+      (branch.properties ?? branch.additionalProperties ?? branch.patternProperties)
+        ? { ...branch, type: 'object' as const }
+        : branch
     );
-  }
-
-  if (its.a.oneOf(objectSchema)) {
     output = backend.intersection(
       output,
-      parseOneOf(
-        {
-          ...objectSchema,
-          oneOf: objectSchema.oneOf.map(x =>
-            typeof x === 'object' &&
-            !x.type &&
-            (x.properties ?? x.additionalProperties ?? x.patternProperties)
-              ? { ...x, type: 'object' }
-              : x
-          ),
-        },
-        ctx
-      )
-    );
-  }
-
-  if (its.an.allOf(objectSchema)) {
-    output = backend.intersection(
-      output,
-      parseAllOf(
-        {
-          ...objectSchema,
-          allOf: objectSchema.allOf.map(x =>
-            typeof x === 'object' &&
-            !x.type &&
-            (x.properties ?? x.additionalProperties ?? x.patternProperties)
-              ? { ...x, type: 'object' }
-              : x
-          ),
-        },
+      compositionParsers[keyword](
+        { ...objectSchema, [keyword]: objectBranches } as CompositionSchema,
         ctx
       )
     );

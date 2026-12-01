@@ -1,4 +1,4 @@
-import type { ZodBackend } from '../backend/types';
+import { backend, type ZodType } from '../backend/zod';
 import type { JsonSchema } from '../types';
 
 /**
@@ -8,12 +8,11 @@ import type { JsonSchema } from '../types';
  * unless its schema already admits `null` through `anyOf`, `oneOf`, or
  * `nullable`.
  */
-export const applyPropertyPresence = <S>(
-  backend: ZodBackend<S>,
+export const applyPropertyPresence = (
   propJsonSchema: JsonSchema,
-  parsed: S,
+  parsed: ZodType,
   required: boolean
-): S => {
+): ZodType => {
   if (
     !required &&
     propJsonSchema &&

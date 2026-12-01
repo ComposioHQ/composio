@@ -1,5 +1,12 @@
 import { RE2JS } from 're2js';
 import { toUnicodePattern } from './unicode-pattern';
+import {
+  FALLBACK_MAX_INPUT_LENGTH,
+  LARGE_QUANTIFIER_SPAN,
+  MAX_FALLBACK_CHOICES,
+  MAX_FALLBACK_DEGREE,
+  MAX_FALLBACK_REPEAT_COUNT,
+} from '../contract-constants';
 
 /**
  * ECMAScript `\s`: the characters it matches, spelled for an RE2 class body.
@@ -169,13 +176,11 @@ export const compileLinearPattern = (unicodePattern: string): RE2JS | undefined 
 };
 
 /** A quantifier whose range (maximum minus minimum) exceeds this counts as unbounded. */
-const LARGE_QUANTIFIER_RANGE = 16;
+const LARGE_QUANTIFIER_RANGE = LARGE_QUANTIFIER_SPAN;
 /** Bound on the product of the ranges of all small variable quantifiers. */
-const MAX_SMALL_QUANTIFIER_PRODUCT = 64;
-/** Absolute explicit repeat bounds, including repetitions of zero-width assertions. */
-const MAX_FALLBACK_REPEAT_COUNT = 64;
+const MAX_SMALL_QUANTIFIER_PRODUCT = MAX_FALLBACK_CHOICES;
 /** Bound on the polynomial degree of the backtracking search in the input length. */
-const MAX_BACKTRACKING_DEGREE = 2;
+const MAX_BACKTRACKING_DEGREE = MAX_FALLBACK_DEGREE;
 const BRACE_QUANTIFIER = /^\{(\d+)(,(\d*))?\}/;
 
 type Group = {
@@ -340,7 +345,7 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
  * Longest input the backtracking fallback runs on. Longer input is treated as
  * rejected. The schema must declare this limit before using a fallback.
  */
-export const MAX_BACKTRACKING_INPUT_LENGTH = 1000;
+export const MAX_BACKTRACKING_INPUT_LENGTH = FALLBACK_MAX_INPUT_LENGTH;
 
 /**
  * How a schema pattern is evaluated:

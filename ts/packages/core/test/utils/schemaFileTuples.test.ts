@@ -317,7 +317,7 @@ describe('file tuple positions', () => {
 
   it('inherits the legacy document profile when additionalItems is nested in composition', async () => {
     const schema: JSONSchemaProperty = {
-      $schema: 'https://json-schema.org/draft/2019-09/schema',
+      $schema: 'http://json-schema.org/draft-07/schema#',
       properties: {
         value: { anyOf: [{ $schema: modern, items: [true], additionalItems: upload }] },
       },
@@ -328,7 +328,7 @@ describe('file tuple positions', () => {
       value: ['plain', 'staged:tail'],
     });
     expect(leaf.mock.calls).toEqual([['tail']]);
-    expect(transformProperties(schema.properties!, '2019-09').value).toMatchObject({
+    expect(transformProperties(schema.properties!, '7').value).toMatchObject({
       anyOf: [{ additionalItems: { format: 'path' } }],
     });
   });

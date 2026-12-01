@@ -1,3 +1,4 @@
+import { backend, type ZodType } from '../backend/zod';
 import { parseSchema } from './parse-schema';
 import { propertyPresenceSchema } from './parse-ref';
 import { applyPropertyPresence } from './property-presence';
@@ -18,10 +19,10 @@ import {
  * @param ctx - Parser context for handling nested schemas
  * @returns A Zod raw shape object
  */
-export function parseObjectShape<S>(
+export function parseObjectShape(
   objectSchema: JsonSchemaObject,
-  ctx: ParseContext<S>
-): Record<string, S> {
+  ctx: ParseContext
+): Record<string, ZodType> {
   if (!objectSchema.properties) {
     return {};
   }
@@ -31,8 +32,7 @@ export function parseObjectShape<S>(
     return {};
   }
 
-  const { backend } = ctx;
-  const properties: Record<string, S> = {};
+  const properties: Record<string, ZodType> = {};
 
   for (const key of propertyKeys) {
     const propJsonSchema = objectSchema.properties[key];
@@ -63,7 +63,6 @@ export function parseObjectShape<S>(
       : false;
 
     properties[key] = applyPropertyPresence(
-      backend,
       propertyPresenceSchema(propJsonSchema, propCtx),
       propZodSchema,
       required

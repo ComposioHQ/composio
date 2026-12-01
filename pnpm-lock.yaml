@@ -638,22 +638,6 @@ importers:
         specifier: workspace:*
         version: link:../../../_utils
 
-  ts/e2e-tests/runtimes/node/json-schema-to-zod-v3:
-    dependencies:
-      '@composio/json-schema-to-zod':
-        specifier: workspace:*
-        version: link:../../../../packages/json-schema-to-zod
-      zod:
-        specifier: 3.25.76
-        version: 3.25.76
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@3.25.76)
-    devDependencies:
-      '@e2e-tests/utils':
-        specifier: workspace:*
-        version: link:../../../_utils
-
   ts/e2e-tests/runtimes/node/json-schema-to-zod-v4:
     dependencies:
       '@composio/json-schema-to-zod':
@@ -662,34 +646,6 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
-    devDependencies:
-      '@e2e-tests/utils':
-        specifier: workspace:*
-        version: link:../../../_utils
-
-  ts/e2e-tests/runtimes/node/mastra-tool-router-zod-v3:
-    dependencies:
-      '@ai-sdk/openai':
-        specifier: 'catalog:'
-        version: 4.0.75(zod@3.25.76)
-      '@composio/core':
-        specifier: workspace:*
-        version: link:../../../../packages/core
-      '@composio/mastra':
-        specifier: workspace:*
-        version: link:../../../../packages/providers/mastra
-      '@mastra/core':
-        specifier: 'catalog:'
-        version: 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@3.25.76))(express@5.3.0)(supports-color@10.2.2)(zod@3.25.76)
-      '@mastra/mcp':
-        specifier: 1.17.2
-        version: 1.17.2(@cfworker/json-schema@4.1.6)(@mastra/core@1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@3.25.76))(express@5.3.0)(supports-color@10.2.2)(zod@3.25.76))(express@5.3.0)(zod@3.25.76)
-      ai:
-        specifier: ^6.0.326
-        version: 6.0.326(zod@3.25.76)
-      zod:
-        specifier: 3.25.76
-        version: 3.25.76
     devDependencies:
       '@e2e-tests/utils':
         specifier: workspace:*
@@ -708,7 +664,7 @@ importers:
         version: link:../../../../packages/providers/mastra
       '@mastra/core':
         specifier: 'catalog:'
-        version: 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
+        version: 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)
       '@mastra/mcp':
         specifier: 1.17.2
         version: 1.17.2(@cfworker/json-schema@4.1.6)(@mastra/core@1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
@@ -818,7 +774,7 @@ importers:
         version: link:../../packages/core
       '@mastra/core':
         specifier: 'catalog:'
-        version: 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
+        version: 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)
       '@mastra/mcp':
         specifier: 1.17.2
         version: 1.17.2(@cfworker/json-schema@4.1.6)(@mastra/core@1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
@@ -1065,7 +1021,7 @@ importers:
         version: link:../../packages/providers/mastra
       '@mastra/core':
         specifier: 'catalog:'
-        version: 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
+        version: 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)
       ai:
         specifier: ^6.0.326
         version: 6.0.326(zod@4.6.7)
@@ -1577,9 +1533,6 @@ importers:
       undici:
         specifier: ^7.30.2
         version: 7.30.2
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
     devDependencies:
       '@hono/node-server':
         specifier: ^2.1.8
@@ -1713,15 +1666,9 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
-      zod-3-25:
-        specifier: npm:zod@3.25.76
-        version: zod@3.25.76
       zod-floor:
         specifier: npm:zod@4.1.13
         version: zod@4.1.13
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
 
   ts/packages/providers/anthropic:
     dependencies:
@@ -1897,7 +1844,7 @@ importers:
         version: link:../../core
       '@mastra/core':
         specifier: 'catalog:'
-        version: 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
+        version: 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)
       ai:
         specifier: ^6.0.326
         version: 6.0.326(zod@4.6.7)
@@ -2050,11 +1997,8 @@ importers:
         specifier: ^7.30.2
         version: 7.30.2
       zod:
-        specifier: '>=3.25.76 <5'
+        specifier: '>=4.1.13 <5'
         version: 4.6.7
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
     devDependencies:
       '@composio/core':
         specifier: workspace:*
@@ -7421,13 +7365,6 @@ snapshots:
       '@ai-sdk/provider-utils': 5.0.85(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/gateway@3.0.232(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 3.0.19
-      '@ai-sdk/provider-utils': 4.0.65(zod@3.25.76)
-      '@vercel/oidc': 3.2.0
-      zod: 3.25.76
-
   '@ai-sdk/gateway@3.0.232(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 3.0.19
@@ -7456,24 +7393,11 @@ snapshots:
       '@ai-sdk/provider-utils': 4.0.65(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/openai@4.0.75(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 4.0.18
-      '@ai-sdk/provider-utils': 5.0.47(zod@3.25.76)
-      zod: 3.25.76
-
   '@ai-sdk/openai@4.0.75(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.18
       '@ai-sdk/provider-utils': 5.0.47(zod@4.6.7)
       zod: 4.6.7
-
-  '@ai-sdk/provider-utils@2.2.8(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 1.1.3
-      nanoid: 3.3.20
-      secure-json-parse: 2.7.0
-      zod: 3.25.76
 
   '@ai-sdk/provider-utils@2.2.8(zod@4.6.7)':
     dependencies:
@@ -7482,13 +7406,6 @@ snapshots:
       secure-json-parse: 2.7.0
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@3.0.30(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 2.0.3
-      '@standard-schema/spec': 1.1.0
-      eventsource-parser: 3.1.1
-      zod: 3.25.76
-
   '@ai-sdk/provider-utils@3.0.30(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 2.0.3
@@ -7496,27 +7413,12 @@ snapshots:
       eventsource-parser: 3.1.1
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@4.0.40(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 3.0.14
-      '@standard-schema/spec': 1.1.0
-      eventsource-parser: 3.1.1
-      zod: 3.25.76
-
   '@ai-sdk/provider-utils@4.0.40(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 3.0.14
       '@standard-schema/spec': 1.1.0
       eventsource-parser: 3.1.1
       zod: 4.6.7
-
-  '@ai-sdk/provider-utils@4.0.65(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 3.0.19
-      '@standard-schema/spec': 1.1.0
-      eventsource-parser: 3.1.1
-      undici: 6.29.1
-      zod: 3.25.76
 
   '@ai-sdk/provider-utils@4.0.65(zod@4.6.7)':
     dependencies:
@@ -7526,14 +7428,6 @@ snapshots:
       undici: 6.29.1
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.11(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 4.0.3
-      '@standard-schema/spec': 1.1.0
-      '@workflow/serde': 4.1.0
-      eventsource-parser: 3.1.1
-      zod: 3.25.76
-
   '@ai-sdk/provider-utils@5.0.11(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.3
@@ -7541,15 +7435,6 @@ snapshots:
       '@workflow/serde': 4.1.0
       eventsource-parser: 3.1.1
       zod: 4.6.7
-
-  '@ai-sdk/provider-utils@5.0.47(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 4.0.18
-      '@standard-schema/spec': 1.1.0
-      '@workflow/serde': 4.1.0
-      eventsource-parser: 3.1.1
-      undici: 7.30.2
-      zod: 3.25.76
 
   '@ai-sdk/provider-utils@5.0.47(zod@4.6.7)':
     dependencies:
@@ -7607,13 +7492,6 @@ snapshots:
   '@ai-sdk/provider@4.0.39':
     dependencies:
       json-schema: 0.4.0
-
-  '@ai-sdk/ui-utils@1.2.11(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 1.1.3
-      '@ai-sdk/provider-utils': 2.2.8(zod@3.25.76)
-      zod: 3.25.76
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
 
   '@ai-sdk/ui-utils@1.2.11(zod@4.6.7)':
     dependencies:
@@ -8898,53 +8776,7 @@ snapshots:
       tinyglobby: 0.2.17
       yaml: 2.9.1
 
-  '@mastra/core@1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@3.25.76))(express@5.3.0)(supports-color@10.2.2)(zod@3.25.76)':
-    dependencies:
-      '@a2a-js/sdk': 0.3.14(express@5.3.0)
-      '@ai-sdk/provider-utils-v5': '@ai-sdk/provider-utils@3.0.30(zod@3.25.76)'
-      '@ai-sdk/provider-utils-v6': '@ai-sdk/provider-utils@4.0.40(zod@3.25.76)'
-      '@ai-sdk/provider-utils-v7': '@ai-sdk/provider-utils@5.0.11(zod@3.25.76)'
-      '@ai-sdk/provider-v5': '@ai-sdk/provider@2.0.3'
-      '@ai-sdk/provider-v6': '@ai-sdk/provider@3.0.14'
-      '@ai-sdk/provider-v7': '@ai-sdk/provider@4.0.3'
-      '@ai-sdk/ui-utils-v5': '@ai-sdk/ui-utils@1.2.11(zod@3.25.76)'
-      '@isaacs/ttlcache': 2.1.5
-      '@lukeed/uuid': 2.0.1
-      '@mastra/schema-compat': 1.3.4(patch_hash=1d32e0a15ad79a9d35393cd910d52caaf920adb79cf3b1e3cd41d7fbb200f42b)(zod@3.25.76)
-      '@modelcontextprotocol/sdk': 1.32.0(@cfworker/json-schema@4.1.6)(supports-color@10.2.2)(zod@3.25.76)
-      '@sindresorhus/slugify': 2.2.1
-      '@standard-schema/spec': 1.1.0
-      ajv: 8.20.0
-      chat: 4.34.0(ai@6.0.326(zod@3.25.76))(zod@3.25.76)
-      croner: 10.0.1
-      dotenv: 17.4.2
-      execa: 9.6.1
-      fastq: 1.20.1
-      gray-matter: 4.0.3
-      ignore: 7.0.6
-      jpeg-js: 0.4.4
-      json-schema: 0.4.0
-      lru-cache: 11.5.2
-      p-map: 7.0.6
-      p-retry: 7.1.1
-      picomatch: 4.0.7
-      posthog-node: 5.46.1
-      tokenx: 1.3.0
-      ws: 8.21.3
-      xxhash-wasm: 1.1.0
-      zod: 3.25.76
-    transitivePeerDependencies:
-      - '@bufbuild/protobuf'
-      - '@cfworker/json-schema'
-      - '@grpc/grpc-js'
-      - ai
-      - bufferutil
-      - express
-      - rxjs
-      - supports-color
-      - utf-8-validate
-
-  '@mastra/core@1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(zod@4.6.7)':
+  '@mastra/core@1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
       '@a2a-js/sdk': 0.3.14(express@5.3.0)
       '@ai-sdk/provider-utils-v5': '@ai-sdk/provider-utils@3.0.30(zod@4.6.7)'
@@ -8957,7 +8789,7 @@ snapshots:
       '@isaacs/ttlcache': 2.1.5
       '@lukeed/uuid': 2.0.1
       '@mastra/schema-compat': 1.3.4(patch_hash=1d32e0a15ad79a9d35393cd910d52caaf920adb79cf3b1e3cd41d7fbb200f42b)(zod@4.6.7)
-      '@modelcontextprotocol/sdk': 1.32.0(@cfworker/json-schema@4.1.6)(zod@4.6.7)
+      '@modelcontextprotocol/sdk': 1.32.0(@cfworker/json-schema@4.1.6)(supports-color@10.2.2)(zod@4.6.7)
       '@sindresorhus/slugify': 2.2.1
       '@standard-schema/spec': 1.1.0
       ajv: 8.20.0
@@ -8990,29 +8822,9 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@mastra/mcp@1.17.2(@cfworker/json-schema@4.1.6)(@mastra/core@1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@3.25.76))(express@5.3.0)(supports-color@10.2.2)(zod@3.25.76))(express@5.3.0)(zod@3.25.76)':
-    dependencies:
-      '@mastra/core': 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@3.25.76))(express@5.3.0)(supports-color@10.2.2)(zod@3.25.76)
-      '@modelcontextprotocol/client': 2.4.0
-      '@modelcontextprotocol/core': 2.4.0
-      '@modelcontextprotocol/ext-apps': 1.7.5(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.6)(zod@3.25.76))(zod@3.25.76)
-      '@modelcontextprotocol/node': 2.1.2(@modelcontextprotocol/server@2.4.0)
-      '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.6)(zod@3.25.76)
-      '@modelcontextprotocol/server': 2.4.0
-      '@modelcontextprotocol/server-legacy': 2.4.0(express@5.3.0)
-      exit-hook: 5.1.0
-      fast-deep-equal: 3.1.3
-    transitivePeerDependencies:
-      - '@cfworker/json-schema'
-      - express
-      - react
-      - react-dom
-      - supports-color
-      - zod
-
   '@mastra/mcp@1.17.2(@cfworker/json-schema@4.1.6)(@mastra/core@1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(zod@4.6.7))(express@5.3.0)(zod@4.6.7)':
     dependencies:
-      '@mastra/core': 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
+      '@mastra/core': 1.53.0(@cfworker/json-schema@4.1.6)(ai@6.0.326(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)
       '@modelcontextprotocol/client': 2.4.0
       '@modelcontextprotocol/core': 2.4.0
       '@modelcontextprotocol/ext-apps': 1.7.5(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.6)(zod@4.6.7))(zod@4.6.7)
@@ -9035,14 +8847,6 @@ snapshots:
       json-schema-to-zod: 2.8.1
       zod: 4.6.7
       zod-from-json-schema: 0.5.2
-
-  '@mastra/schema-compat@1.3.4(patch_hash=1d32e0a15ad79a9d35393cd910d52caaf920adb79cf3b1e3cd41d7fbb200f42b)(zod@3.25.76)':
-    dependencies:
-      json-schema-to-zod: 2.8.1
-      zod: 3.25.76
-      zod-from-json-schema: 0.5.6
-      zod-from-json-schema-v3: zod-from-json-schema@0.0.5
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
 
   '@mastra/schema-compat@1.3.4(patch_hash=1d32e0a15ad79a9d35393cd910d52caaf920adb79cf3b1e3cd41d7fbb200f42b)(zod@4.6.7)':
     dependencies:
@@ -9096,12 +8900,6 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@modelcontextprotocol/ext-apps@1.7.5(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.6)(zod@3.25.76))(zod@3.25.76)':
-    dependencies:
-      '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.6)(zod@3.25.76)
-      '@standard-schema/spec': 1.1.0
-      zod: 3.25.76
-
   '@modelcontextprotocol/ext-apps@1.7.5(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.6)(zod@4.6.7))(zod@4.6.7)':
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.6)(zod@4.6.7)
@@ -9114,31 +8912,7 @@ snapshots:
       '@modelcontextprotocol/server': 2.4.0
       hono: 4.13.18
 
-  '@modelcontextprotocol/sdk@1.32.0(@cfworker/json-schema@4.1.6)(supports-color@10.2.2)(zod@3.25.76)':
-    dependencies:
-      '@hono/node-server': 2.1.8(hono@4.13.18)
-      ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
-      content-type: 1.0.5
-      cors: 2.8.6
-      cross-spawn: 7.0.6
-      eventsource: 3.0.7
-      eventsource-parser: 3.1.1
-      express: 5.3.0
-      express-rate-limit: 8.7.1(express@5.3.0)(supports-color@10.2.2)
-      hono: 4.13.18
-      jose: 6.2.13
-      json-schema-typed: 8.0.2
-      pkce-challenge: 5.0.2
-      raw-body: 3.0.2
-      zod: 3.25.76
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
-    optionalDependencies:
-      '@cfworker/json-schema': 4.1.6
-    transitivePeerDependencies:
-      - supports-color
-
-  '@modelcontextprotocol/sdk@1.32.0(@cfworker/json-schema@4.1.6)(zod@4.6.7)':
+  '@modelcontextprotocol/sdk@1.32.0(@cfworker/json-schema@4.1.6)(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
       '@hono/node-server': 2.1.8(hono@4.13.18)
       ajv: 8.20.0
@@ -9157,30 +8931,6 @@ snapshots:
       raw-body: 3.0.2
       zod: 4.6.7
       zod-to-json-schema: 3.25.2(zod@4.6.7)
-    optionalDependencies:
-      '@cfworker/json-schema': 4.1.6
-    transitivePeerDependencies:
-      - supports-color
-
-  '@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.6)(zod@3.25.76)':
-    dependencies:
-      '@hono/node-server': 2.1.8(hono@4.13.18)
-      ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
-      content-type: 1.0.5
-      cors: 2.8.6
-      cross-spawn: 7.0.6
-      eventsource: 3.0.7
-      eventsource-parser: 3.1.1
-      express: 5.3.0
-      express-rate-limit: 8.7.1(express@5.3.0)(supports-color@10.2.2)
-      hono: 4.13.18
-      jose: 6.2.13
-      json-schema-typed: 8.0.2
-      pkce-challenge: 5.0.2
-      raw-body: 3.0.2
-      zod: 3.25.76
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
     optionalDependencies:
       '@cfworker/json-schema': 4.1.6
     transitivePeerDependencies:
@@ -10161,14 +9911,6 @@ snapshots:
 
   agent-base@9.0.0: {}
 
-  ai@6.0.326(zod@3.25.76):
-    dependencies:
-      '@ai-sdk/gateway': 3.0.232(zod@3.25.76)
-      '@ai-sdk/provider': 3.0.19
-      '@ai-sdk/provider-utils': 4.0.65(zod@3.25.76)
-      '@opentelemetry/api': 1.10.0
-      zod: 3.25.76
-
   ai@6.0.326(zod@4.6.7):
     dependencies:
       '@ai-sdk/gateway': 3.0.232(zod@4.6.7)
@@ -10316,21 +10058,6 @@ snapshots:
   character-entities@2.0.2: {}
 
   character-reference-invalid@2.0.1: {}
-
-  chat@4.34.0(ai@6.0.326(zod@3.25.76))(zod@3.25.76):
-    dependencies:
-      '@workflow/serde': 4.1.0-beta.2
-      mdast-util-to-string: 4.0.0
-      remark-gfm: 4.0.1
-      remark-parse: 11.0.0
-      remark-stringify: 11.0.0
-      remend: 1.3.0
-      unified: 11.0.5
-    optionalDependencies:
-      ai: 6.0.326(zod@3.25.76)
-      zod: 3.25.76
-    transitivePeerDependencies:
-      - supports-color
 
   chat@4.34.0(ai@6.0.326(zod@4.6.7))(zod@4.6.7):
     dependencies:
@@ -13100,10 +12827,6 @@ snapshots:
   zod-from-json-schema@0.5.6:
     dependencies:
       zod: 4.6.7
-
-  zod-to-json-schema@3.25.2(zod@3.25.76):
-    dependencies:
-      zod: 3.25.76
 
   zod-to-json-schema@3.25.2(zod@4.6.7):
     dependencies:

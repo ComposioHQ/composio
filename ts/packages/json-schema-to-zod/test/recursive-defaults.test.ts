@@ -142,20 +142,6 @@ describe.each(builders)('default construction boundary contracts ($name)', build
     );
     expect(builder.convert(schema, { withoutDefaults: true }).parse(3)).toBe(3);
   });
-  it('rejects preserve-mode defaults in validation-only recursive vocabulary', () => {
-    const source: JsonSchema = {
-      $schema: 'https://json-schema.org/draft/2019-09/schema',
-      $recursiveAnchor: true,
-      type: 'object',
-      properties: { value: { type: 'integer', default: 3 }, next: { $recursiveRef: '#' } },
-    };
-    expect(() => builder.convert(source)).toThrow(
-      'Unsupported recursive JSON Schema default materialization.'
-    );
-    expect(builder.convert(source, { withoutDefaults: true }).parse({ next: {} })).toEqual({
-      next: {},
-    });
-  });
 });
 
 describe.each(builders)('composed default output ($name)', builder => {

@@ -1,3 +1,4 @@
+import { backend, type ZodType } from '../backend/zod';
 import { parseSchema } from './parse-schema';
 import { parseAnyOf } from './parse-any-of';
 import { parseOneOf } from './parse-one-of';
@@ -7,12 +8,10 @@ import type { ParseContext } from '../context';
 import type { JsonSchemaObject, JsonSchema } from '../types';
 import { extendSchemaWithMessage } from '../utils/extend-schema';
 
-export const parseArray = <S>(
+export const parseArray = (
   jsonSchema: JsonSchemaObject & { type: 'array' },
-  ctx: ParseContext<S>
-): S => {
-  const { backend } = ctx;
-
+  ctx: ParseContext
+): ZodType => {
   // Handle anyOf pattern first
   if (jsonSchema.anyOf || jsonSchema.oneOf || jsonSchema.allOf) {
     const { anyOf, oneOf, allOf, ...base } = jsonSchema;
@@ -37,7 +36,7 @@ export const parseArray = <S>(
       backend.tuple(parsedItems.slice(0, length), undefined)
     );
 
-    let fullLengthSchema: S;
+    let fullLengthSchema: ZodType;
     if (restSchema === false) {
       fullLengthSchema = backend.tuple(parsedItems, undefined);
     } else if (restSchema && restSchema !== true) {
@@ -53,8 +52,7 @@ export const parseArray = <S>(
     }
 
     const variants = [...prefixSchemas, fullLengthSchema];
-    let tupleSchema: S =
-      variants.length === 1 ? variants[0] : backend.union(variants as unknown as [S, S, ...S[]]);
+    let tupleSchema: ZodType = variants.length === 1 ? variants[0] : backend.union(variants);
 
     if (typeof jsonSchema.minItems === 'number') {
       tupleSchema = backend.refine<unknown[]>(

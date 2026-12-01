@@ -2,52 +2,54 @@ export type SchemaPosition =
   'schema' | 'schema-map' | 'schema-array' | 'dependencies-map' | 'value';
 
 export { jsonSchemaFormats, withJsonSchemaFormats } from './formats';
+export {
+  declaredJsonSchemaDialect,
+  ignoresJsonSchemaReferenceSiblings,
+  jsonSchemaDraft,
+  jsonSchemaReferenceSiblings,
+  UnsupportedJsonSchemaDialectError,
+  type JsonSchemaDialect,
+  type ReferenceSiblings,
+} from './dialect';
+export { decodeJsonPointer, escapeJsonPointerToken } from './json-pointer';
 import { jsonSchemaFormats } from './formats';
 import { compilePattern } from './utils/compile-pattern';
+import {
+  INACTIVE_KEYWORDS,
+  LITERAL_DATA_KEYWORDS,
+  MAX_DEREFERENCED_NODES,
+  SCHEMA_ARRAY_KEYWORDS,
+  SCHEMA_MAP_KEYWORDS,
+  SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS,
+  SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS,
+  SCHEMA_VALUE_KEYWORDS,
+  UNSUPPORTED_KEYWORDS,
+} from './contract-constants';
+import {
+  declaredJsonSchemaDialect,
+  ignoresJsonSchemaReferenceSiblings,
+  jsonSchemaDraft,
+} from './dialect';
+import { decodeJsonPointer, escapeJsonPointerToken } from './json-pointer';
 
-const schemaMaps = new Set([
-  'properties',
-  'patternProperties',
-  '$defs',
-  'definitions',
-  'dependentSchemas',
-]);
-const schemaArrays = new Set(['allOf', 'anyOf', 'oneOf', 'prefixItems']);
-const schemaValues = new Set([
-  'items',
-  'additionalItems',
-  'additionalProperties',
-  'contains',
-  'not',
-  'if',
-  'then',
-  'else',
-  'propertyNames',
-  'unevaluatedProperties',
-  'unevaluatedItems',
-  'contentSchema',
-]);
-const newerKeywords = new Set([
-  'dependentSchemas',
-  'dependentRequired',
-  'unevaluatedProperties',
-  'unevaluatedItems',
-  '$recursiveRef',
-  '$recursiveAnchor',
-  'minContains',
-  'maxContains',
-  'contentSchema',
-]);
-const inactiveKeyword = (key: string, draft: ReturnType<typeof jsonSchemaDraft>): boolean =>
-  (draft === '7' && newerKeywords.has(key)) ||
-  (draft !== '2020-12' && key === 'prefixItems') ||
-  (draft === '2020-12' && key === 'additionalItems') ||
-  key === 'contentSchema';
+type Draft = ReturnType<typeof jsonSchemaDraft>;
 
-export const isJsonSchemaKeywordActive = (
-  key: string,
-  draft: ReturnType<typeof jsonSchemaDraft>
-): boolean => !inactiveKeyword(key, draft);
+const schemaMaps: ReadonlySet<string> = new Set(SCHEMA_MAP_KEYWORDS);
+const schemaArrays: ReadonlySet<string> = new Set(SCHEMA_ARRAY_KEYWORDS);
+const schemaValues: ReadonlySet<string> = new Set([
+  ...SCHEMA_VALUE_KEYWORDS,
+  ...SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS,
+]);
+const dependencyMaps: ReadonlySet<string> = new Set(SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS);
+const literalKeywords: ReadonlySet<string> = new Set(LITERAL_DATA_KEYWORDS);
+const inactiveKeywords: Record<Draft, ReadonlySet<string>> = {
+  '7': new Set(INACTIVE_KEYWORDS['draft-07']),
+  '2020-12': new Set(INACTIVE_KEYWORDS['2020-12']),
+};
+const inactiveKeyword = (key: string, draft: Draft): boolean => inactiveKeywords[draft].has(key);
+
+export const isJsonSchemaKeywordActive = (key: string, draft: Draft): boolean =>
+  !inactiveKeyword(key, draft);
 const compositions = ['allOf', 'anyOf', 'oneOf'] as const;
 const sameInstanceValues = new Set(['if', 'then', 'else', 'not']);
 const sameInstanceMaps = new Set(['dependencies', 'dependentSchemas']);
@@ -64,26 +66,11 @@ const nullableOuterKeys = new Set([
   '$defs',
   'definitions',
   '$anchor',
-  '$recursiveAnchor',
 ]);
 const base64Pattern = '^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$';
 
-export const jsonSchemaDraft = (schema: unknown): '7' | '2019-09' | '2020-12' => {
-  const uri = isObject(schema) ? schema.$schema : undefined;
-  return typeof uri === 'string' && uri.includes('2020-12')
-    ? '2020-12'
-    : typeof uri === 'string' && uri.includes('2019-09')
-      ? '2019-09'
-      : '7';
-};
-
-const normalizeExtensions = (
-  source: SchemaObject,
-  path: readonly string[],
-  draft: ReturnType<typeof jsonSchemaDraft>
-): SchemaObject => {
+const normalizeExtensions = (source: SchemaObject, path: readonly string[]): SchemaObject => {
   if (source.$ref === '') source.$ref = '#';
-  if (draft !== '7' && source.$recursiveRef === '') source.$recursiveRef = '#';
   const types = Array.isArray(source.type) ? source.type : [source.type];
   if (
     source.multipleOf !== undefined &&
@@ -128,8 +115,6 @@ const normalizeExtensions = (
       delete source[bound];
     } else if (typeof source[exclusive] === 'boolean') delete source[exclusive];
   }
-  if (typeof source.$schema === 'string' && /draft-0[46]/.test(source.$schema))
-    source.$schema = 'http://json-schema.org/draft-07/schema#';
   if (
     types.includes('string') &&
     typeof source.contentEncoding === 'string' &&
@@ -170,7 +155,7 @@ export const schemaChildPosition = (
   position: SchemaPosition,
   key: string,
   value: unknown,
-  draft?: ReturnType<typeof jsonSchemaDraft>
+  draft?: Draft
 ): SchemaPosition => {
   if (position === 'schema-map' || position === 'schema-array') return 'schema';
   if (position === 'dependencies-map') return Array.isArray(value) ? 'value' : 'schema';
@@ -179,26 +164,22 @@ export const schemaChildPosition = (
   if (schemaMaps.has(key)) return 'schema-map';
   if (schemaArrays.has(key) || (key === 'items' && Array.isArray(value))) return 'schema-array';
   if (schemaValues.has(key)) return 'schema';
-  return key === 'dependencies' ? 'dependencies-map' : 'value';
+  return dependencyMaps.has(key) ? 'dependencies-map' : 'value';
 };
 
 type SchemaObject = Record<string, unknown>;
 const isObject = (value: unknown): value is SchemaObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const pointerParts = (fragment: string): string[] | undefined => {
-  try {
-    return decodeURIComponent(fragment)
-      .split('/')
-      .map(part => part.replace(/~1/g, '/').replace(/~0/g, '~'));
-  } catch {
-    return undefined;
-  }
-};
-const resolvePointer = (root: unknown, reference: string): unknown => {
-  if (reference === '#') return root;
-  if (!reference.startsWith('#/')) return undefined;
-  const parts = pointerParts(reference.slice(2));
+/** The object spelling of a schema: `true` accepts everything, `false` nothing. */
+export const schemaObjectOf = <T extends object>(
+  schema: T | boolean
+): T | Record<string, never> | { not: Record<string, never> } =>
+  typeof schema === 'boolean' ? (schema ? {} : { not: {} }) : schema;
+
+/** The value a URI fragment's JSON Pointer addresses in `root`. */
+const resolvePointer = (root: unknown, fragment: string): unknown => {
+  const parts = decodeJsonPointer(fragment);
   return parts?.reduce<unknown>(
     (value, key) =>
       typeof value === 'object' && value !== null && Object.hasOwn(value, key)
@@ -221,7 +202,6 @@ export const createJsonSchemaReferenceResolver = (root: unknown): JsonSchemaRefe
   const ambiguous = new Set<string>();
   const bases = new WeakMap<object, string>();
   const indexed = new WeakSet<object>();
-  const literalKeywords = new Set(['default', 'const', 'enum', 'examples', 'example']);
   const absolute = (reference: string, base: string): string => {
     try {
       return new URL(reference, base || 'https://composio.invalid/schema').href;
@@ -307,9 +287,29 @@ export const createJsonSchemaReferenceResolver = (root: unknown): JsonSchemaRefe
       const resource = resources.get(uri);
       return resource === undefined
         ? undefined
-        : resolvePointer(resource, hash < 0 ? '#' : resolved.slice(hash));
+        : resolvePointer(resource, hash < 0 ? '' : resolved.slice(hash + 1));
     },
   };
+};
+
+/**
+ * Every `$schema` at a schema position, evaluated or not, must name a
+ * supported dialect (contract §1). Literal data and inactive keywords stay
+ * opaque.
+ */
+const assertSupportedJsonSchemaDialects = (root: unknown): void => {
+  const draft = jsonSchemaDraft(root);
+  const seen = new WeakSet<object>();
+  const visit = (value: unknown, position: SchemaPosition): void => {
+    if (position === 'value' || typeof value !== 'object' || value === null || seen.has(value))
+      return;
+    seen.add(value);
+    if (position === 'schema' && isObject(value) && value.$schema !== undefined)
+      declaredJsonSchemaDialect(value.$schema);
+    for (const [key, child] of Object.entries(value))
+      visit(child, schemaChildPosition(position, key, child, draft));
+  };
+  visit(root, 'schema');
 };
 
 /** Reject reference recursion that revisits the same input without consuming a child. */
@@ -318,31 +318,31 @@ const assertReferenceGraph = (
   finite: boolean,
   resolver = createJsonSchemaReferenceResolver(root)
 ): ReadonlySet<SchemaObject> => {
+  assertSupportedJsonSchemaDialects(root);
   const draft = jsonSchemaDraft(root);
-  const referenceOnly = (value: unknown): boolean =>
-    isObject(value) && typeof value.$schema === 'string' && /draft-0[467]/.test(value.$schema);
-  const old = referenceOnly(root);
+  const old = ignoresJsonSchemaReferenceSiblings(root);
   const annotations = new WeakSet<object>();
   const reachable = new Set<SchemaObject>();
   const edges = new Map<SchemaObject, SchemaObject[]>();
   const visit = (node: unknown): void => {
     if (!isObject(node) || reachable.has(node)) return;
     reachable.add(node);
-    if (
-      typeof node.$schema === 'string' &&
-      (jsonSchemaDraft(node) !== draft || referenceOnly(node) !== old)
-    )
-      throw new Error(
-        'Unsupported JSON Schema keyword $schema: schema nodes must use the root schema dialect and reference-sibling profile.'
-      );
+    // An evaluated schema, including a reference target inside literal data,
+    // must use a supported dialect with the root's vocabulary and profile.
+    if (node.$schema !== undefined) {
+      declaredJsonSchemaDialect(node.$schema);
+      if (jsonSchemaDraft(node) !== draft || ignoresJsonSchemaReferenceSiblings(node) !== old)
+        throw new Error(
+          'Unsupported JSON Schema keyword $schema: schema nodes must use the root schema dialect and reference-sibling profile.'
+        );
+    }
     const same: SchemaObject[] = [];
     const child = (value: unknown, sameInstance: boolean): void => {
       if (!isObject(value)) return;
       if (finite || sameInstance) same.push(value);
       visit(value);
     };
-    const ref =
-      typeof node.$ref === 'string' ? node.$ref : draft !== '7' ? node.$recursiveRef : undefined;
+    const ref = node.$ref;
     if (typeof ref === 'string') {
       const resolved = resolver.resolve(node, ref);
       if (typeof resolved !== 'boolean' && !isObject(resolved))
@@ -351,16 +351,8 @@ const assertReferenceGraph = (
         annotations.add(resolved);
         const complex = Object.entries(resolved).some(
           ([key, value]) =>
-            [
-              '$ref',
-              '$recursiveRef',
-              '$dynamicRef',
-              '$dynamicAnchor',
-              '$id',
-              'id',
-              '$anchor',
-              '$schema',
-            ].includes(key) || schemaChildPosition('schema', key, value, draft) !== 'value'
+            ['$ref', ...UNSUPPORTED_KEYWORDS, '$id', 'id', '$anchor', '$schema'].includes(key) ||
+            schemaChildPosition('schema', key, value, draft) !== 'value'
         );
         if (
           complex ||
@@ -374,7 +366,7 @@ const assertReferenceGraph = (
     }
     if (!(old && typeof node.$ref === 'string')) {
       for (const [key, value] of Object.entries(node)) {
-        if (key === '$defs' || key === 'definitions' || key === 'contentSchema') continue;
+        if (key === '$defs' || key === 'definitions') continue;
         const position = schemaChildPosition('schema', key, value, draft);
         const sameInstance =
           compositions.some(keyword => keyword === key) ||
@@ -424,7 +416,7 @@ const objectGroup = (
   source: SchemaObject,
   resolver: JsonSchemaReferenceResolver,
   spend: () => void,
-  draft: ReturnType<typeof jsonSchemaDraft>,
+  draft: Draft,
   ignoreRefSiblings: boolean
 ): Group => {
   const result: Group = { names: new Set(), patterns: new Set(), open: false, implicit: false };
@@ -499,7 +491,7 @@ const requiresObject = (
 };
 
 const createReferenceInliner = (
-  draft: ReturnType<typeof jsonSchemaDraft>,
+  draft: Draft,
   resolver: JsonSchemaReferenceResolver,
   contexts: WeakMap<object, unknown>
 ) => {
@@ -524,15 +516,10 @@ const createReferenceInliner = (
       );
     const output = Object.fromEntries(
       Object.entries(target)
-        .filter(
-          ([key]) =>
-            position !== 'schema' || !['$id', 'id', '$anchor', '$recursiveAnchor'].includes(key)
-        )
+        .filter(([key]) => position !== 'schema' || !['$id', 'id', '$anchor'].includes(key))
         .map(([key, child]) => [
           key,
-          position === 'schema' &&
-          (key === '$ref' || key === '$recursiveRef') &&
-          typeof child === 'string'
+          position === 'schema' && key === '$ref' && typeof child === 'string'
             ? resolver.reference(target, child, destination)
             : inlineTarget(
                 child,
@@ -553,7 +540,7 @@ type NullablePointerContext = {
   resources: ReadonlyMap<string, readonly string[]>;
   originals: WeakMap<object, SchemaObject>;
   resolver: JsonSchemaReferenceResolver;
-  draft: ReturnType<typeof jsonSchemaDraft>;
+  draft: Draft;
 };
 const rewriteNullablePointers = (
   effective: unknown,
@@ -589,12 +576,12 @@ const rewriteNullablePointers = (
         const authoredHash = authored.indexOf('#');
         const prefix = authoredHash >= 0 ? authored.slice(0, authoredHash) : authored;
         if (root && fragment.startsWith('/')) {
-          const parts = pointerParts(fragment.slice(1));
+          const parts = decodeJsonPointer(fragment);
           // Unused definitions may contain unresolved references. Evaluated
           // references have already passed the same decoding preflight.
           if (parts) {
             const target = relocate([...root, ...parts]).slice(relocate(root).length);
-            value.$ref = `${prefix}#/${target.map(part => part.replace(/~/g, '~0').replace(/\//g, '~1')).join('/')}`;
+            value.$ref = `${prefix}#/${target.map(escapeJsonPointerToken).join('/')}`;
           }
         }
       }
@@ -628,16 +615,15 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
   const evaluated = assertReferenceGraph(schema, false, resolver);
   const inlineTarget = createReferenceInliner(draft, resolver, contexts);
   const caches = new Map<string, WeakMap<object, unknown>>();
-  const explicitOld =
-    isObject(schema) && typeof schema.$schema === 'string' && /draft-0[467]/.test(schema.$schema);
+  const explicitOld = ignoresJsonSchemaReferenceSiblings(schema);
   const active = new WeakSet<object>();
   const originals = new WeakMap<object, SchemaObject>();
   const wrapped: string[][] = [];
   const resources = new Map<string, readonly string[]>([['', []]]);
   let visits = 0;
   const spend = (): void => {
-    if (++visits > 100_000)
-      throw new RangeError('JSON Schema normalization exceeds 100000 visits.');
+    if (++visits > MAX_DEREFERENCED_NODES)
+      throw new RangeError(`JSON Schema normalization exceeds ${MAX_DEREFERENCED_NODES} visits.`);
   };
   const copy = (
     value: unknown,
@@ -687,15 +673,6 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
       }
       const source = value as SchemaObject;
       if (position === 'schema') {
-        if (
-          draft !== '7' &&
-          source.$recursiveRef !== undefined &&
-          source.$recursiveRef !== '#' &&
-          source.$recursiveRef !== ''
-        )
-          throw new Error(
-            'Unsupported JSON Schema keyword $recursiveRef: only the local root is supported.'
-          );
         for (const keyword of compositions) {
           if (
             Object.hasOwn(source, keyword) &&
@@ -703,7 +680,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
           )
             throw new Error(`Invalid JSON Schema ${keyword}: expected a nonempty array.`);
         }
-        for (const keyword of ['$dynamicRef', '$dynamicAnchor']) {
+        for (const keyword of UNSUPPORTED_KEYWORDS) {
           if (Object.hasOwn(source, keyword))
             throw new Error(`Unsupported JSON Schema keyword ${keyword}.`);
         }
@@ -784,9 +761,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
             nextPredicate,
             sameLocation ? references : new Set(),
             [...path, key],
-            literal ||
-              (position === 'schema' &&
-                ['default', 'const', 'enum', 'examples', 'example'].includes(key))
+            literal || (position === 'schema' && literalKeywords.has(key))
           ),
         });
       }
@@ -824,9 +799,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
         }
       }
       const effective =
-        explicitOld && typeof output.$ref === 'string'
-          ? output
-          : normalizeExtensions(output, path, draft);
+        explicitOld && typeof output.$ref === 'string' ? output : normalizeExtensions(output, path);
       if (effective !== output) wrapped.push([...path]);
       originals.set(output, source);
       originals.set(effective, source);
@@ -877,7 +850,7 @@ export const projectJsonSchemaAnnotations = <T>(
       visit(
         child,
         schemaChildPosition(position, key, child, draft),
-        position === 'schema' && ['default', 'const', 'enum', 'examples', 'example'].includes(key)
+        position === 'schema' && literalKeywords.has(key)
       );
   };
   visit(projected, 'schema');

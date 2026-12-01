@@ -25,24 +25,15 @@ const jsonSchema = {
 const zodSchema = jsonSchemaToZod(jsonSchema);
 ```
 
-The root entry builds Zod v3 schemas (`zod/v3`), which every supported zod release ships.
+The converter builds classic Zod 4 schemas (`zod/v4`). Zod 3 is not supported. The `/v4` subpath is a deprecated alias of the package entry point.
 
 ### Object-level keywords and `jsonSchemaToZodShape`
 
 `jsonSchemaToZodShape` converts each entry of `properties` on its own, so assertions that apply to the object as a whole have no place in the shape and are not enforced: `minProperties`, `maxProperties`, `propertyNames`, `uniqueItems`, or a `required` key with no declared property. Keywords on a property (`{ uniqueItems: true, type: 'array' }` as a property schema) are still enforced. When the object-level assertions must hold, use `jsonSchemaToZod`, or check them yourself on the `z.object(shape)` you build.
 
-### Zod v4 schemas
+### Source declarations
 
-The `/v4` entry builds classic Zod v4 schemas (`zod/v4`) with the same function names, so a caller switches by changing the import path:
-
-```typescript
-import { jsonSchemaToZod, jsonSchemaToZodShape } from '@composio/json-schema-to-zod/v4';
-
-const zodSchema = jsonSchemaToZod(jsonSchema);
-const shape = jsonSchemaToZodShape(jsonSchema);
-```
-
-Both builders validate against the same effective JSON Schema. Native models also materialize supported defaults.
+Native models validate against the effective JSON Schema and materialize supported defaults.
 Use `getJsonSchemaSource(model)` to retrieve a fresh copy of the effective declaration, including references and composition assertions:
 
 ```typescript
@@ -52,27 +43,29 @@ const model = jsonSchemaToZod(jsonSchema);
 const declaration = getJsonSchemaSource(model);
 ```
 
-The `/v4` builder also supplies the declaration to native `z.toJSONSchema()`. Third-party Zod v3 exporters cannot reconstruct interpreter guards. Use `getJsonSchemaSource()` when exporting a converted v3 model.
+Converted models also supply the declaration to native `z.toJSONSchema()`.
 
 `withoutDefaults` removes schema defaults before validation and materialization. `withoutDescribes` removes descriptions, titles, and examples. `withoutAnnotations` removes unasserted format and content annotations. Assertion formats and integer types remain in the declaration.
 Literal values inside `const`, `enum`, defaults, and examples remain data.
 
-`/v4` requires zod `>= 4.1.13`: importing it under an older release throws at load time. 4.1.13 is the first release whose `zod/v4` shares its metadata registry across copies through `globalThis`. That check covers only the zod copy that builds the schema. If the code that serializes the schema loads its own copy of zod below 4.1.13 (a framework that depends on zod directly rather than as a peer), that copy reads a separate registry and the descriptions and annotations are lost. Keep every zod copy in the process at 4.1.13 or later.
+The package requires zod `>= 4.1.13`: importing it under an older release throws at load time. 4.1.13 is the first release whose `zod/v4` shares its metadata registry across copies through `globalThis`. That check covers only the zod copy that builds the schema. If the code that serializes the schema loads its own copy of zod below 4.1.13 (a framework that depends on zod directly rather than as a peer), that copy reads a separate registry and the descriptions and annotations are lost. Keep every zod copy in the process at 4.1.13 or later.
 
 ### Supported schema profile
 
+The profile is defined by the repository's [JSON Schema contract](../../../test/fixtures/json-schema/CONTRACT.md).
 Unversioned schemas use Draft 7 vocabulary, accepted OpenAPI extensions, and conjunctive `$ref` siblings.
-Explicit Draft 4, 6, and 7 schemas retain their reference-only sibling behavior. Legacy boolean exclusive bounds are normalized to numeric bounds.
-Explicit 2019-09 and 2020-12 schemas activate their supported composition, dependency, and array keywords.
-Newer keywords in a Draft 7 schema remain annotations.
+An explicit Draft 7 schema keeps reference-only sibling behavior. An explicit Draft 2020-12 schema activates its supported composition, dependency, and array keywords and conjoins `$ref` siblings.
+Any other `$schema`, including Draft 4, Draft 6, and Draft 2019-09, fails at construction with an error naming both supported URIs.
+OpenAPI boolean exclusive bounds are normalized to numeric bounds.
+Newer keywords in a Draft 7 schema and `$recursiveRef`/`$recursiveAnchor` in either dialect remain annotations.
 
 Named object properties are closed by default. Composition branches share inferred closure at the enclosing instance location.
 Authored `additionalProperties: true` keeps an object open. Authored `additionalProperties: false` applies at its original branch.
 
 Local pointers, resource identifiers, anchors, and productive property or array recursion are supported.
 External references, unresolved references, and reference cycles that consume no input fail at construction.
-Dynamic references and anchors are unsupported. Active `$recursiveRef` supports only the local root (`#` or an empty reference).
-Every active schema node must use the root document's supported dialect profile. The profile includes reference-sibling behavior. Same-profile schema URI aliases are accepted.
+Dynamic references and anchors are unsupported.
+Every evaluated schema node must use the root document's supported dialect profile. The profile includes reference-sibling behavior. Same-profile schema URI aliases are accepted.
 These boundaries do not constitute complete conformance to every version of JSON Schema.
 
 The asserted formats are `email`, `hostname`, `ip`, `ipv4`, `ipv6`, `uri`, `uuid`, `date-time`, `time`, `date`, and `duration`.
@@ -85,7 +78,7 @@ Validation does not generate code or evaluate schema expressions.
 ### Defaults and model edits
 
 Defaults never make required input optional. Invalid authored defaults and conflicting `allOf` defaults fail at construction in the default-preserving profile.
-Recursive default expansion must terminate. Defaults combined with active `$recursiveRef` require `withoutDefaults: true`.
+Recursive default expansion must terminate.
 If materialized defaults would violate an enclosing assertion, parsing returns the original valid input unchanged.
 Default values are copied for every parse.
 
@@ -105,6 +98,6 @@ You can pass a function to the `parserOverride` option, which represents a funct
 
 This is a fork of [`json-schema-to-zod`](https://github.com/StefanTerdell/json-schema-to-zod).
 
-An explicit `/validation` draft option selects the effective root `$schema` before normalization and preflight.
+An explicit `/validation` draft option (`'7'` or `'2020-12'`) selects the effective root `$schema` before normalization and preflight.
 The option takes precedence over an authored root schema URI without mutating your source object.
 Omitting the option preserves the authored or unversioned profile.

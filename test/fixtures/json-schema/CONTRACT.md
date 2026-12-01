@@ -36,7 +36,7 @@ Construction must fail with `unsupported-dialect` when `$schema`:
 
 The rule applies to every `$schema` at an active schema position, including embedded resources. The error message must name `$schema`, the Draft 7 URI, and the Draft 2020-12 URI, so the author can fix the document without reading this page.
 
-A document uses one dialect. A different supported `$schema` at an active subschema fails with `unsupported-vocabulary`.
+A document uses one dialect. A `$schema` naming a *different supported* dialect fails with `unsupported-vocabulary` when its subschema becomes active: a definition no reference reaches stays inert data, and a definition that is used fails at construction. An unused definition naming an unsupported dialect still fails at construction, because no active reading of the document can make it valid.
 
 Keywords from another dialect are inactive data, not assertions. For example, `prefixItems` in a Draft 7 document and `additionalItems` in a Draft 2020-12 document constrain nothing. `contract.json` lists the inactive keywords per dialect. `$dynamicRef` and `$dynamicAnchor` are unsupported at active positions and fail with `unsupported-vocabulary`.
 

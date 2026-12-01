@@ -1,13 +1,13 @@
+import { backend, type ZodType } from '../backend/zod';
 import { parseSchema } from './parse-schema';
 import { createWholeSchemaGuard, guardSchemaAt } from '../whole-schema-validation';
 import type { ParseContext } from '../context';
 import type { JsonSchemaObject, JsonSchema } from '../types';
 
-export const parseOneOf = <S>(
+export const parseOneOf = (
   jsonSchema: JsonSchemaObject & { oneOf: JsonSchema[] },
-  ctx: ParseContext<S>
-): S => {
-  const { backend } = ctx;
+  ctx: ParseContext
+): ZodType => {
   if (jsonSchema.oneOf.length === 1) {
     return parseSchema(jsonSchema.oneOf[0], {
       ...ctx,

@@ -1,26 +1,32 @@
-import { z } from 'zod/v3';
+import type { ZodType } from 'zod/v4';
 import { JsonSchemaRefResolutionError, JsonSchemaToZodError } from '../errors';
 import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
 import { createJsonSchemaValidatorAt } from '@composio/json-schema-to-zod/validation';
 import {
   createJsonSchemaReferenceResolver,
+  decodeJsonPointer,
+  escapeJsonPointerToken,
+  ignoresJsonSchemaReferenceSiblings,
   jsonSchemaDraft,
   schemaChildPosition,
   type SchemaPosition,
 } from '@composio/json-schema-to-zod/schema-policy';
+import {
+  MAX_DEREFERENCED_NODES,
+  MAX_NODE_DEPTH,
+  MAX_NULL_CHECK_DEPTH,
+  MAX_NULL_CHECK_NODES,
+  MAX_REF_CHAIN_DEPTH,
+} from './jsonSchemaContract';
 import logger from './logger';
 import { isPlainObject } from './modifiers/FileToolModifier.utils.neutral';
 
-const MAX_REF_CHAIN_DEPTH = 100;
-const MAX_NODE_DEPTH = 512;
-// Bounds the nodes one `dereferenceJsonSchema` call visits. Inlining copies a
-// target once per `$ref` to it, so `$defs` whose entries each reference the next
-// one twice expand exponentially while staying under both depth caps. The
-// largest recorded Composio schemas visit about 2,600 nodes.
-const MAX_DEREFERENCED_NODES = 100_000;
-// Bounds on one null-acceptance check; past either, null is not proven accepted.
-const MAX_NULL_CHECK_DEPTH = 64;
-const MAX_NULL_CHECK_NODES = 2_000;
+// `MAX_DEREFERENCED_NODES` bounds the nodes one `dereferenceJsonSchema` call
+// visits. Inlining copies a target once per `$ref` to it, so `$defs` whose
+// entries each reference the next one twice expand exponentially while staying
+// under both depth caps. The largest recorded Composio schemas visit about
+// 2,600 nodes. The null-check bounds cap one null-acceptance check; past
+// either, null is not proven accepted.
 const CYCLE_BREAK_SENTINEL = { type: 'object', additionalProperties: true } as const;
 
 const REFERENCE_CONTROLS = new Set(['$id', 'id', '$anchor', '$recursiveAnchor']);
@@ -120,9 +126,6 @@ const REF_RESOLUTION_FIXES = [
   'External $ref pointers (http://, https://, file://, …) are not resolved by the SDK',
 ];
 
-const decodePointerSegment = (segment: string): string =>
-  segment.replace(/~1/g, '/').replace(/~0/g, '~');
-
 /**
  * Tagged result of attempting to resolve a `$ref`. `failedAt` is populated
  * only for the segment-walk path so strict-mode error meta stays identical
@@ -154,18 +157,11 @@ const tryStep = (cursor: unknown, segment: string): ResolutionResult => {
   return { kind: 'ok', value: obj[segment] };
 };
 
+/** Resolves a local reference: `''`, or a `#` fragment holding a JSON Pointer. */
 const tryResolvePointer = (root: Record<string, unknown>, pointer: string): ResolutionResult => {
   if (pointer === '#' || pointer === '') return { kind: 'ok', value: root };
-  try {
-    pointer = decodeURIComponent(pointer);
-  } catch {
-    return { kind: 'unresolved', reason: 'malformed-pointer' };
-  }
-  if (!pointer.startsWith('#/')) {
-    return { kind: 'unresolved', reason: 'malformed-pointer' };
-  }
-  if (/~(?:[^01]|$)/.test(pointer)) return { kind: 'unresolved', reason: 'malformed-pointer' };
-  const segments = pointer.slice(2).split('/').map(decodePointerSegment);
+  const segments = decodeJsonPointer(pointer.slice(1));
+  if (segments === undefined) return { kind: 'unresolved', reason: 'malformed-pointer' };
   let cursor: unknown = root;
   for (const seg of segments) {
     const step = tryStep(cursor, seg);
@@ -341,10 +337,9 @@ export function dereferenceJsonSchema<T = unknown>(
       const nextRefs = new Set(visitedRefs).add(reference);
       const resolved = walk(target, nextRefs, chainDepth + 1, nodeDepth + 1, 'schema');
 
-      // Unversioned tool schemas honor adjacent assertions. Explicit older
-      // dialects retain their reference-only semantics.
-      if (typeof root.$schema === 'string' && /draft-(?:04|06|07)\//.test(root.$schema))
-        return resolved;
+      // Unversioned and Draft 2020-12 schemas honor adjacent assertions; a
+      // declared Draft 7 document keeps its reference-only semantics.
+      if (ignoresJsonSchemaReferenceSiblings(root)) return resolved;
       const siblings: Record<string, unknown> = { ...node };
       delete siblings.$ref;
       if (node === root) {
@@ -536,7 +531,7 @@ export const removeNonRequiredProperties = <
  * // })
  * ```
  */
-export function jsonSchemaToZodSchema<T extends z.ZodTypeAny>(
+export function jsonSchemaToZodSchema<T extends ZodType = ZodType>(
   jsonSchema: Record<string, unknown>,
   { strict }: { strict?: boolean } = {
     strict: false,
@@ -748,7 +743,7 @@ function resolveLocalRefs(
 ): unknown {
   let current = node;
   const siblings: Record<string, unknown>[] = [];
-  const oldDialect = typeof root.$schema === 'string' && /draft-0[467]/.test(root.$schema);
+  const oldDialect = ignoresJsonSchemaReferenceSiblings(root);
   for (let hops = 0; hops < MAX_REF_CHAIN_DEPTH; hops++) {
     if (!isPlainObject(current) || typeof current.$ref !== 'string') break;
     const target = resolver.resolve(current, current.$ref);
@@ -797,7 +792,7 @@ function createNullCheck(
   followRefs = true
 ): (schema: unknown) => boolean {
   const resolver = createJsonSchemaReferenceResolver(root);
-  const oldDialect = typeof root.$schema === 'string' && /draft-0[467]/.test(root.$schema);
+  const oldDialect = ignoresJsonSchemaReferenceSiblings(root);
   // Markers for what an answer leans on, besides the depth of a node on the path.
   const NOTHING = MAX_NULL_CHECK_DEPTH + 1;
   const A_BOUND = -1;
@@ -911,6 +906,136 @@ function createNullCheck(
   return accepts;
 }
 
+/** Object keywords a strict projection cannot conjoin with a `$ref` beside them. */
+const OBJECT_ASSERTION_KEYWORDS = [
+  'properties',
+  'required',
+  'additionalProperties',
+  'minProperties',
+  'maxProperties',
+  'patternProperties',
+  'propertyNames',
+  'dependentSchemas',
+  'dependentRequired',
+  'dependencies',
+  'unevaluatedProperties',
+];
+
+/** What one strict projection collects while it rewrites a document. */
+type StrictProjection = {
+  root: Record<string, unknown>;
+  unsupported: StrictSchemaIncompatibility[];
+  /** Resolved references, re-checked against the rewritten schema. */
+  references: { path: string; ref: string }[];
+  recordChange: (change: StrictSchemaChange) => void;
+  /** Null acceptance of the strict output. */
+  acceptsNull: (schema: unknown) => boolean;
+};
+
+/**
+ * Closes one strict schema node whose children are already rewritten: a
+ * `$ref` keeps pointing at its normalized definition, and an object lists
+ * every property as required, widening the optional ones to accept `null`.
+ * `node` is the node before its children were rewritten; `out` after.
+ */
+function normalizeStrictNode(
+  node: Record<string, unknown>,
+  out: Record<string, unknown>,
+  path: string,
+  projection: StrictProjection
+): Record<string, unknown> {
+  if (typeof node.$ref === 'string') {
+    if (
+      OBJECT_ASSERTION_KEYWORDS.some(keyword => Object.hasOwn(node, keyword)) ||
+      node.type === 'object' ||
+      (Array.isArray(node.type) && node.type.includes('object'))
+    ) {
+      projection.unsupported.push({
+        path,
+        keyword: '$ref',
+        detail: 'object assertions beside $ref require a separate strict projection',
+      });
+    }
+    const resolution =
+      node.$ref === '#' || node.$ref.startsWith('#/')
+        ? tryResolvePointer(projection.root, node.$ref)
+        : ({ kind: 'unresolved', reason: 'malformed-pointer' } as const);
+    if (resolution.kind === 'unresolved') {
+      projection.unsupported.push({
+        path,
+        keyword: '$ref',
+        detail: `unresolved $ref "${node.$ref}"`,
+      });
+    } else {
+      projection.references.push({ path, ref: node.$ref });
+    }
+    // The referenced definition is normalized where it is declared.
+    return out;
+  }
+
+  const declaresObjectType =
+    out.type === 'object' || (Array.isArray(out.type) && out.type.includes('object'));
+  if (!declaresObjectType && !isPlainObject(out.properties)) return out;
+  if (out.properties !== undefined && !isPlainObject(out.properties)) return out;
+
+  const properties: Record<string, unknown> = {};
+  if (isPlainObject(out.properties)) {
+    for (const [name, propertySchema] of Object.entries(out.properties)) {
+      setOwn(properties, name, propertySchema);
+    }
+  }
+  const declaredRequired = new Set(
+    Array.isArray(out.required) ? out.required.filter(entry => typeof entry === 'string') : []
+  );
+  for (const [name, propertySchema] of Object.entries(properties)) {
+    if (typeof propertySchema === 'boolean') {
+      projection.unsupported.push({
+        path: joinPath(path, `properties.${name}`),
+        keyword: 'properties',
+        detail: 'boolean subschema',
+      });
+      continue;
+    }
+    if (declaredRequired.has(name) || !isPlainObject(propertySchema)) continue;
+    setOwn(properties, name, widenToNullable(propertySchema, projection.acceptsNull));
+    projection.recordChange({
+      path: joinPath(path, `properties.${name}`),
+      reason: 'optional-property-nullable',
+      detail: `property "${name}" is now required and accepts null`,
+    });
+  }
+
+  const acceptsDynamicKeys =
+    out.additionalProperties === true || isPlainObject(out.additionalProperties);
+  if (acceptsDynamicKeys) {
+    projection.unsupported.push({
+      path,
+      keyword: 'additionalProperties',
+      detail: 'object accepts arbitrary keys',
+    });
+  } else if (out.patternProperties !== undefined) {
+    projection.unsupported.push({
+      path,
+      keyword: 'patternProperties',
+      detail: 'object accepts pattern-matched keys',
+    });
+  } else if (Object.keys(properties).length === 0 && out.additionalProperties === undefined) {
+    projection.unsupported.push({
+      path,
+      keyword: 'properties',
+      detail: 'free-form object accepts arbitrary keys',
+    });
+  }
+
+  return {
+    ...out,
+    ...(out.type === undefined ? { type: 'object' } : {}),
+    properties,
+    required: Object.keys(properties),
+    ...(acceptsDynamicKeys ? {} : { additionalProperties: false }),
+  };
+}
+
 /**
  * Normalizes a tool parameter schema for OpenAI structured outputs
  * (`strict: true`) at every depth, following the contract OpenAI documents:
@@ -946,8 +1071,7 @@ function createNullCheck(
 export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
   const changes: StrictSchemaChange[] = [];
   const unsupported: StrictSchemaIncompatibility[] = [];
-  // Resolved references, re-checked against the rewritten schema.
-  const references: { path: string; ref: string }[] = [];
+  const references: StrictProjection['references'] = [];
   let totalChanges = 0;
   const recordChange = (change: StrictSchemaChange): void => {
     totalChanges += 1;
@@ -955,8 +1079,14 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
   };
 
   const root: Record<string, unknown> = isPlainObject(schema) ? schema : {};
-  const acceptsNullInOutput = createNullCheck(root, true);
   const acceptsNullWithoutRefs = createNullCheck(root, true, false);
+  const projection: StrictProjection = {
+    root,
+    unsupported,
+    references,
+    recordChange,
+    acceptsNull: createNullCheck(root, true),
+  };
 
   function walkChildren(
     node: Record<string, unknown>,
@@ -1069,110 +1199,7 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
     depth: number,
     path: string
   ): Record<string, unknown> {
-    const out = walkChildren(node, mode, depth, path);
-
-    if (typeof node.$ref === 'string') {
-      if (
-        [
-          'properties',
-          'required',
-          'additionalProperties',
-          'minProperties',
-          'maxProperties',
-          'patternProperties',
-          'propertyNames',
-          'dependentSchemas',
-          'dependentRequired',
-          'dependencies',
-          'unevaluatedProperties',
-        ].some(keyword => Object.hasOwn(node, keyword)) ||
-        node.type === 'object' ||
-        (Array.isArray(node.type) && node.type.includes('object'))
-      ) {
-        unsupported.push({
-          path,
-          keyword: '$ref',
-          detail: 'object assertions beside $ref require a separate strict projection',
-        });
-      }
-      const resolution =
-        node.$ref === '#' || node.$ref.startsWith('#/')
-          ? tryResolvePointer(root, node.$ref)
-          : ({ kind: 'unresolved', reason: 'malformed-pointer' } as const);
-      if (resolution.kind === 'unresolved') {
-        unsupported.push({
-          path,
-          keyword: '$ref',
-          detail: `unresolved $ref "${node.$ref}"`,
-        });
-      } else {
-        references.push({ path, ref: node.$ref });
-      }
-      // The referenced definition is normalized where it is declared.
-      return out;
-    }
-
-    const declaresObjectType =
-      out.type === 'object' || (Array.isArray(out.type) && out.type.includes('object'));
-    if (!declaresObjectType && !isPlainObject(out.properties)) return out;
-    if (out.properties !== undefined && !isPlainObject(out.properties)) return out;
-
-    const properties: Record<string, unknown> = {};
-    if (isPlainObject(out.properties)) {
-      for (const [name, propertySchema] of Object.entries(out.properties)) {
-        setOwn(properties, name, propertySchema);
-      }
-    }
-    const declaredRequired = new Set(
-      Array.isArray(out.required) ? out.required.filter(entry => typeof entry === 'string') : []
-    );
-    for (const [name, propertySchema] of Object.entries(properties)) {
-      if (typeof propertySchema === 'boolean') {
-        unsupported.push({
-          path: joinPath(path, `properties.${name}`),
-          keyword: 'properties',
-          detail: 'boolean subschema',
-        });
-        continue;
-      }
-      if (declaredRequired.has(name) || !isPlainObject(propertySchema)) continue;
-      setOwn(properties, name, widenToNullable(propertySchema, acceptsNullInOutput));
-      recordChange({
-        path: joinPath(path, `properties.${name}`),
-        reason: 'optional-property-nullable',
-        detail: `property "${name}" is now required and accepts null`,
-      });
-    }
-
-    const acceptsDynamicKeys =
-      out.additionalProperties === true || isPlainObject(out.additionalProperties);
-    if (acceptsDynamicKeys) {
-      unsupported.push({
-        path,
-        keyword: 'additionalProperties',
-        detail: 'object accepts arbitrary keys',
-      });
-    } else if (out.patternProperties !== undefined) {
-      unsupported.push({
-        path,
-        keyword: 'patternProperties',
-        detail: 'object accepts pattern-matched keys',
-      });
-    } else if (Object.keys(properties).length === 0 && out.additionalProperties === undefined) {
-      unsupported.push({
-        path,
-        keyword: 'properties',
-        detail: 'free-form object accepts arbitrary keys',
-      });
-    }
-
-    return {
-      ...out,
-      ...(out.type === undefined ? { type: 'object' } : {}),
-      properties,
-      required: Object.keys(properties),
-      ...(acceptsDynamicKeys ? {} : { additionalProperties: false }),
-    };
+    return normalizeStrictNode(node, walkChildren(node, mode, depth, path), path, projection);
   }
 
   const normalized = walk(root, 'schema', 0, '');
@@ -1244,12 +1271,7 @@ function createBranchSelector(root: Record<string, unknown>) {
     for (const [key, child] of Object.entries(node)) {
       const childPosition = schemaChildPosition(position, key, child);
       if (childPosition !== 'value')
-        index(
-          child,
-          childPosition,
-          `${pointer}/${key.replace(/~/g, '~0').replace(/\//g, '~1')}`,
-          depth + 1
-        );
+        index(child, childPosition, `${pointer}/${escapeJsonPointerToken(key)}`, depth + 1);
     }
   };
   index(root, 'schema', '#', 0);

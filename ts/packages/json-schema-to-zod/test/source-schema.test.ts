@@ -1,8 +1,7 @@
 import Ajv from 'ajv';
-import Ajv2019 from 'ajv/dist/2019.js';
 import Ajv2020 from 'ajv/dist/2020.js';
 import { describe, expect, it } from 'vitest';
-import * as z3 from 'zod/v3';
+import * as z from 'zod/v4';
 
 import { getJsonSchemaSource, jsonSchemaToZod } from '../src/index';
 import { jsonSchemaSourceChanged, retainJsonSchemaSource } from '../src/source-schema';
@@ -25,12 +24,7 @@ const sourceOracle = (source: unknown) => {
     formats: jsonSchemaFormats,
   };
   const draft = schemaDraft(source);
-  const oracle =
-    draft === '2020-12'
-      ? new Ajv2020(options)
-      : draft === '2019-09'
-        ? new Ajv2019(options)
-        : new Ajv(options);
+  const oracle = draft === '2020-12' ? new Ajv2020(options) : new Ajv(options);
   return oracle.compile(source as object | boolean);
 };
 
@@ -72,6 +66,8 @@ describe.each(builders)('source schema contract ($name)', builder => {
     'rejects the shared unsupported schema $id at construction',
     ({ schema, error }) => {
       const messages = {
+        'unsupported-dialect':
+          /Unsupported JSON Schema dialect .* in \$schema\. Declare \$schema as http:\/\/json-schema\.org\/draft-07\/schema# or https:\/\/json-schema\.org\/draft\/2020-12\/schema/,
         'unsupported-vocabulary': /Unsupported JSON Schema keyword/,
         'unsupported-pattern': /Invalid pattern/,
         'nonproductive-reference-cycle':
@@ -225,12 +221,12 @@ describe('source invalidation', () => {
     const model = jsonSchemaToZod({
       type: 'object',
       properties: { name: { type: 'string' } },
-    }) as z3.AnyZodObject;
+    }) as z.ZodObject;
     expect(getJsonSchemaSource(model.describe('New name'))).toMatchObject({
       description: 'New name',
     });
     for (const changed of [
-      model.extend({ age: z3.number() }),
+      model.extend({ age: z.number() }),
       model.partial(),
       model.passthrough(),
       model.refine(() => true),
@@ -239,7 +235,7 @@ describe('source invalidation', () => {
     }
   });
 
-  it.each([{ parserOverride: () => z3.any() }])(
+  it.each([{ parserOverride: () => z.any() }])(
     'does not advertise unchanged source after conversion options %j',
     options => {
       expect(getJsonSchemaSource(jsonSchemaToZod({ type: 'string' }, options))).toBeUndefined();

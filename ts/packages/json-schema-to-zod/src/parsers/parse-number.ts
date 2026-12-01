@@ -1,4 +1,4 @@
-import type { ZodBackend } from '../backend/types';
+import { backend, type ZodType } from '../backend/zod';
 import type { JsonSchemaObject } from '../types';
 import { extendSchemaWithMessage } from '../utils/extend-schema';
 
@@ -7,9 +7,8 @@ type DecimalInteger = {
   readonly scale: number;
 };
 
-const toDecimalInteger = (value: number): DecimalInteger | undefined => {
-  if (!Number.isFinite(value)) return undefined;
-
+/** Zod 4 numbers and normalized schema numbers are finite, so `value` is too. */
+const toDecimalInteger = (value: number): DecimalInteger => {
   const negative = value < 0;
   const [coefficient, exponentText] = Math.abs(value).toString().toLowerCase().split('e');
   const exponent = exponentText === undefined ? 0 : Number(exponentText);
@@ -28,8 +27,7 @@ const toDecimalInteger = (value: number): DecimalInteger | undefined => {
 
 const isJsonMultipleOf = (value: number, multiple: number): boolean => {
   const dividend = toDecimalInteger(value);
-  if (!dividend) return false;
-  const divisor = toDecimalInteger(multiple)!;
+  const divisor = toDecimalInteger(multiple);
 
   const scale = Math.max(dividend.scale, divisor.scale);
   const scaledDividend = dividend.integer * 10n ** BigInt(scale - dividend.scale);
@@ -37,10 +35,9 @@ const isJsonMultipleOf = (value: number, multiple: number): boolean => {
   return scaledDividend % scaledDivisor === 0n;
 };
 
-export const parseNumber = <S>(
-  jsonSchema: JsonSchemaObject & { type: 'number' | 'integer' },
-  backend: ZodBackend<S>
-): S => {
+export const parseNumber = (
+  jsonSchema: JsonSchemaObject & { type: 'number' | 'integer' }
+): ZodType => {
   let zodSchema = backend.number();
 
   if (jsonSchema.type === 'integer') {

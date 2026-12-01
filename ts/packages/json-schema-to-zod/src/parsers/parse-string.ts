@@ -1,14 +1,14 @@
+import { backend, type ZodType } from '../backend/zod';
 import { isAssertedStringFormat } from '../annotations';
 import type { ParseContext } from '../context';
 import type { JsonSchemaObject } from '../types';
 import { compilePattern } from '../utils/compile-pattern';
 import { extendSchemaWithMessage } from '../utils/extend-schema';
 
-export const parseString = <S>(
+export const parseString = (
   jsonSchema: JsonSchemaObject & { type: 'string' },
-  ctx: Pick<ParseContext<S>, 'path' | 'backend'>
-): S => {
-  const { backend } = ctx;
+  ctx: Pick<ParseContext, 'path'>
+): ZodType => {
   let zodSchema = backend.string();
 
   zodSchema = extendSchemaWithMessage(zodSchema, jsonSchema, 'format', (zs, format, errorMsg) =>

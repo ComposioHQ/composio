@@ -1,6 +1,9 @@
-import type { Validator } from '@cfworker/json-schema';
-import { createJsonSchemaValidator } from '@composio/json-schema-to-zod/validation';
-import type { OutputUnit, SchemaDraft } from '@cfworker/json-schema';
+import type { OutputUnit, Validator } from '@cfworker/json-schema';
+import { decodeJsonPointer } from '@composio/json-schema-to-zod/schema-policy';
+import {
+  createJsonSchemaValidator,
+  type JsonSchemaDraft,
+} from '@composio/json-schema-to-zod/validation';
 import { Schema } from 'effect';
 
 export type JsonSchemaValidationIssue = {
@@ -11,7 +14,8 @@ export type JsonSchemaValidationIssue = {
 };
 
 export type JsonSchemaToEffectSchemaOptions = {
-  readonly draft?: SchemaDraft;
+  /** Validate with this dialect instead of the document's own `$schema`. */
+  readonly draft?: JsonSchemaDraft;
   readonly formatIssues?: (
     issues: ReadonlyArray<JsonSchemaValidationIssue>
   ) => ReadonlyArray<string>;
@@ -19,26 +23,22 @@ export type JsonSchemaToEffectSchemaOptions = {
 
 type JsonObject = Record<string, unknown>;
 
-const decodePointer = (pointer: string): ReadonlyArray<string> => {
-  if (pointer === '#' || pointer === '') {
-    return [];
-  }
+/**
+ * The instance path an interpreter location (`#/a/0`) names; `[]` for the
+ * root. The interpreter encodes these pointers itself, so they always decode.
+ */
+const instancePath = (location: string): ReadonlyArray<PropertyKey> =>
+  decodeJsonPointer(location.slice(1))!.map(part =>
+    /^(?:0|[1-9]\d*)$/.test(part) ? Number(part) : part
+  );
 
-  const fragment = pointer.slice(1);
-  return decodeURIComponent(fragment)
-    .split('/')
-    .slice(1)
-    .map(part => part.replace(/~1/g, '/').replace(/~0/g, '~'));
-};
+// The interpreter reports property names only inside its messages. A message
+// that does not match leaves the issue at its location instead of failing.
+const propertyNameFromError = (error: OutputUnit): string | undefined =>
+  /^Property "([\s\S]*)" does not match additional properties schema\./.exec(error.error)?.[1];
 
-const instancePath = (pointer: string): ReadonlyArray<PropertyKey> =>
-  decodePointer(pointer).map(part => (/^(?:0|[1-9]\d*)$/.test(part) ? Number(part) : part));
-
-const propertyNameFromError = (error: OutputUnit): string =>
-  error.error.match(/^Property "([\s\S]*)" does not match additional properties schema\./)![1];
-
-const requiredNameFromError = (error: OutputUnit): string =>
-  error.error.match(/required property "([\s\S]*)"/)![1];
+const requiredNameFromError = (error: OutputUnit): string | undefined =>
+  /required property "([\s\S]*)"/.exec(error.error)?.[1];
 
 const hasSpecificChildError = (errors: ReadonlyArray<OutputUnit>, error: OutputUnit): boolean =>
   errors.some(
@@ -58,20 +58,19 @@ const mapValidationErrors = (
     if (error.keyword !== 'additionalProperties') {
       continue;
     }
+    ignored.add(error);
     const key = propertyNameFromError(error);
     // The interpreter emits the failed child immediately after its wrapper.
     // A direct false child identifies authored additionalProperties:false;
     // schema-valued constraints keep their more specific child diagnostics.
-    const child = errors[index + 1]!;
-    if (child.keyword === 'false') {
-      ignored.add(child);
-      const keys = unknownByLocation.get(error.instanceLocation) ?? [];
-      keys.push(key);
-      unknownByLocation.set(error.instanceLocation, keys);
-      ignored.add(error);
-    } else {
-      ignored.add(error);
+    const child = errors[index + 1];
+    if (key === undefined || child?.keyword !== 'false') {
+      continue;
     }
+    ignored.add(child);
+    const keys = unknownByLocation.get(error.instanceLocation) ?? [];
+    keys.push(key);
+    unknownByLocation.set(error.instanceLocation, keys);
   }
 
   const issues: Array<JsonSchemaValidationIssue> = [];

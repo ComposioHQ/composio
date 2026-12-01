@@ -1,32 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { z } from 'zod/v3';
 import { z as z4 } from 'zod/v4';
-
-const producer = vi.hoisted(() => ({ broken: false, bareObject: false }));
-vi.mock('zod-to-json-schema', async importOriginal => {
-  const actual = await importOriginal<typeof import('zod-to-json-schema')>();
-  return {
-    ...actual,
-    default: (...args: Parameters<typeof actual.default>) =>
-      producer.broken
-        ? {}
-        : producer.bareObject
-          ? { definitions: { schema: { type: 'object' } } }
-          : actual.default(...args),
-  };
-});
 import { zodObjectSchemaToJsonSchema, zodSchemaToJsonSchema } from '../../src/utils/zodSchema';
 
-describe('native schema export failures', () => {
-  it('reports a malformed upstream named-definition response', () => {
-    producer.broken = true;
-    try {
-      expect(() => zodSchemaToJsonSchema(z.string(), 'Arguments')).toThrow(
-        'Expected definition "Arguments"'
-      );
-    } finally {
-      producer.broken = false;
-    }
+describe('native schema export', () => {
+  it('rejects a Zod 3 schema with one actionable message', () => {
+    expect(() => zodSchemaToJsonSchema(z.string(), 'Arguments')).toThrow(
+      'Custom tool schemas must use Zod 4; Zod 3 schemas are no longer converted. ' +
+        'Rebuild the schema with zod >= 4.1.13, or pass a JSON Schema document directly.'
+    );
+    expect(() => zodSchemaToJsonSchema(z.object({}) as never)).toThrow(
+      'Custom tool schemas must use Zod 4'
+    );
   });
 
   it('exports a Zod 4 object with no required fields', () => {
@@ -36,12 +21,9 @@ describe('native schema export failures', () => {
     });
   });
 
-  it('normalizes a native object producer that omits its empty property map', () => {
-    producer.bareObject = true;
-    try {
-      expect(zodObjectSchemaToJsonSchema(z.object({}))).toEqual({ type: 'object', properties: {} });
-    } finally {
-      producer.bareObject = false;
-    }
+  it('rejects a Zod 3 object schema at the object boundary', () => {
+    expect(() => zodObjectSchemaToJsonSchema(z.object({}))).toThrow(
+      'Custom tool schemas must use Zod 4'
+    );
   });
 });

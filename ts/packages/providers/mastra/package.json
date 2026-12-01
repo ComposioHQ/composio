@@ -47,7 +47,7 @@
   "peerDependencies": {
     "@composio/core": "workspace:^",
     "@mastra/core": "^1.46.0",
-    "zod": "^3.25 || ^4"
+    "zod": ">=4.1.13 <5"
   },
   "devDependencies": {
     "@composio/core": "workspace:*",

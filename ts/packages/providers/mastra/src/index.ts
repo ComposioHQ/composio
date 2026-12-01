@@ -173,9 +173,9 @@ export class MastraProvider extends BaseAgenticProvider<
         // so a null the tool's own schema does not accept means "omitted".
         const result = await executeTool(
           tool.slug,
-          await sourceValidator.parseAsync(
+          (await sourceValidator.parseAsync(
             strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
-          )
+          )) as Record<string, unknown>
         );
         return result;
       },

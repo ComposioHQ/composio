@@ -69,12 +69,10 @@
     "typescript": "catalog:",
     "vitest": "catalog:",
     "zod": "^4.6.7",
-    "zod-3-25": "npm:zod@3.25.76",
-    "zod-floor": "npm:zod@4.1.13",
-    "zod-to-json-schema": "catalog:"
+    "zod-floor": "npm:zod@4.1.13"
   },
   "peerDependencies": {
-    "zod": ">=3.25.76 <5"
+    "zod": ">=4.1.13 <5"
   },
   "dependencies": {
     "@cfworker/json-schema": "^4.1.6",

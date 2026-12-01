@@ -12,13 +12,6 @@ import { formatAnnotations, validatorForDeclaration } from './schema-oracle';
 type Json = Record<string, unknown>;
 let recordedExecutions = 0;
 const schemaDocument = z.record(z.string(), z.unknown());
-const formatProfileDisagreements = new Set([
-  'format-email-assertions',
-  'format-date-time-assertions',
-  'format-email-boundaries',
-  'format-duration-boundaries',
-  'format-assertions-type-scoped',
-]);
 
 export const toolForSchema = (schema: Json): Tool =>
   ({
@@ -143,7 +136,15 @@ export const providerSchemaContract = (
           );
         expect(error).toBeInstanceOf(Error);
         const message = String(error);
-        if (testCase.error === 'unsupported-vocabulary') {
+        if (testCase.error === 'unsupported-dialect') {
+          expect(message).toMatch(/unsupported json schema dialect/i);
+          for (const fragment of [
+            '$schema',
+            'http://json-schema.org/draft-07/schema#',
+            'https://json-schema.org/draft/2020-12/schema',
+          ])
+            expect(message).toContain(fragment);
+        } else if (testCase.error === 'unsupported-vocabulary') {
           expect(message).toMatch(/unsupported/i);
           expect(message).toContain(testCase.keyword);
         } else if (testCase.error === 'unsupported-pattern') {
@@ -192,13 +193,13 @@ export const providerSchemaContract = (
                 providerInputs?.[provider.split('/').slice(0, 2).join('/')] ??
                 instance.input
             );
-            const oracleAccepted = validate(structuredClone(providerInput));
-            if (oracleAccepted !== accepted && formatProfileDisagreements.has(testCase.id)) {
-              expect(Object.keys(annotatedFormats).length).toBeGreaterThan(0);
-              expect(formatAnnotations(emitted)).toMatchObject(annotatedFormats);
-            } else {
-              expect(oracleAccepted, JSON.stringify({ providerInput, emitted })).toBe(accepted);
-            }
+            // The oracle grades the emitted declaration with Ajv's format
+            // profile; where that profile differs, the case records its answer.
+            const oracleExpected = instance.ajv?.accepted ?? accepted;
+            expect(
+              validate(structuredClone(providerInput)),
+              JSON.stringify({ providerInput, emitted })
+            ).toBe(oracleExpected);
             if (harness.invoke) {
               const result = await harness.invoke(structuredClone(providerInput));
               expect(result.accepted, `invoke ${JSON.stringify({ providerInput, result })}`).toBe(

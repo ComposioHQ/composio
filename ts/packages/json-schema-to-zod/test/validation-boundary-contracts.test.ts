@@ -8,6 +8,7 @@ import {
   createJsonSchemaValidator as createInterpreter,
   guardSchemaAt,
 } from '../src/whole-schema-validation';
+import { jsonSchemaToZod } from '../src/index';
 import type { JsonSchema } from '../src/types';
 
 describe('pure validation boundaries', () => {
@@ -185,12 +186,6 @@ describe('interpreter compatibility boundaries', () => {
     }
   );
 
-  it('retains modern assertions when a caller requests legacy Draft 4 compatibility', () => {
-    const validate = createInterpreter({ const: 'fixed' }, '4');
-    expect(validate('fixed').valid).toBe(true);
-    expect(validate('other').valid).toBe(false);
-  });
-
   it('follows renamed pattern-key pointers into explicitly referenced extension schemas', () => {
     const pattern = '^a\\_b$';
     const source = {
@@ -207,5 +202,42 @@ describe('interpreter compatibility boundaries', () => {
     const validate = createJsonSchemaValidator(source);
     expect(validate({ object: { a_b: 1 }, value: 2, second: 3 }).valid).toBe(true);
     expect(validate({ object: { a_b: 1 }, value: 'wrong' }).valid).toBe(false);
+  });
+
+  it.each([
+    ['component-encoded', '%5Ea%5C_b%24'],
+    ['URI-encoded', encodeURI('^a\\_b$')],
+    ['raw', '^a\\_b$'],
+  ])('resolves a %s pattern-key pointer at validation as at construction', (_, token) => {
+    const source = {
+      $defs: {
+        inner: { type: 'object', patternProperties: { '^a\\_b$': { type: 'number' } } },
+      },
+      type: 'object',
+      properties: { p: { $ref: `#/$defs/inner/patternProperties/${token}` } },
+    } as const satisfies JsonSchema;
+    const validate = createJsonSchemaValidator(source);
+    expect(validate({ p: 5 }).valid).toBe(true);
+    expect(validate({ p: 'five' }).valid).toBe(false);
+  });
+
+  it('resolves a percent-encoded definition name the interpreter registers unencoded', () => {
+    const source = {
+      $defs: { a$b: { type: 'integer' } },
+      type: 'object',
+      properties: { p: { $ref: '#/$defs/a%24b' } },
+    } as const satisfies JsonSchema;
+    const validate = createJsonSchemaValidator(source);
+    expect(validate({ p: 1 }).valid).toBe(true);
+    expect(validate({ p: 'one' }).valid).toBe(false);
+  });
+
+  it('reports input the interpreter cannot represent as a guard failure', () => {
+    const model = jsonSchemaToZod({ type: 'object', minProperties: 1 });
+    const result = model.safeParse(1n);
+    expect(result.success).toBe(false);
+    expect(result.success ? [] : result.error.issues).toMatchObject([
+      { code: 'custom', message: expect.stringContaining('JSON Schema validation failed') },
+    ]);
   });
 });

@@ -12,13 +12,6 @@ describe('schema normalization boundaries', () => {
   it('normalizes empty local references without rejecting productive child recursion', () => {
     const source = { type: 'object', properties: { next: { $ref: '' } } };
     expect(prepareJsonSchemaObjectPolicy(source).properties.next.$ref).toBe('#');
-    const modern = {
-      $schema: 'https://json-schema.org/draft/2019-09/schema',
-      $recursiveAnchor: true,
-      type: 'object',
-      properties: { next: { $recursiveRef: '' } },
-    };
-    expect(prepareJsonSchemaObjectPolicy(modern).properties.next.$recursiveRef).toBe('#');
     expect(() => assertFiniteJsonSchemaReferences(source)).toThrow('finite schema declaration');
   });
 
@@ -59,9 +52,8 @@ describe('schema normalization boundaries', () => {
     expect(validate(2.5).valid).toBe(false);
   });
 
-  it.each(['04', '06'])('normalizes Draft %s legacy exclusive bounds to Draft 7', draft => {
+  it('normalizes OpenAPI 3.0 boolean exclusive bounds to the numeric spelling', () => {
     const source = {
-      $schema: `http://json-schema.org/draft-${draft}/schema#`,
       type: 'number',
       minimum: 2,
       maximum: 5,
@@ -69,11 +61,7 @@ describe('schema normalization boundaries', () => {
       exclusiveMaximum: true,
     };
     const prepared = prepareJsonSchemaObjectPolicy(source);
-    expect(prepared).toMatchObject({
-      $schema: 'http://json-schema.org/draft-07/schema#',
-      exclusiveMinimum: 2,
-      exclusiveMaximum: 5,
-    });
+    expect(prepared).toMatchObject({ exclusiveMinimum: 2, exclusiveMaximum: 5 });
     expect(prepared).not.toHaveProperty('minimum');
     expect(prepared).not.toHaveProperty('maximum');
     expect(
@@ -222,14 +210,14 @@ describe('composed resource and closure normalization', () => {
       prepareJsonSchemaObjectPolicy({ allOf: [{ $ref: '#/$defs/T' }], $defs: { T: target } })
     ).toThrow('acyclic JSON data');
   });
-  it('rejects nonlocal active recursive references with a precise construction error', () => {
-    expect(() =>
-      prepareJsonSchemaObjectPolicy({
-        $schema: 'https://json-schema.org/draft/2019-09/schema',
-        $recursiveRef: '#/$defs/T',
-        $defs: { T: { type: 'string' } },
-      })
-    ).toThrow('only the local root is supported');
+  it('keeps $recursiveRef as data in both supported dialects', () => {
+    for (const $schema of [undefined, 'https://json-schema.org/draft/2020-12/schema']) {
+      const source = { $schema, $recursiveRef: '#/$defs/Missing', type: 'string' } as JsonSchema;
+      expect(prepareJsonSchemaObjectPolicy(source)).toMatchObject({
+        $recursiveRef: '#/$defs/Missing',
+      });
+      expect(createJsonSchemaValidator(source)('text').valid).toBe(true);
+    }
   });
   it('conjoins base64 with an existing authored pattern without an allOf container', () => {
     const source = {

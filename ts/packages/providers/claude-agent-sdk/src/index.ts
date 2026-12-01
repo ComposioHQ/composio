@@ -22,7 +22,7 @@ import {
   normalizeToolArguments,
   JsonSchemaToZodError,
 } from '@composio/core';
-import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod/v4';
+import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
 import { z, type ZodType } from 'zod/v4';
 import {
   tool as sdkTool,
@@ -49,11 +49,10 @@ const mcpSchemaDocument = (value: unknown, position: SchemaPosition = 'schema'):
 };
 
 /**
- * Builds the Zod v4 schema the SDK registers. The SDK renders it as the tool's
- * JSON Schema with `z.toJSONSchema`, and the v4 builder forwards `format`,
+ * Builds the Zod 4 schema the SDK registers. The SDK renders it as the tool's
+ * JSON Schema with `z.toJSONSchema`, and the converter forwards `format`,
  * `contentEncoding`, `contentMediaType`, and `type: "integer"` into the
- * schema's metadata, so those keywords reach the model. It accepts and rejects
- * the same values as the v3 builder behind `jsonSchemaToZodSchema`.
+ * schema's metadata, so those keywords reach the model.
  */
 const toInputSchema = (schema: Record<string, unknown>): { model: ZodType; validator: ZodType } => {
   try {

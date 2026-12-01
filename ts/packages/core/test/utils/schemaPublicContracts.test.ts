@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod/v3';
+import { z as z4 } from 'zod';
 import { jsonSchemaToZod } from '@composio/json-schema-to-zod';
 import { JSONSchemaPropertySchema, ToolSchema } from '../../src/types/tool.types';
 import {
@@ -58,7 +59,18 @@ describe('public schema boundary contracts', () => {
     expect(isZodObjectSchema(null)).toBe(false);
     expect(isZodObjectSchema(3)).toBe(false);
     expect(() => zodObjectSchemaToJsonSchema(z.string())).toThrow('Expected a z.object()');
-    expect(zodObjectSchemaToJsonSchema(z.object({}))).toMatchObject({ properties: {} });
+    expect(zodObjectSchemaToJsonSchema(z4.object({}))).toMatchObject({ properties: {} });
+  });
+
+  it('exports a source-aware object whose document omits the property map', () => {
+    // A source `{ type: 'object' }` with only `minProperties` has no `properties` key; the
+    // exported object boundary must degrade to an empty property map, not `undefined`.
+    const schema = jsonSchemaToZod({ type: 'object', minProperties: 1 });
+    expect(zodObjectSchemaToJsonSchema(schema)).toEqual({
+      type: 'object',
+      properties: {},
+      minProperties: 1,
+    });
   });
 
   it('keeps optional fields in the shared strict convenience projection without mutating source', () => {

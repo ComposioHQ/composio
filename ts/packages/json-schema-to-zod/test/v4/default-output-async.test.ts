@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import * as z4 from 'zod/v4';
-import { jsonSchemaToZod } from '../../src/v4';
+import { jsonSchemaToZod } from '../../src/index';
 
 it('keeps source-valid input when an asynchronous materializer violates the source', async () => {
   const model = jsonSchemaToZod(
@@ -10,9 +10,9 @@ it('keeps source-valid input when an asynchronous materializer violates the sour
   expect(await model.parseAsync('hello')).toBe('hello');
 });
 
-import { zodV4Backend } from '../../src/backend/zod-v4';
+import { backend } from '../../src/backend/zod';
 it('falls back to source-valid input when the native v4 representation fails', () => {
-  const model = zodV4Backend.attachMaterializedGuard(
+  const model = backend.attachMaterializedGuard(
     z4.never(),
     () => undefined,
     value => value

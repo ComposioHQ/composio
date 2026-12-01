@@ -332,7 +332,7 @@ describe('schema property aliases and delivered arguments', () => {
   it.each(['unevaluatedProperties', 'unevaluatedItems'])(
     'rejects unaddressable aliases under active %s and preserves inactive annotations',
     keyword => {
-      for (const $schema of [modern, 'https://json-schema.org/draft/2019-09/schema']) {
+      for (const $schema of [modern, `${modern}#`]) {
         const source = { $schema, [keyword]: object('$top') };
         expect(() => sanitizeSchemaPropertyKeys(source, policy)).toThrow(
           `Cannot restore aliases inside ${keyword}`

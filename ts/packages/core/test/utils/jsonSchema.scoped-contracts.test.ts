@@ -78,6 +78,29 @@ describe('schema reference scopes and strict argument restoration', () => {
     ).toEqual({ nullable: null });
   });
 
+  it.each([legacy, 'urn:example:draft-07', `${legacy}/`])(
+    'reads the reference profile of %s the same way when dereferencing and restoring nulls',
+    $schema => {
+      const source = {
+        $schema,
+        type: 'object',
+        properties: { value: { $ref: '#/definitions/Nullable', type: 'string' } },
+        definitions: { Nullable: { type: ['string', 'null'] } },
+      };
+      const dereferenced = dereferenceJsonSchema(source) as {
+        properties: { value: Record<string, unknown> };
+      };
+      const acceptsNull = new Ajv2020({ strict: false }).validate(
+        dereferenced.properties.value,
+        null
+      );
+      expect(acceptsNull).toBe($schema === legacy);
+      expect(omitNullToolArguments({ value: null }, source)).toEqual(
+        acceptsNull ? { value: null } : {}
+      );
+    }
+  );
+
   it('folds legacy reference nullable annotations without trusting the source reference during widening', () => {
     const source = {
       $schema: legacy,

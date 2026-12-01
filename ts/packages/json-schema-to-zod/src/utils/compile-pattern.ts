@@ -1,4 +1,5 @@
-import type { RefsOf } from '../context';
+import type { Refs } from '../context';
+import { MAX_PATTERN_LENGTH } from '../contract-constants';
 import {
   createPatternMatcher,
   MAX_BACKTRACKING_INPUT_LENGTH,
@@ -12,7 +13,7 @@ import {
  * far outside what a format constraint needs and is rejected before it can
  * cost anything at validation time.
  */
-export const MAX_PATTERN_LENGTH = 1024;
+export { MAX_PATTERN_LENGTH };
 
 export type InvalidPatternReason = 'syntax' | 'too-long' | 'unsupported';
 
@@ -100,7 +101,7 @@ export class SchemaPatternRegExp extends RegExp {
 export const compilePattern = (
   keyword: 'pattern' | 'patternProperties',
   pattern: string,
-  refs: Pick<RefsOf<unknown>, 'path'> & { maxLength?: unknown }
+  refs: Pick<Refs, 'path'> & { maxLength?: unknown }
 ): SchemaPatternRegExp => {
   const path = keyword === 'pattern' ? refs.path : [...refs.path, 'patternProperties', pattern];
 

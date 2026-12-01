@@ -1,5 +1,10 @@
 import type { JsonSchema } from './types';
-import { schemaChildPosition, type SchemaPosition } from './schema-policy';
+import {
+  ignoresJsonSchemaReferenceSiblings,
+  schemaChildPosition,
+  schemaObjectOf,
+  type SchemaPosition,
+} from './schema-policy';
 
 const ownedGuardKey = Symbol.for('@composio/json-schema-to-zod/owned-guard');
 const structuralMethods = [
@@ -77,10 +82,7 @@ const fieldsOf = (definition: Definition) =>
 
 const exportSource = (source: JsonSchema): JsonSchema => {
   const result = structuredClone(source);
-  const explicitOld =
-    typeof source === 'object' &&
-    typeof source.$schema === 'string' &&
-    /draft-0[467]/.test(source.$schema);
+  const explicitOld = ignoresJsonSchemaReferenceSiblings(source);
   const visit = (value: unknown, position: SchemaPosition): void => {
     if (!isObject(value)) return;
     for (const key of Object.keys(value))
@@ -137,10 +139,12 @@ export const protectJsonSchemaStructuralEdits = <T>(schema: T, completed = false
     definition[ownedGuardKey] = true;
   if (!definition[ownedGuardKey]) return schema;
   if (jsonSchemaSourceChanged(schema)) throw structuralEditError();
-  const model = schema as Definition;
-  const native = model._zod;
-  if (isObject(native) && typeof native.constr === 'function')
-    Object.defineProperty(model, 'constructor', { configurable: true, value: native.constr });
+  // Only the converter's own Zod 4 schemas reach here.
+  const model = schema as Definition & {
+    _zod: { constr: unknown };
+    clone: (...args: unknown[]) => unknown;
+  };
+  Object.defineProperty(model, 'constructor', { configurable: true, value: model._zod.constr });
   for (const key of structuralMethods) {
     if (typeof model[key] === 'function')
       Object.defineProperty(model, key, {
@@ -151,14 +155,13 @@ export const protectJsonSchemaStructuralEdits = <T>(schema: T, completed = false
       });
   }
   const clone = model.clone;
-  if (typeof clone === 'function')
-    Object.defineProperty(model, 'clone', {
-      configurable: true,
-      value: function (this: unknown, ...args: unknown[]) {
-        if (args[0] !== undefined && args[0] !== definition) throw structuralEditError();
-        return clone.apply(this, args);
-      },
-    });
+  Object.defineProperty(model, 'clone', {
+    configurable: true,
+    value: function (this: unknown, ...args: unknown[]) {
+      if (args[0] !== undefined && args[0] !== definition) throw structuralEditError();
+      return clone.apply(this, args);
+    },
+  });
   return schema;
 };
 
@@ -170,8 +173,9 @@ export const getJsonSchemaSource = (schema: unknown): JsonSchema | undefined => 
   if (!record) return undefined;
   if (jsonSchemaSourceChanged(schema)) return undefined;
   const source = structuredClone(record.schema);
-  const model = schema as Definition;
-  const metadata = typeof model.meta === 'function' ? model.meta() : undefined;
+  // A recorded source exists only on the converter's own Zod 4 schemas.
+  const model = schema as Definition & { meta: () => unknown };
+  const metadata = model.meta();
   const annotations: Record<string, unknown> = {};
   if (isObject(metadata)) {
     for (const key of [
@@ -187,7 +191,7 @@ export const getJsonSchemaSource = (schema: unknown): JsonSchema | undefined => 
   }
   if (typeof model.description === 'string') annotations.description = model.description;
   if (Object.keys(annotations).length === 0) return source;
-  const decorated = typeof source === 'boolean' ? (source ? {} : { not: {} }) : source;
+  const decorated = schemaObjectOf(source);
   for (const [key, value] of Object.entries(annotations)) {
     if (value === undefined) delete (decorated as Record<string, unknown>)[key];
     else (decorated as Record<string, unknown>)[key] = structuredClone(value);

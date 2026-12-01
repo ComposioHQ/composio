@@ -1,7 +1,4 @@
-import type { ZodTypeAny } from 'zod/v3';
 import type { JSONSchema7 } from 'json-schema';
-
-import type { OptionsOf, ParserOverrideOf, RefsOf } from './context';
 
 export type Serializable =
   { [key: string]: Serializable } | Serializable[] | string | number | boolean | null;
@@ -35,7 +32,7 @@ export interface JsonSchemaObject extends Omit<
   min?: number;
   max?: number;
   example?: Serializable;
-  /** Draft 4/OpenAPI boolean spellings ride beside the Draft 7 numeric ones. */
+  /** OpenAPI 3.0 boolean spellings ride beside the Draft 7 numeric ones. */
   exclusiveMinimum?: number | boolean;
   exclusiveMaximum?: number | boolean;
 
@@ -43,8 +40,6 @@ export interface JsonSchemaObject extends Omit<
   nullable?: boolean;
   id?: string;
   $anchor?: string;
-  $recursiveRef?: string;
-  $recursiveAnchor?: boolean;
   /** These dynamic keywords currently produce a precise construction error. */
   $dynamicRef?: string;
   $dynamicAnchor?: string;
@@ -74,9 +69,3 @@ export interface JsonSchemaObject extends Omit<
   oneOf?: JsonSchema[];
   not?: JsonSchema;
 }
-export type ParserSelector = (schema: JsonSchemaObject, refs: Refs) => ZodTypeAny;
-export type ParserOverride = ParserOverrideOf<ZodTypeAny>;
-
-export type JsonSchemaToZodOptions = OptionsOf<ZodTypeAny>;
-
-export type Refs = RefsOf<ZodTypeAny>;

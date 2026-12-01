@@ -23,6 +23,8 @@ const CorpusInstance = z.object({
   zod: LanguageExpectation.optional(),
   effect: LanguageExpectation.optional(),
   python: LanguageExpectation.optional(),
+  /** Ajv's answer under the oracle's format profile, where it differs from the SDKs'. */
+  ajv: LanguageExpectation.optional(),
   divergence: z.object({ reason: z.string().min(1) }).optional(),
 });
 
@@ -55,7 +57,7 @@ export const assertCorpusInvariants = (cases: ReadonlyArray<CorpusCase>): void =
     seen.add(testCase.id);
 
     for (const [index, instance] of testCase.instances.entries()) {
-      for (const language of ['zod', 'effect', 'python'] as const) {
+      for (const language of ['zod', 'effect', 'python', 'ajv'] as const) {
         const override = instance[language]?.accepted;
         if (override !== undefined && override !== instance.accepted && !instance.divergence) {
           throw new Error(
@@ -179,6 +181,7 @@ const RejectionCase = z.object({
   id: z.string().min(1),
   schema: z.union([z.boolean(), JsonObject]),
   error: z.enum([
+    'unsupported-dialect',
     'unsupported-vocabulary',
     'unsupported-pattern',
     'nonproductive-reference-cycle',

@@ -2,6 +2,7 @@ import { dequal } from 'dequal/lite';
 import type { JsonSchema } from './types';
 import {
   createJsonSchemaReferenceResolver,
+  ignoresJsonSchemaReferenceSiblings,
   jsonSchemaDraft,
   schemaChildPosition,
   type SchemaPosition,
@@ -19,8 +20,7 @@ export const assertJsonSchemaDefaults = (
 ): ((value: unknown) => unknown) | undefined => {
   const draft = jsonSchemaDraft(schema);
   const resolver = createJsonSchemaReferenceResolver(schema);
-  const oldRefs =
-    object(schema) && typeof schema.$schema === 'string' && /draft-0[467]/.test(schema.$schema);
+  const oldRefs = ignoresJsonSchemaReferenceSiblings(schema);
   const locations = new WeakMap<object, Array<string | number>>();
   const indexed = new WeakSet<object>();
   const index = (value: unknown, path: Array<string | number>): void => {
@@ -134,7 +134,7 @@ export const assertJsonSchemaDefaults = (
       }
       value = result;
       for (const keyword of ['dependencies', 'dependentSchemas'])
-        if ((keyword === 'dependencies' || draft !== '7') && object(node[keyword])) {
+        if ((keyword === 'dependencies' || draft === '2020-12') && object(node[keyword])) {
           for (const [key, child] of Object.entries(node[keyword]))
             if (object(original) && Object.hasOwn(original, key) && object(child))
               value = descend(child, value);
@@ -161,7 +161,6 @@ export const assertJsonSchemaDefaults = (
       ? Object.freeze(value)
       : value;
   };
-  let recursiveVocabulary = false;
   let defaultsPresent = false;
   const conflicts = (root: Node): void => {
     const assignments = new Map<string, unknown>();
@@ -214,7 +213,6 @@ export const assertJsonSchemaDefaults = (
             'JSON Schema default expansion exceeds the supported node or depth budget.'
           );
       }
-      if (draft !== '7' && typeof value.$recursiveRef === 'string') recursiveVocabulary = true;
       if (typeof value.$ref === 'string') visit(resolver.resolve(value, value.$ref), 'schema');
     }
     Object.entries(value).forEach(([key, child]) =>
@@ -222,8 +220,6 @@ export const assertJsonSchemaDefaults = (
     );
   };
   visit(schema, 'schema');
-  if (recursiveVocabulary && defaultsPresent)
-    throw new Error('Unsupported recursive JSON Schema default materialization.');
   return defaultsPresent
     ? value => {
         const budget = { nodes: 100_000, exceeded: false };

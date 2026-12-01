@@ -1,10 +1,14 @@
+import { backend, type ZodType } from '../backend/zod';
 import type { ParseContext } from '../context';
 import type { JsonSchema, JsonSchemaObject } from '../types';
-import { createJsonSchemaReferenceResolver } from '../schema-policy';
+import {
+  createJsonSchemaReferenceResolver,
+  ignoresJsonSchemaReferenceSiblings,
+} from '../schema-policy';
 import { createWholeSchemaGuard, guardSchemaAt } from '../whole-schema-validation';
 import { parseSchema } from './parse-schema';
 
-const referenceSource = <S>(schema: JsonSchemaObject, ctx: ParseContext<S>): unknown =>
+const referenceSource = (schema: JsonSchemaObject, ctx: ParseContext): unknown =>
   ctx.root === undefined
     ? schema
     : ctx.path.reduce<unknown>(
@@ -12,7 +16,7 @@ const referenceSource = <S>(schema: JsonSchemaObject, ctx: ParseContext<S>): unk
         ctx.root
       );
 
-export const referenceTarget = <S>(schema: JsonSchemaObject, ctx: ParseContext<S>): JsonSchema => {
+export const referenceTarget = (schema: JsonSchemaObject, ctx: ParseContext): JsonSchema => {
   const resolver = ctx.referenceResolver ?? createJsonSchemaReferenceResolver(ctx.root ?? schema);
   const target = resolver.resolve(referenceSource(schema, ctx), schema.$ref!);
   return target as JsonSchema;
@@ -37,26 +41,20 @@ const pathTo = (root: unknown, target: object): Array<string | number> => {
 };
 
 /** Materialize a referenced schema while the full source remains authoritative. */
-export const parseRef = <S>(schema: JsonSchemaObject, ctx: ParseContext<S>): S => {
+export const parseRef = (schema: JsonSchemaObject, ctx: ParseContext): ZodType => {
   const target = referenceTarget(schema, ctx);
   const materialized = parseSchema(target, {
     ...ctx,
     path: typeof target === 'object' ? pathTo(ctx.root ?? schema, target) : ctx.path,
   });
-  return ctx.backend.attachGuard(materialized, createWholeSchemaGuard(guardSchemaAt(schema, ctx)));
+  return backend.attachGuard(materialized, createWholeSchemaGuard(guardSchemaAt(schema, ctx)));
 };
 
-export const ignoresReferenceSiblings = <S>(
-  schema: JsonSchemaObject,
-  ctx: ParseContext<S>
-): boolean =>
-  typeof schema.$ref === 'string' &&
-  typeof ctx.root === 'object' &&
-  typeof ctx.root.$schema === 'string' &&
-  /draft-0[467]/.test(ctx.root.$schema);
+export const ignoresReferenceSiblings = (schema: JsonSchemaObject, ctx: ParseContext): boolean =>
+  typeof schema.$ref === 'string' && ignoresJsonSchemaReferenceSiblings(ctx.root);
 
 /** Defaults on a referenced schema belong to an optional referring property too. */
-export const propertyPresenceSchema = <S>(schema: JsonSchema, ctx: ParseContext<S>): JsonSchema => {
+export const propertyPresenceSchema = (schema: JsonSchema, ctx: ParseContext): JsonSchema => {
   if (
     ctx.withoutDefaults ||
     typeof schema !== 'object' ||

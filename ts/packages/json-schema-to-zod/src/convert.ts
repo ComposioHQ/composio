@@ -1,69 +1,71 @@
-import { assertJsonSchemaDefaults } from './schema-defaults';
-import type { ZodBackend } from './backend/types';
-import type { OptionsOf, ParseContext } from './context';
+import { backend, type ZodType } from './backend/zod';
+import type { JsonSchemaToZodOptions, ParseContext } from './context';
 import { parseObjectShape } from './parsers/parse-object-shape';
 import { parseSchema } from './parsers/parse-schema';
-import type { JsonSchema, JsonSchemaObject } from './types';
-import { createWholeSchemaGuard, requiresWholeSchemaValidation } from './whole-schema-validation';
+import { assertJsonSchemaDefaults } from './schema-defaults';
 import {
+  createJsonSchemaReferenceResolver,
   prepareJsonSchemaObjectPolicy,
   projectJsonSchemaAnnotations,
-  createJsonSchemaReferenceResolver,
 } from './schema-policy';
+import type { JsonSchema, JsonSchemaObject } from './types';
+import { createWholeSchemaGuard, requiresWholeSchemaValidation } from './whole-schema-validation';
 
-type ConverterOptions<S> = OptionsOf<S> & { withoutAnnotations?: boolean };
+/** A raw shape over zod schemas, for APIs that take a shape rather than an object schema. */
+export type SimpleZodRawShape = Record<string, ZodType>;
 
-/** The two conversion entry points, bound to one backend. */
-export const createConverter = <S>(backend: ZodBackend<S>) => {
-  const contextFor = (root: JsonSchema, options: ConverterOptions<S>): ParseContext<S> => ({
-    path: [],
-    seen: new Map(),
-    root,
-    referenceResolver: createJsonSchemaReferenceResolver(root),
-    ...options,
-    backend,
-  });
+const contextFor = (root: JsonSchema, options: JsonSchemaToZodOptions): ParseContext => ({
+  path: [],
+  seen: new Map(),
+  root,
+  referenceResolver: createJsonSchemaReferenceResolver(root),
+  ...options,
+});
 
-  const jsonSchemaToZod = (schema: JsonSchema, options: ConverterOptions<S> = {}): S => {
-    const effective =
-      options.withoutDefaults || options.withoutDescribes || options.withoutAnnotations
-        ? projectJsonSchemaAnnotations(schema, options)
-        : prepareJsonSchemaObjectPolicy(schema);
-    const defaultPlan = options.withoutDefaults ? undefined : assertJsonSchemaDefaults(effective);
-    const parsedSchema = parseSchema(effective, contextFor(effective, options));
+/** The effective source: the object policy applied, then any projection the options request. */
+const effectiveSource = (schema: JsonSchema, options: JsonSchemaToZodOptions): JsonSchema =>
+  options.withoutDefaults || options.withoutDescribes || options.withoutAnnotations
+    ? projectJsonSchemaAnnotations(schema, options)
+    : prepareJsonSchemaObjectPolicy(schema);
 
-    const guarded = requiresWholeSchemaValidation(effective)
-      ? backend.attachGuard(parsedSchema, createWholeSchemaGuard(effective))
-      : parsedSchema;
-    const finalized = backend.finalize(
-      defaultPlan
-        ? backend.attachMaterializedGuard(
-            guarded,
-            createWholeSchemaGuard(effective),
-            options.parserOverride ? undefined : defaultPlan
-          )
-        : guarded
-    );
-    return options.parserOverride ? finalized : backend.attachSource(finalized, effective);
-  };
+/** Converts a JSON Schema document into a Zod schema that validates and materializes its inputs. */
+export const jsonSchemaToZod = (
+  schema: JsonSchema,
+  options: JsonSchemaToZodOptions = {}
+): ZodType => {
+  const effective = effectiveSource(schema, options);
+  const defaultPlan = options.withoutDefaults ? undefined : assertJsonSchemaDefaults(effective);
+  const parsedSchema = parseSchema(effective, contextFor(effective, options));
 
-  const jsonSchemaToZodShape = (
-    schema: JsonSchema,
-    options: ConverterOptions<S> = {}
-  ): Record<string, S> => {
-    if (typeof schema !== 'object' || schema === null) {
-      return {};
-    }
+  const guarded = requiresWholeSchemaValidation(effective)
+    ? backend.attachGuard(parsedSchema, createWholeSchemaGuard(effective))
+    : parsedSchema;
+  const finalized = backend.finalize(
+    defaultPlan
+      ? backend.attachMaterializedGuard(
+          guarded,
+          createWholeSchemaGuard(effective),
+          options.parserOverride ? undefined : defaultPlan
+        )
+      : guarded
+  );
+  return options.parserOverride ? finalized : backend.attachSource(finalized, effective);
+};
 
-    const objectSchema = (
-      options.withoutDefaults || options.withoutDescribes || options.withoutAnnotations
-        ? projectJsonSchemaAnnotations(schema, options)
-        : prepareJsonSchemaObjectPolicy(schema)
-    ) as JsonSchemaObject;
+/**
+ * Converts a JSON Schema object into a Zod raw shape, such as
+ * `{ name: z.string(), age: z.number() }`, for APIs that take a shape rather
+ * than an object schema, such as the Claude Agent SDK's `tool()`.
+ */
+export const jsonSchemaToZodShape = (
+  schema: JsonSchema,
+  options: JsonSchemaToZodOptions = {}
+): SimpleZodRawShape => {
+  if (typeof schema !== 'object' || schema === null) {
+    return {};
+  }
 
-    if (!options.withoutDefaults) assertJsonSchemaDefaults(objectSchema);
-    return parseObjectShape(objectSchema, contextFor(objectSchema, options));
-  };
-
-  return { jsonSchemaToZod, jsonSchemaToZodShape };
+  const objectSchema = effectiveSource(schema, options) as JsonSchemaObject;
+  if (!options.withoutDefaults) assertJsonSchemaDefaults(objectSchema);
+  return parseObjectShape(objectSchema, contextFor(objectSchema, options));
 };

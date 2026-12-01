@@ -1,7 +1,7 @@
 /** Pure JSON Schema interpreter shared by native model adapters. */
-import type { SchemaDraft } from '@cfworker/json-schema';
 import type { JsonSchema } from './types';
-import { prepareJsonSchemaObjectPolicy } from './schema-policy';
+import { SUPPORTED_DIALECT_URIS } from './contract-constants';
+import { decodeJsonPointer, prepareJsonSchemaObjectPolicy } from './schema-policy';
 import {
   createJsonSchemaValidator as createPreparedValidator,
   guardSchemaAt,
@@ -13,14 +13,16 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema): void => {
 };
 export { compilePattern } from './utils/compile-pattern';
 
-/** Compile the same construction profile used by native model converters. */
-const schemaUris: Record<SchemaDraft, string> = {
-  '4': 'http://json-schema.org/draft-04/schema#',
-  '7': 'http://json-schema.org/draft-07/schema#',
-  '2019-09': 'https://json-schema.org/draft/2019-09/schema',
-  '2020-12': 'https://json-schema.org/draft/2020-12/schema',
+/** A dialect a caller may select instead of the document's own `$schema`. */
+export type JsonSchemaDraft = '7' | '2020-12';
+
+const schemaUris: Record<JsonSchemaDraft, string> = {
+  '7': SUPPORTED_DIALECT_URIS['draft-07'][0],
+  '2020-12': SUPPORTED_DIALECT_URIS['2020-12'][0],
 };
-export const createJsonSchemaValidator = (schema: JsonSchema, draft?: SchemaDraft) => {
+
+/** Compile the same construction profile used by native model converters. */
+export const createJsonSchemaValidator = (schema: JsonSchema, draft?: JsonSchemaDraft) => {
   const effective =
     draft !== undefined && typeof schema === 'object'
       ? { ...schema, $schema: schemaUris[draft] }
@@ -31,10 +33,8 @@ export const createJsonSchemaValidator = (schema: JsonSchema, draft?: SchemaDraf
 /** Validate a branch while retaining the complete document's reference scope. */
 export const createJsonSchemaValidatorAt = (root: JsonSchema, pointer: string) => {
   if (pointer === '#' || pointer === '') return createJsonSchemaValidator(root);
-  if (!pointer.startsWith('#/')) throw new Error('Expected a local JSON Schema pointer.');
-  const path = decodeURIComponent(pointer.slice(2))
-    .split('/')
-    .map(part => part.replace(/~1/g, '/').replace(/~0/g, '~'));
+  const path = pointer.startsWith('#/') ? decodeJsonPointer(pointer.slice(1)) : undefined;
+  if (path === undefined) throw new Error('Expected a local JSON Schema pointer.');
   const node = path.reduce<unknown>(
     (value, key) =>
       typeof value === 'object' && value !== null && Object.hasOwn(value, key)

@@ -125,14 +125,14 @@ export class EveProvider extends BaseAgenticProvider<
         applyHooks(
           hooks,
           tool.slug,
-          await validator.parseAsync(
+          (await validator.parseAsync(
             inputContract.source
               ? omitNullToolArguments(
                   normalizeToolArguments(input, tool.slug),
                   inputContract.source
                 )
               : normalizeToolArguments(input, tool.slug)
-          ),
+          )) as Record<string, unknown>,
           executeTool,
           context
         ),

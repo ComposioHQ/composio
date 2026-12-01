@@ -18,5 +18,5 @@ Productive object and array recursion remains supported.
 Run `pnpm --filter @composio/json-schema-to-effect-schema test:schema:coverage` from the repository
 root to enforce 100% lines and branches for every runtime source file.
 
-An explicit `draft` option selects the effective root schema profile before normalization and construction checks.
+An explicit `draft` option (`'7'` or `'2020-12'`) selects the effective root schema profile before normalization and construction checks.
 Omit the option to use the authored schema URI or the unversioned Composio profile.

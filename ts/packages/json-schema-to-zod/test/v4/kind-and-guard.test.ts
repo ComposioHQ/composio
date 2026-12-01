@@ -2,7 +2,7 @@ import { interopZodObjectStrict } from '@langchain/core/utils/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as z4 from 'zod/v4';
 
-import { jsonSchemaToZod, jsonSchemaToZodShape } from '../../src/v4';
+import { jsonSchemaToZod, jsonSchemaToZodShape } from '../../src/index';
 import type { JsonSchema } from '../../src/types';
 
 const guarded: JsonSchema = {

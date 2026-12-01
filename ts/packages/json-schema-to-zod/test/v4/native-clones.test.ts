@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/v4';
-import { getJsonSchemaSource, jsonSchemaToZod } from '../../src/v4';
-import { zodV4Backend } from '../../src/backend/zod-v4';
+import { getJsonSchemaSource, jsonSchemaToZod } from '../../src/index';
+import { backend } from '../../src/backend/zod';
 
 const object = {
   type: 'object' as const,
@@ -75,16 +75,14 @@ describe('native schema ownership', () => {
 describe('portable native backend behavior', () => {
   it('preserves caller exceptions from intersection branch refinements', () => {
     const failure = new Error('custom branch failed');
-    const branch = zodV4Backend.refine(z.string(), () => {
+    const branch = backend.refine(z.string(), () => {
       throw failure;
     });
-    const model = zodV4Backend.intersection(branch, z.string());
+    const model = backend.intersection(branch, z.string());
     expect(() => model.safeParse('x')).toThrow(failure);
   });
   it('keeps custom issue metadata optional', () => {
-    const model = zodV4Backend.superRefine(z.string(), (_value, issues) =>
-      issues.custom('rejected')
-    );
+    const model = backend.superRefine(z.string(), (_value, issues) => issues.custom('rejected'));
     const result = model.safeParse('x');
     expect(result.success).toBe(false);
     if (!result.success)
@@ -94,13 +92,13 @@ describe('portable native backend behavior', () => {
   });
   it('supports decoration of preexisting wrapper schemas', () => {
     const input = z.string().optional().readonly().prefault('x').meta({ title: 'Input' });
-    const model = zodV4Backend.decorate(input, {
+    const model = backend.decorate(input, {
       annotations: { format: 'email' },
       description: 'Wrapper',
     });
     expect(model.safeParse('x').success).toBe(true);
     expect(model.description).toBe('Wrapper');
-    expect(zodV4Backend.decorate(z.string(), {})).toBeInstanceOf(z.ZodString);
-    expect(zodV4Backend.decorate(z.string(), { description: 'Named' }).description).toBe('Named');
+    expect(backend.decorate(z.string(), {})).toBeInstanceOf(z.ZodString);
+    expect(backend.decorate(z.string(), { description: 'Named' }).description).toBe('Named');
   });
 });
