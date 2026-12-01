@@ -139,11 +139,14 @@ const LabelTypeLookup = Schema.Struct({
   labelTypeByExternalId: Schema.NullOr(Schema.Struct({ id: Schema.NonEmptyString })),
 });
 const LabelsAdded = Schema.Struct({ addLabels: Schema.Struct({ error: MutationError }) });
+const ActorType = Schema.Struct({ __typename: Schema.String });
 const EntryTexts = Schema.Struct({
   pageInfo: Schema.Struct({ hasNextPage: Schema.Boolean, endCursor: Schema.NullOr(Schema.String) }),
   edges: Schema.Array(
     Schema.Struct({
       node: Schema.Struct({
+        actor: ActorType,
+        createdBy: Schema.NullOr(ActorType),
         entry: Schema.Struct({
           __typename: Schema.String,
           noteText: Schema.optionalKey(Schema.String),
@@ -189,7 +192,13 @@ const QUERIES: Record<PlainOperation, string> = {
     thread(threadId: $threadId) {
       timelineEntries(first: 100, after: $after, filters: { entryTypes: [NOTE, CHAT] }) {
         pageInfo { hasNextPage endCursor }
-        edges { node { entry { __typename ... on NoteEntry { noteText: text } ... on ChatEntry { chatText: text } } } }
+        edges {
+          node {
+            actor { __typename }
+            createdBy { __typename }
+            entry { __typename ... on NoteEntry { noteText: text } ... on ChatEntry { chatText: text } }
+          }
+        }
       }
     }
   }`,
@@ -309,9 +318,11 @@ export class Plain extends Context.Service<
           if (thread === null)
             return yield* new PlainError({ operation: 'threadEntries', reason: new InvalidResponse({ status: 200 }) });
           const { edges, pageInfo } = thread.timelineEntries;
-          for (const { node: { entry } } of edges) {
+          for (const { node: { actor, createdBy, entry } } of edges) {
             if (entry.__typename === 'NoteEntry' && entry.noteText !== undefined) notes.push(entry.noteText);
-            if (entry.__typename === 'ChatEntry' && entry.chatText != null) chats.push(entry.chatText);
+            // Forwarded chats are attributed to the reporter. Trust their writer, falling back to the actor on older entries.
+            if (entry.__typename === 'ChatEntry' && (createdBy ?? actor).__typename === 'MachineUserActor' && entry.chatText != null)
+              chats.push(entry.chatText);
           }
           if (!pageInfo.hasNextPage) return { notes, chats };
           if (!pageInfo.endCursor || pageInfo.endCursor === after)

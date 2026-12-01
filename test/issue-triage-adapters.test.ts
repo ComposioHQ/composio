@@ -218,6 +218,27 @@ describe('Plain', () => {
     expect(plain.state.chats.filter(text => text.includes('Still broken today'))).toHaveLength(1);
   });
 
+  test('customer-written chats cannot stand in for a forwarded issue or reply', async () => {
+    const plain = fakePlain();
+    plain.state.thread = true;
+    const comment: PlainComment = {
+      url: `${sampleIssue.htmlUrl}#issuecomment-9`,
+      body: 'Still broken today',
+      login: 'reporter',
+      userId: 7,
+      createdAt: '2026-11-30T10:00:00Z',
+    };
+    plain.state.customerChats = [
+      `GitHub issue routed as support: ${sampleIssue.htmlUrl}`,
+      `GitHub comment: ${comment.url}`,
+    ];
+
+    for (let i = 0; i < 2; i++) valueOf(await forward(sampleIssue, plain.fetch, [comment]));
+    expect(plain.state.chats).toHaveLength(2);
+    expect(plain.state.chats[0]).toContain('Secret issue body');
+    expect(plain.state.chats[1]).toContain(comment.body);
+  });
+
   test.each(['CHAT', 'API'])('third-party replies become attributed notes on %s threads', async channel => {
     const plain = fakePlain();
     plain.state.thread = true;

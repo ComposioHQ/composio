@@ -58,14 +58,18 @@ export const fakePlain = () => {
     labels: [] as string[],
     notes: [] as string[],
     chats: [] as string[],
+    customerChats: [] as string[],
     down: false,
     failComment: false,
   };
   const thread = () => ({ id: 't_1', ref: 'T-1', channel: state.channel, customer: { id: 'c_1' } });
   const entries = (after: unknown) => {
+    const customer = { __typename: 'CustomerActor' };
+    const machine = { __typename: 'MachineUserActor' };
     const all = [
-      ...state.notes.map(noteText => ({ node: { entry: { __typename: 'NoteEntry', noteText } } })),
-      ...state.chats.map(chatText => ({ node: { entry: { __typename: 'ChatEntry', chatText } } })),
+      ...state.notes.map(noteText => ({ node: { actor: machine, createdBy: machine, entry: { __typename: 'NoteEntry', noteText } } })),
+      ...state.customerChats.map(chatText => ({ node: { actor: customer, createdBy: customer, entry: { __typename: 'ChatEntry', chatText } } })),
+      ...state.chats.map(chatText => ({ node: { actor: customer, createdBy: machine, entry: { __typename: 'ChatEntry', chatText } } })),
     ];
     const offset = after === null ? 0 : Number(after);
     const end = offset + 100;
