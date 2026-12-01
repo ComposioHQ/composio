@@ -39,7 +39,7 @@ export default async function Page({ params }: { params: Promise<{ slug?: string
         </div>
         <DocsBody>
           <APIPage {...sliceApiPageProps(apiProps)} />
-          <EditOnGitHub path={`docs/content/reference/${page.path}`} />
+          {/* Generated from public/openapi*.json: no source page to edit. */}
         </DocsBody>
       </DocsPage>
     );
