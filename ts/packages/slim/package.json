@@ -17,30 +17,35 @@
       "workerd": "./dist/platform/workerd.mjs",
       "edge-light": "./dist/platform/workerd.mjs",
       "node": "./dist/platform/node.mjs",
+      "convex": "./dist/platform/workerd.mjs",
       "default": "./dist/platform/node.mjs"
     },
     "#files": {
       "workerd": "./dist/models/Files.workerd.mjs",
       "edge-light": "./dist/models/Files.workerd.mjs",
       "node": "./dist/models/Files.node.mjs",
+      "convex": "./dist/models/Files.workerd.mjs",
       "default": "./dist/models/Files.node.mjs"
     },
     "#file_tool_modifier": {
       "workerd": "./dist/utils/modifiers/FileToolModifier.workerd.mjs",
       "edge-light": "./dist/utils/modifiers/FileToolModifier.workerd.mjs",
       "node": "./dist/utils/modifiers/FileToolModifier.node.mjs",
+      "convex": "./dist/utils/modifiers/FileToolModifier.workerd.mjs",
       "default": "./dist/utils/modifiers/FileToolModifier.node.mjs"
     },
     "#config_defaults": {
       "workerd": "./dist/utils/config-defaults/ConfigDefaults.workerd.mjs",
       "edge-light": "./dist/utils/config-defaults/ConfigDefaults.workerd.mjs",
       "node": "./dist/utils/config-defaults/ConfigDefaults.node.mjs",
+      "convex": "./dist/utils/config-defaults/ConfigDefaults.workerd.mjs",
       "default": "./dist/utils/config-defaults/ConfigDefaults.node.mjs"
     },
     "#ssrf_guard": {
       "workerd": "./dist/utils/ssrfGuard.workerd.mjs",
       "edge-light": "./dist/utils/ssrfGuard.workerd.mjs",
       "node": "./dist/utils/ssrfGuard.node.mjs",
+      "convex": "./dist/utils/ssrfGuard.workerd.mjs",
       "default": "./dist/utils/ssrfGuard.node.mjs"
     },
     "#client_identity": "./package.json"
@@ -66,6 +71,10 @@
       "node": {
         "types": "./dist/platform/node.d.mts",
         "default": "./dist/platform/node.mjs"
+      },
+      "convex": {
+        "types": "./dist/platform/workerd.d.mts",
+        "default": "./dist/platform/workerd.mjs"
       },
       "default": {
         "types": "./dist/platform/node.d.mts",
