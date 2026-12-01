@@ -13,7 +13,7 @@ Composio CLI 0.6.5 adds a native Windows ARM64 build and improves TypeScript gen
 
 ### Bug fixes
 
-- **Tool output types resolve local schema references.** `composio generate ts --type-tools` now resolves references into `$defs` for toolkits such as GitHub and Gmail. Missing, external, and recursive references are typed as `unknown`.
+- **Tool output types resolve local schema references.** `composio generate ts --type-tools` now resolves references into `$defs` for toolkits such as GitHub and Gmail. Missing and recursive local references generate permissive object types. External references are typed as `unknown`.
 - **Transpiled output includes JavaScript and declarations.** `composio generate ts --transpiled` now writes a `.js` and a `.d.ts` file alongside each generated `.ts` file.
 
 [GitHub release notes](https://github.com/ComposioHQ/composio/releases/tag/%40composio/cli%400.6.5)
