@@ -19,6 +19,9 @@ jobs:
         with:
           fetch-depth: 0 # Fetch full history to detect changes across all commits in push
 
+      - uses: ./.github/actions/setup-node-pnpm-bun
+      - run: pnpm install --filter . --frozen-lockfile --ignore-scripts
+
       - name: Get Changed Changelog Files
         id: changed-files
         run: |
@@ -42,7 +45,7 @@ jobs:
           fi
 
           # Skip generated SDK release entries (frontmatter `sdkRelease:`); their release PR covers them.
-          CHANGED_FILES=$(printf '%s\n' "$CHANGED_FILES" | bash scripts/sdk-release/changelog-filter.sh)
+          CHANGED_FILES=$(printf '%s\n' "$CHANGED_FILES" | bun scripts/sdk-release/changelog-filter.ts)
           
           if [ -z "$CHANGED_FILES" ]; then
             echo "No changelog files changed in this push"

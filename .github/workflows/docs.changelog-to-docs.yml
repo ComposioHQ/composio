@@ -38,6 +38,9 @@ jobs:
           token: ${{ steps.app-token.outputs.token }}
           fetch-depth: 0
 
+      - uses: ./.github/actions/setup-node-pnpm-bun
+      - run: pnpm install --filter . --frozen-lockfile --ignore-scripts
+
       - name: Detect new changelog files
         id: detect
         run: |
@@ -50,8 +53,8 @@ jobs:
             FILES=$(git diff --name-only --diff-filter=AM "$BEFORE".."$AFTER" | grep '^docs/content/changelog/.*\.mdx$' || echo "")
           fi
 
-          # Skip generated SDK release entries (frontmatter `sdkRelease:`); their release PR covers them.
-          FILES=$(printf '%s\n' "$FILES" | bash scripts/sdk-release/changelog-filter.sh)
+          # The generated SDK and CLI release entries are reviewed in their release PRs.
+          FILES=$(printf '%s\n' "$FILES" | bun scripts/sdk-release/changelog-filter.ts --skip-cli-releases)
 
           if [ -z "$FILES" ]; then
             echo "found=false" >> $GITHUB_OUTPUT
@@ -116,6 +119,8 @@ jobs:
           echo "$PR_URL"
           echo "pull-request-number=$(basename "$PR_URL")" >> "$GITHUB_OUTPUT"
 
+      # Requesting the pusher's review is a courtesy: the docs PR is open either way.
+      # ast-grep-ignore: yaml-continue-on-error
       - name: Request review from pusher
         if: steps.create-pr.outputs.pull-request-number
         continue-on-error: true
@@ -124,3 +129,10 @@ jobs:
           PR_NUMBER: ${{ steps.create-pr.outputs.pull-request-number }}
           AUTHOR: ${{ github.actor }}
         run: gh pr edit "$PR_NUMBER" --add-reviewer "$AUTHOR"
+
+  report-failure:
+    needs: suggest-docs-updates
+    if: failure() && github.event_name == 'push'
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-workflow-failure.yml

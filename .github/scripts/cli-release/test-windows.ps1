@@ -1,17 +1,20 @@
-# Checks a Windows x64 CLI archive on a real Windows machine: the documented installer
+# Checks a Windows CLI archive on a real Windows machine: the documented installer
 # one-liner, the native binary, companion modules, self-upgrade, and repair.
 # A local server stands in for GitHub and serves install.ps1 plus the archive under test.
 param(
     [Parameter(Mandatory)][string]$ArchivePath,
-    [Parameter(Mandatory)][string]$ExpectedVersion
+    [Parameter(Mandatory)][string]$ExpectedVersion,
+    [ValidateSet('x64', 'arm64')][string]$ExpectedArch = 'x64'
 )
 $ErrorActionPreference = 'Stop'
 $ArchivePath = (Resolve-Path -LiteralPath $ArchivePath).Path
+$artifactName = if ($ExpectedArch -eq 'arm64') { 'composio-windows-aarch64' } else { 'composio-windows-x64' }
+$archiveName = "$artifactName.zip"
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) "composio windows $([Guid]::NewGuid())"
 $envNames = @(
     'BUN_BE_BUN', 'COMPOSIO_CACHE_DIR', 'COMPOSIO_DISABLE_TELEMETRY', 'COMPOSIO_GITHUB_API_BASE_URL', 'COMPOSIO_INSTALL_DIR',
     'COMPOSIO_INSTALL_SHELL', 'COMPOSIO_INSTALL_VERSION', 'COMPOSIO_USER_API_KEY', 'COMPOSIO_WINDOWS_SMOKE_ARCHIVE',
-    'COMPOSIO_WINDOWS_SMOKE_INSTALLER', 'COMPOSIO_WINDOWS_SMOKE_PORT', 'COMPOSIO_WINDOWS_SMOKE_SKILL', 'COMPOSIO_WINDOWS_SMOKE_TAG',
+    'COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME', 'COMPOSIO_WINDOWS_SMOKE_INSTALLER', 'COMPOSIO_WINDOWS_SMOKE_PORT', 'COMPOSIO_WINDOWS_SMOKE_SKILL', 'COMPOSIO_WINDOWS_SMOKE_TAG',
     'USERPROFILE'
 )
 $savedEnv = @{}
@@ -38,6 +41,10 @@ function Get-Sha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }
 
+$machineArch = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine')
+$expectedMachineArch = if ($ExpectedArch -eq 'arm64') { 'ARM64' } else { 'AMD64' }
+Assert ($machineArch -eq $expectedMachineArch) "Expected $expectedMachineArch Windows, got $machineArch."
+
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 try {
     # The compiled CLI doubles as a Bun runtime (BUN_BE_BUN), so it can serve its own release.
@@ -51,6 +58,8 @@ try {
     $portFile = Join-Path $testRoot 'port.txt'
     @'
 const archive = Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_ARCHIVE);
+const archiveName = process.env.COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME;
+const otherArchiveName = archiveName === 'composio-windows-x64.zip' ? 'composio-windows-aarch64.zip' : 'composio-windows-x64.zip';
 const hash = new Bun.CryptoHasher('sha256').update(await archive.arrayBuffer()).digest('hex');
 const tag = process.env.COMPOSIO_WINDOWS_SMOKE_TAG;
 const text = body => new Response(body, {headers: {'content-type': 'text/plain; charset=utf-8'}});
@@ -61,14 +70,15 @@ const server = Bun.serve({
     if (pathname === '/install.ps1') return text(await Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_INSTALLER).text());
     if (pathname === '/cli.zip') return new Response(archive);
     if (pathname === '/skill.zip') return new Response(Bun.file(process.env.COMPOSIO_WINDOWS_SMOKE_SKILL));
-    if (pathname === '/checksums.txt') return text(`${hash}  composio-windows-x64.zip\n`);
-    if (pathname === '/corrupt-checksums.txt') return text(`${'0'.repeat(64)}  composio-windows-x64.zip\n`);
-    const release = (tagName, checksums = 'checksums.txt') => ({
+    if (pathname === '/checksums.txt') return text(`${hash}  ${archiveName}\n`);
+    if (pathname === '/corrupt-checksums.txt') return text(`${'0'.repeat(64)}  ${archiveName}\n`);
+    const release = (tagName, checksums = 'checksums.txt', binaryAssetName = archiveName) => ({
       tag_name: tagName, name: tagName, draft: false, prerelease: tagName.includes('-beta.'),
       assets: [
-        {name: 'composio-windows-x64.zip', size: archive.size, browser_download_url: `${origin}/cli.zip`},
+        {name: binaryAssetName, size: archive.size, browser_download_url: `${origin}/cli.zip`},
         {name: 'checksums.txt', browser_download_url: `${origin}/${checksums}`}
       ]});
+    if (pathname.startsWith('/missing/')) return Response.json(release(tag, 'checksums.txt', otherArchiveName));
     if (pathname.startsWith('/corrupt/')) return Response.json(release(tag, 'corrupt-checksums.txt'));
     if (pathname.startsWith('/skill/')) {
       const withSkill = release(tag);
@@ -76,7 +86,7 @@ const server = Bun.serve({
       return Response.json(withSkill);
     }
     if (pathname.includes('/releases/tags/')) return Response.json(release(tag));
-    if (pathname.startsWith('/stable/')) return Response.json([release('@composio/cli@9.9.9-beta.1'), release('@composio/cli@1.2.3')]);
+    if (pathname.startsWith('/stable/')) return Response.json([release('@composio/cli@9.9.9-beta.1'), release('@composio/cli@9.9.8', 'checksums.txt', otherArchiveName), release('@composio/cli@1.2.3')]);
     if (pathname.endsWith('/releases')) return Response.json([release(tag)]);
     return new Response('not found', {status: 404});
   }
@@ -84,6 +94,7 @@ const server = Bun.serve({
 await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
 '@ | Set-Content -LiteralPath $serverFile
     $env:COMPOSIO_WINDOWS_SMOKE_ARCHIVE = $ArchivePath
+    $env:COMPOSIO_WINDOWS_SMOKE_ARCHIVE_NAME = $archiveName
     $env:COMPOSIO_WINDOWS_SMOKE_INSTALLER = (Resolve-Path -LiteralPath "$PSScriptRoot/../../../install.ps1").Path
     $env:COMPOSIO_WINDOWS_SMOKE_PORT = $portFile
     $skillSource = Join-Path $testRoot 'skill/composio-cli'
@@ -93,7 +104,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
     Compress-Archive -Path $skillSource -DestinationPath $env:COMPOSIO_WINDOWS_SMOKE_SKILL
     $env:COMPOSIO_WINDOWS_SMOKE_TAG = "@composio/cli@$ExpectedVersion"
     $env:BUN_BE_BUN = '1'
-    $server = Start-Process -FilePath (Join-Path $source 'composio-windows-x64/composio.exe') -ArgumentList @('"' + $serverFile + '"') -PassThru -RedirectStandardError (Join-Path $testRoot 'server.err')
+    $server = Start-Process -FilePath (Join-Path $source "$artifactName/composio.exe") -ArgumentList @('"' + $serverFile + '"') -PassThru -RedirectStandardError (Join-Path $testRoot 'server.err')
     Remove-Item Env:BUN_BE_BUN
     for ($attempt = 0; $attempt -lt 100 -and -not (Test-Path -LiteralPath $portFile); $attempt++) {
         if ($server.HasExited) { throw "Release fixture server failed: $(Get-Content -LiteralPath (Join-Path $testRoot 'server.err') -Raw)" }
@@ -117,19 +128,30 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
     Assert ($LASTEXITCODE -eq 0) 'Windows PowerShell installation failed.'
     Assert ((Invoke-Cli @('--version')) -eq $ExpectedVersion) 'Unexpected baked CLI version.'
     Invoke-Cli @('--help') | Out-Host
+    Assert ((Invoke-Cli @('run', 'console.log(process.arch)')) -eq $ExpectedArch) 'The installed CLI is not native to the expected architecture.'
     Assert ((Invoke-Cli @('run', 'console.log("windows-inline-ok")')) -eq 'windows-inline-ok') 'Inline companion execution failed.'
     $scriptFile = Join-Path $testRoot 'script with spaces.ts'
     Set-Content -LiteralPath $scriptFile -Value 'console.log("windows-file-ok");'
     Assert ((Invoke-Cli @('run', '--file', $scriptFile)) -eq 'windows-file-ok') 'File companion execution failed.'
     $expectedBinaryHash = Get-Sha256 $binary
 
-    # Reinstalling keeps user data. 32-bit PowerShell on x64 Windows is a supported host.
+    # SysWOW64 runs x86 PowerShell, so this also checks installation through emulation on ARM64.
     $userData = Join-Path $installDir 'user_data.json'
     Set-Content -LiteralPath $userData -Value 'preserve credentials'
-    Invoke-Installer -Shell (Join-Path $env:WINDIR 'SysWOW64/WindowsPowerShell/v1.0/powershell.exe') | Out-Host
+    $emulatedShell = Join-Path $env:WINDIR 'SysWOW64/WindowsPowerShell/v1.0/powershell.exe'
+    $shellArch = & $emulatedShell -NoProfile -Command '[Environment]::Is64BitProcess; $env:PROCESSOR_ARCHITECTURE'
+    Assert ($LASTEXITCODE -eq 0 -and $shellArch[0] -eq 'False' -and $shellArch[1] -eq 'x86') "Expected x86 PowerShell emulation, got: $shellArch"
+    Invoke-Installer -Shell $emulatedShell | Out-Host
     Assert ($LASTEXITCODE -eq 0) '32-bit PowerShell reinstallation failed.'
     Assert ((Get-Content -LiteralPath $userData) -eq 'preserve credentials') 'Reinstallation did not preserve user data.'
     Assert ((Get-Sha256 $binary) -eq $expectedBinaryHash) 'Reinstallation did not restore the executable.'
+    Assert ((Invoke-Cli @('run', 'console.log(process.arch)')) -eq $ExpectedArch) 'An emulated shell selected the wrong CLI architecture.'
+
+    $env:COMPOSIO_GITHUB_API_BASE_URL = "$baseUrl/missing"
+    $output = Invoke-Installer 2>&1 | Out-String
+    Assert ($LASTEXITCODE -ne 0 -and $output -like "*has no $archiveName*") "Expected the missing native archive to be refused, got: $output"
+    Assert ((Get-Sha256 $binary) -eq $expectedBinaryHash) 'A missing native archive modified the executable.'
+    Assert ((Get-Content -LiteralPath $userData) -eq 'preserve credentials') 'A missing native archive modified user data.'
 
     # A checksum mismatch aborts before the installation is touched.
     Set-Content -LiteralPath $binary -Value 'installed before the corrupt download'
