@@ -144,6 +144,7 @@ Construction errors carry one of these codes:
 | `unresolved-reference`          | A missing local target or any remote reference            |
 | `ambiguous-reference`           | Duplicate resource or anchor identifiers                  |
 | `invalid-composition`           | `allOf`, `anyOf`, or `oneOf` that is not a nonempty array |
+| `invalid-default`               | A default that fails its schema, conflicts, or never ends |
 
 ## 14. Verification
 

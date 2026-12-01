@@ -143,13 +143,15 @@ export const exactDecimalMultiple = (multiple: number, value: number): boolean =
 
 const oracleDocument = (schema: unknown, referenceOnly: boolean): unknown => {
   if (!isObject(schema)) return schema;
-  if (Array.isArray(schema.enum) && schema.enum.length === 0) return false;
+  // Siblings of a reference are ignored in this dialect, so an empty `enum`
+  // beside `$ref` must not reject everything the reference accepts.
+  const siblingsIgnored = referenceOnly && typeof schema.$ref === 'string';
+  if (Array.isArray(schema.enum) && schema.enum.length === 0 && !siblingsIgnored) return false;
   const result: Json = {};
   for (const [key, value] of Object.entries(schema)) {
     // Ajv applies its OpenAPI nullable/type precheck before the reference-only
     // rule, so drop those ignored siblings from the oracle's view.
-    if (referenceOnly && typeof schema.$ref === 'string' && (key === 'nullable' || key === 'type'))
-      continue;
+    if (siblingsIgnored && (key === 'nullable' || key === 'type')) continue;
     if (schemaMaps.has(key) && isObject(value)) {
       result[key] = Object.fromEntries(
         Object.entries(value).map(([name, child]) => [name, oracleDocument(child, referenceOnly)])

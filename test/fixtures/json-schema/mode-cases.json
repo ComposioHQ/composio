@@ -1253,9 +1253,6 @@
           },
           "accepted": true,
           "outputs": {
-            "preserve": {
-              "head": {}
-            },
             "suppress": {
               "head": {}
             }

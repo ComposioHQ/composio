@@ -39,7 +39,7 @@ jobs:
           cache-save: 'false'
 
       - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Run suite through the Ajv and oracle adapters
         run: |
