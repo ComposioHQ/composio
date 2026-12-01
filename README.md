@@ -129,11 +129,14 @@ A provider adapts Composio tools to your agent framework's native tool format:
 | eve | [`@composio/eve`](ts/packages/providers/eve) | — |
 | Pi | [`@composio/experimental`](ts/packages/experimental)* | — |
 | Cloudflare Workers AI | [`@composio/cloudflare`](ts/packages/providers/cloudflare) | — |
+| Convex | [`@composio/convex`](ts/packages/convex)† | — |
 | TypeSafe (Jev) | [`@composio/typesafe`](ts/packages/providers/typesafe) | [`composio-typesafe`](python/providers/typesafe) |
 | CrewAI | — | [`composio-crewai`](python/providers/crewai) |
 | AutoGen | — | [`composio-autogen`](python/providers/autogen) |
 
 \* *The [Pi provider](https://docs.composio.dev/docs/providers/pi) is experimental and ships from `@composio/experimental`.*
+
+† *The [Convex integration](https://docs.composio.dev/docs/providers/convex) is an experimental Convex component, not a tool-format adapter.*
 
 Don't see your framework? [Build a custom provider](https://docs.composio.dev/docs/providers/custom-providers), or skip providers entirely and connect over [MCP](https://docs.composio.dev/docs/sessions-via-mcp).
 
@@ -147,6 +150,7 @@ Everything published from this repo:
 | [`@composio/slim`](ts/packages/slim) | `@composio/core` without packaged source or docs; same API, smaller install |
 | [`composio` CLI](ts/packages/cli) | Standalone CLI binary: `curl -fsSL https://composio.dev/install \| sh` |
 | [`@composio/experimental`](ts/packages/experimental) | Experimental integrations, including the Pi provider |
+| [`@composio/convex`](ts/packages/convex) | Convex component for managed connections, agent tools, tool execution, and triggers |
 | [`@composio/json-schema-to-zod`](ts/packages/json-schema-to-zod) | JSON Schema to Zod conversion |
 | `@composio/*` [provider adapters](#providers) | OpenAI, OpenAI Agents, Anthropic, Claude Agent SDK, Vercel, Google, Google ADK, LangChain, LlamaIndex, Mastra, eve, Cloudflare, TypeSafe |
 | [`composio`](python) | Python SDK |
@@ -157,6 +161,7 @@ Everything published from this repo:
 ```text
 ts/                TypeScript SDK workspace
   packages/core/       @composio/core
+  packages/convex/     @composio/convex Convex component
   packages/providers/  Provider adapters
   packages/cli/        Composio CLI
 python/            Python SDK and provider packages
