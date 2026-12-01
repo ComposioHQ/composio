@@ -17,10 +17,10 @@ test('warns with the toolkit and reason when detail fetching fails', async () =>
   process.env.COMPOSIO_API_KEY = 'test-key';
   const warn = spyOn(console, 'warn').mockImplementation(() => {});
   const failures = [
-    { fetch: async () => new Response(null, { status: 429 }), reason: '429' },
-    { fetch: async () => Response.json({ error: 'invalid list' }), reason: 'Invalid tool response' },
-    { fetch: async () => new Response('not-json'), reason: 'Invalid JSON response' },
-    { fetch: async () => { throw new Error('private-diagnostic'); }, reason: 'Network request failed' },
+    { fetch: async () => new Response(null, { status: 400 }), reason: '400' },
+    { fetch: async () => Response.json({ error: 'invalid list' }), reason: 'Tool request failed' },
+    { fetch: async () => new Response('not-json'), reason: 'Tool request failed' },
+    { fetch: async () => { throw new Error('private-diagnostic'); }, reason: 'Tool request failed' },
   ];
 
   for (const failure of failures) {
@@ -46,7 +46,30 @@ test('an older detail response cannot shrink the refreshed Tableau catalog', asy
   expect(tools.length).toBe(tableau.toolCount);
   expect(tools.map(tool => tool.slug)).toEqual(tableau.tools.map(tool => tool.slug));
   const url = new URL(String(fetchMock.mock.calls[0]?.[0]));
-  expect(url.searchParams.get('toolkit_versions[tableau]')).toBe('latest');
+  expect(url.pathname).toBe('/api/v3.1/tools');
+  expect(url.searchParams.get('toolkit_versions')).toBe('latest');
+});
+
+test('enriches tools from later pages through the upstream paginated client', async () => {
+  const tableau = (await getToolkitBySlug('tableau'))!;
+  process.env.COMPOSIO_API_KEY = 'test-key';
+  const fetchMock = mock(async (input: RequestInfo | URL) => {
+    const laterPage = new URL(String(input)).searchParams.has('cursor');
+    return Response.json({
+      items: laterPage ? tableau.tools.slice(25).map(tool => ({
+        ...tool, input_parameters: { properties: { id: { type: 'string' } } },
+      })) : tableau.tools.slice(0, 25),
+      next_cursor: laterPage ? null : 'next-page',
+    });
+  });
+  globalThis.fetch = fetchMock;
+
+  const tools = await fetchDetailedTools(tableau);
+  expect(tools).toHaveLength(tableau.tools.length);
+  expect(tools[25].input_parameters?.id.type).toBe('string');
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(new URL(String(fetchMock.mock.calls[0]?.[0])).searchParams.get('limit')).toBe('25');
+  expect(new URL(String(fetchMock.mock.calls[1]?.[0])).searchParams.get('cursor')).toBe('next-page');
 });
 
 test('enriches matching tools without importing another incomplete inventory', async () => {
@@ -75,7 +98,7 @@ test('accepts a complete newer inventory when the snapshot lags a release', asyn
 test('retains the snapshot on a failed fetch and supports toolkits missing from it', async () => {
   const tableau = (await getToolkitBySlug('tableau'))!;
   process.env.COMPOSIO_API_KEY = 'test-key';
-  globalThis.fetch = mock(async () => new Response(null, { status: 429 }));
+  globalThis.fetch = mock(async () => new Response(null, { status: 400 }));
   expect(await fetchDetailedTools(tableau)).toEqual(tableau.tools);
 
   globalThis.fetch = mock(async () => Response.json({ items: tableau.tools.slice(0, 1) }));
