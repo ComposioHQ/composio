@@ -1,12 +1,6 @@
 import { Config, Effect, FileSystem, Path, Stdio, Stream } from 'effect';
 import { Command } from 'effect/cli';
-import {
-  ensure,
-  fail,
-  run,
-  runMain,
-  withoutReleaseTokens,
-} from '../../../scripts/sdk-release/runtime';
+import { ensure, fail, run, runMain, withoutReleaseTokens } from './runtime';
 
 const packageChangelogPath = 'ts/packages/cli/CHANGELOG.md';
 const docsChangelogDir = 'docs/content/changelog';

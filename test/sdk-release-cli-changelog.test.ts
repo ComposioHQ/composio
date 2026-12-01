@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { Effect, FileSystem, Path } from 'effect';
-import { run } from '../../../scripts/sdk-release/runtime';
-import { runRelease } from '../../../test/sdk-release-harness';
-import { rollChangelog } from './update-changelog';
+import { run } from '../scripts/sdk-release/runtime';
+import { runRelease } from './sdk-release-harness';
+import { rollChangelog } from '../scripts/sdk-release/update-cli-changelog';
 
 const header = '# @composio/cli\n\n## Unreleased\n';
 const history = '\n## 0.5.0\n\n- Earlier release.\n';
@@ -25,7 +25,7 @@ test('updates the package and public changelogs together and preserves existing 
           '@composio/cli@0.5.0\t2026-11-09T16:00:00Z',
         ].join('\n');
         const update = () =>
-          run('bun', [join(import.meta.dir, 'update-changelog.ts')], {
+          run('bun', [join(import.meta.dir, '../scripts/sdk-release/update-cli-changelog.ts')], {
             cwd,
             env: { GH_REPO: repository },
             input: releases,

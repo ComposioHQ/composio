@@ -9,9 +9,5 @@
     "noEmit": true,
     "esModuleInterop": true
   },
-  "include": [
-    "scripts/sdk-release/**/*.ts",
-    "test/sdk-release-*.test.ts",
-    ".github/scripts/cli-release/update-changelog*.ts"
-  ]
+  "include": ["scripts/sdk-release/**/*.ts", "test/sdk-release-*.test.ts"]
 }

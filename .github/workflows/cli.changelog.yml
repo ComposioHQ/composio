@@ -39,14 +39,14 @@ jobs:
         with:
           enable-caching: 'false'
       - run: pnpm install --filter . --frozen-lockfile --ignore-scripts
-      - run: bun test ./.github/scripts/cli-release/update-changelog.test.ts
+      - run: bun test ./test/sdk-release-cli-changelog.test.ts
       - name: Update the changelog from published stable tags
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           releases=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1000 \
             --json tagName,publishedAt --jq '.[] | [.tagName, .publishedAt] | @tsv')
-          bun .github/scripts/cli-release/update-changelog.ts <<< "$releases"
+          bun scripts/sdk-release/update-cli-changelog.ts <<< "$releases"
       - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         id: app
         with:
