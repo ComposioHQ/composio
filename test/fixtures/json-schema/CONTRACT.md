@@ -100,6 +100,8 @@ An empty `enum` is unsatisfiable.
 - Otherwise, a restricted backtracking fallback is allowed only when the schema declares `maxLength` of at most 1,000 and the pattern passes the static budget in `contract.json`.
 - A pattern longer than 1,024 characters, or one neither path accepts, fails with `unsupported-pattern` at construction.
 - `patternProperties` keys use the linear matcher only.
+- A pattern or `patternProperties` key may start with exactly one flag group whose letters come from `i` and `s`, each at most once: `(?i)`, `(?s)`, `(?is)`, or `(?si)`. The group applies to the whole rest of the pattern: `i` matches case-insensitively, and `s` lets `.` match line terminators. This is a deliberate difference from JSON Schema, whose ECMA-262 patterns have no inline flags. Wherever an SDK emits a schema, the pattern keeps its authored text, flag group included.
+- Other inline flag syntax is not portable: other letters such as `m`, `x`, or `u`, a flag group after the start of the pattern, a second flag group, a scoped group such as `(?i:...)`, or a negation such as `(?-i)`. An SDK may reject such a pattern with `unsupported-pattern`.
 - Literal strings that look like patterns never reach a matcher.
 
 ## 9. Defaults
@@ -150,12 +152,12 @@ Construction errors carry one of these codes:
 
 ## 14. Verification
 
-| Evidence                          | What it proves                                                                       |
-| --------------------------------- | ------------------------------------------------------------------------------------ |
-| Case files in this directory      | Reviewed expected answers. Never regenerate them with the implementation under test. |
-| `test/json-schema-corpus.test.ts` | Case files are consistent with each other and with `contract.json`.                  |
-| `test/json-schema-oracle.ts`      | An independent Ajv grader applying this contract's dialect table and format profile. |
-| `generated/` constants            | Derived from `contract.json` by `generate-contract-constants.mjs`.                   |
-| Official suite lane               | Runs the pinned JSON-Schema-Test-Suite for drift. Informational, never gating.       |
+| Evidence                          | What it proves                                                                                                    |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Case files in this directory      | Reviewed expected answers. Never regenerate them with the implementation under test.                              |
+| `test/json-schema-corpus.test.ts` | Case files are consistent with each other and with `contract.json`.                                               |
+| `test/json-schema-oracle.ts`      | An independent Ajv grader applying this contract's dialect table, format profile, and leading pattern flag group. |
+| `generated/` constants            | Derived from `contract.json` by `generate-contract-constants.mjs`.                                                |
+| Official suite lane               | Runs the pinned JSON-Schema-Test-Suite for drift. Informational, never gating.                                    |
 
 The investigation that produced this contract is recorded in [`provenance/investigation-history.json`](./provenance/investigation-history.json). No test reads it.
