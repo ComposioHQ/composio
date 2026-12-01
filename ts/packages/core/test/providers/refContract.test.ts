@@ -91,6 +91,10 @@ const PROVIDER_PACKAGES: Record<string, Classification> = {
     reason:
       'rebuilds the root from properties/required; the @google/genai Schema proto has no ref/defs field',
   },
+  'google-adk': {
+    treatment: 'needs-deref',
+    reason: 'inlines refs before declaring parametersJsonSchema, matching the google provider',
+  },
   'openai-agents': {
     treatment: 'needs-deref',
     reason:
