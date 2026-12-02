@@ -102,6 +102,18 @@ describe('makeChunkedEventAssembler', () => {
     expect(events).toEqual([{ n: 42 }]);
   });
 
+  it('waits for a missing index when a received chunk is replaced', () => {
+    const { events, chunk } = setup();
+
+    chunk('a', 2, '2}', true);
+    chunk('a', 0, '');
+    chunk('a', 0, '{"n"');
+    expect(events).toEqual([]);
+
+    chunk('a', 1, ':4');
+    expect(events).toEqual([{ n: 42 }]);
+  });
+
   it('keeps separate events apart', () => {
     const { events, chunk } = setup();
 

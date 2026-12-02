@@ -113,6 +113,7 @@ export const makeChunkedEventAssembler = (onEvent: (data: RawRealtimeEvent) => v
 
   type PendingChunkedEvent = {
     chunks: string[];
+    receivedCount: number;
     receivedFinal: boolean;
   };
 
@@ -135,18 +136,19 @@ export const makeChunkedEventAssembler = (onEvent: (data: RawRealtimeEvent) => v
 
     let current = chunkedEvents.get(typed.id);
     if (current === undefined) {
-      current = { chunks: [], receivedFinal: false };
+      current = { chunks: [], receivedCount: 0, receivedFinal: false };
       chunkedEvents.set(typed.id, current);
+    }
+    if (!Object.hasOwn(current.chunks, typed.index)) {
+      current.receivedCount += 1;
     }
     current.chunks[typed.index] = typed.chunk;
     if (typed.final) {
       current.receivedFinal = true;
     }
 
-    // Completeness check: for a dense array, .length equals the number of defined keys. For a
-    // sparse array (missing chunks), .length is highestIndex + 1 but Object.keys only counts the
-    // indices that were actually assigned, so the two diverge.
-    if (current.receivedFinal && current.chunks.length === Object.keys(current.chunks).length) {
+    // The array is complete when all indices through its highest index have arrived.
+    if (current.receivedFinal && current.chunks.length === current.receivedCount) {
       const reassembled = current.chunks.join('');
       chunkedEvents.delete(typed.id);
       // Silently discard events that fail to parse after chunk reassembly; the buffer entry is
