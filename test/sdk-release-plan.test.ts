@@ -207,6 +207,17 @@ describe('SDK release planning', () => {
     expect(versions(await createSdkReleasePlan(cwd))).toEqual({ '@composio/python-sdk': '0.32.0' });
   });
 
+  test('skipping one language leaves notes that only target it byte-for-byte untouched', async () => {
+    const { cwd, note } = await fixture();
+    await note('python-fix', { '@composio/python-sdk': 'patch' });
+    const authored = "---\n'@composio/core': minor\n---\n\nAuthored with single quotes.\n";
+    await writeText(`${cwd}/.changeset/core-only.md`, authored);
+    const plan = await createSdkReleasePlan(cwd, { typescript: 'skip' });
+    await applySdkReleasePlan(cwd, plan, { updateLockfile: false });
+    expect(await readText(`${cwd}/.changeset/core-only.md`)).toBe(authored);
+    expect(await exists(`${cwd}/.changeset/python-fix.md`)).toBe(false);
+  });
+
   test('empty auto is a no-op and explicit bumps create honest primary-group maintenance releases', async () => {
     const { cwd } = await fixture();
     expect((await createSdkReleasePlan(cwd)).releases).toEqual([]);

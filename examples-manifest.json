@@ -226,6 +226,21 @@
       "notes": "gemini/notion are out of scope for this goal by decision (2026-08-10)"
     },
     {
+      "id": "ts/google-adk/index",
+      "lang": "ts",
+      "pkg": "google-adk-example",
+      "file": "ts/examples/google-adk/src/index.ts",
+      "tier": "1",
+      "env": [
+        "GEMINI_API_KEY"
+      ],
+      "toolkits": [
+        "hackernews"
+      ],
+      "timeoutSec": 180,
+      "llmMock": false
+    },
+    {
       "id": "ts/json-schema-to-zod/index",
       "lang": "ts",
       "pkg": "json-schema-to-zod-example",

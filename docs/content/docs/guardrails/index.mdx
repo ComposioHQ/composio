@@ -19,6 +19,8 @@ This part of Guardrails is built on [hooks](/docs/sessions/hooks), which run bef
 Guardrails doesn't check the contents of files yet. See [Files aren't checked yet](/docs/sessions/hooks#files-arent-checked-yet).
 </Callout>
 
+Custom prompt checks and prompt injection detection are experimental. These built-in checks block whole tool calls or results. They do not redact or mask PII, and natural-language classification is not deterministic DLP. The built-in injection check runs on tool results after execution. It does not screen LLM input or output, and it cannot undo a tool call. See [which tool calls hooks run on](/docs/sessions/hooks#which-tool-calls-hooks-run-on) for coverage.
+
 ## Custom prompt checks
 
 You write a condition that describes what you want blocked, in natural language. For example, "Sharing internal pricing with anyone outside acme.com".
@@ -35,7 +37,7 @@ Tool results are where outside content reaches your agent: emails, web pages, ti
 
 When this check is on, a decision model screens every tool result before your agent reads it. If a result contains a prompt injection, it's blocked, and your agent gets an error instead of the content. There's no condition to write. You turn the check on and choose which toolkits it covers.
 
-See [Prompt injection detection](/docs/sessions/hooks/prompt-injection-detection) for how to turn it on.
+See [Prompt injection detection](/docs/sessions/hooks/prompt-injection-detection) for how to turn it on, including an [example combining PII blocking and injection detection](/docs/sessions/hooks/prompt-injection-detection#combine-pii-blocking-and-injection-detection).
 
 ## Webhooks
 
