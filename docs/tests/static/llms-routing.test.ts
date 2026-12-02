@@ -4,15 +4,15 @@ import { source, referenceSource, examplesSource, getLLMText } from '../../lib/s
 
 test('routing map is bounded and covers the current developer decisions', async () => {
   const text = await GET().text();
-  // Allow room for the three DEVREL-333 governance links.
+  // Allow room for the three DEVREL-333 guardrails links.
   expect(text.length).toBeLessThan(6400);
   const primary = text.split('## Optional')[0];
   for (const path of ['docs', 'docs/agent-setup', 'docs/quickstart', 'docs/agent-plugins',
     'docs/authentication', 'docs/sessions/tool-access', 'reference/errors',
-    'docs/governance/action-permissions', 'docs/governance/approvals', 'docs/firewall']) {
+    'docs/guardrails/action-permissions', 'docs/guardrails/approvals', 'docs/guardrails']) {
     expect(primary).toContain(`https://docs.composio.dev/${path}.md`);
   }
-  expect(primary).toMatch(/\[Firewall\].*Experimental:.*prompt-injection checks on tool results.*natural-language block rules on calls and results/);
+  expect(primary).toMatch(/\[Guardrails\].*Experimental:.*prompt-injection checks on tool results.*natural-language block rules on calls and results/);
   expect(text).toContain('[Complete documentation index](https://docs.composio.dev/llms-index.txt)');
   expect(text).not.toMatch(/^- https?:/m);
   expect(text).toContain('REST v3.0 is legacy');
@@ -24,9 +24,9 @@ test('routing map is bounded and covers the current developer decisions', async 
   }
 });
 
-test('Firewall availability and coverage survive agent Markdown rendering', async () => {
-  const page = source.getPage(['firewall']);
-  if (!page) throw new Error('Firewall guide is missing');
+test('Guardrails availability and coverage survive agent Markdown rendering', async () => {
+  const page = source.getPage(['guardrails']);
+  if (!page) throw new Error('Guardrails guide is missing');
   const text = await getLLMText({
     ...page,
     data: { ...page.data, getText: () => page.data.getText('raw') },
@@ -36,6 +36,6 @@ test('Firewall availability and coverage survive agent Markdown rendering', asyn
   expect(text).toContain('They do not redact or mask PII');
   expect(text).toContain('natural-language classification is not deterministic DLP');
   expect(text).toContain('It does not screen LLM input or output');
-  expect(text).toContain('](/docs/hooks#which-tool-calls-hooks-run-on)');
-  expect(text).toContain('](/docs/hooks/prompt-injection-detection#combine-pii-blocking-and-injection-detection)');
+  expect(text).toContain('](/docs/sessions/hooks#which-tool-calls-hooks-run-on)');
+  expect(text).toContain('](/docs/sessions/hooks/prompt-injection-detection#combine-pii-blocking-and-injection-detection)');
 });

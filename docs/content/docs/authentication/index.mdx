@@ -31,7 +31,7 @@ When users connect through a Connect Link and your agent acts through tools, you
 
 - **No token export.** Connected-account API responses redact credentials by default, for both Composio-managed and custom auth configs. Reading account state isn't a supported way to retrieve tokens.
 - **Raw API access without the token.** For endpoints a tool doesn't cover, [Proxy Execute](/docs/extending-sessions/proxy-execute) sends an authenticated request to the provider and returns the response. Session proxy calls accept either the Session tool execution or Proxy execute API key permission with Write only access.
-- **Least-privilege keys and sessions.** [Scoped API keys](/reference/authenticating-to-composio/project-api-key-permissions) separate session management from tool execution, and [session configuration](/docs/sessions/tool-access) limits which toolkits and tools an agent can call. For allowlists and denylists per action, see [per-action permissions](/docs/governance/action-permissions).
+- **Least-privilege keys and sessions.** [Scoped API keys](/reference/authenticating-to-composio/project-api-key-permissions) separate session management from tool execution, and [session configuration](/docs/sessions/tool-access) limits which toolkits and tools an agent can call. For allowlists and denylists per action, see [per-action permissions](/docs/guardrails/action-permissions).
 - **Custody you choose.** In Composio Cloud, Composio holds the encrypted credentials. With [BYOC](/docs/deployment/byoc), credentials are stored and used in your own cloud account. With customer-managed keys, a proxy in your cloud decrypts them with your keys. See [Deployment options](/docs/deployment).
 
 If you [import existing credentials](/docs/authentication/importing-existing-connections), your application handles those tokens once before sending them to Composio. See [token custody and credential isolation](/docs/security/token-custody) for the request flow and redaction scope, and [Deployment options](/docs/deployment) for where Composio can run.
@@ -138,7 +138,7 @@ For example, this tool result produces a GitHub card with a connect button. The 
 }
 ```
 
-Route the structured tool result to the card before converting tool output to chat text. With SDK-executed session tools, `session.tools({ afterExecute })` lets your server inspect the result before the model sees it. Send it only to the authenticated user's chat through your app's existing transport. MCP clients need to handle rendering in the client because SDK modifiers don't run [over MCP](/docs/sessions-via-mcp#trade-offs).
+Route the structured tool result to the card before converting tool output to chat text. With SDK-executed session tools, `session.tools({ afterExecute })` lets your server inspect the result before the model sees it. Send it only to the authenticated user's chat through your app's existing transport. MCP clients need to handle rendering in the client because SDK modifiers don't run [over MCP](/docs/sessions/sessions-via-mcp#trade-offs).
 
 Opening the link does not mean the account is connected. After the user finishes authentication, call `COMPOSIO_MANAGE_CONNECTIONS` again for the same toolkit and session. Update the card from the new result and resume app tool calls only when the toolkit's status is `active`. You can use the [callback URL](#custom-callback-url) below to return the user to your app.
 
