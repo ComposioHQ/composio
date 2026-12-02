@@ -307,7 +307,9 @@ export const applySdkReleasePlan = (
     yield* fromPromise(() =>
       applyReleasePlan(native, inputs.packages, config, snapshot !== undefined, cwd)
     );
-    for (const note of plan.retainedChangesets)
+    // A note whose every entry is skipped was never consumed, so it stays as authored.
+    const selectedIds = new Set(plan.changesets.map(note => note.id));
+    for (const note of plan.retainedChangesets.filter(note => selectedIds.has(note.id)))
       yield* writeFile(
         path.resolve(cwd, '.changeset', `${note.id}.md`),
         serializeChangeset(toNewChangeset(note))

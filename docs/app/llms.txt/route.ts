@@ -41,11 +41,14 @@ If unclear, distinguish application integration from connecting apps to the codi
 - [B2B agents](https://docs.composio.dev/docs/b2b-agents.md): Tenant/member connection ownership and authorization.
 - [Token custody](https://docs.composio.dev/docs/security/token-custody.md): Credentials, user isolation, redaction, BYOC, customer-managed keys.
 - [Proxy Execute](https://docs.composio.dev/docs/extending-sessions/proxy-execute.md): Call provider endpoints that tools don't cover without retrieving the token.
+- [Per-action permissions](https://docs.composio.dev/docs/governance/action-permissions.md): Restrict which tools a session can run.
+- [Approvals](https://docs.composio.dev/docs/governance/approvals.md): Ask the user before your agent runs the tools you choose.
+- [Firewall](https://docs.composio.dev/docs/firewall.md): Experimental: prompt-injection checks on tool results and natural-language block rules on calls and results.
 - [Restrict tool access](https://docs.composio.dev/docs/sessions/tool-access.md): Select allowed toolkits, tools, tags, and approval rules.
 - [SDKs and frameworks](https://docs.composio.dev/docs/providers.md): Choose a framework provider.
 - [Sessions via MCP](https://docs.composio.dev/docs/sessions-via-mcp.md): Give an application-created session to an MCP-compatible framework.
 - [Single-toolkit MCP](https://docs.composio.dev/docs/single-toolkit-mcp.md): Build an MCP server scoped to one toolkit.
-- [Troubleshooting](https://docs.composio.dev/kb.md): Diagnose authentication, connection, and execution failures.
+- [Errors](https://docs.composio.dev/reference/errors.md): Look up error codes and how to resolve them.
 - [Production rate limits](https://docs.composio.dev/reference/rate-limits.md): Plan for request limits before deployment.
 
 ## Provider guides
@@ -74,7 +77,6 @@ Fetch these Markdown pages directly for exact call shapes; search-result summari
 - [Changelog](https://docs.composio.dev/docs/changelog.md): Find dated release notes and read what changed.
 
 - [Complete documentation index](https://docs.composio.dev/llms-index.txt): All guides, SDK references, endpoint groups, and toolkit pages, with legacy routes labeled.
-- [Knowledge Base](https://docs.composio.dev/kb.md): Find support answers and toolkit-specific troubleshooting.
 - [Examples](https://docs.composio.dev/examples.md): Browse complete application examples.
 - [Full documentation](https://docs.composio.dev/llms-full.txt): Load all current page bodies when individual pages are insufficient.
 `, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });

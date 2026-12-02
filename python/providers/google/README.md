@@ -1,6 +1,6 @@
 # composio-google
 
-> **Deprecated.** This package targets `vertexai.generative_models`, which Google is removing from the Vertex AI SDK. Use [`composio-gemini`](../gemini) instead. It receives security fixes only.
+> **Deprecated.** This package targets `vertexai.generative_models`, which Google is removing from the Vertex AI SDK. We will remove it in an SDK release on or after December 8, 2026; versions already on PyPI stay installable. Use [`composio-gemini`](../gemini) instead; [the migration guide](https://github.com/ComposioHQ/composio/issues/5642) shows the change.
 
 Adapts Composio tools to the Vertex AI SDK (`vertexai.generative_models`) as `FunctionDeclaration` objects for Gemini function calling.
 

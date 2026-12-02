@@ -459,12 +459,8 @@ if (
   const publicTsReleaseWorkspaces = readTypeScriptWorkspacePackages().filter(
     ({ manifest }) => manifest.private !== true
   );
-  // @typesafe-ai/sdk 0.6.0 terminates the process after a handled cancellation on Node
-  // releases before 24.17 (typesafe-ai/typesafe-sdk-js#2), so that provider advertises a
-  // higher floor until the SDK is fixed.
   const NODE_VERSION_EXCEPTIONS = {
     '@composio/eve': '>=24',
-    '@composio/typesafe': '>=24.17.0',
   };
   const invalidNodeEngines = publicTsReleaseWorkspaces.filter(
     ({ manifest }) =>

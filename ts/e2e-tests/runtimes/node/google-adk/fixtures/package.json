@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "install:google-adk": "GOOGLE_ADK_TGZ=$(npm pack /app/ts/packages/providers/google-adk --pack-destination . --silent) && test -n \"$GOOGLE_ADK_TGZ\" && npm install --ignore-scripts --legacy-peer-deps --package-lock=false /app/ts/packages/core \"./$GOOGLE_ADK_TGZ\"",
+    "typecheck": "tsc --noEmit && echo google adk typecheck passed"
+  },
+  "dependencies": {
+    "@google/adk": "2.5.0",
+    "typescript": "5.8.3"
+  }
+}

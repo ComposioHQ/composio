@@ -45,6 +45,11 @@ const PROVIDER_CONTRACTS: Record<
     exportName: 'GoogleProvider',
     verifiedMinimumCore: '0.16.0',
   },
+  '@composio/google-adk': {
+    agentic: true,
+    exportName: 'GoogleAdkProvider',
+    verifiedMinimumCore: '0.16.0',
+  },
   '@composio/langchain': {
     agentic: true,
     exportName: 'LangchainProvider',
