@@ -9,6 +9,7 @@ import httpx
 import pytest
 
 from composio import AsyncComposio
+from composio.core.provider import _async
 from composio.core.provider._async import (
     AsyncToolCallback,
     require_async_tool_execution,
@@ -83,6 +84,30 @@ def test_capability_is_inherited_only_with_unchanged_wrappers(wrapper):
         async_tool_execution = "worker_thread"
 
     require_async_tool_execution(Declared())
+
+
+@pytest.mark.parametrize(
+    ("installed", "accepted"),
+    [("0.33.2", False), ("0.34.0", True), ("0.35.1", True), ("0.36.0rc1", True)],
+)
+def test_published_wrapper_without_declaration_is_gated_by_release(
+    monkeypatch, installed, accepted
+):
+    class OpenAIAgentsProvider(UndeclaredProvider, name="published_openai_agents"):
+        pass
+
+    OpenAIAgentsProvider.__module__ = "composio_openai_agents.provider"
+    OpenAIAgentsProvider.__qualname__ = "OpenAIAgentsProvider"
+    monkeypatch.setattr(
+        _async,
+        "version",
+        lambda distribution: {"composio-openai-agents": installed}[distribution],
+    )
+    if accepted:
+        require_async_tool_execution(OpenAIAgentsProvider())
+    else:
+        with pytest.raises(ValidationError, match="OpenAIAgentsProvider"):
+            require_async_tool_execution(OpenAIAgentsProvider())
 
 
 def test_worker_provider_runs_the_callback_on_its_owning_loop():

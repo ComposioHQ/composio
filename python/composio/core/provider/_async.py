@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import inspect
+import re
 import typing as t
 from collections.abc import Awaitable, Callable
 from concurrent.futures import Future
@@ -12,8 +13,10 @@ from importlib.metadata import PackageNotFoundError, version
 from composio.core.provider.none_agentic import NonAgenticProvider
 from composio.exceptions import ValidationError
 
-# These published wrappers predate the capability declaration. Their async
-# framework entry points explicitly offload the synchronous callback.
+# These published wrappers predate the capability declaration. From this
+# release on, their async framework entry points explicitly offload the
+# synchronous callback.
+_FIRST_WORKER_OFFLOAD_RELEASE = (0, 34, 0)
 _PUBLISHED_WORKER_PROVIDERS = {
     ("composio_autogen.provider", "AutogenProvider"): "composio-autogen",
     (
@@ -56,11 +59,8 @@ def require_async_tool_execution(provider: object) -> None:
                 return
             break
         if distribution is not None:
-            try:
-                if version(distribution) == "0.34.0":
-                    return
-            except PackageNotFoundError:
-                pass
+            if _offloads_sync_callback(distribution):
+                return
         break
     raise ValidationError(
         f"{cls.__name__} does not declare how it executes tools with AsyncComposio. "
@@ -68,6 +68,17 @@ def require_async_tool_execution(provider: object) -> None:
         "Custom agentic providers can declare async_tool_execution='native' when they "
         "await execute_tool.aexecute(...), or 'worker_thread' when their framework "
         "calls execute_tool(...) on a worker thread."
+    )
+
+
+def _offloads_sync_callback(distribution: str) -> bool:
+    try:
+        release = re.match(r"(\d+)\.(\d+)\.(\d+)", version(distribution))
+    except PackageNotFoundError:
+        return False
+    return (
+        release is not None
+        and tuple(map(int, release.groups())) >= _FIRST_WORKER_OFFLOAD_RELEASE
     )
 
 
