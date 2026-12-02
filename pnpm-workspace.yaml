@@ -55,6 +55,7 @@ catalog:
   dotenv: ^18.0.10
   effect: ^4.1.7
   hono: ^4.13.23
+  knotkit: 0.1.0
   openai: ^7.65.0
   picocolors: ^1.1.1
   publint: ^0.3.25
@@ -125,6 +126,11 @@ minimumReleaseAgeExclude:
   # scripts were checked by hand for this exact version only, so later releases
   # still wait out the cooldown. Remove once 0.6.0 is older than the cutoff.
   - '@typesafe-ai/sdk@0.6.0'
+  # temporary: knotkit 0.1.0 (published 2026-11-30 18:49 UTC) is the
+  # first-party data-structure library @composio/core and @composio/cli use. It
+  # has no dependencies and no install scripts, checked by hand for this exact
+  # version only. Remove after 2026-12-03 18:50 UTC, once it clears the cutoff.
+  - knotkit@0.1.0
 
 peerDependencyRules:
   allowedVersions:

@@ -11,6 +11,7 @@ import {
   Layer,
   type Scope,
 } from 'effect';
+import { leastRecentlyUsedCache } from 'knotkit/cache';
 import { JsonRecordSchema } from 'src/effects/json';
 import type {
   RealtimeAuthResponse as CliRealtimeAuthResponse,
@@ -100,10 +101,10 @@ export const resolvePusherConstructor = (
  * Guard-rails:
  *  - Reject chunk indices outside [0, MAX_CHUNK_INDEX] to prevent a single malformed event from
  *    allocating a huge sparse array.
- *  - Evict incomplete entries older than CHUNK_TTL_MS so that lost chunks don't leak memory over
- *    long-running sessions.
- *  - Cap the total number of in-flight reassemblies to bound memory usage even under pathological
- *    input.
+ *  - Stop reading an incomplete entry CHUNK_TTL_MS after its first chunk, so lost chunks never
+ *    complete a stale event.
+ *  - Cap the in-flight reassemblies at MAX_PENDING_CHUNKS, evicting the least recently used, so
+ *    memory stays bounded over long-running sessions even under pathological input.
  */
 export const makeChunkedEventAssembler = (onEvent: (data: RawRealtimeEvent) => void) => {
   const MAX_CHUNK_INDEX = 1_000;
@@ -113,20 +114,13 @@ export const makeChunkedEventAssembler = (onEvent: (data: RawRealtimeEvent) => v
   type PendingChunkedEvent = {
     chunks: string[];
     receivedFinal: boolean;
-    createdAt: number;
   };
 
-  const chunkedEvents = new Map<string, PendingChunkedEvent>();
-
-  // Periodic sweep: drop entries that have been sitting incomplete for longer than CHUNK_TTL_MS.
-  const cleanupInterval = setInterval(() => {
-    const now = Date.now();
-    for (const [id, entry] of chunkedEvents) {
-      if (now - entry.createdAt > CHUNK_TTL_MS) {
-        chunkedEvents.delete(id);
-      }
-    }
-  }, CHUNK_TTL_MS);
+  const chunkedEvents = leastRecentlyUsedCache<string, PendingChunkedEvent>({
+    capacity: MAX_PENDING_CHUNKS,
+    timeToLive: CHUNK_TTL_MS,
+    clock: () => Date.now(),
+  });
 
   const receive = (data: unknown): void => {
     const decoded = decodeChunkedRealtimeEvent(data);
@@ -139,22 +133,10 @@ export const makeChunkedEventAssembler = (onEvent: (data: RawRealtimeEvent) => v
       return;
     }
 
-    if (!chunkedEvents.has(typed.id)) {
-      if (chunkedEvents.size >= MAX_PENDING_CHUNKS) {
-        const oldestId = chunkedEvents.keys().next().value;
-        if (oldestId !== undefined) chunkedEvents.delete(oldestId);
-      }
-
-      chunkedEvents.set(typed.id, {
-        chunks: [],
-        receivedFinal: false,
-        createdAt: Date.now(),
-      });
-    }
-
-    const current = chunkedEvents.get(typed.id);
-    if (!current) {
-      return;
+    let current = chunkedEvents.get(typed.id);
+    if (current === undefined) {
+      current = { chunks: [], receivedFinal: false };
+      chunkedEvents.set(typed.id, current);
     }
     current.chunks[typed.index] = typed.chunk;
     if (typed.final) {
@@ -179,7 +161,7 @@ export const makeChunkedEventAssembler = (onEvent: (data: RawRealtimeEvent) => v
     }
   };
 
-  return { receive, dispose: () => clearInterval(cleanupInterval) };
+  return receive;
 };
 
 /**
@@ -271,18 +253,15 @@ const makeTriggersRealtime = Effect.gen(function* () {
           );
         });
 
-        const chunkedEvents = makeChunkedEventAssembler(params.onEvent);
-
         channel.bind('trigger_to_client', (eventData: unknown) => {
           params.onEvent(Option.getOrElse(decodeRawRealtimeEvent(eventData), () => ({})));
         });
 
-        channel.bind('chunked-trigger_to_client', chunkedEvents.receive);
+        channel.bind('chunked-trigger_to_client', makeChunkedEventAssembler(params.onEvent));
 
         return {
           subscribed: Deferred.await(subscribed),
           shutdown: async () => {
-            chunkedEvents.dispose();
             channel.unbind_all?.();
             pusher.unsubscribe(channelName);
             pusher.disconnect();

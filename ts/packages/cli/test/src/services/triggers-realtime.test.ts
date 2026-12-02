@@ -75,9 +75,9 @@ describe('makeChunkedEventAssembler', () => {
 
   const setup = () => {
     const events: Array<unknown> = [];
-    const assembler = makeChunkedEventAssembler(event => events.push(event));
+    const receive = makeChunkedEventAssembler(event => events.push(event));
     const chunk = (id: string, index: number, value: string, final = false) =>
-      assembler.receive({ id, index, chunk: value, final });
+      receive({ id, index, chunk: value, final });
     return { events, chunk };
   };
 
@@ -150,5 +150,16 @@ describe('makeChunkedEventAssembler', () => {
 
     chunk('100', 1, '100}', true);
     expect(events).toEqual([{ id: 100 }]);
+  });
+
+  it('keeps an event that is still receiving chunks over idle ones', () => {
+    const { events, chunk } = setup();
+
+    Array.from({ length: 100 }, (_, id) => chunk(String(id), 0, '{"id":'));
+    chunk('0', 1, '0');
+    chunk('new', 0, '{"id":');
+    chunk('0', 2, '}', true);
+
+    expect(events).toEqual([{ id: 0 }]);
   });
 });
