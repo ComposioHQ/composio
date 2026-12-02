@@ -14,6 +14,10 @@ set -euo pipefail
 
 binaries_dir="${BINARIES_DIR:-ts/packages/cli/dist/binaries}"
 
+# ZIP-only callers still work. nullglob omits the optional tar.xz pattern.
+shopt -s nullglob
+assets=("$binaries_dir"/*.zip "$binaries_dir"/*.tar.xz "$binaries_dir/checksums.txt")
+
 flags=(
   --draft
   --title "$RELEASE_NAME"
@@ -41,8 +45,7 @@ if gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' 2>/dev/null | g
     fi
   done < <(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')
   gh release upload "$RELEASE_TAG" \
-    "$binaries_dir"/*.zip \
-    "$binaries_dir/checksums.txt" --clobber
+    "${assets[@]}" --clobber
 elif gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
   # A red ❌ here is EXPECTED, not a bug, when two runs target the same tag (e.g. two quick CLI
   # version bumps): per-tag `concurrency` serializes them, the first publishes, and the second —
@@ -52,6 +55,5 @@ elif gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
   exit 1
 else
   gh release create "$RELEASE_TAG" "${flags[@]}" \
-    "$binaries_dir"/*.zip \
-    "$binaries_dir/checksums.txt"
+    "${assets[@]}"
 fi

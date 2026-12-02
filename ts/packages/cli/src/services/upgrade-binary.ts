@@ -278,12 +278,11 @@ const downloadBinary = (
   { httpClient }: UpgradeBinaryContext,
   release: GitHubRelease,
   platformArch: PlatformArch,
+  binaryName: string,
   onProgress: DownloadProgressReporter = () => Effect.void
 ): Effect.Effect<{ name: string; data: Uint8Array }, UpgradeBinaryError, never> =>
   Effect.gen(function* () {
     yield* Effect.logDebug(`Looking up binary for ${platformArch.platform}-${platformArch.arch}`);
-
-    const binaryName = getBinaryAssetName(platformArch);
 
     const asset = release.assets.find(asset => asset.name === binaryName);
     if (!asset) {
@@ -424,57 +423,57 @@ const verifyChecksum = (
     yield* Effect.logDebug(`Checksum verified for ${fileName}`);
   });
 
-/**
- * Extract binary from zip archive using FileSystem
- */
+/** Extract and validate a release archive inside a private temporary directory. */
 const extractBinary = (
   { fs, path, platform }: UpgradeBinaryContext,
   { name, data }: { name: string; data: Uint8Array },
   tempDir: string
 ): Effect.Effect<{ binaryPath: string; packageDir: string }, UpgradeBinaryError, never> =>
   Effect.gen(function* () {
-    const zipPath = path.join(tempDir, name);
+    const archivePath = path.join(tempDir, name);
+    const isTarXz = name.endsWith('.tar.xz');
     const extractDir = path.join(tempDir, 'extract');
-    const packageDir = path.join(extractDir, path.parse(name).name);
+    const packageDir = path.join(extractDir, name.replace(/(?:\.zip|\.tar\.xz)$/u, ''));
     const binaryPath = path.join(
       packageDir,
       platform === 'win32' ? `${CLI_BINARY_NAME}.exe` : CLI_BINARY_NAME
     );
 
-    yield* Effect.logDebug(`Download zip to ${extractDir}`);
+    yield* Effect.logDebug(`Extracting ${name} into ${extractDir}`);
 
-    // Write zip file
-    yield* fs.writeFile(zipPath, data).pipe(
-      Effect.mapError(
-        cause =>
-          new UpgradeBinaryError({
-            cause,
-            message: 'Failed to write zip file',
-          })
-      )
-    );
+    const archiveError = (message: string) => (cause: unknown) =>
+      new UpgradeBinaryError({ cause, message });
 
-    // Create extract directory
-    yield* fs.makeDirectory(extractDir, { recursive: true }).pipe(
-      Effect.mapError(
-        cause =>
-          new UpgradeBinaryError({
-            cause,
-            message: 'Failed to create extract directory',
-          })
-      )
-    );
+    yield* fs
+      .makeDirectory(extractDir, { recursive: true })
+      .pipe(Effect.mapError(archiveError('Failed to create extract directory')));
 
-    yield* Effect.tryPromise({
-      try: async () => {
-        await extractZipSafely(zipPath, extractDir);
-      },
-      catch: error =>
-        new UpgradeBinaryError({
-          cause: error,
-          message: 'Failed to extract zip archive',
-        }),
-    });
+    if (isTarXz) {
+      const { readTarXzFiles } = yield* Effect.promise(() => import('./read-tar-xz-files'));
+      const files = yield* Effect.tryPromise({
+        try: () => readTarXzFiles(data, path.basename(packageDir)),
+        catch: archiveError('Failed to read tar.xz archive'),
+      });
+      yield* Effect.forEach(
+        files,
+        ([name, file]) =>
+          Effect.gen(function* () {
+            const output = path.join(extractDir, name);
+            const bytes = yield* Effect.tryPromise(() => file.arrayBuffer());
+            yield* fs.makeDirectory(path.dirname(output), { recursive: true });
+            yield* fs.writeFile(output, new Uint8Array(bytes));
+          }),
+        { discard: true }
+      ).pipe(Effect.mapError(archiveError('Failed to extract tar.xz archive')));
+    } else {
+      yield* fs
+        .writeFile(archivePath, data)
+        .pipe(Effect.mapError(archiveError('Failed to write zip file')));
+      yield* Effect.tryPromise({
+        try: () => extractZipSafely(archivePath, extractDir),
+        catch: archiveError('Failed to extract zip archive'),
+      });
+    }
 
     // Check if binary exists
     const exists = yield* fs.exists(binaryPath).pipe(Effect.catch(() => Effect.succeed(false)));
@@ -808,20 +807,32 @@ const upgrade = (
             : `New version available: ${release.tag_name} (current: ${currentReleaseIdentifier}). Downloading...`
         );
 
-        const { name, data } = yield* downloadBinary(ctx, release, platformArch, progress =>
-          spinner.message(formatDownloadProgress(progress))
+        const checksums = yield* fetchChecksums(ctx, release);
+        const zipName = getBinaryAssetName(platformArch);
+        const tarName = zipName.replace(/\.zip$/u, '.tar.xz');
+        // The pilot only selects published, checksummed Unix archives. Existing
+        // releases and Windows still use ZIP. A mismatched checksum fails the upgrade.
+        const availableChecksums = Option.getOrUndefined(checksums);
+        const archiveName =
+          ctx.platform !== 'win32' &&
+          availableChecksums?.has(tarName) &&
+          release.assets.some(asset => asset.name === tarName)
+            ? tarName
+            : zipName;
+        const { name, data } = yield* downloadBinary(
+          ctx,
+          release,
+          platformArch,
+          archiveName,
+          progress => spinner.message(formatDownloadProgress(progress))
         );
 
         yield* spinner.message('Verifying checksum...');
-
-        const checksums = yield* fetchChecksums(ctx, release);
-        if (Option.isSome(checksums)) {
-          const expectedHash = checksums.value.get(name);
-          if (expectedHash) {
-            yield* verifyChecksum(data, expectedHash, name);
-          } else {
-            yield* Effect.logDebug(`No checksum entry found for ${name} — skipping verification`);
-          }
+        const expectedHash = availableChecksums?.get(name);
+        if (expectedHash) {
+          yield* verifyChecksum(data, expectedHash, name);
+        } else if (availableChecksums) {
+          yield* Effect.logDebug(`No checksum entry found for ${name} — skipping verification`);
         }
 
         yield* spinner.message('Extracting...');

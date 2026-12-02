@@ -173,6 +173,18 @@ jobs:
           ARTIFACT: ${{ matrix.artifact }}
         run: bash "${{ github.workspace }}/.github/scripts/cli-release/verify-archive-companions.sh"
 
+      - name: Verify tar.xz matches ZIP
+        working-directory: ts/packages/cli
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+        run: |
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir "$scratch/zip" "$scratch/tar"
+          unzip -q "dist/binaries/$ARTIFACT.zip" -d "$scratch/zip"
+          tar -xf "dist/binaries/$ARTIFACT.tar.xz" -C "$scratch/tar"
+          diff -qr "$scratch/zip" "$scratch/tar"
+
       # Released clients check an upgrade archive before replacing themselves, so a
       # change to what the archive contains can break `composio upgrade` for them.
       # linux-arm64 is cross-compiled on an x64 runner and cannot run here.
@@ -182,13 +194,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
-        run: bun scripts/upgrade-from-release.ts --archive dist/binaries/${{ matrix.artifact }}.zip
+        run: >-
+          bun scripts/upgrade-from-release.ts
+          --archive dist/binaries/${{ matrix.artifact }}.zip
+          --tar-xz dist/binaries/${{ matrix.artifact }}.tar.xz
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
-          path: ts/packages/cli/dist/binaries/${{ matrix.artifact }}.zip
+          path: |
+            ts/packages/cli/dist/binaries/${{ matrix.artifact }}.zip
+            ts/packages/cli/dist/binaries/${{ matrix.artifact }}.tar.xz
           retention-days: 7
 
   windows:
@@ -267,8 +284,7 @@ jobs:
           rm -f ts/packages/cli/dist/binaries/composio-windows-aarch64.zip
 
       # Package skills BEFORE generating checksums so composio-skill.zip is included in
-      # checksums.txt alongside the platform binaries (generate-checksums hashes every .zip
-      # in dist/binaries).
+      # checksums.txt alongside the platform archives.
       - name: Package skill files
         working-directory: ts/packages/cli
         env:

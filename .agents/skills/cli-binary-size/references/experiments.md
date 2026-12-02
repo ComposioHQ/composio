@@ -9,6 +9,16 @@ Measurements of the standalone `composio` executable, newest first. All sizes ar
 - `Bun.build` takes the same modes as `compile: { outfile, target, trim, aot, aotExplain: 'trim' }`; the trim report arrives in `result.logs`.
 - Perry, an unsigned third-party compiler, so only in a disposable VM or container: `gh release download v0.5.1665 -R PerryTS/perry -p 'perry-macos-aarch64.tar.gz*'`. `shasum -a 256 -c` against the release's own checksum file catches a corrupt download, not a tampered release. Compile the fully minified release bundle (`perry compile <bundle.js> --platform bun`).
 
+## 2026-12-02 — PR #5587 stacked on the archive pilot
+
+With Bun `1.4.5+a7733435c` and depth-zero ESM bytecode on macOS ARM64, the packaged in-process CLI weighs 41.0 MiB as ZIP and 27.0 MiB as tar.xz. The compiled `run` contract passed 40/40. The stable 0.6.5 binary upgraded to the ZIP and the candidate reinstalled from tar.xz, then passed `--version` and `run`.
+
+## 2026-12-02 — Unix archive pilot, Bun 1.4.5
+
+The macOS ARM64 release build uses stable Bun `1.4.5+a7733435c` with `--compile --production --splitting --bytecode --format=esm --bytecode-depth=0`. The executable is 90.3 MiB. The same release tree weighs 42.1 MiB as ZIP and 27.8 MiB as tar.xz, about 34% less to download.
+
+Bun 1.4.5 rejects ESM bytecode without `--compile` because the compiled module graph carries the import/export metadata. Depth must be a non-negative integer. In a one-line compile probe, adding `--trim` or `--aot` left the output byte-identical to the default, even with exit status zero. [Pinned Bun argument validation](https://github.com/oven-sh/bun/blob/bun-v1.4.5/src/runtime/cli/Arguments.rs#L2563-L2590)
+
 ## 2026-12-02 — PR #5587 vs `next` (`b68c6d08d`), pinned Bun 1.4.4
 
 Both darwin-arm64 builds used the release flags from `executableBuildArgs`.
