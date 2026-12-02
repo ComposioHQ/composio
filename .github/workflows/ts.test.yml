@@ -16,6 +16,7 @@ on:
       - 'pnpm-lock.yaml'
       - 'test/release-workflow.test.ts'
       - 'test/provider-compatibility.test.ts'
+      - 'test/fixtures/mime/**'
       - 'turbo.jsonc'
   pull_request:
     branches: [master, next, main]
@@ -32,6 +33,7 @@ on:
       - 'pnpm-lock.yaml'
       - 'test/release-workflow.test.ts'
       - 'test/provider-compatibility.test.ts'
+      - 'test/fixtures/mime/**'
       - 'turbo.jsonc'
 
 concurrency:

@@ -1,0 +1,242 @@
+{
+  "extensionFromMimeType": [
+    {
+      "mimeType": "image/png",
+      "extension": "png"
+    },
+    {
+      "mimeType": "application/pdf",
+      "extension": "pdf"
+    },
+    {
+      "mimeType": "text/csv",
+      "extension": "csv"
+    },
+    {
+      "mimeType": "text/html",
+      "extension": "html"
+    },
+    {
+      "mimeType": "application/json",
+      "extension": "json"
+    },
+    {
+      "mimeType": "image/jpeg",
+      "extension": "jpg"
+    },
+    {
+      "mimeType": "image/jpg",
+      "extension": "jpg"
+    },
+    {
+      "mimeType": "video/mp4",
+      "extension": "mp4"
+    },
+    {
+      "mimeType": "application/vnd.ms-excel",
+      "extension": "xls"
+    },
+    {
+      "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "extension": "xlsx"
+    },
+    {
+      "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "extension": "pptx"
+    },
+    {
+      "mimeType": "application/octet-stream",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "text/plain; charset=utf-8",
+      "extension": "txt"
+    },
+    {
+      "mimeType": "APPLICATION/JSON",
+      "extension": "json"
+    },
+    {
+      "mimeType": "  image/png  ",
+      "extension": "png"
+    },
+    {
+      "mimeType": "application/atom+xml",
+      "extension": "atom"
+    },
+    {
+      "mimeType": "application/rss+xml",
+      "extension": "rss"
+    },
+    {
+      "mimeType": "image/svg+xml",
+      "extension": "svg"
+    },
+    {
+      "mimeType": "application/vnd.api+json",
+      "extension": "json"
+    },
+    {
+      "mimeType": "application/foo+bar",
+      "extension": "bar"
+    },
+    {
+      "mimeType": "application/x-custom",
+      "extension": "x-custom"
+    },
+    {
+      "mimeType": "totally/unknown",
+      "extension": "unknown"
+    },
+    {
+      "mimeType": "application/x-..\\..\\evil",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "application/x custom",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "application/x-cust:om",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "application/vnd.custom",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "application/foo+b\\ar",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "application/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "text/markdown",
+      "extension": "markdown"
+    },
+    {
+      "mimeType": "application/x-7z-compressed",
+      "extension": "x-7z-compressed"
+    },
+    {
+      "mimeType": "application/",
+      "extension": "txt"
+    },
+    {
+      "mimeType": "notamimetype",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "binary",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "a/b/c",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "constructor",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "__proto__",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "toString",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "hasOwnProperty",
+      "extension": "bin"
+    }
+  ],
+  "mimeTypeFromFileName": [
+    {
+      "fileName": "deck.pptx",
+      "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    },
+    {
+      "fileName": "/tmp/dir/Report.PDF",
+      "mimeType": "application/pdf"
+    },
+    {
+      "fileName": "C:\\Users\\me\\sheet.xlsx",
+      "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    },
+    {
+      "fileName": "notes.md",
+      "mimeType": "text/markdown"
+    },
+    {
+      "fileName": "photo.jpeg",
+      "mimeType": "image/jpeg"
+    },
+    {
+      "fileName": "photo.jpg",
+      "mimeType": "image/jpeg"
+    },
+    {
+      "fileName": "photo.PNG",
+      "mimeType": "image/png"
+    },
+    {
+      "fileName": "archive.tar.gz",
+      "mimeType": "application/gzip"
+    },
+    {
+      "fileName": "a.py",
+      "mimeType": "text/x-python"
+    },
+    {
+      "fileName": "a.h5",
+      "mimeType": "application/x-hdf5"
+    },
+    {
+      "fileName": "a.pyc",
+      "mimeType": "application/x-python-code"
+    },
+    {
+      "fileName": "README",
+      "mimeType": "application/octet-stream"
+    },
+    {
+      "fileName": ".env",
+      "mimeType": "application/octet-stream"
+    },
+    {
+      "fileName": "dir.d/file",
+      "mimeType": "application/octet-stream"
+    },
+    {
+      "fileName": "blob.unknownext",
+      "mimeType": "application/octet-stream"
+    },
+    {
+      "fileName": "",
+      "mimeType": "application/octet-stream"
+    },
+    {
+      "fileName": "report.constructor",
+      "mimeType": "application/octet-stream"
+    },
+    {
+      "fileName": "report.__proto__",
+      "mimeType": "application/octet-stream"
+    },
+    {
+      "fileName": "report.toString",
+      "mimeType": "application/octet-stream"
+    },
+    {
+      "fileName": "report.hasOwnProperty",
+      "mimeType": "application/octet-stream"
+    }
+  ]
+}
