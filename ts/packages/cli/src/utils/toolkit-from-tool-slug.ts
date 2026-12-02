@@ -1,3 +1,5 @@
+import { uncompressedSegmentedTrie } from 'knotkit/trie';
+
 /**
  * Last-resort guess: the text before the first underscore. Multi-word toolkit
  * slugs (e.g. `google_analytics` in `GOOGLE_ANALYTICS_RUN_REPORT`) cannot be
@@ -27,24 +29,24 @@ export const longestPrefix = (
 ): string | undefined => makeLongestPrefixMatcher(knownToolkitSlugs)(toolSlug);
 
 /**
- * {@link longestPrefix} against a list that does not change, with the lookup
- * set built once and closed over. The known list runs to a thousand-odd slugs
- * and a single command resolves several tool slugs against it, so callers that
- * hold onto the returned function pay for the set once instead of per lookup.
+ * {@link longestPrefix} against a list that does not change, with a trie of
+ * the known slugs' underscore segments built once and closed over. The known
+ * list runs to a thousand-odd slugs and a single command resolves several tool
+ * slugs against it, so callers that hold onto the returned function pay for
+ * the trie once, and each lookup is one walk down the tool slug's segments.
  */
 export const makeLongestPrefixMatcher = (
   knownToolkitSlugs: ReadonlyArray<string>
 ): ((toolSlug: string) => string | undefined) => {
-  const known = new Set(knownToolkitSlugs.map(slug => slug.toLowerCase()));
+  const known = uncompressedSegmentedTrie(
+    knownToolkitSlugs.map(slug => {
+      const value = slug.toLowerCase();
+      return { segments: value.split('_'), value };
+    })
+  );
 
-  return toolSlug => {
-    const segments = toolSlug.toLowerCase().split('_');
-    for (let end = segments.length - 1; end >= 1; end -= 1) {
-      const candidate = segments.slice(0, end).join('_');
-      if (known.has(candidate)) return candidate;
-    }
-    return undefined;
-  };
+  // The last segment names the action, so a toolkit is a proper prefix of the tool slug.
+  return toolSlug => known.longestPrefix(toolSlug.toLowerCase().split('_').slice(0, -1))?.value;
 };
 
 /**
