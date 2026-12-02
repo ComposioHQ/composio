@@ -89,6 +89,38 @@
       "extension": "unknown"
     },
     {
+      "mimeType": "application/x-..\\..\\evil",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "application/x custom",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "application/x-cust:om",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "application/vnd.custom",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "application/foo+b\\ar",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "application/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "extension": "bin"
+    },
+    {
+      "mimeType": "text/markdown",
+      "extension": "markdown"
+    },
+    {
+      "mimeType": "application/x-7z-compressed",
+      "extension": "x-7z-compressed"
+    },
+    {
       "mimeType": "application/",
       "extension": "txt"
     },

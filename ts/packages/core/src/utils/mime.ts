@@ -4,6 +4,8 @@ import {
   MIME_TYPES_BY_EXTENSION,
 } from './mimeTables.generated';
 
+const SAFE_EXTENSION = /^[a-z0-9][a-z0-9-]{0,15}$/;
+
 /**
  * Maps MIME types to file extensions.
  * Used when deriving filenames from content-type headers (e.g. for URLs without path segments).
@@ -17,31 +19,19 @@ export function getExtensionFromMimeType(mimeType: string): string {
   }
 
   const parts = cleanMimeType.split('/');
-  if (parts.length === 2) {
-    const subtype = parts[1].toLowerCase();
+  if (parts.length !== 2) return 'bin';
+  const subtype = parts[1];
+  if (!subtype) return 'txt';
 
-    if (subtype.includes('+')) {
-      const plusParts = subtype.split('+');
-      const prefix = plusParts[0];
-      const suffix = plusParts[plusParts.length - 1];
-
-      const knownPrefixes = ['svg', 'atom', 'rss'];
-      if (knownPrefixes.includes(prefix)) {
-        return prefix;
-      }
-
-      const structuredSuffixes = ['json', 'xml', 'yaml', 'zip', 'gzip'];
-      if (structuredSuffixes.includes(suffix)) {
-        return suffix;
-      }
-
-      return suffix;
-    }
-
-    return subtype || 'txt';
+  // `application/atom+xml` -> `atom`, `application/vnd.api+json` -> `json`.
+  const plusParts = subtype.split('+');
+  if (plusParts.length > 1 && ['svg', 'atom', 'rss'].includes(plusParts[0])) {
+    return plusParts[0];
   }
-
-  return 'bin';
+  const extension = plusParts[plusParts.length - 1];
+  // The subtype comes from a server's Content-Type header and ends up in a file
+  // name, so only a plausible extension is kept.
+  return SAFE_EXTENSION.test(extension) ? extension : 'bin';
 }
 
 // A local file has no Content-Type of its own, so its MIME type is inferred from

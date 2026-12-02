@@ -1,3 +1,4 @@
+import re
 import typing as t
 from pathlib import Path
 
@@ -15,6 +16,7 @@ _types = {f".{extension}": mime for extension, mime in MIME_TYPE_BY_EXTENSION.it
 # MIME type -> extension (no leading dot). Used when deriving filenames from
 # content-type headers (e.g. for URLs without path segments).
 _MIME_TO_EXT = EXTENSION_BY_MIME_TYPE
+_SAFE_EXTENSION = re.compile(r"[a-z0-9][a-z0-9-]{0,15}")
 
 
 def guess(file: t.Union[str, Path]) -> str:
@@ -31,17 +33,16 @@ def get_extension_from_mime_type(mime_type: str) -> str:
     if clean in _MIME_TO_EXT:
         return _MIME_TO_EXT[clean]
     parts = clean.split("/")
-    if len(parts) == 2:
-        subtype = parts[1].lower()
-        if "+" in subtype:
-            plus_parts = subtype.split("+")
-            suffix = plus_parts[-1]
-            known_prefixes = ("svg", "atom", "rss")
-            if plus_parts[0] in known_prefixes:
-                return plus_parts[0]
-            structured_suffixes = ("json", "xml", "yaml", "zip", "gzip")
-            if suffix in structured_suffixes:
-                return suffix
-            return suffix
-        return subtype or "txt"
-    return "bin"
+    if len(parts) != 2:
+        return "bin"
+    subtype = parts[1]
+    if not subtype:
+        return "txt"
+    # application/atom+xml -> atom, application/vnd.api+json -> json.
+    plus_parts = subtype.split("+")
+    if len(plus_parts) > 1 and plus_parts[0] in ("svg", "atom", "rss"):
+        return plus_parts[0]
+    extension = plus_parts[-1]
+    # The subtype comes from a server's Content-Type header and ends up in a file
+    # name, so only a plausible extension is kept.
+    return extension if _SAFE_EXTENSION.fullmatch(extension) else "bin"
