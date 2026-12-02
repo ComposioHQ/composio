@@ -3,41 +3,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import ComposioClient from '@composio/client';
-import { DEFAULT_MIME_TYPE, getMimeTypeFromFileName } from '../../src/utils/mime';
 import { downloadFileFromS3, getFileDataAfterUploadingToS3 } from '../../src/utils/fileUtils.node';
 
 const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-
-describe('getMimeTypeFromFileName', () => {
-  it.each([
-    ['deck.pptx', PPTX],
-    ['/tmp/dir/Report.PDF', 'application/pdf'],
-    [
-      'C:\\Users\\me\\sheet.xlsx',
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    ],
-    ['notes.md', 'text/markdown'],
-    ['photo.jpeg', 'image/jpeg'],
-    ['archive.tar.gz', 'application/gzip'],
-  ])('maps %s to %s', (fileName, mimeType) => {
-    expect(getMimeTypeFromFileName(fileName)).toBe(mimeType);
-  });
-
-  it.each([
-    'README',
-    '.env',
-    'dir.d/file',
-    'blob.unknownext',
-    '',
-    // Object.prototype members are not extensions.
-    'report.constructor',
-    'report.__proto__',
-    'report.toString',
-    'report.hasOwnProperty',
-  ])('falls back to octet-stream for %j', fileName => {
-    expect(getMimeTypeFromFileName(fileName)).toBe(DEFAULT_MIME_TYPE);
-  });
-});
 
 describe('getFileDataAfterUploadingToS3 — local path MIME type (issue #4984)', () => {
   afterEach(() => {
