@@ -92,6 +92,97 @@ export const resolvePusherConstructor = (
 };
 
 /**
+ * Reassembles `chunked-trigger_to_client` events. Pusher has a 10 KB per-message limit, so the
+ * Composio backend splits a larger trigger payload into numbered chunks sent as separate events.
+ * Chunks accumulate by event id, and the payload is joined and delivered once the final chunk
+ * arrived and every intermediate index is present.
+ *
+ * Guard-rails:
+ *  - Reject chunk indices outside [0, MAX_CHUNK_INDEX] to prevent a single malformed event from
+ *    allocating a huge sparse array.
+ *  - Evict incomplete entries older than CHUNK_TTL_MS so that lost chunks don't leak memory over
+ *    long-running sessions.
+ *  - Cap the total number of in-flight reassemblies to bound memory usage even under pathological
+ *    input.
+ */
+export const makeChunkedEventAssembler = (onEvent: (data: RawRealtimeEvent) => void) => {
+  const MAX_CHUNK_INDEX = 1_000;
+  const CHUNK_TTL_MS = 60_000;
+  const MAX_PENDING_CHUNKS = 100;
+
+  type PendingChunkedEvent = {
+    chunks: string[];
+    receivedFinal: boolean;
+    createdAt: number;
+  };
+
+  const chunkedEvents = new Map<string, PendingChunkedEvent>();
+
+  // Periodic sweep: drop entries that have been sitting incomplete for longer than CHUNK_TTL_MS.
+  const cleanupInterval = setInterval(() => {
+    const now = Date.now();
+    for (const [id, entry] of chunkedEvents) {
+      if (now - entry.createdAt > CHUNK_TTL_MS) {
+        chunkedEvents.delete(id);
+      }
+    }
+  }, CHUNK_TTL_MS);
+
+  const receive = (data: unknown): void => {
+    const decoded = decodeChunkedRealtimeEvent(data);
+    if (Option.isNone(decoded)) {
+      return;
+    }
+    const typed = decoded.value;
+
+    if (!Number.isInteger(typed.index) || typed.index < 0 || typed.index > MAX_CHUNK_INDEX) {
+      return;
+    }
+
+    if (!chunkedEvents.has(typed.id)) {
+      if (chunkedEvents.size >= MAX_PENDING_CHUNKS) {
+        const oldestId = chunkedEvents.keys().next().value;
+        if (oldestId !== undefined) chunkedEvents.delete(oldestId);
+      }
+
+      chunkedEvents.set(typed.id, {
+        chunks: [],
+        receivedFinal: false,
+        createdAt: Date.now(),
+      });
+    }
+
+    const current = chunkedEvents.get(typed.id);
+    if (!current) {
+      return;
+    }
+    current.chunks[typed.index] = typed.chunk;
+    if (typed.final) {
+      current.receivedFinal = true;
+    }
+
+    // Completeness check: for a dense array, .length equals the number of defined keys. For a
+    // sparse array (missing chunks), .length is highestIndex + 1 but Object.keys only counts the
+    // indices that were actually assigned, so the two diverge.
+    if (current.receivedFinal && current.chunks.length === Object.keys(current.chunks).length) {
+      const reassembled = current.chunks.join('');
+      chunkedEvents.delete(typed.id);
+      // Silently discard events that fail to parse after chunk reassembly; the buffer entry is
+      // already cleared either way.
+      const parsed = Result.try((): unknown => JSON.parse(reassembled)).pipe(
+        Result.getSuccess,
+        Option.flatMap(decodeRawRealtimeEvent)
+      );
+      if (Option.isSome(parsed)) {
+        onEvent(parsed.value);
+      }
+    }
+  };
+
+  return { receive, dispose: () => clearInterval(cleanupInterval) };
+};
+
+/**
  * Service for listening to trigger events over Composio CLI realtime channels.
  * Uses:
  * - `cli.realtime.credentials` to fetch Pusher credentials + project nano id
@@ -180,111 +271,18 @@ const makeTriggersRealtime = Effect.gen(function* () {
           );
         });
 
-        // Pusher has a 10 KB per-message limit.  When the Composio backend
-        // produces a trigger payload that exceeds this, it splits the JSON
-        // into numbered chunks sent as separate `chunked-trigger_to_client`
-        // events.  We reassemble them here by accumulating chunks keyed by
-        // event id, then joining once the final chunk arrives and every
-        // intermediate index is present.
-        //
-        // Guard-rails:
-        //  - Reject chunk indices outside [0, MAX_CHUNK_INDEX] to prevent a
-        //    single malformed event from allocating a huge sparse array.
-        //  - Evict incomplete entries older than CHUNK_TTL_MS so that lost
-        //    chunks don't leak memory over long-running sessions.
-        //  - Cap the total number of in-flight reassemblies to bound memory
-        //    usage even under pathological input.
-        const MAX_CHUNK_INDEX = 1_000;
-        const CHUNK_TTL_MS = 60_000;
-        const MAX_PENDING_CHUNKS = 100;
-
-        type PendingChunkedEvent = {
-          chunks: string[];
-          receivedFinal: boolean;
-          createdAt: number;
-        };
-
-        const chunkedEvents = new Map<string, PendingChunkedEvent>();
-
-        // Periodic sweep: drop entries that have been sitting incomplete for
-        // longer than CHUNK_TTL_MS.  Runs every CHUNK_TTL_MS and is cleared
-        // on shutdown.
-        const cleanupInterval = setInterval(() => {
-          const now = Date.now();
-          for (const [id, entry] of chunkedEvents) {
-            if (now - entry.createdAt > CHUNK_TTL_MS) {
-              chunkedEvents.delete(id);
-            }
-          }
-        }, CHUNK_TTL_MS);
+        const chunkedEvents = makeChunkedEventAssembler(params.onEvent);
 
         channel.bind('trigger_to_client', (eventData: unknown) => {
           params.onEvent(Option.getOrElse(decodeRawRealtimeEvent(eventData), () => ({})));
         });
 
-        channel.bind('chunked-trigger_to_client', (data: unknown) => {
-          const decoded = decodeChunkedRealtimeEvent(data);
-          if (Option.isNone(decoded)) {
-            return;
-          }
-          const typed = decoded.value;
-
-          // Reject non-integer or out-of-range indices to prevent a single
-          // malformed event from creating a massive sparse array.
-          if (!Number.isInteger(typed.index) || typed.index < 0 || typed.index > MAX_CHUNK_INDEX) {
-            return;
-          }
-
-          if (!chunkedEvents.has(typed.id)) {
-            // If we already have too many in-flight reassemblies, drop the
-            // oldest one to make room.
-            if (chunkedEvents.size >= MAX_PENDING_CHUNKS) {
-              const oldestId = chunkedEvents.keys().next().value;
-              if (oldestId !== undefined) chunkedEvents.delete(oldestId);
-            }
-
-            chunkedEvents.set(typed.id, {
-              chunks: [],
-              receivedFinal: false,
-              createdAt: Date.now(),
-            });
-          }
-
-          const current = chunkedEvents.get(typed.id);
-          if (!current) {
-            return;
-          }
-          current.chunks[typed.index] = typed.chunk;
-          if (typed.final) {
-            current.receivedFinal = true;
-          }
-
-          // Completeness check: for a dense array, .length equals the
-          // number of defined keys.  For a sparse array (missing chunks),
-          // .length is highestIndex + 1 but Object.keys only counts the
-          // indices that were actually assigned, so the two diverge.
-          if (
-            current.receivedFinal &&
-            current.chunks.length === Object.keys(current.chunks).length
-          ) {
-            const reassembled = current.chunks.join('');
-            chunkedEvents.delete(typed.id);
-            // Silently discard events that fail to parse after chunk
-            // reassembly; the buffer entry is already cleared either way.
-            const parsed = Result.try((): unknown => JSON.parse(reassembled)).pipe(
-              Result.getSuccess,
-              Option.flatMap(decodeRawRealtimeEvent)
-            );
-            if (Option.isSome(parsed)) {
-              params.onEvent(parsed.value);
-            }
-          }
-        });
+        channel.bind('chunked-trigger_to_client', chunkedEvents.receive);
 
         return {
           subscribed: Deferred.await(subscribed),
           shutdown: async () => {
-            clearInterval(cleanupInterval);
+            chunkedEvents.dispose();
             channel.unbind_all?.();
             pusher.unsubscribe(channelName);
             pusher.disconnect();

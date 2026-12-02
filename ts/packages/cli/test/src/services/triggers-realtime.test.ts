@@ -1,6 +1,9 @@
-import { describe, expect, it } from '@effect/vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from '@effect/vitest';
 import { Option } from 'effect';
-import { resolvePusherConstructor } from 'src/services/triggers-realtime';
+import {
+  makeChunkedEventAssembler,
+  resolvePusherConstructor,
+} from 'src/services/triggers-realtime';
 
 /**
  * Regression tests for issue #3918: `composio listen` crashed with
@@ -58,5 +61,94 @@ describe('resolvePusherConstructor', () => {
       Option.none()
     );
     expect(resolvePusherConstructor(undefined)).toEqual(Option.none());
+  });
+});
+
+describe('makeChunkedEventAssembler', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const setup = () => {
+    const events: Array<unknown> = [];
+    const assembler = makeChunkedEventAssembler(event => events.push(event));
+    const chunk = (id: string, index: number, value: string, final = false) =>
+      assembler.receive({ id, index, chunk: value, final });
+    return { events, chunk };
+  };
+
+  it('delivers the payload once every chunk arrived', () => {
+    const { events, chunk } = setup();
+
+    chunk('a', 0, '{"id":');
+    expect(events).toEqual([]);
+    chunk('a', 1, '"evt"}', true);
+
+    expect(events).toEqual([{ id: 'evt' }]);
+  });
+
+  it('reassembles chunks that arrive out of order', () => {
+    const { events, chunk } = setup();
+
+    chunk('a', 2, '2}', true);
+    chunk('a', 0, '{"n"');
+    expect(events).toEqual([]);
+    chunk('a', 1, ':4');
+
+    expect(events).toEqual([{ n: 42 }]);
+  });
+
+  it('keeps separate events apart', () => {
+    const { events, chunk } = setup();
+
+    chunk('a', 0, '{"e":');
+    chunk('b', 0, '{"e":');
+    chunk('b', 1, '"b"}', true);
+    chunk('a', 1, '"a"}', true);
+
+    expect(events).toEqual([{ e: 'b' }, { e: 'a' }]);
+  });
+
+  it('ignores chunk indices outside the accepted range', () => {
+    const { events, chunk } = setup();
+
+    chunk('a', 1_001, '{}', true);
+    chunk('a', -1, '{}', true);
+
+    expect(events).toEqual([]);
+  });
+
+  it('drops a payload that is not a JSON object', () => {
+    const { events, chunk } = setup();
+
+    chunk('a', 0, 'not json', true);
+    chunk('b', 0, '[1]', true);
+
+    expect(events).toEqual([]);
+  });
+
+  it('forgets an incomplete event after two minutes', () => {
+    const { events, chunk } = setup();
+
+    chunk('a', 0, '{"late":');
+    vi.advanceTimersByTime(121_000);
+    chunk('a', 1, 'true}', true);
+
+    expect(events).toEqual([]);
+  });
+
+  it('drops the oldest incomplete event past 100 in flight', () => {
+    const { events, chunk } = setup();
+
+    Array.from({ length: 101 }, (_, id) => chunk(String(id), 0, '{"id":'));
+    chunk('0', 1, '0}', true);
+    expect(events).toEqual([]);
+
+    chunk('100', 1, '100}', true);
+    expect(events).toEqual([{ id: 100 }]);
   });
 });
