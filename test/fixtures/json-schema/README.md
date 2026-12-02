@@ -13,7 +13,7 @@ Python and TypeScript read this directory directly. The rules these files encode
 | `rejection-cases.json`    | Unsupported dialects and vocabulary, unsafe patterns, unresolved references, nonproductive cycles, and malformed compositions. Every row is an object tool schema.                 |
 | `question-cases.json`     | Exact TypeSafe question projection, options, required arguments, and explicit open-ended fields.                                                                                   |
 | `official-cases.json`     | A pinned selection from the official JSON Schema validation suite: 21 groups and 65 instances, with provenance. See `OFFICIAL-SUITE-LICENSE`.                                      |
-| `provider-contracts.json` | All 12 TypeScript and 13 Python provider packages, their mode families, framework boundaries, upstream sources, and limits. An inventory entry is not execution evidence.          |
+| `provider-contracts.json` | All 13 TypeScript and 13 Python provider packages, their mode families, framework boundaries, upstream sources, and limits. An inventory entry is not execution evidence.          |
 | `generated/`              | Constants derived from `contract.json`. Run `node test/fixtures/json-schema/generate-contract-constants.mjs` after editing it.                                                     |
 | `provenance/`             | The investigation record behind contract version 1. No test reads it.                                                                                                              |
 
