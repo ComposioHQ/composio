@@ -147,6 +147,61 @@ describe('tools.execute schema cache', () => {
     expect(retrieve).toHaveBeenCalledTimes(502);
   });
 
+  it('keeps a schema that is still read past 500 entries', async () => {
+    const { tools, retrieve } = createTools();
+
+    for (let i = 0; i < 500; i++) {
+      await run(tools, `v${i}`);
+    }
+    await run(tools, 'v0');
+    await run(tools, 'v500');
+    expect(retrieve).toHaveBeenCalledTimes(501);
+
+    // v1 was the least recently used, so v500 replaced it and v0 stayed.
+    await run(tools, 'v0');
+    expect(retrieve).toHaveBeenCalledTimes(501);
+    await run(tools, 'v1');
+    expect(retrieve).toHaveBeenCalledTimes(502);
+  });
+
+  it('shares one schema fetch between concurrent executions', async () => {
+    const { tools, retrieve, execute } = createTools();
+
+    await Promise.all([run(tools), run(tools), run(tools)]);
+
+    expect(retrieve).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(3);
+  });
+
+  it('fetches on its own for a caller with a signal', async () => {
+    const { tools, retrieve } = createTools();
+
+    await Promise.all([
+      run(tools),
+      tools.execute(
+        SLUG,
+        { userId: 'user_1', arguments: {}, dangerouslySkipVersionCheck: true },
+        { signal: new AbortController().signal }
+      ),
+    ]);
+
+    expect(retrieve).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets the next execution retry a shared fetch that failed', async () => {
+    const retrieve = vi
+      .fn<() => Response>()
+      .mockReturnValueOnce(json({ error: { message: 'bad' } }, 400))
+      .mockReturnValue(json(toolMocks.rawTool));
+    const { tools } = createTools({ retrieve });
+
+    const results = await Promise.allSettled([run(tools), run(tools)]);
+    expect(results.map(result => result.status)).toEqual(['rejected', 'rejected']);
+
+    await expect(run(tools)).resolves.toBeDefined();
+    expect(retrieve).toHaveBeenCalledTimes(2);
+  });
+
   it('does not cache a failed fetch', async () => {
     const retrieve = vi
       .fn<() => Response>()
