@@ -1,0 +1,59 @@
+---
+title: "SDK release 46950765006"
+date: "2026-12-02"
+sdkRelease: "46950765006"
+sdkReleaseTargets: {"@composio/anthropic":"0.11.10","@composio/claude-agent-sdk":"0.13.3","@composio/cloudflare":"0.11.1","@composio/core":"0.33.0","@composio/eve":"0.1.0","@composio/experimental":"0.3.0","@composio/google":"0.13.1","@composio/google-adk":"0.1.0","@composio/json-schema-to-zod":"0.4.3","@composio/langchain":"0.11.4","@composio/mastra":"0.10.8","@composio/python-sdk":"0.35.1","@composio/slim":"0.33.0","@composio/typesafe":"0.2.0"}
+---
+
+See the [release request](https://github.com/ComposioHQ/composio/issues/5679) for publication status.
+
+### SDK Versions
+
+| SDK | Version |
+| --- | --- |
+| TypeScript `@composio/anthropic` | `0.11.10` |
+| TypeScript `@composio/claude-agent-sdk` | `0.13.3` |
+| TypeScript `@composio/cloudflare` | `0.11.1` |
+| TypeScript `@composio/core` | `0.33.0` |
+| TypeScript `@composio/eve` | `0.1.0` |
+| TypeScript `@composio/experimental` | `0.3.0` |
+| TypeScript `@composio/google` | `0.13.1` |
+| TypeScript `@composio/google-adk` | `0.1.0` |
+| TypeScript `@composio/json-schema-to-zod` | `0.4.3` |
+| TypeScript `@composio/langchain` | `0.11.4` |
+| TypeScript `@composio/mastra` | `0.10.8` |
+| Python `composio` | `0.35.1` |
+| TypeScript `@composio/slim` | `0.33.0` |
+| TypeScript `@composio/typesafe` | `0.2.0` |
+
+### Changes
+
+`composio.connectedAccounts.update()` accepts `alias` and `connection` again and sends them in one request, as the docs and the Python SDK do. Use `PatchConnectedAccountParams` to type these updates. An empty `alias` clears it, and a PATCH update requires at least one of `alias` or `connection`.
+
+`update(id, { enabled })` still works and logs a deprecation warning. `UpdateConnectedAccountParams` and `UpdateConnectedAccountParamsSchema` still describe `{ enabled }`. The method now rejects extra fields on the status input with `ValidationError` before sending a request. If you passed a larger object, pass only `{ enabled }` or use `enable()` or `disable()`.
+
+`dereferenceJsonSchema` (TypeScript) and `dereference_json_schema` (Python) throw `JsonSchemaRefResolutionError` once inlining a schema's `$ref` pointers would visit more than 100,000 nodes, in both unresolved-reference modes. A schema whose definitions each reference the next one twice used to expand exponentially and hang the process.
+
+`@composio/core/utils/json-schema` exports `dereferenceJsonSchema`, which inlines a schema's local `$ref` pointers, so a consumer can use it without importing the SDK's main entry.
+
+Files the SDKs name from a MIME type now get the same extension in TypeScript and Python. A file served as `application/octet-stream` gets `.bin`, and a MIME type without a `/` (such as an empty string) also gets `.bin`.
+
+- TypeScript: tool-output downloads and extensionless URL uploads use the exported `getExtensionFromMimeType`, the same map session file mounts use. They used to produce `.octet-stream` and `.txt` for those inputs.
+- Python: an extensionless URL upload uses `get_extension_from_mime_type`, the same map session file mounts use. A generic binary type or a type missing from the table used to leave the generated name without an extension; it now gets `.bin` or the MIME subtype, as in TypeScript.
+- Both: the subtype fallback keeps a subtype only when it looks like an extension: up to 16 lowercase letters, digits, or hyphens, starting with a letter or digit. Anything else, such as `application/vnd.custom` or a subtype with spaces or backslashes from an untrusted `Content-Type` header, gives `.bin`.
+
+`session.update({ manageConnections: { enable: null } })` restores the default connection manager setting and preserves the other connection settings.
+
+`composio-google` now names its removal date in the deprecation warning and README: it will be removed in an SDK release on or after 2026-12-08. Migrate to `composio-gemini`; https://github.com/ComposioHQ/composio/issues/5642 has the steps.
+
+Add `@composio/eve`, the Composio provider for the eve agent framework (eve 1.4 or later, Node.js 24 or later). It ships `EveProvider`, `defineComposioTools`, `requireApprovalForTools`, `denyEveToolCall`, and the `(ctx, next)` hook types that `@composio/experimental/eve` exported. Change imports from `@composio/experimental/eve` to `@composio/eve`. Compared with `@composio/experimental/eve`, eve rebuilds the tools after a restart, so a call waiting for approval resumes in the new process, and every wrapped tool applies eve's `steered()` policy: while someone else's message steers the turn, eve asks the turn's caller before a Composio tool runs on their connected accounts.
+
+Remove the `@composio/experimental/eve` &#101;xport and the optional `eve` peer dependency. The eve provider now ships as `@composio/eve` with the same exports; change imports from `@composio/experimental/eve` to `@composio/eve`.
+
+Add `@composio/google-adk`, the Composio provider for the Agent Development Kit for TypeScript (`@google/adk` 2.5 or later). `GoogleAdkProvider` wraps each Composio tool as an ADK `FunctionTool`: the tool declares its input schema to Gemini as JSON Schema, with `$ref` pointers inlined, and runs each call through Composio for the user or session that produced the tools.
+
+Refresh TypeScript runtime and provider test dependencies, including the core OpenAI client and the Cloudflare Workers types. Update the Python release tooling to semver 3.1.3.
+
+Use `@typesafe-ai/sdk` 0.7.x and lower the minimum Node.js version to 22.22.3. If you pin the TypeSafe SDK, upgrade it alongside the provider. The injected-client request type accepts text, objects, and arrays as the top-level state. Nested values can contain any JSON value.
+
+Accept `@google/genai` 2.x and 3.x in `@composio/google` and update JSDoc examples to `ai.models.generateContent`. Widen `composio-gemini` to `google-genai>=2.34.0,<4`, preserve tool schema descriptions/enums/bounds and optional parameters in declarations, and deprecate `composio-google`.
