@@ -18,7 +18,6 @@ from composio.core.models._files import (
     FileUploadable,
     upload,
     _is_url,
-    _get_extension_from_mimetype,
     _generate_timestamped_filename,
     _truncate_filename,
     _fetch_file_from_url,
@@ -1773,64 +1772,6 @@ class TestUrlHelperFunctions:
         assert _is_url("not a url") is False
         assert _is_url("http://") is False
 
-    def test_get_extension_from_mimetype_common_types(self):
-        """Test _get_extension_from_mimetype for common types."""
-        assert _get_extension_from_mimetype("image/jpeg") == ".jpg"
-        assert _get_extension_from_mimetype("image/png") == ".png"
-        assert _get_extension_from_mimetype("application/pdf") == ".pdf"
-        assert _get_extension_from_mimetype("text/plain") == ".txt"
-        assert _get_extension_from_mimetype("application/json") == ".json"
-
-    @pytest.mark.parametrize(
-        ("mimetype", "expected"),
-        [
-            (
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                ".xlsx",
-            ),
-            (
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                ".docx",
-            ),
-            (
-                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                ".pptx",
-            ),
-            ("application/vnd.ms-excel", ".xls"),
-            ("application/msword", ".doc"),
-            ("application/vnd.ms-powerpoint", ".ppt"),
-            ("text/csv", ".csv"),
-            ("application/x-tar", ".tar"),
-            ("video/quicktime", ".mov"),
-            ("audio/ogg", ".ogg"),
-        ],
-    )
-    def test_get_extension_from_mimetype_uses_shared_table(self, mimetype, expected):
-        """Types the shared MIME table knows keep their extension (issue #5105)."""
-        assert _get_extension_from_mimetype(mimetype) == expected
-
-    def test_get_extension_from_mimetype_unknown_type(self):
-        """Test _get_extension_from_mimetype returns empty for unknown types."""
-        assert _get_extension_from_mimetype("application/unknown") == ""
-        assert _get_extension_from_mimetype("custom/type") == ""
-
-    def test_get_extension_from_mimetype_generic_binary_type(self):
-        """A generic binary type does not name a format, so no extension is added."""
-        assert _get_extension_from_mimetype("application/octet-stream") == ""
-
-    def test_get_extension_from_mimetype_case_insensitive(self):
-        """Test _get_extension_from_mimetype handles case-insensitive mimetypes (RFC 2045)."""
-        # Uppercase variations
-        assert _get_extension_from_mimetype("IMAGE/JPEG") == ".jpg"
-        assert _get_extension_from_mimetype("APPLICATION/PDF") == ".pdf"
-        # Mixed case variations
-        assert _get_extension_from_mimetype("Image/Jpeg") == ".jpg"
-        assert _get_extension_from_mimetype("Application/Pdf") == ".pdf"
-        assert _get_extension_from_mimetype("Text/Plain") == ".txt"
-        # Edge cases
-        assert _get_extension_from_mimetype("IMAGE/png") == ".png"
-        assert _get_extension_from_mimetype("video/MP4") == ".mp4"
-
     def test_generate_timestamped_filename(self):
         """Test _generate_timestamped_filename generates valid filenames."""
         filename = _generate_timestamped_filename(".jpg")
@@ -1945,13 +1886,23 @@ class TestFetchFileFromUrl:
         assert filename.endswith(".xlsx")
         assert mimetype == xlsx
 
+    @pytest.mark.parametrize(
+        ("content_type", "extension"),
+        [
+            ("application/octet-stream", ".bin"),
+            ("binary", ".bin"),
+            ("application/x-custom", ".x-custom"),
+        ],
+    )
     @patch("composio.core.models._files.safe_get")
-    def test_fetch_file_from_url_octet_stream_without_extension(self, mock_get):
-        """A generic binary response from an extensionless URL stays extensionless."""
+    def test_fetch_file_from_url_names_extensionless_url_like_typescript(
+        self, mock_get, content_type, extension
+    ):
+        """An extensionless URL gets the extension the TypeScript SDK gives it (issue #5656)."""
         mock_response = MagicMock()
         mock_response.ok = True
         mock_response.status_code = 200
-        mock_response.headers = {"content-type": "application/octet-stream"}
+        mock_response.headers = {"content-type": content_type}
         mock_response.iter_content.return_value = [b"binary data"]
         mock_response.close = MagicMock()
         mock_get.return_value = mock_response
@@ -1959,7 +1910,7 @@ class TestFetchFileFromUrl:
         filename, _, _ = _fetch_file_from_url("https://example.com/download")
 
         assert filename.startswith("file_")
-        assert "." not in filename
+        assert filename.endswith(extension)
 
     @patch("composio.core.models._files.safe_get")
     def test_fetch_file_from_url_failure(self, mock_get):

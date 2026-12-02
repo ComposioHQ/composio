@@ -160,6 +160,12 @@ overrides:
   # pong responses) raised the patched floor to 8.23.0; openai and others pull
   # 8.22.x. Drop when its lockfile resolution is >=8.23.0 without an override.
   'ws@>=8.0.0 <8.23.0': '>=8.23.0 <9'
+  # temporary: GHSA-w5hq-g745-h8pq (missing buffer bounds check in v3/v5/v6)
+  # raised the patched floor to 11.1.1; gaxios@6 (via google-auth-library@9 and
+  # @google/adk) pulls 9.0.1. The 11.x line keeps the CommonJS build and the `v4`
+  # export gaxios requires. Drop when its lockfile resolution is >=11.1.1
+  # without an override.
+  'uuid@>=9.0.0 <11.1.1': '>=11.1.1 <12'
   # temporary: @mastra/mcp 1.17.3 raised its @mastra/core peer floor to 1.64,
   # above the Workers-compatible ceiling pinned in the catalog above. Drop this
   # once @mastra/core can move.

@@ -4,8 +4,8 @@ import { source, referenceSource, examplesSource, getLLMText } from '../../lib/s
 
 test('routing map is bounded and covers the current developer decisions', async () => {
   const text = await GET().text();
-  // Allow room for the three DEVREL-333 governance links.
-  expect(text.length).toBeLessThan(6400);
+  // Allow room for the three DEVREL-333 governance links and the search MCP section.
+  expect(text.length).toBeLessThan(7300);
   const primary = text.split('## Optional')[0];
   for (const path of ['docs', 'docs/agent-setup', 'docs/quickstart', 'docs/agent-plugins',
     'docs/authentication', 'docs/sessions/tool-access', 'reference/errors',

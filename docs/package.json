@@ -138,6 +138,7 @@
   "overrides": {
     "cross-spawn": ">=7.1.2 <8",
     "ws": ">=8.23.0 <9",
+    "uuid": ">=11.1.1 <12",
     "@hono/node-server": "2.1.6",
     "@mastra/mcp": "1.17.2",
     "@modelcontextprotocol/client": "2.4.0",
