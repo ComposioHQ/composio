@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { useEveAgent } from 'eve/react';
+import { useEveAgent, type EveMessageData } from 'eve/react';
 import { Send, X, Sparkles, Square, SquarePen } from 'lucide-react';
 import { AssistantMessage, EagerSourcePreview, ToolActivity, type EagerSource } from './eve-message';
 import { closeEveChat, useEveChatOpen } from './eve-chat-store';
@@ -20,12 +20,24 @@ const SUGGESTIONS = [
  * answer about the page you're on.
  */
 export function EveChat() {
-  const isOpen = useEveChatOpen();
   const pathname = usePathname();
   const agent = useEveAgent({
     prepareSend: (input) => ({ ...input, clientContext: { route: pathname } }),
   });
 
+  return <DocsChat agent={agent} eagerSearch />;
+}
+
+export interface DocsChatAgent {
+  data: EveMessageData;
+  status: 'ready' | 'submitted' | 'streaming' | 'error';
+  send: (input: { message: string }) => Promise<void>;
+  stop: () => void;
+  reset: () => void;
+}
+
+export function DocsChat({ agent, eagerSearch = false }: { agent: DocsChatAgent; eagerSearch?: boolean }) {
+  const isOpen = useEveChatOpen();
   const isBusy = agent.status === 'submitted' || agent.status === 'streaming';
   const messages = agent.data.messages;
   const lastMessage = messages[messages.length - 1];
@@ -76,7 +88,7 @@ export function EveChat() {
   function submit(message: string) {
     const trimmed = message.trim();
     if (trimmed.length > 0 && !isBusy) {
-      fetchEagerPreview(trimmed);
+      if (eagerSearch) fetchEagerPreview(trimmed);
       void agent.send({ message: trimmed });
     }
   }

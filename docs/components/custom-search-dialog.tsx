@@ -26,6 +26,7 @@ import {
 import { getKnowledgeDisplayDescription } from '@/lib/knowledge/display';
 import { detectMac } from './ask-ai-button';
 import { toggleEveChat } from './eve-chat-store';
+import { CloudflareSearchDialog } from './cloudflare-search-dialog';
 
 function MetaKey() {
   const [key, setKey] = useState('⌘');
@@ -132,7 +133,15 @@ function normalizeSearchResult<T extends SearchResultItem>(result: T): T {
   };
 }
 
-export default function CustomSearchDialog({
+export default function CustomSearchDialog(props: CustomSearchDialogProps) {
+  const apiUrl = process.env.NEXT_PUBLIC_AI_SEARCH_URL;
+  const fallback = <LegacySearchDialog {...props} />;
+  return apiUrl
+    ? <CloudflareSearchDialog {...props} apiUrl={apiUrl} fallback={fallback} />
+    : fallback;
+}
+
+function LegacySearchDialog({
   defaultLinks = [],
   api = '/api/search',
   ...props

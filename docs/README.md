@@ -88,7 +88,19 @@ Keep legacy redirects topic-specific. Requests ending in `.md` and legacy `/llms
 
 ## Search
 
-Docs search uses Algolia when `NEXT_PUBLIC_ALGOLIA_SEARCH_API_KEY` is set; otherwise it falls back to the local Fumadocs `/api/search` endpoint for development and tests. The sync script builds a first-party index from MDX/OpenAPI/toolkit data (no crawler required), splits long pages into section-sized records, configures searchable attributes/custom ranking/distinct, requests `clickAnalytics`, and sends search result view/click events with `search-insights`.
+Set `NEXT_PUBLIC_AI_SEARCH_URL=https://mcp.docs.composio.dev` to replace the docs search modal with Cloudflare AI Search, using the same snippet as landing. The existing search button, mobile icon, and Cmd/Ctrl+K shortcut open it. The browser calls `POST https://mcp.docs.composio.dev/search`. Use the public base URL, **not** `/mcp`. No API token belongs in a `NEXT_PUBLIC_*` variable. Snippet analytics and branding are disabled.
+
+Set `NEXT_PUBLIC_AI_CHAT_ENABLED=true` as well to send Ask AI conversations to `POST https://mcp.docs.composio.dev/chat/completions`. Ask AI keeps the existing sidebar, Markdown and code rendering, Stop, and New chat. Follow-up turns include conversation history and enable query rewriting. Answers appear when the full response arrives and include up to three retrieved docs links. History stays in memory until reload. This mode does not call Eve or its eager-search endpoint.
+
+Configure the flags separately for Development, Preview, and Production. Locally, put them in `.env.local`. On Vercel, add them to the corresponding project environments and redeploy: Next.js embeds public variables at build time. Enable both flags in Preview first, then Production after verification. Use the current Cloudflare limits, as agreed for this rollout.
+
+In the Cloudflare docs AI Search instance, enable the public endpoint for search and chat. Under **Settings > Public Endpoint > Authorized hosts**, allow `https://docs.composio.dev`, the exact preview origin, and the development origin (for example, `http://localhost:3000`). CORS does not prevent direct scripted calls. See [Cloudflare public endpoints](https://developers.cloudflare.com/ai-search/api/search/public-endpoint/).
+
+When the URL is unset, search uses Algolia if `NEXT_PUBLIC_ALGOLIA_SEARCH_API_KEY` is configured, or local Fumadocs `/api/search` otherwise. If the snippet fails to load, the existing search modal remains available. API failures inside the loaded snippet show its error state. When the chat flag is unset, Ask AI uses Eve.
+
+The retired KB's `/kb/search` UI used `/api/knowledge-search` and its keyword/semantic search service. The KB removal left those utilities and Algolia sync scripts in place. Index cleanup and old backend removal are separate work.
+
+Legacy Algolia configuration:
 
 ```bash
 NEXT_PUBLIC_ALGOLIA_APP_ID=62HI9PQZ1L # optional; default shown
