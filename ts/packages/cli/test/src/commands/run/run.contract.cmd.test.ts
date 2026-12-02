@@ -323,6 +323,28 @@ describe.concurrent('composio run contract', { timeout: 60_000 }, () => {
       expect(result.stdout).toBe('[{"login":"octocat"},false]\n');
     });
 
+    it('hoists zod and process imports past locals with the same names as the shims', async () => {
+      const result = await run(
+        [
+          'const z = schema.string();',
+          'const process = "local process";',
+          String.raw`const \u005f_composioVirtualImports = "local binding";`,
+          String.raw`console.log(z.parse("ok"), proc.argv.at(-1), process, \u005f_composioVirtualImports);`,
+          'import schema from "zod";',
+          'import { default as proc } from "node:process";',
+        ].join('\n'),
+        '--',
+        'arg'
+      );
+      expect(result).toMatchObject({ code: 0, stdout: 'ok arg local process local binding\n' });
+    });
+
+    it('keeps imported aliases readonly', async () => {
+      const result = await run('import schema from "zod"; schema = undefined; console.log("ran")');
+      expect(result).toMatchObject({ code: 1, stdout: '' });
+      expect(diagnostics(result)).toMatch(/const|read.?only/i);
+    });
+
     it('preserves object parsing and nested issues after z.config and z.compile', async () => {
       const result = await run(`
         z.config({ jitless: false });

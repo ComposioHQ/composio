@@ -70,14 +70,11 @@ export type RunScriptOutcome = { readonly exitCode: number };
 
 /** The line that follows the user's code: print a trailing value, wait for pending work, report. */
 const EPILOGUE = [
-  '})().catch(__composioReport);',
   'if (__composioResult !== undefined) console.log(__composioResult);',
   'while (await __composioIdle()) {}',
   '__composioEnd();',
   '__composioFinish(process.exitCode);',
 ].join(' ');
-
-const OPENER = 'const __composioResult = await (async () => {';
 
 /** Each line of a console call, formatted the way Node and Bun print them. */
 const formatConsoleArgs = (args: ReadonlyArray<unknown>, colors: boolean): string =>
@@ -284,6 +281,22 @@ const describeFailure = (params: {
 const IMPORT_HINT =
   'hint: composio run scripts run in a confined JavaScript runtime with execute(), search(), proxy(), fetch() and z injected; they cannot import packages or Node.js modules. Use @composio/core from your own Node.js or Bun project for that.';
 
+const wrapRunProgram = (program: PreparedRunProgram) => {
+  const { body, imports, virtualImports } = program;
+  const parameter = virtualImports?.parameter ?? '';
+  const bindings = virtualImports
+    ? `const [${virtualImports.bindings.map(binding => binding.local).join(', ')}] = ${parameter}; `
+    : '';
+  // Read from the prelude before entering the script scope, where the script can shadow a shim.
+  const argument = virtualImports
+    ? `[${virtualImports.bindings.map(binding => binding.initializer).join(', ')}]`
+    : '';
+  const opener = `const __composioResult = await (async (${parameter}) => { ${bindings}`;
+  const head = `${imports}${imports ? ' ' : ''}${RUN_SCRIPT_PRELUDE} ${opener}`;
+  const code = `${head}${body}\n})(${argument}).catch(__composioReport); ${EPILOGUE}`;
+  return { code, firstLineOffset: head.length };
+};
+
 /**
  * Runs a prepared script to its end: output goes to `io` as it is produced, and the outcome is
  * the exit code a process running the script would have had. Aborting `signal` stops the run and
@@ -483,8 +496,7 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
     }),
   });
 
-  const head = `${params.program.imports}${params.program.imports ? ' ' : ''}${RUN_SCRIPT_PRELUDE} ${OPENER} `;
-  const code = `${head}${params.program.body}\n${EPILOGUE}`;
+  const { code, firstLineOffset } = wrapRunProgram(params.program);
 
   const sourceMap = params.program.sourceMap
     ? new SourceMapConsumer(JSON.parse(params.program.sourceMap))
@@ -494,7 +506,7 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
       error,
       source: params.source,
       displayName: params.displayName,
-      firstLineOffset: head.length,
+      firstLineOffset,
       program: params.program,
       sourceMap,
     });

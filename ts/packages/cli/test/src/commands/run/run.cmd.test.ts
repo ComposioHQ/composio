@@ -735,34 +735,41 @@ describe('prepareRunProgram', () => {
     expect(prepared.body).not.toContain('./types');
   });
 
-  it('[Given] imports of zod and process [Then] they bind to the runtime globals on the same lines', () => {
-    const prepared = prepareRunProgram(
-      [
-        'import { z } from "zod";',
-        'import { z as schema } from "zod/v4";',
-        'import * as zodNamespace from "zod";',
-        'import { argv, env as environment } from "node:process";',
-        'import process from "process";',
-        'console.log(z, schema, zodNamespace, argv, environment, process);',
-      ].join('\n')
-    );
+  it('[Given] imports of zod and process [Then] they bind to the prelude and keep source columns', () => {
+    const source = [
+      'import { z } from "zod";',
+      'import { z as schema } from "zod/v4";',
+      'import * as zodNamespace from "zod";',
+      'import { argv, env as environment } from "node:process";',
+      'import process from "process";',
+      'console.log(z, schema, zodNamespace, argv, environment, process);',
+    ];
+    const prepared = prepareRunProgram(source.join('\n'));
+
     expect(prepared.imports).toBe('');
+    expect(prepared.virtualImports?.bindings).toEqual([
+      { local: 'z', initializer: 'z' },
+      { local: 'schema', initializer: 'z' },
+      { local: 'zodNamespace', initializer: 'z' },
+      { local: 'argv', initializer: 'process["argv"]' },
+      { local: 'environment', initializer: 'process["env"]' },
+      { local: 'process', initializer: 'process' },
+    ]);
     expect(prepared.body.split('\n')).toEqual([
-      '',
-      'const schema = z;',
-      'const zodNamespace = z;',
-      'const argv = process.argv; const environment = process.env;',
-      '',
+      ...source.slice(0, -1).map(line => ' '.repeat(line.length)),
       'return (console.log(z, schema, zodNamespace, argv, environment, process));',
     ]);
   });
 
   it('[Given] imports of other modules [Then] they are hoisted for the runtime to resolve, keeping lines', () => {
     const prepared = prepareRunProgram(
-      'import fs from "node:fs";\nimport {\n  join\n} from "node:path";\nfs.readFileSync(join("a"));'
+      'import fs from "node:fs";\nimport {\n  join\n} from "node:path";\nimport "constructor";\nfs.readFileSync(join("a"));'
     );
-    expect(prepared.imports).toBe('import fs from "node:fs"; import { join } from "node:path";');
-    expect(prepared.body.split('\n')).toHaveLength(5);
+    expect(prepared.imports).toBe(
+      'import fs from "node:fs"; import { join } from "node:path"; import "constructor";'
+    );
+    expect(prepared.virtualImports).toBeUndefined();
+    expect(prepared.body.split('\n')).toHaveLength(6);
   });
 
   it('[Given] exports [Then] the export keyword is dropped and the shift recorded', () => {

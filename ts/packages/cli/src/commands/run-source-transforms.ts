@@ -88,6 +88,11 @@ export const extractInlineExecuteToolSlugs = (source: string): ReadonlyArray<str
 export type PreparedRunProgram = {
   /** The script's import declarations, joined on one line. */
   readonly imports: string;
+  /** Virtual imports initialized from the prelude before the script body runs. */
+  readonly virtualImports?: {
+    readonly parameter: string;
+    readonly bindings: ReadonlyArray<VirtualImportBinding>;
+  };
   /** The script with imports blanked and a trailing expression returned. */
   readonly body: string;
   /** Maps `body` back to the script when it was compiled from TypeScript; lines are kept otherwise. */
@@ -107,17 +112,14 @@ export type ColumnShift = {
  * Modules a script may import whose values the runtime defines itself: each maps to the global
  * that stands for the module, so `import { z } from "zod"` keeps working.
  */
-const VIRTUAL_MODULES: Readonly<Record<string, string>> = {
-  zod: 'z',
-  'zod/v4': 'z',
-  process: 'process',
-  'node:process': 'process',
-};
+const VIRTUAL_MODULES = new Map([
+  ['zod', 'z'],
+  ['zod/v4', 'z'],
+  ['process', 'process'],
+  ['node:process', 'process'],
+]);
 
 type Edit = { readonly start: number; readonly end: number; readonly text: string };
-
-/** `text` followed by the newlines of `original`, so every line after it keeps its number. */
-const keepingLines = (text: string, original: string) => `${text}${original.replace(/[^\n]/g, '')}`;
 
 /** A syntax error in the script, reported by the runtime when it compiles the body. */
 const unparsed = (javaScript: string): PreparedRunProgram => ({
@@ -152,19 +154,36 @@ type ImportDeclaration = Extract<ModuleDeclaration, { type: 'ImportDeclaration' 
 const importedName = (name: { type: string; name?: string; value?: unknown }) =>
   name.type === 'Identifier' ? String(name.name) : String(name.value);
 
-/** What replaces an import of a virtual module: `const` bindings to the global that stands for it. */
-const virtualImportBindings = (declaration: ImportDeclaration, global: string): string =>
-  declaration.specifiers
-    .flatMap(specifier => {
-      const local = specifier.local.name;
-      if (specifier.type === 'ImportSpecifier') {
-        const imported = importedName(specifier.imported);
-        if (imported === global) return local === global ? [] : [`const ${local} = ${global};`];
-        return [`const ${local} = ${global}.${imported};`];
-      }
-      return local === global ? [] : [`const ${local} = ${global};`];
-    })
-    .join(' ');
+type VirtualImportBinding = {
+  readonly local: string;
+  readonly initializer: string;
+};
+
+const virtualImportBindings = (
+  declaration: ImportDeclaration,
+  runtimeName: string
+): ReadonlyArray<VirtualImportBinding> =>
+  declaration.specifiers.map(specifier => {
+    const imported =
+      specifier.type === 'ImportSpecifier' ? importedName(specifier.imported) : runtimeName;
+    return {
+      local: specifier.local.name,
+      initializer:
+        imported === 'default' || imported === runtimeName
+          ? runtimeName
+          : `${runtimeName}[${JSON.stringify(imported)}]`,
+    };
+  });
+
+/** Use parsed names so an identifier written with Unicode escapes also counts as taken. */
+const virtualImportParameter = (parsed: Program): string => {
+  const names = new Set(
+    descendants(parsed).flatMap(node => (node.type === 'Identifier' ? [node.name] : []))
+  );
+  let parameter = '__composioVirtualImports';
+  while (names.has(parameter)) parameter += '_';
+  return parameter;
+};
 
 const moduleSpecifier = (statement: Statement | ModuleDeclaration): string | undefined =>
   'source' in statement && statement.source && typeof statement.source.value === 'string'
@@ -199,16 +218,18 @@ const rewrite = (
 ): PreparedRunProgram => {
   const edits: Array<Edit> = [];
   const imports: Array<string> = [];
+  const virtualBindings: Array<VirtualImportBinding> = [];
   const columnShifts: Array<ColumnShift> = [];
   const shiftAt = (node: Node, delta: number) => {
     const start = node.loc!.start;
     columnShifts.push({ line: start.line, column: start.column, delta });
   };
-  const replace = (node: Node, text: string) => {
+  const remove = (node: Node, preserveColumns = false) => {
+    const original = javaScript.slice(node.start, node.end);
     edits.push({
       start: node.start,
       end: node.end,
-      text: keepingLines(text, javaScript.slice(node.start, node.end)),
+      text: original.replace(/[^\r\n\u2028\u2029]/g, preserveColumns ? ' ' : ''),
     });
   };
   /** Removes `keyword ` at the start of `node`, so the rest of its line moves by a known amount. */
@@ -222,13 +243,13 @@ const rewrite = (
   parsed.body.forEach(statement => {
     if (statement.type === 'ImportDeclaration') {
       const specifier = moduleSpecifier(statement);
-      const virtual = specifier === undefined ? undefined : VIRTUAL_MODULES[specifier];
+      const virtual = specifier === undefined ? undefined : VIRTUAL_MODULES.get(specifier);
       if (virtual !== undefined) {
-        replace(statement, virtualImportBindings(statement, virtual));
+        virtualBindings.push(...virtualImportBindings(statement, virtual));
       } else {
         imports.push(javaScript.slice(statement.start, statement.end).replace(/\s*\n\s*/g, ' '));
-        replace(statement, '');
       }
+      remove(statement, virtual !== undefined);
       return;
     }
     if (
@@ -238,10 +259,10 @@ const rewrite = (
       // `export … from "m"` loads "m": it is kept as an import, so the runtime loads the module
       // or rejects it like any other import, instead of the script silently skipping it.
       const specifier = moduleSpecifier(statement);
-      if (specifier !== undefined && VIRTUAL_MODULES[specifier] === undefined) {
+      if (specifier !== undefined && !VIRTUAL_MODULES.has(specifier)) {
         imports.push(`import ${JSON.stringify(specifier)};`);
       }
-      replace(statement, '');
+      remove(statement);
       return;
     }
     if (statement.type === 'ExportNamedDeclaration') {
@@ -279,5 +300,13 @@ const rewrite = (
       javaScript
     );
 
-  return { imports: imports.join(' '), body, columnShifts, ...(sourceMap ? { sourceMap } : {}) };
+  return {
+    imports: imports.join(' '),
+    ...(virtualBindings.length > 0
+      ? { virtualImports: { parameter: virtualImportParameter(parsed), bindings: virtualBindings } }
+      : {}),
+    body,
+    columnShifts,
+    ...(sourceMap ? { sourceMap } : {}),
+  };
 };

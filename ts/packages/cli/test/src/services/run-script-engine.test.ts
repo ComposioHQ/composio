@@ -142,6 +142,13 @@ describe('runScriptProgram', () => {
       expect(result.stderr).toMatch(/at \[eval\]:1:([1-9]|1\d)$/m);
     });
 
+    it('[Given] an error on the same line as a virtual import [Then] it keeps the source column', async () => {
+      const source = 'import schema from "zod"; null.missing';
+      const result = await runScript(source);
+
+      expect(result.stderr).toContain(`at [eval]:1:${source.indexOf('null') + 1}\n`);
+    });
+
     it('[Given] a TypeScript file that throws [Then] the location is mapped back through types it removed', async () => {
       const source =
         'interface User {\n  login: string;\n}\n\nconst user: User = { login: "a" };\nthrow new Error(user.login);\n';
