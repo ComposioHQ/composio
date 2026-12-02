@@ -775,9 +775,13 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     chmodSync(ghPath, 0o755);
     const assets = [
       'composio-linux-x64.zip',
+      'composio-linux-x64.tar.xz',
       'composio-linux-aarch64.zip',
+      'composio-linux-aarch64.tar.xz',
       'composio-darwin-x64.zip',
+      'composio-darwin-x64.tar.xz',
       'composio-darwin-aarch64.zip',
+      'composio-darwin-aarch64.tar.xz',
       'composio-windows-x64.zip',
       'composio-skill.zip',
       'checksums.txt',

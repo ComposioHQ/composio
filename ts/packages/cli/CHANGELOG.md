@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `composio upgrade` on macOS and Linux prefers checksummed `.tar.xz` release archives when available. ZIP remains available for Windows, existing installers, and older releases.
+
 ## 0.6.5
 
 - Windows ARM64 has a native CLI build, installed through the existing PowerShell installer. Windows support remains experimental. Each Windows architecture ships only when its native installation, execution, credential storage, upgrade and repair checks pass.
