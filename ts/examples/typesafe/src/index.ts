@@ -11,7 +11,7 @@
 import { Composio } from '@composio/core';
 import { TypesafeProvider } from '@composio/typesafe';
 import 'dotenv/config';
-import { requireEnv } from './env';
+import { requireEnv } from './env.ts';
 
 requireEnv('COMPOSIO_API_KEY', 'TYPESAFE_API_KEY');
 

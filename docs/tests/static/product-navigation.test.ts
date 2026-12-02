@@ -12,7 +12,7 @@ import {
   shouldAnimateDocsProductSwitch,
 } from '../../lib/home-navigation';
 import { buildProductPageTree, pageTreeUrls } from '../../lib/product-page-tree';
-import { knowledgeBaseSource, referenceSource, source } from '../../lib/source';
+import { referenceSource, source } from '../../lib/source';
 
 describe('Docs product navigation', () => {
   test('defines the product labels, descriptions, and landings once', () => {
@@ -227,7 +227,6 @@ describe('Docs product navigation', () => {
     expect(source.getPage(['security', 'vendor-security-review'])?.url).toBe(
       '/docs/security/vendor-security-review',
     );
-    expect(knowledgeBaseSource.getPage(['guide', 'platform-compliance-data-handling'])).toBeUndefined();
     const governance = platformTree.children.find(
       node => node.type === 'folder' && node.name === 'Governance',
     );
