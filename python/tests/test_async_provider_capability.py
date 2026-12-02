@@ -8,7 +8,7 @@ from typing import Any
 import httpx
 import pytest
 
-from composio import AsyncComposio
+from composio import AsyncComposio, Composio
 from composio.core.provider import _async
 from composio.core.provider._async import (
     AsyncToolCallback,
@@ -108,6 +108,20 @@ def test_published_wrapper_without_declaration_is_gated_by_release(
     else:
         with pytest.raises(ValidationError, match="OpenAIAgentsProvider"):
             require_async_tool_execution(OpenAIAgentsProvider())
+
+
+def test_async_client_leaves_a_shared_provider_bound_to_the_sync_client():
+    async def exercise():
+        sync_client = Composio(api_key="unused", allow_tracking=False)
+        provider = sync_client.provider
+        sync_binding = provider.execute_tool
+        async with AsyncComposio(
+            api_key="unused", provider=provider, allow_tracking=False
+        ) as async_client:
+            assert async_client.provider is not provider
+            assert provider.execute_tool == sync_binding
+
+    asyncio.run(exercise())
 
 
 def test_worker_provider_runs_the_callback_on_its_owning_loop():
