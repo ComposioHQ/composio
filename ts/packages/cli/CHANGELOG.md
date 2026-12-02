@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- `composio upgrade` on macOS and Linux prefers checksummed `.tar.xz` release archives when available. ZIP remains available for Windows, existing installers, and older releases.
+- `composio upgrade` on macOS and Linux prefers checksummed `.tar.xz` release archives when available. ZIP remains available for Windows, existing installers, and older releases. The CLI verifies a SHA-256 checksum for every remote upgrade.
 
 - **Breaking:** `composio run` executes inline and file scripts in a JavaScript interpreter inside the CLI. Existing workflows using the injected helpers, async JavaScript, and TypeScript annotations still work. Runtime imports are limited to the built-in `zod` and `process` shims. Scripts that use Bun APIs, local modules, or general Node.js APIs need changes. Interrupting a run aborts in-flight helper and `fetch()` requests. The CLI install no longer needs the TypeScript compiler or executable companion modules.
 

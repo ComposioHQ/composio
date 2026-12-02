@@ -78,6 +78,7 @@ export interface Connection {
 
 export interface ReleaseAsset {
   readonly name: string;
+  readonly digest?: string;
   readonly read: () => Uint8Array;
 }
 
