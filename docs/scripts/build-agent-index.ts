@@ -28,7 +28,7 @@ import { resolveStableReference } from '../lib/sdk-reference-snapshot';
 const ROOT = process.cwd();
 const CONTENT = join(ROOT, 'content');
 const reference = resolveStableReference(ROOT);
-const COLLECTIONS = ['docs', 'reference', 'examples', 'toolkits', 'kb'] as const;
+const COLLECTIONS = ['docs', 'reference', 'examples', 'toolkits'] as const;
 const LEGACY_URL_PATTERNS = [
   '/docs/tools-direct',
   '/docs/auth-configuration',
@@ -107,7 +107,6 @@ function urlFromContentPath(path: string): string | undefined {
   if (collection === 'docs') return `/docs/${parts.join('/')}`.replace(/\/index$/, '');
   if (collection === 'examples') return `/examples/${parts.join('/')}`.replace(/\/index$/, '');
   if (collection === 'reference') return `/reference/${parts.join('/')}`.replace(/\/index$/, '');
-  if (collection === 'kb') return `/kb/${parts.join('/')}`.replace(/\/index$/, '');
   if (collection === 'toolkits') {
     if (parts[0] === 'faq') return undefined;
     return `/toolkits/${parts.join('/')}`.replace(/\/index$/, '');

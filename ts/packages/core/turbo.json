@@ -11,7 +11,8 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/scripts/docs-reference-check/**",
-        "$TURBO_ROOT$/docs/content/reference/sdk-reference/typescript/index.mdx"
+        "$TURBO_ROOT$/docs/content/reference/sdk-reference/typescript/index.mdx",
+        "$TURBO_ROOT$/test/fixtures/mime/**"
       ]
     }
   }

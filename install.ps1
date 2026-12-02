@@ -1,4 +1,4 @@
-# Composio CLI installer for Windows x64 (experimental).
+# Composio CLI installer for Windows x64 and ARM64 (experimental).
 #
 #   irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
 #
@@ -13,10 +13,14 @@
     # Windows PowerShell redraws its progress bar per chunk, which slows downloads to a crawl.
     $ProgressPreference = 'SilentlyContinue'
 
-    # A 32-bit PowerShell on 64-bit Windows reports the real architecture in PROCESSOR_ARCHITEW6432.
-    $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
-    if ($env:OS -ne 'Windows_NT' -or $arch -ne 'AMD64') {
-        throw 'This installer requires Windows x64. On Linux, macOS, or WSL, run: curl -fsSL https://composio.dev/install | sh'
+    # The machine value comes from the registry, not an emulated shell's process environment.
+    $arch = [Environment]::GetEnvironmentVariable('PROCESSOR_ARCHITECTURE', 'Machine')
+    $target = switch ($arch) {
+        'AMD64' { 'x64' }
+        'ARM64' { 'aarch64' }
+    }
+    if ($env:OS -ne 'Windows_NT' -or -not $target) {
+        throw 'This installer requires Windows x64 or ARM64. On Linux, macOS, or WSL, run: curl -fsSL https://composio.dev/install | sh'
     }
 
     # The checksum only proves the archive matches checksums.txt, and both come from the same
@@ -28,7 +32,8 @@
         if (-not $trusted) { throw "Refusing to download from `"$Url`". The URL must use HTTPS and carry no credentials." }
     }
 
-    $archiveName = 'composio-windows-x64.zip'
+    $artifactName = "composio-windows-$target"
+    $archiveName = "$artifactName.zip"
     $installDir = if ($env:COMPOSIO_INSTALL_DIR) { $env:COMPOSIO_INSTALL_DIR } else { Join-Path $HOME '.composio' }
     $installDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($installDir)
 
@@ -88,7 +93,7 @@
                     $_.assets.name -contains $archiveName
                 } | Select-Object -First 1
             }
-            if (-not $release) { throw 'No stable CLI release with a Windows x64 archive was found. Set COMPOSIO_INSTALL_VERSION to choose one.' }
+            if (-not $release) { throw "No stable CLI release with $archiveName was found. Set COMPOSIO_INSTALL_VERSION to choose one." }
         }
     }
     if ($release) {
@@ -96,7 +101,7 @@
         $archiveUrl = ($release.assets | Where-Object { $_.name -eq $archiveName }).browser_download_url
         $checksumsUrl = ($release.assets | Where-Object { $_.name -eq 'checksums.txt' }).browser_download_url
     }
-    if (-not $archiveUrl) { throw "Release $tag has no Windows x64 archive." }
+    if (-not $archiveUrl) { throw "Release $tag has no $archiveName." }
     if (-not $checksumsUrl) { throw "Release $tag has no checksums.txt, so it cannot be verified. Refusing to install." }
     Assert-TrustedUrl $archiveUrl
     Assert-TrustedUrl $checksumsUrl
@@ -104,20 +109,21 @@
     $tempDir = Join-Path ([IO.Path]::GetTempPath()) "composio-install-$([Guid]::NewGuid())"
     New-Item -ItemType Directory -Path $tempDir | Out-Null
     try {
-        Write-Host "Installing Composio CLI $tag for windows-x64"
+        Write-Host "Installing Composio CLI $tag for windows-$target"
         $archivePath = Join-Path $tempDir $archiveName
         $checksumsPath = Join-Path $tempDir 'checksums.txt'
         Invoke-WebRequest $archiveUrl -OutFile $archivePath -UseBasicParsing
         Invoke-WebRequest $checksumsUrl -OutFile $checksumsPath -UseBasicParsing
 
-        $entry = Select-String -LiteralPath $checksumsPath -Pattern '^([0-9a-f]{64})\s+\*?composio-windows-x64\.zip$' | Select-Object -First 1
+        $checksumPattern = '^([0-9a-f]{64})\s+\*?' + [regex]::Escape($archiveName) + '$'
+        $entry = Select-String -LiteralPath $checksumsPath -Pattern $checksumPattern | Select-Object -First 1
         if (-not $entry) { throw "checksums.txt has no entry for $archiveName. Refusing to install." }
         if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne $entry.Matches[0].Groups[1].Value) {
             throw "Checksum mismatch for $archiveName. Refusing to install."
         }
 
         Expand-Archive -LiteralPath $archivePath -DestinationPath $tempDir
-        $bundle = Join-Path $tempDir 'composio-windows-x64'
+        $bundle = Join-Path $tempDir $artifactName
         if (-not (Test-Path -LiteralPath (Join-Path $bundle 'composio.exe') -PathType Leaf)) {
             throw 'The archive has no composio.exe. Refusing to install.'
         }

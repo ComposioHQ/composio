@@ -14,7 +14,6 @@ Reference for all GitHub Actions workflows related to docs.
 | **Docs Tests**             | `docs-tests.yml`                  | PR changes to `docs/`                                          | Runs the docs test suite.                                                                                                                                                                                                                                                            |
 | **Health Check**           | `docs.health-check.yml`           | Cron                                                           | Checks the live docs site is responding.                                                                                                                                                                                                                                             |
 | **Changelog Notification** | `docs.changelog-notification.yml` | Push to `next` (changelog files)                               | Sends notification when new changelog entries are merged.                                                                                                                                                                                                                            |
-| **Doc Review**             | `claude-code-doc-review.yml`      | PR review comments with `@claude`                              | Claude Code reviews docs PRs on demand. Agent instructions: `docs/agent-guidance/agents/docs-reviewer.md`.                                                                                                                                                                           |
 
 ## SDK/Build Workflows
 
@@ -35,11 +34,10 @@ Reference for all GitHub Actions workflows related to docs.
 
 ## Other Workflows
 
-| Workflow              | File                             | Trigger                          | What it does                                     |
-| --------------------- | -------------------------------- | -------------------------------- | ------------------------------------------------ |
-| **Claude Code**       | `claude.yml`                     | Issue/PR comments with `@claude` | General-purpose Claude Code for repo-wide tasks. |
-| **Secrets Detection** | `security.secrets-detection.yml` | PR                               | Scans for accidentally committed secrets.        |
-| **Stale**             | `stale.yml`                      | Cron                             | Marks stale issues and PRs.                      |
+| Workflow              | File                             | Trigger | What it does                              |
+| --------------------- | -------------------------------- | ------- | ----------------------------------------- |
+| **Secrets Detection** | `security.secrets-detection.yml` | PR      | Scans for accidentally committed secrets. |
+| **Stale**             | `stale.yml`                      | Cron    | Marks stale issues and PRs.               |
 
 ## Key Patterns
 

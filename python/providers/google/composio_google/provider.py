@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import typing as t
+import warnings
 
 if t.TYPE_CHECKING:
     from composio.core.provider.base import AsyncToolCallSession
@@ -157,7 +158,23 @@ class GoogleProvider(
 ):
     """
     Composio toolset for Google AI Python Gemini framework.
+
+    .. deprecated::
+        Targets ``vertexai.generative_models``, which Google is removing from
+        the Vertex AI SDK. Use ``composio-gemini`` (``google-genai``) instead.
     """
+
+    def __init__(self, *args: t.Any, **kwargs: t.Any) -> None:
+        warnings.warn(
+            "composio-google is deprecated: it targets vertexai.generative_models, "
+            "which Google is removing from the Vertex AI SDK. "
+            "It will be removed in an SDK release on or after 2026-12-08. "
+            "Migrate to composio-gemini (google-genai): "
+            "https://github.com/ComposioHQ/composio/issues/5642",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        super().__init__(*args, **kwargs)
 
     def wrap_tool(self, tool: Tool) -> FunctionDeclaration:
         """Wraps composio tool as Google AI Python Gemini FunctionDeclaration object."""

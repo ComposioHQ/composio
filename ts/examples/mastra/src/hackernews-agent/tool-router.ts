@@ -2,7 +2,6 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { Composio } from '@composio/core';
 import { MastraProvider } from '@composio/mastra';
 import { Agent } from '@mastra/core/agent';
-import { stepCountIs } from 'ai';
 
 export interface ToolRouterHackerNewsAgentEnvironment {
   COMPOSIO_API_KEY?: string;
@@ -54,7 +53,7 @@ export async function runToolRouterHackerNewsAgent(
       },
     ],
     {
-      stopWhen: stepCountIs(10),
+      maxSteps: 10,
     }
   );
 

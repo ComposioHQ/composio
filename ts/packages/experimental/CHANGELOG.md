@@ -1,5 +1,15 @@
 # @composio/experimental
 
+## 0.3.0
+
+### Minor Changes
+
+- ce5a8a4: Remove the `@composio/experimental/eve` export and the optional `eve` peer dependency. The eve provider now ships as `@composio/eve` with the same exports; change imports from `@composio/experimental/eve` to `@composio/eve`.
+
+### Patch Changes
+
+- b68c6d0: Refresh TypeScript runtime and provider test dependencies, including the core OpenAI client and the Cloudflare Workers types. Update the Python release tooling to semver 3.1.3.
+
 ## 0.2.10
 
 ### Patch Changes

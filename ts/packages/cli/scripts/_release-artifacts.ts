@@ -21,6 +21,7 @@ export const RELEASE_TARGETS = [
   { bunTarget: 'bun-linux-x64', artifact: 'composio-linux-x64' },
   { bunTarget: 'bun-linux-arm64', artifact: 'composio-linux-aarch64' },
   { bunTarget: 'bun-windows-x64', artifact: 'composio-windows-x64' },
+  { bunTarget: 'bun-windows-arm64', artifact: 'composio-windows-aarch64' },
 ] as const;
 
 export type ReleaseTarget = (typeof RELEASE_TARGETS)[number];
