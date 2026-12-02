@@ -21,10 +21,13 @@ allowBuilds:
   '@ast-grep/cli': false
   '@google/genai': false
   '@parcel/watcher': true
+  # Optional native addons under @google/adk's dockerode; ssh2 works without them.
+  cpu-features: false
   esbuild: true
   msgpackr-extract: true
   protobufjs: true
   sharp: false
+  ssh2: false
   tree-sitter: true
   workerd: true
 
