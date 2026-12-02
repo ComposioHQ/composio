@@ -338,9 +338,11 @@ bun run lint:links
 
 ## Release Process
 
-Any active ComposioHQ member can request a stable or beta SDK release through the SDK release issue form. Repository writers can also run **SDK release** on `next`. A repository writer other than the PR author approves the final release PR, a person merges it, and automation publishes the candidates the PR built and checked. The requester may approve only with repository `admin` permission, checked at release time. See the shared runbook below. CLI binaries and the 1.0 prerelease train on `main` keep their separate workflows.
+Any active ComposioHQ member can request a stable or beta SDK release through the SDK release issue form. Repository writers can also run **SDK release** on `next`. A repository writer other than the PR author approves the final release PR, a person merges it, and automation publishes the candidates the PR built and checked. The requester may approve only with repository `admin` permission, checked at release time. The 1.0 prerelease train on `main` keeps its separate workflow.
 
-- TypeScript packages and the CLI: [`ts/docs/internal/release.md`](ts/docs/internal/release.md)
+Anyone with write access to this repository can authorize a stable CLI release on demand by running **Build CLI Binaries** with `action=promote-stable` on a tested beta tag. The dispatch is the authorization. See [Release CLI binaries](ts/docs/internal/release.md#release-cli-binaries) for the command and changelog steps.
+
+- TypeScript packages: [`ts/docs/internal/release.md`](ts/docs/internal/release.md)
 - Python packages: [`python/docs/release.md`](python/docs/release.md)
 
 ## Questions and Support

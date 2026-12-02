@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.6.5
+
 - Windows ARM64 has a native CLI build, installed through the existing PowerShell installer. Windows support remains experimental. Each Windows architecture ships only when its native installation, execution, credential storage, upgrade and repair checks pass.
 
 - `composio generate ts --type-tools` no longer fails with "Can't resolve $ref" on toolkits such as GitHub and Gmail. References into a schema's `$defs` are inlined, so tool outputs keep their types; a reference whose target is missing, external, or recursive is typed as `unknown`. A schema whose references would expand past 100,000 nodes keeps them, typed as `unknown`, with a warning.
@@ -9,6 +11,8 @@
 - `composio generate ts` and `composio generate` accept `--no-comments`, which leaves out the doc comments printed from tool and trigger schemas (titles, descriptions, examples). Comments stay on by default; with `--type-tools` they are most of the output (about 4.5 MB of the 6.3 MB `github.ts`).
 
 - `composio generate ts --transpiled` writes a `.js` and a `.d.ts` file next to each generated `.ts` file. CLI 0.6.4 logged "Failed to compile TypeScript files" and wrote only the TypeScript sources.
+
+[Compare with 0.6.4](https://github.com/ComposioHQ/composio/compare/%40composio%2Fcli%400.6.4...%40composio%2Fcli%400.6.5)
 
 ## 0.6.4
 

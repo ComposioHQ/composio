@@ -620,7 +620,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "composio", specifier = ">=0.35.0,<1" },
-    { name = "google-genai", specifier = ">=2.14.0,<3" },
+    { name = "google-genai", specifier = ">=2.34.0,<4" },
 ]
 
 [[package]]

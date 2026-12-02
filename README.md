@@ -120,8 +120,8 @@ A provider adapts Composio tools to your agent framework's native tool format:
 | Anthropic | [`@composio/anthropic`](ts/packages/providers/anthropic) | [`composio-anthropic`](python/providers/anthropic) |
 | Claude Agent SDK | [`@composio/claude-agent-sdk`](ts/packages/providers/claude-agent-sdk) | [`composio-claude-agent-sdk`](python/providers/claude_agent_sdk) |
 | Vercel AI SDK | [`@composio/vercel`](ts/packages/providers/vercel) | — |
-| Google GenAI | [`@composio/google`](ts/packages/providers/google) | [`composio-gemini`](python/providers/gemini), [`composio-google`](python/providers/google) |
-| Google ADK | — | [`composio-google-adk`](python/providers/google_adk) |
+| Google GenAI | [`@composio/google`](ts/packages/providers/google) | [`composio-gemini`](python/providers/gemini), [`composio-google`](python/providers/google) (deprecated) |
+| Google ADK | [`@composio/google-adk`](ts/packages/providers/google-adk) | [`composio-google-adk`](python/providers/google_adk) |
 | LangChain | [`@composio/langchain`](ts/packages/providers/langchain) | [`composio-langchain`](python/providers/langchain) |
 | LangGraph | via `@composio/langchain` | [`composio-langgraph`](python/providers/langgraph) |
 | LlamaIndex | [`@composio/llamaindex`](ts/packages/providers/llamaindex) | [`composio-llamaindex`](python/providers/llamaindex) |
@@ -148,7 +148,7 @@ Everything published from this repo:
 | [`composio` CLI](ts/packages/cli) | Standalone CLI binary: `curl -fsSL https://composio.dev/install \| sh` |
 | [`@composio/experimental`](ts/packages/experimental) | Experimental integrations, including the Pi provider |
 | [`@composio/json-schema-to-zod`](ts/packages/json-schema-to-zod) | JSON Schema to Zod conversion |
-| `@composio/*` [provider adapters](#providers) | OpenAI, OpenAI Agents, Anthropic, Claude Agent SDK, Vercel, Google, LangChain, LlamaIndex, Mastra, eve, Cloudflare, TypeSafe |
+| `@composio/*` [provider adapters](#providers) | OpenAI, OpenAI Agents, Anthropic, Claude Agent SDK, Vercel, Google, Google ADK, LangChain, LlamaIndex, Mastra, eve, Cloudflare, TypeSafe |
 | [`composio`](python) | Python SDK |
 | `composio-*` [provider adapters](#providers) | OpenAI, OpenAI Agents, Anthropic, Claude Agent SDK, Gemini, Google, Google ADK, LangChain, LangGraph, LlamaIndex, CrewAI, AutoGen, TypeSafe |
 

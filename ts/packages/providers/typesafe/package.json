@@ -5,7 +5,7 @@
   "main": "src/index.ts",
   "type": "module",
   "engines": {
-    "node": ">=24.17.0"
+    "node": ">=22.22.3"
   },
   "repository": {
     "type": "git",
@@ -48,14 +48,14 @@
   "license": "ISC",
   "peerDependencies": {
     "@composio/core": "workspace:^",
-    "@typesafe-ai/sdk": ">=0.6.0 <0.7.0",
+    "@typesafe-ai/sdk": ">=0.7.0 <0.8.0",
     "zod": ">=4.1.13 <5"
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
     "@composio/google": "workspace:*",
     "@types/node": "^26.6.6",
-    "@typesafe-ai/sdk": "0.6.0",
+    "@typesafe-ai/sdk": "0.7.0",
     "fast-check": "^4.10.2",
     "tsdown": "catalog:",
     "typescript": "catalog:",
