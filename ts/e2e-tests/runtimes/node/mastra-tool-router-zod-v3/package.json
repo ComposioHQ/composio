@@ -9,12 +9,12 @@
     "test:e2e:node": "bun test e2e.test.ts"
   },
   "dependencies": {
-    "@ai-sdk/openai": "catalog:",
+    "@ai-sdk/openai": "catalog:mastra",
     "@composio/core": "workspace:*",
     "@composio/mastra": "workspace:*",
     "@mastra/core": "catalog:",
     "@mastra/mcp": "^1.18.0",
-    "ai": "^6.0.339",
+    "ai": "catalog:",
     "zod": "3.25.76"
   },
   "devDependencies": {

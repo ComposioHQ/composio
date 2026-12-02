@@ -14,7 +14,6 @@ import { e2e } from '@e2e-tests/utils';
 import { TIMEOUTS } from '@e2e-tests/utils/const';
 import { describe, it, expect } from 'bun:test';
 import { createOpenAI } from '@ai-sdk/openai';
-import { stepCountIs } from 'ai';
 import { z } from 'zod';
 
 const MCP_CONNECT_TIMEOUT_MS = 15_000;
@@ -143,7 +142,7 @@ e2e(import.meta.url, {
 
             const result = await hackernewsAgent.generate(
               'Look up the HackerNews user "pg" with HACKERNEWS_GET_USER, then return the exact karma value from that tool result.',
-              { structuredOutput: { schema: KARMA_SCHEMA }, stopWhen: stepCountIs(10) }
+              { structuredOutput: { schema: KARMA_SCHEMA }, maxSteps: 10 }
             );
 
             // The karma must come from a HACKERNEWS_GET_USER execution, not from the model's memory.

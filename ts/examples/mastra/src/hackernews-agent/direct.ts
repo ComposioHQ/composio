@@ -2,7 +2,6 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { Composio } from '@composio/core';
 import { MastraProvider } from '@composio/mastra';
 import { Agent } from '@mastra/core/agent';
-import { stepCountIs } from 'ai';
 
 interface DirectHackerNewsAgentEnvironment {
   COMPOSIO_API_KEY?: string;
@@ -54,7 +53,7 @@ export async function runDirectHackerNewsAgent(
   const { text } = await agent.generate(
     [{ role: 'user', content: 'Tell me about the HackerNews user `pg`.' }],
     {
-      stopWhen: stepCountIs(10),
+      maxSteps: 10,
     }
   );
 
