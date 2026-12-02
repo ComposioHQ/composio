@@ -282,6 +282,8 @@ export const resolveBinaryAssetName = ({
       return 'composio-linux-x64.zip';
     case 'linux-arm64':
       return 'composio-linux-aarch64.zip';
+    case 'win32-arm64':
+      return 'composio-windows-aarch64.zip';
     case 'win32-x64':
       return 'composio-windows-x64.zip';
     default:

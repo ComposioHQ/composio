@@ -21,7 +21,7 @@ Jev picks a Composio tool from a plain-language request, binds the arguments it 
    - `COMPOSIO_API_KEY`: Get it from the [Composio Dashboard](https://dashboard.composio.dev/settings)
    - `TYPESAFE_API_KEY`: Get it from [TypeSafe](https://typesafe.ai)
 
-The example stops with an error that names the missing variable when a key is not set. It needs Node.js 24.17 or newer, the same as `@composio/typesafe`.
+The example stops with an error that names the missing variable when a key is not set. It needs Node.js 22.22.3 or newer, the same as `@composio/typesafe`.
 
 ## Running the Example
 

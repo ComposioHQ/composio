@@ -91,6 +91,10 @@ const PROVIDER_PACKAGES: Record<string, Classification> = {
     reason:
       'rebuilds the root from properties/required; the @google/genai Schema proto has no ref/defs field',
   },
+  'google-adk': {
+    treatment: 'needs-deref',
+    reason: 'inlines refs before declaring parametersJsonSchema, matching the google provider',
+  },
   'openai-agents': {
     treatment: 'needs-deref',
     reason:
@@ -105,6 +109,10 @@ const PROVIDER_PACKAGES: Record<string, Classification> = {
     treatment: 'passthrough',
     reason: 'forwards the whole schema',
   },
+  eve: {
+    treatment: 'passthrough',
+    reason: 'passes the whole JSON Schema to eve defineTool',
+  },
   typesafe: {
     treatment: 'needs-deref',
     reason:
@@ -115,7 +123,6 @@ const PROVIDER_PACKAGES: Record<string, Classification> = {
 /** Non-`providers/` sources that also hand schemas to vendors. */
 const EXTRA_PASSTHROUGH_SOURCES: Record<string, string> = {
   'ts/packages/core/src/provider/OpenAIProvider.ts': 'forwards the whole schema',
-  'ts/packages/experimental/src/eve/provider.ts': 'forwards the whole schema',
 };
 
 function listSourceFiles(dir: string): string[] {

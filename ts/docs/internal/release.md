@@ -188,8 +188,35 @@ Complete these hosted prerequisites before the first release.
 5. Restrict pushes to `sdk-release/batch-*` branches to the App. The tag step refuses heads the App did not commit, so this only prevents confusion.
 6. Keep Actions artifact retention at 30 days or more.
 
-## CLI binaries and the 1.0 train
+## Release CLI binaries
 
-CLI binaries keep **Build CLI Binaries** and GitHub Releases. `@composio/cli` stays excluded from changesets. Follow the [CLI release skill](../../../.agents/skills/cli-release/references/release-workflow.md).
+Anyone with write access to `ComposioHQ/composio` can authorize a stable CLI
+release on demand. Dispatch **Build CLI Binaries** on the exact tested beta tag.
+GitHub checks your repository access when you dispatch the workflow. The
+dispatch authorizes publication, with no separate approver or release credential.
+
+1. Choose a published beta whose build and installation checks passed. Confirm
+   that its corresponding stable tag is still unpublished. See the
+   [candidate checks in the CLI release playbook](../../../.agents/skills/cli-release/references/release-workflow.md#inspect-candidates).
+2. Replace `<tested-beta-tag>` with the full tag, including the `@composio/cli@`
+   prefix, and run the workflow with an authenticated GitHub CLI.
+
+   ```sh
+   gh workflow run build-cli-binaries.yml --repo ComposioHQ/composio \
+     --ref '<tested-beta-tag>' --raw-field action=promote-stable
+   ```
+
+3. Watch the run through publication and installation tests. Verify the stable
+   GitHub Release and its uploaded assets.
+4. Confirm **Update CLI Changelog** opened or updated one PR for both
+   `ts/packages/cli/CHANGELOG.md` and the public release entry in
+   `docs/content/changelog/`. If the run was missed, dispatch
+   `cli.changelog.yml` on `next`.
+5. After the bot PR merges and deploys, verify the entry on the docs site.
+
+`@composio/cli` stays excluded from Changesets. Add CLI release notes under
+`## Unreleased` in `ts/packages/cli/CHANGELOG.md`.
+
+## The 1.0 prerelease train
 
 The 1.0 prerelease train on `main` keeps `ts.release.yml`, its prerelease state, the npm `beta` dist-tag and its trusted identity. `py.release.yml` keeps build-only dispatch and core prereleases. Betas of `next` use `sdk.release.yml` instead.

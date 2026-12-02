@@ -2,6 +2,8 @@
   "title": "Migration guides",
   "pages": [
     "no-auth-to-instant",
+    "browser-use-to-hyperbrowser",
+    "browser-use-to-browserbase",
     "managed-to-own-app",
     "slack-legacy-to-standard",
     "direct-to-sessions",

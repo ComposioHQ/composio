@@ -19,6 +19,7 @@ import {
   TypesafeMalformedResponseError,
   type TypesafeAvailabilityReason,
   type TypesafeGateOptions,
+  type TypesafeJsonObject,
   type TypesafeJsonValue,
   type TypesafeNoulQuestion,
   type TypesafeShortlist,
@@ -80,7 +81,7 @@ const GATE_QUESTION: TypesafeNoulQuestion = {
 const RedactedArgumentsSchema = z.record(z.string(), z.unknown());
 
 // A value that is not JSON blocks the call. Nothing is dropped or rewritten to let it through.
-function jsonOrBlock(value: unknown): TypesafeJsonValue {
+function jsonOrBlock(value: Record<string, unknown>): TypesafeJsonObject {
   try {
     return stable(value);
   } catch {

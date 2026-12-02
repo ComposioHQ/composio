@@ -1,4 +1,4 @@
-name: CLI Windows x64
+name: CLI Windows
 
 on:
   pull_request:
@@ -20,6 +20,11 @@ on:
       - 'mise.lock'
   workflow_call:
     inputs:
+      architecture:
+        description: 'Windows architecture to build and verify (x64 or arm64)'
+        type: string
+        required: false
+        default: x64
       release_tag:
         description: 'Exact CLI release tag to embed and verify'
         type: string
@@ -35,13 +40,24 @@ env:
 
 jobs:
   build:
-    name: Build Windows archive
+    name: Build Windows ${{ matrix.arch }} archive
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(github.event_name == 'pull_request' && '["x64","arm64"]' || format('["{0}"]', inputs.architecture || 'x64')) }}
+    env:
+      WINDOWS_ARCH: ${{ matrix.arch }}
+      ARTIFACT: composio-windows-${{ matrix.arch == 'arm64' && 'aarch64' || 'x64' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+
+      - name: Validate architecture
+        run: |
+          case "$WINDOWS_ARCH" in x64|arm64) ;; *) echo "Unsupported Windows architecture: $WINDOWS_ARCH"; exit 1 ;; esac
 
       - name: Setup Node.js, pnpm, Bun
         uses: ./.github/actions/setup-node-pnpm-bun
@@ -54,11 +70,11 @@ jobs:
       - name: Build packages
         run: pnpm build:packages
 
-      - name: Cross-compile Windows x64
+      - name: Cross-compile Windows ${{ matrix.arch }}
         working-directory: ts/packages/cli
         env:
           COMPOSIO_POSTHOG_PROJECT_API_KEY: ${{ vars.COMPOSIO_POSTHOG_PROJECT_API_KEY }}
-        run: pnpm build:binary:cross --target bun-windows-x64
+        run: pnpm build:binary:cross --target "bun-windows-$WINDOWS_ARCH"
 
       - name: Package Windows archive
         working-directory: ts/packages/cli
@@ -66,8 +82,7 @@ jobs:
 
       - name: Verify release metadata and companion layout
         env:
-          ARCHIVE: ts/packages/cli/dist/binaries/composio-windows-x64.zip
-          ARTIFACT: composio-windows-x64
+          ARCHIVE: ts/packages/cli/dist/binaries/${{ env.ARTIFACT }}.zip
         run: |
           unzip -p "$ARCHIVE" "$ARTIFACT/release-tag.txt" | grep -Fx "$RELEASE_TAG"
           bash .github/scripts/cli-release/verify-archive-companions.sh
@@ -75,15 +90,22 @@ jobs:
       - name: Upload Windows archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: composio-windows-x64
-          path: ts/packages/cli/dist/binaries/composio-windows-x64.zip
+          name: ${{ env.ARTIFACT }}
+          path: ts/packages/cli/dist/binaries/${{ env.ARTIFACT }}.zip
           retention-days: 7
 
   test:
-    name: Native Windows installation and runtime
+    name: Native Windows ${{ matrix.arch }} installation and runtime
     needs: build
     # Standard GitHub-hosted Windows runners are free for public repositories.
-    runs-on: windows-2025
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2025' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(github.event_name == 'pull_request' && '["x64","arm64"]' || format('["{0}"]', inputs.architecture || 'x64')) }}
+    env:
+      WINDOWS_ARCH: ${{ matrix.arch }}
+      ARTIFACT: composio-windows-${{ matrix.arch == 'arm64' && 'aarch64' || 'x64' }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,11 +115,11 @@ jobs:
       - name: Download Windows archive
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: composio-windows-x64
+          name: ${{ env.ARTIFACT }}
           path: windows-artifact
 
       - name: Test installer, native binary, companions, and upgrades
         shell: pwsh
         run: |
           $expectedVersion = $env:RELEASE_TAG -replace '^@composio/cli@', ''
-          ./.github/scripts/cli-release/test-windows.ps1 -ArchivePath ./windows-artifact/composio-windows-x64.zip -ExpectedVersion $expectedVersion
+          ./.github/scripts/cli-release/test-windows.ps1 -ArchivePath "./windows-artifact/$env:ARTIFACT.zip" -ExpectedVersion $expectedVersion -ExpectedArch $env:WINDOWS_ARCH
