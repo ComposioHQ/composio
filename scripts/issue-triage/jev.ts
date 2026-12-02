@@ -119,15 +119,19 @@ export class Jev extends Context.Service<
   Jev,
   { readonly classify: (issue: IssueText) => Effect.Effect<JevAnswers, JevError> }
 >()('issue-triage/Jev') {
-  static readonly make = (key: Option.Option<Redacted.Redacted>, timeout: Duration.Input = '30 seconds') =>
+  static readonly make = (
+    key: Option.Option<Redacted.Redacted>,
+    timeout: Duration.Input = '30 seconds',
+    model = JEV_MODEL
+  ) =>
     Effect.gen(function* () {
       const client = yield* HttpClient.HttpClient;
       const classify = Effect.fnUntraced(
-        function* (issue: IssueText) {
+        function* ({ title, body }: IssueText) {
           const answer = yield* postJson(
             JEV_URL,
             yield* apiKey('TYPESAFE_API_KEY', key),
-            { state: { issue }, questions: QUESTIONS, model: JEV_MODEL },
+            { state: { issue: { title, body } }, questions: QUESTIONS, model },
             timeout
           );
           if (answer.status < 200 || answer.status >= 300) return yield* new HttpStatus({ status: answer.status });
@@ -141,8 +145,11 @@ export class Jev extends Context.Service<
       return Jev.of({ classify });
     });
 
-  static readonly layer = Layer.effect(
-    Jev,
-    Effect.flatMap(Config.option(Config.Redacted('TYPESAFE_API_KEY')), key => Jev.make(key))
-  ).pipe(Layer.provide(FetchHttpClient.layer));
+  static readonly layerForModel = (model: string) =>
+    Layer.effect(
+      Jev,
+      Effect.flatMap(Config.option(Config.Redacted('TYPESAFE_API_KEY')), key => Jev.make(key, undefined, model))
+    ).pipe(Layer.provide(FetchHttpClient.layer));
+
+  static readonly layer = Jev.layerForModel(JEV_MODEL);
 }

@@ -14,6 +14,7 @@ const contracts: Record<string, string> = {
   cloudflare: 'test/schema-contract.test.ts',
   eve: 'test/schema-contract.test.ts',
   google: 'test/schema-contract.test.ts',
+  'google-adk': 'test/schema-contract.test.ts',
   langchain: 'test/schema-contract.test.ts',
   llamaindex: 'test/schema-contract.test.ts',
   mastra: 'test/schema-contract.test.ts',

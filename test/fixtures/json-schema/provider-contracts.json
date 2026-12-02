@@ -1,7 +1,7 @@
 {
   "version": 1,
   "surveyRevision": "1dedd9f94b7a17825c2c8793691affe02d99179a",
-  "scope": "All 12 TypeScript and 13 Python provider packages. Listed mode families and canonical behavioral suites are contracts to verify; this inventory alone is not test or coverage evidence.",
+  "scope": "All 13 TypeScript and 13 Python provider packages. Listed mode families and canonical behavioral suites are contracts to verify; this inventory alone is not test or coverage evidence.",
   "primaryReferences": [
     "https://developers.openai.com/api/docs/guides/structured-outputs",
     "https://aistudio.google.com/docs/function-calling#limitations",
@@ -196,6 +196,31 @@
       ],
       "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
       "sources": ["ts/packages/providers/google/src/index.ts"],
+      "boundary": "Native framework serialization and deterministic execution; no live model call."
+    },
+    {
+      "id": "typescript/google-adk",
+      "language": "typescript",
+      "package": "@composio/google-adk",
+      "declaration": "json-schema",
+      "modes": ["default"],
+      "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. ADK applies no schema of its own to the arguments.",
+      "emissionAdapter": "FunctionTool._getDeclaration().parametersJsonSchema as ADK sends it in the Gemini function declaration",
+      "invocationAdapter": "FunctionTool.runAsync with an ADK tool context and recording execute callback",
+      "behavioralTests": ["ts/packages/providers/google-adk/test/schema-contract.test.ts"],
+      "canonicalSuites": [
+        "test/fixtures/json-schema/object-cases.json",
+        "test/fixtures/json-schema/semantic-cases.json"
+      ],
+      "remainingLimits": [
+        "Offline framework declaration and invocation checks do not prove live model API acceptance of every JSON Schema keyword."
+      ],
+      "upstreamSourceLinks": [
+        "https://github.com/google/adk-js/blob/b1b94c0d501c3d1eb028aa413d783d6573f6c785/core/src/tools/function_tool.ts"
+      ],
+      "requiredCore": "workspace:^ (coordinated candidate SDK release; packed peer range authoritative)",
+      "sources": ["ts/packages/providers/google-adk/src/index.ts"],
       "boundary": "Native framework serialization and deterministic execution; no live model call."
     },
     {

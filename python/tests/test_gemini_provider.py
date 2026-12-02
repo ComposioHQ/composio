@@ -302,6 +302,30 @@ class TestWrapTool:
             "name": "target",
         }
 
+    def test_pydantic_reserved_property_names_restore_before_execution(self):
+        from composio_gemini import GeminiProvider
+
+        provider = GeminiProvider()
+        execute = create_mock_execute_tool()
+        tool = create_mock_tool(
+            "CHECK",
+            "test",
+            input_parameters={
+                "type": "object",
+                "properties": {
+                    "validate": {"type": "boolean", "description": "Run checks"},
+                    "note": {"type": "string"},
+                },
+                "required": ["validate"],
+            },
+        )
+        wrapped = provider.wrap_tool(tool, execute)
+        schema = wrapped.function_declarations[0].parameters_json_schema
+        (declared,) = schema["required"]
+        assert schema["properties"][declared]["description"] == "Run checks"
+        _invoke_native(provider, wrapped, {declared: True})
+        assert execute.call_args.kwargs["arguments"] == {"validate": True}
+
     def test_repeated_wrap_does_not_mutate_source_and_each_fetch_remains_usable(self):
         import copy
         from composio_gemini import GeminiProvider

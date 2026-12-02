@@ -40,6 +40,10 @@ const PROVIDER_CONTRACTS: Record<
     agentic: false,
     exportName: 'GoogleProvider',
   },
+  '@composio/google-adk': {
+    agentic: true,
+    exportName: 'GoogleAdkProvider',
+  },
   '@composio/langchain': {
     agentic: true,
     exportName: 'LangchainProvider',
