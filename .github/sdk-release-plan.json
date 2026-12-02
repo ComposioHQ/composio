@@ -1,92 +1,168 @@
 {
-  "id": "45520260753",
-  "inputBase": "7f1622a10ac84ce6cb258205a0af2c3356837dcb",
+  "id": "46950765006",
+  "inputBase": "af3cf2d00058a9aa86361b0bfb0a1d1ef6a23ed0",
   "requestedBy": "jkomyno",
-  "issue": 5557,
-  "date": "2026-11-25",
+  "issue": 5679,
+  "date": "2026-12-02",
   "plan": {
     "schemaVersion": 1,
-    "inputFingerprint": "c6b658a923730ad8bf318baa33f3856847c428ed84a6b0646e41fc486d8a1bbc",
+    "inputFingerprint": "b5ca9c86cb0e157f30a117c0569e27dcea4675f65bc32dabefffe35e7e6c0b52",
     "choices": {
       "typescript": "auto",
       "python": "auto",
       "channel": "stable",
-      "run": "45520260753"
+      "run": "46950765006"
     },
     "recommended": [
       {
         "name": "@composio/anthropic",
         "type": "patch",
-        "oldVersion": "0.11.8",
-        "newVersion": "0.11.9",
+        "oldVersion": "0.11.9",
+        "newVersion": "0.11.10",
         "changesets": [
-          "type-aware-sdk-package-cleanups"
+          "tidy-tools-refresh"
         ],
         "language": "typescript"
       },
       {
         "name": "@composio/claude-agent-sdk",
         "type": "patch",
-        "oldVersion": "0.13.1",
-        "newVersion": "0.13.2",
-        "changesets": [],
+        "oldVersion": "0.13.2",
+        "newVersion": "0.13.3",
+        "changesets": [
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/cloudflare",
+        "type": "patch",
+        "oldVersion": "0.11.0",
+        "newVersion": "0.11.1",
+        "changesets": [
+          "tidy-tools-refresh"
+        ],
         "language": "typescript"
       },
       {
         "name": "@composio/core",
         "type": "minor",
-        "oldVersion": "0.31.0",
-        "newVersion": "0.32.0",
+        "oldVersion": "0.32.0",
+        "newVersion": "0.33.0",
         "changesets": [
-          "bound-trigger-webhook-bodies",
-          "checked-reference-examples",
-          "session-webhook-handler",
-          "session-webhooks-parse",
-          "type-aware-sdk-diagnostics"
+          "core-connected-accounts-update-patch",
+          "core-dereference-node-cap",
+          "core-export-dereference-json-schema",
+          "core-octet-stream-download-extension",
+          "core-session-connection-manager-reset",
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/eve",
+        "type": "minor",
+        "oldVersion": "0.0.0",
+        "newVersion": "0.1.0",
+        "changesets": [
+          "eve-provider-package",
+          "tidy-tools-refresh"
         ],
         "language": "typescript"
       },
       {
         "name": "@composio/experimental",
-        "type": "patch",
-        "oldVersion": "0.2.9",
-        "newVersion": "0.2.10",
+        "type": "minor",
+        "oldVersion": "0.2.10",
+        "newVersion": "0.3.0",
         "changesets": [
-          "trusted-connect-links",
-          "type-aware-sdk-package-cleanups"
+          "experimental-drop-eve",
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google",
+        "type": "patch",
+        "oldVersion": "0.13.0",
+        "newVersion": "0.13.1",
+        "changesets": [
+          "widen-google-genai-range"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google-adk",
+        "type": "minor",
+        "oldVersion": "0.0.0",
+        "newVersion": "0.1.0",
+        "changesets": [
+          "google-adk-provider"
         ],
         "language": "typescript"
       },
       {
         "name": "@composio/json-schema-to-zod",
         "type": "patch",
-        "oldVersion": "0.4.1",
-        "newVersion": "0.4.2",
+        "oldVersion": "0.4.2",
+        "newVersion": "0.4.3",
         "changesets": [
-          "type-aware-sdk-package-cleanups"
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/langchain",
+        "type": "patch",
+        "oldVersion": "0.11.3",
+        "newVersion": "0.11.4",
+        "changesets": [
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/mastra",
+        "type": "patch",
+        "oldVersion": "0.10.7",
+        "newVersion": "0.10.8",
+        "changesets": [
+          "tidy-tools-refresh"
         ],
         "language": "typescript"
       },
       {
         "name": "@composio/python-sdk",
-        "type": "minor",
-        "oldVersion": "0.34.0",
-        "newVersion": "0.35.0",
+        "type": "patch",
+        "oldVersion": "0.35.0",
+        "newVersion": "0.35.1",
         "changesets": [
-          "checked-python-reference-examples",
-          "session-webhook-handler",
-          "session-webhooks-parse"
+          "core-dereference-node-cap",
+          "core-octet-stream-download-extension",
+          "deprecate-composio-google-date",
+          "tidy-tools-refresh",
+          "widen-google-genai-range"
         ],
         "language": "python"
       },
       {
         "name": "@composio/slim",
         "type": "minor",
-        "oldVersion": "0.31.0",
-        "newVersion": "0.32.0",
+        "oldVersion": "0.32.0",
+        "newVersion": "0.33.0",
         "changesets": [
-          "session-webhook-handler",
-          "session-webhooks-parse"
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/typesafe",
+        "type": "minor",
+        "oldVersion": "0.1.2",
+        "newVersion": "0.2.0",
+        "changesets": [
+          "tidy-tools-refresh",
+          "typesafe-sdk-07"
         ],
         "language": "typescript"
       }
@@ -95,84 +171,208 @@
       {
         "name": "@composio/anthropic",
         "type": "patch",
-        "oldVersion": "0.11.8",
-        "newVersion": "0.11.9",
+        "oldVersion": "0.11.9",
+        "newVersion": "0.11.10",
         "changesets": [
-          "type-aware-sdk-package-cleanups"
+          "tidy-tools-refresh"
         ],
         "language": "typescript"
       },
       {
         "name": "@composio/claude-agent-sdk",
         "type": "patch",
-        "oldVersion": "0.13.1",
-        "newVersion": "0.13.2",
-        "changesets": [],
+        "oldVersion": "0.13.2",
+        "newVersion": "0.13.3",
+        "changesets": [
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/cloudflare",
+        "type": "patch",
+        "oldVersion": "0.11.0",
+        "newVersion": "0.11.1",
+        "changesets": [
+          "tidy-tools-refresh"
+        ],
         "language": "typescript"
       },
       {
         "name": "@composio/core",
         "type": "minor",
-        "oldVersion": "0.31.0",
-        "newVersion": "0.32.0",
+        "oldVersion": "0.32.0",
+        "newVersion": "0.33.0",
         "changesets": [
-          "bound-trigger-webhook-bodies",
-          "checked-reference-examples",
-          "session-webhook-handler",
-          "session-webhooks-parse",
-          "type-aware-sdk-diagnostics"
+          "core-connected-accounts-update-patch",
+          "core-dereference-node-cap",
+          "core-export-dereference-json-schema",
+          "core-octet-stream-download-extension",
+          "core-session-connection-manager-reset",
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/eve",
+        "type": "minor",
+        "oldVersion": "0.0.0",
+        "newVersion": "0.1.0",
+        "changesets": [
+          "eve-provider-package",
+          "tidy-tools-refresh"
         ],
         "language": "typescript"
       },
       {
         "name": "@composio/experimental",
-        "type": "patch",
-        "oldVersion": "0.2.9",
-        "newVersion": "0.2.10",
+        "type": "minor",
+        "oldVersion": "0.2.10",
+        "newVersion": "0.3.0",
         "changesets": [
-          "trusted-connect-links",
-          "type-aware-sdk-package-cleanups"
+          "experimental-drop-eve",
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google",
+        "type": "patch",
+        "oldVersion": "0.13.0",
+        "newVersion": "0.13.1",
+        "changesets": [
+          "widen-google-genai-range"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google-adk",
+        "type": "minor",
+        "oldVersion": "0.0.0",
+        "newVersion": "0.1.0",
+        "changesets": [
+          "google-adk-provider"
         ],
         "language": "typescript"
       },
       {
         "name": "@composio/json-schema-to-zod",
         "type": "patch",
-        "oldVersion": "0.4.1",
-        "newVersion": "0.4.2",
+        "oldVersion": "0.4.2",
+        "newVersion": "0.4.3",
         "changesets": [
-          "type-aware-sdk-package-cleanups"
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/langchain",
+        "type": "patch",
+        "oldVersion": "0.11.3",
+        "newVersion": "0.11.4",
+        "changesets": [
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/mastra",
+        "type": "patch",
+        "oldVersion": "0.10.7",
+        "newVersion": "0.10.8",
+        "changesets": [
+          "tidy-tools-refresh"
         ],
         "language": "typescript"
       },
       {
         "name": "@composio/python-sdk",
-        "type": "minor",
-        "oldVersion": "0.34.0",
-        "newVersion": "0.35.0",
+        "type": "patch",
+        "oldVersion": "0.35.0",
+        "newVersion": "0.35.1",
         "changesets": [
-          "checked-python-reference-examples",
-          "session-webhook-handler",
-          "session-webhooks-parse"
+          "core-dereference-node-cap",
+          "core-octet-stream-download-extension",
+          "deprecate-composio-google-date",
+          "tidy-tools-refresh",
+          "widen-google-genai-range"
         ],
         "language": "python"
       },
       {
         "name": "@composio/slim",
         "type": "minor",
-        "oldVersion": "0.31.0",
-        "newVersion": "0.32.0",
+        "oldVersion": "0.32.0",
+        "newVersion": "0.33.0",
         "changesets": [
-          "session-webhook-handler",
-          "session-webhooks-parse"
+          "tidy-tools-refresh"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/typesafe",
+        "type": "minor",
+        "oldVersion": "0.1.2",
+        "newVersion": "0.2.0",
+        "changesets": [
+          "tidy-tools-refresh",
+          "typesafe-sdk-07"
         ],
         "language": "typescript"
       }
     ],
     "changesets": [
       {
-        "id": "bound-trigger-webhook-bodies",
-        "summary": "Limit trigger webhook request bodies to 10 MiB by default in `triggers.parse()`. Set `maxBodyBytes` to customize the limit or to check an already-buffered payload in `triggers.verifyWebhook()`.",
+        "id": "core-connected-accounts-update-patch",
+        "summary": "`composio.connectedAccounts.update()` accepts `alias` and `connection` again and sends them in one request, as the docs and the Python SDK do. Use `PatchConnectedAccountParams` to type these updates. An empty `alias` clears it, and a PATCH update requires at least one of `alias` or `connection`.\n\n`update(id, { enabled })` still works and logs a deprecation warning. `UpdateConnectedAccountParams` and `UpdateConnectedAccountParamsSchema` still describe `{ enabled }`. The method now rejects extra fields on the status input with `ValidationError` before sending a request. If you passed a larger object, pass only `{ enabled }` or use `enable()` or `disable()`.",
+        "releases": [
+          {
+            "name": "@composio/core",
+            "type": "minor"
+          }
+        ]
+      },
+      {
+        "id": "core-dereference-node-cap",
+        "summary": "`dereferenceJsonSchema` (TypeScript) and `dereference_json_schema` (Python) throw `JsonSchemaRefResolutionError` once inlining a schema's `$ref` pointers would visit more than 100,000 nodes, in both unresolved-reference modes. A schema whose definitions each reference the next one twice used to expand exponentially and hang the process.",
+        "releases": [
+          {
+            "name": "@composio/core",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "patch"
+          }
+        ]
+      },
+      {
+        "id": "core-export-dereference-json-schema",
+        "summary": "`@composio/core/utils/json-schema` exports `dereferenceJsonSchema`, which inlines a schema's local `$ref` pointers, so a consumer can use it without importing the SDK's main entry.",
+        "releases": [
+          {
+            "name": "@composio/core",
+            "type": "minor"
+          }
+        ]
+      },
+      {
+        "id": "core-octet-stream-download-extension",
+        "summary": "Files the SDKs name from a MIME type now get the same extension in TypeScript and Python. A file served as `application/octet-stream` gets `.bin`, and a MIME type without a `/` (such as an empty string) also gets `.bin`.\n\n- TypeScript: tool-output downloads and extensionless URL uploads use the exported `getExtensionFromMimeType`, the same map session file mounts use. They used to produce `.octet-stream` and `.txt` for those inputs.\n- Python: an extensionless URL upload uses `get_extension_from_mime_type`, the same map session file mounts use. A generic binary type or a type missing from the table used to leave the generated name without an extension; it now gets `.bin` or the MIME subtype, as in TypeScript.\n- Both: the subtype fallback keeps a subtype only when it looks like an extension: up to 16 lowercase letters, digits, or hyphens, starting with a letter or digit. Anything else, such as `application/vnd.custom` or a subtype with spaces or backslashes from an untrusted `Content-Type` header, gives `.bin`.",
+        "releases": [
+          {
+            "name": "@composio/core",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "patch"
+          }
+        ]
+      },
+      {
+        "id": "core-session-connection-manager-reset",
+        "summary": "`session.update({ manageConnections: { enable: null } })` restores the default connection manager setting and preserves the other connection settings.",
         "releases": [
           {
             "name": "@composio/core",
@@ -181,8 +381,8 @@
         ]
       },
       {
-        "id": "checked-python-reference-examples",
-        "summary": "Fix Python SDK reference examples for MCP server management and schema modifiers. Pin a tool version in the Quick Start so direct execution reaches the API.",
+        "id": "deprecate-composio-google-date",
+        "summary": "`composio-google` now names its removal date in the deprecation warning and README: it will be removed in an SDK release on or after 2026-12-08. Migrate to `composio-gemini`; https://github.com/ComposioHQ/composio/issues/5642 has the steps.",
         "releases": [
           {
             "name": "@composio/python-sdk",
@@ -191,77 +391,57 @@
         ]
       },
       {
-        "id": "checked-reference-examples",
-        "summary": "Correct the code examples in the TypeScript SDK reference, which also ships in the package under `dist/docs`. Each class's Usage block now shows its real accessor, such as `composio.webhooks.endpoints` instead of the nonexistent `composio.webhookEndpoints`, and runnable examples are checked against the SDK. Examples now import what they use, declare their own inputs, call methods that exist with their current parameters (for example `composio.mcp` instead of `composio.experimental.mcp`, `AuthScheme.APIKey`, and the `id` and `timestamp` fields of `triggers.verifyWebhook`), and split alternatives into separate examples.\n\nThe Quick Start passes a toolkit version when it executes a tool.",
+        "id": "eve-provider-package",
+        "summary": "Add `@composio/eve`, the Composio provider for the eve agent framework (eve 1.4 or later, Node.js 24 or later). It ships `EveProvider`, `defineComposioTools`, `requireApprovalForTools`, `denyEveToolCall`, and the `(ctx, next)` hook types that `@composio/experimental/eve` exported. Change imports from `@composio/experimental/eve` to `@composio/eve`. Compared with `@composio/experimental/eve`, eve rebuilds the tools after a restart, so a call waiting for approval resumes in the new process, and every wrapped tool applies eve's `steered()` policy: while someone else's message steers the turn, eve asks the turn's caller before a Composio tool runs on their connected accounts.",
         "releases": [
           {
-            "name": "@composio/core",
-            "type": "patch"
-          }
-        ]
-      },
-      {
-        "id": "session-webhook-handler",
-        "summary": "Session hooks accept a `webhook` handler. `composio.sessions.create()` and `session.update()` take `handler: { type: 'webhook', fallbackAction, timeoutMs }` (TypeScript) or `{\"type\": \"webhook\", \"fallback_action\": ..., \"timeout_ms\": ...}` (Python) on a `before_execute` or `after_execute` hook. Composio sends each call the hook applies to, before or after it runs, to the project's session webhook URL and waits for your endpoint to let it run, block it, or change it; read the request there with `composio.sessions.webhooks.parse()`. `fallbackAction` is what happens when the endpoint can't answer. A hook result with `status: 'unavailable'` now carries `detail`, the reason the hook could not be evaluated. The event `composio.sessions.webhooks.parse()` returns types the optional `metadata.tool_call_id`, which pairs a call's `before_execute` event with its `after_execute`.",
-        "releases": [
-          {
-            "name": "@composio/core",
-            "type": "minor"
-          },
-          {
-            "name": "@composio/slim",
-            "type": "minor"
-          },
-          {
-            "name": "@composio/python-sdk",
+            "name": "@composio/eve",
             "type": "minor"
           }
         ]
       },
       {
-        "id": "session-webhooks-parse",
-        "summary": "Read session webhook events with `composio.sessions.webhooks.parse()`. A session hook with a `webhook` handler sends each tool or proxy call it applies to, before or after it runs, to the project's session webhook URL and waits for the endpoint's answer. `parse({ body, headers, verifySecret })` (TypeScript) / `parse(body=..., headers=..., verify_secret=...)` (Python) verifies the signature with the project's session webhook secret, which is required, and returns the typed event with the field names of the webhook reference. `SessionWebhookBeforeExecuteResponse` and `SessionWebhookAfterExecuteResponse` type the answer.\n\nProxy webhook events and request overrides support file uploads through `binary_body`.",
-        "releases": [
-          {
-            "name": "@composio/core",
-            "type": "minor"
-          },
-          {
-            "name": "@composio/slim",
-            "type": "minor"
-          },
-          {
-            "name": "@composio/python-sdk",
-            "type": "minor"
-          }
-        ]
-      },
-      {
-        "id": "trusted-connect-links",
-        "summary": "Validate the HTTPS host when extracting Composio auth links in Pi and Eve.",
+        "id": "experimental-drop-eve",
+        "summary": "Remove the `@composio/experimental/eve` export and the optional `eve` peer dependency. The eve provider now ships as `@composio/eve` with the same exports; change imports from `@composio/experimental/eve` to `@composio/eve`.",
         "releases": [
           {
             "name": "@composio/experimental",
-            "type": "patch"
+            "type": "minor"
           }
         ]
       },
       {
-        "id": "type-aware-sdk-diagnostics",
-        "summary": "Format structured error details in SDK diagnostics and fall back when a trigger payload contains a malformed identifier.",
+        "id": "google-adk-provider",
+        "summary": "Add `@composio/google-adk`, the Composio provider for the Agent Development Kit for TypeScript (`@google/adk` 2.5 or later). `GoogleAdkProvider` wraps each Composio tool as an ADK `FunctionTool`: the tool declares its input schema to Gemini as JSON Schema, with `$ref` pointers inlined, and runs each call through Composio for the user or session that produced the tools.",
         "releases": [
           {
-            "name": "@composio/core",
-            "type": "patch"
+            "name": "@composio/google-adk",
+            "type": "minor"
           }
         ]
       },
       {
-        "id": "type-aware-sdk-package-cleanups",
-        "summary": "Simplify the Anthropic tool schema and experimental Pi hook type declarations. Use explicit code-point iteration in JSON Schema to Zod string validation.",
+        "id": "tidy-tools-refresh",
+        "summary": "Refresh TypeScript runtime and provider test dependencies, including the core OpenAI client and the Cloudflare Workers types. Update the Python release tooling to semver 3.1.3.",
         "releases": [
           {
             "name": "@composio/anthropic",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/claude-agent-sdk",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/cloudflare",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/core",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/eve",
             "type": "patch"
           },
           {
@@ -270,6 +450,50 @@
           },
           {
             "name": "@composio/json-schema-to-zod",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/langchain",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/mastra",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/slim",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/typesafe",
+            "type": "patch"
+          }
+        ]
+      },
+      {
+        "id": "typesafe-sdk-07",
+        "summary": "Use `@typesafe-ai/sdk` 0.7.x and lower the minimum Node.js version to 22.22.3. If you pin the TypeSafe SDK, upgrade it alongside the provider. The injected-client request type accepts text, objects, and arrays as the top-level state. Nested values can contain any JSON value.",
+        "releases": [
+          {
+            "name": "@composio/typesafe",
+            "type": "minor"
+          }
+        ]
+      },
+      {
+        "id": "widen-google-genai-range",
+        "summary": "Accept `@google/genai` 2.x and 3.x in `@composio/google` and update JSDoc examples to `ai.models.generateContent`. Widen `composio-gemini` to `google-genai>=2.34.0,<4`, preserve tool schema descriptions/enums/bounds and optional parameters in declarations, and deprecate `composio-google`.",
+        "releases": [
+          {
+            "name": "@composio/google",
+            "type": "patch"
+          },
+          {
+            "name": "@composio/python-sdk",
             "type": "patch"
           }
         ]
