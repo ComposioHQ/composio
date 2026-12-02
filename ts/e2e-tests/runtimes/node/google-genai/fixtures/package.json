@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "install:google": "GOOGLE_TGZ=$(npm pack /app/ts/packages/providers/google --pack-destination . --silent) && test -n \"$GOOGLE_TGZ\" && npm install --ignore-scripts --legacy-peer-deps --package-lock=false /app/ts/packages/core \"./$GOOGLE_TGZ\"",
+    "typecheck": "tsc --noEmit && echo google genai typecheck passed"
+  },
+  "dependencies": {
+    "@google/genai": "3.6.1",
+    "typescript": "5.8.3"
+  }
+}
