@@ -32,31 +32,30 @@ allowBuilds:
   workerd: true
 
 catalog:
-  '@ai-sdk/mcp': ^2.0.106
-  '@ai-sdk/openai': ^4.0.72
+  '@ai-sdk/mcp': 2.0.108
+  '@ai-sdk/openai': 4.0.127
   '@arethetypeswrong/cli': ^0.18.5
   '@clack/core': '^1.6.0'
   '@clack/prompts': '^1.9.0'
   '@cloudflare/vitest-pool-workers': 0.23.0
-  '@cloudflare/workers-types': ^5.20261110.1
+  '@cloudflare/workers-types': ^5.20261129.1
   '@composio/client': 2.1.36
-  # Same version as harness/run.mjs (AIMOCK_VERSION); move both together.
-  '@copilotkit/aimock': 1.47.0
+  '@copilotkit/aimock': 1.49.0
   '@effect/language-service': ^0.87.5
-  '@effect/platform-bun': ^4.1.3
-  '@effect/vitest': ^4.1.3
+  '@effect/platform-bun': ^4.1.7
+  '@effect/vitest': ^4.1.7
   # Bisected against ts/examples/mastra's `cf:dry-run`: 1.54.0 moved the
   # workspace/sandbox subsystem behind `@mastra/core/agent`, which drags execa
   # (-> npm-run-path -> unicorn-magic) into the Workers bundle and fails to
   # link. 1.53.0 is the newest release that still bundles for workerd.
   '@mastra/core': 1.53.0
   '@modelcontextprotocol/sdk': ^1.32.2
-  '@types/bun': ^1.4.4
-  ai: ^7.0.172
+  '@types/bun': ^1.4.5
+  ai: 7.0.187
   dotenv: ^18.0.10
-  effect: ^4.1.3
-  hono: ^4.13.18
-  openai: ^7.55.0
+  effect: ^4.1.7
+  hono: ^4.13.23
+  openai: ^7.65.0
   picocolors: ^1.1.1
   publint: ^0.3.25
   tsdown: ^0.23.7
@@ -64,11 +63,15 @@ catalog:
   typescript: ^7.0.2
   '@vitest/ui': ^5.1.0
   vitest: ^5.1.0
-  wrangler: ^4.159.0
+  wrangler: ^4.169.1
   zod: ^4.6.7
   zod-to-json-schema: ^3.25.2
 
 catalogs:
+  # Mastra 1.53.0's model types accept the OpenAI v3 provider. The v4
+  # provider's AI SDK 7 model type is incompatible with Mastra's declarations.
+  mastra:
+    '@ai-sdk/openai': 3.0.147
   # @cloudflare/vitest-pool-workers 0.23 only supports Vitest 4. Keep the
   # Workers test projects on the latest compatible v4 while the rest of the
   # workspace, including @effect/vitest, runs on Vitest 5.
@@ -90,6 +93,16 @@ catalogs:
 minimumReleaseAge: 4320
 
 minimumReleaseAgeExclude:
+  # Requested AIMock and AI SDK refresh. These exact releases have npm
+  # signatures and upstream provenance, with no install lifecycle scripts.
+  # Remove after 2026-12-04 17:11 UTC, once all seven clear the age cutoff.
+  - '@ai-sdk/gateway@4.0.160'
+  - '@ai-sdk/mcp@2.0.108'
+  - '@ai-sdk/openai@4.0.127'
+  - '@ai-sdk/provider-utils@5.0.87'
+  - '@ai-sdk/provider@4.0.40'
+  - '@copilotkit/aimock@1.49.0'
+  - ai@7.0.187
   # Requested Effect 4.0.3 migration; exempt only this verified release family.
   # Remove after 2026-10-14, once every package is older than the 3-day cutoff.
   - effect@4.0.3
