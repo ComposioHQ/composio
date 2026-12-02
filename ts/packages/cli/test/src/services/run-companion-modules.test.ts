@@ -3,7 +3,18 @@ import {
   RUN_COMPANION_LEGACY_PLACEHOLDER_RELATIVE_PATHS,
   RUN_COMPANION_MODULE_BASENAMES,
   RUN_COMPANION_MODULE_FILENAMES,
+  resolveBinaryAssetName,
 } from 'src/services/run-companion-modules';
+
+describe('Windows release asset selection', () => {
+  it.each([
+    ['arm64', 'composio-windows-aarch64.zip'],
+    ['x64', 'composio-windows-x64.zip'],
+    ['ia32', undefined],
+  ])('selects the release archive for %s', (arch, expected) => {
+    expect(resolveBinaryAssetName({ platform: 'win32', arch })).toBe(expected);
+  });
+});
 
 describe('run-companion-modules', () => {
   it('pins the legacy placeholder list to the ten paths released clients require', () => {

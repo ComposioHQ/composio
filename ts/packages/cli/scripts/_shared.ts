@@ -239,11 +239,11 @@ const EXECUTABLE_EXCLUDED_MODULE_PATTERNS: ReadonlyArray<{
   readonly reason: string;
 }> = [
   {
-    pattern: /\/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?typescript\//,
+    pattern: /\/node_modules\/(?:typescript|@typescript\/typescript6)\//,
     reason: 'the TypeScript compiler',
   },
   {
-    pattern: /\/node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?openapi-typescript\//,
+    pattern: /\/node_modules\/openapi-typescript\//,
     reason: 'openapi-typescript, which needs the TypeScript compiler',
   },
 ];

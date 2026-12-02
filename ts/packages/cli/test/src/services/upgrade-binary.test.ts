@@ -201,6 +201,60 @@ const writeCompanionFiles = (
   });
 
 describe('UpgradeBinary', () => {
+  describe.each([true, false])('Windows ARM64 archive available: %s', hasArm64Asset => {
+    it.effect(
+      `selects only the native Windows ARM64 upgrade archive (available: ${hasArm64Asset})`,
+      () => {
+        vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+        return Effect.gen(function* () {
+          const downloads: string[] = [];
+          const apiBaseUrl = yield* scopedHttpServer((req, res) => {
+            if (req.url?.startsWith('/download/')) {
+              downloads.push(req.url);
+              res.writeHead(404);
+              res.end();
+              return;
+            }
+            const names = ['composio-windows-x64.zip'];
+            if (hasArm64Asset) names.push('composio-windows-aarch64.zip');
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(
+              JSON.stringify({
+                tag_name: '@composio/cli@9.9.9',
+                assets: names.map(name => ({
+                  name,
+                  browser_download_url: `http://${req.headers.host}/download/${name}`,
+                })),
+              })
+            );
+          });
+          const windowsOs = Layer.succeed(
+            NodeOs,
+            NodeOs.of({
+              homedir: testHomedir,
+              tmpdir: '/tmp',
+              platform: 'win32',
+              arch: 'arm64',
+            })
+          );
+          const error = yield* makeUpgradeEffect(
+            [['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]],
+            { tag: '@composio/cli@9.9.9' },
+            BunFileSystem.layer,
+            windowsOs
+          ).pipe(Effect.flip);
+          expect(error).toBeInstanceOf(UpgradeBinaryError);
+          expect(downloads).toEqual(
+            hasArm64Asset ? ['/download/composio-windows-aarch64.zip'] : []
+          );
+          expect(`${String(error.cause)} ${error.message}`).toContain(
+            'composio-windows-aarch64.zip'
+          );
+        }).pipe(Effect.ensuring(restoreStubsAndMocks));
+      }
+    );
+  });
+
   it.effect('wraps non-2xx releases fetch failures with fetch context (no tag branch)', () => {
     vi.stubGlobal('Bun', { which: vi.fn(() => null) });
 

@@ -29,6 +29,9 @@ about. The outbound-email denylist is enforced in the tracers and is not
 overridable per run; `--llm mock` additionally keeps model traffic on a local
 `aimock` server so no agent can decide to write something.
 
+Run `pnpm install --frozen-lockfile` before mock sweeps. The harness uses the
+same workspace AIMock version as the CLI journey tests.
+
 ## Comparing a client bump
 
 A parity run is two sweeps over the same entry ids, one on each side of the

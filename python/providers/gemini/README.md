@@ -28,7 +28,7 @@ session = composio.create(user_id="user_123")
 tools = session.tools()
 
 config = types.GenerateContentConfig(tools=tools)
-chat = client.chats.create(model="gemini-3-pro-preview", config=config)
+chat = client.chats.create(model="gemini-4-neon", config=config)
 
 response = chat.send_message(
     "Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'"
@@ -48,7 +48,7 @@ A Gemini response does not record which user it belongs to, so pass the user or 
 
 ## composio-gemini vs composio-google
 
-This package targets the `google-genai` SDK (`from google import genai`). [`composio-google`](../google) targets the older Vertex AI SDK (`vertexai.generative_models`). For new projects, Google recommends `google-genai`, so use this package.
+This package targets the `google-genai` SDK (`from google import genai`). [`composio-google`](../google) targets the older Vertex AI SDK (`vertexai.generative_models`) and is deprecated; it will be removed on or after December 8, 2026. `google-genai` also works with Vertex AI (`genai.Client(vertexai=True, project=..., location=...)`), so use this package. [Migration guide](https://github.com/ComposioHQ/composio/issues/5642).
 
 ## Links
 

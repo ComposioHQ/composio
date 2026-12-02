@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Loud failure gate: assert one release archive carries the companion layout the CLI
-# actually ships — the legacy paths present but empty, the live bundles present with
-# real bytes, and a release-manifest.json that lists exactly what upgrades must install.
+# ships: empty legacy placeholders, non-empty companion stubs, and a
+# release-manifest.json that lists exactly what upgrades must install.
 #
 # Each check guards a different failure:
 #
@@ -16,9 +16,9 @@
 #     because released manifest-aware clients refuse a manifest with no companions and
 #     install what it lists.
 #   - Manifest-aware clients install what release-manifest.json lists and nothing else,
-#     and refuse a manifest they cannot decode. A manifest that omits a live bundle
-#     ships an install that cannot run; one that lists a placeholder or a missing entry
-#     fails every upgrade to this release.
+#     and refuse a manifest they cannot decode. A manifest that omits a companion path
+#     leaves that path out of the install. Listing a legacy placeholder or a missing
+#     entry fails every upgrade to this release.
 #
 # The unit tests cover the packaging rules on synthetic inputs; only this gate looks at a
 # real archive, so a change to the packaging pipeline cannot quietly reintroduce any of
@@ -46,7 +46,7 @@ legacy_placeholders=(
   acp-adapters/codex/linux-x64/codex-acp
 )
 
-live_bundles=(
+companion_stubs=(
   services/run-helpers-runtime.mjs
   services/generation-runtime.mjs
 )
@@ -76,7 +76,7 @@ for relative_path in "${legacy_placeholders[@]}"; do
   echo "ok: $relative_path is an empty placeholder"
 done
 
-for relative_path in "${live_bundles[@]}"; do
+for relative_path in "${companion_stubs[@]}"; do
   entry="${ARTIFACT}/${relative_path}"
 
   grep -Fxq "$entry" <<<"$entries" ||
@@ -106,7 +106,7 @@ jq -e '.companions == (.companions | unique)' <<<"$manifest" >/dev/null ||
 # jq on Windows writes CRLF line endings in text mode.
 manifest_companions="$(jq -r '.companions[]' <<<"$manifest" | tr -d '\r')"
 
-for relative_path in "${live_bundles[@]}"; do
+for relative_path in "${companion_stubs[@]}"; do
   grep -Fxq "$relative_path" <<<"$manifest_companions" ||
     fail "'$manifest_entry' does not list '$relative_path'; upgrades would not install it"
 done

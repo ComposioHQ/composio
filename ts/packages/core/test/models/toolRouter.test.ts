@@ -4595,6 +4595,14 @@ describe('ToolRouter', () => {
         expect(patchCall().body.manage_connections).toEqual({ callback_url: null });
       });
 
+      it('sends a null connection manager setting without overwriting sibling settings', async () => {
+        const session = await toolRouter.use(sessionId);
+
+        await session.update({ manageConnections: { enable: null } });
+
+        expect(patchCall().body.manage_connections).toEqual({ enable: null });
+      });
+
       it('sends proxyExecute as given, expands the boolean shorthand, and null removes the block', async () => {
         const session = await toolRouter.use(sessionId);
 

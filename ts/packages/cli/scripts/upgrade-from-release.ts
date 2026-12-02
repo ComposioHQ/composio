@@ -16,27 +16,40 @@
  * clients validate an upgrade archive before they replace themselves.
  */
 
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import process from 'node:process';
-import { parseArgs } from 'node:util';
-import { $ } from 'bun';
+import * as BunHttpServer from '@effect/platform-bun/BunHttpServer';
+import * as BunRuntime from '@effect/platform-bun/BunRuntime';
+import * as BunServices from '@effect/platform-bun/BunServices';
+import { Config, Console, Effect, FileSystem, Layer, Option, Path, Schema, Stream } from 'effect';
+import { CliError, Command, Flag } from 'effect/cli';
+import { Digest } from 'effect/crypto';
+import {
+  FetchHttpClient,
+  HttpClient,
+  HttpServer,
+  HttpServerRequest,
+  HttpServerResponse,
+} from 'effect/http';
+import { ChildProcess } from 'effect/process';
+import { optionalString } from '../src/config/env';
+import type { GitHubRelease } from '../src/effects/resolve-cli-release';
 import { CLI_RELEASE_TAG_PREFIX } from '../src/utils/cli-release-version';
-import { fetchReleaseByTag, findLatestStableCliRelease } from './_github-releases';
+import {
+  fetchReleaseByTag,
+  findLatestStableCliRelease,
+  ReleaseSourceConfig,
+} from './_github-releases';
 import { archiveExecutableName } from './_release-artifacts';
 
-const OWNER = 'ComposioHQ';
-const REPO = 'composio';
+class UpgradeCheckError extends Schema.TaggedError<UpgradeCheckError>()(
+  'scripts/UpgradeCheckError',
+  { message: Schema.String }
+) {
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
 
-class UpgradeCheckError extends Error {}
-
-const fail = (message: string): never => {
-  throw new UpgradeCheckError(message);
-};
-
-const sha256 = (bytes: Uint8Array): string =>
-  new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
+const fail = (message: string) => Effect.fail(new UpgradeCheckError({ message }));
 
 /** The hash `checksums.txt` (`<sha256>  <file>` lines) lists for `fileName`. */
 const checksumFor = (checksums: string, fileName: string): string | undefined =>
@@ -45,124 +58,236 @@ const checksumFor = (checksums: string, fileName: string): string | undefined =>
     .map(line => line.trim().split(/\s+/))
     .find(([, name]) => name === fileName)?.[0];
 
-const { values } = parseArgs({
-  options: { archive: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' } },
-});
-const archivePath = path.resolve(values.archive ?? fail('pass --archive <path to zip>'));
-const artifact = path.basename(archivePath, '.zip');
-const toTag =
-  values.to ?? process.env.RELEASE_TAG?.trim() ?? fail('pass --to <tag> or set RELEASE_TAG');
-const toVersion = toTag.slice(CLI_RELEASE_TAG_PREFIX.length);
+const sha256 = (bytes: Uint8Array) =>
+  Effect.gen(function* () {
+    const digest = yield* Digest.Digest;
+    return yield* digest.digestHex(Digest.sha256, bytes);
+  });
 
-const candidate = new Uint8Array(await readFile(archivePath));
-const checksums = `${sha256(candidate)}  ${artifact}.zip\n`;
+/** Runs a command to completion and collects what it printed. */
+const exec = (command: string, args: ReadonlyArray<string>, env?: Record<string, string>) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const child = yield* ChildProcess.make(
+        command,
+        args,
+        env === undefined ? {} : { env, extendEnv: false }
+      );
+      return yield* Effect.all(
+        {
+          stdout: Stream.mkString(Stream.decodeText(child.stdout)),
+          stderr: Stream.mkString(Stream.decodeText(child.stderr)),
+          exitCode: child.exitCode,
+        },
+        { concurrency: 'unbounded' }
+      );
+    })
+  );
 
-// A stand-in for the GitHub release API, serving only the candidate release.
-const serveCandidate = (request: Request, base: string): Response => {
-  const { pathname } = new URL(request.url);
-  const release = {
-    tag_name: toTag,
-    name: toTag,
-    prerelease: toVersion.includes('-'),
-    draft: false,
-    assets: [
-      {
-        name: `${artifact}.zip`,
-        browser_download_url: `${base}/assets/${artifact}.zip`,
-        size: candidate.byteLength,
-      },
-      {
-        name: 'checksums.txt',
-        browser_download_url: `${base}/assets/checksums.txt`,
-        size: checksums.length,
-      },
-    ],
-  };
-  const releasesPath = `/repos/${OWNER}/${REPO}/releases`;
-  if (pathname === releasesPath) return Response.json([release]);
-  if (pathname.startsWith(`${releasesPath}/tags/`)) {
-    const tag = decodeURIComponent(pathname.slice(`${releasesPath}/tags/`.length));
-    return tag === toTag ? Response.json(release) : new Response('Not Found', { status: 404 });
-  }
-  if (pathname === `/assets/${artifact}.zip`) return new Response(candidate);
-  if (pathname === '/assets/checksums.txt') return new Response(checksums);
-  process.stderr.write(`stand-in GitHub API: no route for ${request.method} ${pathname}\n`);
-  return new Response('Not Found', { status: 404 });
-};
+/** Like `exec`, failing unless the command exits 0. */
+const execOk = (command: string, args: ReadonlyArray<string>) =>
+  Effect.flatMap(exec(command, args), result =>
+    result.exitCode === 0
+      ? Effect.succeed(result)
+      : fail(`${command} exited ${result.exitCode}: ${result.stderr.trim()}`)
+  );
 
-const download = async (url: string): Promise<Uint8Array> => {
-  const response = await fetch(url);
-  if (!response.ok) fail(`${url} returned ${response.status}`);
-  return new Uint8Array(await response.arrayBuffer());
-};
+const download = (url: string) =>
+  Effect.gen(function* () {
+    const client = HttpClient.filterStatusOk(yield* HttpClient.HttpClient);
+    const response = yield* client.get(url);
+    return new Uint8Array(yield* response.arrayBuffer);
+  }).pipe(Effect.mapError(cause => new UpgradeCheckError({ message: `${url}: ${cause.message}` })));
 
-const checkUpgrade = async (workDir: string, apiBaseUrl: string): Promise<void> => {
-  const installDir = path.join(workDir, 'install');
-  const homeDir = path.join(workDir, 'home');
-  // The released binary gets only what it needs: no tokens from this process.
-  const env = {
-    PATH: process.env.PATH ?? '',
-    ...(process.env.TMPDIR === undefined ? {} : { TMPDIR: process.env.TMPDIR }),
-    HOME: homeDir,
-    USERPROFILE: homeDir,
-    COMPOSIO_CACHE_DIR: path.join(homeDir, '.composio'),
-    COMPOSIO_DISABLE_TELEMETRY: 'true',
-    COMPOSIO_GITHUB_API_BASE_URL: apiBaseUrl,
-    COMPOSIO_GITHUB_OWNER: OWNER,
-    COMPOSIO_GITHUB_REPO: REPO,
-  };
+/**
+ * A stand-in for the GitHub release API that serves only the candidate release,
+ * at the address of the `HttpServer` it runs on.
+ */
+const serveCandidate = (options: {
+  readonly releasesPath: string;
+  readonly tag: string;
+  readonly artifact: string;
+  readonly candidate: Uint8Array;
+  readonly checksums: string;
+}) =>
+  Effect.gen(function* () {
+    const base = HttpServer.formatAddress((yield* HttpServer.HttpServer).address);
+    const { releasesPath, tag, artifact, candidate, checksums } = options;
+    const release = {
+      tag_name: tag,
+      name: tag,
+      prerelease: tag.includes('-'),
+      draft: false,
+      assets: [
+        {
+          name: `${artifact}.zip`,
+          browser_download_url: `${base}/assets/${artifact}.zip`,
+          size: candidate.byteLength,
+        },
+        {
+          name: 'checksums.txt',
+          browser_download_url: `${base}/assets/checksums.txt`,
+          size: checksums.length,
+        },
+      ],
+    };
+    const notFound = HttpServerResponse.text('Not Found', { status: 404 });
+    yield* HttpServer.serveEffect()(
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const { pathname } = new URL(request.url, base);
+        if (pathname === releasesPath) return HttpServerResponse.jsonUnsafe([release]);
+        if (pathname.startsWith(`${releasesPath}/tags/`)) {
+          const requested = decodeURIComponent(pathname.slice(`${releasesPath}/tags/`.length));
+          return requested === tag ? HttpServerResponse.jsonUnsafe(release) : notFound;
+        }
+        if (pathname === `/assets/${artifact}.zip`) return HttpServerResponse.uint8Array(candidate);
+        if (pathname === '/assets/checksums.txt') return HttpServerResponse.text(checksums);
+        yield* Console.error(`stand-in GitHub API: no route for ${request.method} ${pathname}`);
+        return notFound;
+      })
+    );
+    return base;
+  });
 
-  const fromRelease =
-    values.from === undefined
-      ? ((await findLatestStableCliRelease()) ?? fail('no stable CLI release found'))
-      : await fetchReleaseByTag(values.from);
-  const assetUrl = (name: string): string =>
-    fromRelease.assets.find(asset => asset.name === name)?.browser_download_url ??
-    fail(`${fromRelease.tag_name} has no ${name}`);
+/** Downloads `release`'s `artifact` archive, verifies it against its `checksums.txt`, and unpacks it into `installDir`. */
+const installRelease = (
+  release: GitHubRelease,
+  artifact: string,
+  workDir: string,
+  installDir: string
+) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const assetUrl = (name: string) =>
+      Option.fromNullishOr(release.assets.find(asset => asset.name === name)).pipe(
+        Option.match({
+          onNone: () => fail(`${release.tag_name} has no ${name}`),
+          onSome: asset => Effect.succeed(asset.browser_download_url),
+        })
+      );
 
-  process.stderr.write(`Installing ${fromRelease.tag_name} (${artifact})...\n`);
-  const fromZipBytes = await download(assetUrl(`${artifact}.zip`));
-  const fromChecksums = new TextDecoder().decode(await download(assetUrl('checksums.txt')));
-  if (checksumFor(fromChecksums, `${artifact}.zip`) !== sha256(fromZipBytes)) {
-    fail(`${fromRelease.tag_name} ${artifact}.zip does not match its checksums.txt`);
-  }
-  const fromZip = path.join(workDir, `from-${artifact}.zip`);
-  await Bun.write(fromZip, fromZipBytes);
-  await $`mkdir -p ${installDir} ${homeDir}`.quiet();
-  await $`unzip -q ${fromZip} -d ${workDir}/from`.quiet();
-  await $`cp -R ${workDir}/from/${artifact}/. ${installDir}`.quiet();
-  const binary = path.join(installDir, archiveExecutableName(artifact));
+    const zipBytes = yield* download(yield* assetUrl(`${artifact}.zip`));
+    const checksums = new TextDecoder().decode(yield* download(yield* assetUrl('checksums.txt')));
+    if (checksumFor(checksums, `${artifact}.zip`) !== (yield* sha256(zipBytes))) {
+      return yield* fail(`${release.tag_name} ${artifact}.zip does not match its checksums.txt`);
+    }
+    const zipPath = path.join(workDir, `from-${artifact}.zip`);
+    const unpacked = path.join(workDir, 'from');
+    yield* fs.writeFile(zipPath, zipBytes);
+    // `unzip` keeps the executable bit, which the archive's binary needs.
+    yield* execOk('unzip', ['-q', zipPath, '-d', unpacked]);
+    yield* fs.copy(path.join(unpacked, artifact), installDir);
+  });
 
-  process.stderr.write(`Upgrading ${fromRelease.tag_name} to ${toTag}...\n`);
-  const upgrade = await $`${binary} upgrade ${toVersion}`.env(env).nothrow();
-  process.stderr.write(upgrade.stdout.toString() + upgrade.stderr.toString());
-  if (upgrade.exitCode !== 0) fail(`composio upgrade exited ${upgrade.exitCode}`);
+const upgradeFromRelease = (options: {
+  readonly archive: string;
+  readonly from: Option.Option<string>;
+  readonly to: string;
+}) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const source = yield* ReleaseSourceConfig;
+    const archivePath = path.resolve(options.archive);
+    const artifact = path.basename(archivePath, '.zip');
+    const toVersion = options.to.slice(CLI_RELEASE_TAG_PREFIX.length);
 
-  const version = (await $`${binary} --version`.env(env).text()).trim();
-  if (version !== toVersion) fail(`upgraded binary reports ${version}, expected ${toVersion}`);
+    const candidate = yield* fs.readFile(archivePath);
+    const apiBaseUrl = yield* serveCandidate({
+      releasesPath: `/repos/${source.owner}/${source.repo}/releases`,
+      tag: options.to,
+      artifact,
+      candidate,
+      checksums: `${yield* sha256(candidate)}  ${artifact}.zip\n`,
+    });
 
-  const run = await $`${binary} run ${'40 + 2'}`.env(env).nothrow();
-  if (run.exitCode !== 0 || !run.stdout.toString().includes('42')) {
-    fail(`composio run failed after the upgrade (exit ${run.exitCode}): ${run.stderr.toString()}`);
-  }
-  process.stderr.write(`${fromRelease.tag_name} upgraded to ${toTag}; --version and run pass.\n`);
-};
+    const workDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-upgrade-' });
+    const installDir = path.join(workDir, 'install');
+    const homeDir = path.join(workDir, 'home');
+    yield* fs.makeDirectory(homeDir, { recursive: true });
+    // The released binary gets only what it needs: no tokens from this process.
+    const passThrough = yield* Config.all({
+      PATH: optionalString('PATH'),
+      TMPDIR: optionalString('TMPDIR'),
+    });
+    const env = {
+      PATH: passThrough.PATH ?? '',
+      ...(passThrough.TMPDIR === undefined ? {} : { TMPDIR: passThrough.TMPDIR }),
+      HOME: homeDir,
+      USERPROFILE: homeDir,
+      COMPOSIO_CACHE_DIR: path.join(homeDir, '.composio'),
+      COMPOSIO_DISABLE_TELEMETRY: 'true',
+      COMPOSIO_GITHUB_API_BASE_URL: apiBaseUrl,
+      COMPOSIO_GITHUB_OWNER: source.owner,
+      COMPOSIO_GITHUB_REPO: source.repo,
+    };
 
-const server = Bun.serve({
-  hostname: '127.0.0.1',
-  port: 0,
-  fetch: request => serveCandidate(request, new URL(request.url).origin),
-});
-const workDir = await mkdtemp(path.join(os.tmpdir(), 'composio-upgrade-'));
-let exitCode = 0;
-try {
-  await checkUpgrade(workDir, server.url.origin);
-} catch (error) {
-  const message = error instanceof UpgradeCheckError ? error.message : String(error);
-  process.stderr.write(`upgrade-from-release: ${message}\n`);
-  exitCode = 1;
-} finally {
-  await server.stop(true);
-  await rm(workDir, { recursive: true, force: true });
+    const fromRelease = yield* Option.match(options.from, {
+      onNone: () =>
+        findLatestStableCliRelease.pipe(
+          Effect.flatMap(
+            Option.match({
+              onNone: () => fail('no stable CLI release found'),
+              onSome: Effect.succeed,
+            })
+          )
+        ),
+      onSome: fetchReleaseByTag,
+    });
+
+    yield* Console.error(`Installing ${fromRelease.tag_name} (${artifact})...`);
+    yield* installRelease(fromRelease, artifact, workDir, installDir);
+    const binary = path.join(installDir, archiveExecutableName(artifact));
+
+    yield* Console.error(`Upgrading ${fromRelease.tag_name} to ${options.to}...`);
+    const upgrade = yield* exec(binary, ['upgrade', toVersion], env);
+    const upgradeOutput = (upgrade.stdout + upgrade.stderr).trim();
+    if (upgradeOutput !== '') yield* Console.error(upgradeOutput);
+    if (upgrade.exitCode !== 0) return yield* fail(`composio upgrade exited ${upgrade.exitCode}`);
+
+    const version = (yield* exec(binary, ['--version'], env)).stdout.trim();
+    if (version !== toVersion) {
+      return yield* fail(`upgraded binary reports ${version}, expected ${toVersion}`);
+    }
+
+    const run = yield* exec(binary, ['run', '40 + 2'], env);
+    if (run.exitCode !== 0 || !run.stdout.includes('42')) {
+      return yield* fail(
+        `composio run failed after the upgrade (exit ${run.exitCode}): ${run.stderr}`
+      );
+    }
+    yield* Console.error(
+      `${fromRelease.tag_name} upgraded to ${options.to}; --version and run pass.`
+    );
+  }).pipe(Effect.scoped, Effect.provide(BunHttpServer.layer({ hostname: '127.0.0.1', port: 0 })));
+
+const command = Command.make(
+  'upgrade-from-release',
+  {
+    archive: Flag.File('archive', { mustExist: true }).pipe(
+      Flag.withDescription('The candidate release archive, a .zip from dist/binaries.')
+    ),
+    from: Flag.String('from').pipe(
+      Flag.withDescription('The release tag to upgrade from. Default: the latest stable release.'),
+      Flag.optional
+    ),
+    to: Flag.String('to').pipe(
+      Flag.withDescription("The candidate's release tag, the one baked into the archive."),
+      Flag.withFallbackConfig(Config.String('RELEASE_TAG'))
+    ),
+  },
+  upgradeFromRelease
+).pipe(
+  Command.withDescription(
+    'Check that a published CLI release can upgrade itself to a candidate archive.'
+  )
+);
+
+if (import.meta.main) {
+  Command.run(command, { version: '0.0.0' }).pipe(
+    Effect.provide(Layer.mergeAll(BunServices.layer, FetchHttpClient.layer, Digest.layerWebCrypto)),
+    BunRuntime.runMain
+  );
 }
-process.exit(exitCode);
