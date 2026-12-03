@@ -206,7 +206,7 @@ export default http;
 
 The route verifies the `webhook-signature` header and rejects timestamps older than five minutes. It records each `webhook-id` once, so a redelivery doesn't run your handlers again. `composio.connected_account.activated` and `composio.connected_account.expired` events also update the stored connections.
 
-If a handler throws, the recorded `webhook-id` is removed before returning `500`, and if the HTTP action terminates unexpectedly, its claim lease expires after 60 seconds so Composio retries can run the handler again. Keep handlers short and idempotent, and hand longer work to `ctx.scheduler`.
+If a handler throws, the event stays recorded and its claim is released before returning `500`, so a retry runs the handler again without repeating the connection update. If the HTTP action terminates unexpectedly, its claim lease expires after 60 seconds so Composio retries can run the handler again. Keep handlers short and idempotent, and hand longer work to `ctx.scheduler`.
 
 ## Housekeeping
 
