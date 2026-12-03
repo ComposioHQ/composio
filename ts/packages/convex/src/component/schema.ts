@@ -33,8 +33,9 @@ export default defineSchema({
     lastWebhookEventAt: v.optional(v.number()),
     /**
      * When the stored status was last known true: the start of the API fetch
-     * that produced it, or the write time of a webhook or disconnect. Local
-     * expiry leaves it unchanged, so a later API snapshot still wins.
+     * that produced it, the webhook event time, or the write time of a
+     * disconnect. Local expiry leaves it unchanged, so a later API snapshot
+     * or activation still wins.
      */
     stateAsOf: v.number(),
     createdAt: v.number(),
