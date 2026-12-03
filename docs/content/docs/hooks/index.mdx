@@ -101,6 +101,17 @@ A hook runs on tool calls to the toolkits in its `applies_to`. This includes [pr
 
 Hooks don't run on Composio's meta tools themselves. For example, a hook can't stop your agent from running a workbench script, but it does run on the tool calls that script makes.
 
+## Latency
+
+Hooks add a small amount of time to each tool call they run on. Here's how long the two built-in hooks take to evaluate a tool call:
+
+| Hook | p75 | p90 | p95 |
+| --- | --- | --- | --- |
+| Prompt injection detection | ~110ms | ~135ms | ~175ms |
+| Custom prompt checks | ~120ms | ~145ms | ~175ms |
+
+These numbers are approximate, and were measured on production traffic over a recent 7-day window. A hook adds roughly 100-180ms to a tool call it evaluates, which is small next to the time a typical tool call and LLM round trip take, so turning hooks on shouldn't noticeably slow your agent down.
+
 ## Files aren't checked yet
 
 <Callout type="warn">
