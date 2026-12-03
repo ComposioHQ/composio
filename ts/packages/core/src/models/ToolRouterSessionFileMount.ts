@@ -1,4 +1,4 @@
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import { Composio as ComposioClient } from '@composio/client';
 import {
   FileDeleteResponse,
@@ -35,7 +35,7 @@ export class ToolRouterSessionFilesMount {
   constructor(client: ComposioClient, sessionId: string) {
     this.client = client;
     this.sessionId = sessionId;
-    telemetry.instrument(this, 'ToolRouterSessionFiles');
+    bindAsyncMethods(this);
   }
 
   /**

@@ -76,11 +76,7 @@ interface Env {
 }
 
 export default {
-	async fetch(
-		request: Request,
-		env: Env,
-		ctx: { waitUntil(promise: Promise<void>): void },
-	): Promise<Response> {
+	async fetch(request: Request, env: Env): Promise<Response> {
 		if (new URL(request.url).pathname !== '/') {
 			return new Response('Not found', { status: 404 });
 		}
@@ -149,7 +145,6 @@ export default {
 			} catch (error) {
 				console.error('Could not delete the Composio session', error);
 			}
-			ctx.waitUntil(composio.flush());
 		}
 	},
 };
@@ -157,7 +152,7 @@ export default {
 
 `handleToolCalls` executes each tool through the session that supplied it. The loop sends the results back to OpenAI and stops when the model returns text, with a limit of ten model turns. Connection management and the remote sandbox are disabled because this task only reads public Hacker News data.
 
-The handler awaits the agent result and deletes the request's session before returning, including when the agent fails. If deletion fails, it logs the error and preserves the response. `ctx.waitUntil(composio.flush())` lets Composio finish sending telemetry after the response. Cloudflare gives [`waitUntil` up to 30 seconds](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil) after the response or a client disconnect, so keep the agent run in the awaited request path.
+The handler awaits the agent result and deletes the request's session before returning, including when the agent fails. If deletion fails, it logs the error and preserves the response.
 
 ## Check and run locally
 

@@ -10,7 +10,7 @@ import { FileDownloadData, FileUploadData } from '../types/files.types';
 import { ComposioRequestOptions } from '../types/requestOptions.types';
 import { downloadFileFromS3, getFileDataAfterUploadingToS3 } from '../utils/fileUtils.node';
 import { withCancellation } from '../utils/cancellation';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 
 export class Files {
   private readonly fileOptions: {
@@ -28,7 +28,7 @@ export class Files {
     } = {}
   ) {
     this.fileOptions = fileOptions;
-    telemetry.instrument(this, 'Files');
+    bindAsyncMethods(this);
   }
 
   /**

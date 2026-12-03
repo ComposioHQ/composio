@@ -20,7 +20,7 @@ import {
 } from '../types/connectedAccounts.types';
 import { ValidationError } from '../errors/ValidationErrors';
 import { ComposioAclOnlyForSharedError } from '../errors';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import { Usage } from './Usage';
 import { CustomToolkits } from './CustomToolkits';
 
@@ -153,7 +153,7 @@ export class Experimental {
     this.client = client;
     this.usage = new Usage(client);
     this.customToolkits = new CustomToolkits(client);
-    telemetry.instrument(this, 'Experimental');
+    bindAsyncMethods(this);
   }
 
   /**

@@ -10,7 +10,6 @@ import { Composio } from '@composio/core';
 const composio = new Composio({
   apiKey: 'your-api-key',
   baseURL: 'https://api.composio.dev', // Optional: Custom API endpoint
-  allowTracking: true, // Optional: Enable/disable telemetry
   dangerouslyAllowAutoUploadDownloadFiles: false, // Optional: set to true to opt in to automatic file handling (default: false)
   sensitiveFileUploadProtection: true, // Optional: block uploads from sensitive paths (Node; default true)
   fileUploadPathDenySegments: undefined, // Optional: extra path component denylist
@@ -28,7 +27,6 @@ The `Composio` constructor accepts a configuration object with the following pro
 | ----------------------- | ------------------------ | -------- | -------------------------- | ---------------------------------------------- |
 | `apiKey`                | string                   | Yes      | -                          | Your Composio API key                          |
 | `baseURL`               | string                   | No       | `https://api.composio.dev` | The base URL for the Composio API              |
-| `allowTracking`         | boolean                  | No       | `true`                     | Whether to allow analytics/tracking            |
 | `dangerouslyAllowAutoUploadDownloadFiles` | boolean          | No       | `false`                    | Opt in to automatic file upload/download during tool execution |
 | `sensitiveFileUploadProtection` | `boolean`        | No       | `true` (Node)              | When true, local upload paths are checked against a denylist of sensitive segments and credential-like names before read/upload. |
 | `fileUploadPathDenySegments` | `string[]`         | No       | `undefined`                | Additional path *components* merged with the built-in denylist. |
@@ -87,17 +85,6 @@ const openaiProvider = new OpenAIProvider();
 const composio = new Composio({
   apiKey: process.env.COMPOSIO_API_KEY,
   provider: openaiProvider,
-});
-```
-
-### Disable Tracking
-
-```typescript
-import { Composio } from '@composio/core';
-
-const composio = new Composio({
-  apiKey: process.env.COMPOSIO_API_KEY,
-  allowTracking: false,
 });
 ```
 

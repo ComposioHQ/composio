@@ -24,13 +24,7 @@ const mockedLogger = vi.hoisted(() => ({
   warn: vi.fn(),
 }));
 vi.mock('../../src/utils/logger', () => ({ default: mockedLogger }));
-const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
 
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: {
-    instrument,
-  },
-}));
 vi.mock('../../src/services/pusher/Pusher');
 
 // Create mock client with trigger-related methods
@@ -272,7 +266,6 @@ describe('Triggers', () => {
   describe('constructor', () => {
     it('should create an instance successfully', () => {
       expect(triggers).toBeInstanceOf(Triggers);
-      expect(instrument).toHaveBeenCalledWith(triggers, 'Triggers');
     });
   });
 

@@ -18,7 +18,7 @@
  * ```
  */
 import { Composio as ComposioClient } from '@composio/client';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import type { BaseComposioProvider } from '../provider/BaseProvider';
 import type { ComposioConfig } from '../composio';
 import {
@@ -145,7 +145,7 @@ export class ToolRouter<
     private config?: ComposioConfig<TProvider>
   ) {
     this.webhooks = new SessionWebhooks();
-    telemetry.instrument(this, 'ToolRouter');
+    bindAsyncMethods(this);
   }
 
   /**

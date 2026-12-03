@@ -51,7 +51,7 @@ import {
   ComposioToolVersionRequiredError,
 } from '../errors/ToolErrors';
 import { ValidationError } from '../errors/ValidationErrors';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import type { ComposioConfig } from '../composio';
 import { getToolkitVersion } from '../utils/toolkitVersion';
 import { handleToolExecutionError } from '../errors/ToolErrors';
@@ -272,7 +272,7 @@ export class Tools<
     this.getRawComposioToolBySlug = this.getRawComposioToolBySlug.bind(this);
     this.getRawComposioTools = this.getRawComposioTools.bind(this);
 
-    telemetry.instrument(this, 'Tools');
+    bindAsyncMethods(this);
   }
 
   /**

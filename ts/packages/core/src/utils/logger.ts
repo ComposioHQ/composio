@@ -1,6 +1,6 @@
 import pc from 'picocolors';
 import { COMPOSIO_LOG_LEVEL } from './constants';
-import { redactSensitiveText } from '../telemetry/redact';
+import { redactSensitiveText } from './redact';
 
 // Define log levels with corresponding priorities
 export const LOG_LEVELS = {

@@ -8,11 +8,6 @@ import { WebhookVersions } from '../../src/types/triggers.types';
 
 // Mock dependencies
 vi.mock('../../src/utils/logger');
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: {
-    instrument: vi.fn(),
-  },
-}));
 vi.mock('../../src/services/pusher/Pusher');
 
 // Create mock client

@@ -6,14 +6,6 @@ import { Experimental } from '../../src/models/Experimental';
 import { ValidationError } from '../../src/errors/ValidationErrors';
 import { MockProvider } from '../utils/mocks/provider.mock';
 
-const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
-
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: {
-    instrument,
-  },
-}));
-
 const createMockClient = () => ({
   custom: {
     createToolkit: vi.fn(),
@@ -49,9 +41,8 @@ describe('Experimental.customToolkits', () => {
     customToolkits = new Experimental(mockClient as unknown as ComposioClient).customToolkits;
   });
 
-  it('mounts on the experimental namespace and instruments it', () => {
+  it('mounts on the experimental namespace', () => {
     expect(customToolkits).toBeInstanceOf(CustomToolkits);
-    expect(instrument).toHaveBeenCalledWith(customToolkits, 'CustomToolkits');
   });
 
   describe('create', () => {

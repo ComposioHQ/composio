@@ -9,14 +9,6 @@ import { ValidationError } from '../../src/errors/ValidationErrors';
 import { ComposioRequestCancelledError } from '../../src/errors/SDKErrors';
 import logger from '../../src/utils/logger';
 
-const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
-
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: {
-    instrument,
-  },
-}));
-
 const createMockClient = () => ({
   baseURL: 'https://api.composio.dev',
   apiKey: 'test-api-key',
@@ -49,10 +41,6 @@ describe('SessionConfigs', () => {
     vi.clearAllMocks();
     mockClient = createMockClient();
     sessionConfigs = new SessionConfigs(mockClient as unknown as ComposioClient);
-  });
-
-  it('instruments the class with telemetry', () => {
-    expect(instrument).toHaveBeenCalledWith(sessionConfigs, 'SessionConfigs');
   });
 
   describe('list', () => {

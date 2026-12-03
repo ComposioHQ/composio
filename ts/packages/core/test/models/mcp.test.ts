@@ -3,15 +3,6 @@ import { MCP } from '../../src/models/MCP';
 import ComposioClient from '@composio/client';
 import { ValidationError } from '../../src/errors/ValidationErrors';
 
-// Mock dependencies
-const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
-
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: {
-    instrument,
-  },
-}));
-
 // Create mock client with MCP methods
 const createMockClient = () => ({
   baseURL: 'https://api.composio.dev',
@@ -46,10 +37,6 @@ describe('MCP', () => {
     it('should create an instance successfully', () => {
       expect(mcp).toBeInstanceOf(MCP);
       expect(mcp.client).toBe(mockClient);
-    });
-
-    it('should instrument the class with telemetry', () => {
-      expect(instrument).toHaveBeenCalledWith(mcp, 'MCP');
     });
   });
 

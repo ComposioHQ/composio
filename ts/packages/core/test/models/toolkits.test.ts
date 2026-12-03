@@ -11,18 +11,9 @@ import { AuthSchemeTypes } from '../../src/types/authConfigs.types';
 import { APIError } from '@composio/client';
 import type { ToolkitListParams } from '../../src/types/toolkit.types';
 
-// Mock dependencies
-const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
-
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: {
-    instrument,
-  },
-}));
-
-// Minimal structural shape for overriding `Toolkits.prototype.getToolkitBySlug`
-// (a protected method) with a mock implementation in tests.
-type ToolkitsPrototypeOverride = {
+// Minimal structural shape for overriding the instance's `getToolkitBySlug`
+// (a protected method, bound onto the instance) with a mock in tests.
+type ToolkitsMethodOverride = {
   getToolkitBySlug: unknown;
 };
 
@@ -118,7 +109,6 @@ describe('Toolkits', () => {
   describe('constructor', () => {
     it('should create an instance successfully', () => {
       expect(toolkits).toBeInstanceOf(Toolkits);
-      expect(instrument).toHaveBeenCalledWith(toolkits, 'Toolkits');
     });
   });
 
@@ -688,9 +678,7 @@ describe('Toolkits', () => {
     };
 
     beforeEach(() => {
-      vi.spyOn(Toolkits.prototype as unknown, 'getToolkitBySlug').mockResolvedValue(
-        mockToolkit as unknown
-      );
+      vi.spyOn(toolkits as unknown, 'getToolkitBySlug').mockResolvedValue(mockToolkit as unknown);
     });
 
     it('returns all fields when requiredOnly is false', async () => {
@@ -755,7 +743,7 @@ describe('Toolkits', () => {
           },
         ],
       };
-      (Toolkits.prototype as unknown as ToolkitsPrototypeOverride).getToolkitBySlug = vi
+      (toolkits as unknown as ToolkitsMethodOverride).getToolkitBySlug = vi
         .fn()
         .mockResolvedValueOnce(multiToolkit);
       const result = await toolkits.getAuthConfigCreationFields(
@@ -769,7 +757,7 @@ describe('Toolkits', () => {
     });
 
     it('throws if no authConfigDetails', async () => {
-      (Toolkits.prototype as unknown as ToolkitsPrototypeOverride).getToolkitBySlug = vi
+      (toolkits as unknown as ToolkitsMethodOverride).getToolkitBySlug = vi
         .fn()
         .mockResolvedValueOnce({});
       await expect(
@@ -802,9 +790,7 @@ describe('Toolkits', () => {
     };
 
     beforeEach(() => {
-      vi.spyOn(Toolkits.prototype as unknown, 'getToolkitBySlug').mockResolvedValue(
-        mockToolkit as unknown
-      );
+      vi.spyOn(toolkits as unknown, 'getToolkitBySlug').mockResolvedValue(mockToolkit as unknown);
     });
 
     it('returns all fields when requiredOnly is false', async () => {
@@ -857,7 +843,7 @@ describe('Toolkits', () => {
           },
         ],
       };
-      (Toolkits.prototype as unknown as ToolkitsPrototypeOverride).getToolkitBySlug = vi
+      (toolkits as unknown as ToolkitsMethodOverride).getToolkitBySlug = vi
         .fn()
         .mockResolvedValueOnce(multiToolkit);
       const result = await toolkits.getConnectedAccountInitiationFields(
@@ -871,7 +857,7 @@ describe('Toolkits', () => {
     });
 
     it('throws if no authConfigDetails', async () => {
-      (Toolkits.prototype as unknown as ToolkitsPrototypeOverride).getToolkitBySlug = vi
+      (toolkits as unknown as ToolkitsMethodOverride).getToolkitBySlug = vi
         .fn()
         .mockResolvedValueOnce({});
       await expect(

@@ -114,7 +114,6 @@ interface ComposioConfig {
   apiKey?: string | null; // Defaults to COMPOSIO_API_KEY
   baseURL?: string | null; // Custom API base URL
   provider?: TProvider; // Provider adapter (default: OpenAIProvider)
-  allowTracking?: boolean; // Enable/disable telemetry (default: true)
   defaultHeaders?: ComposioRequestHeaders; // Extra headers for API requests
   disableVersionCheck?: boolean; // Skip the SDK version check (default: false)
   dangerouslyAllowAutoUploadDownloadFiles?: boolean; // Auto file upload/download during execution (default: false)

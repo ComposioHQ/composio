@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from composio.core.models.base import allow_tracking
 from composio.exceptions import (
     FileUploadPathNotAllowedError,
     SDKFileNotFoundError,
@@ -18,13 +17,6 @@ from composio.utils.upload_dir_allowlist import (
     get_default_upload_dir,
     resolve_effective_upload_allowlist,
 )
-
-
-@pytest.fixture(autouse=True)
-def disable_telemetry():
-    token = allow_tracking.set(False)
-    yield
-    allow_tracking.reset(token)
 
 
 class TestResolveEffectiveUploadAllowlist:

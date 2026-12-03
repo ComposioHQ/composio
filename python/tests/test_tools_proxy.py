@@ -5,19 +5,10 @@ import typing as t
 from unittest.mock import Mock
 
 import httpx
-import pytest
 from composio_client import ProjectAuth
 
 from composio.client import HttpClient
-from composio.core.models.base import allow_tracking
 from composio.core.models.tools import Tools
-
-
-@pytest.fixture(autouse=True)
-def disable_telemetry():
-    token = allow_tracking.set(False)
-    yield
-    allow_tracking.reset(token)
 
 
 def _proxy_body(**kwargs: t.Any) -> t.Dict[str, t.Any]:

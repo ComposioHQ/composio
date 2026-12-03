@@ -6,7 +6,7 @@
  */
 import { ValidationError } from '../errors/ValidationErrors';
 import { ComposioWebhookPayloadError } from '../errors/TriggerErrors';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import {
   ParseSessionWebhookParams,
   SessionWebhookEvent,
@@ -28,7 +28,7 @@ const DEFAULT_TOLERANCE_SECONDS = 300;
  */
 export class SessionWebhooks {
   constructor() {
-    telemetry.instrument(this, 'SessionWebhooks');
+    bindAsyncMethods(this);
   }
 
   /**

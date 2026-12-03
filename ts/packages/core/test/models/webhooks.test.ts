@@ -3,14 +3,6 @@ import ComposioClient from '@composio/client';
 import { Webhooks, WebhookSubscriptions, WebhookEndpoints } from '../../src/models/Webhooks';
 import { ValidationError } from '../../src/errors/ValidationErrors';
 
-const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
-
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: {
-    instrument,
-  },
-}));
-
 const createMockClient = () => ({
   baseURL: 'https://api.composio.dev',
   apiKey: 'test-api-key',
@@ -83,12 +75,6 @@ describe('Webhooks', () => {
     it('mounts the subscriptions and endpoints sub-namespaces', () => {
       expect(webhooks.subscriptions).toBeInstanceOf(WebhookSubscriptions);
       expect(webhooks.endpoints).toBeInstanceOf(WebhookEndpoints);
-    });
-
-    it('instruments every class with telemetry', () => {
-      expect(instrument).toHaveBeenCalledWith(webhooks, 'Webhooks');
-      expect(instrument).toHaveBeenCalledWith(webhooks.subscriptions, 'WebhookSubscriptions');
-      expect(instrument).toHaveBeenCalledWith(webhooks.endpoints, 'WebhookEndpoints');
     });
   });
 

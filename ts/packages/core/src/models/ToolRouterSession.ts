@@ -1,4 +1,4 @@
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import { Composio as ComposioClient, BadRequestError, ConflictError } from '@composio/client';
 import type { BaseComposioProvider } from '../provider/BaseProvider';
 import type { ComposioConfig } from '../composio';
@@ -215,7 +215,7 @@ export class ToolRouterSession<
       );
     }
 
-    telemetry.instrument(this, 'ToolRouterSession');
+    bindAsyncMethods(this);
   }
 
   /**

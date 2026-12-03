@@ -7,10 +7,6 @@ import { SessionContextImpl } from '../../src/models/SessionContext';
 import type { ToolRouterHook } from '../../src/types/toolRouter.types';
 import { MockProvider } from '../utils/mocks/provider.mock';
 
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: { instrument: vi.fn() },
-}));
-
 // A session hook can block a call before it runs, or block its result before
 // the agent sees it. The API answers with `result_type: "blocked"`, which has
 // no data and no HTTP response. These tests run a real client against a

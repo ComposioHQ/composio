@@ -23,7 +23,7 @@ import {
   CreateAuthConfigResponse,
 } from '../types/authConfigs.types';
 import { ValidationError } from '../errors/ValidationErrors';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import {
   transformAuthConfigListResponse,
   transformAuthConfigRetrieveResponse,
@@ -42,7 +42,7 @@ export class AuthConfigs {
 
   constructor(client: ComposioClient) {
     this.client = client;
-    telemetry.instrument(this, 'AuthConfigs');
+    bindAsyncMethods(this);
   }
 
   /**
