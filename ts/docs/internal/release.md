@@ -4,16 +4,17 @@ The TypeScript SDK (`@composio/core`, `@composio/slim` and the `@composio/*` pro
 
 ## Channels
 
-| Channel  | What it contains                                      | How it gets published                                                        | npm                           | PyPI                                                   |
-| -------- | ----------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------ |
-| `latest` | A reviewed release that consumes the changesets       | `sdk.release.yml`: request, release PR, approval, merge, tag, publish        | `npm i @composio/core`        | `pip install composio`                                 |
-| `beta`   | A reviewed preview that leaves the changesets pending | `sdk.release.yml` with channel `beta`, same gate as `latest`                 | `npm i @composio/core@beta`   | `pip install --pre composio` or `composio==X.Y.ZbN`    |
-| `canary` | Whatever `next` contains after a merge                | `sdk.release.canary.yml`, automatically on every merge that changes SDK code | `npm i @composio/core@canary` | `pip install --pre composio` or `composio==X.Y.Z.devN` |
+| Channel  | What it contains                                      | How it gets published                                                        | npm                           | PyPI                               |
+| -------- | ----------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------- | ---------------------------------- |
+| `latest` | A reviewed release that consumes the changesets       | `sdk.release.yml`: request, release PR, approval, merge, tag, publish        | `npm i @composio/core`        | `pip install composio`             |
+| `beta`   | A reviewed preview that leaves the changesets pending | `sdk.release.yml` with channel `beta`, same gate as `latest`                 | `npm i @composio/core@beta`   | `pip install composio==X.Y.ZbN`    |
+| `canary` | Whatever `next` contains after a merge                | `sdk.release.canary.yml`, automatically on every merge that changes SDK code | `npm i @composio/core@canary` | `pip install composio==X.Y.Z.devN` |
 
 - `X.Y.Z` is the version the pending changesets would release, or the next patch when none are pending. A beta adds `-beta.N` on npm and `bN` on PyPI. A canary adds `-canary.N` on npm and `.devN` on PyPI.
-- Every beta and canary publishes `@composio/core`, `@composio/slim` and every provider at matching versions, so install providers from the same channel: `npm i @composio/core@canary @composio/openai@canary`. A core prerelease does not satisfy a stable provider's peer range.
+- Every beta and canary publishes `@composio/core`, `@composio/slim` and every provider from the same run. Each package keeps its own `X.Y.Z` and shares only the suffix, for example `@composio/core@0.29.0-canary.412` with `@composio/openai@0.11.1-canary.412`. Install providers by channel, not by core's version: `npm i @composio/core@canary @composio/openai@canary`. A core prerelease does not satisfy a stable provider's peer range.
+- PyPI has no channel tags, so pin the exact version. `pip install --pre composio` installs the highest prerelease, and PEP 440 sorts `X.Y.Z.devN` before `X.Y.ZbN`, so it returns the beta whenever one exists for the same `X.Y.Z`. `pip index versions composio --pre` lists the published versions.
 - A Python canary publishes only `composio`. Python providers accept it because their `composio` ranges are open.
-- With uv, use `uv add composio --prerelease=allow` or an exact pin.
+- With uv, pin the same way: `uv add composio==X.Y.Z.devN`.
 - A major version ships as betas from `next` until its stable release. There is no long-lived prerelease branch.
 - The CLI is not on npm. Its per-merge GitHub Release builds are named `-beta.N` but match a canary here. See [Release CLI binaries](#release-cli-binaries).
 
