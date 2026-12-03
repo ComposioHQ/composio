@@ -16,6 +16,11 @@ export const CHANNELS = {
     /** The npm dist-tag a published version moves forward. */
     npmTag: 'latest',
     /**
+     * How a prerelease spells its versions: the npm prerelease identifier, the PEP 440 separator
+     * before the run, and whether every language publishes on each run even with nothing pending.
+     */
+    prerelease: undefined,
+    /**
      * Whether the release PR commits versions, changelogs and references to `next`. A beta PR
      * commits only its plan, so `next` stays stable and every changeset stays pending.
      */
@@ -31,6 +36,7 @@ export const CHANNELS = {
   },
   beta: {
     npmTag: 'beta',
+    prerelease: { tag: 'beta', pep440: 'b', everyLanguage: false },
     commitsVersions: false,
     // A beta PR does not touch the docs, so no docs check runs on it. The core tarball still
     // ships the TypeScript reference under dist/docs, so that check runs on every channel.
@@ -41,6 +47,13 @@ export const CHANNELS = {
   Channel,
   {
     readonly npmTag: string;
+    readonly prerelease:
+      | {
+          readonly tag: string;
+          readonly pep440: string;
+          readonly everyLanguage: boolean;
+        }
+      | undefined;
     readonly commitsVersions: boolean;
     readonly extraChecks: ReadonlyArray<string>;
     readonly pinsDocs: boolean;
@@ -48,13 +61,13 @@ export const CHANNELS = {
 >;
 
 /**
- * Changesets snapshot settings for a beta: the version the changesets would release, suffixed
- * with the planning run, such as `0.29.0-beta.19087654321`. The run ID is unique and grows over
- * time, so betas sort in request order without reading the registry or the clock.
+ * Changesets snapshot settings for a prerelease: the version the changesets would release,
+ * suffixed with the channel and the planning run, such as `0.29.0-beta.19087654321`. The run
+ * grows over time, so prereleases sort in run order without reading the registry or the clock.
  */
-export const betaSnapshot = (run: string) => ({
+export const prereleaseSnapshot = (tag: string, run: string) => ({
   config: { useCalculatedVersion: true, prereleaseTemplate: `{tag}.${run}` },
-  parameters: { tag: 'beta' },
+  parameters: { tag },
 });
 
 const BETA = /^(\d+\.\d+\.\d+)-beta\.(\d+)$/;

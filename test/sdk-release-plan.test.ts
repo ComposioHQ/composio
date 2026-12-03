@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import semver from 'semver';
 import { pythonVersion } from '../scripts/sdk-release/channel';
 import {
   applySdkReleasePlan as applyPlanEffect,
@@ -152,6 +153,33 @@ describe('SDK release planning', () => {
     expect(
       (await discoverPythonPackages(cwd)).every(pkg => pkg.version === '0.31.1b19087654321')
     ).toBe(true);
+  });
+
+  test('a beta publishes every package that requires core, with core pinned to the beta', async () => {
+    const { cwd, note, json } = await fixture();
+    await json('packages/schema/package.json', { name: '@composio/schema', version: '0.4.0' });
+    await note('core-feature', { '@composio/core': 'minor' });
+    const plan = await createSdkReleasePlan(cwd, { channel: 'beta', run: '19087654321' });
+    expect(versions(plan)).toEqual({
+      '@composio/core': '0.29.0-beta.19087654321',
+      '@composio/slim': '0.29.0-beta.19087654321',
+      '@composio/provider': '0.11.1-beta.19087654321',
+    });
+    await applySdkReleasePlan(cwd, plan, { updateLockfile: false });
+    const provider = JSON.parse(await readText(`${cwd}/packages/provider/package.json`));
+    expect(provider.version).toBe('0.11.1-beta.19087654321');
+    // npm installs the beta provider beside the beta core only if its peer range admits it.
+    expect(
+      semver.satisfies('0.29.0-beta.19087654321', provider.peerDependencies['@composio/core'])
+    ).toBe(true);
+    expect(semver.satisfies('0.29.0-beta.19087654321', '^0.28.0 || ^0.29.0')).toBe(false);
+  });
+
+  test('a beta with only Python changes publishes no TypeScript packages', async () => {
+    const { cwd, note } = await fixture();
+    await note('python-fix', { '@composio/python-sdk': 'patch' });
+    const plan = await createSdkReleasePlan(cwd, { channel: 'beta', run: '7' });
+    expect(versions(plan)).toEqual({ '@composio/python-sdk': '0.31.1-beta.7' });
   });
 
   test('a beta needs its planning run, so its versions are unique', async () => {
