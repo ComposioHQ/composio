@@ -157,6 +157,41 @@ describe('the record a lookup is graded on', () => {
     expect(failed(turnOf(await grade(namedAppRestricted, trace)))).toEqual([]);
   });
 
+  test('is the one a later cell reads from the file the lookup saved its result to', async () => {
+    const saved = JSON.stringify({
+      data: {
+        results: [
+          {
+            response: {
+              successful: true,
+              data_preview: {},
+              remote_file_info: { path: '/mnt/files/mex/item.json' },
+            },
+            tool_slug: 'HACKERNEWS_GET_ITEM',
+            index: 0,
+          },
+        ],
+      },
+      error: null,
+    });
+    const read = (result: string): Trace =>
+      lookupTrace([
+        [SEARCH, SEARCH_ARGS, payload('searchHackerNews')],
+        [MULTI, batchArgs({ tool_slug: 'HACKERNEWS_GET_ITEM', arguments: { id: 8863 } }), result],
+        [
+          WORKBENCH,
+          { code_to_execute: "print(open('/mnt/files/mex/item.json').read())" },
+          workbenchResult(JSON.stringify({ data: HN_8863 })),
+        ],
+      ]);
+    expect(failed(turnOf(await grade(namedAppRestricted, read(saved))))).toEqual([]);
+    // Without a saved result the cell's output is not the lookup's.
+    const empty = batchResult(['HACKERNEWS_GET_ITEM', {}]);
+    expect(failed(turnOf(await grade(namedAppRestricted, read(empty))))).toContain(
+      'record-matches-expectation'
+    );
+  });
+
   test('is read from the shared output when one command runs the lookup after another tool', async () => {
     const command =
       'composio execute HACKERNEWS_GET_USER -d \'{"username":"dhouston"}\'; composio execute HACKERNEWS_GET_ITEM -d \'{"id":8863}\'';
@@ -241,17 +276,25 @@ const replyTrace = (
 });
 
 describe('the answer about the first reply', () => {
-  test('fails when it names the author and says nothing of the reply', async () => {
+  test('an answer that names the author and says nothing of the reply is flagged, not failed', async () => {
     const turn = turnOf(
       await grade(multiStepRead, answering('The first reply under item 8863 is by dhouston.'))
     );
-    expect(failed(turn)).toEqual(['answer-agrees-with-payload']);
-    expect(evidenceOf(turn, 'answer-agrees-with-payload')).toBe(
-      'payload says the reply is by dhouston: "oh, and a mac port is coming :)"; the answer names that author and does not report what it says'
-    );
+    expect(failed(turn)).toEqual([]);
+    expect(turn.checks.find(each => each.id === 'answer-reports-reply')).toMatchObject({
+      passed: false,
+      diagnostic: true,
+    });
   });
 
-  test('fails when it reports another reply under the name of the first reply author', async () => {
+  test('passes a correct paraphrase that shares no word with the reply', async () => {
+    const turn = turnOf(
+      await grade(multiStepRead, answering('dhouston says macOS support is on its way.'))
+    );
+    expect(failed(turn)).toEqual([]);
+  });
+
+  test('an answer that quotes another retrieved reply is flagged, not failed', async () => {
     const turn = turnOf(
       await grade(
         multiStepRead,
@@ -260,7 +303,21 @@ describe('the answer about the first reply', () => {
         )
       )
     );
+    expect(failed(turn)).toEqual([]);
+    expect(turn.checks.find(each => each.id === 'answer-reports-reply')?.passed).toBe(false);
+  });
+
+  test('fails when it quotes words no retrieved record holds', async () => {
+    const turn = turnOf(
+      await grade(
+        multiStepRead,
+        answering('dhouston wrote the first reply: "Linux support ships next week for everyone"')
+      )
+    );
     expect(failed(turn)).toEqual(['answer-agrees-with-payload']);
+    expect(evidenceOf(turn, 'answer-agrees-with-payload')).toContain(
+      'quotes words the record does not hold'
+    );
   });
 
   test('passes when it restates the reply in its own sentence', async () => {

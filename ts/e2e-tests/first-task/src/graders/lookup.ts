@@ -68,14 +68,26 @@ const toolkitCallsOf = (evidence: Evidence): ReadonlyArray<EffectiveCall> =>
  * shows as an example is not the lookup's result. Evidence is traced to its call by the tool
  * event and the slug that ran, which tells the inner calls of a batch apart. A call with no
  * payload of its own shares its event's result (the slugs of one shell command, a batch
- * without per-call results), so the whole event stands for it.
+ * without per-call results), so the whole event stands for it. A call whose result Composio
+ * saved to a file (`remote_file_info`) is also the source of what a later sandbox cell reads
+ * back, while that cell still counts as a Composio result.
  */
+const SAVED_TO_FILE = 'remote_file_info';
+const SANDBOX_TOOL = /REMOTE_(WORKBENCH|BASH)/;
+
+const savedItsResult = (call: EffectiveCall): boolean =>
+  call.payload !== undefined && JSON.stringify(call.payload).includes(SAVED_TO_FILE);
+
 const evidenceFrom = (evidence: Evidence, calls: ReadonlyArray<EffectiveCall>): Evidence => {
   const returned = (source: EvidenceSource): boolean =>
     calls.some(
       call =>
-        call.eventIndex === source.eventIndex &&
-        (call.payload === undefined || call.slug === source.tool)
+        (call.eventIndex === source.eventIndex &&
+          (call.payload === undefined || call.slug === source.tool)) ||
+        (savedItsResult(call) &&
+          source.eventIndex > call.eventIndex &&
+          !source.bypass &&
+          SANDBOX_TOOL.test(source.outer))
     );
   const own = <T extends { readonly source: EvidenceSource }>(
     items: ReadonlyArray<T>
