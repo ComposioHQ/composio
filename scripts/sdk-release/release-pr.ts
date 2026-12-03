@@ -98,7 +98,7 @@ const CHANNEL_COPY: Record<
   beta: {
     title: 'chore(release): publish SDK beta packages',
     summary:
-      'A beta release: npm moves `next` to these versions and never touches `latest`, and pip installs them only with `--pre` or an exact pin. This PR commits only the release plan. The candidate checks apply its versions, so `next` keeps its stable versions and every changeset below stays pending for the stable release.',
+      'A beta release: npm moves `beta` to these versions and never touches `latest`, and pip installs them only with `--pre` or an exact pin. This PR commits only the release plan. The candidate checks apply its versions, so `next` keeps its stable versions and every changeset below stays pending for the stable release.',
     notes: '## Changesets previewed',
     afterPublish:
       '5. A beta opens no docs PR: the docs keep following stable releases. The request issue lists the published versions.',

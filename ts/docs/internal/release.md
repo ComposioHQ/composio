@@ -38,7 +38,7 @@ A beta goes through the same release PR, approval, gate and tag as a stable rele
 
 - Its versions are the ones the pending changesets would release, suffixed with the planning run: `0.29.0-beta.<run>` on npm and `0.29.0b<run>` on PyPI. Core and every Python provider release together.
 - Its release PR commits only `.github/sdk-release-plan.json`. The candidate checks apply the versions where they build, so `next` keeps its stable versions and every changeset stays pending for the stable release.
-- npm publishes it under the `next` dist-tag and never moves `latest`. (`beta` belongs to the 1.0 train on `main`.) pip and uv install it only with `--pre` or an exact pin.
+- npm publishes it under the `beta` dist-tag and never moves `latest`. pip and uv install it only with `--pre` or an exact pin.
 - It needs no docs check, writes no changelog and opens no docs pin PR.
 
 ## Review and approve

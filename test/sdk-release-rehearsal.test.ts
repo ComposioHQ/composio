@@ -278,13 +278,13 @@ describe('release rehearsal', () => {
     expect(registry.tags).toEqual({ latest: '1.0.1' });
   });
 
-  test('a beta reaches npm next and never reads or moves latest', async () => {
+  test('a beta reaches npm beta and never reads or moves latest', async () => {
     const { ended, registry } = await rehearse(betaBatch, {
       latest: '1.0.0',
-      next: '0.1.36-next.13',
+      beta: '1.0.0-beta.7',
     });
     expect(ended.map(state => state._tag)).toEqual(['InReview', 'Tagged', 'Published']);
-    expect(registry.tags).toEqual({ latest: '1.0.0', next: '1.0.1-beta.8' });
+    expect(registry.tags).toEqual({ latest: '1.0.0', beta: '1.0.1-beta.8' });
     expect(registry.commands.some(command => command.includes('latest'))).toBe(false);
   });
 
@@ -357,7 +357,7 @@ describe('release rehearsal', () => {
     const reached = new Set<StateName>();
     for (const { ended } of [
       await rehearse(batch, { latest: '1.0.0' }),
-      await rehearse(betaBatch, { next: '0.1.36-next.13' }),
+      await rehearse(betaBatch, { beta: '1.0.0-beta.7' }),
     ])
       for (const state of ended) reached.add(state._tag);
     const review = async (options: Parameters<typeof fakeController>[0]) => {

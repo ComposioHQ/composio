@@ -30,8 +30,7 @@ export const CHANNELS = {
     pinsDocs: true,
   },
   beta: {
-    // `beta` belongs to the 1.0 prerelease train on `main`; previews of `next` use `next`.
-    npmTag: 'next',
+    npmTag: 'beta',
     commitsVersions: false,
     // A beta PR does not touch the docs, so no docs check runs on it. The core tarball still
     // ships the TypeScript reference under dist/docs, so that check runs on every channel.
