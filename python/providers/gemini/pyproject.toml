@@ -14,7 +14,7 @@ classifiers = [
 ]
 dependencies = [
     "google-genai>=2.34.0,<4",
-    "composio>=0.35.0,<1",
+    "composio>=0.35.1,<1",
 ]
 
 [project.urls]
