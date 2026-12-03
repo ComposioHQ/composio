@@ -134,9 +134,9 @@ const probes = [
     terms: ['python/composio', 'connected accounts', 'Python core runtime', 'shared Python models'],
   },
   {
-    task: 'run Python tests with nox, mypy, ruff and pytest markers',
+    task: 'run Python tests with nox, ty, ruff and pytest markers',
     expect: 'python-testing',
-    terms: ['pytest markers', 'mypy', 'sanity tests', 'Python SDK verification'],
+    terms: ['pytest markers', 'ty', 'sanity tests', 'Python SDK verification'],
   },
   {
     task: 'request an SDK beta, install the canary from npm, or fix a trusted publisher',

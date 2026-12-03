@@ -7,7 +7,7 @@ when using the Gemini provider with Composio.
 **This file is NOT executed at runtime.** It is analyzed statically by type
 checkers to verify that type inference works correctly.
 
-Run: mypy tests/test_type_inference_gemini.py
+Run: ty check tests/test_type_inference_gemini.py
 
 Requirements:
     - composio (core SDK)

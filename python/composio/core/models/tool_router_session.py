@@ -504,7 +504,7 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
                 t.cast(
                     NonAgenticProvider[TTool, TToolCollection], self._provider
                 ).wrap_tools(tools=router_tools),
-            )
+            )  # ty: ignore[redundant-cast]
 
         # For agentic providers: if custom tools are bound, create a routing
         # execute function that intercepts COMPOSIO_MULTI_EXECUTE_TOOL
@@ -521,7 +521,7 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
                 tools=router_tools,
                 execute_tool=bind_execution_target(execute_fn, self),
             ),
-        )
+        )  # ty: ignore[redundant-cast]
 
     def _add_preloaded_custom_tools(
         self,
@@ -568,7 +568,7 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
                         type="schema",
                         schema=tool,
                     ),
-                )
+                )  # ty: ignore[redundant-cast]
             tools.append(tool)
 
         return tools
@@ -797,7 +797,7 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
                 "index": idx,
             }
             if result.get("error"):
-                local_entry["response"]["error"] = result["error"]
+                local_entry["response"]["error"] = result["error"]  # ty: ignore[invalid-assignment]
                 local_entry["error"] = result["error"]
             local_entries.append(local_entry)
 

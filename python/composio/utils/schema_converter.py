@@ -1074,7 +1074,7 @@ def _apply_nested_object_policies(
         schema.get("title", "GeneratedModel"),
         __base__=base_model,
         **field_overrides,
-    )
+    )  # ty: ignore[no-matching-overload]
 
 
 class _DynamicObjectModel(BaseModel):
@@ -1331,7 +1331,7 @@ def _strict_json_type_annotation(type_: str) -> t.Any:
     if type_ == "null":
         return type(None)
     base = PYDANTIC_TYPE_TO_PYTHON_TYPE.get(type_, str)
-    return t.Annotated[base, BeforeValidator(_json_type_guard(type_))]
+    return t.Annotated[base, BeforeValidator(_json_type_guard(type_))]  # ty: ignore[invalid-type-form]
 
 
 def _convert_simple_type(schema: t.Dict[str, t.Any]) -> t.Type[t.Any]:
@@ -1796,7 +1796,7 @@ def _relax_exact_model_fields(
         base_model.__name__,
         __base__=base_model,
         **field_definitions,
-    )
+    )  # ty: ignore[no-matching-overload]
 
 
 def _normalize_draft4_exclusive_bounds(value: t.Any) -> t.Any:
@@ -2333,7 +2333,7 @@ def _install_safe_regex_evolve(validator_class: t.Any) -> t.Any:
 # A bare registry resolves only references inside the schema document and
 # raises on anything else; jsonschema's default registry falls back to
 # fetching unknown URIs over the network.
-_LOCAL_ONLY_REGISTRY: Registry[t.Any] = Registry()
+_LOCAL_ONLY_REGISTRY: Registry[t.Any] = Registry()  # ty: ignore[invalid-type-form]
 
 
 def _reject_external_references(schema: t.Any) -> None:
@@ -2574,7 +2574,7 @@ def _convert_object_with_unsatisfiable_properties(
         model_name,
         __base__=base_model,
         **field_definitions,
-    )
+    )  # ty: ignore[no-matching-overload]
 
 
 _TYPE_ARRAY_CHILD_KEYWORDS_MAPS = (
@@ -2914,7 +2914,7 @@ def _build_union_from_options(
 
     # Build union
     cast_types = [t.cast(t.Type, ptype) for ptype in pydantic_types]
-    union_type = reduce(lambda a, b: t.Union[a, b], cast_types)  # type: ignore
+    union_type = reduce(lambda a, b: t.Union[a, b], cast_types)
     if has_null:
         return t.Optional[union_type]  # type: ignore
-    return union_type
+    return union_type  # ty: ignore[invalid-explicit-return]

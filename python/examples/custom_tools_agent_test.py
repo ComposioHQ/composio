@@ -149,7 +149,7 @@ async def run_test(prompt, test_name):
             "In MULTI_EXECUTE, always pass arguments inside the arguments field."
         ),
         model="gpt-4.1-mini",
-        tools=tools,
+        tools=tools,  # ty: ignore[invalid-argument-type]
     )
 
     print(f"> {prompt}\n")

@@ -165,10 +165,10 @@ def test_gemini_manual_response_restores_provider_visible_aliases(monkeypatch):
         def __init__(self, function_response):
             self.function_response = function_response
 
-    genai_types_module.FunctionResponse = FunctionResponse
-    genai_types_module.Part = Part
-    genai_module.types = genai_types_module
-    google_module.genai = genai_module
+    genai_types_module.FunctionResponse = FunctionResponse  # ty: ignore[missing-attribute]
+    genai_types_module.Part = Part  # ty: ignore[missing-attribute]
+    genai_module.types = genai_types_module  # ty: ignore[missing-attribute]
+    google_module.genai = genai_module  # ty: ignore[missing-attribute]
     monkeypatch.setitem(sys.modules, "google", google_module)
     monkeypatch.setitem(sys.modules, "google.genai", genai_module)
     monkeypatch.setitem(sys.modules, "google.genai.types", genai_types_module)
@@ -226,9 +226,9 @@ def test_google_adk_wrap_tool_aliases_signature_and_restores_arguments(monkeypat
         def __init__(self, func):
             self.func = func
 
-    tools_module.FunctionTool = FunctionTool
-    adk_module.tools = tools_module
-    google_module.adk = adk_module
+    tools_module.FunctionTool = FunctionTool  # ty: ignore[missing-attribute]
+    adk_module.tools = tools_module  # ty: ignore[missing-attribute]
+    google_module.adk = adk_module  # ty: ignore[missing-attribute]
     monkeypatch.setitem(sys.modules, "google", google_module)
     monkeypatch.setitem(sys.modules, "google.adk", adk_module)
     monkeypatch.setitem(sys.modules, "google.adk.tools", tools_module)
@@ -286,11 +286,11 @@ def test_anthropic_wrap_tool_aliases_schema_and_restores_arguments(monkeypatch):
     class ToolUseBlock:
         pass
 
-    beta_tool_use_module.BetaToolUseBlock = BetaToolUseBlock
-    cache_control_module.CacheControlEphemeralParam = dict
-    message_module.Message = Message
-    tool_param_module.ToolParam = dict
-    tool_use_module.ToolUseBlock = ToolUseBlock
+    beta_tool_use_module.BetaToolUseBlock = BetaToolUseBlock  # ty: ignore[missing-attribute]
+    cache_control_module.CacheControlEphemeralParam = dict  # ty: ignore[missing-attribute]
+    message_module.Message = Message  # ty: ignore[missing-attribute]
+    tool_param_module.ToolParam = dict  # ty: ignore[missing-attribute]
+    tool_use_module.ToolUseBlock = ToolUseBlock  # ty: ignore[missing-attribute]
     monkeypatch.setitem(sys.modules, "anthropic", anthropic_module)
     monkeypatch.setitem(sys.modules, "anthropic.types", types_module)
     monkeypatch.setitem(sys.modules, "anthropic.types.beta", beta_module)
@@ -398,10 +398,10 @@ def test_claude_agent_sdk_wrap_tool_aliases_schema_and_restores_arguments(monkey
 
         return decorator
 
-    claude_agent_sdk_module.McpSdkServerConfig = dict
-    claude_agent_sdk_module.SdkMcpTool = object
-    claude_agent_sdk_module.create_sdk_mcp_server = Mock()
-    claude_agent_sdk_module.tool = sdk_tool
+    claude_agent_sdk_module.McpSdkServerConfig = dict  # ty: ignore[missing-attribute]
+    claude_agent_sdk_module.SdkMcpTool = object  # ty: ignore[missing-attribute]
+    claude_agent_sdk_module.create_sdk_mcp_server = Mock()  # ty: ignore[missing-attribute]
+    claude_agent_sdk_module.tool = sdk_tool  # ty: ignore[missing-attribute]
     monkeypatch.setitem(sys.modules, "claude_agent_sdk", claude_agent_sdk_module)
 
     provider_module = _load_module(

@@ -180,7 +180,7 @@ def test_legacy_model_matches_draft7_oracle(
     expected = _oracle_accepts(object_schema, instance)
     model = pydantic_model_from_param_schema(object_schema)
     try:
-        model.model_validate(instance)
+        model.model_validate(instance)  # ty: ignore[missing-attribute]
         actual = True
     except ValidationError:
         actual = False

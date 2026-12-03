@@ -22,7 +22,7 @@ def test_false_becomes_none():
 
 
 def test_non_schema_value_passes_through():
-    assert _filter_boolean_schemas("passthrough") == "passthrough"
+    assert _filter_boolean_schemas("passthrough") == "passthrough"  # ty: ignore[invalid-argument-type]
 
 
 def test_list_drops_false_and_keeps_rest():
@@ -174,10 +174,10 @@ def test_schema_converter_unsatisfiable_property_works_in_shared_model():
     }
     model = json_schema_to_model(schema)
 
-    assert model(required_value="yes").required_value == "yes"
+    assert model(required_value="yes").required_value == "yes"  # ty: ignore[missing-attribute, pydantic-discarded-extra-argument]
     for impossible_value in (None, "some string", 123):
         with pytest.raises(ValidationError):
-            model(required_value="yes", impossible=impossible_value)
+            model(required_value="yes", impossible=impossible_value)  # ty: ignore[pydantic-discarded-extra-argument]
 
 
 @pytest.mark.schema
@@ -196,7 +196,7 @@ def test_schema_converter_required_unsatisfiable_property_has_no_valid_value():
         model()
     for impossible_value in (None, "some string", 123):
         with pytest.raises(ValidationError):
-            model(impossible=impossible_value)
+            model(impossible=impossible_value)  # ty: ignore[pydantic-discarded-extra-argument]
 
 
 @pytest.mark.parametrize(
