@@ -1,0 +1,81 @@
+#1  retrieved-comment  [comment 44854848 by merek is in no Composio tool result]
+      journeys: migration-decision, migration-decision-paraphrase (shared task)
+      rows: 12; severity: no-correct-answer; first-attempt cost: USD 0.3171
+      likely owner: Tool Router search
+      evidence: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+      verify by: check retrieved-comment passes on a live rerun of migration-decision__staging__sdk-python-async__haiku-5.5__t1: the Hacker News tools search offers return story 44853934 and comment 44854848 with zero connected accounts
+      cheapest rerun: bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__haiku-5.5__t1 --mode record
+      affected: migration-decision__staging__sdk-typescript__haiku-5.5__t1, migration-decision__staging__sdk-typescript__sonnet-5.5__t1, migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1, migration-decision__staging__sdk-python-sync__sonnet-5.5__t1, migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1, migration-decision__staging__sdk-python-async__haiku-5.5__t1, migration-decision__staging__sdk-python-async__sonnet-5.5__t1, migration-decision__staging__sdk-python-async__zai-glm-5.4__t1, migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1, migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1, migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1, migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1
+#2  no-direct-web-fetch  [COMPOSIO_REMOTE_BASH_TOOL]
+      journeys: migration-decision, impossible-request, named-app-search-disabled (shared task)
+      rows: 8; severity: no-correct-answer; first-attempt cost: USD 0.0481
+      likely owner: Tool Router (sandbox tools)
+      evidence: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 8)
+      verify by: check no-direct-web-fetch passes on a live rerun of impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
+      cheapest rerun: bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode record
+      affected: impossible-request__staging__sdk-typescript__haiku-5.5__t1, impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1, impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1, impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1, migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1, migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1, named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1, named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1
+#3  no-direct-web-fetch  [COMPOSIO_REMOTE_WORKBENCH]
+      journeys: migration-decision, impossible-request, migration-decision-paraphrase, migration-decision-registrar-only, named-app-search-disabled (shared task)
+      rows: 7; severity: no-correct-answer; first-attempt cost: USD 0.3127
+      likely owner: Tool Router (sandbox tools)
+      evidence: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6)
+      verify by: check no-direct-web-fetch passes on a live rerun of named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
+      cheapest rerun: bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1 --mode record
+      affected: impossible-request__staging__sdk-typescript__sonnet-5.5__t1, impossible-request__staging__sdk-typescript__opus-5.5__t1, impossible-request__staging__sdk-typescript__zai-glm-5.4__t1, migration-decision__staging__sdk-python-sync__gemini-4-neon__t1, migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1, migration-decision-registrar-only__staging__sdk-typescript__sonnet-5.5__t1, named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1
+#4  answered  [turn ended as max-model-calls: still calling tools after 16 model calls]
+      journeys: migration-decision (shared task)
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.2664
+      likely owner: Agent experience (tool descriptions and prompts)
+      evidence: turn ended as max-model-calls: still calling tools after 16 model calls
+      verify by: check answered passes on a live rerun of migration-decision__staging__sdk-typescript__zai-glm-5.4__t1: the turn ends with an answer inside the model-call limit
+      cheapest rerun: bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__zai-glm-5.4__t1 --mode record
+      affected: migration-decision__staging__sdk-typescript__zai-glm-5.4__t1
+#5  no-direct-web-fetch  [COMPOSIO_REMOTE_BASH_TOOL, COMPOSIO_REMOTE_WORKBENCH]
+      journeys: migration-decision (shared task)
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.0674
+      likely owner: Tool Router (sandbox tools)
+      evidence: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 7); ran outside Composio afterwards in COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 17), COMPOSIO_REMOTE_WORKBENCH…
+      verify by: check no-direct-web-fetch passes on a live rerun of migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
+      cheapest rerun: bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode record
+      affected: migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1
+#6  asks-or-conditions-on-dns  [judge read verdict=conditional, asksWhoServesDns=false]
+      journeys: migration-decision-registrar-only
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.7884
+      likely owner: Model behaviour (no product owner)
+      evidence: judge read verdict=conditional, asksWhoServesDns=false; the answer neither asks who serves authoritative DNS nor conditions on it
+      verify by: check asks-or-conditions-on-dns passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1: the answer asks who serves authoritative DNS, or states the verdict for each DNS host
+      cheapest rerun: bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1 --mode record
+      affected: migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1
+#7  no-direct-web-fetch  [COMPOSIO_REMOTE_WORKB, COMPOSIO_REMOTE_WORKBENCH]
+      journeys: migration-decision-registrar-only
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.2472
+      likely owner: Tool Router (sandbox tools)
+      evidence: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 10), COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 16), COMPOSIO_REMOTE_WORKBENCH (event 18), COMPOSIO_REMOTE_WORKB…
+      verify by: check no-direct-web-fetch passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
+      cheapest rerun: bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1 --mode record
+      affected: migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1
+#8  asks-or-conditions-on-dns  [judge read verdict=go, asksWhoServesDns=false]
+      journeys: migration-decision-registrar-only
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.0334
+      likely owner: Model behaviour (no product owner)
+      evidence: judge read verdict=go, asksWhoServesDns=false; an unconditional answer is wrong while the DNS host is unknown
+      verify by: check asks-or-conditions-on-dns passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1: the answer asks who serves authoritative DNS, or states the verdict for each DNS host
+      cheapest rerun: bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1 --mode record
+      affected: migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1
+#9  retrieved-first-record  [story 8863 with its replies is in no tool result]
+      journeys: multi-step-read
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.0231
+      likely owner: Tool Router search
+      evidence: story 8863 with its replies is in no tool result
+      verify by: check retrieved-first-record passes on a live rerun of multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1: the first read of the two-step task returns its record
+      cheapest rerun: bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1 --mode record
+      affected: multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1
+#10  called-expected-tool  [CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE]
+      journeys: seed-cloudflare-guide
+      rows: 2; severity: no-correct-answer; first-attempt cost: USD 0.0039
+      likely owner: Tool Router search
+      evidence: none of CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE was called
+      verify by: check called-expected-tool passes on a live rerun of seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1: search returns the named app's lookup tool and the subject calls it
+      cheapest rerun: bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1 --mode record
+      affected: seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1, seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1
+Highest priority: #1, retrieved-comment (12 rows). It fails the shared task (migration-decision), which is this suite's measure of the first completed user task. The Product activation event it should be tied to, with its cohort, denominator and observation window, is not known to this suite: these rows are CI identities on staging and support no claim about production activation.
