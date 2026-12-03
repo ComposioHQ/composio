@@ -92,9 +92,10 @@ const removeConnectionRow = async (
  * Inserts or updates the row for a connected account. Never moves a row to a
  * different user: a mismatch means the caller has the wrong account.
  *
- * An API snapshot (`snapshotStartedAt`) applies only when it started after
- * the stored state was last known true, and never recreates a row removed
- * after it started. Returns `null` when a removal wins.
+ * An API snapshot (`snapshotStartedAt`) or webhook event
+ * (`lastWebhookEventAt`) applies only when it is newer than the stored
+ * state, and never recreates a row removed after it. Returns `null` when a
+ * removal wins.
  */
 export const upsertConnectionRow = async (
   ctx: MutationCtx,
@@ -113,7 +114,8 @@ export const upsertConnectionRow = async (
 ): Promise<Connection | null> => {
   const now = Date.now();
   const updatedAt = fields.updatedAt ?? now;
-  const stateAsOf = snapshotStartedAt ?? now;
+  const observedAt = snapshotStartedAt ?? fields.lastWebhookEventAt;
+  const stateAsOf = observedAt ?? now;
   const existing = await findByAccountId(ctx, fields.connectedAccountId);
   if (existing) {
     if (existing.userId !== fields.userId) {
@@ -122,7 +124,12 @@ export const upsertConnectionRow = async (
         message: 'Connected account belongs to a different user',
       });
     }
-    if (snapshotStartedAt !== undefined && existing.stateAsOf >= snapshotStartedAt) {
+    // A snapshot may have read before a same-millisecond write; same-time events apply in arrival order.
+    const newerStateStored =
+      snapshotStartedAt !== undefined
+        ? existing.stateAsOf >= snapshotStartedAt
+        : observedAt !== undefined && existing.stateAsOf > observedAt;
+    if (newerStateStored) {
       return toConnection(existing);
     }
     await ctx.db.patch(existing._id, {
@@ -142,7 +149,6 @@ export const upsertConnectionRow = async (
   }
   const removal = await findRemoval(ctx, fields.connectedAccountId);
   if (removal) {
-    const observedAt = snapshotStartedAt ?? fields.lastWebhookEventAt;
     if (observedAt === undefined || observedAt <= removal.removedAt) return null;
     await ctx.db.delete(removal._id);
   }
