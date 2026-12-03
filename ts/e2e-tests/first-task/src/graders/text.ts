@@ -19,9 +19,19 @@ const decodeEntities = (text: string): string =>
     return NAMED_ENTITIES[body.toLowerCase()] ?? whole;
   });
 
+/** Repeated until nothing changes, so a tag that only forms once another is removed goes too. */
+const withoutTags = (html: string): string => {
+  let text = html;
+  for (;;) {
+    const next = text.replace(/<[^>]+>/g, '');
+    if (next === text) return text;
+    text = next;
+  }
+};
+
 /** Hacker News stores comments as HTML with entities; this is the text a reader sees. */
 export const plainText = (html: string): string =>
-  decodeEntities(html.replace(/<p>/gi, '\n\n').replace(/<[^>]+>/g, ''))
+  decodeEntities(withoutTags(html.replace(/<p>/gi, '\n\n')))
     .replace(/[ \t]+/g, ' ')
     .trim();
 

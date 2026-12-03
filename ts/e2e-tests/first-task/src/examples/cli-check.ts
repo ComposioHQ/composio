@@ -9,6 +9,26 @@ import type { ChildProcessSpawner } from 'effect/process';
 import { type ShellCommand, isComposioCommand, shellCommands } from './classify';
 import { baseEnv, runCommand } from './process';
 
+const FLAG_NAME = /^--?[\w-]+$/;
+const VALUE_NAME = /^[a-z]+$/;
+
+/**
+ * The first column of a help line: `  -h, --help` or `  --batch string`. Split by hand, so
+ * no pattern has to match a comma-separated list of names in one pass.
+ */
+const flagColumn = (
+  line: string
+): { readonly names: ReadonlyArray<string>; readonly takesValue: boolean } | null => {
+  if (!/^\s{2}-/.test(line)) return null;
+  const [column = ''] = line.trim().split(/\s{2,}/);
+  const parts = column.split(',').map(part => part.trim());
+  const [lastName = '', value, ...rest] = (parts.at(-1) ?? '').split(' ');
+  const names = [...parts.slice(0, -1), lastName];
+  if (rest.length > 0 || !names.every(name => FLAG_NAME.test(name))) return null;
+  if (value !== undefined && !VALUE_NAME.test(value)) return null;
+  return { names, takesValue: value !== undefined };
+};
+
 export interface HelpFlag {
   readonly names: ReadonlyArray<string>;
   readonly takesValue: boolean;
@@ -35,11 +55,11 @@ export const parseHelp = (text: string): HelpPage => {
       continue;
     }
     if (FLAG_SECTIONS.has(section)) {
-      const match = /^\s{2}(--?[\w-]+(?:,\s*--?[\w-]+)*)(\s[a-z]+)?(?:\s{2,}|$)/.exec(line);
-      if (match === null) continue;
+      const parsed = flagColumn(line);
+      if (parsed === null) continue;
       flags.push({
-        names: (match[1] ?? '').split(',').map(name => name.trim()),
-        takesValue: match[2] !== undefined,
+        names: parsed.names,
+        takesValue: parsed.takesValue,
       });
     } else if (section === 'SUBCOMMANDS') {
       const match = /^\s{2}([a-z][\w-]*)\s{2,}\S/.exec(line);

@@ -303,7 +303,9 @@ const sourceOfStatedValue = (
     const event = trace.events[call.eventIndex];
     const result = event?.type === 'tool' ? event.result : '';
     return figures.some(figure =>
-      new RegExp(`(?<![\\d.])${figure.replace(/[.]/g, '\\.')}(?![\\d])`).test(result)
+      new RegExp(`(?<![\\d.])${figure.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d])`).test(
+        result
+      )
     );
   });
 };
