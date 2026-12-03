@@ -1590,7 +1590,7 @@ importers:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.1.36(effect@4.1.7)
+        version: 2.2.0(effect@4.1.7)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
