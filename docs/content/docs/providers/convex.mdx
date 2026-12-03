@@ -65,12 +65,15 @@ export default app;
 
 `identify` maps the signed-in user to a Composio user id. `composio.api()` returns functions the browser can call. Each one derives the user with `identify` and never accepts a user id from the caller.
 
+Set `allowedCallbackOrigins` to your frontend origin to let the browser supply the custom callback URL used below.
+
 ```typescript title="convex/composio.ts"
 // @errors: 2307 7006
 import { Composio } from '@composio/convex';
 import { components } from './_generated/api';
 
 export const composio = new Composio(components.composio, {
+  allowedCallbackOrigins: ['https://your.app'],
   identify: async ctx => {
     const identity = await ctx.auth.getUserIdentity();
     return identity ? { userId: identity.subject } : null;
@@ -144,7 +147,7 @@ To keep your own tools, spread both sets: `tools: { ...myTools, ...composioTools
 
 ## Connect accounts from your app
 
-`createConnectLink` starts OAuth and records an `INITIATED` connection. Redirect the user to `redirectUrl`:
+`createConnectLink` starts OAuth and returns the saved account status. Use a `callbackUrl` on an origin listed in `allowedCallbackOrigins`, or omit it to use Composio's default redirect. Send the user to `redirectUrl`.
 
 ```typescript
 // @errors: 2307

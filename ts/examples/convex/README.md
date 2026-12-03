@@ -58,6 +58,14 @@ A Convex app that gives an [`@convex-dev/agent`](https://www.convex.dev/componen
 
 ## Run the client
 
+To use the custom callback URL in the example below, set `COMPOSIO_CALLBACK_ORIGIN` on the Convex deployment to your app's origin.
+
+```bash
+npx convex env set COMPOSIO_CALLBACK_ORIGIN https://your.app
+```
+
+Omit the callback URL from `pnpm client connect gmail` to use Composio's default redirect.
+
 `src/index.ts` reads `CONVEX_URL` from `.env.local` and needs a JWT for the user in `CONVEX_AUTH_TOKEN` (see `.env.example`). Get one from your auth provider, then:
 
 ```bash
