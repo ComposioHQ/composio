@@ -1,3 +1,5 @@
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
+import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
 /**
  * Vercel AI Provider
  * To be used with the Vercel AI SDK
@@ -17,9 +19,7 @@ import {
   McpUrlResponse,
   McpServerGetResponse,
   deduplicateJsonSchemaRequiredArrays,
-  dereferenceJsonSchema,
   toStrictJsonSchema,
-  jsonSchemaToZodSchema,
   logger,
   normalizeToolArguments,
   omitNullToolArguments,
@@ -34,7 +34,7 @@ type AiJsonSchema = Parameters<typeof jsonSchema>[0];
  * tool-call arguments are validated with the Zod schema built from it.
  */
 const toolInputSchema = (schema: Record<string, unknown>) => {
-  const validator = jsonSchemaToZodSchema(schema);
+  const validator = jsonSchemaToZod(schema as JsonSchema);
   return jsonSchema(schema as AiJsonSchema, {
     validate: async value => {
       const result = await validator.safeParseAsync(value);
@@ -135,7 +135,9 @@ export class VercelProvider extends BaseAgenticProvider<
    * ```
    */
   wrapTool(composioTool: Tool, executeTool: ExecuteToolFn): VercelTool {
-    const inputParams = composioTool.inputParameters;
+    const inputParams = composioTool.inputParameters
+      ? prepareJsonSchemaObjectPolicy(composioTool.inputParameters)
+      : undefined;
 
     // Canonicalize required arrays at the vendor-schema emission boundary.
     let parameters: Record<string, unknown> = deduplicateJsonSchemaRequiredArrays(
@@ -150,7 +152,7 @@ export class VercelProvider extends BaseAgenticProvider<
       // strict rewrite keeps every parameter (optional ones become nullable)
       // and reports constructs it cannot express; such a tool keeps its
       // original schema rather than a narrower one.
-      const strict = toStrictJsonSchema(inputParams);
+      const strict = toStrictJsonSchema(composioTool.inputParameters!);
       if (strict.unsupported.length > 0) {
         const reasons = strict.unsupported
           .map(entry => `${entry.path || '<root>'}: ${entry.keyword} (${entry.detail})`)
@@ -171,13 +173,10 @@ export class VercelProvider extends BaseAgenticProvider<
       }
     }
 
-    // The model sees the tool's JSON Schema as is, so keywords a Zod schema
-    // cannot carry (`format`, `contentEncoding`, `contentMediaType`, `title`,
-    // ...) reach it. The Zod converter does not follow $ref, so inline the
-    // definitions first (cycles fall back to the permissive sentinel).
-    const inputSchema = toolInputSchema(
-      dereferenceJsonSchema(parameters, { onUnresolved: 'sentinel' })
-    );
+    // Keep the declaration intact; the owned validator resolves references
+    // without changing the schema the model receives.
+    const inputSchema = toolInputSchema(parameters);
+    const sourceValidator = jsonSchemaToZod((inputParams ?? {}) as JsonSchema);
 
     return tool({
       description: composioTool.description,
@@ -188,7 +187,9 @@ export class VercelProvider extends BaseAgenticProvider<
         const normalized = normalizeToolArguments(params, composioTool.slug);
         return await executeTool(
           composioTool.slug,
-          strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+          await sourceValidator.parseAsync(
+            strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+          )
         );
       },
     });

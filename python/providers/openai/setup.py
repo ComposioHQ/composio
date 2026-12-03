@@ -21,6 +21,6 @@ setup(
         "Operating System :: OS Independent",
     ],
     python_requires=">=3.11,<3.16",
-    install_requires=["openai>=2.48.0,<4", "composio"],
+    install_requires=["openai>=2.48.0,<4", "composio>=0.35.1,<1"],
     include_package_data=True,
 )

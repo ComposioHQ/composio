@@ -9,9 +9,11 @@ boolean schemas (true/false values that are valid in JSON Schema draft-06+).
 We handle those by pre-filtering them before passing to the library.
 """
 
+import contextvars
+import dataclasses
 import decimal
 import functools
-import importlib
+import math
 import re
 import types
 import typing as t
@@ -37,20 +39,167 @@ from pydantic import (
     TypeAdapter,
     ValidationError,
     WithJsonSchema,
+    WrapValidator,
     model_validator,
 )
 from pydantic import (
     create_model as create_pydantic_model,
 )
 from pydantic_core import core_schema
-from referencing import Registry
 
+from composio.exceptions import InvalidSchemaError
 from composio.utils.logging import get as get_logger
+from composio.utils.schema_defaults import DefaultPlan, mentions_defaults
+from composio.utils.schema_formats import (
+    matches_json_schema_encoding,
+    matches_json_schema_format,
+)
+from composio.utils.schema_patterns import (
+    _compile_pattern_property,
+    _linear_pattern_matcher,
+    _pattern_supported_by_pydantic,
+    _string_pattern_matcher,
+    _unsupported_pattern_property_message,
+)
+from composio.utils.schema_policy import prepare_json_schema_object_policy
+from composio.utils.schema_positions import (
+    DRAFT_7_INACTIVE_KEYWORDS,
+    SCHEMA_ARRAY_KEYWORDS,
+    SCHEMA_MAP_KEYWORDS,
+    SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS,
+    SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS,
+    SCHEMA_VALUE_KEYWORDS,
+    SchemaDraft,
+    SchemaPosition,
+    check_supported_schema_keywords,
+    dialect_child_position,
+    json_schema_draft,
+    keyword_is_active,
+)
+from composio.utils.schema_positions import json_values_equal as _json_values_equal
+from composio.utils.schema_references import SchemaReferenceResolver
 
 logger = get_logger(__name__)
 
 _MISSING = object()
-_EXPLICIT_DEFAULT_FIELDS_ATTRIBUTE = "__composio_explicit_default_fields__"
+_PARSING_NATIVE_PROJECTION = contextvars.ContextVar(
+    "composio_native_projection", default=False
+)
+_SOURCE_SCHEMA_ATTRIBUTE = "__composio_source_json_schema__"
+
+
+@dataclasses.dataclass(frozen=True, eq=False)
+class _SourceJsonSchema:
+    schema: t.Dict[str, t.Any]
+    root_schema: t.Dict[str, t.Any]
+
+
+def _project_source_schema(source: _SourceJsonSchema) -> t.Dict[str, t.Any]:
+    schema = prepare_json_schema_object_policy(
+        _schema_for_exact_validation(source.schema), root_schema=source.root_schema
+    )
+    if source.schema is source.root_schema:
+        return schema
+    if "$schema" in source.root_schema:
+        schema = {"$schema": source.root_schema["$schema"], **schema}
+    root_draft = json_schema_draft(source.root_schema)
+
+    def has_reference(
+        value: t.Any,
+        position: SchemaPosition = "schema",
+        draft: SchemaDraft = root_draft,
+    ) -> bool:
+        if isinstance(value, list):
+            return any(
+                has_reference(
+                    child, "schema" if position == "schema-array" else "value", draft
+                )
+                for child in value
+            )
+        if not isinstance(value, dict):
+            return False
+        if position == "schema":
+            draft = json_schema_draft(value, draft)
+            if isinstance(value.get("$ref"), str):
+                return True
+        return any(
+            has_reference(
+                child, dialect_child_position(position, key, child, draft), draft
+            )
+            for key, child in value.items()
+        )
+
+    if not has_reference(schema):
+        return schema
+
+    document_name = "__composio_document"
+    definitions = schema.get("$defs", {})
+    while document_name in definitions:
+        document_name += "_"
+    prefix = f"#/$defs/{document_name}"
+
+    def rebase(
+        value: t.Any,
+        position: SchemaPosition = "schema",
+        draft: SchemaDraft = root_draft,
+    ) -> t.Any:
+        if isinstance(value, list):
+            return [
+                rebase(
+                    child, "schema" if position == "schema-array" else "value", draft
+                )
+                for child in value
+            ]
+        if not isinstance(value, dict):
+            return value
+        if position == "schema":
+            draft = json_schema_draft(value, draft)
+        result = {}
+        for key, child in value.items():
+            if position == "schema" and key == "$ref" and isinstance(child, str):
+                is_pointer = child == "#" or child.startswith("#/")
+                result[key] = prefix + child[1:] if is_pointer else child
+            else:
+                result[key] = rebase(
+                    child, dialect_child_position(position, key, child, draft), draft
+                )
+        return result
+
+    projected = rebase(schema)
+    projected.setdefault("$defs", {})[document_name] = rebase(
+        prepare_json_schema_object_policy(source.root_schema)
+    )
+    return projected
+
+
+def json_schema_from_pydantic_type(annotation: t.Any) -> t.Dict[str, t.Any]:
+    """Export the effective source schema retained by Composio converters.
+
+    Native Pydantic exporters cannot reconstruct arbitrary validator callbacks.
+    This owned exporter also preserves literal reference-shaped data without
+    handing it to Pydantic's definition scanner.
+    """
+    if isinstance(annotation, type):
+        source = annotation.__dict__.get(_SOURCE_SCHEMA_ATTRIBUTE)
+        if isinstance(source, _SourceJsonSchema):
+            return _model_source_schema(annotation, source)
+        if isinstance(
+            getattr(annotation, _SOURCE_SCHEMA_ATTRIBUTE, None), _SourceJsonSchema
+        ):
+            raise InvalidSchemaError(
+                "Cannot export a derived Composio schema model; edit the JSON Schema and reconvert it."
+            )
+    if t.get_origin(annotation) is t.Annotated:
+        for metadata in t.get_args(annotation)[1:]:
+            if isinstance(metadata, _SourceJsonSchema):
+                return _project_source_schema(metadata)
+    return TypeAdapter(annotation).json_schema()
+
+
+def _model_source_schema(
+    model: t.Type[BaseModel], source: _SourceJsonSchema
+) -> t.Dict[str, t.Any]:
+    return _project_source_schema(source)
 
 
 class _UnsatisfiableSchema:
@@ -159,23 +308,26 @@ _STRUCTURAL_KEYWORDS = frozenset(
     {"anyOf", "allOf", "oneOf", "not", "if", "$ref", "properties", "items"}
 )
 
-_TYPELESS_TYPE_SCOPED_KEYWORDS = frozenset(
-    {
-        "properties",
-        "patternProperties",
-        "additionalProperties",
-        "propertyNames",
-        "required",
-        "dependencies",
-        "minProperties",
-        "maxProperties",
-        "items",
-        "additionalItems",
-        "contains",
-        "minItems",
-        "maxItems",
-        "uniqueItems",
-    }
+_TYPELESS_TYPE_SCOPED_KEYWORDS = (
+    frozenset(
+        {
+            "properties",
+            "patternProperties",
+            "additionalProperties",
+            "propertyNames",
+            "required",
+            "dependencies",
+            "minProperties",
+            "maxProperties",
+            "items",
+            "additionalItems",
+            "contains",
+            "minItems",
+            "maxItems",
+            "uniqueItems",
+        }
+    )
+    | _SCALAR_CONSTRAINT_KEYWORDS
 )
 
 # Keywords each type-array member keeps when the array is rewritten to anyOf.
@@ -329,7 +481,9 @@ def _filter_boolean_schemas(
     return result
 
 
-def _resolve_unsatisfiable_references(schema: t.Any) -> t.Any:
+def _resolve_unsatisfiable_references(
+    schema: t.Any, document_draft: SchemaDraft = "7"
+) -> t.Any:
     """Replace local references to unsatisfiable definitions with the marker."""
     if not isinstance(schema, dict):
         return schema
@@ -346,24 +500,44 @@ def _resolve_unsatisfiable_references(schema: t.Any) -> t.Any:
     if not unsatisfiable_refs:
         return schema
 
-    def replace(value: t.Any) -> t.Any:
+    def replace(
+        value: t.Any,
+        position: SchemaPosition = "schema",
+        draft: SchemaDraft = document_draft,
+    ) -> t.Any:
+        if position == "value":
+            return value
         if isinstance(value, list):
-            return [replace(item) for item in value]
+            return [
+                replace(
+                    item, "schema" if position == "schema-array" else "value", draft
+                )
+                for item in value
+            ]
         if not isinstance(value, dict):
             return value
-        if value.get("$ref") in unsatisfiable_refs:
+        if position == "schema":
+            draft = json_schema_draft(value, draft)
+        reference = value.get("$ref") if position == "schema" else None
+        if isinstance(reference, str) and reference in unsatisfiable_refs:
             return _UnsatisfiableSchema
 
         replaced = {}
         for key, item in value.items():
-            if key in ("$defs", "definitions") and isinstance(item, dict):
+            if (
+                position == "schema"
+                and key in ("$defs", "definitions")
+                and isinstance(item, dict)
+            ):
                 replaced[key] = {
-                    name: replace(definition)
+                    name: replace(definition, "schema", draft)
                     for name, definition in item.items()
                     if not _is_unsatisfiable_schema(definition)
                 }
             else:
-                replaced[key] = replace(item)
+                replaced[key] = replace(
+                    item, dialect_child_position(position, key, item, draft), draft
+                )
         return replaced
 
     return replace(schema)
@@ -386,7 +560,7 @@ class _DynamicKeyValidator(t.NamedTuple):
     materializer: t.Optional[TypeAdapter]
 
     def validate(self, value: t.Any) -> None:
-        error = next(self.validator.iter_errors(value), None)
+        error = next(iter(self.validator.iter_errors(value)), None)
         if error is not None:
             raise ValueError(error.message)
 
@@ -409,9 +583,6 @@ def _materialized_value_to_python(value: t.Any) -> t.Any:
     """Convert a previous materializer result back into validation input."""
     if isinstance(value, BaseModel):
         included_fields = set(value.model_fields_set)
-        included_fields.update(
-            getattr(type(value), _EXPLICIT_DEFAULT_FIELDS_ATTRIBUTE, ())
-        )
         result = {}
         for name, field in type(value).model_fields.items():
             if name not in included_fields:
@@ -463,328 +634,27 @@ def object_is_open(schema: t.Dict[str, t.Any]) -> bool:
     return not (schema.get("properties") or {}) and additional in (_MISSING, True)
 
 
-def _contains_default(schema: t.Any) -> bool:
-    """Whether Pydantic must run after validation to materialize a default."""
-    if isinstance(schema, list):
-        return any(_contains_default(item) for item in schema)
-    if not isinstance(schema, dict):
-        return False
-    return "default" in schema or any(
-        _contains_default(value) for value in schema.values()
-    )
+_VALIDATOR_FOR_DRAFT: t.Mapping[SchemaDraft, t.Any] = {
+    "7": jsonschema_validators.Draft7Validator,
+    "2020-12": jsonschema_validators.Draft202012Validator,
+}
 
 
-def _resolve_local_json_pointer(
-    reference: str,
-    root_schema: t.Dict[str, t.Any],
-) -> t.Any:
-    """Resolve a local JSON Pointer or fail while the model is constructed."""
-    if reference == "#":
-        return root_schema
-    if not reference.startswith("#/"):
-        raise ValueError(
-            f"Dynamic-key schema reference {reference!r} must be a local JSON Pointer"
-        )
+def _validator_class_for(schema: t.Any, inherited: SchemaDraft = "7") -> t.Any:
+    """The jsonschema validator for a document's dialect.
 
-    current: t.Any = root_schema
-    for raw_token in unquote(reference[2:]).split("/"):
-        token = raw_token.replace("~1", "/").replace("~0", "~")
-        if isinstance(current, dict) and token in current:
-            current = current[token]
-            continue
-        if isinstance(current, list):
-            try:
-                current = current[int(token)]
-                continue
-            except (ValueError, IndexError):
-                pass
-        raise ValueError(f"Unresolvable dynamic-key schema reference: {reference!r}")
-    return current
-
-
-def _resolve_default_metadata_schema(
-    schema: t.Any,
-    root_schema: t.Dict[str, t.Any],
-    visited_refs: t.Optional[t.Set[str]] = None,
-) -> t.Any:
-    """Resolve a schema node without traversing instance-valued annotations."""
-    if not isinstance(schema, dict):
-        return schema
-    reference = schema.get("$ref")
-    if not isinstance(reference, str) or not reference.startswith("#/"):
-        return schema
-    if visited_refs is None:
-        visited_refs = set()
-    if reference in visited_refs:
-        return {key: value for key, value in schema.items() if key != "$ref"}
-    visited_refs.add(reference)
-
-    target = _resolve_local_json_pointer(reference, root_schema)
-    if not isinstance(target, dict):
-        return schema
-    resolved = _resolve_default_metadata_schema(target, root_schema, visited_refs)
-    if not isinstance(resolved, dict):
-        return schema
-    return {
-        **resolved,
-        **{key: value for key, value in schema.items() if key != "$ref"},
-    }
-
-
-def _default_metadata_properties(
-    schema: t.Any,
-    root_schema: t.Dict[str, t.Any],
-) -> t.Dict[str, t.Any]:
-    schema = _resolve_default_metadata_schema(schema, root_schema)
-    if not isinstance(schema, dict) or "anyOf" in schema or "oneOf" in schema:
-        return {}
-    properties = schema.get("properties")
-    result = dict(properties) if isinstance(properties, dict) else {}
-    for option in schema.get("allOf", []):
-        result.update(_default_metadata_properties(option, root_schema))
-    return result
-
-
-def _default_metadata_schema_for_model(
-    schema: t.Any,
-    model: t.Type[BaseModel],
-    root_schema: t.Dict[str, t.Any],
-) -> t.Any:
-    schema = _resolve_default_metadata_schema(schema, root_schema)
-    if not isinstance(schema, dict):
-        return None
-    for combiner in ("anyOf", "oneOf"):
-        titled = [
-            option
-            for option in schema.get(combiner, [])
-            if isinstance(option, dict) and option.get("title") == model.__name__
-        ]
-        if len(titled) == 1:
-            return titled[0]
-    return schema if "anyOf" not in schema and "oneOf" not in schema else None
-
-
-def _default_metadata_field_aliases(
-    model: t.Type[BaseModel],
-) -> t.Dict[str, t.Tuple[str, t.Any]]:
-    fields = {}
-    for name, field in model.model_fields.items():
-        alias = field.serialization_alias or field.alias
-        fields[alias if isinstance(alias, str) else name] = (name, field)
-    return fields
-
-
-def _mark_explicit_default_fields(
-    annotation: t.Any,
-    schema: t.Any,
-    root_schema: t.Dict[str, t.Any],
-    visiting: t.Optional[t.Set[t.Type[BaseModel]]] = None,
-) -> None:
-    """Attach recursive default-presence metadata to generated model classes."""
-    origin = t.get_origin(annotation)
-    arguments = t.get_args(annotation)
-    if origin is t.Annotated:
-        # Exact-validation wrappers must not hide the materialized type below.
-        _mark_explicit_default_fields(arguments[0], schema, root_schema, visiting)
-        return
-    if origin in (t.Union, types.UnionType):
-        options: t.List[t.Dict[str, t.Any]] = []
-        resolved_schema = _resolve_default_metadata_schema(schema, root_schema)
-        if isinstance(resolved_schema, dict):
-            for combiner in ("anyOf", "oneOf"):
-                options.extend(
-                    option
-                    for option in resolved_schema.get(combiner, [])
-                    if isinstance(option, dict)
-                )
-        for index, argument in enumerate(arguments):
-            argument_schema = None
-            if isinstance(argument, type) and issubclass(argument, BaseModel):
-                titled = [
-                    option
-                    for option in options
-                    if option.get("title") == argument.__name__
-                ]
-                if len(titled) == 1:
-                    argument_schema = titled[0]
-            if argument_schema is None and index < len(options):
-                argument_schema = options[index]
-            _mark_explicit_default_fields(
-                argument,
-                argument_schema,
-                root_schema,
-                visiting,
-            )
-        return
-
-    if origin in (list, set, frozenset):
-        resolved_schema = _resolve_default_metadata_schema(schema, root_schema)
-        item_schema = (
-            resolved_schema.get("items") if isinstance(resolved_schema, dict) else None
-        )
-        if arguments:
-            _mark_explicit_default_fields(
-                arguments[0],
-                item_schema,
-                root_schema,
-                visiting,
-            )
-        return
-
-    if origin is tuple:
-        resolved_schema = _resolve_default_metadata_schema(schema, root_schema)
-        items = (
-            resolved_schema.get("items") if isinstance(resolved_schema, dict) else None
-        )
-        for index, argument in enumerate(arguments):
-            item_schema = (
-                items[index]
-                if isinstance(items, list) and index < len(items)
-                else items
-                if isinstance(items, dict)
-                else None
-            )
-            _mark_explicit_default_fields(
-                argument,
-                item_schema,
-                root_schema,
-                visiting,
-            )
-        return
-
-    if origin is dict:
-        resolved_schema = _resolve_default_metadata_schema(schema, root_schema)
-        additional = (
-            resolved_schema.get("additionalProperties")
-            if isinstance(resolved_schema, dict)
-            else None
-        )
-        if len(arguments) == 2:
-            _mark_explicit_default_fields(
-                arguments[1],
-                additional,
-                root_schema,
-                visiting,
-            )
-        return
-
-    if not isinstance(annotation, type) or not issubclass(annotation, BaseModel):
-        return
-
-    model_schema = _default_metadata_schema_for_model(
-        schema,
-        annotation,
-        root_schema,
-    )
-    properties = _default_metadata_properties(model_schema, root_schema)
-    fields = _default_metadata_field_aliases(annotation)
-    explicit_defaults = {
-        internal_name
-        for alias, (internal_name, field) in fields.items()
-        if (not field.is_required() and field.default is not None)
-        or (isinstance(properties.get(alias), dict) and "default" in properties[alias])
-    }
-    explicit_defaults.update(
-        getattr(annotation, _EXPLICIT_DEFAULT_FIELDS_ATTRIBUTE, ())
-    )
-    setattr(
-        annotation,
-        _EXPLICIT_DEFAULT_FIELDS_ATTRIBUTE,
-        frozenset(explicit_defaults),
-    )
-
-    if visiting is None:
-        visiting = set()
-    if annotation in visiting:
-        return
-    visiting.add(annotation)
-    try:
-        for alias, (_, field) in fields.items():
-            _mark_explicit_default_fields(
-                field.annotation,
-                properties.get(alias),
-                root_schema,
-                visiting,
-            )
-    finally:
-        visiting.remove(annotation)
-
-
-# Draft 7 keywords whose value is itself a schema. `items` and `dependencies`
-# are handled separately because they also accept non-schema forms.
-_SCHEMA_VALUED_KEYWORDS = frozenset(
-    {
-        "additionalItems",
-        "additionalProperties",
-        "contains",
-        "else",
-        "if",
-        "not",
-        "propertyNames",
-        "then",
-    }
-)
-
-# Draft 7 keywords whose value is a list of schemas.
-_SCHEMA_LIST_KEYWORDS = frozenset({"allOf", "anyOf", "oneOf"})
-
-# Draft 7 keywords whose value maps names to schemas.
-_SCHEMA_MAP_KEYWORDS = frozenset(
-    {"$defs", "definitions", "patternProperties", "properties"}
-)
-
-
-def _check_dynamic_references(
-    schema: t.Any,
-    root_schema: t.Dict[str, t.Any],
-    checked_references: t.Optional[t.Set[str]] = None,
-) -> None:
-    """Reject external, anchored, and unresolved references before validation.
-
-    Only schema positions are walked. ``const``, ``default``, ``enum``, and
-    ``examples`` hold instance data, so a ``$ref``-shaped value stored there is
-    a payload rather than a reference and must not block tool wrapping.
+    The dialect comes from the contract's exact URI table, not jsonschema's
+    metaschema registry, so both SDKs select the same vocabulary.
     """
-    if checked_references is None:
-        checked_references = set()
-    if isinstance(schema, list):
-        for item in schema:
-            _check_dynamic_references(item, root_schema, checked_references)
-        return
-    if not isinstance(schema, dict):
-        return
+    return _VALIDATOR_FOR_DRAFT[json_schema_draft(schema, inherited)]
 
-    reference = schema.get("$ref")
-    if reference is not None:
-        if not isinstance(reference, str):
-            raise ValueError("Dynamic-key schema `$ref` must be a string")
-        resolved = _resolve_local_json_pointer(reference, root_schema)
-        if not isinstance(resolved, (dict, bool)):
-            raise ValueError(
-                f"Dynamic-key schema reference {reference!r} does not target a schema"
-            )
-        if reference not in checked_references:
-            checked_references.add(reference)
-            _check_dynamic_references(resolved, root_schema, checked_references)
 
-    for keyword, value in schema.items():
-        if keyword in _SCHEMA_VALUED_KEYWORDS or keyword in _SCHEMA_LIST_KEYWORDS:
-            _check_dynamic_references(value, root_schema, checked_references)
-        elif keyword in _SCHEMA_MAP_KEYWORDS:
-            if isinstance(value, dict):
-                for entry in value.values():
-                    _check_dynamic_references(entry, root_schema, checked_references)
-        elif keyword == "items":
-            # A schema, or a list of schemas for tuple validation.
-            _check_dynamic_references(value, root_schema, checked_references)
-        elif keyword == "dependencies":
-            # Each entry is either a schema or a list of required property names.
-            if isinstance(value, dict):
-                for entry in value.values():
-                    if isinstance(entry, (dict, bool)):
-                        _check_dynamic_references(
-                            entry, root_schema, checked_references
-                        )
+def _draft_of_validator(validator_class: t.Any) -> SchemaDraft:
+    return (
+        "2020-12"
+        if issubclass(validator_class, jsonschema_validators.Draft202012Validator)
+        else "7"
+    )
 
 
 def _validate_dynamic_key_schema(
@@ -795,7 +665,8 @@ def _validate_dynamic_key_schema(
     """Validate one dynamic-key subschema without constructing a materializer."""
     validator_type = type(root_validator)
     validator_type.check_schema(schema)
-    _check_dynamic_references(schema, root_schema)
+    for _ in _iter_reachable_schemas(schema, root_schema):
+        pass
 
 
 def _dynamic_key_validator(
@@ -807,9 +678,8 @@ def _dynamic_key_validator(
     _validate_dynamic_key_schema(schema, root_schema, root_validator)
 
     materializer = None
-    if _contains_default(schema):
+    if mentions_defaults(schema):
         annotation = json_schema_to_pydantic_type(schema, root_schema=root_schema)
-        _mark_explicit_default_fields(annotation, schema, root_schema)
         materializer = TypeAdapter(annotation)
 
     return _DynamicKeyValidator(
@@ -818,46 +688,15 @@ def _dynamic_key_validator(
     )
 
 
-def _compile_pattern_property(pattern: str) -> t.Callable[[str], bool]:
-    """Compile a `patternProperties` key on the linear-time engine only.
-
-    A key pattern decides which subschema validates a value, so it cannot be
-    dropped the way an unenforceable `pattern` constraint is. Patterns that
-    engine rejects (look-around, backreferences) fail conversion instead of
-    running on Python's backtracking `re` against attacker-chosen keys.
-    """
-    matcher = _linear_pattern_matcher(pattern)
-    if matcher is not None:
-        return matcher
-    try:
-        re.compile(pattern)
-    except (re.error, OverflowError, RecursionError, TypeError) as exc:
-        raise ValueError(
-            f"Invalid patternProperties regular expression: {pattern!r}"
-        ) from exc
-    raise ValueError(_unsupported_pattern_property_message(pattern))
-
-
-def _unsupported_pattern_property_message(pattern: t.Any) -> str:
-    return (
-        f"Unsupported patternProperties regular expression: {pattern!r}; "
-        "only patterns the linear-time regex engine accepts are supported "
-        "(look-around and backreferences can backtrack catastrophically)"
-    )
-
-
 def _validate_object_policy_schema(
     schema: t.Dict[str, t.Any],
     root_schema: t.Dict[str, t.Any],
 ) -> None:
     """Validate a dynamic object policy without materializing defaults."""
-    validator_type = _with_safe_regex_keywords(
-        jsonschema_validators.validator_for(
-            root_schema,
-            default=jsonschema_validators.Draft7Validator,
-        )
+    validator_type = _with_safe_regex_keywords(_validator_class_for(root_schema))
+    root_validator = validator_type(
+        root_schema, registry=SchemaReferenceResolver(root_schema).registry
     )
-    root_validator = validator_type(root_schema)
 
     for pattern, pattern_schema in (schema.get("patternProperties") or {}).items():
         _compile_pattern_property(pattern)
@@ -879,13 +718,10 @@ def _compile_object_policy(
     document_root = root_schema if root_schema is not None else schema
     declared = frozenset(schema.get("properties") or {})
     additional = schema.get("additionalProperties", _MISSING)
-    validator_type = _with_safe_regex_keywords(
-        jsonschema_validators.validator_for(
-            document_root,
-            default=jsonschema_validators.Draft7Validator,
-        )
+    validator_type = _with_safe_regex_keywords(_validator_class_for(document_root))
+    root_validator = validator_type(
+        document_root, registry=SchemaReferenceResolver(document_root).registry
     )
-    root_validator = validator_type(document_root)
 
     patterns = []
     for pattern, pattern_schema in (schema.get("patternProperties") or {}).items():
@@ -918,26 +754,28 @@ def _iter_reachable_schemas(
     root_schema: t.Dict[str, t.Any],
     visited: t.Optional[t.Set[t.Tuple[int, t.Any]]] = None,
     validator_class: t.Any = None,
+    reference_resolver: t.Optional[SchemaReferenceResolver] = None,
 ) -> t.Iterator[t.Dict[str, t.Any]]:
     """Yield schema nodes and local targets under their effective dialect."""
     if visited is None:
         visited = set()
+    if reference_resolver is None:
+        reference_resolver = SchemaReferenceResolver(root_schema)
     if validator_class is None:
-        validator_class = jsonschema_validators.validator_for(
-            root_schema, default=jsonschema_validators.Draft7Validator
-        )
+        validator_class = _validator_class_for(root_schema)
     if isinstance(schema, list):
         for item in schema:
             yield from _iter_reachable_schemas(
-                item, root_schema, visited, validator_class
+                item, root_schema, visited, validator_class, reference_resolver
             )
         return
     if not isinstance(schema, dict):
         return
     if "$schema" in schema:
-        validator_class = jsonschema_validators.validator_for(
-            schema, default=validator_class
+        validator_class = _validator_class_for(
+            schema, _draft_of_validator(validator_class)
         )
+    draft = _draft_of_validator(validator_class)
     visit_key = (id(schema), validator_class)
     if visit_key in visited:
         return
@@ -945,48 +783,39 @@ def _iter_reachable_schemas(
     yield schema
 
     reference = schema.get("$ref")
-    if isinstance(reference, str) and (reference == "#" or reference.startswith("#/")):
-        try:
-            resolved = _resolve_local_json_pointer(reference, root_schema)
-        except ValueError:
-            # Ordinary references retain the converter's legacy fallback.
-            # Dynamic-key references are checked when their owning policy is
-            # validated.
-            resolved = None
+    if isinstance(reference, str):
+        resolved = reference_resolver.resolve(reference, schema)
         if isinstance(resolved, (dict, list)):
             yield from _iter_reachable_schemas(
-                resolved, root_schema, visited, validator_class
+                resolved, root_schema, visited, validator_class, reference_resolver
             )
 
     for keyword in ("properties", "patternProperties", "dependentSchemas"):
-        if keyword == "dependentSchemas" and keyword not in validator_class.VALIDATORS:
+        if not keyword_is_active(keyword, draft):
             continue
         values = schema.get(keyword)
         if isinstance(values, dict):
             for child in values.values():
                 yield from _iter_reachable_schemas(
-                    child, root_schema, visited, validator_class
+                    child, root_schema, visited, validator_class, reference_resolver
                 )
 
-    value_keywords = _SCHEMA_VALUED_KEYWORDS | (
-        {"unevaluatedItems", "unevaluatedProperties"}
-        & validator_class.VALIDATORS.keys()
-    )
-    for keyword in value_keywords:
+    for keyword in SCHEMA_VALUE_KEYWORDS:
+        if not keyword_is_active(keyword, draft):
+            continue
         child = schema.get(keyword)
         if isinstance(child, (dict, list)):
             yield from _iter_reachable_schemas(
-                child, root_schema, visited, validator_class
+                child, root_schema, visited, validator_class, reference_resolver
             )
 
-    list_keywords = _SCHEMA_LIST_KEYWORDS | (
-        {"prefixItems"} & validator_class.VALIDATORS.keys()
-    )
-    for keyword in list_keywords:
+    for keyword in SCHEMA_ARRAY_KEYWORDS:
+        if not keyword_is_active(keyword, draft):
+            continue
         children = schema.get(keyword)
         if isinstance(children, list):
             yield from _iter_reachable_schemas(
-                children, root_schema, visited, validator_class
+                children, root_schema, visited, validator_class, reference_resolver
             )
 
     items = schema.get("items")
@@ -998,7 +827,7 @@ def _iter_reachable_schemas(
         for child in dependencies.values():
             if isinstance(child, (dict, bool)):
                 yield from _iter_reachable_schemas(
-                    child, root_schema, visited, validator_class
+                    child, root_schema, visited, validator_class, reference_resolver
                 )
 
 
@@ -1014,6 +843,10 @@ def _validate_dynamic_object_policies(
 ) -> None:
     """Validate every reachable dynamic object policy before conversion fallback."""
     for candidate in _iter_reachable_schemas(schema, root_schema):
+        check_supported_schema_keywords(candidate)
+        if "pattern" in candidate:
+            pattern = candidate["pattern"]
+            _string_pattern_matcher(pattern, candidate.get("maxLength"))
         if _has_dynamic_object_policy(candidate):
             _validate_object_policy_schema(candidate, root_schema)
 
@@ -1189,7 +1022,7 @@ def json_schema_to_pydantic_type(
     json_schema: t.Union[t.Dict[str, t.Any], bool],
     *,
     root_schema: t.Optional[t.Dict[str, t.Any]] = None,
-) -> t.Union[t.Type, t.Optional[t.Any]]:
+) -> t.Any:
     """
     Converts a JSON schema type to a Pydantic type.
 
@@ -1208,15 +1041,32 @@ def json_schema_to_pydantic_type(
             return t.Any
         return _UnsatisfiableSchema
 
+    json_schema = t.cast(
+        t.Dict[str, t.Any],
+        prepare_json_schema_object_policy(json_schema, root_schema=root_schema),
+    )
+    document = root_schema if root_schema is not None else json_schema
+    DefaultPlan(
+        json_schema, document, lambda node: _validate_json_schema(node, document)
+    )
     # Pre-filter boolean schemas from combiners
     filtered_schema = _filter_boolean_schemas(json_schema)
-    filtered_schema = _resolve_unsatisfiable_references(filtered_schema)
+    filtered_schema = _resolve_unsatisfiable_references(
+        filtered_schema, json_schema_draft(document)
+    )
     document_root = root_schema if root_schema is not None else json_schema
     _validate_dynamic_object_policies(json_schema, document_root)
     annotation = _filtered_schema_to_pydantic_type(
         filtered_schema,
         root_schema=document_root,
     )
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        setattr(
+            annotation,
+            _SOURCE_SCHEMA_ATTRIBUTE,
+            _SourceJsonSchema(json_schema, document_root),
+        )
+        return annotation
     # Two layers: Pydantic materializes the value (defaults, aliases, models),
     # while the source schema decides acceptance. Keywords Pydantic cannot
     # express get a Draft 7 "exact" check that runs before Pydantic coercion.
@@ -1224,7 +1074,7 @@ def json_schema_to_pydantic_type(
     # so only non-model annotations are wrapped here. When Pydantic would
     # narrow a valid value (e.g. `$ref`, `allOf`), the value is kept as-is.
     if (
-        _requires_whole_schema_validation(json_schema)
+        (_requires_whole_schema_validation(json_schema) or "$schema" in document_root)
         and not _is_unsatisfiable_schema(annotation)
         and not (isinstance(annotation, type) and issubclass(annotation, BaseModel))
     ):
@@ -1233,6 +1083,14 @@ def json_schema_to_pydantic_type(
             json_schema,
             document_root,
         )
+    if set(json_schema) - {"type"}:
+        projected = _project_source_schema(
+            _SourceJsonSchema(json_schema, document_root)
+        )
+        metadata: t.List[t.Any] = [_SourceJsonSchema(json_schema, document_root)]
+        if not _contains_reference_data(projected):
+            metadata.append(WithJsonSchema(projected))
+        return t.Annotated[(annotation, *metadata)]
     return annotation
 
 
@@ -1252,11 +1110,12 @@ def _filtered_schema_to_pydantic_type(
 
     schema_type = schema.get("type")
     if isinstance(schema_type, list):
-        if not schema_type:
-            return _UnsatisfiableSchema
         return _build_union_from_options(
             [
-                {**schema, "type": member, "x-composio-strict-type": True}
+                {
+                    **{key: value for key, value in schema.items() if key != "default"},
+                    "type": member,
+                }
                 for member in schema_type
             ],
             root_schema=root_schema,
@@ -1300,21 +1159,15 @@ def _matches_json_type(type_: str, value: t.Any) -> bool:
         return isinstance(value, str)
     if type_ == "boolean":
         return isinstance(value, bool)
-    if type_ == "null":
-        return value is None
     if type_ == "integer":
         if isinstance(value, bool):
             return False
         return isinstance(value, int) or (
             isinstance(value, float) and value.is_integer()
         )
-    if type_ == "number":
-        return isinstance(value, (int, float)) and not isinstance(value, bool)
-    if type_ == "array":
-        return isinstance(value, list)
-    if type_ == "object":
-        return isinstance(value, dict)
-    return True
+    return not isinstance(value, bool) and (
+        isinstance(value, int) or (isinstance(value, float) and math.isfinite(value))
+    )
 
 
 def _json_type_guard(type_: str) -> t.Callable[[t.Any], t.Any]:
@@ -1331,42 +1184,34 @@ def _strict_json_type_annotation(type_: str) -> t.Any:
     if type_ == "null":
         return type(None)
     base = PYDANTIC_TYPE_TO_PYTHON_TYPE.get(type_, str)
-    return t.Annotated[base, BeforeValidator(_json_type_guard(type_))]  # ty: ignore[invalid-type-form]
+    guard = _json_type_guard(type_)
+    if type_ == "integer":
+
+        def materialize_integer(value: t.Any, handler: t.Any) -> t.Any:
+            value = guard(value)
+            if isinstance(value, float):
+                integer = int(value)
+                if decimal.Decimal(str(value)) != decimal.Decimal(integer):
+                    return value
+                value = integer
+            return handler(value)
+
+        return t.Annotated[int, WrapValidator(materialize_integer)]
+    if type_ == "number":
+
+        def materialize_number(value: t.Any, handler: t.Any) -> t.Any:
+            value = guard(value)
+            return value if isinstance(value, int) else handler(value)
+
+        return t.Annotated[base, WrapValidator(materialize_number)]  # ty: ignore[invalid-type-form]
+    return t.Annotated[base, BeforeValidator(guard)]  # ty: ignore[invalid-type-form]
 
 
 def _convert_simple_type(schema: t.Dict[str, t.Any]) -> t.Type[t.Any]:
     """Convert simple primitive types directly."""
     type_ = schema.get("type", "string")
-    use_strict_type = (
-        schema.get("x-composio-strict-type") is True
-        or "enum" in schema
-        or "const" in schema
-    )
-    base_type = (
-        _strict_json_type_annotation(type_)
-        if use_strict_type
-        else t.cast(t.Type[t.Any], PYDANTIC_TYPE_TO_PYTHON_TYPE.get(type_, str))
-    )
+    base_type = _strict_json_type_annotation(type_)
     return _apply_scalar_constraints(base_type, schema)
-
-
-def _json_values_equal(left: t.Any, right: t.Any) -> bool:
-    """Compare JSON values without treating booleans as numbers."""
-    if isinstance(left, bool) or isinstance(right, bool):
-        return type(left) is type(right) and left == right
-
-    if isinstance(left, list) and isinstance(right, list):
-        return len(left) == len(right) and all(
-            _json_values_equal(left_item, right_item)
-            for left_item, right_item in zip(left, right)
-        )
-
-    if isinstance(left, dict) and isinstance(right, dict):
-        return left.keys() == right.keys() and all(
-            _json_values_equal(left[key], right[key]) for key in left
-        )
-
-    return bool(left == right)
 
 
 def _allowed_values_validator(
@@ -1393,10 +1238,12 @@ def _is_json_multiple_of(value: t.Any, multiple: t.Any) -> bool:
     binary floating point); comparing through `Decimal(str(...))` recovers the
     author's decimal intent.
     """
-    try:
-        return (decimal.Decimal(str(value)) % decimal.Decimal(str(multiple))) == 0
-    except (decimal.InvalidOperation, decimal.DivisionByZero):
+    number = decimal.Decimal(str(value))
+    if not number.is_finite():
         return False
+    numerator, denominator = number.as_integer_ratio()
+    step_numerator, step_denominator = decimal.Decimal(str(multiple)).as_integer_ratio()
+    return (numerator * step_denominator) % (denominator * step_numerator) == 0
 
 
 def _multiple_of_validator(multiple: t.Any) -> t.Callable[[t.Any], t.Any]:
@@ -1417,11 +1264,15 @@ def _with_string_constraints(annotation: t.Any, schema: t.Dict[str, t.Any]) -> t
     if field_constraints:
         annotation = t.Annotated[annotation, Field(**field_constraints)]
     if "pattern" in schema:
-        annotation = _with_pattern_constraint(annotation, schema["pattern"])
+        annotation = _with_pattern_constraint(
+            annotation, schema["pattern"], schema.get("maxLength")
+        )
     return annotation
 
 
-def _with_pattern_constraint(annotation: t.Any, pattern: str) -> t.Any:
+def _with_pattern_constraint(
+    annotation: t.Any, pattern: str, max_length: t.Any = None
+) -> t.Any:
     """Prefer pydantic's native pattern; otherwise use the guarded matcher,
     which covers ECMA constructs such as look-around (legal in Draft 7, whose
     regex dialect is ECMA-262) only when they cannot backtrack catastrophically.
@@ -1433,9 +1284,7 @@ def _with_pattern_constraint(annotation: t.Any, pattern: str) -> t.Any:
     except Exception:  # noqa: BLE001 - pydantic raises SchemaError subclasses
         pass
 
-    matcher = _string_pattern_matcher(pattern)
-    if matcher is None:
-        return annotation
+    matcher = _string_pattern_matcher(pattern, max_length)
 
     def validate(value: t.Any) -> t.Any:
         if isinstance(value, str) and not matcher(value):
@@ -1448,16 +1297,12 @@ def _with_pattern_constraint(annotation: t.Any, pattern: str) -> t.Any:
 def _with_numeric_constraints(annotation: t.Any, schema: t.Dict[str, t.Any]) -> t.Any:
     field_constraints: t.Dict[str, t.Any] = {}
     if "minimum" in schema:
-        field_constraints["gt" if schema.get("exclusiveMinimum") is True else "ge"] = (
-            schema["minimum"]
-        )
+        field_constraints["ge"] = schema["minimum"]
     if _is_numeric(schema.get("exclusiveMinimum")):
         field_constraints["gt"] = schema["exclusiveMinimum"]
 
     if "maximum" in schema:
-        field_constraints["lt" if schema.get("exclusiveMaximum") is True else "le"] = (
-            schema["maximum"]
-        )
+        field_constraints["le"] = schema["maximum"]
     if _is_numeric(schema.get("exclusiveMaximum")):
         field_constraints["lt"] = schema["exclusiveMaximum"]
 
@@ -1465,66 +1310,9 @@ def _with_numeric_constraints(annotation: t.Any, schema: t.Dict[str, t.Any]) -> 
         annotation = t.Annotated[annotation, Field(**field_constraints)]
     if "multipleOf" in schema:
         annotation = t.Annotated[
-            annotation, AfterValidator(_multiple_of_validator(schema["multipleOf"]))
+            annotation, BeforeValidator(_multiple_of_validator(schema["multipleOf"]))
         ]
     return annotation
-
-
-def _check_numeric_keywords(schema: t.Dict[str, t.Any], value: t.Any) -> None:
-    minimum = schema.get("minimum")
-    if _is_numeric(minimum):
-        if schema.get("exclusiveMinimum") is True:
-            if value <= minimum:
-                raise ValueError(f"value must be greater than {minimum!r}")
-        elif value < minimum:
-            raise ValueError(f"value must be at least {minimum!r}")
-    exclusive_minimum = schema.get("exclusiveMinimum")
-    if _is_numeric(exclusive_minimum) and value <= exclusive_minimum:
-        raise ValueError(f"value must be greater than {exclusive_minimum!r}")
-
-    maximum = schema.get("maximum")
-    if _is_numeric(maximum):
-        if schema.get("exclusiveMaximum") is True:
-            if value >= maximum:
-                raise ValueError(f"value must be less than {maximum!r}")
-        elif value > maximum:
-            raise ValueError(f"value must be at most {maximum!r}")
-    exclusive_maximum = schema.get("exclusiveMaximum")
-    if _is_numeric(exclusive_maximum) and value >= exclusive_maximum:
-        raise ValueError(f"value must be less than {exclusive_maximum!r}")
-
-    if "multipleOf" in schema and not _is_json_multiple_of(value, schema["multipleOf"]):
-        raise ValueError(f"value is not a multiple of {schema['multipleOf']!r}")
-
-
-def _typeless_constraint_validator(
-    schema: t.Dict[str, t.Any],
-) -> t.Optional[t.Callable[[t.Any], t.Any]]:
-    """Draft 7 applies scalar constraints per instance type even without `type`."""
-    if not _SCALAR_CONSTRAINT_KEYWORDS.intersection(schema):
-        return None
-
-    pattern_matcher = (
-        _string_pattern_matcher(schema["pattern"]) if "pattern" in schema else None
-    )
-
-    def validate(value: t.Any) -> t.Any:
-        if isinstance(value, str):
-            if "minLength" in schema and len(value) < schema["minLength"]:
-                raise ValueError(
-                    f"string must contain at least {schema['minLength']} characters"
-                )
-            if "maxLength" in schema and len(value) > schema["maxLength"]:
-                raise ValueError(
-                    f"string must contain at most {schema['maxLength']} characters"
-                )
-            if pattern_matcher is not None and not pattern_matcher(value):
-                raise ValueError(f"string does not match pattern {schema['pattern']!r}")
-        if _is_numeric(value):
-            _check_numeric_keywords(schema, value)
-        return value
-
-    return validate
 
 
 def _apply_scalar_constraints(
@@ -1539,10 +1327,6 @@ def _apply_scalar_constraints(
         annotation = _with_string_constraints(annotation, schema)
     elif type_ in ("integer", "number"):
         annotation = _with_numeric_constraints(annotation, schema)
-    elif type_ is None:
-        validator = _typeless_constraint_validator(schema)
-        if validator is not None:
-            annotation = t.Annotated[annotation, AfterValidator(validator)]
 
     allowed: t.Optional[t.Tuple[t.Any, ...]] = None
     if "const" in schema and "enum" in schema:
@@ -1584,38 +1368,27 @@ def _schema_for_exact_validation(value: t.Any) -> t.Any:
     return value
 
 
-_EXACT_SCHEMA_MAP_KEYWORDS = frozenset(
-    {
-        "$defs",
-        "definitions",
-        "dependencies",
-        "patternProperties",
-        "properties",
-    }
-)
-_EXACT_SCHEMA_ARRAY_KEYWORDS = frozenset({"allOf", "anyOf", "oneOf"})
-_EXACT_SCHEMA_VALUE_KEYWORDS = frozenset(
-    {
-        "additionalItems",
-        "additionalProperties",
-        "contains",
-        "else",
-        "if",
-        "items",
-        "not",
-        "propertyNames",
-        "then",
-    }
-)
+# The Draft 7 schema positions, with `dependencies` and `items` folded into the
+# families whose shape they share at the nodes these walkers inspect.
+_EXACT_SCHEMA_MAP_KEYWORDS = (
+    SCHEMA_MAP_KEYWORDS - DRAFT_7_INACTIVE_KEYWORDS
+) | SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS
+_EXACT_SCHEMA_ARRAY_KEYWORDS = SCHEMA_ARRAY_KEYWORDS - DRAFT_7_INACTIVE_KEYWORDS
+_EXACT_SCHEMA_VALUE_KEYWORDS = (
+    SCHEMA_VALUE_KEYWORDS - DRAFT_7_INACTIVE_KEYWORDS
+) | SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS
 
 _REQUIRES_WHOLE_SCHEMA_VALIDATION = frozenset(
     {
+        "$schema",
         "$ref",
         "additionalItems",
         "contains",
         "dependencies",
         "else",
         "if",
+        "format",
+        "contentEncoding",
         "maxItems",
         "maxProperties",
         "minItems",
@@ -1637,37 +1410,6 @@ def _contains_compound_literal(schema: t.Dict[str, t.Any]) -> bool:
     if isinstance(enum, list):
         values.extend(enum)
     return any(isinstance(value, (dict, list)) for value in values)
-
-
-def _one_of_needs_exact_validation(options: t.Any) -> bool:
-    """Return whether two oneOf branches can accept the same JSON type."""
-    if not isinstance(options, list) or len(options) < 2:
-        return False
-
-    branch_types: t.List[t.Set[str]] = []
-    all_types = {"array", "boolean", "integer", "null", "number", "object", "string"}
-    for option in options:
-        if option is True or not isinstance(option, dict) or "type" not in option:
-            branch_types.append(set(all_types))
-            continue
-        if option is False:
-            branch_types.append(set())
-            continue
-        declared = option["type"]
-        types = {declared} if isinstance(declared, str) else set(declared)
-        if "number" in types:
-            types.add("integer")
-        branch_types.append(types)
-
-    return any(
-        left.intersection(right)
-        for index, left in enumerate(branch_types)
-        for right in branch_types[index + 1 :]
-    )
-
-
-def _combiner_has_assertion_siblings(schema: t.Dict[str, t.Any], keyword: str) -> bool:
-    return bool(_ASSERTION_KEYWORDS.intersection(schema) - {keyword})
 
 
 def _requires_whole_schema_validation(schema: t.Any) -> bool:
@@ -1702,9 +1444,6 @@ def _requires_whole_schema_validation(schema: t.Any) -> bool:
                 _requires_whole_schema_validation(value) for value in child.values()
             ):
                 return True
-        elif key in _EXACT_SCHEMA_ARRAY_KEYWORDS and isinstance(child, list):
-            if any(_requires_whole_schema_validation(value) for value in child):
-                return True
         elif key in _EXACT_SCHEMA_VALUE_KEYWORDS:
             values = child if isinstance(child, list) else [child]
             if any(_requires_whole_schema_validation(value) for value in values):
@@ -1715,7 +1454,6 @@ def _requires_whole_schema_validation(schema: t.Any) -> bool:
 
 def _needs_permissive_materialization(
     schema: t.Any,
-    visited: t.Optional[t.Set[int]] = None,
 ) -> bool:
     """Detect schemas whose exact validator must not pipe into a narrower type.
 
@@ -1726,36 +1464,34 @@ def _needs_permissive_materialization(
     """
     if isinstance(schema, bool) or not isinstance(schema, dict):
         return False
-    if visited is None:
-        visited = set()
-    if id(schema) in visited:
-        return False
-    visited.add(id(schema))
-
-    if "$ref" in schema or "allOf" in schema:
+    if (
+        "$ref" in schema
+        or "allOf" in schema
+        or "format" in schema
+        or "contentEncoding" in schema
+    ):
         return True
-    if schema.get("type") is None and (
-        _TYPELESS_TYPE_SCOPED_KEYWORDS.intersection(schema)
-        or {"if", "then", "else", "not"}.intersection(schema)
+    if (
+        schema.get("type") is None
+        and not {"anyOf", "oneOf"}.intersection(schema)
+        and (
+            _TYPELESS_TYPE_SCOPED_KEYWORDS.intersection(schema)
+            or {"if", "then", "else", "not"}.intersection(schema)
+        )
     ):
         return True
     for key, child in schema.items():
         if key in _EXACT_SCHEMA_MAP_KEYWORDS and isinstance(child, dict):
             if any(
-                _needs_permissive_materialization(value, visited)
-                for value in child.values()
+                _needs_permissive_materialization(value) for value in child.values()
             ):
                 return True
         elif key in _EXACT_SCHEMA_ARRAY_KEYWORDS and isinstance(child, list):
-            if any(
-                _needs_permissive_materialization(value, visited) for value in child
-            ):
+            if any(_needs_permissive_materialization(value) for value in child):
                 return True
         elif key in _EXACT_SCHEMA_VALUE_KEYWORDS:
             values = child if isinstance(child, list) else [child]
-            if any(
-                _needs_permissive_materialization(value, visited) for value in values
-            ):
+            if any(_needs_permissive_materialization(value) for value in values):
                 return True
     return False
 
@@ -1780,7 +1516,10 @@ def _relax_exact_model_fields(
 
         default = ... if model_field.is_required() else model_field.default
         field_definitions[internal_name] = (
-            t.Any,
+            t.Annotated[
+                t.Any,
+                _SourceJsonSchema(t.cast(t.Dict[str, t.Any], property_schema), schema),
+            ],
             Field(
                 default,
                 alias=model_field.alias,
@@ -1799,51 +1538,6 @@ def _relax_exact_model_fields(
     )  # ty: ignore[no-matching-overload]
 
 
-def _normalize_draft4_exclusive_bounds(value: t.Any) -> t.Any:
-    """Translate OpenAPI 3.0 boolean bounds without changing nearby keywords."""
-    if isinstance(value, bool) or not isinstance(value, dict):
-        return value
-
-    normalized: t.Dict[str, t.Any] = {}
-    for key, child in value.items():
-        if key in _EXACT_SCHEMA_MAP_KEYWORDS and isinstance(child, dict):
-            normalized[key] = {
-                name: _normalize_draft4_exclusive_bounds(schema)
-                for name, schema in child.items()
-            }
-        elif key in _EXACT_SCHEMA_ARRAY_KEYWORDS and isinstance(child, list):
-            normalized[key] = [
-                _normalize_draft4_exclusive_bounds(schema) for schema in child
-            ]
-        elif key in _EXACT_SCHEMA_VALUE_KEYWORDS:
-            if isinstance(child, list):
-                normalized[key] = [
-                    _normalize_draft4_exclusive_bounds(schema) for schema in child
-                ]
-            else:
-                normalized[key] = _normalize_draft4_exclusive_bounds(child)
-        else:
-            # Values under enum/const/default/examples are instance data, not
-            # schemas, and must remain byte-for-byte equivalent.
-            normalized[key] = child
-
-    if normalized.get("exclusiveMinimum") is True and _is_numeric(
-        normalized.get("minimum")
-    ):
-        normalized["exclusiveMinimum"] = normalized.pop("minimum")
-    elif isinstance(normalized.get("exclusiveMinimum"), bool):
-        normalized.pop("exclusiveMinimum")
-
-    if normalized.get("exclusiveMaximum") is True and _is_numeric(
-        normalized.get("maximum")
-    ):
-        normalized["exclusiveMaximum"] = normalized.pop("maximum")
-    elif isinstance(normalized.get("exclusiveMaximum"), bool):
-        normalized.pop("exclusiveMaximum")
-
-    return normalized
-
-
 def _exact_validation_multiple_of(
     _validator: t.Any,
     multiple: t.Any,
@@ -1856,249 +1550,6 @@ def _exact_validation_multiple_of(
         )
 
 
-# Schema-supplied regular expressions.
-#
-# Tool schemas are third-party input, and so are the strings matched against
-# their patterns: LLM tool arguments, including object keys. Python's `re`
-# backtracks, so a schema pattern such as `^(a+)+$` can freeze a worker on a
-# short argument. Every schema regex is evaluated through one of two helpers:
-#
-# - `_linear_pattern_matcher`: pydantic-core's Rust regex engine, which runs in
-#   time linear in the input. `patternProperties` keys use only this, because a
-#   key pattern decides routing and cannot be dropped.
-# - `_string_pattern_matcher`: the same engine, plus a guarded Python `re`
-#   fallback for the ECMA constructs the Rust engine rejects (look-around,
-#   backreferences). The fallback runs only when `_fallback_pattern_is_safe`
-#   proves the pattern cannot backtrack catastrophically, and only on input of
-#   at most `_BACKTRACKING_FALLBACK_MAX_INPUT` characters. Anything else is not
-#   enforced. Widening is safe: a hostile schema could omit the pattern.
-#
-# The static check matches the TypeScript SDK's fallback check.
-
-_PATTERN_CACHE_SIZE = 1024
-
-# Longer input is treated as matching on the `re` fallback. This bounds the
-# quadratic scan over start positions that unanchored search performs.
-_BACKTRACKING_FALLBACK_MAX_INPUT = 1000
-
-# A quantifier is "large" when it is unbounded or spans more than this many
-# repetitions (`m - n` in `{n,m}`).
-_LARGE_QUANTIFIER_SPAN = 16
-
-# Polynomial degree budget: one implicit factor for unanchored search, plus
-# the large quantifiers outside look-around, plus the most in one look-around.
-_MAX_FALLBACK_DEGREE = 2
-
-# Budget for the product of small quantifier spans and alternation widths.
-_MAX_FALLBACK_CHOICES = 64
-
-# Absolute explicit repeat bounds also limit zero-width assertion work.
-_MAX_FALLBACK_REPEAT_COUNT = 64
-
-
-@functools.lru_cache(maxsize=_PATTERN_CACHE_SIZE)
-def _linear_pattern_matcher(pattern: str) -> t.Optional[t.Callable[[str], bool]]:
-    """Unanchored (search) matcher on pydantic's linear-time Rust regex, or
-    None when that engine cannot compile `pattern`."""
-    try:
-        adapter = TypeAdapter(t.Annotated[str, Field(pattern=pattern)])
-    except Exception:  # noqa: BLE001 - pydantic raises SchemaError subclasses
-        return None
-
-    def match_with_pydantic(value: str) -> bool:
-        try:
-            adapter.validate_python(value, strict=True)
-        except ValidationError:
-            return False
-        return True
-
-    return match_with_pydantic
-
-
-def _pattern_supported_by_pydantic(pattern: str) -> bool:
-    return _linear_pattern_matcher(pattern) is not None
-
-
-def _load_regex_parser() -> t.Tuple[t.Any, t.Any]:
-    try:  # Python 3.11+
-        return (
-            importlib.import_module("re._parser"),
-            importlib.import_module("re._constants"),
-        )
-    except ImportError:  # Python 3.10; deprecated aliases from 3.11 on
-        return (
-            importlib.import_module("sre_parse"),
-            importlib.import_module("sre_constants"),
-        )
-
-
-_REGEX_PARSER, _REGEX_CONSTANTS = _load_regex_parser()
-_REGEX_REPEATS = frozenset(
-    op
-    for op in (
-        _REGEX_CONSTANTS.MAX_REPEAT,
-        _REGEX_CONSTANTS.MIN_REPEAT,
-        getattr(_REGEX_CONSTANTS, "POSSESSIVE_REPEAT", None),
-    )
-    if op is not None
-)
-_REGEX_LOOKAROUNDS = frozenset({_REGEX_CONSTANTS.ASSERT, _REGEX_CONSTANTS.ASSERT_NOT})
-_REGEX_ATOMS = frozenset(
-    {
-        _REGEX_CONSTANTS.ANY,
-        _REGEX_CONSTANTS.AT,
-        _REGEX_CONSTANTS.CATEGORY,
-        _REGEX_CONSTANTS.IN,
-        _REGEX_CONSTANTS.LITERAL,
-        _REGEX_CONSTANTS.NOT_LITERAL,
-    }
-)
-_REGEX_ATOMIC_GROUP = getattr(_REGEX_CONSTANTS, "ATOMIC_GROUP", None)
-
-
-class _BacktrackingRisk(Exception):
-    """The pattern may backtrack catastrophically under Python `re`."""
-
-
-class _FallbackPatternCheck:
-    """Conservative static check over a `re` parse tree.
-
-    False positives only leave a pattern unenforced, so every construct that
-    is not clearly bounded counts as a risk.
-    """
-
-    def __init__(self) -> None:
-        self.max_large_in_lookaround = 0
-        self.choices = 1
-
-    def multiply_choices(self, factor: int) -> None:
-        self.choices *= factor
-        if self.choices > _MAX_FALLBACK_CHOICES:
-            raise _BacktrackingRisk("too many backtracking choices")
-
-    def visit(
-        self,
-        subpattern: t.Any,
-        *,
-        in_repeat: bool,
-        in_lookaround: bool,
-    ) -> int:
-        """Return the large quantifiers in `subpattern` outside look-around."""
-        large = 0
-        for op, av in subpattern.data:
-            if op in _REGEX_REPEATS:
-                if in_repeat:
-                    raise _BacktrackingRisk("quantified group contains a quantifier")
-                low, high, body = av
-                if low > _MAX_FALLBACK_REPEAT_COUNT or (
-                    high != _REGEX_CONSTANTS.MAXREPEAT
-                    and high > _MAX_FALLBACK_REPEAT_COUNT
-                ):
-                    raise _BacktrackingRisk("repeat count exceeds the work budget")
-                if high == _REGEX_CONSTANTS.MAXREPEAT or (
-                    high - low > _LARGE_QUANTIFIER_SPAN
-                ):
-                    large += 1
-                elif high > low:
-                    self.multiply_choices(high - low + 1)
-                large += self.visit(body, in_repeat=True, in_lookaround=in_lookaround)
-            elif op == _REGEX_CONSTANTS.BRANCH:
-                if in_repeat:
-                    raise _BacktrackingRisk("quantified group contains alternation")
-                _, alternatives = av
-                self.multiply_choices(len(alternatives))
-                for alternative in alternatives:
-                    large += self.visit(
-                        alternative,
-                        in_repeat=in_repeat,
-                        in_lookaround=in_lookaround,
-                    )
-            elif op in _REGEX_LOOKAROUNDS:
-                if in_lookaround:
-                    raise _BacktrackingRisk("nested look-around")
-                _, body = av
-                self.max_large_in_lookaround = max(
-                    self.max_large_in_lookaround,
-                    self.visit(body, in_repeat=in_repeat, in_lookaround=True),
-                )
-            elif op == _REGEX_CONSTANTS.SUBPATTERN:
-                large += self.visit(
-                    av[-1], in_repeat=in_repeat, in_lookaround=in_lookaround
-                )
-            elif _REGEX_ATOMIC_GROUP is not None and op == _REGEX_ATOMIC_GROUP:
-                large += self.visit(
-                    av, in_repeat=in_repeat, in_lookaround=in_lookaround
-                )
-            elif op not in _REGEX_ATOMS:
-                # Backreferences (GROUPREF, GROUPREF_EXISTS) and anything this
-                # check does not model.
-                raise _BacktrackingRisk(f"unsupported regex construct {op}")
-        return large
-
-
-def _fallback_pattern_is_safe(pattern: str) -> bool:
-    """Whether Python `re` cannot backtrack catastrophically on `pattern`.
-
-    Rejects backreferences, quantified groups (look-around included) that
-    contain a quantifier or alternation, excessive explicit repeat bounds,
-    nested look-around, more than
-    `_MAX_FALLBACK_DEGREE` nested polynomial factors, and more than
-    `_MAX_FALLBACK_CHOICES` combined small-quantifier and alternation choices.
-
-    :raises re.error: `pattern` is not a valid Python regular expression.
-    """
-    parsed = _REGEX_PARSER.parse(pattern)
-    check = _FallbackPatternCheck()
-    try:
-        large_outside = check.visit(parsed, in_repeat=False, in_lookaround=False)
-    except _BacktrackingRisk:
-        return False
-    anchored = (
-        bool(parsed.data)
-        and parsed.data[0]
-        == (
-            _REGEX_CONSTANTS.AT,
-            _REGEX_CONSTANTS.AT_BEGINNING,
-        )
-        and not parsed.state.flags & re.MULTILINE
-    )
-    degree = (0 if anchored else 1) + large_outside + check.max_large_in_lookaround
-    return degree <= _MAX_FALLBACK_DEGREE
-
-
-@functools.lru_cache(maxsize=_PATTERN_CACHE_SIZE)
-def _string_pattern_matcher(pattern: str) -> t.Optional[t.Callable[[str], bool]]:
-    """Search-semantics matcher for a `pattern` string constraint, or None
-    (with a warning) when it cannot be enforced in bounded time."""
-    linear = _linear_pattern_matcher(pattern)
-    if linear is not None:
-        return linear
-
-    try:
-        safe = _fallback_pattern_is_safe(pattern)
-        compiled = re.compile(pattern)
-    except (re.error, OverflowError, RecursionError):
-        logger.warning(
-            "Ignoring JSON Schema pattern %r: not a valid Python regular expression",
-            pattern,
-        )
-        return None
-    if not safe:
-        logger.warning(
-            "Ignoring JSON Schema pattern %r: the linear-time regex engine does "
-            "not support it and Python's backtracking engine could stall on it",
-            pattern,
-        )
-        return None
-
-    def match_with_re(value: str) -> bool:
-        if len(value) > _BACKTRACKING_FALLBACK_MAX_INPUT:
-            return True
-        return compiled.search(value) is not None
-
-    return match_with_re
-
-
 def _exact_validation_pattern(
     _validator: Validator,
     pattern: t.Any,
@@ -2107,8 +1558,13 @@ def _exact_validation_pattern(
 ) -> t.Iterator[t.Any]:
     if not isinstance(instance, str) or not isinstance(pattern, str):
         return
-    matcher = _string_pattern_matcher(pattern)
-    if matcher is not None and not matcher(instance):
+    matcher = _string_pattern_matcher(pattern, _schema.get("maxLength"))
+    try:
+        matches = matcher(instance)
+    except ValueError as exc:
+        yield jsonschema_exceptions.ValidationError(str(exc))
+        return
+    if not matches:
         yield jsonschema_exceptions.ValidationError(
             f"{instance!r} does not match {pattern!r}"
         )
@@ -2222,7 +1678,7 @@ def _unsupported_unevaluated_properties(
 
 
 def _linear_unevaluated_properties(keyword: t.Any) -> t.Any:
-    """Rebind jsonschema's `unevaluatedProperties` (2019-09 and 2020-12) so its
+    """Rebind jsonschema's `unevaluatedProperties` (Draft 2020-12) so its
     `patternProperties` key matching uses `_LinearRegexModule`.
 
     The keyword's semantics are long and version-specific, so the original
@@ -2269,6 +1725,22 @@ def _linear_unevaluated_properties(keyword: t.Any) -> t.Any:
 _SAFE_REGEX_VALIDATOR_CLASSES: t.Set[t.Any] = set()
 
 
+def _exact_validation_format(
+    _validator: t.Any, format_name: t.Any, value: t.Any, _schema: t.Any
+) -> t.Iterator[jsonschema_exceptions.ValidationError]:
+    if not matches_json_schema_format(format_name, value):
+        yield jsonschema_exceptions.ValidationError(
+            f"{value!r} is not a valid {format_name!r} string"
+        )
+
+
+def _exact_validation_encoding(
+    _validator: t.Any, encoding: t.Any, value: t.Any, _schema: t.Any
+) -> t.Iterator[jsonschema_exceptions.ValidationError]:
+    if not matches_json_schema_encoding(encoding, value):
+        yield jsonschema_exceptions.ValidationError("string is not valid base64")
+
+
 @functools.lru_cache(maxsize=None)
 def _with_safe_regex_keywords(validator_class: t.Any) -> t.Any:
     """Extend a jsonschema validator class so no keyword evaluates a schema
@@ -2285,25 +1757,41 @@ def _with_safe_regex_keywords(validator_class: t.Any) -> t.Any:
         "additionalProperties": _safe_additional_properties,
         "pattern": _exact_validation_pattern,
         "patternProperties": _safe_pattern_properties,
+        "format": _exact_validation_format,
+        "multipleOf": _exact_validation_multiple_of,
+        "contentEncoding": _exact_validation_encoding,
     }
+    reference_validator = validator_class.VALIDATORS["$ref"]
+
+    def resolve_reference(
+        validator: t.Any, reference: t.Any, instance: t.Any, schema: t.Any
+    ) -> t.Any:
+        if isinstance(reference, str) and "#" in reference:
+            resource, fragment = reference.split("#", 1)
+            if not fragment.startswith("/"):
+                reference = resource + "#" + unquote(fragment)
+        return reference_validator(validator, reference, instance, schema)
+
+    overrides["$ref"] = resolve_reference
     unevaluated = validator_class.VALIDATORS.get("unevaluatedProperties")
     if unevaluated is not None:
         overrides["unevaluatedProperties"] = _linear_unevaluated_properties(unevaluated)
     return _install_safe_regex_evolve(
-        jsonschema_validators.extend(validator_class, overrides)
+        jsonschema_validators.extend(
+            validator_class,
+            overrides,
+            type_checker=validator_class.TYPE_CHECKER.redefine(
+                "number", lambda checker, value: _matches_json_type("number", value)
+            ),
+        )
     )
 
 
 @functools.lru_cache(maxsize=None)
-def _exact_validator_class() -> t.Any:
-    # Align multipleOf with the decimal-scaled checks in the Zod and Effect
-    # converters instead of raw float modulo.
-    return _install_safe_regex_evolve(
-        jsonschema_validators.extend(
-            _with_safe_regex_keywords(jsonschema_validators.Draft7Validator),
-            {"multipleOf": _exact_validation_multiple_of},
-        )
-    )
+def _exact_validator_class(
+    base: t.Any = jsonschema_validators.Draft7Validator,
+) -> t.Any:
+    return _with_safe_regex_keywords(base)
 
 
 def _install_safe_regex_evolve(validator_class: t.Any) -> t.Any:
@@ -2330,133 +1818,29 @@ def _install_safe_regex_evolve(validator_class: t.Any) -> t.Any:
     return validator_class
 
 
-# A bare registry resolves only references inside the schema document and
-# raises on anything else; jsonschema's default registry falls back to
-# fetching unknown URIs over the network.
-_LOCAL_ONLY_REGISTRY: Registry[t.Any] = Registry()  # ty: ignore[invalid-type-form]
-
-
-def _reject_external_references(schema: t.Any) -> None:
-    """Fail at conversion time on any `$ref` that is not a local JSON Pointer.
-
-    Only schema positions are walked; `const`, `default`, `enum`, and
-    `examples` hold instance data.
-    """
-    if isinstance(schema, list):
-        for item in schema:
-            _reject_external_references(item)
-        return
-    if not isinstance(schema, dict):
-        return
-    reference = schema.get("$ref")
-    if isinstance(reference, str) and not reference.startswith("#"):
-        raise ValueError(
-            f"External schema reference {reference!r} is not supported; "
-            "only local references (#/...) are resolved"
-        )
-    for keyword, value in schema.items():
-        if keyword in _SCHEMA_VALUED_KEYWORDS or keyword in _SCHEMA_LIST_KEYWORDS:
-            _reject_external_references(value)
-        elif keyword in _SCHEMA_MAP_KEYWORDS:
-            if isinstance(value, dict):
-                for entry in value.values():
-                    _reject_external_references(entry)
-        elif keyword == "items":
-            _reject_external_references(value)
-        elif keyword == "dependencies" and isinstance(value, dict):
-            for entry in value.values():
-                if isinstance(entry, (dict, bool)):
-                    _reject_external_references(entry)
-
-
-def _is_closed_object_branch(branch: t.Any) -> bool:
-    return (
-        isinstance(branch, dict)
-        and isinstance(branch.get("properties"), dict)
-        and len(branch["properties"]) > 0
-        and "additionalProperties" not in branch
-        and "patternProperties" not in branch
-        and "$ref" not in branch
-    )
-
-
-def _close_all_of_branches(schema: t.Any) -> t.Any:
-    """Apply the omitted-`additionalProperties` strictness rule once per `allOf`.
-
-    Draft 7 already lets sibling object branches accept each other's keys, so
-    the exact validator only needs the strictness a lone named-property object
-    would have had: the union of every branch's declared keys, applied at the
-    `allOf` node. Mirrors `parseAllOf` in @composio/json-schema-to-zod and
-    `openAllOfBranches` in @composio/json-schema-to-effect-schema.
-    """
-    if isinstance(schema, list):
-        return [_close_all_of_branches(item) for item in schema]
-    if not isinstance(schema, dict):
-        return schema
-
-    result: t.Dict[str, t.Any] = {}
-    for key, value in schema.items():
-        if key in _EXACT_SCHEMA_MAP_KEYWORDS and isinstance(value, dict):
-            result[key] = {
-                name: _close_all_of_branches(child) for name, child in value.items()
-            }
-        elif key in _EXACT_SCHEMA_ARRAY_KEYWORDS or key in _EXACT_SCHEMA_VALUE_KEYWORDS:
-            result[key] = _close_all_of_branches(value)
-        else:
-            result[key] = value
-
-    branches = schema.get("allOf")
-    if (
-        isinstance(branches, list)
-        and len(branches) >= 2
-        and all(_is_closed_object_branch(branch) for branch in branches)
-        and not {"properties", "patternProperties", "additionalProperties"}
-        & set(schema)
-    ):
-        result["properties"] = {
-            name: True for branch in branches for name in branch["properties"]
-        }
-        result["additionalProperties"] = False
-    return result
-
-
-def _reject_unsupported_pattern_properties(
-    schema: t.Any,
-    root_schema: t.Dict[str, t.Any],
-) -> None:
-    """Fail at conversion time on any reachable `patternProperties` key the
-    linear-time engine cannot match."""
-    for candidate in _iter_reachable_schemas(schema, root_schema):
-        pattern_properties = candidate.get("patternProperties")
-        if isinstance(pattern_properties, dict):
-            for pattern in pattern_properties:
-                _compile_pattern_property(pattern)
-
-
 def _validate_json_schema(
-    schema: t.Dict[str, t.Any],
+    schema: t.Union[bool, t.Dict[str, t.Any]],
     root_schema: t.Dict[str, t.Any],
 ) -> t.Callable[[t.Any], t.Any]:
     """Compile an exact JSON Schema acceptance check for a Pydantic model."""
-    validation_schema = _close_all_of_branches(
-        _normalize_draft4_exclusive_bounds(_schema_for_exact_validation(schema))
+    # Exact validation sees the same closed objects as native conversion.
+    validation_root = prepare_json_schema_object_policy(
+        _schema_for_exact_validation(root_schema)
     )
-    validation_root = _close_all_of_branches(
-        _normalize_draft4_exclusive_bounds(_schema_for_exact_validation(root_schema))
+    validation_schema = prepare_json_schema_object_policy(
+        _schema_for_exact_validation(schema), root_schema=validation_root
     )
-    _reject_external_references(validation_root)
-    _reject_external_references(validation_schema)
     # The SDK contract is Draft 7 plus the OpenAPI 3.0 boolean spelling for
     # exclusive bounds. Falling the entire document back to Draft 4 would make
     # `contains`, `const`, `if`/`then`/`else`, and `propertyNames` disappear.
     # Schema regexes (`pattern`, `patternProperties`, `additionalProperties`
     # key matching) never run on unbounded Python `re`, which is exponential
     # on inputs such as `(a+)+$`.
-    _reject_unsupported_pattern_properties(validation_schema, validation_root)
-    validator_class = _exact_validator_class()
+    _validate_dynamic_object_policies(validation_schema, validation_root)
+    validator_class = _exact_validator_class(_validator_class_for(validation_root))
     validator = validator_class(
         validation_root,
-        registry=_LOCAL_ONLY_REGISTRY,
+        registry=SchemaReferenceResolver(validation_root).registry,
     ).evolve(schema=validation_schema)
 
     def validate(value: t.Any) -> t.Any:
@@ -2470,6 +1854,16 @@ def _validate_json_schema(
     return validate
 
 
+def _contains_reference_data(value: t.Any) -> bool:
+    if isinstance(value, dict):
+        return "$ref" in value or any(
+            _contains_reference_data(child) for child in value.values()
+        )
+    if isinstance(value, list):
+        return any(_contains_reference_data(child) for child in value)
+    return False
+
+
 def _with_exact_validation_annotation(
     annotation: t.Any,
     schema: t.Dict[str, t.Any],
@@ -2477,10 +1871,29 @@ def _with_exact_validation_annotation(
 ) -> t.Type[t.Any]:
     """Validate the raw value before Pydantic coercion or default handling."""
     validate_schema = _validate_json_schema(schema, root_schema)
-    return t.cast(
-        t.Type[t.Any],
-        t.Annotated[annotation, BeforeValidator(validate_schema)],
+    defaults = DefaultPlan(
+        schema, root_schema, lambda node: _validate_json_schema(node, root_schema)
     )
+    source = _SourceJsonSchema(schema, root_schema)
+    projected = _project_source_schema(source)
+
+    def materialize(value: t.Any, handler: t.Any) -> t.Any:
+        value = validate_schema(value)
+        if not _PARSING_NATIVE_PROJECTION.get():
+            value = defaults.apply(value)
+        token = _PARSING_NATIVE_PROJECTION.set(True)
+        try:
+            try:
+                return handler(value)
+            except ValidationError:
+                return value
+        finally:
+            _PARSING_NATIVE_PROJECTION.reset(token)
+
+    metadata: t.List[t.Any] = [WrapValidator(materialize), source]
+    if not _contains_reference_data(projected):
+        metadata.append(WithJsonSchema(projected))
+    return t.cast(t.Type[t.Any], t.Annotated[(annotation, *metadata)])
 
 
 def _with_exact_validation(
@@ -2491,14 +1904,34 @@ def _with_exact_validation(
     """Keep model materialization while enforcing the source schema first."""
     validate_schema = _validate_json_schema(schema, root_schema)
 
-    def validate_source_schema(cls, value: t.Any) -> t.Any:
-        return validate_schema(value)
+    defaults = DefaultPlan(
+        schema, root_schema, lambda node: _validate_json_schema(node, root_schema)
+    )
 
-    validator = model_validator(mode="before")(
+    def validate_source_schema(cls, value: t.Any, handler: t.Any) -> t.Any:
+        value = validate_schema(value)
+        if not _PARSING_NATIVE_PROJECTION.get():
+            value = defaults.apply(value)
+        token = _PARSING_NATIVE_PROJECTION.set(True)
+        try:
+            return handler(value)
+        finally:
+            _PARSING_NATIVE_PROJECTION.reset(token)
+
+    validator = model_validator(mode="wrap")(
         t.cast(t.Any, classmethod(validate_source_schema))
     )
 
     name = model.__name__
+    source = _SourceJsonSchema(schema, root_schema)
+
+    def model_json_schema(cls, *args: t.Any, **kwargs: t.Any) -> t.Dict[str, t.Any]:
+        if _SOURCE_SCHEMA_ATTRIBUTE not in cls.__dict__:
+            raise InvalidSchemaError(
+                "Cannot export a derived Composio schema model; edit the JSON Schema and reconvert it."
+            )
+        return _model_source_schema(cls, cls.__dict__[_SOURCE_SCHEMA_ATTRIBUTE])
+
     return t.cast(
         t.Type[BaseModel],
         type(
@@ -2508,6 +1941,8 @@ def _with_exact_validation(
                 "__module__": __name__,
                 "__qualname__": name,
                 "_validate_source_schema": validator,
+                _SOURCE_SCHEMA_ATTRIBUTE: source,
+                "model_json_schema": classmethod(model_json_schema),
             },
         ),
     )
@@ -2615,6 +2050,8 @@ def _normalize_schema_for_library(schema: t.Any) -> t.Any:
 
     result: t.Dict[str, t.Any] = {}
     for key, value in schema.items():
+        if key == "default":
+            continue
         if key in _TYPE_ARRAY_CHILD_KEYWORDS_MAPS and isinstance(value, dict):
             result[key] = {
                 name: _normalize_schema_for_library(child)
@@ -2630,18 +2067,6 @@ def _normalize_schema_for_library(schema: t.Any) -> t.Any:
     pattern = result.get("pattern")
     if isinstance(pattern, str) and not _pattern_supported_by_pydantic(pattern):
         del result["pattern"]
-
-    # Draft-4 boolean exclusive flags: the library reads the boolean itself as
-    # the numeric bound (lt=True becomes "less than 1"). Translate them to the
-    # Draft 7 numeric spelling before the library sees them.
-    if result.get("exclusiveMinimum") is True and _is_numeric(result.get("minimum")):
-        result["exclusiveMinimum"] = result.pop("minimum")
-    elif isinstance(result.get("exclusiveMinimum"), bool):
-        del result["exclusiveMinimum"]
-    if result.get("exclusiveMaximum") is True and _is_numeric(result.get("maximum")):
-        result["exclusiveMaximum"] = result.pop("maximum")
-    elif isinstance(result.get("exclusiveMaximum"), bool):
-        del result["exclusiveMaximum"]
 
     # A one-member type array is the same as the bare type, and collapsing it
     # lets the constraint scoping below apply.
@@ -2696,6 +2121,7 @@ def _convert_with_library(
     # references must fail closed instead of silently changing the field to str.
     if schema.get("type") == "object":
         document_root = root_schema if root_schema is not None else schema
+        schema = prepare_json_schema_object_policy(schema, root_schema=document_root)
         if "const" in schema or "enum" in schema:
             # Object literals must retain their exact value; model defaults
             # would change it, and RootModel cannot use the extra-key mixin.
@@ -2773,6 +2199,8 @@ def _convert_with_library(
                 document_root,
             )
 
+        if not (isinstance(base_model, type) and issubclass(base_model, BaseModel)):
+            return _with_exact_validation_annotation(t.Any, schema, document_root)
         base_model = _relax_exact_model_fields(schema, base_model)
         return _with_exact_validation(
             apply_object_policy(
@@ -2808,12 +2236,6 @@ def _convert_with_library(
         # Fallback to simple type
         return _convert_simple_type(schema)
 
-    except (SchemaError, CombinerError) as e:
-        logger.debug(
-            f"Library schema conversion failed: {e}, preserving exact validation"
-        )
-        document_root = root_schema if root_schema is not None else schema
-        return _with_exact_validation_annotation(t.Any, schema, document_root)
     except Exception as e:
         logger.debug(
             f"Unexpected error in schema conversion: {e}, preserving exact validation"
@@ -2874,14 +2296,11 @@ def _handle_toplevel_combiner(
         options = schema.get("anyOf", schema.get("oneOf", []))
         return _build_union_from_options(options, root_schema=root_schema)
 
-    # Fallback: use first option for allOf
-    if "allOf" in schema and schema["allOf"]:
-        return json_schema_to_pydantic_type(
-            schema["allOf"][0],
-            root_schema=root_schema,
-        )
-
-    return t.Any
+    # The caller supplies a nonempty combiner; the union cases returned above.
+    return json_schema_to_pydantic_type(
+        schema["allOf"][0],
+        root_schema=root_schema,
+    )
 
 
 def _build_union_from_options(
@@ -2891,14 +2310,11 @@ def _build_union_from_options(
 ) -> t.Type:
     """Build a Union type from a list of schema options."""
     pydantic_types = []
-    null_type = PYDANTIC_TYPE_TO_PYTHON_TYPE.get("null")
     has_null = False
 
     for option in options:
         ptype = json_schema_to_pydantic_type(option, root_schema=root_schema)
-        if ptype is None:
-            continue
-        if ptype == null_type or ptype is type(None):
+        if ptype is type(None):
             has_null = True
             continue
         pydantic_types.append(ptype)

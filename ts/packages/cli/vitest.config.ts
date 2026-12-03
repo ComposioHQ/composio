@@ -22,6 +22,11 @@ export default defineConfig({
         jsonSchemaToEffectSchemaDir,
         'src/index.ts'
       ),
+      '@composio/json-schema-to-zod/schema-policy': path.join(
+        jsonSchemaToZodDir,
+        'src/schema-policy.ts'
+      ),
+      '@composio/json-schema-to-zod/validation': path.join(jsonSchemaToZodDir, 'src/validation.ts'),
       '@composio/json-schema-to-zod': path.join(jsonSchemaToZodDir, 'src/index.ts'),
       'effect-errors': path.resolve(__dirname, './src/effect-errors'),
       // @composio/core uses package.json "imports" (#config_defaults, #platform, etc.)

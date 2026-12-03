@@ -86,15 +86,16 @@ describe('GoogleProvider regression: $ref in JSON Schema', () => {
     provider = new GoogleProvider();
   });
 
-  it('inlines internal $ref/$defs instead of stranding a dangling pointer', () => {
+  it('preserves a self-contained reference graph', () => {
     const wrapped = provider.wrapTool(refTool);
-
-    expect(containsInternalRef(wrapped.parametersJsonSchema)).toBe(false);
-    expect((wrapped.parametersJsonSchema as { required: string[] }).required).toContain('message');
+    expect(wrapped.parametersJsonSchema).toMatchObject({
+      properties: { message: { $ref: '#/$defs/Message' } },
+      $defs: { Message: { properties: { subject: { type: 'string' } } } },
+    });
   });
 
-  it('does not throw when $ref points into an undeclared $defs block', () => {
-    expect(() => provider.wrapTool(danglingRefTool)).not.toThrow();
+  it('rejects an unresolved reference during construction', () => {
+    expect(() => provider.wrapTool(danglingRefTool)).toThrow(/unresolved.*reference/i);
   });
 
   it('does not throw on a self-referential $defs schema', () => {

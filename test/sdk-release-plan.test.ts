@@ -8,7 +8,10 @@ import {
   type SdkReleasePlan,
 } from '../scripts/sdk-release/plan';
 import type { PythonMetadataOptions } from '../scripts/sdk-release/python-metadata';
-import { discoverPythonPackages as discoverEffect } from '../scripts/sdk-release/python-metadata';
+import {
+  discoverPythonPackages as discoverEffect,
+  pythonCoreRequirement,
+} from '../scripts/sdk-release/python-metadata';
 import {
   exists,
   readText,
@@ -80,11 +83,11 @@ async function fixture() {
   for (const provider of ['openai', 'outside']) {
     await writeText(
       `${cwd}/python/providers/${provider}/pyproject.toml`,
-      `[project]\nname = "composio-${provider}"\nversion = "0.31.0"\n`
+      `[project]\nname = "composio-${provider}"\nversion = "0.31.0"\ndependencies = ["composio>=0.30.0,<1"]\n`
     );
     await writeText(
       `${cwd}/python/providers/${provider}/setup.py`,
-      `from setuptools import setup\nsetup(name="composio_${provider}", version="0.31.0")\n`
+      `from setuptools import setup\nsetup(name="composio_${provider}", version="0.31.0", author="composio", install_requires=["composio"])\n`
     );
   }
   await symlink(await resolvePath('node_modules'), `${cwd}/node_modules`);
@@ -111,6 +114,19 @@ function versions(plan: SdkReleasePlan) {
 describe('SDK release planning', () => {
   test('Python-only fragments version private marker and every Python mirror without npm targets', async () => {
     const { cwd, note } = await fixture();
+    for (const filename of ['pyproject.toml', 'setup.py']) {
+      const file = `${cwd}/python/providers/outside/${filename}`;
+      const source = await readText(file);
+      await writeText(
+        file,
+        source.replace(
+          filename === 'setup.py' ? '["composio"]' : '["composio>=0.30.0,<1"]',
+          filename === 'setup.py'
+            ? '["composio", "other[extra]>=1"]'
+            : '["composio>=0.30.0,<1", "other[extra]>=1"]'
+        )
+      );
+    }
     await note('python-fix', { '@composio/python-sdk': 'patch' }, 'Fix connected account updates.');
     const plan = await createSdkReleasePlan(cwd);
     expect(versions(plan)).toEqual({ '@composio/python-sdk': '0.31.1' });
@@ -128,6 +144,15 @@ describe('SDK release planning', () => {
     ]);
     expect(packages.every(pkg => pkg.version === '0.31.1')).toBe(true);
     expect(await readText(`${cwd}/python/providers/outside/setup.py`)).toContain('0.31.1');
+    expect(await readText(`${cwd}/python/providers/outside/setup.py`)).toContain(
+      'install_requires=["composio>=0.31.1,<1", "other[extra]>=1"]'
+    );
+    expect(await readText(`${cwd}/python/providers/outside/setup.py`)).toContain(
+      'author="composio"'
+    );
+    expect(await readText(`${cwd}/python/providers/outside/pyproject.toml`)).toContain(
+      'dependencies = ["composio>=0.31.1,<1", "other[extra]>=1"]'
+    );
     expect(await readText(`${cwd}/python/setup.py`)).toBe(
       'from setuptools import setup\nsetup(name="composio")\n'
     );
@@ -391,4 +416,32 @@ test('a prerelease takes its PEP 440 spelling on PyPI and stable versions keep t
   expect(pythonVersion('0.31.1-beta.19087654321')).toBe('0.31.1b19087654321');
   expect(pythonVersion('0.31.1-canary.412')).toBe('0.31.1.dev412');
   expect(pythonVersion('0.31.1')).toBe('0.31.1');
+});
+
+test('committed Python provider pins match the requirement the release writes for the current core', async () => {
+  // The release rewrites these pins from the coordinated core version; this
+  // keeps the committed value reviewable and catches a hand edit that drifts.
+  const repository = await resolvePath('.');
+  const packages = await discoverPythonPackages(repository);
+  const core = packages.find(pkg => pkg.directory === 'python');
+  expect(core).toBeDefined();
+  const requirement = pythonCoreRequirement(core!.version);
+  const providers = packages.filter(pkg => pkg.directory !== 'python');
+  expect(providers.length).toBeGreaterThan(0);
+  for (const provider of providers) {
+    for (const filename of ['pyproject.toml', 'setup.py']) {
+      const source = await readText(`${repository}/${provider.directory}/${filename}`);
+      const lists = [...source.matchAll(/\b(?:install_requires|dependencies)\s*=\s*\[([^\]]*)\]/g)];
+      const pins = lists.flatMap(([, entries]) =>
+        [...entries!.matchAll(/["'](composio(?:[<>=!~][^"']*)?)["']/g)].map(match => match[1])
+      );
+      expect(pins, `${provider.directory}/${filename}`).toEqual([requirement]);
+    }
+  }
+});
+
+test('the Python core requirement admits the coordinated release up to its next major', () => {
+  expect(pythonCoreRequirement('0.35.0')).toBe('composio>=0.35.0,<1');
+  expect(pythonCoreRequirement('1.0.0')).toBe('composio>=1.0.0,<2');
+  expect(pythonCoreRequirement('1.0.0b123')).toBe('composio>=1.0.0b123,<2');
 });

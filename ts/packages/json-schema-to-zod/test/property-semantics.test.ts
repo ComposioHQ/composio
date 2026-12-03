@@ -29,6 +29,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { JsonSchema, Serializable } from '../src/types';
 import { builders } from './support/builders';
+import { createPatternMatcher, MAX_BACKTRACKING_INPUT_LENGTH } from '../src/utils/linear-pattern';
 
 const SCALAR_TYPES = ['string', 'integer', 'number', 'boolean', 'null'] as const;
 type ScalarType = (typeof SCALAR_TYPES)[number];
@@ -104,6 +105,12 @@ const scalarSchema: fc.Arbitrary<SchemaRecord> = fc
     ] as const) {
       if (parts[key] !== undefined) schema[key] = parts[key];
     }
+    if (
+      typeof schema.pattern === 'string' &&
+      createPatternMatcher(schema.pattern)?.kind === 'backtracking' &&
+      schema.maxLength === undefined
+    )
+      schema.maxLength = MAX_BACKTRACKING_INPUT_LENGTH;
     return schema;
   });
 

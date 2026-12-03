@@ -25,7 +25,10 @@ export interface Corpus {
 }
 
 export const corpus: Corpus = JSON.parse(
-  readFileSync(new URL('./fixtures/question-corpus.json', import.meta.url), 'utf8')
+  readFileSync(
+    new URL('../../../../../test/fixtures/json-schema/question-cases.json', import.meta.url),
+    'utf8'
+  )
 );
 
 export const corpusTool = (name: string): Tool => {

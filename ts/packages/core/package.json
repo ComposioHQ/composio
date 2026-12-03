@@ -125,7 +125,8 @@
     "test": "vitest run --exclude test/platform/convex.test.ts",
     "test:convex": "vitest run test/platform/convex.test.ts",
     "typecheck": "tsc --noEmit --skipLibCheck && tsc --noEmit --skipLibCheck -p tsconfig.type-tests.json",
-    "generate:docs": "tsx scripts/generate-docs.ts"
+    "generate:docs": "tsx scripts/generate-docs.ts",
+    "test:schema:coverage": "vitest run --config vitest.schema.config.ts --coverage"
   },
   "keywords": [],
   "author": "",
@@ -149,7 +150,7 @@
     "zod": "catalog:"
   },
   "peerDependencies": {
-    "zod": ">=3.25.76 <5"
+    "zod": ">=4.1.13 <5"
   },
   "dependencies": {
     "@composio/client": "catalog:",
@@ -160,8 +161,7 @@
     "picocolors": "catalog:",
     "pusher-js": "^8.6.0",
     "semver": "^7.8.6",
-    "undici": "^7.30.2",
-    "zod-to-json-schema": "catalog:"
+    "undici": "^7.30.2"
   },
   "gitHead": "4fae6e54d5c150fba955cc5fa314281da5a1e064",
   "repository": {

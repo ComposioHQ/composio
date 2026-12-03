@@ -4,7 +4,6 @@ import asyncio
 import socket
 
 import pytest
-
 from composio.client.types import Tool
 
 google_adk = pytest.importorskip("composio_google_adk")
@@ -71,8 +70,4 @@ def test_array_items_reach_the_adk_declaration(combiner, depth, monkeypatch):
 
     wrapped = google_adk.GoogleAdkProvider().wrap_tool(tool, execute_tool=execute_tool)
     declaration = wrapped._get_declaration()
-    expected_items = {} if depth else {"anyOf": [{"type": "string"}, {"type": "null"}]}
-    assert (
-        declaration.parameters_json_schema["properties"]["values"]["items"]
-        == expected_items
-    )
+    assert declaration.parameters_json_schema["properties"]["values"]["items"] == items

@@ -26,15 +26,16 @@
     "test": "vitest run",
     "typecheck:src": "tsc --noEmit -p ./tsconfig.src.json",
     "typecheck:test": "tsc --noEmit -p ./tsconfig.test.json",
-    "typecheck": "pnpm run typecheck:src && pnpm run typecheck:test"
+    "typecheck": "pnpm run typecheck:src && pnpm run typecheck:test",
+    "test:schema:coverage": "vitest run --coverage"
   },
   "license": "ISC",
   "dependencies": {
+    "@composio/json-schema-to-zod": "workspace:*",
     "@cfworker/json-schema": "^4.1.7",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@composio/json-schema-to-zod": "workspace:*",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",

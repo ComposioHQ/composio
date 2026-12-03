@@ -7,7 +7,7 @@
  * Requires COMPOSIO_API_KEY in environment.
  */
 import { Composio, experimental_createTool as createCustomTool } from '@composio/core';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 const apiKey = process.env.COMPOSIO_API_KEY;
 if (!apiKey) {

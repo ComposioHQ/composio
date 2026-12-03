@@ -1,5 +1,12 @@
-import type { RefsOf } from '../context';
-import { createPatternMatcher, patternMatches, type PatternMatcher } from './linear-pattern';
+import type { Refs } from '../context';
+import { MAX_PATTERN_LENGTH } from '../contract-constants';
+import {
+  createPatternMatcher,
+  MAX_BACKTRACKING_INPUT_LENGTH,
+  patternMatches,
+  splitFlagGroup,
+  type PatternMatcher,
+} from './linear-pattern';
 
 /**
  * Longest `pattern` / `patternProperties` key this package compiles. Tool
@@ -7,7 +14,7 @@ import { createPatternMatcher, patternMatches, type PatternMatcher } from './lin
  * far outside what a format constraint needs and is rejected before it can
  * cost anything at validation time.
  */
-export const MAX_PATTERN_LENGTH = 1024;
+export { MAX_PATTERN_LENGTH };
 
 export type InvalidPatternReason = 'syntax' | 'too-long' | 'unsupported';
 
@@ -39,18 +46,25 @@ export class InvalidPatternError extends Error {
 
 /**
  * A schema pattern as a `RegExp` whose matching cannot be made to backtrack
- * catastrophically. The native `source` stays intact, so JSON Schema emitted
- * from the Zod schema still carries the original pattern for the model, while
- * `test` and `exec` go through a {@link PatternMatcher}: RE2 where it can run
- * the pattern, otherwise a statically vetted, length-bounded native match, or
- * no check at all.
+ * catastrophically. `source` keeps the authored pattern, leading flag group
+ * included, so JSON Schema emitted from the Zod schema still carries the
+ * original pattern for the model, while `test` and `exec` go through a
+ * {@link PatternMatcher}: RE2 where it can run the pattern, otherwise a
+ * statically vetted, explicitly length-bounded native match.
  */
 export class SchemaPatternRegExp extends RegExp {
   readonly matcher: PatternMatcher;
+  readonly #flagGroup: string;
 
-  constructor(pattern: string, matcher: PatternMatcher = createPatternMatcher(pattern)) {
-    super(pattern);
+  constructor(pattern: string, matcher: PatternMatcher) {
+    const { flags, body } = splitFlagGroup(pattern);
+    super(body, flags);
     this.matcher = matcher;
+    this.#flagGroup = pattern.slice(0, pattern.length - body.length);
+  }
+
+  override get source(): string {
+    return this.#flagGroup + super.source;
   }
 
   override test(input: string): boolean {
@@ -64,8 +78,6 @@ export class SchemaPatternRegExp extends RegExp {
         return this.matcher.regex.exec(string) as RegExpExecArray | null;
       case 'backtracking':
         return patternMatches(this.matcher, string) ? this.matcher.regex.exec(string) : null;
-      case 'unenforced':
-        return null;
     }
   }
 
@@ -86,8 +98,8 @@ export class SchemaPatternRegExp extends RegExp {
  * object keys are as attacker-influenced as values. Patterns run on RE2,
  * which is linear-time. A `pattern` RE2 cannot express (lookaround) falls back
  * to the native engine only when it passes a conservative static check, and
- * only on bounded input; otherwise it is left unenforced, which widens the
- * schema no further than omitting the pattern would. A `patternProperties`
+ * only when the schema declares a supported input bound. Unsupported patterns
+ * fail at construction. A `patternProperties`
  * key decides which schema applies to a property, so it is never silently
  * skipped: one RE2 cannot express is rejected at conversion.
  *
@@ -98,7 +110,7 @@ export class SchemaPatternRegExp extends RegExp {
 export const compilePattern = (
   keyword: 'pattern' | 'patternProperties',
   pattern: string,
-  refs: Pick<RefsOf<unknown>, 'path'>
+  refs: Pick<Refs, 'path'> & { maxLength?: unknown }
 ): SchemaPatternRegExp => {
   const path = keyword === 'pattern' ? refs.path : [...refs.path, 'patternProperties', pattern];
 
@@ -113,13 +125,35 @@ export const compilePattern = (
   }
 
   try {
-    new RegExp(pattern);
+    const { flags, body } = splitFlagGroup(pattern);
+    new RegExp(body, flags);
   } catch (cause) {
-    const detail = cause instanceof Error ? cause.message : String(cause);
+    const detail = (cause as SyntaxError).message;
     throw new InvalidPatternError(keyword, pattern, path, 'syntax', detail, { cause });
   }
 
   const matcher = createPatternMatcher(pattern);
+  if (
+    !matcher ||
+    (keyword === 'pattern' &&
+      matcher.kind === 'backtracking' &&
+      !(
+        typeof refs.maxLength === 'number' &&
+        Number.isInteger(refs.maxLength) &&
+        refs.maxLength >= 0 &&
+        refs.maxLength <= MAX_BACKTRACKING_INPUT_LENGTH
+      ))
+  ) {
+    throw new InvalidPatternError(
+      keyword,
+      pattern,
+      path,
+      'unsupported',
+      !matcher
+        ? 'pattern requires unsafe backtracking'
+        : `native fallback requires maxLength at most ${MAX_BACKTRACKING_INPUT_LENGTH}`
+    );
+  }
   if (keyword === 'patternProperties' && matcher.kind !== 'linear') {
     throw new InvalidPatternError(
       keyword,

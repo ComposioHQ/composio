@@ -75,15 +75,17 @@ describe('GoogleAdkProvider', () => {
           filters: {
             type: 'object',
             properties: { since: { type: 'string', format: 'date-time' } },
+            additionalProperties: false,
           },
           metadata: { type: 'object', additionalProperties: true },
           channel: { const: 'email', examples: ['email'] },
         },
         required: ['owner'],
+        additionalProperties: false,
       });
     });
 
-    it('inlines $ref pointers', () => {
+    it('keeps bundled $defs and their $ref pointers', () => {
       const declaration = wrap({
         type: 'object',
         properties: { address: { $ref: '#/$defs/Address' } },
@@ -99,14 +101,17 @@ describe('GoogleAdkProvider', () => {
 
       expect(declaration.parametersJsonSchema).toEqual({
         type: 'object',
-        properties: {
-          address: {
+        properties: { address: { $ref: '#/$defs/Address' } },
+        required: ['address'],
+        additionalProperties: false,
+        $defs: {
+          Address: {
             type: 'object',
             properties: { city: { type: 'string' } },
             required: ['city'],
+            additionalProperties: false,
           },
         },
-        required: ['address'],
       });
     });
 
@@ -150,6 +155,14 @@ describe('GoogleAdkProvider', () => {
         owner: 'composiohq',
         label: 'bug',
       });
+    });
+
+    it('rejects arguments the source schema does not allow without executing the tool', async () => {
+      const execute = executor();
+      const wrapped = new GoogleAdkProvider().wrapTool(tool, execute);
+
+      await expect(call(wrapped, { owner: 42 })).rejects.toThrow(/GITHUB_LIST_ISSUES/);
+      expect(execute).not.toHaveBeenCalled();
     });
 
     it('parses arguments the model sent as a JSON string (issue #2406)', async () => {
