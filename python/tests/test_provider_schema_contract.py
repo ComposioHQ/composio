@@ -5,6 +5,7 @@ import copy
 import importlib
 import json
 import os
+import re
 from decimal import Decimal
 from urllib.parse import unquote
 
@@ -246,7 +247,7 @@ def test_provider_rejects_unsupported_schema_before_execution(name, case):
         "nonproductive-reference-cycle": r"(?i)reference.*(?:cycle|progress)",
         "unresolved-reference": r"(?i)(?:unresolved|cannot resolve).*reference",
         "invalid-composition": r"(?i)nonempty array",
-        "invalid-schema-map": r"Invalid JSON Schema (?:properties|patternProperties): expected an object",
+        "invalid-schema-map": rf"Invalid JSON Schema {re.escape(case.keyword)}: expected an object",
         "ambiguous-reference": r"(?i)ambiguous.*(?:reference|resource|anchor)",
     }
     with pytest.raises((ValueError, TypeError), match=messages[case.error]):
