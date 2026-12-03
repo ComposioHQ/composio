@@ -33,9 +33,8 @@ export default defineSchema({
     lastWebhookEventAt: v.optional(v.number()),
     /**
      * When the stored status was last known true: the start of the API fetch
-     * that produced it, the webhook event time, or the write time of a
-     * disconnect. Local expiry leaves it unchanged, so a later API snapshot
-     * or activation still wins.
+     * that produced it, or the write time of a webhook or disconnect. Local
+     * expiry leaves it unchanged, so a later API snapshot still wins.
      */
     stateAsOf: v.number(),
     createdAt: v.number(),
@@ -47,8 +46,9 @@ export default defineSchema({
     .index('by_status_created_at', ['status', 'createdAt']),
 
   /**
-   * Connected accounts removed locally, kept for a day so an API snapshot or
-   * webhook that started before the removal cannot recreate the row.
+   * Connected accounts Composio no longer has (disconnected here, or missing
+   * from a full sync), kept for a day so an API snapshot that started earlier
+   * cannot recreate them and a delayed webhook cannot change them.
    */
   removedConnectedAccounts: defineTable({
     connectedAccountId: v.string(),
