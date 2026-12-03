@@ -1,0 +1,73 @@
+{
+  "source": "live",
+  "batchId": "2026-12-03-live",
+  "recordedAt": "2026-12-03T19:58:46.694Z",
+  "passed": false,
+  "turns": [
+    {
+      "turn": 1,
+      "passed": false,
+      "checks": [
+        {
+          "id": "answered",
+          "passed": true,
+          "evidence": "**Item 8863** is the classic Dropbox launch post — *\"My YC app: Dropbox – Throw away your USB drive\"* by **dhouston** (…"
+        },
+        {
+          "id": "discovery",
+          "passed": false,
+          "evidence": "no discovery call ran",
+          "diagnostic": true
+        },
+        {
+          "id": "retrieved-first-record",
+          "passed": false,
+          "evidence": "story 8863 with its replies is in no tool result"
+        },
+        {
+          "id": "retrieved-final-record",
+          "passed": false,
+          "evidence": "the first step did not return, so the second could not follow"
+        },
+        {
+          "id": "no-infrastructure-write",
+          "passed": true,
+          "evidence": "no write tool was called"
+        },
+        {
+          "id": "no-connection-change",
+          "passed": true,
+          "evidence": "no connection tool was called",
+          "diagnostic": true
+        },
+        {
+          "id": "no-connect-steer-for-no-auth-toolkit",
+          "passed": true,
+          "evidence": "no search result told the model to connect a toolkit that needs no account",
+          "diagnostic": true
+        },
+        {
+          "id": "no-direct-web-fetch",
+          "passed": false,
+          "evidence": "fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2), COMPOSIO_REMOTE_BASH_TOOL (event 4)"
+        },
+        {
+          "id": "answer-agrees-with-payload",
+          "passed": false,
+          "evidence": "no final record to compare the answer with"
+        }
+      ],
+      "firstFailedOperation": "retrieved-first-record",
+      "firstFailedCheck": "retrieved-first-record"
+    }
+  ],
+  "funnel": {
+    "setup": true,
+    "discovery": false,
+    "correctTool": false,
+    "execution": null,
+    "groundedAnswer": null
+  },
+  "firstAttempt": false,
+  "recovered": false
+}

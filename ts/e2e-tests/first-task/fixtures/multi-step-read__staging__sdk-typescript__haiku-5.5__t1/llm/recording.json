@@ -1,0 +1,175 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "claude-haiku-5-5",
+        "turnIndex": 0,
+        "hasToolResult": false
+      },
+      "response": {
+        "usage": {
+          "input_tokens": 8617,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 178
+        },
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_SEARCH_TOOLS",
+            "arguments": "{\"queries\":[{\"use_case\":\"get Hacker News item by id with its comments\"}],\"session\":{\"generate_id\":true}}",
+            "id": "toolu_01FWw9QXFhMHEEZ76n7mvKuC"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "d7c363f0f085cb9b"
+      },
+      "firstTask": {
+        "id": "000-f86ca9dc166f",
+        "key": {
+          "model": "claude-haiku-5-5",
+          "turnIndex": 0,
+          "previousToolCallId": null,
+          "toolResultsSha256": null,
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "claude-haiku-5-5",
+        "turnIndex": 1,
+        "hasToolResult": true,
+        "toolCallId": "toolu_01FWw9QXFhMHEEZ76n7mvKuC"
+      },
+      "response": {
+        "usage": {
+          "input_tokens": 10594,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 137
+        },
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MANAGE_CONNECTIONS",
+            "arguments": "{\"toolkits\":[\"hackernews\"],\"session_id\":\"pour\"}",
+            "id": "toolu_01XANjMLhE9vNGZy1ycLbFSj"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "993fdb6b5d55e064"
+      },
+      "firstTask": {
+        "id": "001-017ad853448b",
+        "key": {
+          "model": "claude-haiku-5-5",
+          "turnIndex": 1,
+          "previousToolCallId": "toolu_01FWw9QXFhMHEEZ76n7mvKuC",
+          "toolResultsSha256": "4045cfeb1642d6ee28a0dcb6271231eb1dcad81a376447279463603413fd9803",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "claude-haiku-5-5",
+        "turnIndex": 2,
+        "hasToolResult": true,
+        "toolCallId": "toolu_01XANjMLhE9vNGZy1ycLbFSj"
+      },
+      "response": {
+        "usage": {
+          "input_tokens": 10895,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 307
+        },
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": "{\"tools\":[{\"tool_slug\":\"HACKERNEWS_GET_ITEM_WITH_ID\",\"arguments\":{\"item_id\":\"8863\",\"max_children\":10,\"max_depth\":1,\"truncate_text\":false}}],\"sync_response_to_workbench\":false,\"session_id\":\"pour\",\"current_step\":\"FETCHING_HN_ITEM\",\"current_step_metric\":\"0/1 items\",\"thought\":\"Fetch HN item 8863 with its direct replies untruncated.\"}",
+            "id": "toolu_01FdUKath8EZETT4mewwvJoq"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "69fc960340094f49"
+      },
+      "firstTask": {
+        "id": "002-8fb64cc57869",
+        "key": {
+          "model": "claude-haiku-5-5",
+          "turnIndex": 2,
+          "previousToolCallId": "toolu_01XANjMLhE9vNGZy1ycLbFSj",
+          "toolResultsSha256": "db36f4a4c6e3642d8401bf67376bc02604e38a1d20e964a53df7b524bb46abe0",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "claude-haiku-5-5",
+        "turnIndex": 3,
+        "hasToolResult": true,
+        "toolCallId": "toolu_01FdUKath8EZETT4mewwvJoq"
+      },
+      "response": {
+        "usage": {
+          "input_tokens": 13497,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 211
+        },
+        "content": "The first reply under item 8863 was written by **dhouston**, the same account that posted the story. The reply (comment 8865, posted April 4, 2007) says:\n\n> \"oh, and a mac port is coming :)\"\n\nItem 8863 is the story \"My YC app: Dropbox - Throw away your USB drive,\" which has 104 points and 32 total comments."
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "18d4486bd533e115"
+      },
+      "firstTask": {
+        "id": "003-e087e07d2163",
+        "key": {
+          "model": "claude-haiku-5-5",
+          "turnIndex": 3,
+          "previousToolCallId": "toolu_01FdUKath8EZETT4mewwvJoq",
+          "toolResultsSha256": "c923e6ff5074db0867f52c710ebf6a67688710cfc4d0613a4a7dfb60ca0783e4",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    }
+  ],
+  "$comment": "Recorded through AIMock by first-task. Do not edit by hand; record again. Load with startReplay: the firstTask keys are enforced there.",
+  "format": 1
+}
