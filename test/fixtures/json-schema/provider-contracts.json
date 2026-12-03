@@ -205,10 +205,10 @@
       "declaration": "json-schema",
       "modes": ["default"],
       "referencePolicy": "Preserve bundled internal resource graphs and productive child recursion. Reject unresolved/external references without a resolver and same-instance recursion without input progress at construction.",
-      "localValidation": "JSON Schema declaration transport. ADK applies no schema of its own to the arguments; invocation delegates to core source validation.",
+      "localValidation": "Complete effective source validation before the recording executor, retaining default materialization. ADK applies no schema of its own to the arguments.",
       "emissionAdapter": "FunctionTool._getDeclaration().parametersJsonSchema as ADK sends it in the Gemini function declaration",
       "invocationAdapter": "FunctionTool.runAsync with an ADK tool context and recording execute callback",
-      "behavioralTests": ["ts/packages/providers/google-adk/test/google-adk.test.ts"],
+      "behavioralTests": ["ts/packages/providers/google-adk/test/schema-contract.test.ts"],
       "canonicalSuites": [
         "test/fixtures/json-schema/object-cases.json",
         "test/fixtures/json-schema/semantic-cases.json"

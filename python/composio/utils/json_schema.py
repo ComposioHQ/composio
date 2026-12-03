@@ -9,34 +9,42 @@ emits tool parameter schemas with ``$ref``/``$defs`` indirection (``GMAIL_GET_
 ATTACHMENT`` is the canonical shape), so a ``file_uploadable``/``file_
 downloadable`` flag reachable only through a reference is silently missed.
 
-Resolving references *once* at the boundary — rather than teaching every walker
-to dereference — keeps the walkers reference-agnostic and gives all of them
-``$ref`` support for free, including keywords they never special-cased
-(``additionalProperties``, ``patternProperties``, ``prefixItems``, ``not``, …),
-because :func:`dereference_json_schema` walks containers reflectively.
+Reference resolution follows schema-valued keywords. Annotation payloads and
+literal values are copied without interpreting their contents as schemas.
 """
 
 from __future__ import annotations
 
+import re
 import typing as t
+from urllib.parse import unquote
 
 from composio.exceptions import JSONSchemaRefResolutionError
 from composio.utils.logging import get as get_logger
+from composio.utils.schema_contract_constants import (
+    MAX_DEREFERENCED_NODES,
+    MAX_NODE_DEPTH,
+    MAX_REF_CHAIN_DEPTH,
+)
+from composio.utils.schema_positions import (
+    ANNOTATION_KEYWORDS,
+    SchemaPosition,
+    dialect_child_position,
+    ignores_ref_siblings,
+    json_schema_draft,
+    json_values_equal,
+)
 
 logger = get_logger()
 
-# A ``$ref`` chain longer than this, or object nesting deeper than this, is
-# treated as pathological (cyclic data, a billion-laughs-style schema) and
-# raises rather than exhausting the interpreter's recursion limit. The caps
-# fire in both strict and lenient modes — leniency applies to *unresolvable*
-# refs, not to runaway expansion.
-MAX_REF_CHAIN_DEPTH = 100
-MAX_NODE_DEPTH = 512
-# Bounds the nodes one ``dereference_json_schema`` call visits. Inlining copies
-# a target once per ``$ref`` to it, so ``$defs`` whose entries each reference
-# the next one twice expand exponentially while staying under both depth caps.
-# The largest recorded Composio schemas visit about 2,600 nodes.
-MAX_DEREFERENCED_NODES = 100_000
+# The safety caps come from the shared contract (section 12). A ``$ref`` chain
+# longer than MAX_REF_CHAIN_DEPTH, or nesting deeper than MAX_NODE_DEPTH, is
+# treated as pathological and raises rather than exhausting the interpreter's
+# recursion limit. MAX_DEREFERENCED_NODES bounds the nodes one call visits:
+# inlining copies a target once per ``$ref`` to it, so ``$defs`` whose entries
+# each reference the next one twice expand exponentially while staying under
+# both depth caps. The caps fire in both strict and lenient modes — leniency
+# applies to *unresolvable* refs, not to runaway expansion.
 
 # In-band hint attached to the sentinel when lenient mode stands in for an
 # unresolvable ``$ref``. Makes the degradation visible to an LLM reading the
@@ -70,7 +78,7 @@ def _is_mapping(value: t.Any) -> bool:
     return isinstance(value, dict)
 
 
-def _decode_pointer_segment(segment: str) -> str:
+def decode_pointer_segment(segment: str) -> str:
     # Order matters: ``~01`` must decode to ``~1`` (literal), not ``/``.
     return segment.replace("~1", "/").replace("~0", "~")
 
@@ -92,16 +100,25 @@ def _try_resolve_pointer(root: t.Dict[str, t.Any], pointer: str) -> _Resolution:
         return _Resolution(ok=True, value=root)
     if not pointer.startswith("#/"):
         return _Resolution(ok=False, reason="malformed-pointer")
+    if re.search(r"%(?![0-9a-fA-F]{2})", pointer):
+        return _Resolution(ok=False, reason="malformed-pointer")
+    try:
+        fragment = unquote(pointer[2:], errors="strict")
+    except UnicodeDecodeError:
+        return _Resolution(ok=False, reason="malformed-pointer")
 
     cursor: t.Any = root
-    for raw_segment in pointer[2:].split("/"):
-        segment = _decode_pointer_segment(raw_segment)
+    for raw_segment in fragment.split("/"):
+        if re.search(r"~(?:[^01]|$)", raw_segment):
+            return _Resolution(ok=False, reason="malformed-pointer")
+        segment = decode_pointer_segment(raw_segment)
         if isinstance(cursor, list):
-            try:
-                index = int(segment)
-            except ValueError:
+            if not re.fullmatch(r"0|[1-9][0-9]*", segment):
+                return _Resolution(ok=False, reason="malformed-pointer")
+            if len(segment) > len(str(len(cursor))):
                 return _Resolution(ok=False, reason="missing-target", failed_at=segment)
-            if index < 0 or index >= len(cursor):
+            index = int(segment)
+            if index >= len(cursor):
                 return _Resolution(ok=False, reason="missing-target", failed_at=segment)
             cursor = cursor[index]
         elif isinstance(cursor, dict):
@@ -119,9 +136,7 @@ def _raise_resolution_error(pointer: str, resolution: _Resolution) -> t.NoReturn
             f"Unsupported $ref pointer: {pointer}",
             meta={"ref": pointer},
         )
-    meta: t.Dict[str, t.Any] = {"ref": pointer}
-    if resolution.failed_at is not None:
-        meta["failed_at"] = resolution.failed_at
+    meta: t.Dict[str, t.Any] = {"ref": pointer, "failed_at": resolution.failed_at}
     raise JSONSchemaRefResolutionError(
         f"Cannot resolve $ref {pointer}",
         meta=meta,
@@ -133,6 +148,7 @@ def dereference_json_schema(
     *,
     on_unresolved: UnresolvedRefStrategy = "throw",
     on_replace: t.Optional[OnReplace] = None,
+    on_cycle: t.Literal["sentinel", "throw"] = "sentinel",
 ) -> t.Any:
     """Inline internal ``$ref`` pointers (``#/$defs/...`` and legacy
     ``#/definitions/...``), returning a new schema; the input is never mutated.
@@ -154,12 +170,27 @@ def dereference_json_schema(
     if not _is_mapping(schema):
         return schema
 
+    from composio.exceptions import InvalidSchemaError
+    from composio.utils.schema_references import SchemaReferenceResolver
+
     root = t.cast(t.Dict[str, t.Any], schema)
+    resolver = SchemaReferenceResolver(root)
+    root_draft = json_schema_draft(root)
+    # A document uses one dialect (contract section 1), so the root decides
+    # whether keywords beside ``$ref`` apply.
+    ignores_siblings = ignores_ref_siblings(root)
     # Identity-based cycle guard for the *current* walk path. Python doesn't
     # suffer JS-style prototype pollution, so unlike the TS port there's no
     # need to filter ``__proto__``/``constructor`` keys while cloning.
     visiting: t.Set[int] = set()
     visited = 0
+
+    def cycle_replacement() -> t.Dict[str, t.Any]:
+        if on_cycle == "throw":
+            raise JSONSchemaRefResolutionError(
+                "JSON Schema finite projection cannot represent recursive references"
+            )
+        return _cycle_break_sentinel()
 
     # ``walk`` uses explicit loops (not comprehensions) so each level of schema
     # nesting costs exactly one Python stack frame. That keeps ``MAX_NODE_DEPTH``
@@ -168,9 +199,9 @@ def dereference_json_schema(
     # ``RecursionError`` (which is also caught at the call site as a backstop).
     def walk(
         node: t.Any,
-        visited_refs: t.FrozenSet[str],
         chain_depth: int,
         node_depth: int,
+        position: SchemaPosition = "schema",
     ) -> t.Any:
         nonlocal visited
         if node_depth >= MAX_NODE_DEPTH:
@@ -186,13 +217,18 @@ def dereference_json_schema(
         if isinstance(node, list):
             node_id = id(node)
             if node_id in visiting:
-                return _cycle_break_sentinel()
+                return cycle_replacement()
             visiting.add(node_id)
             try:
                 cloned_list: t.List[t.Any] = []
                 for item in node:
                     cloned_list.append(
-                        walk(item, visited_refs, chain_depth, node_depth + 1)
+                        walk(
+                            item,
+                            chain_depth,
+                            node_depth + 1,
+                            "schema" if position == "schema-array" else "value",
+                        )
                     )
                 return cloned_list
             finally:
@@ -203,20 +239,33 @@ def dereference_json_schema(
 
         node_id = id(node)
         if node_id in visiting:
-            return _cycle_break_sentinel()
+            return cycle_replacement()
         visiting.add(node_id)
         try:
-            ref = node.get("$ref")
+            ref = node.get("$ref") if position == "schema" else None
             ref = ref if isinstance(ref, str) else None
 
-            # External refs and non-``$ref`` nodes both pass through the same
-            # reflective clone path.
-            if ref is None or not ref.startswith("#"):
+            scoped_target = None
+            scoped_resolved = False
+            if ref is not None:
+                try:
+                    scoped_target = resolver.resolve(ref, node, require_schema=False)
+                    scoped_resolved = True
+                except InvalidSchemaError:
+                    pass
+            if ref is None or (not ref.startswith("#") and not scoped_resolved):
                 if ref is not None:
                     logger.warning("Leaving external $ref untouched: %s", ref)
                 cloned: t.Dict[str, t.Any] = {}
                 for key, value in node.items():
-                    cloned[key] = walk(value, visited_refs, chain_depth, node_depth + 1)
+                    if node_depth == 0 and key in ("$defs", "definitions"):
+                        continue
+                    cloned[key] = walk(
+                        value,
+                        chain_depth,
+                        node_depth + 1,
+                        dialect_child_position(position, key, value, root_draft),
+                    )
                 return cloned
 
             if chain_depth >= MAX_REF_CHAIN_DEPTH:
@@ -225,10 +274,14 @@ def dereference_json_schema(
                     f"({MAX_REF_CHAIN_DEPTH}): {ref}",
                     meta={"ref": ref},
                 )
-            if ref in visited_refs:
-                return _cycle_break_sentinel()
-
-            resolution = _try_resolve_pointer(root, ref)
+            if scoped_resolved:
+                resolution = _Resolution(ok=True, value=scoped_target)
+            else:
+                # The root walk only classifies the failure: a pointer missing
+                # from its own resource must not resolve against the root.
+                resolution = _try_resolve_pointer(root, ref)
+                if resolution.ok:
+                    resolution = _Resolution(ok=False, reason="missing-target")
             if resolution.ok:
                 target: t.Any = resolution.value
             elif on_unresolved == "sentinel":
@@ -241,25 +294,57 @@ def dereference_json_schema(
             else:
                 _raise_resolution_error(ref, resolution)
 
-            next_refs = visited_refs | {ref}
-            resolved = walk(target, next_refs, chain_depth + 1, node_depth + 1)
+            resolved = walk(target, chain_depth + 1, node_depth + 1, "schema")
 
-            # Shallow-merge sibling keywords next to ``$ref`` (Draft 2020-12:
-            # siblings win on collision). Draft 7 ignores them, but the Composio
-            # tool surface admits both, so we honor siblings for safety.
             siblings = {key: value for key, value in node.items() if key != "$ref"}
-            if not siblings or not _is_mapping(resolved):
+            if not siblings or ignores_siblings or resolved is False:
                 return resolved
-            merged = dict(resolved)
+            cloned_siblings = {}
             for key, value in siblings.items():
-                merged[key] = walk(value, visited_refs, chain_depth, node_depth + 1)
-            return merged
+                if node_depth == 0 and key in ("$defs", "definitions"):
+                    continue
+                cloned_siblings[key] = walk(
+                    value,
+                    chain_depth,
+                    node_depth + 1,
+                    dialect_child_position("schema", key, value, root_draft),
+                )
+            if resolved is True:
+                return cloned_siblings or True
+            if not _is_mapping(resolved):
+                return resolved
+            target_assertions = {
+                key: value
+                for key, value in resolved.items()
+                if key not in ANNOTATION_KEYWORDS
+            }
+            sibling_assertions = {
+                key: value
+                for key, value in cloned_siblings.items()
+                if key not in ANNOTATION_KEYWORDS
+            }
+            distinct_assertions = bool(
+                target_assertions and sibling_assertions
+            ) and not json_values_equal(target_assertions, sibling_assertions)
+            if distinct_assertions:
+                annotations = {
+                    key: value
+                    for key, value in {**resolved, **cloned_siblings}.items()
+                    if key in ANNOTATION_KEYWORDS
+                }
+                controls = {
+                    key: cloned_siblings[key]
+                    for key in ("$schema", "$id", "id", "$anchor")
+                    if key in cloned_siblings
+                }
+                return {**annotations, **controls, "allOf": [resolved, cloned_siblings]}
+            return {**resolved, **cloned_siblings}
         finally:
             visiting.discard(node_id)
 
     try:
-        out = walk(root, frozenset(), 0, 0)
-    except RecursionError as exc:  # pragma: no cover - depth cap normally fires first
+        out = walk(root, 0, 0)
+    except RecursionError as exc:
         raise JSONSchemaRefResolutionError(
             "JSON Schema nesting too deep to dereference"
         ) from exc

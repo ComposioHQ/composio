@@ -10,17 +10,103 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
+const repository = path.resolve(directory, '../../..');
 export const contractPath = path.join(directory, 'contract.json');
-export const outputs = {
-  typescript: path.join(directory, 'generated', 'contract-constants.ts'),
-  python: path.join(directory, 'generated', 'contract_constants.py'),
-};
+
+/**
+ * Every generated module. The two `generated/` modules carry the whole
+ * contract; each package module carries only the constants its production
+ * code imports, so no package reaches into `test/` at runtime.
+ */
+export const targets = [
+  {
+    id: 'typescript',
+    language: 'typescript',
+    file: path.join(directory, 'generated', 'contract-constants.ts'),
+  },
+  {
+    id: 'python',
+    language: 'python',
+    file: path.join(directory, 'generated', 'contract_constants.py'),
+  },
+  {
+    id: 'json-schema-to-zod',
+    language: 'typescript',
+    file: path.join(repository, 'ts/packages/json-schema-to-zod/src/contract-constants.ts'),
+    names: [
+      'DEFAULT_DIALECT',
+      'SUPPORTED_DIALECT_URIS',
+      'DIALECT_REFERENCE_SIBLINGS',
+      'SCHEMA_MAP_KEYWORDS',
+      'SCHEMA_ARRAY_KEYWORDS',
+      'SCHEMA_VALUE_KEYWORDS',
+      'SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS',
+      'SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS',
+      'LITERAL_DATA_KEYWORDS',
+      'UNSUPPORTED_KEYWORDS',
+      'INACTIVE_KEYWORDS',
+      'ASSERTED_FORMATS',
+      'MAX_DEREFERENCED_NODES',
+      'MAX_PATTERN_LENGTH',
+      'FALLBACK_MAX_INPUT_LENGTH',
+      'LARGE_QUANTIFIER_SPAN',
+      'MAX_FALLBACK_DEGREE',
+      'MAX_FALLBACK_CHOICES',
+      'MAX_FALLBACK_REPEAT_COUNT',
+    ],
+  },
+  {
+    id: 'core',
+    language: 'typescript',
+    file: path.join(repository, 'ts/packages/core/src/utils/jsonSchemaContract.ts'),
+    names: [
+      'MAX_REF_CHAIN_DEPTH',
+      'MAX_NODE_DEPTH',
+      'MAX_DEREFERENCED_NODES',
+      'MAX_NULL_CHECK_DEPTH',
+      'MAX_NULL_CHECK_NODES',
+    ],
+  },
+  {
+    id: 'composio-python',
+    language: 'python',
+    file: path.join(repository, 'python/composio/utils/schema_contract_constants.py'),
+    names: [
+      'SUPPORTED_DIALECT_URIS',
+      'DIALECT_REFERENCE_SIBLINGS',
+      'SCHEMA_MAP_KEYWORDS',
+      'SCHEMA_ARRAY_KEYWORDS',
+      'SCHEMA_VALUE_KEYWORDS',
+      'SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS',
+      'SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS',
+      'ANNOTATION_KEYWORDS',
+      'LITERAL_DATA_KEYWORDS',
+      'UNSUPPORTED_KEYWORDS',
+      'INACTIVE_KEYWORDS',
+      'MAX_REF_CHAIN_DEPTH',
+      'MAX_NODE_DEPTH',
+      'MAX_DEREFERENCED_NODES',
+      'MAX_NULL_CHECK_DEPTH',
+      'MAX_NULL_CHECK_NODES',
+      'MAX_PATTERN_LENGTH',
+      'FALLBACK_MAX_INPUT_LENGTH',
+      'LARGE_QUANTIFIER_SPAN',
+      'MAX_FALLBACK_DEGREE',
+      'MAX_FALLBACK_CHOICES',
+      'MAX_FALLBACK_REPEAT_COUNT',
+    ],
+  },
+];
+export const outputs = Object.fromEntries(targets.map(target => [target.id, target.file]));
 
 const banner = 'Generated from contract.json by generate-contract-constants.mjs. Do not edit.';
+// Package modules live far from the contract, so their banner names its path.
+const packageBanner =
+  'Generated from test/fixtures/json-schema/contract.json by generate-contract-constants.mjs. Do not edit.';
 const sorted = values => [...values].sort();
 
 /** The constants both languages expose, in a fixed order. */
-const constants = contract => {
+const allConstants = contract => {
   const { dialects, keywords, formats, limits, patterns } = contract;
   const dialectUris = list =>
     Object.fromEntries(list.map(dialect => [dialect.id, [...dialect.uris]]));
@@ -67,6 +153,16 @@ const constants = contract => {
   ];
 };
 
+/** The constants a target exposes, in the fixed contract order. */
+const constants = (contract, names) => {
+  const all = allConstants(contract);
+  if (names === undefined) return all;
+  const known = new Set(all.map(([name]) => name));
+  const unknown = names.filter(name => !known.has(name));
+  if (unknown.length > 0) throw new Error(`Unknown contract constants: ${unknown.join(', ')}`);
+  return all.filter(([name]) => names.includes(name));
+};
+
 const WIDTH = 88;
 const TS_WIDTH = 100;
 
@@ -110,11 +206,11 @@ const tsValue = (kind, value, lead) => {
   }
 };
 
-export const renderTypeScript = contract =>
+export const renderTypeScript = (contract, names) =>
   [
-    `// ${banner}`,
+    `// ${packageBanner}`,
     '',
-    ...constants(contract).map(([name, kind, value]) => {
+    ...constants(contract, names).map(([name, kind, value]) => {
       const head = `export const ${name} = `;
       const suffix = kind === 'number' ? ';' : ' as const;';
       return `${head}${tsValue(kind, value, head.length)}${suffix}`;
@@ -173,40 +269,43 @@ const pyValue = (kind, value, lead) => {
   }
 };
 
-export const renderPython = contract =>
+export const renderPython = (contract, names) =>
   [
-    `"""${banner}"""`,
+    `"""${names === undefined ? banner : packageBanner}"""`,
     '',
     'from types import MappingProxyType',
     '',
-    ...constants(contract).map(
+    ...constants(contract, names).map(
       ([name, kind, value]) => `${name} = ${pyValue(kind, value, name.length + 3)}`
     ),
     '',
   ].join('\n');
 
-export const render = contract => ({
-  typescript: renderTypeScript(contract),
-  python: renderPython(contract),
-});
+const renderers = { typescript: renderTypeScript, python: renderPython };
+
+/** Every target's module text, keyed by target id. */
+export const render = contract =>
+  Object.fromEntries(
+    targets.map(target => [target.id, renderers[target.language](contract, target.names)])
+  );
 
 const main = () => {
   const check = process.argv.includes('--check');
   const rendered = render(JSON.parse(readFileSync(contractPath, 'utf8')));
   const stale = [];
-  for (const [language, file] of Object.entries(outputs)) {
+  for (const { id, file } of targets) {
     let current;
     try {
       current = readFileSync(file, 'utf8');
     } catch {
       current = undefined;
     }
-    if (current === rendered[language]) continue;
+    if (current === rendered[id]) continue;
     if (check) {
       stale.push(path.relative(process.cwd(), file));
     } else {
       mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, rendered[language]);
+      writeFileSync(file, rendered[id]);
       console.log(`wrote ${path.relative(process.cwd(), file)}`);
     }
   }

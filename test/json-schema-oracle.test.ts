@@ -187,6 +187,9 @@ describe('oracle grading', () => {
     expect(formatAnnotations(property({ type: 'string', format: 'uuid' }))).toEqual({
       '/properties/value': { format: 'uuid', type: 'string' },
     });
+    expect(
+      formatAnnotations(property({ type: 'string', format: 'email' }, { const: { format: 'uri' } }))
+    ).toEqual({ '/properties/value': { format: 'email', type: 'string' } });
   });
 
   it('collects formats at active schema positions with escaped pointers', () => {

@@ -2926,7 +2926,7 @@
     },
     {
       "id": "properties-not-an-object-unsupported",
-      "description": "A malformed properties value is reported instead of emptied.",
+      "description": "A malformed properties value is reported by the strict projection, and construction rejects it.",
       "schema": {
         "type": "object",
         "properties": "not-a-map",
@@ -2939,7 +2939,8 @@
             "keyword": "properties"
           }
         ]
-      }
+      },
+      "constructionError": "invalid-schema-map"
     },
     {
       "id": "ref-with-siblings-kept",

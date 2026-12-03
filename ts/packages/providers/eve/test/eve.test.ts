@@ -50,7 +50,11 @@ describe('EveProvider', () => {
     const eveTool = wrapped.GITHUB_CREATE_ISSUE;
     expect(eveTool).toBeDefined();
     expect(eveTool.description).toBe('desc GITHUB_CREATE_ISSUE');
-    expect(eveTool.inputSchema).toEqual({ type: 'object', properties: { q: { type: 'string' } } });
+    expect(eveTool.inputSchema).toEqual({
+      type: 'object',
+      properties: { q: { type: 'string' } },
+      additionalProperties: false,
+    });
   });
 
   it("executes through Composio's executeTool", async () => {
@@ -84,8 +88,8 @@ describe('EveProvider', () => {
     expect(source).not.toHaveProperty('additionalProperties');
     expect(wrapped.GITHUB_CREATE_ISSUE.inputSchema).toEqual({
       type: 'object',
-      properties: { required: { type: 'string' } },
-      required: ['required'],
+      properties: { required: { type: 'string' }, optional: { type: ['string', 'null'] } },
+      required: ['required', 'optional'],
       additionalProperties: false,
     });
   });
@@ -106,7 +110,15 @@ describe('EveProvider', () => {
     const provider = new EveProvider({
       hooks: { remoteBash: ctx => ctx.deny('shell blocked') },
     });
-    const wrapped = provider.wrapTools([tool('COMPOSIO_REMOTE_BASH_TOOL')], execute);
+    const wrapped = provider.wrapTools(
+      [
+        {
+          ...tool('COMPOSIO_REMOTE_BASH_TOOL'),
+          inputParameters: { type: 'object', properties: { command: { type: 'string' } } },
+        },
+      ],
+      execute
+    );
 
     const result = await wrapped.COMPOSIO_REMOTE_BASH_TOOL.execute(
       { command: 'rm -rf /tmp/example' },

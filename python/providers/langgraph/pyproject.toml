@@ -14,7 +14,7 @@ classifiers = [
 ]
 dependencies = [
     "langgraph>=1.2.9,<2",
-    "composio",
+    "composio>=0.35.1,<1",
 ]
 
 [project.urls]

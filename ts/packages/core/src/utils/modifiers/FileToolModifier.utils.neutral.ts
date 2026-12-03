@@ -1,4 +1,33 @@
-import type { JSONSchemaProperty } from '../../types/tool.types';
+import type { JSONSchemaProperty, JSONSchemaValue } from '../../types/tool.types';
+import { jsonSchemaDraft, schemaChildPosition } from '@composio/json-schema-to-zod/schema-policy';
+
+type FileSchemaDraft = ReturnType<typeof jsonSchemaDraft>;
+
+const activePrefixItems = (schema: JSONSchemaProperty, draft: FileSchemaDraft) =>
+  schemaChildPosition('schema', 'prefixItems', schema.prefixItems, draft) === 'schema-array'
+    ? schema.prefixItems
+    : undefined;
+
+const activeAdditionalItems = (schema: JSONSchemaProperty, draft: FileSchemaDraft) =>
+  Array.isArray(schema.items) &&
+  schemaChildPosition('schema', 'additionalItems', schema.additionalItems, draft) === 'schema'
+    ? schema.additionalItems
+    : undefined;
+
+/** Selects the schema for one array position under the root document's dialect. */
+export const fileArrayItemSchema = (
+  schema: JSONSchemaProperty,
+  index: number,
+  draft: FileSchemaDraft
+): JSONSchemaValue | undefined => {
+  const prefix = activePrefixItems(schema, draft);
+  if (prefix && index < prefix.length) return prefix[index];
+  return Array.isArray(schema.items)
+    ? index < schema.items.length
+      ? schema.items[index]
+      : activeAdditionalItems(schema, draft)
+    : schema.items;
+};
 
 // Helper function to recognise plain objects
 export function isPlainObject(val: unknown): val is Record<string, unknown> {
@@ -9,7 +38,8 @@ export function isPlainObject(val: unknown): val is Record<string, unknown> {
  * Transforms a single JSON schema property, recursively handling nested properties,
  * anyOf, oneOf, and allOf.
  */
-const transformSchema = (property: JSONSchemaProperty): JSONSchemaProperty => {
+const transformSchema = (property: JSONSchemaValue, draft: FileSchemaDraft): JSONSchemaValue => {
+  if (typeof property === 'boolean') return property;
   if (property.file_uploadable) {
     // Transform file-uploadable property
     return {
@@ -23,30 +53,35 @@ const transformSchema = (property: JSONSchemaProperty): JSONSchemaProperty => {
 
   const newProperty = { ...property };
 
-  if (property.type === 'object' && property.properties) {
+  if (property.properties) {
     // Recursively transform nested properties
-    newProperty.properties = transformProperties(property.properties);
+    newProperty.properties = transformProperties(property.properties, draft);
   }
 
   if (property.anyOf) {
-    newProperty.anyOf = property.anyOf.map(transformSchema);
+    newProperty.anyOf = property.anyOf.map(schema => transformSchema(schema, draft));
   }
 
   if (property.oneOf) {
-    newProperty.oneOf = property.oneOf.map(transformSchema);
+    newProperty.oneOf = property.oneOf.map(schema => transformSchema(schema, draft));
   }
 
   if (property.allOf) {
-    newProperty.allOf = property.allOf.map(transformSchema);
+    newProperty.allOf = property.allOf.map(schema => transformSchema(schema, draft));
   }
 
   if (property.items) {
     if (Array.isArray(property.items)) {
-      newProperty.items = property.items.map(transformSchema);
+      newProperty.items = property.items.map(schema => transformSchema(schema, draft));
     } else {
-      newProperty.items = transformSchema(property.items);
+      newProperty.items = transformSchema(property.items, draft);
     }
   }
+
+  const prefix = activePrefixItems(property, draft);
+  if (prefix) newProperty.prefixItems = prefix.map(schema => transformSchema(schema, draft));
+  const additional = activeAdditionalItems(property, draft);
+  if (additional !== undefined) newProperty.additionalItems = transformSchema(additional, draft);
 
   return newProperty;
 };
@@ -60,48 +95,49 @@ const transformSchema = (property: JSONSchemaProperty): JSONSchemaProperty => {
  * @returns The transformed properties.
  */
 export const transformProperties = (
-  properties: Record<string, JSONSchemaProperty>
-): Record<string, JSONSchemaProperty> => {
-  const newProperties: Record<string, JSONSchemaProperty> = {};
-
-  for (const [key, property] of Object.entries(properties)) {
-    newProperties[key] = transformSchema(property);
-  }
-
-  return newProperties;
+  properties: Record<string, JSONSchemaValue>,
+  draft?: FileSchemaDraft
+): Record<string, JSONSchemaValue> => {
+  return Object.fromEntries(
+    Object.entries(properties).map(([key, property]) => [
+      key,
+      transformSchema(property, draft ?? jsonSchemaDraft(property)),
+    ])
+  );
 };
 
 /**
  * Recursively checks if a schema (or any of its variants) contains a specific file property.
  */
 export const schemaHasFileProperty = (
-  schema: JSONSchemaProperty | undefined,
-  property: 'file_uploadable' | 'file_downloadable'
+  schema: JSONSchemaValue | undefined,
+  property: 'file_uploadable' | 'file_downloadable',
+  draft: FileSchemaDraft = jsonSchemaDraft(schema)
 ): boolean => {
-  if (!schema) return false;
+  if (!schema || typeof schema === 'boolean') return false;
   if (schema[property]) return true;
 
   // Check nested properties
   if (schema.properties) {
     for (const prop of Object.values(schema.properties)) {
-      if (schemaHasFileProperty(prop, property)) return true;
+      if (schemaHasFileProperty(prop, property, draft)) return true;
     }
   }
 
   // Check anyOf/oneOf/allOf variants
   if (schema.anyOf) {
     for (const variant of schema.anyOf) {
-      if (schemaHasFileProperty(variant, property)) return true;
+      if (schemaHasFileProperty(variant, property, draft)) return true;
     }
   }
   if (schema.oneOf) {
     for (const variant of schema.oneOf) {
-      if (schemaHasFileProperty(variant, property)) return true;
+      if (schemaHasFileProperty(variant, property, draft)) return true;
     }
   }
   if (schema.allOf) {
     for (const variant of schema.allOf) {
-      if (schemaHasFileProperty(variant, property)) return true;
+      if (schemaHasFileProperty(variant, property, draft)) return true;
     }
   }
 
@@ -109,12 +145,21 @@ export const schemaHasFileProperty = (
   if (schema.items) {
     if (Array.isArray(schema.items)) {
       for (const item of schema.items) {
-        if (schemaHasFileProperty(item, property)) return true;
+        if (schemaHasFileProperty(item, property, draft)) return true;
       }
     } else {
-      if (schemaHasFileProperty(schema.items, property)) return true;
+      if (schemaHasFileProperty(schema.items, property, draft)) return true;
     }
   }
+
+  const prefix = activePrefixItems(schema, draft);
+  if (prefix) {
+    for (const item of prefix) {
+      if (schemaHasFileProperty(item, property, draft)) return true;
+    }
+  }
+  const additional = activeAdditionalItems(schema, draft);
+  if (additional !== undefined && schemaHasFileProperty(additional, property, draft)) return true;
 
   // Check `$ref` targets. Composio toolkits routinely express file flags
   // through a `$ref`/`$defs` indirection (e.g. GMAIL_GET_ATTACHMENT), and
@@ -126,7 +171,7 @@ export const schemaHasFileProperty = (
   for (const definitions of [schema.$defs, schema.definitions]) {
     if (!definitions) continue;
     for (const definition of Object.values(definitions)) {
-      if (schemaHasFileProperty(definition, property)) return true;
+      if (schemaHasFileProperty(definition, property, draft)) return true;
     }
   }
 
@@ -136,14 +181,14 @@ export const schemaHasFileProperty = (
 /**
  * Recursively checks if a schema (or any of its variants) contains file_uploadable properties.
  */
-export const schemaHasFileUploadable = (schema: JSONSchemaProperty | undefined): boolean => {
+export const schemaHasFileUploadable = (schema: JSONSchemaValue | undefined): boolean => {
   return schemaHasFileProperty(schema, 'file_uploadable');
 };
 
 /**
  * Recursively checks if a schema (or any of its variants) contains file_downloadable properties.
  */
-export const schemaHasFileDownloadable = (schema: JSONSchemaProperty | undefined): boolean => {
+export const schemaHasFileDownloadable = (schema: JSONSchemaValue | undefined): boolean => {
   return schemaHasFileProperty(schema, 'file_downloadable');
 };
 
@@ -163,23 +208,28 @@ export const DELETE_VALUE: unique symbol = Symbol('composio.delete-value');
  */
 export const isEmptyFileValue = (value: unknown): boolean => value === '';
 
-export const getSchemaVariants = (schema: JSONSchemaProperty | undefined): JSONSchemaProperty[] => [
-  ...(schema?.anyOf ?? []),
-  ...(schema?.oneOf ?? []),
-  ...(schema?.allOf ?? []),
-];
+export const getSchemaVariants = (schema: JSONSchemaValue | undefined): JSONSchemaProperty[] => {
+  if (!schema || typeof schema === 'boolean') return [];
+  return [...(schema.anyOf ?? []), ...(schema.oneOf ?? []), ...(schema.allOf ?? [])].filter(
+    (variant): variant is JSONSchemaProperty => typeof variant !== 'boolean'
+  );
+};
 
 /** Best-effort runtime shape match for selecting composed schema variants. */
-export const jsonSchemaTypeMatchesValue = (schema: JSONSchemaProperty, value: unknown): boolean => {
+export const jsonSchemaTypeMatchesValue = (
+  schema: JSONSchemaProperty,
+  value: unknown,
+  draft: FileSchemaDraft = jsonSchemaDraft(schema)
+): boolean => {
   const schemaType = schema.type;
 
   if (Array.isArray(schemaType)) {
-    return schemaType.some(type => jsonSchemaTypeMatchesValue({ ...schema, type }, value));
+    return schemaType.some(type => jsonSchemaTypeMatchesValue({ ...schema, type }, value, draft));
   }
 
   if (schemaType === undefined) {
     if (schema.properties) return isPlainObject(value);
-    if (schema.items) return Array.isArray(value);
+    if (schema.items || activePrefixItems(schema, draft)) return Array.isArray(value);
     return false;
   }
 
@@ -204,15 +254,22 @@ export const jsonSchemaTypeMatchesValue = (schema: JSONSchemaProperty, value: un
 };
 
 /** Mirrors the array-shape inference used by {@link jsonSchemaTypeMatchesValue}. */
-const isArrayShapedSchema = (schema: JSONSchemaProperty | undefined): boolean => {
-  if (!schema) return false;
+const isArrayShapedSchema = (
+  schema: JSONSchemaValue | undefined,
+  draft: FileSchemaDraft
+): boolean => {
+  if (!schema || typeof schema === 'boolean') return false;
   if (Array.isArray(schema.type)) return schema.type.includes('array');
-  return schema.type === 'array' || (schema.type === undefined && schema.items !== undefined);
+  return (
+    schema.type === 'array' ||
+    (schema.type === undefined &&
+      (schema.items !== undefined || activePrefixItems(schema, draft) !== undefined))
+  );
 };
 
 /** Mirrors the object-shape inference used by {@link jsonSchemaTypeMatchesValue}. */
-const isObjectShapedSchema = (schema: JSONSchemaProperty | undefined): boolean => {
-  if (!schema) return false;
+const isObjectShapedSchema = (schema: JSONSchemaValue | undefined): boolean => {
+  if (!schema || typeof schema === 'boolean') return false;
   if (Array.isArray(schema.type)) return schema.type.includes('object');
   return schema.type === 'object' || (schema.type === undefined && schema.properties !== undefined);
 };
@@ -223,16 +280,18 @@ const isObjectShapedSchema = (schema: JSONSchemaProperty | undefined): boolean =
  * variant to preserve historical behavior.
  */
 export const findSchemaVariantWithFileProperty = (
-  schema: JSONSchemaProperty | undefined,
+  schema: JSONSchemaValue | undefined,
   property: 'file_uploadable' | 'file_downloadable',
-  value: unknown
+  value: unknown,
+  draft: FileSchemaDraft = jsonSchemaDraft(schema)
 ): JSONSchemaProperty | undefined => {
   const candidates = getSchemaVariants(schema).filter(variant =>
-    schemaHasFileProperty(variant, property)
+    schemaHasFileProperty(variant, property, draft)
   );
 
   return (
-    candidates.find(candidate => jsonSchemaTypeMatchesValue(candidate, value)) ?? candidates[0]
+    candidates.find(candidate => jsonSchemaTypeMatchesValue(candidate, value, draft)) ??
+    candidates[0]
   );
 };
 
@@ -248,46 +307,61 @@ export const findSchemaVariantWithFileProperty = (
  */
 export const walkFileUploadableLeaves = async (
   value: unknown,
-  schema: JSONSchemaProperty | undefined,
-  leaf: (value: unknown) => Promise<unknown>
+  schema: JSONSchemaValue | undefined,
+  leaf: (value: unknown) => Promise<unknown>,
+  draft: FileSchemaDraft = jsonSchemaDraft(schema)
 ): Promise<unknown> => {
+  if (typeof schema === 'boolean') return value;
   if (schema?.file_uploadable) {
     return leaf(value);
   }
 
-  const uploadableVariant = findSchemaVariantWithFileProperty(schema, 'file_uploadable', value);
+  const uploadableVariant = findSchemaVariantWithFileProperty(
+    schema,
+    'file_uploadable',
+    value,
+    draft
+  );
   if (uploadableVariant) {
     // A scalar empty string cannot match an array-only file input, but callers
     // use it to mean "no files". Route it through the leaf handler so it is
     // omitted, unless another non-file variant explicitly accepts strings.
     const matchingNonFileVariant = getSchemaVariants(schema).some(
       variant =>
-        !schemaHasFileProperty(variant, 'file_uploadable') &&
-        jsonSchemaTypeMatchesValue(variant, value)
+        !schemaHasFileProperty(variant, 'file_uploadable', draft) &&
+        jsonSchemaTypeMatchesValue(variant, value, draft)
     );
+    if (matchingNonFileVariant && !jsonSchemaTypeMatchesValue(uploadableVariant, value, draft)) {
+      return value;
+    }
     if (
       isEmptyFileValue(value) &&
-      isArrayShapedSchema(uploadableVariant) &&
+      isArrayShapedSchema(uploadableVariant, draft) &&
       !matchingNonFileVariant
     ) {
       return leaf(value);
     }
-    return walkFileUploadableLeaves(value, uploadableVariant, leaf);
+    return walkFileUploadableLeaves(value, uploadableVariant, leaf, draft);
   }
 
   if (
     isEmptyFileValue(value) &&
-    isArrayShapedSchema(schema) &&
-    schemaHasFileProperty(schema, 'file_uploadable')
+    isArrayShapedSchema(schema, draft) &&
+    schemaHasFileProperty(schema, 'file_uploadable', draft)
   ) {
     return leaf(value);
   }
 
-  if (isObjectShapedSchema(schema) && schema?.properties && isPlainObject(value)) {
+  if (
+    typeof schema !== 'boolean' &&
+    isObjectShapedSchema(schema) &&
+    schema?.properties &&
+    isPlainObject(value)
+  ) {
     const transformed: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
       const propertySchema = Object.hasOwn(schema.properties, k) ? schema.properties[k] : undefined;
-      const walked = await walkFileUploadableLeaves(v, propertySchema, leaf);
+      const walked = await walkFileUploadableLeaves(v, propertySchema, leaf, draft);
       if (walked !== DELETE_VALUE) {
         // Define every key as an own data property so reserved JSON keys such
         // as `__proto__` remain enumerable without invoking its inherited
@@ -303,11 +377,12 @@ export const walkFileUploadableLeaves = async (
     return transformed;
   }
 
-  if (isArrayShapedSchema(schema) && schema?.items && Array.isArray(value)) {
+  if (schema && isArrayShapedSchema(schema, draft) && Array.isArray(value)) {
     // `items` can be a single schema or an array of schemas; we handle both.
-    const itemSchema = Array.isArray(schema.items) ? schema.items[0] : schema.items;
     const walked = await Promise.all(
-      value.map(item => walkFileUploadableLeaves(item, itemSchema as JSONSchemaProperty, leaf))
+      value.map((item, index) =>
+        walkFileUploadableLeaves(item, fileArrayItemSchema(schema, index, draft), leaf, draft)
+      )
     );
     return walked.filter(item => item !== DELETE_VALUE);
   }
@@ -326,7 +401,7 @@ export const walkFileUploadableLeaves = async (
  */
 export const dropEmptyFileUploads = (
   args: Record<string, unknown>,
-  schema: JSONSchemaProperty | undefined
+  schema: JSONSchemaValue | undefined
 ): Promise<unknown> =>
   walkFileUploadableLeaves(args, schema, async value =>
     isEmptyFileValue(value) ? DELETE_VALUE : value

@@ -62,7 +62,7 @@
     "typebox": "1.4.7"
   },
   "peerDependencies": {
-    "@composio/core": ">=0.10.0 <1.0.0",
+    "@composio/core": "workspace:^",
     "@earendil-works/pi-coding-agent": ">=0.79.0 <2.0.0"
   },
   "peerDependenciesMeta": {

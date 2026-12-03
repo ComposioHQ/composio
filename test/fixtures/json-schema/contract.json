@@ -142,9 +142,18 @@
     "leapSecondsAllowed": true
   },
   "extensions": [
-    { "keyword": "nullable", "meaning": "OpenAPI 3.0: true also accepts null" },
-    { "keyword": "min", "meaning": "alias for the lower bound matching the declared type" },
-    { "keyword": "max", "meaning": "alias for the upper bound matching the declared type" },
+    {
+      "keyword": "nullable",
+      "meaning": "OpenAPI 3.0: true also accepts null"
+    },
+    {
+      "keyword": "min",
+      "meaning": "alias for the lower bound matching the declared type"
+    },
+    {
+      "keyword": "max",
+      "meaning": "alias for the upper bound matching the declared type"
+    },
     {
       "keyword": "exclusiveMinimum",
       "meaning": "OpenAPI 3.0: boolean true makes minimum exclusive"
@@ -153,8 +162,14 @@
       "keyword": "exclusiveMaximum",
       "meaning": "OpenAPI 3.0: boolean true makes maximum exclusive"
     },
-    { "keyword": "format", "meaning": "int64 on a number type asserts an integer" },
-    { "keyword": "contentEncoding", "meaning": "base64 asserts base64 text" }
+    {
+      "keyword": "format",
+      "meaning": "int64 on a number type asserts an integer"
+    },
+    {
+      "keyword": "contentEncoding",
+      "meaning": "base64 asserts base64 text"
+    }
   ],
   "limits": {
     "maxRefChainDepth": 100,
@@ -179,6 +194,7 @@
     "unresolved-reference": "A local reference with no target, or any remote reference.",
     "ambiguous-reference": "Two resources or anchors claim the same identifier.",
     "invalid-composition": "allOf, anyOf, or oneOf is not a nonempty array.",
+    "invalid-schema-map": "An active properties, patternProperties, dependencies, or dependentSchemas map is not an object.",
     "invalid-default": "A default that cannot be applied: it fails its own schema, conflicts with another default, or expands without end."
   }
 }

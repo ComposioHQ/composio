@@ -61,6 +61,7 @@ describe('GoogleProvider', () => {
           description: mockTool.description,
           properties: mockTool.inputParameters?.properties || {},
           required: mockTool.inputParameters?.required || [],
+          additionalProperties: false,
         },
       });
     });
@@ -117,6 +118,7 @@ describe('GoogleProvider', () => {
         properties: {
           type: 'object',
           properties: { name: { type: 'string' } },
+          additionalProperties: false,
         },
       });
       expect(params.properties).not.toHaveProperty('type');
@@ -141,6 +143,7 @@ describe('GoogleProvider', () => {
         description: mockTool.description,
         properties,
         required: ['query'],
+        additionalProperties: false,
       });
     });
   });
@@ -166,6 +169,7 @@ describe('GoogleProvider', () => {
           description: mockTool.description,
           properties: mockTool.inputParameters?.properties || {},
           required: mockTool.inputParameters?.required || [],
+          additionalProperties: false,
         },
       });
 
@@ -177,6 +181,7 @@ describe('GoogleProvider', () => {
           description: anotherTool.description,
           properties: anotherTool.inputParameters?.properties || {},
           required: anotherTool.inputParameters?.required || [],
+          additionalProperties: false,
         },
       });
     });

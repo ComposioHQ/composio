@@ -310,7 +310,8 @@
         "$defs": {
           "Value": {
             "$schema": "http://json-schema.org/draft-07/schema#",
-            "type": "integer"
+            "type": "integer",
+            "dependentSchemas": []
           }
         },
         "properties": {
@@ -341,6 +342,66 @@
       },
       "error": "unsupported-vocabulary",
       "keyword": "$schema"
+    },
+    {
+      "id": "invalid-array-properties",
+      "schema": {
+        "type": "object",
+        "properties": [
+          {
+            "name": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "error": "invalid-schema-map",
+      "keyword": "properties"
+    },
+    {
+      "id": "invalid-string-patternProperties",
+      "schema": {
+        "type": "object",
+        "patternProperties": "^x_"
+      },
+      "error": "invalid-schema-map",
+      "keyword": "patternProperties"
+    },
+    {
+      "id": "invalid-dependencies-beside-default",
+      "schema": {
+        "type": "object",
+        "dependencies": true,
+        "default": {}
+      },
+      "error": "invalid-schema-map",
+      "keyword": "dependencies"
+    },
+    {
+      "id": "invalid-dependentSchemas-beside-default",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "dependentSchemas": [],
+        "default": {}
+      },
+      "error": "invalid-schema-map",
+      "keyword": "dependentSchemas"
+    },
+    {
+      "id": "invalid-nested-properties-beside-default",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "cfg": {
+            "type": "object",
+            "properties": [],
+            "default": {}
+          }
+        }
+      },
+      "error": "invalid-schema-map",
+      "keyword": "properties"
     }
   ]
 }

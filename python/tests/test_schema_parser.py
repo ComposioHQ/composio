@@ -8,9 +8,7 @@ particularly focusing on the required field propagation bug that was fixed.
 import typing as t
 
 import pytest
-from pydantic import BaseModel, TypeAdapter, ValidationError
-from pydantic.fields import PydanticUndefined
-
+from composio.exceptions import InvalidSchemaError
 from composio.utils.shared import (
     get_signature_format_from_schema_params,
     json_schema_to_fields_dict,
@@ -18,7 +16,11 @@ from composio.utils.shared import (
     json_schema_to_pydantic_field,
     json_schema_to_pydantic_type,
     pydantic_model_from_param_schema,
+    validate_and_serialize_tool_arguments,
 )
+from pydantic import BaseModel, TypeAdapter, ValidationError
+from pydantic.fields import PydanticUndefined
+
 from tests.fixtures.json_schema_conversion_corpus import find_case, load_object_cases
 
 
@@ -42,7 +44,7 @@ class TestJsonSchemaToPydanticField:
         )
 
         assert field_name == "test_field"
-        assert field_type is str
+        assert _materialized(field_type) is str
         assert field_info.default is PydanticUndefined  # Required field marker
 
     def test_simple_optional_field(self):
@@ -61,7 +63,7 @@ class TestJsonSchemaToPydanticField:
         )
 
         assert field_name == "optional_field"
-        assert field_type is str
+        assert _materialized(field_type) is str
         assert field_info.default == "default_value"
 
     @pytest.mark.unit
@@ -140,7 +142,7 @@ class TestJsonSchemaToPydanticField:
         )
 
         assert field_name == "validate_"
-        assert field_type is str
+        assert _materialized(field_type) is str
         assert field_info.alias == "validate"
         assert field_info.default is PydanticUndefined
 
@@ -190,8 +192,8 @@ class TestJsonSchemaToPydanticField:
             name, json_schema, required, skip_default=True
         )
 
-        # When skip_default=True, field should be required (default=PydanticUndefined)
-        assert field_info.default is PydanticUndefined
+        # Suppression removes the authored default while retaining optionality.
+        assert field_info.default is None
 
 
 class TestJsonSchemaToModel:
@@ -414,7 +416,7 @@ class TestPydanticModelFromParamSchema:
         result = pydantic_model_from_param_schema(param_schema)
         # Should return List[str] type
         assert hasattr(result, "__origin__")  # Generic type
-        assert result.__origin__ is list
+        assert _materialized(result).__origin__ is list
 
     def test_missing_title_error(self):
         """Test that missing title raises appropriate error."""
@@ -432,6 +434,10 @@ def _materialized(annotation: t.Any) -> t.Any:
     """Strip the exact-validation `Annotated` wrapper to reach the Pydantic type."""
     while t.get_origin(annotation) is t.Annotated:
         annotation = t.get_args(annotation)[0]
+    if t.get_origin(annotation) is t.Union:
+        return t.Union[
+            tuple(_materialized(member) for member in t.get_args(annotation))
+        ]
     return annotation
 
 
@@ -449,7 +455,7 @@ class TestJsonSchemaToPydanticType:
 
         for json_schema, expected_type in test_cases:
             result = json_schema_to_pydantic_type(json_schema)
-            assert result == expected_type
+            assert _materialized(result) == expected_type
 
     def test_anyof_null_only_preserves_nullability(self):
         """Test that anyOf with only null accepts no non-null value."""
@@ -465,7 +471,7 @@ class TestJsonSchemaToPydanticType:
 
         result = json_schema_to_pydantic_type(json_schema)
         assert hasattr(result, "__origin__")
-        assert result.__origin__ is list
+        assert _materialized(result).__origin__ is list
 
     def test_object_type_creates_nested_model(self):
         """Test that object types create nested Pydantic models."""
@@ -546,7 +552,7 @@ class TestJsonSchemaToPydanticType:
         """Test oneOf with single type returns the type directly."""
         json_schema = {"oneOf": [{"type": "string"}]}
         result = _materialized(json_schema_to_pydantic_type(json_schema))
-        assert result is str
+        assert _materialized(result) is str
         # Single type should not create a Union
         assert not hasattr(result, "__origin__")
 
@@ -631,7 +637,7 @@ class TestJsonSchemaToPydanticType:
 
         # The library gracefully falls back to string instead of raising an error
         result = json_schema_to_pydantic_type(json_schema)
-        assert result is str
+        assert _materialized(result) is str
 
     def test_anyof_nullable_object(self):
         """Test anyOf with object and null types (common for nullable fields)."""
@@ -685,7 +691,7 @@ class TestJsonSchemaToPydanticType:
         """Test anyOf with single type returns the type directly."""
         json_schema = {"anyOf": [{"type": "string"}]}
         result = _materialized(json_schema_to_pydantic_type(json_schema))
-        assert result is str
+        assert _materialized(result) is str
         assert not hasattr(result, "__origin__")
 
     def test_allof_single_option(self):
@@ -716,11 +722,9 @@ class TestJsonSchemaToPydanticType:
             adapter.validate_python(42)
 
     def test_allof_empty_options(self):
-        """Test allOf with empty options accepts any value."""
-        json_schema = {"allOf": []}
-        adapter = TypeAdapter(json_schema_to_pydantic_type(json_schema))
-        assert adapter.validate_python(42) == 42
-        assert adapter.validate_python({"anything": True}) == {"anything": True}
+        """An authored empty combiner is rejected by the supported schema profile."""
+        with pytest.raises(InvalidSchemaError, match="expected a nonempty array"):
+            json_schema_to_pydantic_type({"allOf": []})
 
 
 class TestJsonSchemaToFieldsDict:
@@ -745,8 +749,8 @@ class TestJsonSchemaToFieldsDict:
         name_type, name_field = fields_dict["name"]
         age_type, age_field = fields_dict["age"]
 
-        assert name_type is str
-        assert age_type is int
+        assert _materialized(name_type) is str
+        assert _materialized(age_type) is int
         assert name_field.default is PydanticUndefined  # Required
         assert age_field.default is None  # Optional
 
@@ -1076,7 +1080,7 @@ class TestBooleanSchemas:
         }
         result = _materialized(json_schema_to_pydantic_type(json_schema))
         # Should handle gracefully, false schema filtered out leaving just string
-        assert result is str
+        assert _materialized(result) is str
 
     @pytest.mark.unit
     @pytest.mark.schema
@@ -1168,7 +1172,7 @@ class TestBooleanSchemas:
         assert result.__origin__ is t.Union
 
 
-class TestBooleanDefaultCoercion:
+class TestAuthoredDefaultTypes:
     """Regression tests for PLEN-1311 - Boolean default type mismatch in LangchainProvider."""
 
     @pytest.mark.unit
@@ -1213,88 +1217,72 @@ class TestBooleanDefaultCoercion:
 
     @pytest.mark.unit
     @pytest.mark.schema
-    def test_anyof_boolean_null_with_string_default_coerced(self):
-        """
-        Test that string "true"/"false" defaults are coerced to boolean.
-
-        This handles cases where the API returns stringified boolean defaults.
-        """
+    def test_anyof_boolean_null_with_string_default_rejected(self):
+        """Preserve rejects invalid defaults; suppress keeps optional arguments omittable."""
         json_schema = {
             "title": "FindFileRequest",
             "type": "object",
             "properties": {
                 "supportsAllDrives": {
                     "anyOf": [{"type": "boolean"}, {"type": "null"}],
-                    "default": "true",  # String, should be coerced to True
+                    "default": "true",  # String, invalid authored boolean default
                     "description": "Whether to search all drives.",
                 },
             },
         }
 
-        model_class = json_schema_to_model(json_schema)
-
-        # Verify the model accepts boolean values
-        instance = model_class(supportsAllDrives=True)  # ty: ignore[pydantic-discarded-extra-argument]
-        assert instance.supportsAllDrives is True  # ty: ignore[missing-attribute]
-
-        # Verify the generated JSON schema has coerced default
-        generated_schema = model_class.model_json_schema()
-        prop = generated_schema["properties"]["supportsAllDrives"]
-
-        # Should NOT have string type
-        assert prop.get("type") != "string"
-
-        # Default should be coerced to boolean True
-        assert prop.get("default") is True
+        with pytest.raises(InvalidSchemaError, match="Invalid JSON Schema default"):
+            json_schema_to_model(json_schema)
+        suppressed = json_schema_to_model(json_schema, skip_default=True)
+        assert validate_and_serialize_tool_arguments(suppressed, {}) == {}
+        for prop in suppressed.model_json_schema()["properties"].values():
+            assert "default" not in prop
 
     @pytest.mark.unit
     @pytest.mark.schema
-    def test_anyof_boolean_null_with_string_false_default_coerced(self):
-        """
-        Test that string "false" default is coerced to boolean False.
-        """
+    def test_anyof_boolean_null_with_string_false_default_rejected(self):
+        """Preserve rejects invalid defaults; suppress keeps optional arguments omittable."""
         json_schema = {
             "title": "TestRequest",
             "type": "object",
             "properties": {
                 "enabled": {
                     "anyOf": [{"type": "boolean"}, {"type": "null"}],
-                    "default": "false",  # String, should be coerced to False
+                    "default": "false",  # String, invalid authored boolean default
                     "description": "Enable feature.",
                 },
             },
         }
 
-        model_class = json_schema_to_model(json_schema)
-        generated_schema = model_class.model_json_schema()
-        prop = generated_schema["properties"]["enabled"]
-
-        # Default should be coerced to boolean False
-        assert prop.get("default") is False
+        with pytest.raises(InvalidSchemaError, match="Invalid JSON Schema default"):
+            json_schema_to_model(json_schema)
+        suppressed = json_schema_to_model(json_schema, skip_default=True)
+        assert validate_and_serialize_tool_arguments(suppressed, {}) == {}
+        for prop in suppressed.model_json_schema()["properties"].values():
+            assert "default" not in prop
 
     @pytest.mark.unit
     @pytest.mark.schema
-    def test_integer_with_string_default_coerced(self):
-        """Test that string integer defaults are coerced."""
+    def test_integer_with_string_default_rejected(self):
+        """Preserve rejects invalid defaults; suppress keeps optional arguments omittable."""
         json_schema = {
             "title": "TestRequest",
             "type": "object",
             "properties": {
                 "page": {
                     "type": "integer",
-                    "default": "1",  # String, should be coerced to 1
+                    "default": "1",  # String, invalid authored integer default
                     "description": "Page number",
                 },
             },
         }
 
-        model_class = json_schema_to_model(json_schema)
-        generated_schema = model_class.model_json_schema()
-        prop = generated_schema["properties"]["page"]
-
-        # Default should be integer 1, not string "1"
-        assert prop.get("default") == 1
-        assert isinstance(prop.get("default"), int)
+        with pytest.raises(InvalidSchemaError, match="Invalid JSON Schema default"):
+            json_schema_to_model(json_schema)
+        suppressed = json_schema_to_model(json_schema, skip_default=True)
+        assert validate_and_serialize_tool_arguments(suppressed, {}) == {}
+        for prop in suppressed.model_json_schema()["properties"].values():
+            assert "default" not in prop
 
     @pytest.mark.unit
     @pytest.mark.schema
@@ -1321,8 +1309,8 @@ class TestBooleanDefaultCoercion:
 
     @pytest.mark.unit
     @pytest.mark.schema
-    def test_type_list_boolean_null_with_string_default_coerced(self):
-        """Stringified defaults are coerced when `type` is a list."""
+    def test_type_list_boolean_null_with_string_default_rejected(self):
+        """Preserve rejects invalid defaults; suppress keeps optional arguments omittable."""
         json_schema = {
             "title": "TestRequest",
             "type": "object",
@@ -1335,17 +1323,18 @@ class TestBooleanDefaultCoercion:
             },
         }
 
-        model_class = json_schema_to_model(json_schema)
-        generated_schema = model_class.model_json_schema()
-        prop = generated_schema["properties"]["enabled"]
-
-        assert prop.get("default") is False
+        with pytest.raises(InvalidSchemaError, match="Invalid JSON Schema default"):
+            json_schema_to_model(json_schema)
+        suppressed = json_schema_to_model(json_schema, skip_default=True)
+        assert validate_and_serialize_tool_arguments(suppressed, {}) == {}
+        for prop in suppressed.model_json_schema()["properties"].values():
+            assert "default" not in prop
 
     @pytest.mark.unit
     @pytest.mark.schema
     @pytest.mark.parametrize("combiner", ["anyOf", "oneOf", "allOf"])
-    def test_type_list_inside_combiner_with_string_default_coerced(self, combiner):
-        """A list-valued `type` inside a combiner branch also drives coercion."""
+    def test_type_list_inside_combiner_with_string_default_rejected(self, combiner):
+        """Preserve rejects invalid defaults; suppress keeps optional arguments omittable."""
         json_schema = {
             "title": "TestRequest",
             "type": "object",
@@ -1358,35 +1347,35 @@ class TestBooleanDefaultCoercion:
             },
         }
 
-        model_class = json_schema_to_model(json_schema)
-        generated_schema = model_class.model_json_schema()
-        prop = generated_schema["properties"]["limit"]
-
-        assert prop.get("default") == 5
+        with pytest.raises(InvalidSchemaError, match="Invalid JSON Schema default"):
+            json_schema_to_model(json_schema)
+        suppressed = json_schema_to_model(json_schema, skip_default=True)
+        assert validate_and_serialize_tool_arguments(suppressed, {}) == {}
+        for prop in suppressed.model_json_schema()["properties"].values():
+            assert "default" not in prop
 
     @pytest.mark.unit
     @pytest.mark.schema
-    def test_float_with_string_default_coerced(self):
-        """Test that string float defaults are coerced."""
+    def test_float_with_string_default_rejected(self):
+        """Preserve rejects invalid defaults; suppress keeps optional arguments omittable."""
         json_schema = {
             "title": "TestRequest",
             "type": "object",
             "properties": {
                 "rate": {
                     "type": "number",
-                    "default": "3.14",  # String, should be coerced to 3.14
+                    "default": "3.14",  # String, invalid authored number default
                     "description": "Rate value",
                 },
             },
         }
 
-        model_class = json_schema_to_model(json_schema)
-        generated_schema = model_class.model_json_schema()
-        prop = generated_schema["properties"]["rate"]
-
-        # Default should be float 3.14, not string "3.14"
-        assert prop.get("default") == 3.14
-        assert isinstance(prop.get("default"), float)
+        with pytest.raises(InvalidSchemaError, match="Invalid JSON Schema default"):
+            json_schema_to_model(json_schema)
+        suppressed = json_schema_to_model(json_schema, skip_default=True)
+        assert validate_and_serialize_tool_arguments(suppressed, {}) == {}
+        for prop in suppressed.model_json_schema()["properties"].values():
+            assert "default" not in prop
 
     @pytest.mark.unit
     @pytest.mark.schema
@@ -1437,8 +1426,8 @@ class TestBooleanDefaultCoercion:
 
     @pytest.mark.unit
     @pytest.mark.schema
-    def test_allof_boolean_with_string_default_coerced(self):
-        """Test that allOf with boolean type coerces string default."""
+    def test_allof_boolean_with_string_default_rejected(self):
+        """Preserve rejects invalid defaults; suppress keeps optional arguments omittable."""
         json_schema = {
             "title": "TestRequest",
             "type": "object",
@@ -1451,17 +1440,17 @@ class TestBooleanDefaultCoercion:
             },
         }
 
-        model_class = json_schema_to_model(json_schema)
-        generated_schema = model_class.model_json_schema()
-        prop = generated_schema["properties"]["flag"]
-
-        # Default should be coerced to boolean True
-        assert prop.get("default") is True
+        with pytest.raises(InvalidSchemaError, match="Invalid JSON Schema default"):
+            json_schema_to_model(json_schema)
+        suppressed = json_schema_to_model(json_schema, skip_default=True)
+        assert validate_and_serialize_tool_arguments(suppressed, {}) == {}
+        for prop in suppressed.model_json_schema()["properties"].values():
+            assert "default" not in prop
 
     @pytest.mark.unit
     @pytest.mark.schema
-    def test_invalid_boolean_string_not_coerced(self):
-        """Test that invalid boolean strings are not coerced and return as-is."""
+    def test_invalid_boolean_string_rejected(self):
+        """Preserve rejects invalid defaults; suppress keeps optional arguments omittable."""
         json_schema = {
             "title": "TestRequest",
             "type": "object",
@@ -1474,17 +1463,17 @@ class TestBooleanDefaultCoercion:
             },
         }
 
-        model_class = json_schema_to_model(json_schema)
-        generated_schema = model_class.model_json_schema()
-        prop = generated_schema["properties"]["flag"]
-
-        # Default should remain as string "invalid" since it can't be coerced
-        assert prop.get("default") == "invalid"
+        with pytest.raises(InvalidSchemaError, match="Invalid JSON Schema default"):
+            json_schema_to_model(json_schema)
+        suppressed = json_schema_to_model(json_schema, skip_default=True)
+        assert validate_and_serialize_tool_arguments(suppressed, {}) == {}
+        for prop in suppressed.model_json_schema()["properties"].values():
+            assert "default" not in prop
 
     @pytest.mark.unit
     @pytest.mark.schema
-    def test_empty_string_default_not_coerced(self):
-        """Test that empty string defaults are not coerced."""
+    def test_empty_string_default_rejected(self):
+        """Preserve rejects invalid defaults; suppress keeps optional arguments omittable."""
         json_schema = {
             "title": "TestRequest",
             "type": "object",
@@ -1497,12 +1486,12 @@ class TestBooleanDefaultCoercion:
             },
         }
 
-        model_class = json_schema_to_model(json_schema)
-        generated_schema = model_class.model_json_schema()
-        prop = generated_schema["properties"]["value"]
-
-        # Default should remain as empty string since it can't be coerced to int
-        assert prop.get("default") == ""
+        with pytest.raises(InvalidSchemaError, match="Invalid JSON Schema default"):
+            json_schema_to_model(json_schema)
+        suppressed = json_schema_to_model(json_schema, skip_default=True)
+        assert validate_and_serialize_tool_arguments(suppressed, {}) == {}
+        for prop in suppressed.model_json_schema()["properties"].values():
+            assert "default" not in prop
 
     @pytest.mark.unit
     @pytest.mark.schema
@@ -1538,37 +1527,19 @@ class TestBooleanDefaultCoercion:
 
     @pytest.mark.unit
     @pytest.mark.schema
-    def test_boolean_coercion_case_insensitive(self):
-        """Test that boolean coercion handles various case combinations."""
-        test_cases = [
-            ("TRUE", True),
-            ("True", True),
-            ("FALSE", False),
-            ("False", False),
-            ("YES", True),
-            ("Yes", True),
-            ("NO", False),
-            ("No", False),
-        ]
-
-        for string_value, expected_bool in test_cases:
-            json_schema = {
-                "title": "TestRequest",
+    def test_boolean_strings_are_invalid_defaults_in_every_case(self):
+        for value in ("TRUE", "True", "FALSE", "False", "YES", "Yes", "NO", "No"):
+            schema = {
                 "type": "object",
-                "properties": {
-                    "flag": {
-                        "type": "boolean",
-                        "default": string_value,
-                    },
-                },
+                "properties": {"flag": {"type": "boolean", "default": value}},
             }
-
-            model_class = json_schema_to_model(json_schema)
-            generated_schema = model_class.model_json_schema()
-            prop = generated_schema["properties"]["flag"]
-
-            assert prop.get("default") is expected_bool, (
-                f"Expected '{string_value}' to coerce to {expected_bool}"
+            with pytest.raises(InvalidSchemaError, match="Invalid JSON Schema default"):
+                json_schema_to_model(schema)
+            assert (
+                validate_and_serialize_tool_arguments(
+                    json_schema_to_model(schema, skip_default=True), {}
+                )
+                == {}
             )
 
 
@@ -1583,7 +1554,7 @@ class TestGetSignatureFormatFromSchemaParams:
 
     @classmethod
     def _annotation(cls, schema):
-        return cls._parameter(schema).annotation
+        return _materialized(cls._parameter(schema).annotation)
 
     @pytest.mark.unit
     @pytest.mark.schema
@@ -1723,7 +1694,7 @@ class TestGetSignatureFormatFromSchemaParams:
             (["string", "null"], {str, type(None)}),
             (["integer"], {int}),
             (["string", "integer"], {str, int}),
-            (["file", "null"], {t.Any, type(None)}),
+            (["file", "null"], {str, type(None)}),
         ],
     )
     def test_type_list_resolves(self, schema_type, expected_members):
@@ -1748,7 +1719,7 @@ class TestGetSignatureFormatFromSchemaParams:
         """A one-item type list keeps its scalar type's implicit default."""
         parameter = self._parameter({"properties": {"value": {"type": schema_type}}})
 
-        assert parameter.annotation is expected_annotation
+        assert _materialized(parameter.annotation) is expected_annotation
         assert parameter.default == expected_default
 
     @pytest.mark.unit
@@ -1769,7 +1740,7 @@ class TestGetSignatureFormatFromSchemaParams:
             {"properties": {"value": {"type": ["integer", "null"]}}}
         )
 
-        assert {int, type(None)} <= set(t.get_args(parameter.annotation))
+        assert {int, type(None)} <= set(t.get_args(_materialized(parameter.annotation)))
         assert parameter.default == ""
 
     @pytest.mark.unit
@@ -1920,7 +1891,7 @@ class TestSharedObjectCorpusThroughJsonSchemaToModel:
             "patternProperties": {"^value_": {"$ref": reference}},
         }
 
-        with pytest.raises(ValueError, match="schema reference"):
+        with pytest.raises(InvalidSchemaError, match="Schema reference"):
             json_schema_to_model(schema)
 
     def test_dynamic_schema_rejects_invalid_pattern(self) -> None:
@@ -1939,7 +1910,9 @@ class TestSharedObjectCorpusThroughJsonSchemaToModel:
             "patternProperties": {"^value_": {"$ref": "#/$defs/nested"}},
         }
 
-        with pytest.raises(ValueError, match="must be a local JSON Pointer"):
+        with pytest.raises(
+            InvalidSchemaError, match="Unresolved JSON Schema reference"
+        ):
             json_schema_to_model(schema)
 
     @pytest.mark.parametrize(
@@ -1999,5 +1972,7 @@ class TestSharedObjectCorpusThroughJsonSchemaToModel:
             "patternProperties": {"^value_": dynamic_schema},
         }
 
-        with pytest.raises(ValueError, match="must be a local JSON Pointer"):
+        with pytest.raises(
+            InvalidSchemaError, match="Unresolved JSON Schema reference"
+        ):
             json_schema_to_model(schema)

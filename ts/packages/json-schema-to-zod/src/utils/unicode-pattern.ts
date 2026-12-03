@@ -31,7 +31,7 @@ const scanGroups = (pattern: string): { count: number; named: boolean } => {
     } else if (char === '(') {
       if (pattern[index + 1] !== '?') {
         count++;
-      } else if (pattern[index + 2] === '<' && !'=!'.includes(pattern[index + 3] ?? '')) {
+      } else if (pattern[index + 2] === '<' && !'=!'.includes(pattern[index + 3])) {
         count++;
         named = true;
       }
@@ -87,7 +87,7 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
       } else if (
         char === '-' &&
         (previousAtomWasClassEscape ||
-          (pattern[index + 1] === '\\' && CHARACTER_CLASS_ESCAPES.has(pattern[index + 2] ?? '')))
+          (pattern[index + 1] === '\\' && CHARACTER_CLASS_ESCAPES.has(pattern[index + 2])))
       ) {
         rewritten += '\\-';
       } else {
@@ -136,7 +136,7 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
       rewritten += `\\${escaped}`;
       index += 2;
     } else if (escaped === 'c') {
-      const letter = pattern[index + 2] ?? '';
+      const letter = pattern[index + 2];
       if (/^[A-Za-z]$/.test(letter)) {
         rewritten += `\\c${letter}`;
         index += 3;
@@ -160,8 +160,8 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
         index += 2;
       }
     } else if (/^[0-9]$/.test(escaped)) {
-      const decimal = /^\d+/.exec(pattern.slice(index + 1))?.[0] ?? escaped;
-      if (escaped === '0' && !/^[0-9]$/.test(pattern[index + 2] ?? '')) {
+      const decimal = /^\d+/.exec(pattern.slice(index + 1))![0];
+      if (escaped === '0' && !/^[0-9]$/.test(pattern[index + 2])) {
         rewritten += '\\0';
         index += 2;
       } else if (!inClass && escaped !== '0' && Number(decimal) <= groupCount) {

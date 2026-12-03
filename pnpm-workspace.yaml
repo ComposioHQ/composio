@@ -301,16 +301,13 @@ auditConfig:
     # (3.25.76 is the newest 3.x), so no bump reaches it. Every production 4.x
     # resolution in the lockfile is >=4.6.6; what this ignore covers is zod
     # 3.25.76, which reaches the audit only through private e2e fixtures and
-    # examples: the zod-v3 compatibility runtimes pin it on purpose, and
-    # @mastra/core (capped at 1.53.0 above) pulls it through
-    # @mastra/schema-compat's zod-from-json-schema-v3 alias. A range override
-    # for 4.x is not used because pnpm also rewrites matching peer ranges such
-    # as `^3.25 || ^4`, which breaks the zod 3 fixtures' peers. Drop once zod
-    # ships a patched 3.x or those paths leave the graph.
+    # examples: @mastra/core (capped at 1.53.0 above) pulls it through
+    # @mastra/schema-compat's zod-from-json-schema dependency. Drop once zod
+    # ships a patched 3.x or that path leaves the graph.
     - GHSA-mrhx-c7xc-m3w5
     # picomatch ReDoS in repeated extglobs (high). 4.0.7 is the latest
     # published version and GitHub lists no patched release. Every flagged
     # production-audit path goes through @mastra/core in the private Anthropic
-    # and Mastra examples or the Mastra Zod 3/4 E2E fixtures. Remove this
+    # and Mastra examples or the Mastra Zod 4 E2E fixture. Remove this
     # exception once those paths resolve to a patched version.
     - GHSA-fc5q-39xc-vjpf

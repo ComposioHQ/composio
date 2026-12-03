@@ -14,7 +14,7 @@ classifiers = [
 ]
 dependencies = [
     "crewai>=1.15.42,<2.0.0",
-    "composio",
+    "composio>=0.35.1,<1",
 ]
 
 [project.urls]

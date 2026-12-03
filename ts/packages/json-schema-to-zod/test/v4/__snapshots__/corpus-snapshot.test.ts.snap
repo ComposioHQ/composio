@@ -9,8 +9,6 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "dataset_query": {
-          "additionalProperties": {},
-          "properties": {},
           "type": "object",
         },
       },
@@ -21,8 +19,6 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "root-free-form-absent-properties",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
-      "properties": {},
       "type": "object",
     },
   },
@@ -30,7 +26,6 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "root-free-form-empty-properties",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
       "properties": {},
       "type": "object",
     },
@@ -43,8 +38,6 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "properties": {
         "records": {
           "items": {
-            "additionalProperties": {},
-            "properties": {},
             "type": "object",
           },
           "type": "array",
@@ -60,8 +53,12 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "payload": {
-          "additionalProperties": {},
-          "properties": {},
+          "additionalProperties": false,
+          "patternProperties": {
+            "^count_": {
+              "type": "integer",
+            },
+          },
           "type": "object",
         },
       },
@@ -81,9 +78,6 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
           "items": {
             "additionalProperties": {
               "type": "number",
-            },
-            "propertyNames": {
-              "type": "string",
             },
             "type": "object",
           },
@@ -109,7 +103,7 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "explicit-additional-properties-true",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
+      "additionalProperties": true,
       "properties": {
         "name": {
           "type": "string",
@@ -138,7 +132,12 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "named-properties-with-pattern-properties",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x-": {
+          "type": "number",
+        },
+      },
       "properties": {
         "name": {
           "type": "string",
@@ -166,8 +165,11 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "pattern-only-object",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
-      "properties": {},
+      "patternProperties": {
+        "^s_": {
+          "type": "string",
+        },
+      },
       "type": "object",
     },
   },
@@ -175,8 +177,15 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "multiple-matching-patterns",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
-      "properties": {},
+      "patternProperties": {
+        "^a": {
+          "type": "string",
+        },
+        "b$": {
+          "minLength": 2,
+          "type": "string",
+        },
+      },
       "type": "object",
     },
   },
@@ -184,7 +193,13 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "declared-property-also-matching-a-pattern",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
+      "additionalProperties": false,
+      "patternProperties": {
+        "^x_": {
+          "minLength": 3,
+          "type": "string",
+        },
+      },
       "properties": {
         "x_id": {
           "type": "string",
@@ -197,7 +212,14 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "schema-valued-additional-applies-only-to-unmatched-keys",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
+      "additionalProperties": {
+        "type": "boolean",
+      },
+      "patternProperties": {
+        "^n_": {
+          "type": "number",
+        },
+      },
       "properties": {
         "name": {
           "type": "string",
@@ -223,8 +245,14 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "pattern-property-enum",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
-      "properties": {},
+      "patternProperties": {
+        "^status_": {
+          "enum": [
+            "ready",
+            "done",
+          ],
+        },
+      },
       "type": "object",
     },
   },
@@ -232,8 +260,23 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "pattern-property-strict-nested-array",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
-      "properties": {},
+      "patternProperties": {
+        "^batch_": {
+          "additionalProperties": false,
+          "properties": {
+            "values": {
+              "items": {
+                "type": "integer",
+              },
+              "type": "array",
+            },
+          },
+          "required": [
+            "values",
+          ],
+          "type": "object",
+        },
+      },
       "type": "object",
     },
   },
@@ -241,8 +284,9 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "false-pattern-property-schema",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
-      "properties": {},
+      "patternProperties": {
+        "^forbidden$": false,
+      },
       "type": "object",
     },
   },
@@ -250,8 +294,14 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "pattern-property-type-union",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
-      "properties": {},
+      "patternProperties": {
+        "^value_": {
+          "type": [
+            "string",
+            "null",
+          ],
+        },
+      },
       "type": "object",
     },
   },
@@ -259,8 +309,11 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "pattern-property-json-integer",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
-      "properties": {},
+      "patternProperties": {
+        "^count_": {
+          "type": "integer",
+        },
+      },
       "type": "object",
     },
   },
@@ -268,8 +321,20 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "pattern-property-composed-const-exclusion",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
-      "properties": {},
+      "patternProperties": {
+        "^label_": {
+          "allOf": [
+            {
+              "type": "string",
+            },
+            {
+              "not": {
+                "const": "blocked",
+              },
+            },
+          ],
+        },
+      },
       "type": "object",
     },
   },
@@ -277,7 +342,18 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     "id": "pattern-property-default-materialization",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "additionalProperties": {},
+      "patternProperties": {
+        "^p_": {
+          "additionalProperties": false,
+          "properties": {
+            "mode": {
+              "default": "auto",
+              "type": "string",
+            },
+          },
+          "type": "object",
+        },
+      },
       "properties": {},
       "type": "object",
     },
@@ -288,10 +364,8 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "properties": {
-        "allowed": {},
-        "forbidden": {
-          "not": {},
-        },
+        "allowed": true,
+        "forbidden": false,
       },
       "required": [
         "allowed",
@@ -344,23 +418,11 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "allOf": [
-            {
-              "type": "string",
-            },
-            {
-              "anyOf": [
-                {
-                  "const": 1,
-                  "type": "number",
-                },
-                {
-                  "const": "ready",
-                  "type": "string",
-                },
-              ],
-            },
+          "enum": [
+            1,
+            "ready",
           ],
+          "type": "string",
         },
       },
       "required": [
@@ -376,10 +438,16 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "anyOf": {
-          "type": "null",
+          "anyOf": [
+            {
+              "type": "null",
+            },
+          ],
         },
         "typeArray": {
-          "type": "null",
+          "type": [
+            "null",
+          ],
         },
       },
       "required": [
@@ -396,11 +464,14 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "code": {
+          "maxLength": 2,
+          "minLength": 2,
           "pattern": "^[A-Z]{2}$",
           "type": "string",
         },
         "count": {
           "exclusiveMinimum": 0,
+          "multipleOf": 2,
           "type": "number",
         },
       },
@@ -419,10 +490,12 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "properties": {
         "lower": {
           "exclusiveMinimum": 5,
+          "minimum": 0,
           "type": "number",
         },
         "upper": {
           "exclusiveMaximum": 5,
+          "maximum": 10,
           "type": "number",
         },
       },
@@ -440,15 +513,8 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "allOf": [
-            {
-              "type": "string",
-            },
-            {
-              "const": 1,
-              "type": "number",
-            },
-          ],
+          "const": 1,
+          "type": "string",
         },
       },
       "required": [
@@ -464,9 +530,14 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "allOf": [
-            {},
-            {},
+          "enum": [
+            {
+              "mode": "safe",
+            },
+            [
+              "ready",
+              1,
+            ],
           ],
         },
       },
@@ -483,22 +554,10 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "flag": {
-          "allOf": [
-            {},
-            {
-              "const": false,
-              "type": "boolean",
-            },
-          ],
+          "const": false,
         },
         "maybe": {
-          "allOf": [
-            {},
-            {
-              "const": null,
-              "type": "null",
-            },
-          ],
+          "const": null,
         },
       },
       "required": [
@@ -515,29 +574,14 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "bits": {
-          "allOf": [
-            {},
-            {
-              "anyOf": [
-                {
-                  "const": 0,
-                  "type": "number",
-                },
-                {
-                  "const": 1,
-                  "type": "number",
-                },
-              ],
-            },
+          "enum": [
+            0,
+            1,
           ],
         },
         "toggle": {
-          "allOf": [
-            {},
-            {
-              "const": true,
-              "type": "boolean",
-            },
+          "enum": [
+            true,
           ],
         },
       },
@@ -555,20 +599,9 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "allOf": [
-            {},
-            {
-              "anyOf": [
-                {
-                  "const": "a",
-                  "type": "string",
-                },
-                {
-                  "const": null,
-                  "type": "null",
-                },
-              ],
-            },
+          "enum": [
+            "a",
+            null,
           ],
         },
       },
@@ -585,15 +618,9 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "code": {
-          "allOf": [
-            {
-              "type": "string",
-            },
-            {
-              "const": "a",
-              "type": "string",
-            },
-          ],
+          "const": "a",
+          "minLength": 2,
+          "type": "string",
         },
       },
       "required": [
@@ -627,19 +654,10 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "allOf": [
-            {},
-            {
-              "const": "b",
-              "type": "string",
-            },
-            {
-              "enum": [
-                "a",
-                "b",
-              ],
-              "type": "string",
-            },
+          "const": "b",
+          "enum": [
+            "a",
+            "b",
           ],
         },
       },
@@ -656,10 +674,13 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "allOf": [
-            {},
-            {},
-          ],
+          "const": {
+            "a": [
+              1,
+              "x",
+              null,
+            ],
+          },
         },
       },
       "required": [
@@ -675,6 +696,7 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "glyph": {
+          "maxLength": 1,
           "type": "string",
         },
       },
@@ -691,16 +713,11 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "allOf": [
-            {},
-            {
-              "enum": [
-                "a",
-                "abc",
-              ],
-              "type": "string",
-            },
+          "enum": [
+            "a",
+            "abc",
           ],
+          "minLength": 2,
         },
       },
       "required": [
@@ -716,6 +733,7 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "step": {
+          "multipleOf": 0.1,
           "type": "number",
         },
       },
@@ -754,14 +772,11 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "anyOf": [
-            {
-              "type": "string",
-            },
-            {
-              "minimum": 10,
-              "type": "number",
-            },
+          "minLength": 2,
+          "minimum": 10,
+          "type": [
+            "string",
+            "number",
           ],
         },
       },
@@ -778,14 +793,10 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "allOf": [
-            {},
-            {
-              "not": {},
-            },
-          ],
+          "not": {},
         },
       },
+      "required": [],
       "type": "object",
     },
   },
@@ -818,39 +829,16 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "anyOf": [
+          "additionalItems": false,
+          "items": [
             {
-              "additionalItems": false,
-              "items": [],
-              "maxItems": 0,
-              "type": "array",
+              "type": "string",
             },
             {
-              "additionalItems": false,
-              "items": [
-                {
-                  "type": "string",
-                },
-              ],
-              "maxItems": 1,
-              "minItems": 1,
-              "type": "array",
-            },
-            {
-              "additionalItems": false,
-              "items": [
-                {
-                  "type": "string",
-                },
-                {
-                  "type": "integer",
-                },
-              ],
-              "maxItems": 2,
-              "minItems": 2,
-              "type": "array",
+              "type": "integer",
             },
           ],
+          "type": "array",
         },
       },
       "required": [
@@ -866,38 +854,15 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "anyOf": [
+          "items": [
             {
-              "additionalItems": false,
-              "items": [],
-              "maxItems": 0,
-              "type": "array",
+              "type": "string",
             },
             {
-              "additionalItems": false,
-              "items": [
-                {
-                  "type": "string",
-                },
-              ],
-              "maxItems": 1,
-              "minItems": 1,
-              "type": "array",
-            },
-            {
-              "additionalItems": {},
-              "items": [
-                {
-                  "type": "string",
-                },
-                {
-                  "type": "integer",
-                },
-              ],
-              "minItems": 2,
-              "type": "array",
+              "type": "integer",
             },
           ],
+          "type": "array",
         },
       },
       "required": [
@@ -913,39 +878,14 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "anyOf": [
+          "additionalItems": false,
+          "items": [
             {
-              "additionalItems": false,
-              "items": [],
-              "maxItems": 0,
-              "type": "array",
+              "type": "string",
             },
-            {
-              "additionalItems": false,
-              "items": [
-                {
-                  "type": "string",
-                },
-              ],
-              "maxItems": 1,
-              "minItems": 1,
-              "type": "array",
-            },
-            {
-              "additionalItems": false,
-              "items": [
-                {
-                  "type": "string",
-                },
-                {
-                  "not": {},
-                },
-              ],
-              "maxItems": 2,
-              "minItems": 2,
-              "type": "array",
-            },
+            false,
           ],
+          "type": "array",
         },
       },
       "required": [
@@ -961,19 +901,32 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "properties": {
-            "a": {
-              "type": "string",
+          "allOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "a": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "a",
+              ],
+              "type": "object",
             },
-            "b": {
-              "type": "integer",
+            {
+              "additionalProperties": true,
+              "properties": {
+                "b": {
+                  "type": "integer",
+                },
+              },
+              "required": [
+                "b",
+              ],
+              "type": "object",
             },
-          },
-          "required": [
-            "a",
-            "b",
           ],
-          "type": "object",
         },
       },
       "required": [
@@ -989,18 +942,37 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "additionalProperties": false,
       "properties": {
         "value": {
-          "properties": {
-            "a": {
-              "type": "string",
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "a": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "a",
+              ],
+              "type": "object",
             },
-            "b": {
-              "type": "string",
+            {
+              "additionalProperties": true,
+              "properties": {
+                "b": {
+                  "type": "string",
+                },
+              },
+              "required": [
+                "b",
+              ],
+              "type": "object",
             },
-          },
-          "required": [
-            "a",
-            "b",
           ],
+          "properties": {
+            "a": true,
+            "b": true,
+          },
           "type": "object",
         },
       },
@@ -1019,6 +991,7 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
         "value": {
           "allOf": [
             {
+              "minLength": 2,
               "type": "string",
             },
             {
@@ -1040,7 +1013,18 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
       "$schema": "http://json-schema.org/draft-07/schema#",
       "additionalProperties": false,
       "properties": {
-        "value": {},
+        "value": {
+          "oneOf": [
+            {
+              "minimum": 0,
+              "type": "number",
+            },
+            {
+              "maximum": 0,
+              "type": "number",
+            },
+          ],
+        },
       },
       "required": [
         "value",

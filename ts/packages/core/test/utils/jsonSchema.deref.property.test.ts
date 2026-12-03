@@ -60,10 +60,7 @@ const pick = <T>(rng: () => number, items: readonly T[]): T =>
 function generateDoc(rng: () => number, withInstanceValueRefs = false): GeneratedDoc {
   const chance = (p: number) => rng() < p;
 
-  // Definition names include JSON-Pointer escapes (`~0`/`~1`) and prototype
-  // keys; the clone step filters the latter (prototype pollution), so refs to
-  // them degrade to sentinels — a documented divergence from Python, which has
-  // no prototype to pollute.
+  // Reserved names are own JSON data keys, including in definition maps.
   const defNames = ['Alpha', 'Beta', 'Gamma', 'a/b', 'c~d', '__proto__', 'constructor'].slice(
     0,
     1 + Math.floor(rng() * 7)
@@ -75,17 +72,7 @@ function generateDoc(rng: () => number, withInstanceValueRefs = false): Generate
 
   const state = { hasUnresolvable: false };
 
-  // Mirrors `POLLUTING_KEYS` in `jsonSchema.ts`. A definition under one of
-  // these names is never an own `$defs` entry (assigning `__proto__` sets the
-  // prototype; the clone step drops the rest), so any pointer to it is
-  // unresolvable exactly like a dangling one and must set the flag too —
-  // otherwise the throw-mode ratchet below could stay red for a reason
-  // unrelated to the instance-value bug it documents.
-  const POLLUTING_DEF_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
-  const pointerTo = (name: string) => {
-    if (POLLUTING_DEF_NAMES.has(name)) state.hasUnresolvable = true;
-    return `#/${defsKey}/${escapePointer(name)}`;
-  };
+  const pointerTo = (name: string) => `#/${defsKey}/${escapePointer(name)}`;
 
   const leaf = (): Json => {
     const node: Json = { type: pick(rng, ['string', 'number', 'integer', 'boolean']) };
@@ -162,7 +149,12 @@ function generateDoc(rng: () => number, withInstanceValueRefs = false): Generate
     if (chance(0.3)) {
       body.properties = { ...body.properties, other: { $ref: pointerTo(pick(rng, defNames)) } };
     }
-    defs[name] = body;
+    Object.defineProperty(defs, name, {
+      value: body,
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
   }
 
   const rootProperties: Record<string, Json> = {};
@@ -348,24 +340,7 @@ describe('dereferenceJsonSchema — throw-mode properties', () => {
 });
 
 describe('dereferenceJsonSchema — instance-value keywords', () => {
-  // KNOWN BROKEN — ratchets, do not delete.
-  //
-  // `const`, `default`, `enum` and `examples` hold *instance data*, not
-  // subschemas, so a `{"$ref": ...}` inside one is an ordinary object that
-  // happens to have a `$ref` key — not a reference to resolve.
-  //
-  // `dereferenceJsonSchema` walks containers with no keyword check, so a tool
-  // whose schema carries `default: {"$ref": ...}` has that *value* rewritten
-  // into the unresolved sentinel. `INSTANCE_VALUE_KEYWORDS` exists
-  // (`jsonSchema.ts:36`) and is honored by `deduplicateJsonSchemaRequiredArrays`
-  // and `toStrictJsonSchema`, but not by the dereferencer. The Python port has
-  // the identical gap (`python/tests/test_json_schema_properties.py`).
-  //
-  // `it.fails` means these pass the suite while the bug exists; once the
-  // dereferencer stops walking instance-value keywords they start failing with
-  // "expected to fail but passed", forcing the marker's removal. A fix cannot
-  // land silently.
-  it.fails('does not rewrite $ref-shaped data', () => {
+  it('does not rewrite $ref-shaped data', () => {
     forEachDoc(doc => {
       const out = dereferenceJsonSchema(doc.schema, { onUnresolved: 'sentinel' });
       for (const value of instanceValues(out)) {
@@ -374,7 +349,7 @@ describe('dereferenceJsonSchema — instance-value keywords', () => {
     }, true);
   });
 
-  it.fails('does not raise on $ref-shaped data', () => {
+  it('does not raise on $ref-shaped data', () => {
     forEachDoc(doc => {
       // Every pointer under the definitions block resolves; the only
       // unresolvable strings live in `default`/`enum`, which are data.

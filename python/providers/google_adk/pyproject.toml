@@ -14,7 +14,7 @@ classifiers = [
 ]
 dependencies = [
     "google-adk>=2.5.0,<3",
-    "composio",
+    "composio>=0.35.1,<1",
 ]
 
 [project.urls]
