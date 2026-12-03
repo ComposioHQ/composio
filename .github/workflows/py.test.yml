@@ -95,7 +95,7 @@ jobs:
           # The free-form argument matrix fails, rather than skips, for every
           # provider this leg installs.
           echo "COMPOSIO_EXPECTED_PROVIDERS=$expected" >> "$GITHUB_ENV"
-          uv pip install hypothesis pytest pytest-mock 'pytest-cov>=7,<8'
+          uv pip install --group docs-reference hypothesis pytest pytest-mock 'pytest-cov>=7,<8'
 
       - name: Run Import Tests
         run: |
