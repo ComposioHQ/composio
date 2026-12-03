@@ -1244,6 +1244,43 @@ describe('webhook ordering', () => {
     expect(synced.status).toBe('ACTIVE');
   });
 
+  test('a sync that finds a disconnected account again lets webhooks update it', async () => {
+    mockComposio({
+      'DELETE /api/v3.1/connected_accounts/ca_1': () => ({ body: { success: true } }),
+      'GET /api/v3.1/connected_accounts/ca_1': () => ({
+        body: connectedAccountFixture('ca_1', 'u1', { status: 'ACTIVE' }),
+      }),
+    });
+    const t = setup();
+    await t.run(ctx =>
+      ctx.db.insert('connectedAccounts', {
+        userId: 'u1',
+        connectedAccountId: 'ca_1',
+        toolkitSlug: 'gmail',
+        status: 'ACTIVE',
+        createdAt: 1,
+        updatedAt: 1,
+        stateAsOf: 1,
+      })
+    );
+    const account = { ...credentials, userId: 'u1', connectedAccountId: 'ca_1' };
+    await t.action(api.connections.disconnectAccount, account);
+    vi.setSystemTime(Date.now() + 1000);
+    await t.action(api.connections.syncConnection, account);
+    await t.mutation(api.webhooks.recordWebhookEvent, {
+      webhookId: 'msg_expired_after_reconnect',
+      eventType: 'composio.connected_account.expired',
+      userId: 'u1',
+      connectedAccountId: 'ca_1',
+      toolkitSlug: 'gmail',
+      eventTimestampMs: Date.now(),
+      payloadJson: '{}',
+    });
+    expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
+      { connectedAccountId: 'ca_1', status: 'EXPIRED' },
+    ]);
+  });
+
   test('a delayed activation does not undo a newer disconnect but still claims handlers', async () => {
     mockComposio({
       'DELETE /api/v3.1/connected_accounts/ca_1': () => ({ body: { success: true } }),
