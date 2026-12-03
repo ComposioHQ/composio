@@ -4,7 +4,7 @@ export function missingReleaseNotes(
   packages: { name: string; directory: string; private?: boolean }[],
   exemption?: string
 ): string[];
-export function validateChangesets(cwd?: string, base?: string): Promise<void>;
+export function validateChangesets(cwd?: string, base?: string, head?: string): Promise<void>;
 export function findIgnoredChangesetReleases(
   status: { changesets?: { id: string; releases?: { name: string }[] }[] },
   ignoredPackages: string[]
