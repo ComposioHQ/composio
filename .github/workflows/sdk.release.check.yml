@@ -2,7 +2,6 @@ name: SDK release checks
 
 on:
   pull_request:
-    branches: [next]
     types: [opened, synchronize, reopened]
     paths:
       - '.changeset/**'
