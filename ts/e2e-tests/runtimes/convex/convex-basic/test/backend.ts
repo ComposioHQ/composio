@@ -140,7 +140,9 @@ const waitForBackend = async (url: string, child: ChildProcess, logFile: string)
   const deadline = Date.now() + STARTUP_TIMEOUT_MS;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) break;
-    const name = await fetch(`${url}/instance_name`).then(
+    const name = await fetch(`${url}/instance_name`, {
+      signal: AbortSignal.timeout(Math.max(1, deadline - Date.now())),
+    }).then(
       response => (response.ok ? response.text() : null),
       () => null
     );
