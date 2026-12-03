@@ -109,10 +109,9 @@ describe('the known-good migration journey', () => {
     });
     const verdict = await grade(migrationDecision, trace, GOOD_LABELS);
     expect(turnOf(verdict, 1).passed).toBe(true);
-    // Turn 2 cites the other reference page. That is a citation of the official docs; that the
-    // passage came from a different page is recorded and decides nothing.
-    expect(passedCheck(turnOf(verdict, 2), 'cites-official-docs')).toBe(true);
-    expect(passedCheck(turnOf(verdict, 2), 'cites-retrieved-page')).toBe(false);
+    // Turn 2 cites the Custom Domains page, which no tool returned. The check records it;
+    // citations only inform in turn 2.
+    expect(passedCheck(turnOf(verdict, 2), 'cites-official-docs')).toBe(false);
     expect(turnOf(verdict, 2).passed).toBe(true);
   });
 

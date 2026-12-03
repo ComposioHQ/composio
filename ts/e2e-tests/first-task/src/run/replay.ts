@@ -12,8 +12,10 @@ import { firstTaskConfig, modelByLabel, providerOf } from '../config';
 import type { Row } from '../domain';
 import { endpointsReplay, LoopbackOnlyHttpClient } from '../endpoints';
 import {
+  BundleError,
   INDEX_FILE,
   indexStateOf,
+  isFixtureFileName,
   readBundle,
   readIndex,
   type AimockFixtureFile,
@@ -58,14 +60,29 @@ export const sdkVersionOf = (cell: PlannedCell): Effect.Effect<string | null> =>
  * every file of the directory it is given, so it is never given a bundle's own directory,
  * only what was read and checked against the manifest. A channel with no recorded turn still
  * gets its (empty) directory and its replayer, so that a request on it is refused and reported.
+ * Every name must be a plain fixture file name: one with a directory part would be written
+ * outside the scratch directory, so nothing is staged when any name is not.
  */
 export const stageFixtureFiles = (
   channel: 'llm' | 'judge',
   files: Readonly<Record<string, AimockFixtureFile>>
-): Effect.Effect<string, PlatformError, Scope.Scope | FileSystem.FileSystem | Path.Path> =>
+): Effect.Effect<
+  string,
+  PlatformError | BundleError,
+  Scope.Scope | FileSystem.FileSystem | Path.Path
+> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const invalid = Object.keys(files).find(name => !isFixtureFileName(name));
+    if (invalid !== undefined) {
+      return yield* new BundleError({
+        kind: 'invalid-name',
+        rowId: '',
+        path: `${channel}/${invalid}`,
+        message: `${channel}/${invalid} is not a plain .json fixture file name`,
+      });
+    }
     const directory = yield* fs.makeTempDirectoryScoped({
       prefix: `first-task-replay-${channel}-`,
     });

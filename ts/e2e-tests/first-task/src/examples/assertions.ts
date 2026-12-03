@@ -533,6 +533,98 @@ const modelToolCall = (
   };
 };
 
+/** Whether an execution says it succeeded. An error body that omits `successful` does not decode. */
+const ExecutionOutcome = Schema.Struct({ successful: Schema.Boolean });
+
+/** JSON with object keys in one order, so two serializations of a record compare equal. */
+const canonical = (value: unknown): string =>
+  Array.isArray(value)
+    ? `[${value.map(canonical).join(',')}]`
+    : Predicate.isObject(value)
+      ? `{${Object.keys(value)
+          .sort()
+          .map(key => `${JSON.stringify(key)}:${canonical(value[key])}`)
+          .join(',')}}`
+      : (JSON.stringify(value) ?? 'null');
+
+/**
+ * A tool payload shows the model `record` when it is that record as JSON, or the execution
+ * response holding it under `data`. The provider packages send one or the other.
+ */
+const showsRecord = (payload: string, record: unknown): boolean =>
+  Option.match(parseUnknown(payload), {
+    onNone: () => false,
+    onSome: shown =>
+      [shown, ...(Predicate.isObject(shown) ? [shown.data] : [])].some(
+        candidate => canonical(candidate) === canonical(record)
+      ),
+  });
+
+/**
+ * What the backend's executions amount to for an asserted tool call: every execution answered
+ * HTTP 200 with `successful: true`, one of them ran the asserted tool with the asserted
+ * arguments, and the record it returned is the one the example sent to the model. A response
+ * that does not state `successful` is not a success.
+ */
+const executionShown = (
+  assertion: { readonly tool: string; readonly arguments: Readonly<Record<string, string>> },
+  evidence: Evidence,
+  payloads: ReadonlyArray<string>
+): { readonly passed: boolean; readonly evidence: string } => {
+  const executed = evidence.backend.filter(item => item.path.includes('/execute'));
+  if (executed.length === 0) {
+    return { passed: false, evidence: 'no tool execution reached the backend' };
+  }
+  const responses = executed.map(item => ({
+    item,
+    successful: Option.map(
+      Schema.decodeUnknownOption(ExecutionOutcome)(item.response),
+      response => response.successful
+    ),
+  }));
+  const sent = responses
+    .map(
+      ({ item, successful }) =>
+        `${item.method} ${item.path} ${item.status} successful=` +
+        Option.match(successful, { onNone: () => 'not stated', onSome: String })
+    )
+    .join('; ');
+  const refused = responses.find(
+    ({ item, successful }) => item.status !== 200 || !Option.getOrElse(successful, () => false)
+  );
+  if (refused !== undefined) {
+    return {
+      passed: false,
+      evidence: `${sent}; an execution did not report successful=true: ${quote(refused.item.responseText)}`,
+    };
+  }
+  const route = `/tools/execute/${assertion.tool}`;
+  const wanted = Object.entries(assertion.arguments);
+  const records = executed.flatMap(item => {
+    const given = Predicate.isObject(item.request) ? item.request.arguments : undefined;
+    return item.method === 'POST' &&
+      item.path.endsWith(route) &&
+      Predicate.isObject(given) &&
+      wanted.every(([name, value]) => given[name] === value) &&
+      Predicate.isObject(item.response)
+      ? [item.response.data]
+      : [];
+  });
+  if (records.length === 0) {
+    return {
+      passed: false,
+      evidence: `${sent}; none is POST …${route} with ${JSON.stringify(assertion.arguments)}`,
+    };
+  }
+  const shown = records.some(record => payloads.some(payload => showsRecord(payload, record)));
+  return {
+    passed: shown,
+    evidence: shown
+      ? sent
+      : `${sent}; the result shown to the model is not the record the backend returned: ${quote(records[0])}`,
+  };
+};
+
 const agreement = (
   assertion: Extract<Assertion, { kind: 'llm-tool-agreement' }>,
   evidence: Evidence
@@ -541,19 +633,12 @@ const agreement = (
   if (transcript === null) return checks;
   const wanted = Object.entries(assertion.arguments);
   const payload = transcript.toolPayloads.join('\n');
-  const executed = evidence.backend.filter(item => item.path.includes('/execute'));
-  const successful =
-    executed.length > 0 &&
-    executed.every(
-      item =>
-        item.status === 200 && valuesAt(item.response, 'successful').every(value => value === true)
-    );
+  const execution = executionShown(assertion, evidence, transcript.toolPayloads);
   checks.push(
     check(
       'tool-result',
-      successful && payload !== '',
-      `${executed.map(item => `${item.method} ${item.path} ${item.status}`).join('; ') || 'no tool execution reached the backend'}; ` +
-        `result shown to the model: ${quote(payload, 200)}`
+      execution.passed,
+      `${execution.evidence}; result shown to the model: ${quote(payload, 200)}`
     )
   );
   const unsupported = unsupportedFigures(transcript.finalAnswer, payload);
@@ -681,15 +766,20 @@ const loose = (text: string): string =>
     .replace(/\s+/g, '')
     .replace(/,(?=[}\]])/g, '');
 
+/**
+ * An offline run: the snippet sent nothing to the backend or a model provider, and printed the
+ * output it documents. The fixture stands in for those two endpoints only, so a request the
+ * snippet or a dependency sends to any other origin is not seen here.
+ */
 const offlineRun = (evidence: Evidence): Array<Check> => {
   const reached = [...evidence.backend, ...evidence.model];
   const checks = [
     check(
-      'no-network',
+      'no-backend-or-model-request',
       reached.length === 0,
       reached.length === 0
-        ? 'no request reached the offline fixture standing in for the backend and the model providers'
-        : `${reached.length} request(s) left the process: ${quote(reached.map(item => `${item.method} ${item.path}`))}`
+        ? 'no request reached the offline fixture standing in for the backend and the model providers; requests to any other origin are not observed'
+        : `${reached.length} request(s) reached the backend or model provider endpoints: ${quote(reached.map(item => `${item.method} ${item.path}`))}`
     ),
   ];
   const documented = documentedOutput(evidence.code ?? '');

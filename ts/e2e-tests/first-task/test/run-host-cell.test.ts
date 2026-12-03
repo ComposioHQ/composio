@@ -25,6 +25,8 @@ import { CONDITION_ARTIFACTS, conditionStateOf } from '../src/hosts/condition';
 import { describeCases, planMatrix, type PlannedCell } from '../src/plan';
 import { RUN_CASES } from '../src/run/cells';
 import type { BatchContext } from '../src/run/context';
+import { parseCodexStream } from '../src/hosts/codex-stream';
+import { subjectCostOf } from '../src/report/metrics';
 import { runHostRow } from '../src/run/host-cell';
 import { Endpoints, type EndpointsShape, type HostError, type HostRun } from '../src/services';
 import { type FixtureHost, traceOfStream } from './fixtures/hosts/load';
@@ -294,5 +296,55 @@ describe('time and call counts on a host', () => {
     expect(row.status).toBe('passed');
     expect(row.timing.firstCorrectAnswerMs).toBeNull();
     expect(row.artifacts.turnWallClockMs).toBe('not reported by host');
+  });
+});
+
+describe('the cost of a host run', () => {
+  const artifacts = {
+    [CONDITION_ARTIFACTS.pluginId]: 'composio@composio',
+    [CONDITION_ARTIFACTS.pluginLoaded]: 'true',
+  };
+
+  /** The captured Codex turn, with the `usage` of its `turn.completed` event kept or removed. */
+  const codexRun = async (usage: 'reported' | 'absent', costReported: number | null = null) => {
+    const text = await Bun.file(
+      `${import.meta.dir}/fixtures/hosts/codex-first-run-web.jsonl`
+    ).text();
+    const lines = text.split('\n').map(line => {
+      if (usage === 'reported' || !line.includes('"turn.completed"')) return line;
+      const { usage: _removed, ...event } = JSON.parse(line);
+      return JSON.stringify(event);
+    });
+    const run: HostRun = {
+      trace: { events: parseCodexStream(lines, 1).events },
+      artifacts,
+      cliExitStatus: 1,
+      observedModelId: null,
+      costReported,
+    };
+    return rowOf('codex', Effect.succeed(run));
+  };
+
+  test('reported tokens are priced from the price table', async () => {
+    const row = await codexRun('reported');
+    expect(row.usage.inputTokens).toBeGreaterThan(0);
+    expect(row.cost.basis).toBe('price-table');
+    expect(row.cost.amount ?? 0).toBeGreaterThan(0);
+    expect(row.artifacts.tokenUsage).toBeUndefined();
+  });
+
+  test('a turn that completed without usage has an unknown cost, not USD 0', async () => {
+    const row = await codexRun('absent');
+    expect(row.status).toBe('failed');
+    expect(row.usage).toMatchObject({ inputTokens: 0, outputTokens: 0 });
+    expect(row.cost).toMatchObject({ amount: null, basis: 'none' });
+    expect(subjectCostOf(row)).toBeNull();
+    expect(row.artifacts.tokenUsage).toBe('not reported by host for 1 of 1 model event(s)');
+    expect(() => Schema.decodeUnknownSync(Row)(row)).not.toThrow();
+  });
+
+  test('a charge the host reported stands when usage is missing', async () => {
+    const row = await codexRun('absent', 0.0125);
+    expect(row.cost).toMatchObject({ amount: 0.0125, basis: 'provider-reported' });
   });
 });

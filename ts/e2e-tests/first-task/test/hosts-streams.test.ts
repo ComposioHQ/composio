@@ -132,6 +132,31 @@ describe('what only some hosts report', () => {
     expect(turn.cost).toBeNull();
   });
 
+  test('codex: a turn that completes without whole usage carries no tokens', async () => {
+    const lines = await linesOf('codex', 1);
+    const withUsage = (usage: Record<string, number> | undefined) =>
+      lines.map(line => {
+        if (!line.includes('"turn.completed"')) return line;
+        const { usage: _removed, ...event } = JSON.parse(line);
+        return JSON.stringify(usage === undefined ? event : { ...event, usage });
+      });
+    const partial: ReadonlyArray<Record<string, number> | undefined> = [
+      undefined,
+      {},
+      { output_tokens: 186 },
+      { input_tokens: 60124 },
+    ];
+    for (const usage of partial) {
+      const turn = parseCodexStream(withUsage(usage), 1);
+      expect(finalOf(turn)).toMatchObject({ ended: 'answered' });
+      // Zero tokens on a model event is how a trace says the host reported no usage.
+      expect(turn.events.filter(event => event.type === 'model')).toMatchObject([
+        { inputTokens: 0, outputTokens: 0 },
+      ]);
+      expect(turn.cost).toBeNull();
+    }
+  });
+
   test('pi: the served model, the route and a per-turn cost from the provider', async () => {
     const turn = await parsed('pi', 1);
     expect(turn.observedModelId).toBe('deepseek/deepseek-v4.1-flash');

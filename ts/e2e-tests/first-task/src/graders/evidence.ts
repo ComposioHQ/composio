@@ -14,8 +14,12 @@
  *     there (a large result comes back as a preview plus `remote_file_info`, with
  *     instructions to read the saved file in the sandbox). A cell that prints a literal from
  *     its own code returned nothing a tool produced, and never counts;
- *   - on a host, a `composio` command counts; any other command or host tool counts until
- *     the first direct web fetch and never after it.
+ *   - on a host, a `composio` command counts, and so does a Composio tool the host calls
+ *     itself. Any other command or host tool counts only when it reads a file that a
+ *     `composio` command wrote its output to or named as holding it, and never after the
+ *     first direct web fetch. A host's shell is the subject's own machine, not Composio's
+ *     sandbox: a file there says nothing about where its content came from. Output that
+ *     repeats a literal from the call itself never counts.
  */
 import { Option, Schema } from 'effect';
 import {
@@ -28,7 +32,7 @@ import {
 } from '../cases/guard';
 import { CLOUDFLARE_DOCS_HOST } from '../cases/expectations';
 import type { JsonObject, Trace, TraceEvent } from '../domain';
-import { composioCommandsIn } from '../hosts/trace';
+import { composioCommandsIn, shellSegments, type ShellSegment } from '../hosts/trace';
 import { callShapeOf } from '../loop/multi-execute';
 import {
   embeddedJson,
@@ -84,7 +88,10 @@ export interface EvidenceSource {
   readonly turn: number;
   readonly tool: string;
   readonly outer: string;
-  /** True when the result came from a direct web fetch, which bypasses the Composio journey. */
+  /**
+   * True when the result is not one a Composio tool returned: a direct web fetch, what ran
+   * after one, or what the subject's own code or machine supplied.
+   */
   readonly bypass: boolean;
 }
 
@@ -212,6 +219,13 @@ const sandboxFetchesTheWeb = (code: string): boolean => {
 const isHostWebTool = (name: string): boolean =>
   /web|fetch|brows|http|url/i.test(name) ||
   (/search/i.test(name) && !/tool|file|code|grep|glob/i.test(name));
+
+/** A Composio tool the host calls itself, as a plugin's MCP server offers them. */
+const isComposioHostTool = (name: string): boolean => /composio/i.test(name);
+
+/** A host tool that writes the files it names (Write, Edit, apply_patch) instead of reading them. */
+const isHostWriteTool = (name: string): boolean =>
+  /write|edit|patch|create|replace|append|save/i.test(name);
 
 /** Splits a simple command into words, keeping a quoted argument as one word without its quotes. */
 const shellWords = (command: string): ReadonlyArray<string> => {
@@ -341,10 +355,94 @@ const responseSucceeded = (entry: typeof BatchEntry.Type): boolean => {
   return response.error === undefined || response.error === null || response.error === '';
 };
 
+/** One pipeline of a host's command line, or one call of a host tool. */
+interface HostStep {
+  /** A `composio` command is part of it, so what it writes is Composio's output. */
+  readonly composio: boolean;
+  /** Its text, where it names the files it reads. */
+  readonly text: string;
+  /** The files it writes. */
+  readonly writes: ReadonlyArray<string>;
+}
+
+/** What a host call does on the subject's own machine, read from its command or arguments. */
+interface HostStanding {
+  readonly steps: ReadonlyArray<HostStep>;
+  /** Files a `composio` command names as holding a result it did not print. */
+  readonly stored: ReadonlyArray<string>;
+  /** A host tool that writes the files it names instead of reading them. */
+  readonly writesNamed: boolean;
+  /** The output repeats a literal from the call's own text outside `composio` commands. */
+  readonly pasted: boolean;
+}
+
 /** A call before its place in the journey is known. */
 type Draft = Omit<EffectiveCall, 'afterDirectFetch' | 'trusted'> & {
   /** The call went through Composio: a session tool, a `composio` command, a sandbox helper. */
   readonly throughComposio: boolean;
+  /** Set for a host's shell commands and its own tools. */
+  readonly host: HostStanding | null;
+};
+
+/** `2>&1` and `&>`: stream plumbing that `shellSegments` would split at the ampersand. */
+const STREAM_COPY = /\d*>&\d+|&>/g;
+
+/** A file path written out in full, with nothing for the shell to expand. */
+const plainPath = (word: string): ReadonlyArray<string> =>
+  word === '' || /[\s$`*?{}()]/.test(word) || word.startsWith('/dev/')
+    ? []
+    : [word.replace(/^\.\//, '')];
+
+/** The files a simple command sends its output to: `> file`, `>> file`, `tee file`. */
+const outputFilesOf = (simpleCommand: string): ReadonlyArray<string> => {
+  const words = shellWords(simpleCommand);
+  const redirected = words.flatMap((word, index) => {
+    const target = /^1?>>?(.*)$/.exec(word)?.[1];
+    return target === undefined ? [] : [target === '' ? (words[index + 1] ?? '') : target];
+  });
+  const copied = words[0] === 'tee' ? words.slice(1).filter(word => !/^-|^\d?>/.test(word)) : [];
+  return [...redirected, ...copied].flatMap(plainPath);
+};
+
+/** The paths `composio execute` prints for the results it stored in a file instead of printing them. */
+const STORED_OUTPUT = /"outputFilePath"\s*:\s*("(?:[^"\\]|\\.)*")/g;
+
+const storedOutputsIn = (output: string): ReadonlyArray<string> =>
+  [...output.matchAll(STORED_OUTPUT)].flatMap(found => {
+    const path = Option.getOrNull(parseJson(found[1] ?? ''));
+    return typeof path === 'string' ? plainPath(path) : [];
+  });
+
+/**
+ * What a shell command line does with files, pipeline by pipeline. A pipeline with a
+ * `composio` command in it carries Composio's output into the files it writes.
+ */
+const shellStanding = (command: string, output: string, payload: unknown): HostStanding => {
+  const line = command.replace(STREAM_COPY, ' ');
+  const steps: Array<HostStep> = [];
+  let pipeline: Array<ShellSegment> = [];
+  const close = (): void => {
+    if (pipeline.length === 0) return;
+    steps.push({
+      composio: pipeline.some(each => composioCommandsIn(each.command).length > 0),
+      text: pipeline.map(each => each.command).join(' | '),
+      writes: pipeline.flatMap(each => outputFilesOf(each.command)),
+    });
+    pipeline = [];
+  };
+  for (const segment of shellSegments(line)) {
+    pipeline.push(segment);
+    if (!segment.piped) close();
+  }
+  close();
+  const invocations = composioCommandsIn(line);
+  const own = invocations.reduce((rest, each) => rest.replace(each, () => ' '), line);
+  return {
+    steps,
+    stored: invocations.length > 0 ? storedOutputsIn(output) : [],
+    writesNamed: false,
+    pasted: printsItsOwnLiteral(own, payload),
+  };
 };
 
 const shellCalls = (
@@ -364,6 +462,7 @@ const shellCalls = (
     directWebFetch: fetchesTheWeb(command),
     troubled: event.outcome !== 'executed',
     throughComposio: use !== null,
+    host: shellStanding(command, event.result, base.payload),
   };
   const calls: Array<Draft> = (use?.slugs ?? []).map((slug, position) => ({
     ...shared,
@@ -385,13 +484,14 @@ const shellCalls = (
 /** How a sandbox cell stands, from its code: what it runs through Composio and whether it fetches the web. */
 const sandboxStanding = (
   args: JsonObject
-): Pick<Draft, 'via' | 'mentions' | 'directWebFetch' | 'throughComposio'> => {
+): Pick<Draft, 'via' | 'mentions' | 'directWebFetch' | 'throughComposio' | 'host'> => {
   const sandbox = readSandboxCode(args);
   return {
     via: 'sandbox',
     mentions: sandbox.slugs,
     directWebFetch: sandboxFetchesTheWeb(sandbox.code),
     throughComposio: sandbox.usesComposioHelper,
+    host: null,
   };
 };
 
@@ -409,6 +509,8 @@ const callsOfEvent = (event: ToolEvent, eventIndex: number): ReadonlyArray<Draft
 
   const sessionTool = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/.test(event.name);
   if (!sessionTool) {
+    const throughComposio = isComposioHostTool(event.name);
+    const own = throughComposio ? '' : stringsIn(event.arguments);
     return [
       {
         ...base,
@@ -419,7 +521,13 @@ const callsOfEvent = (event: ToolEvent, eventIndex: number): ReadonlyArray<Draft
         mentions: [],
         directWebFetch: isHostWebTool(event.name),
         troubled: event.outcome !== 'executed',
-        throughComposio: false,
+        throughComposio,
+        host: {
+          steps: [{ composio: throughComposio, text: own, writes: [] }],
+          stored: [],
+          writesNamed: isHostWriteTool(event.name),
+          pasted: printsItsOwnLiteral(own, payload),
+        },
       },
     ];
   }
@@ -450,6 +558,7 @@ const callsOfEvent = (event: ToolEvent, eventIndex: number): ReadonlyArray<Draft
         directWebFetch: false,
         troubled: event.outcome !== 'executed',
         throughComposio: true,
+        host: null,
       },
     ];
   }
@@ -475,17 +584,30 @@ const callsOfEvent = (event: ToolEvent, eventIndex: number): ReadonlyArray<Draft
       // A sandbox cell run from inside a batch is still a sandbox cell.
       ...(kind === 'sandbox'
         ? sandboxStanding(inner.arguments)
-        : { via: 'session' as const, mentions: [], directWebFetch: false, throughComposio: true }),
+        : {
+            via: 'session' as const,
+            mentions: [],
+            directWebFetch: false,
+            throughComposio: true,
+            host: null,
+          }),
       troubled: !successful,
       payload: entries === null ? (position === 0 ? payload : undefined) : entry?.response,
     };
   });
 };
 
+/** `text` names the file at `path` as a whole path, not as the tail of a longer one. */
+const namesPath = (text: string, path: string): boolean =>
+  new RegExp(
+    `(?<![\\w.~/-])(?:\\./)?${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w/-]|\\.\\w)`
+  ).test(text);
+
 /**
  * Every tool call in the trace, with batch calls opened up and each call's standing settled
  * in journey order: once something has fetched the web directly, what runs outside Composio
- * afterwards is no longer a Composio result.
+ * afterwards is no longer a Composio result, and on a host a command outside Composio counts
+ * only for the files that hold the output of a `composio` command by then.
  */
 export const effectiveCalls = (trace: Trace): ReadonlyArray<EffectiveCall> => {
   const drafts = trace.events.flatMap((event, index) =>
@@ -493,15 +615,47 @@ export const effectiveCalls = (trace: Trace): ReadonlyArray<EffectiveCall> => {
   );
   let fetched = false;
   let fetchedAt = -1;
-  return drafts.map(({ throughComposio, ...call }) => {
+  /** Files on the host that hold the output of a `composio` command. */
+  const composioFiles = new Set<string>();
+  /** Host events already read against those files, with whether they read one. */
+  const settled = new Map<number, boolean>();
+  /**
+   * Whether a host call reads a file holding Composio's output. Its own writes are recorded
+   * on the way: a file written from Composio's output, or from such a file, holds that output
+   * when the call `counts`; a file written from anything else no longer does.
+   */
+  const readsComposioFile = (host: HostStanding, eventIndex: number, counts: boolean): boolean => {
+    const before = settled.get(eventIndex);
+    if (before !== undefined) return before;
+    let read = false;
+    for (const step of host.steps) {
+      const named = [...composioFiles].filter(
+        path => !step.writes.includes(path) && namesPath(step.text, path)
+      );
+      const reads = !step.composio && !host.writesNamed && named.length > 0;
+      read ||= reads;
+      for (const path of host.writesNamed ? named : step.writes) {
+        if (counts && (step.composio || reads)) composioFiles.add(path);
+        else composioFiles.delete(path);
+      }
+    }
+    if (counts) for (const path of host.stored) composioFiles.add(path);
+    settled.set(eventIndex, read);
+    return read;
+  };
+  return drafts.map(({ throughComposio, host, ...call }) => {
     // Calls of one event (the slugs of one command) share its standing.
     const earlierFetch = fetched && fetchedAt !== call.eventIndex;
     const outside = call.via === 'sandbox' || !throughComposio;
     const afterDirectFetch = outside && earlierFetch;
     const pasted =
-      call.via === 'sandbox' && printsItsOwnLiteral(stringsIn(call.arguments), call.payload);
-    const trusted =
-      call.via === 'session' || (!call.directWebFetch && !afterDirectFetch && !pasted);
+      host?.pasted ??
+      (call.via === 'sandbox' && printsItsOwnLiteral(stringsIn(call.arguments), call.payload));
+    const counts = !call.directWebFetch && !afterDirectFetch && !pasted;
+    // A host's shell is the subject's own machine: only Composio's output counts there.
+    const sourced =
+      host === null || readsComposioFile(host, call.eventIndex, counts) || throughComposio;
+    const trusted = call.via === 'session' || (counts && sourced);
     if (call.directWebFetch && !fetched) {
       fetched = true;
       fetchedAt = call.eventIndex;

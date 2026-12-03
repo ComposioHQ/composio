@@ -133,8 +133,19 @@ const execute: Step = {
   passed: printed(new RegExp(`"id":\\s*${ITEM.id}\\b`)),
 };
 
+/**
+ * JavaScript that is true when `result` is a successful execution holding the item itself: an
+ * `id` field equal to the item's ID somewhere in its data. An error that mentions the ID is
+ * neither. It contains no single quote, so it can sit inside a quoted shell argument.
+ */
+const returnedItem = (result: string): string =>
+  `(${result}?.successful === true && (function holds(value) { return value !== null && typeof value === "object" && (String(value.id) === "${ITEM.id}" || Object.values(value).some(holds)); })(${result}.data))`;
+
 const RUN_SCRIPT = `const item = await execute("${ITEM.slug}", ${ITEM.arguments});
-console.log(JSON.stringify(item).includes("${ITEM.id}") ? "first-task-run-ok" : "first-task-run-missing");`;
+console.log(${returnedItem('item')} ? "first-task-run-ok" : "first-task-run-missing");`;
+
+/** Printed on stderr, followed by the exit status of the command whose output was piped. */
+const PRODUCER_EXIT = 'first-task-pipe-producer-exit-';
 
 /**
  * The operations, in the order a first-time user meets them. `runFile` is where the file-based
@@ -208,8 +219,11 @@ export const cliOperations = (runFile: string, bun: string): ReadonlyArray<Opera
     first: {
       args: [],
       // Stdout must be the JSON alone: anything else the CLI printed would break the parse.
-      shell: `composio execute ${ITEM.slug} --data '${ITEM.arguments}' | '${bun}' -e 'const parsed = JSON.parse(await Bun.stdin.text()); console.log("first-task-pipe-" + (JSON.stringify(parsed).includes("${ITEM.id}") ? "ok" : "missing"))'`,
-      passed: printed(/first-task-pipe-ok/),
+      // A pipeline exits with the status of its last command, so the first one reports its own.
+      shell: `{ composio execute ${ITEM.slug} --data '${ITEM.arguments}'; echo "${PRODUCER_EXIT}$?" >&2; } | '${bun}' -e 'const parsed = JSON.parse(await Bun.stdin.text()); console.log("first-task-pipe-" + (${returnedItem('parsed')} ? "ok" : "missing"))'`,
+      passed: completed =>
+        printed(/first-task-pipe-ok/)(completed) &&
+        new RegExp(`^${PRODUCER_EXIT}0$`, 'm').test(completed.stderr),
     },
   },
   {

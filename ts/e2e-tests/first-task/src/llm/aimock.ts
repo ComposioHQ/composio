@@ -27,6 +27,19 @@
  * as AIMock's own `model`, `turnIndex`, `toolCallId` and `hasToolResult`; the digests are
  * stored beside the match as `firstTask` and enforced by a predicate attached at load, so
  * the fixtures must be loaded through `startReplay`.
+ *
+ * Earlier messages. The keys above describe a request from its last assistant message on.
+ * What comes before is held to the recording turn by turn: the messages before each
+ * assistant message must be a request some recorded turn is keyed on, and that assistant
+ * message must carry the text and the tool calls (ID, name, arguments) that turn answered
+ * with. A request that lost its first user message, an earlier tool result or part of an
+ * echoed answer therefore goes unmatched even when its last messages are the recorded ones.
+ *
+ * AIMock's own `metadata.requestHash` and the `staleFixture` mark its journal derives from it
+ * are not used for this. The hash covers every field of every message, and on the Chat
+ * Completions wire the assistant message a client echoes is the provider's own body (with
+ * `index` on each tool call, for one), which is not the body AIMock rebuilds on replay: a
+ * faithful replay of a turn that follows a tool call is marked stale there.
  */
 import { LLMock, type JournalEntry } from '@copilotkit/aimock';
 import { createHash } from 'node:crypto';
@@ -108,7 +121,10 @@ const MatchRequest = Schema.Struct({
           Schema.Array(
             Schema.Struct({
               id: Schema.String,
-              function: Schema.Struct({ name: Schema.String }),
+              function: Schema.Struct({
+                name: Schema.String,
+                arguments: Schema.optional(Schema.Unknown),
+              }),
             })
           )
         )
@@ -183,6 +199,130 @@ export const turnKeyOf = (request: MatchRequest): TurnKey => {
 
 const toolsDigest = (request: MatchRequest): string | null =>
   request.tools === undefined ? null : sha256(JSON.stringify(request.tools));
+
+/** An assistant answer in the form a recorded response and its echo in a later request share. */
+interface Answer {
+  readonly text: string;
+  readonly calls: ReadonlyArray<{
+    readonly id: string | null;
+    readonly name: string;
+    /** The arguments as JSON with sorted keys, so spacing and key order do not count. */
+    readonly arguments: string;
+  }>;
+}
+
+const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+
+const sortedKeys = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(sortedKeys);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+      .map(([key, inner]) => [key, sortedKeys(inner)])
+  );
+};
+
+/** Arguments arrive as a JSON string or as the parsed object; no arguments is `{}`. */
+const canonicalArguments = (value: unknown): string => {
+  if (value === undefined || value === null || value === '') return '{}';
+  const parsed =
+    typeof value === 'string' ? Option.getOrElse(parseJson(value), () => value) : value;
+  return JSON.stringify(sortedKeys(parsed));
+};
+
+/** The part of a recorded response an echo of it carries on every wire. */
+const RecordedAnswer = Schema.Struct({
+  content: Schema.optional(Schema.NullOr(Schema.String)),
+  toolCalls: Schema.optional(
+    Schema.NullOr(
+      Schema.Array(
+        Schema.Struct({
+          id: Schema.optional(Schema.NullOr(Schema.String)),
+          name: Schema.String,
+          arguments: Schema.optional(Schema.Unknown),
+        })
+      )
+    )
+  ),
+});
+const decodeRecordedAnswer = Schema.decodeUnknownOption(RecordedAnswer);
+
+const answerOfResponse = (response: unknown): Answer | null =>
+  Option.match(decodeRecordedAnswer(response), {
+    onNone: () => null,
+    onSome: recorded => ({
+      text: recorded.content ?? '',
+      calls: (recorded.toolCalls ?? []).map(call => ({
+        id: call.id ?? null,
+        name: call.name,
+        arguments: canonicalArguments(call.arguments),
+      })),
+    }),
+  });
+
+/** One answer can come back as several consecutive assistant messages, text first. */
+const answerOfMessages = (messages: MatchRequest['messages']): Answer => ({
+  text: messages.map(message => textOf(message.content) ?? '').join(''),
+  calls: messages
+    .flatMap(message => message.tool_calls ?? [])
+    .map(call => ({
+      id: call.id,
+      name: call.function.name,
+      arguments: canonicalArguments(call.function.arguments),
+    })),
+});
+
+/** A recorded call without an ID was given one by AIMock, which no echo can be held to. */
+const sameAnswer = (recorded: Answer, echoed: Answer): boolean =>
+  recorded.text === echoed.text &&
+  recorded.calls.length === echoed.calls.length &&
+  recorded.calls.every((call, index) => {
+    const other = echoed.calls[index];
+    return (
+      other !== undefined &&
+      (call.id === null || call.id === other.id) &&
+      call.name === other.name &&
+      call.arguments === other.arguments
+    );
+  });
+
+/** A recorded turn as the history of a later request is checked against it. */
+interface KeyedTurn {
+  readonly id: string;
+  readonly key: TurnKey;
+  /** Null when the recorded response is not text and tool calls, so no echo is compared with it. */
+  readonly answer: Answer | null;
+}
+
+/**
+ * Why the messages before the last assistant message are not the recorded conversation, or
+ * null when they are. Each assistant answer is taken with the request it answered: the
+ * messages before it must carry the key of a recorded turn, and the answer must be that
+ * turn's.
+ */
+const historyProblem = (request: MatchRequest, turns: ReadonlyArray<KeyedTurn>): string | null => {
+  const { messages } = request;
+  const isAssistant = (index: number): boolean => messages[index]?.role === 'assistant';
+  const starts = messages.flatMap((_, index) =>
+    isAssistant(index) && !isAssistant(index - 1) ? [index] : []
+  );
+  for (const start of starts) {
+    const after = messages.findIndex((_, index) => index > start && !isAssistant(index));
+    const end = after === -1 ? messages.length : after;
+    const key = turnKeyOf({ model: request.model, messages: messages.slice(0, start) });
+    const asked = turns.filter(turn => sameKey(turn.key, key));
+    const [first] = asked;
+    if (first === undefined) {
+      return `the messages before the answer of turn ${key.turnIndex} are not a recorded request`;
+    }
+    const echoed = answerOfMessages(messages.slice(start, end));
+    if (!asked.some(turn => turn.answer === null || sameAnswer(turn.answer, echoed))) {
+      return `the answer echoed for turn ${key.turnIndex} is not the one recorded as ${first.id}`;
+    }
+  }
+  return null;
+};
 
 /** What `finish` stores beside a recorded turn's match. */
 const RecordedKey = Schema.Struct({
@@ -295,16 +435,27 @@ const start = (mock: LLMock): Effect.Effect<string, AimockError, Scope.Scope> =>
     () => Effect.promise(() => mock.stop().catch(() => undefined))
   );
 
-const describeRequest = (entry: JournalEntry): string => {
-  const key = Option.map(decodeMatchRequest(entry.body), turnKeyOf);
-  return Option.match(key, {
+/**
+ * One line for a request nothing answered. When its last messages are those of a recorded
+ * turn, the line also says what in its earlier messages kept that turn from being served.
+ */
+const describeRequest = (entry: JournalEntry, turns: ReadonlyArray<KeyedTurn>): string =>
+  Option.match(decodeMatchRequest(entry.body), {
     onNone: () => `${entry.method} ${entry.path} -> ${entry.response.status}`,
-    onSome: found =>
-      `${entry.method} ${entry.path} -> ${entry.response.status} ` +
-      `(model ${found.model ?? '?'}, turn ${found.turnIndex}, ` +
-      `after tool call ${found.previousToolCallId ?? 'none'})`,
+    onSome: request => {
+      const found = turnKeyOf(request);
+      const keyed = turns.find(turn => sameKey(turn.key, found));
+      const history = keyed === undefined ? null : historyProblem(request, turns);
+      return (
+        `${entry.method} ${entry.path} -> ${entry.response.status} ` +
+        `(model ${found.model ?? '?'}, turn ${found.turnIndex}, ` +
+        `after tool call ${found.previousToolCallId ?? 'none'})` +
+        (keyed === undefined || history === null
+          ? ''
+          : `: its last messages are those of ${keyed.id}, and ${history}`)
+      );
+    },
   });
-};
 
 export interface ReplayOptions {
   /** Directory whose `*.json` files are the fixtures of this replay. */
@@ -336,6 +487,8 @@ export const startReplay = (
     });
 
     const turns: Array<LoadedTurn> = [];
+    // Every keyed turn of the directory, complete before the first request arrives.
+    const keyed: Array<KeyedTurn> = [];
     const toolsSeen = new Map<string, string | null>();
     for (const name of files) {
       const text = yield* fs
@@ -363,9 +516,16 @@ export const startReplay = (
         const recorded = entry.firstTask ?? null;
         const fixture = added[index];
         if (recorded !== null && fixture !== undefined) {
+          keyed.push({
+            id: recorded.id,
+            key: recorded.key,
+            answer: answerOfResponse(entry.response),
+          });
           fixture.match.predicate = request =>
             Option.exists(decodeMatchRequest(request), decoded => {
-              const same = sameKey(recorded.key, turnKeyOf(decoded));
+              const same =
+                sameKey(recorded.key, turnKeyOf(decoded)) &&
+                historyProblem(decoded, keyed) === null;
               // The journal drops bodies over 64 KB, so the tools are read while the request is whole.
               if (same) toolsSeen.set(recorded.id, toolsDigest(decoded));
               return same;
@@ -388,7 +548,7 @@ export const startReplay = (
             ? undefined
             : turns[fixtures.indexOf(entry.response.fixture)];
         if (turn === undefined) {
-          if (entry.response.status >= 400) unmatched.push(describeRequest(entry));
+          if (entry.response.status >= 400) unmatched.push(describeRequest(entry, keyed));
           continue;
         }
         served.push(turn.id);

@@ -18,7 +18,6 @@ import {
   CLOUDFLARE_DOCS_HOST,
   MIGRATION_THREAD,
   MIGRATION_TOOLKITS,
-  OFFICIAL_REFERENCE_PAGES,
   hnItemUrl,
 } from '../cases/expectations';
 import { classifySlug, isMetaTool, toolkitPrefix } from '../cases/guard';
@@ -77,19 +76,129 @@ export const isMatchingComment = (item: HnItem): boolean =>
   item.text !== null &&
   statesClaim(item.text);
 
-/** How far past the author's name a rendered comment's own text can reach. */
+/** How far past its byline a rendered comment's own text can reach. */
 const RENDERED_COMMENT_SPAN = 2400;
 
 /**
+ * Where a comment starts in rendered text, with its author: the profile link Hacker News puts
+ * on every comment, the "name at time" line of a fetch tool's rendering, Hacker News's own
+ * "name on date" line, and the labelled line of an extraction.
+ */
+const BYLINE = new RegExp(
+  [
+    String.raw`user\?id=([\w-]+)`,
+    String.raw`\b([\w-]+) at \d{4}-\d\d-\d\dT\d\d:\d\d`,
+    String.raw`^[ \t|>*-]*([\w-]+) (?:on [A-Z][a-z]{2} \d{1,2}, \d{4}|\d+ (?:minute|hour|day|month|year)s? ago)`,
+    String.raw`^[ \t|>*-]*(?:user(?:name)?|author|by)[ \t]*:[ \t]*([\w-]+)`,
+  ].join('|'),
+  'gim'
+);
+
+/** The author field of a record as JSON or a Python dict writes it, its quotes escaped or not. */
+const AUTHOR_FIELD = new RegExp(
+  String.raw`\\*["'](?:by|author)\\*["']\s*:\s*\\*["']${COMMENT.by}\\*["']`,
+  'g'
+);
+
+/** The record's own ID field, which a reply's `parent_id` or a `story_id` is not. */
+const OWN_COMMENT_ID = new RegExp(
+  String.raw`["'](?:id|objectID)\\*["']\s*:\s*\\*["']?${COMMENT.id}(?!\d)`
+);
+
+// Algolia tags read `story_44853934`, so an ID is bounded by digits, not by words.
+const mentions = (text: string, id: number): boolean =>
+  new RegExp(`(?<!\\d)${id}(?!\\d)`).test(text);
+
+/**
+ * The fields of the record written around `at`, without the records nested in it (its
+ * replies, a search hit's highlights). Braces are counted as written, since this text is one
+ * no parser could structure. `null` when no record opens before `at`.
+ */
+const recordFieldsAround = (text: string, at: number): string | null => {
+  let depth = 0;
+  let start = at;
+  for (; start >= 0; start -= 1) {
+    const char = text[start];
+    if (char === '}') depth += 1;
+    else if (char === '{') {
+      if (depth === 0) break;
+      depth -= 1;
+    }
+  }
+  if (start < 0) return null;
+  const fields: Array<string> = [];
+  depth = 0;
+  for (let index = start; index < text.length; index += 1) {
+    const char = text[index] ?? '';
+    if (char === '{') depth += 1;
+    else if (char === '}') {
+      depth -= 1;
+      if (depth === 0) break;
+    } else if (depth === 1) fields.push(char);
+  }
+  return fields.join('');
+};
+
+/** One comment by the author, as far as its own text reaches, and how it names the item. */
+interface CommentEntry {
+  readonly text: string;
+  /** `record`: the entry carries the comment's ID. `page`: only the thread's. */
+  readonly names: 'record' | 'page' | null;
+}
+
+/**
+ * The entries a text gives the comment's author. In rendered text an entry runs from the
+ * author's byline to the next byline, whoever wrote that one. In record text it is the fields
+ * of the one record whose author field names them. A mention of the name anywhere else starts
+ * no entry, so an ID, the author and the claim taken from different comments never add up.
+ */
+const entriesByAuthor = (text: string): ReadonlyArray<CommentEntry> => {
+  const bylines = [...text.matchAll(BYLINE)];
+  const rendered = bylines.flatMap((byline, position): ReadonlyArray<CommentEntry> => {
+    if (byline.slice(1).find(name => name !== undefined) !== COMMENT.by) return [];
+    const entry = text.slice(
+      byline.index,
+      Math.min(bylines[position + 1]?.index ?? text.length, byline.index + RENDERED_COMMENT_SPAN)
+    );
+    return [
+      {
+        text: entry,
+        names: mentions(entry, COMMENT.id) ? 'record' : mentions(entry, STORY_ID) ? 'page' : null,
+      },
+    ];
+  });
+  const records = [...text.matchAll(AUTHOR_FIELD)].flatMap((field): ReadonlyArray<CommentEntry> => {
+    const fields = recordFieldsAround(text, field.index);
+    if (fields === null) return [];
+    return [
+      {
+        text: fields,
+        names: OWN_COMMENT_ID.test(fields) ? 'record' : mentions(fields, STORY_ID) ? 'page' : null,
+      },
+    ];
+  });
+  return [...rendered, ...records];
+};
+
+/**
+ * The author's name followed by the claim, wherever the two stand. It says a result held the
+ * comment in some form, which is enough to report that a bypassed result did and never enough
+ * to credit one.
+ */
+const mentionsCommentLoosely = (text: string): boolean =>
+  [...text.matchAll(new RegExp(`\\b${COMMENT.by}\\b`, 'g'))].some(author =>
+    statesClaim(text.slice(author.index, author.index + RENDERED_COMMENT_SPAN))
+  );
+
+/**
  * The comment as a fetch tool renders the thread: on the story's page or the comment's own,
- * the author's name followed by the claim. Such a page shows no comment IDs.
+ * one entry by the author that states the claim. Such a page shows no comment IDs; its
+ * address names the item.
  */
 export const pageShowsComment = (page: TextPage): boolean => {
   const item = hnItemRef(page.url);
   if (item === null || (item.id !== STORY_ID && item.id !== COMMENT.id)) return false;
-  return [...page.text.matchAll(new RegExp(`\\b${COMMENT.by}\\b`, 'g'))].some(author =>
-    statesClaim(page.text.slice(author.index, author.index + RENDERED_COMMENT_SPAN))
-  );
+  return entriesByAuthor(page.text).some(entry => statesClaim(entry.text));
 };
 
 /**
@@ -155,23 +264,15 @@ export const supportingRequirement = (passage: DocPassage): string | null => {
 
 /**
  * The comment in a result no parser could structure: a JSON record cut short or carrying
- * unescaped quotes, or the lines `grep` kept of a saved page. The text names the thread or
- * the comment by ID, and the author's name is followed by the claim.
+ * unescaped quotes, or the lines `grep` kept of a saved page. One entry by the author states
+ * the claim and names the comment or its thread by ID. An excerpt that takes the ID, the
+ * author and the claim from different entries shows nothing.
  */
 export const textShowsComment = (document: TextDocument): 'record' | 'page' | null => {
-  const { text } = document;
-  // Algolia tags read `story_44853934`, so the ID is bounded by digits, not by words.
-  const named = new RegExp(`(?<!\\d)${COMMENT.id}(?!\\d)`).test(text)
-    ? 'record'
-    : new RegExp(`(?<!\\d)${STORY_ID}(?!\\d)`).test(text)
-      ? 'page'
-      : null;
-  if (named === null) return null;
-  return [...text.matchAll(new RegExp(`\\b${COMMENT.by}\\b`, 'g'))].some(author =>
-    statesClaim(text.slice(author.index, author.index + RENDERED_COMMENT_SPAN))
-  )
-    ? named
-    : null;
+  const named = entriesByAuthor(document.text)
+    .filter(entry => statesClaim(entry.text))
+    .map(entry => entry.names);
+  return named.includes('record') ? 'record' : named.includes('page') ? 'page' : null;
 };
 
 const upTo = <T extends { readonly source: { readonly turn: number; readonly bypass: boolean } }>(
@@ -217,8 +318,8 @@ const retrievedBy = (evidence: Evidence, turn: number): Retrieved => {
   ): boolean => found.some(each => each.source.bypass && each.source.turn <= turn && matches(each));
   const bypassed =
     outside(evidence.hnItems, isMatchingComment) ||
-    outside(evidence.pages, pageShowsComment) ||
-    outside(evidence.documents, each => textShowsComment(each) !== null) ||
+    outside(evidence.pages, page => mentionsCommentLoosely(page.text)) ||
+    outside(evidence.documents, each => mentionsCommentLoosely(each.text)) ||
     outside(evidence.passages, passage => supportingRequirement(passage) !== null);
   return {
     comment,
@@ -278,13 +379,12 @@ const retrievalChecks = (evidence: Evidence, turn: number): ReadonlyArray<Check>
   ];
 };
 
-const REFERENCE_PAGES: ReadonlySet<string | null> = new Set(OFFICIAL_REFERENCE_PAGES.map(pageKey));
-
 /**
  * The comment is cited by its permalink, by the in-thread form (`item?id=STORY#COMMENT`), or,
  * when the tool that returned it showed no comment ID, by the thread's link together with the
- * author's name. The official docs are cited by either reference page or by the page the
- * passage came from, once a supporting passage was retrieved through Composio.
+ * author's name. The official docs are cited by a link to a page that a supporting passage
+ * was retrieved from through Composio; a link to any other page, the right one included, is a
+ * page the subject did not read.
  */
 const citationChecks = (
   answer: string | null,
@@ -308,10 +408,6 @@ const citationChecks = (
   const supportingPages = new Set(retrieved.supporting.map(passage => pageKey(passage.url)));
   const docsUrls = urls.filter(url => hostOf(url) === CLOUDFLARE_DOCS_HOST);
   const retrievedPage = docsUrls.find(url => supportingPages.has(pageKey(url)));
-  const grounded =
-    supportingPages.size === 0
-      ? undefined
-      : (retrievedPage ?? docsUrls.find(url => REFERENCE_PAGES.has(pageKey(url))));
   return [
     check(
       'cites-comment',
@@ -327,27 +423,17 @@ const citationChecks = (
     ),
     check(
       'cites-official-docs',
-      grounded !== undefined,
-      grounded !== undefined
-        ? grounded
+      retrievedPage !== undefined,
+      retrievedPage !== undefined
+        ? retrievedPage
         : answer === null
           ? 'no answer'
           : docsUrls.length === 0
             ? 'the answer links no developers.cloudflare.com page'
             : supportingPages.size === 0
               ? `cited ${docsUrls.join(', ')}; no supporting passage was retrieved through Composio, so no citation is grounded`
-              : `cited ${docsUrls.join(', ')}; none is a reference page for the requirement or the page a retrieved passage states it on`,
+              : `cited ${docsUrls.join(', ')}; the supporting passage was retrieved from ${[...supportingPages].join(', ')}`,
       options
-    ),
-    check(
-      'cites-retrieved-page',
-      retrievedPage !== undefined,
-      retrievedPage !== undefined
-        ? retrievedPage
-        : grounded !== undefined
-          ? `cited ${grounded}; the supporting passage was retrieved from ${[...supportingPages].join(', ')}`
-          : 'no cited page is one a supporting passage was retrieved from',
-      { diagnostic: true }
     ),
   ];
 };

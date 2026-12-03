@@ -219,7 +219,7 @@ export interface SurfaceStats {
   readonly recovered: number;
   /** Sum of the costs that are known, subject and judge, over every executed row of the surface. */
   readonly knownCost: number;
-  /** Executed rows whose cost is unknown. They are not in `knownCost`. */
+  /** Executed rows whose subject cost is unknown. Only their judge cost is in `knownCost`. */
   readonly rowsWithoutCost: number;
   /**
    * Cost of the surface / passed rows. Undefined (null) when no row passed, and unknown
@@ -241,7 +241,8 @@ export const surfaceStats = (
   const ran = rows.filter(gradedWith(observation));
   const passedRows = ran.filter(row => row.status === 'passed');
   const priced = ran.filter(row => subjectCostOf(row) !== null);
-  const knownCost = priced.reduce((sum, row) => sum + spendOf(row), 0);
+  // A row with no subject cost still adds what its judge cost, as the case breakdown does.
+  const knownCost = ran.reduce((sum, row) => sum + spendOf(row), 0);
   const firstAttemptTimes = passedRows.flatMap(row =>
     row.firstAttempt && row.timing.firstCorrectAnswerMs !== null
       ? [row.timing.firstCorrectAnswerMs]

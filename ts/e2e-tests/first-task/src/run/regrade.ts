@@ -7,10 +7,12 @@
  *
  * What a regrade never touches: the recorded model turns, the backend cassette, the judge
  * exchanges, the trace events, and everything a row measured (cost, usage, wall time,
- * dependencies). A row the recordings cannot answer for (the judge is asked something no
- * recorded exchange answers) is left exactly as it was and reported as needing a live rerun.
+ * dependencies). A row the recordings cannot answer for is left exactly as it was and reported
+ * as needing a live rerun: the judge is asked something no recorded exchange answers, the
+ * stored trace is not this row's, or the run it holds was not a run of the case as it stands
+ * (another request, another session, another lookup).
  */
-import { Data, Effect, FileSystem, Path, Result } from 'effect';
+import { Data, Effect, FileSystem, Option, Path, Result, Schema } from 'effect';
 import { HttpClient } from 'effect/http';
 import { Judge, type CaseVerdict } from '../case';
 import { sourceHashOf } from '../cases/index';
@@ -22,15 +24,18 @@ import {
   FAILED_EVIDENCE_DIR,
   INDEX_FILE,
   indexStateOf,
+  MANIFEST_FILE,
   prepareRegrade,
   readBundle,
   readFailedEvidence,
+  readIndex,
   reindexBundles,
   writeRegrade,
   type Bundle,
   type PreparedRegrade,
 } from '../fixtures/bundle';
-import { stableStringify } from '../fixtures/digest';
+import { sha256, stableStringify } from '../fixtures/digest';
+import { Manifest } from '../fixtures/manifest';
 import { REGRADED_ARTIFACT, regradedOf } from '../regraded';
 import { replayIssues } from '../fixtures/replay';
 import { aimockChannelReport } from '../fixtures/reports';
@@ -45,12 +50,21 @@ import type { ReplayReport as AimockReplayReport } from '../llm/aimock';
 import { policyFromConfig } from '../model/transport';
 import { observationCaseIds } from '../plan';
 import { latestRows, readRows, replaceRows, rowLine } from '../rows';
+import { scrubJson } from '../scan/index';
 import { runCaseById } from './cells';
 import { promptRevisionDigestOf, stageFixtureFiles } from './replay';
 import { meteredJudge } from './sdk-cell';
-import { readTraceFile, regradedTraceText } from './trace-file';
+import { readTraceFile, regradedTraceText, type StoredTraceFile } from './trace-file';
 
 const ROWS_FILE = 'rows.jsonl';
+
+/**
+ * The journal of the bundle writes a regrade is in the middle of, in the batch directory. It
+ * exists from just before the first bundle file is written until the index vouches for every
+ * regraded bundle. The next regrade of the batch puts back the bundles a journal it finds
+ * lists, then grades them again.
+ */
+const PENDING_FILE = 'regrade.pending.json';
 
 /** The row artifact that says a row's verdict is a regrade's: when, between which source hashes, and what flipped. */
 
@@ -193,11 +207,98 @@ const briefOf = (grading: {
   firstFailedCheck: firstFailedCheckOf({ turns: grading.turns, funnel: grading.funnel }),
 });
 
+const RecordedSession = Schema.Struct({
+  toolkits: Schema.NullOr(Schema.Array(Schema.String)),
+  search: Schema.Boolean,
+});
+const decodeRecordedSession = Schema.decodeUnknownOption(RecordedSession);
+
+/**
+ * Why a stored trace is not a run of the case as it stands, or null when it is. A regraded
+ * verdict is stored under the current case source hash, which covers the request and the
+ * session, so the graders may only speak for a run that had both. The trace file holds what
+ * the subject ran with: the session settings, every user message it was sent and, for a run
+ * with no model, the one lookup it executed. Recorded text went through the scrubber, so the
+ * case is compared in its scrubbed form.
+ */
+export const recordedInputsProblem = (
+  kase: Pick<FirstTaskCase, 'userTurns' | 'session' | 'fixedLookup'>,
+  row: Pick<Row, 'model'>,
+  stored: Pick<StoredTraceFile, 'trace' | 'storedCase'>
+): string | null => {
+  const session = Option.getOrNull(decodeRecordedSession(stored.storedCase.session));
+  if (session === null) return 'the trace file does not record the session the subject ran in';
+  const opened = scrubJson({ toolkits: kase.session.toolkits, search: kase.session.search });
+  if (stableStringify(session) !== stableStringify(opened)) {
+    return `the subject ran in the session ${stableStringify(session)} and the case now opens ${stableStringify(opened)}`;
+  }
+  const { events } = stored.trace;
+
+  if (row.model === null) {
+    // A run with no model sends the case's fixed lookup as the one entry of the batch tool's `tools`.
+    const call = events.flatMap(event => (event.type === 'tool' ? [event] : []))[0];
+    if (kase.fixedLookup === undefined) {
+      return 'the row ran a fixed lookup with no model and the case no longer has one';
+    }
+    if (call === undefined) {
+      return 'the stored trace holds no tool call, so the lookup the run executed cannot be established';
+    }
+    const fixed = scrubJson([
+      { tool_slug: kase.fixedLookup.slug, arguments: kase.fixedLookup.arguments },
+    ]);
+    return stableStringify(call.arguments.tools) === stableStringify(fixed)
+      ? null
+      : `the run executed the lookup ${stableStringify(call.arguments.tools)} and the case's fixed lookup is now ${stableStringify(fixed)}`;
+  }
+
+  const sent = events.flatMap(event => (event.type === 'user' ? [event] : []));
+  const turns = scrubJson(kase.userTurns);
+  if (sent.length === 0) {
+    return 'the stored trace holds no user message, so what the subject was asked cannot be established';
+  }
+  if (sent.length > turns.length) {
+    return `the subject was sent ${sent.length} user turn(s) and the case now has ${turns.length}`;
+  }
+  const moved = sent.findIndex(
+    (event, index) => event.turn !== index + 1 || event.text !== turns[index]
+  );
+  if (moved !== -1) {
+    return `user turn ${moved + 1} as the subject was sent it is not user turn ${moved + 1} of the case as it stands`;
+  }
+  // A run that a limit or an error stopped was never sent the later turns. A run that
+  // answered its last turn was sent every turn the case had then.
+  const ending = events
+    .flatMap(event => (event.type === 'final' && event.turn === sent.length ? [event] : []))
+    .at(-1);
+  return sent.length < turns.length && ending?.ended === 'answered'
+    ? `the subject answered the ${sent.length} user turn(s) it was sent and the case now has ${turns.length}`
+    : null;
+};
+
+/**
+ * Why a trace file is not the trace of this row's run, or null when it is. A run writes its
+ * row and its trace file with the same row ID, batch, mode, commit and case.
+ */
+const traceFileProblem = (row: Row, file: StoredTraceFile): string | null => {
+  const held: ReadonlyArray<readonly [string, unknown, string]> = [
+    ['rowId', file.stored.rowId, row.rowId],
+    ['batchId', file.stored.batchId, row.batchId],
+    ['mode', file.stored.mode, row.mode],
+    ['repoSha', file.stored.repoSha, row.repoSha],
+    ['case.id', file.storedCase.id, row.case.id],
+  ];
+  const differing = held.filter(([, stored, own]) => stored !== own).map(([name]) => name);
+  return differing.length === 0
+    ? null
+    : `the trace file is not the trace of this row's run: ${differing.join(', ')} not the row's`;
+};
+
 /** The recording a row's judge exchanges come from, and whether it is a promoted bundle. */
 type Recording =
   | { readonly kind: 'bundle'; readonly bundle: Bundle }
   | { readonly kind: 'evidence'; readonly bundle: Bundle }
-  | { readonly kind: 'none' };
+  /** `otherRun`: the batch holds a recording for the row, of another run than the stored trace. */
+  | { readonly kind: 'none'; readonly otherRun: boolean };
 
 type Located = Result.Result<Recording, string>;
 
@@ -205,14 +306,23 @@ type Located = Result.Result<Recording, string>;
  * Finds what was recorded for a row in its own run: the bundle in `fixtures/` when the
  * manifest says this batch recorded it, else the failed evidence the batch kept. A bundle
  * the index does not vouch for is not used, and neither is another batch's.
+ *
+ * A row run twice under one batch ID can leave the bundle of one run beside the trace of the
+ * other. A recording is the row's own only when it holds the stored trace event for event:
+ * a verdict graded from another trace is never written into it, and its judge exchanges are
+ * not the ones this run produced.
  */
 const locateRecording = (
   input: RegradeInput,
-  row: Row
+  row: Row,
+  trace: Trace
 ): Effect.Effect<Located, RegradeError, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const storedTrace = stableStringify(trace);
+    const holdsTheRun = (recording: Bundle): boolean =>
+      stableStringify(recording.trace) === storedTrace;
     const broken = (cause: { readonly message: string }) =>
       new RegradeError({ rowId: row.rowId, message: cause.message, cause });
     const state = yield* indexStateOf(input.fixturesRoot, row.rowId).pipe(Effect.mapError(broken));
@@ -221,6 +331,7 @@ const locateRecording = (
         `${path.basename(input.fixturesRoot)}/${row.rowId} is not the bundle ${INDEX_FILE} lists (${state}): restore the committed bundle or record the row again`
       );
     }
+    let otherRun = false;
     if (state === 'ok') {
       const read = yield* Effect.result(readBundle(input.fixturesRoot, row.rowId));
       if (Result.isFailure(read)) {
@@ -229,22 +340,30 @@ const locateRecording = (
         );
       }
       if (read.success.manifest.provenance.batchId === row.batchId) {
-        return Result.succeed({ kind: 'bundle', bundle: read.success });
+        if (holdsTheRun(read.success)) {
+          return Result.succeed({ kind: 'bundle', bundle: read.success });
+        }
+        otherRun = true;
       }
     }
     const batchId = path.basename(input.batchDir);
     const evidence = path.join(input.batchDir, FAILED_EVIDENCE_DIR, row.rowId, EVIDENCE_FILE);
     if (!(yield* fs.exists(evidence).pipe(Effect.mapError(broken)))) {
-      return Result.succeed({ kind: 'none' });
+      return Result.succeed({ kind: 'none', otherRun });
     }
     const kept = yield* Effect.result(
       readFailedEvidence(path.dirname(input.batchDir), batchId, row.rowId)
     );
-    return Result.isFailure(kept)
-      ? Result.fail(
-          `the failed evidence cannot be read (${kept.failure.kind}): ${kept.failure.message}`
-        )
-      : Result.succeed({ kind: 'evidence', bundle: kept.success });
+    if (Result.isFailure(kept)) {
+      return Result.fail(
+        `the failed evidence cannot be read (${kept.failure.kind}): ${kept.failure.message}`
+      );
+    }
+    return Result.succeed(
+      holdsTheRun(kept.success)
+        ? { kind: 'evidence', bundle: kept.success }
+        : { kind: 'none', otherRun: true }
+    );
   });
 
 /**
@@ -297,9 +416,11 @@ const judgeProblem = (
 ): string | null => {
   if (judge.unmatched.length > 0) {
     const why =
-      recording.kind === 'none'
-        ? 'no judge exchange was kept for this row'
-        : 'the rubric, the judge prompt or the answer put to the judge is not the recorded one';
+      recording.kind !== 'none'
+        ? 'the rubric, the judge prompt or the answer put to the judge is not the recorded one'
+        : recording.otherRun
+          ? 'the recording this batch holds for the row is of another run than the stored trace'
+          : 'no judge exchange was kept for this row';
     return `${judge.unmatched.length} judge request(s) have no recorded exchange (${why}): ${judge.unmatched.join('; ')}`;
   }
   if (Result.isFailure(graded)) {
@@ -372,7 +493,13 @@ const regradeRow = (
     const traceFile = path.join(input.batchDir, ...(row.traceRef ?? '').split('/'));
     const stored = yield* Effect.result(readTraceFile(traceFile));
     if (Result.isFailure(stored)) return rerun(stored.failure);
-    const located = yield* locateRecording(input, row);
+    const foreign = traceFileProblem(row, stored.success);
+    if (foreign !== null) return rerun(foreign);
+    const inputs = recordedInputsProblem(kase, row, stored.success);
+    if (inputs !== null) {
+      return rerun(`the recorded run is not a run of the case as it stands: ${inputs}`);
+    }
+    const located = yield* locateRecording(input, row, stored.success.trace);
     if (Result.isFailure(located)) return rerun(located.failure);
     const recording = located.success;
     const promptRevision = promptRevisionDigestOf(kase);
@@ -473,12 +600,120 @@ const regradeRow = (
     };
   });
 
+/**
+ * What the journal holds: for every bundle a regrade is about to rewrite, the files it
+ * replaces as they stood before, the manifest among them. They are bytes the index vouches
+ * for, so putting them back needs no trust in the journal.
+ */
+const PendingRegrade = Schema.Struct({
+  at: Schema.String,
+  bundles: Schema.Array(
+    Schema.Struct({
+      rowId: Schema.String,
+      files: Schema.Array(Schema.Struct({ path: Schema.String, text: Schema.String })),
+    })
+  ),
+});
+type PendingRegrade = typeof PendingRegrade.Type;
+
+type Failing = (cause: { readonly message: string }) => RegradeError;
+
+/**
+ * Writes the journal for the bundles about to be rewritten, from their files on disk. It is
+ * renamed into place, so a journal that exists is whole. It is not scanned: it holds only
+ * bytes the bundles already hold.
+ */
+const writePending = (
+  input: RegradeInput,
+  bundles: ReadonlyArray<PreparedRegrade>,
+  failed: Failing
+): Effect.Effect<void, RegradeError, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const pending: PendingRegrade = {
+      at: input.at,
+      bundles: yield* Effect.forEach(bundles, bundle =>
+        Effect.map(
+          Effect.forEach(bundle.files, file =>
+            Effect.map(fs.readFileString(path.join(bundle.dir, file.path)), text => ({
+              path: file.path,
+              text,
+            }))
+          ),
+          files => ({ rowId: bundle.rowId, files })
+        )
+      ),
+    };
+    const file = path.join(input.batchDir, PENDING_FILE);
+    yield* fs.writeFileString(`${file}.writing`, `${JSON.stringify(pending)}\n`);
+    yield* fs.rename(`${file}.writing`, file);
+  }).pipe(Effect.mapError(failed));
+
+/**
+ * Undoes the bundle writes of a regrade that was cut off, when its journal is still there. A
+ * bundle goes back to its journaled files only while the index still lists the journaled
+ * manifest and that manifest lists every other journaled file by digest; one the index has
+ * moved on from was regraded to the end or recorded again, and is left as it is. The
+ * regrade that follows then finds every bundle as the index lists it and grades it again.
+ */
+const restoreInterrupted = (
+  input: RegradeInput,
+  failed: Failing
+): Effect.Effect<void, RegradeError, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const file = path.join(input.batchDir, PENDING_FILE);
+    if (!(yield* fs.exists(file))) return;
+    const pending = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(PendingRegrade))(
+      yield* fs.readFileString(file)
+    );
+    const index = yield* readIndex(input.fixturesRoot);
+    const restored = yield* Effect.forEach(pending.bundles, bundle =>
+      Effect.gen(function* () {
+        const listed = index.bundles.find(entry => entry.rowId === bundle.rowId);
+        const before = bundle.files.find(each => each.path === MANIFEST_FILE);
+        if (listed === undefined || before === undefined) return [];
+        if (sha256(before.text) !== listed.manifestSha256) return [];
+        const manifest = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest))(
+          before.text
+        );
+        const vouchedFor = bundle.files.every(
+          each =>
+            each === before ||
+            manifest.files.some(
+              digest => digest.path === each.path && digest.sha256 === sha256(each.text)
+            )
+        );
+        if (!vouchedFor) return [];
+        yield* Effect.forEach(
+          bundle.files,
+          each =>
+            fs.writeFileString(
+              path.join(input.fixturesRoot, bundle.rowId, ...each.path.split('/')),
+              each.text
+            ),
+          { discard: true }
+        );
+        return [bundle.rowId];
+      })
+    );
+    yield* fs.remove(file);
+    input.progress(
+      `regrade ${path.basename(input.batchDir)}: an earlier regrade (${pending.at}) was cut off; ${restored.flat().length} of ${pending.bundles.length} bundle(s) put back as ${INDEX_FILE} lists them`
+    );
+  }).pipe(Effect.mapError(failed));
+
 /** How many rows are graded at once. Each holds one loopback replayer for the judge. */
 const CONCURRENCY = 6;
 
 /**
  * Regrades a batch. Every row is graded and laid out first; files are written only after the
  * last row is, bundles before rows, so an interrupted regrade is finished by running it again.
+ * The bundle files and the index cannot be replaced in one step, so the bundle files are
+ * journaled first: a regrade cut off between them leaves bundles the index does not vouch
+ * for, and the next regrade puts those back before it grades.
  */
 export const regradeBatch = (
   input: RegradeInput
@@ -489,6 +724,7 @@ export const regradeBatch = (
     const failed = (rowId: string | null) => (cause: { readonly message: string }) =>
       new RegradeError({ rowId, message: cause.message, cause });
     const rowsFile = path.join(input.batchDir, ROWS_FILE);
+    yield* restoreInterrupted(input, failed(null));
     const rows = latestRows(yield* readRows(rowsFile).pipe(Effect.mapError(failed(null))));
     const observation = observationCaseIds();
     const notRegraded: Record<NotRegraded, number> = {
@@ -533,14 +769,16 @@ export const regradeBatch = (
     const regraded = outcomes.flatMap(outcome => (outcome.kind === 'regraded' ? [outcome] : []));
 
     const bundles = regraded.flatMap(outcome => (outcome.bundle === null ? [] : [outcome.bundle]));
-    yield* Effect.forEach(bundles, writeRegrade, { discard: true }).pipe(
-      Effect.mapError(failed(null))
-    );
     if (bundles.length > 0) {
+      yield* writePending(input, bundles, failed(null));
+      yield* Effect.forEach(bundles, writeRegrade, { discard: true }).pipe(
+        Effect.mapError(failed(null))
+      );
       yield* reindexBundles(
         input.fixturesRoot,
         bundles.map(bundle => bundle.rowId)
       ).pipe(Effect.mapError(failed(null)));
+      yield* fs.remove(path.join(input.batchDir, PENDING_FILE)).pipe(Effect.mapError(failed(null)));
     }
     const stored = regraded.flatMap(outcome => (outcome.row === null ? [] : [outcome.row]));
     yield* Effect.forEach(stored, each => fs.writeFileString(each.traceFile, each.traceText), {

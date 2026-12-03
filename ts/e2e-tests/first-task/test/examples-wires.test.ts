@@ -428,15 +428,23 @@ describe('offline run assertion', () => {
     );
   });
 
-  test('passes when nothing left the process and the documented output was printed', () => {
-    expect(failed(assertExample({ kind: 'offline-run' }, evidence({})))).toEqual([]);
+  test('passes when no request reached either endpoint and the documented output was printed', () => {
+    const checks = assertExample({ kind: 'offline-run' }, evidence({}));
+    expect(failed(checks)).toEqual([]);
+    // The check sees the two endpoints the fixture stands in for, and says so.
+    expect(checks.map(item => item.id)).toEqual(['no-backend-or-model-request', 'stdout-agrees']);
+    expect(checks[0]?.evidence).toContain('requests to any other origin are not observed');
+    expect(checks[0]?.evidence).not.toContain('left the process');
   });
 
-  test('fails when the snippet sent a request', () => {
-    const sent = exchange({ method: 'GET', path: '/api/v3.1/tools', status: 503 });
-    expect(failed(assertExample({ kind: 'offline-run' }, evidence({ backend: [sent] })))).toEqual([
-      'no-network',
-    ]);
+  test('fails when the snippet sent a request to the backend or a model provider', () => {
+    const toBackend = exchange({ method: 'GET', path: '/api/v3.1/tools', status: 503 });
+    const toModel = exchange({ path: '/v1/messages', status: 503 });
+    for (const fields of [{ backend: [toBackend] }, { model: [toModel] }]) {
+      const checks = assertExample({ kind: 'offline-run' }, evidence(fields));
+      expect(failed(checks)).toEqual(['no-backend-or-model-request']);
+      expect(checks[0]?.evidence).toContain('1 request(s) reached the backend or model provider');
+    }
   });
 
   test('fails when the documented output is not what was printed', () => {

@@ -40,7 +40,7 @@ export type Assertion =
    * for it include these meta tools, each with a description and an input schema.
    */
   | { readonly kind: 'session-meta-tools'; readonly tools: ReadonlyArray<string> }
-  /** Ran with no backend: exit 0, no request left the process, documented output printed. */
+  /** Ran with no backend: exit 0, no request to the backend or a model provider, documented output printed. */
   | { readonly kind: 'offline-run' };
 
 /** The request shape an example's model SDK speaks; one transcript reader exists per wire. */

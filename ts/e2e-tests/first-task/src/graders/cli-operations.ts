@@ -258,15 +258,29 @@ export interface CliOperationSpec {
    * for a mistake operation, which a later execution completes.
    */
   readonly accepts: ReadonlyArray<CliOperationId>;
-  /** The fact the answer must state, where the data is the same on every run. */
+  /** What the commands that complete the request must have printed. */
+  readonly returns: {
+    readonly expects: string;
+    readonly holds: (output: string) => boolean;
+    /** The output names an account (`whoami`), so evidence does not quote it. */
+    readonly withholdOutput?: boolean;
+  };
+  /**
+   * The fact the answer must state. `output` is what the completing commands printed, for a
+   * fact that is only right when it is the one they returned (an email, a tool name).
+   */
   readonly answer: {
     readonly id: string;
     readonly expects: string;
-    readonly holds: (answer: string) => boolean;
+    readonly holds: (answer: string, output: string) => boolean;
   } | null;
-  /** The tool an execution must have named, for requests that end in one. */
+  /** The tool a completing command must name, for requests about one tool. */
   readonly slug: string | null;
 }
+
+/** `composio run --file` names a path: the tool its script calls is not in the command. */
+const showsItsTool = (attempt: OperationAttempt): boolean =>
+  !attempt.operations.includes('run-file');
 
 const isDirectWeb = (event: ToolEvent): boolean =>
   event.name === SHELL
@@ -283,8 +297,9 @@ const describe = (operation: HostOperation): string =>
 
 /**
  * Grades one ordinary request for a CLI operation. It passes when the host answered, completed
- * the request through `composio`, and (where the data is fixed) stated the fact. A mistake
- * request adds: the error the CLI gave must be one a user can act on.
+ * the request through `composio` with a command that named the tool and printed the result,
+ * and stated the fact those commands returned. A mistake request adds: the error the CLI gave
+ * must be one a user can act on.
  */
 export const gradeCliOperation =
   (spec: CliOperationSpec) =>
@@ -302,6 +317,16 @@ export const gradeCliOperation =
         const operation = byId(id);
         return operation !== undefined && succeededIn(operation) ? [operation] : [];
       });
+      const { slug } = spec;
+      const worked = attempts.filter(
+        attempt => attempt.succeeded && attempt.operations.some(id => spec.accepts.includes(id))
+      );
+      // A command completes the request when it worked and, for a request about one tool, named it.
+      const completing =
+        slug === null
+          ? worked
+          : worked.filter(attempt => !showsItsTool(attempt) || attempt.command.includes(slug));
+      const output = completing.map(attempt => attempt.output).join('\n');
       const subject = byId(spec.operation);
       const mistake = MISTAKES.includes(spec.operation);
       const actionable =
@@ -352,12 +377,37 @@ export const gradeCliOperation =
                   .flatMap(operation => (operation === undefined ? [] : [describe(operation)]))
                   .join('; '),
         },
+        ...(slug === null
+          ? []
+          : [
+              {
+                id: 'named-the-tool',
+                passed: completing.length > 0,
+                evidence:
+                  completing.length > 0
+                    ? clip(completing[0]?.command ?? '', 100)
+                    : worked.length === 0
+                      ? `no command that worked could name ${slug}`
+                      : `no command that worked named ${slug}; first: ${clip(worked[0]?.command ?? '', 100)}`,
+              },
+            ]),
+        {
+          id: 'returned-the-result',
+          passed: spec.returns.holds(output),
+          evidence: `expected ${spec.returns.expects}; ${
+            completing.length === 0
+              ? 'no command completed the request'
+              : spec.returns.withholdOutput === true
+                ? `${completing.length} command(s) printed ${output.length} character(s), not quoted: they name the account`
+                : `printed: ${clip(output, 200)}`
+          }`,
+        },
         ...(spec.answer === null
           ? []
           : [
               {
                 id: spec.answer.id,
-                passed: spec.answer.holds(answer),
+                passed: spec.answer.holds(answer, output),
                 evidence: `expected ${spec.answer.expects}; answer: ${answer === '' ? '(none)' : clip(answer, 200)}`,
               },
             ]),
@@ -412,10 +462,14 @@ export const gradeCliOperation =
       const executes = spec.accepts.some(id => EXECUTIONS.includes(id));
       const executed = executions.some(succeededIn);
       const completed = executes ? executed : accepted.length > 0;
+      // An execution whose command cannot show its tool says nothing about the tool it ran.
       const named =
-        spec.slug === null
+        slug === null
           ? null
-          : attempts.filter(attempt => attempt.operations.some(id => EXECUTIONS.includes(id)));
+          : attempts.filter(
+              attempt =>
+                showsItsTool(attempt) && attempt.operations.some(id => EXECUTIONS.includes(id))
+            );
       return {
         turns: [
           {
@@ -435,9 +489,13 @@ export const gradeCliOperation =
           correctTool:
             named === null || named.length === 0
               ? null
-              : named.some(attempt => attempt.command.includes(spec.slug ?? '')),
+              : named.some(attempt => attempt.command.includes(slug ?? '')),
           execution: executes && attempted(executions) ? executed : null,
-          groundedAnswer: completed && spec.answer !== null ? spec.answer.holds(answer) : null,
+          // Grounded: the commands returned the result and the answer states it.
+          groundedAnswer:
+            completed && spec.answer !== null
+              ? spec.returns.holds(output) && spec.answer.holds(answer, output)
+              : null,
         },
       };
     });

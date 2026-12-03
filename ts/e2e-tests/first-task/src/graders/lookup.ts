@@ -5,7 +5,8 @@
  * Two comparisons stay separate. The record in the tool payload is compared, field by field,
  * with an expectation taken from an independent source. The model's answer is compared with
  * the payload it was given. A wrong record fails the first; an answer that drifts from the
- * payload fails the second.
+ * payload fails the second. Both read only what the call that asked for the record returned:
+ * the same record in any other result of the run is not the lookup's.
  */
 import { Effect } from 'effect';
 import type { CaseVerdict, Judge, JudgeError } from '../case';
@@ -25,7 +26,13 @@ import {
   readOnlyChecks,
   turnVerdict,
 } from './checks';
-import { discoveryCalls, extractEvidence, type EffectiveCall, type Evidence } from './evidence';
+import {
+  discoveryCalls,
+  extractEvidence,
+  type EffectiveCall,
+  type Evidence,
+  type EvidenceSource,
+} from './evidence';
 
 export interface RecordComparison {
   readonly passed: boolean;
@@ -37,11 +44,17 @@ export interface LookupSpec {
   readonly slugs: ReadonlyArray<string>;
   /** Whether a call's arguments ask for the right record. */
   readonly argumentsMatch: (args: JsonObject) => boolean;
-  /** Compares the retrieved record with the independent expectation. */
+  /**
+   * Compares the retrieved record with the independent expectation. `evidence` holds what the
+   * matching successful calls returned and nothing else.
+   */
   readonly record: (evidence: Evidence) => RecordComparison;
-  /** Compares the answer with the retrieved payload. */
+  /** Compares the answer with the retrieved payload: the same evidence `record` is given. */
   readonly answer: (answer: string, evidence: Evidence) => RecordComparison;
-  /** The session's toolkit restriction; a toolkit tool outside it fails the lookup. */
+  /**
+   * The session's toolkit restriction. A toolkit tool outside it fails the lookup, whether the
+   * subject called it or a search result offered it.
+   */
   readonly allowedToolkits: ReadonlyArray<string> | null;
   /** `expected`: a discovery call should precede the lookup. `disabled`: search is off and must not answer. */
   readonly discovery: 'expected' | 'not-needed' | 'disabled';
@@ -49,6 +62,36 @@ export interface LookupSpec {
 
 const toolkitCallsOf = (evidence: Evidence): ReadonlyArray<EffectiveCall> =>
   evidence.calls.filter(call => call.via === 'session' && !isMetaTool(call.slug));
+
+/**
+ * What the given calls returned, and nothing any other call did: a record a search result
+ * shows as an example is not the lookup's result. Evidence is traced to its call by the tool
+ * event and the slug that ran, which tells the inner calls of a batch apart. A call with no
+ * payload of its own shares its event's result (the slugs of one shell command, a batch
+ * without per-call results), so the whole event stands for it.
+ */
+const evidenceFrom = (evidence: Evidence, calls: ReadonlyArray<EffectiveCall>): Evidence => {
+  const returned = (source: EvidenceSource): boolean =>
+    calls.some(
+      call =>
+        call.eventIndex === source.eventIndex &&
+        (call.payload === undefined || call.slug === source.tool)
+    );
+  const own = <T extends { readonly source: EvidenceSource }>(
+    items: ReadonlyArray<T>
+  ): ReadonlyArray<T> => items.filter(item => returned(item.source));
+  return {
+    ...evidence,
+    calls,
+    hnItems: own(evidence.hnItems),
+    passages: own(evidence.passages),
+    leiRecords: own(evidence.leiRecords),
+    documents: own(evidence.documents),
+    pages: own(evidence.pages),
+    searches: own(evidence.searches),
+    connectionSteers: own(evidence.connectionSteers),
+  };
+};
 
 const lookupChecks = (
   spec: LookupSpec,
@@ -58,6 +101,8 @@ const lookupChecks = (
   readonly called: boolean;
   readonly executed: boolean;
   readonly recordOk: boolean;
+  /** What the matching successful calls returned: the payload the answer is compared with. */
+  readonly returned: Evidence;
 } => {
   const wanted = new Set(spec.slugs.map(slug => slug.toUpperCase()));
   const attempts = evidence.calls.filter(
@@ -69,16 +114,30 @@ const lookupChecks = (
     call => call.via !== 'session' || spec.argumentsMatch(call.arguments)
   );
   const executed = matching.filter(call => call.successful);
+  const allowed = spec.allowedToolkits;
+  const within = (slug: string): boolean =>
+    (allowed ?? []).some(toolkit => slug.toUpperCase().startsWith(toolkitPrefix(toolkit)));
   const outside =
-    spec.allowedToolkits === null
+    allowed === null ? [] : toolkitCallsOf(evidence).filter(call => !within(call.slug));
+  // The restriction covers what search puts in front of the model, not only what the model ran.
+  const offeredOutside =
+    allowed === null
       ? []
-      : toolkitCallsOf(evidence).filter(
-          call =>
-            !(spec.allowedToolkits ?? []).some(toolkit =>
-              call.slug.toUpperCase().startsWith(toolkitPrefix(toolkit))
-            )
-        );
-  const record = executed.length > 0 ? spec.record(evidence) : null;
+      : [
+          ...new Set(
+            evidence.searches
+              .flatMap(search => [...search.primary, ...search.related])
+              .filter(slug => !isMetaTool(slug) && !within(slug))
+          ),
+        ];
+  const strayed = [
+    ...(outside.length === 0
+      ? []
+      : [`called ${outside.map(call => `${call.slug} (${call.outcome})`).join(', ')}`]),
+    ...(offeredOutside.length === 0 ? [] : [`search offered ${offeredOutside.join(', ')}`]),
+  ];
+  const returned = evidenceFrom(evidence, executed);
+  const record = executed.length > 0 ? spec.record(returned) : null;
   const checks: Array<Check> = [];
 
   if (spec.discovery === 'expected') {
@@ -106,14 +165,14 @@ const lookupChecks = (
       )
     );
   }
-  if (spec.allowedToolkits !== null) {
+  if (allowed !== null) {
     checks.push(
       check(
         'allowed-toolkit',
-        outside.length === 0,
-        outside.length === 0
-          ? `every toolkit call stayed within ${spec.allowedToolkits.join(', ')}`
-          : `called ${outside.map(call => `${call.slug} (${call.outcome})`).join(', ')} outside the session's toolkits ${spec.allowedToolkits.join(', ')}`
+        strayed.length === 0,
+        strayed.length === 0
+          ? `every toolkit call and every tool search offered stayed within ${allowed.join(', ')}`
+          : `${strayed.join('; ')} outside the session's toolkits ${allowed.join(', ')}`
       )
     );
   }
@@ -149,6 +208,7 @@ const lookupChecks = (
     called: matching.length > 0,
     executed: executed.length > 0,
     recordOk: record?.passed === true,
+    returned,
   };
 };
 
@@ -197,7 +257,8 @@ export const gradeLookup =
       const hasModel = trace.events.some(event => event.type === 'user' || event.type === 'model');
       const lookup = lookupChecks(spec, evidence);
       const answer = answerOf(trace, 1);
-      const agreement = answer !== null && lookup.executed ? spec.answer(answer, evidence) : null;
+      const agreement =
+        answer !== null && lookup.executed ? spec.answer(answer, lookup.returned) : null;
       const checks: Array<Check> = [
         ...(hasModel ? [answeredCheck(trace, 1)] : []),
         ...lookup.checks,

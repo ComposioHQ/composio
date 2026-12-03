@@ -438,7 +438,7 @@ const run = Command.make(
       problems,
       rowsFile: path.relative(packageRoot, rowsFile),
       report: Result.isSuccess(reported) ? path.relative(packageRoot, reportFile) : null,
-      counts: countRows(outcome.rows, planned.cells.length),
+      counts: countRows(finalRows, planned.cells.length),
       spent: {
         amount: Number(outcome.spent.toFixed(6)),
         currency: firstTaskConfig.budget.currency,

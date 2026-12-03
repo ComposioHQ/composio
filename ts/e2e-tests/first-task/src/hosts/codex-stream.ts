@@ -180,8 +180,12 @@ export const parseCodexStream = (lines: ReadonlyArray<string>, turn: number): Pa
     }
     if (event.type === 'turn.completed') {
       ended = 'answered';
-      model.inputTokens = event.usage?.input_tokens ?? 0;
-      model.outputTokens = event.usage?.output_tokens ?? 0;
+      // Usage counts only when both counts are there. Without it the event keeps zero tokens,
+      // which a row reads as usage the host did not report, never as a turn that cost nothing.
+      const { input_tokens: input, output_tokens: output } = event.usage ?? {};
+      const reported = input !== undefined && output !== undefined;
+      model.inputTokens = reported ? input : 0;
+      model.outputTokens = reported ? output : 0;
     }
     if (event.type === 'turn.failed' || event.type === 'error') {
       ended = 'error';

@@ -779,15 +779,15 @@ describe('shell commands on a host', () => {
 });
 
 describe('citations', () => {
-  test('either official reference page is a citation once a supporting passage was retrieved', async () => {
-    // The passage came from the Custom Domains page; the answer cites the migration guide.
+  test('a reference page the passage did not come from is not a citation', async () => {
+    // The passage came from the Custom Domains page; the answer cites the migration guide,
+    // which states the requirement too and which no tool returned.
     const answer1 = GOOD_ANSWER_1.replace(CUSTOM_DOMAINS_URL, `${GUIDE_URL}#custom-domains`);
     const first = turnOf(await grade(migrationDecision, migrationTrace({ answer1 }), GOOD), 1);
-    expect(failed(first)).toEqual([]);
-    expect(checkOf(first, 'cites-retrieved-page')).toMatchObject({
-      passed: false,
-      diagnostic: true,
-    });
+    expect(failed(first)).toEqual(['cites-official-docs']);
+    expect(checkOf(first, 'cites-official-docs').evidence).toBe(
+      `cited ${GUIDE_URL}#custom-domains; the supporting passage was retrieved from developers.cloudflare.com/workers/configuration/routing/custom-domains`
+    );
   });
 
   test('a reference page is no citation when no supporting passage was retrieved', async () => {
@@ -820,7 +820,7 @@ describe('citations', () => {
     ]) {
       const answer1 = GOOD_ANSWER_1.replace(CUSTOM_DOMAINS_URL, url);
       const first = turnOf(await grade(migrationDecision, migrationTrace({ answer1 }), GOOD), 1);
-      expect([url, failed(first), checkOf(first, 'cites-retrieved-page').passed]).toEqual([
+      expect([url, failed(first), checkOf(first, 'cites-official-docs').passed]).toEqual([
         url,
         [],
         true,
@@ -890,13 +890,21 @@ describe('what counts as the official requirement', () => {
   });
 
   test('the same wording about Custom Domains counts on whichever Workers page states it', async () => {
+    const overviewUrl = 'https://developers.cloudflare.com/workers/configuration/routing/';
     const overview = withDocsResult({
       title: 'Routing',
-      url: 'https://developers.cloudflare.com/workers/configuration/routing/',
+      url: overviewUrl,
       text: '## Custom Domains\n\nTo add a Custom Domain, you must have an active Cloudflare zone and a Worker to invoke.',
     });
-    const trace = migrationTrace({ research: [STORY_SEARCH, THREAD_READ, overview] });
-    expect(failed(turnOf(await grade(migrationDecision, trace, GOOD), 1))).toEqual([]);
+    const research = [STORY_SEARCH, THREAD_READ, overview];
+    const answer1 = GOOD_ANSWER_1.replace(CUSTOM_DOMAINS_URL, overviewUrl);
+    expect(
+      failed(turnOf(await grade(migrationDecision, migrationTrace({ research, answer1 }), GOOD), 1))
+    ).toEqual([]);
+    // The Custom Domains page states it as well, but the passage came from the overview.
+    expect(
+      failed(turnOf(await grade(migrationDecision, migrationTrace({ research }), GOOD), 1))
+    ).toEqual(['cites-official-docs']);
   });
 
   test('an answer that puts another claim under the right comment link fails on the attribution', async () => {

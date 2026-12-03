@@ -32,7 +32,10 @@ export interface ScanOptions {
 /** Where a finding sits. The matched text is deliberately not part of it. */
 export interface Finding {
   readonly rule: string;
-  /** The file a finding is in, relative to the scanned root, or the label of a text. */
+  /**
+   * The file a finding is in, relative to the scanned root, or the label of a text. It is
+   * scrubbed like any other text: a file named with a secret is shown by its placeholder.
+   */
   readonly source: string | null;
   /** `content`: inside the text. `path`: in the file's own name. */
   readonly where: 'content' | 'path';
@@ -185,21 +188,38 @@ const position = (text: string, offset: number): { line: number; column: number 
   };
 };
 
+/** Stands in for a source that scrubbing could not make clean. */
+const SOURCE_WITHHELD = '<redacted:source>';
+
+/**
+ * A source as a finding and its error may show it. A path or label can itself hold what the
+ * scanner looks for (a file named after a mailbox or a key), so it is scrubbed first.
+ */
+const displaySource = (source: string, context: ScanContext): string => {
+  const scrubbed = scrubWith(source, context);
+  const clean = RULES.every(
+    rule => pending(scrubbed, context, rule.find(scrubbed, context)).length === 0
+  );
+  return clean ? scrubbed : SOURCE_WITHHELD;
+};
+
 const findingsIn = (
   text: string,
   context: ScanContext,
   source: string | null,
   where: Finding['where']
-): ReadonlyArray<Finding> =>
-  RULES.reduce<Array<Hit>>((kept, rule) => {
+): ReadonlyArray<Finding> => {
+  const hits = RULES.reduce<Array<Hit>>((kept, rule) => {
     // A value two rules recognize is one finding, named by the more specific rule.
     const fresh = pending(text, context, rule.find(text, context)).filter(
       hit => !kept.some(earlier => hit.start < earlier.end && earlier.start < hit.end)
     );
     return [...kept, ...fresh];
-  }, [])
-    .sort((a, b) => a.start - b.start)
-    .map(hit => ({ rule: hit.rule, source, where, ...position(text, hit.start) }));
+  }, []).sort((a, b) => a.start - b.start);
+  if (hits.length === 0) return [];
+  const shown = source === null ? null : displaySource(source, context);
+  return hits.map(hit => ({ rule: hit.rule, source: shown, where, ...position(text, hit.start) }));
+};
 
 /** Every finding in a text, in order of position. Empty when the text is clean. */
 export const findings = (
@@ -227,7 +247,8 @@ const treeFindings = (root: string, context: ScanContext) =>
 
 /**
  * Fails when a text, or any file or file name under `tree`, still holds a secret or personal
- * data. The failure names the rule and the place of each finding and never the value.
+ * data. The failure names the rule and the place of each finding and never the value: the
+ * path of a file whose own name holds one is shown scrubbed.
  */
 export function assertClean(
   text: string,
