@@ -60,13 +60,17 @@ export function missingReleaseNotes(changedPaths, changesets, packages, exemptio
 
 export async function validateChangesets(
   cwd = repositoryRoot,
-  base = process.env.SDK_RELEASE_NOTE_BASE
+  base = process.env.SDK_RELEASE_NOTE_BASE,
+  head = process.env.SDK_RELEASE_NOTE_HEAD ?? 'HEAD'
 ) {
   const config = JSON.parse(readFileSync(resolve(cwd, '.changeset/config.json'), 'utf8'));
   const changesets = await readChangesets(cwd);
   if (base) {
-    if (!/^[a-zA-Z0-9_./-]+$/.test(base)) throw new Error('Invalid release-note comparison base');
-    const paths = execFileSync('git', ['diff', '--name-only', `${base}...HEAD`], {
+    const validRef = /^(?!-)[a-zA-Z0-9_./-]+$/;
+    if (!validRef.test(base) || !validRef.test(head)) {
+      throw new Error('Invalid release-note comparison ref');
+    }
+    const paths = execFileSync('git', ['diff', '--name-only', `${base}...${head}`, '--'], {
       cwd,
       encoding: 'utf8',
     })

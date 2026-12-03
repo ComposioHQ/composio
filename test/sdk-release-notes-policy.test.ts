@@ -1,14 +1,22 @@
 import { describe, expect, test } from 'bun:test';
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { z } from 'zod';
 import { missingReleaseNotes } from '../ts/scripts/validate-changesets.mjs';
 
 describe('SDK fragment policy', () => {
   const packages = [{ name: '@composio/core', directory: 'ts/packages/core', private: false }];
-  test('a stale event base does not include SDK changes from a newer synthetic merge', () => {
+  test('the workflow runs the merge checkout with both event SHAs', () => {
     const workflow = z
       .object({
         jobs: z.object({
@@ -17,6 +25,8 @@ describe('SDK fragment policy', () => {
               z.object({
                 uses: z.string().optional(),
                 with: z.object({ ref: z.string().optional() }).optional(),
+                run: z.string().optional(),
+                env: z.record(z.string(), z.string()).optional(),
               })
             ),
           }),
@@ -30,10 +40,20 @@ describe('SDK fragment policy', () => {
           )
         )
       );
-    const checkout = workflow.jobs['release-note'].steps.find(step =>
-      step.uses?.startsWith('actions/checkout@')
-    );
+    const { steps } = workflow.jobs['release-note'];
+    const checkout = steps.find(step => step.uses?.startsWith('actions/checkout@'));
     expect(checkout).toBeDefined();
+    expect(checkout?.with?.ref).toBeUndefined();
+    expect(steps.find(step => step.run === 'pnpm validate:changesets')?.env).toMatchObject({
+      SDK_RELEASE_NOTE_BASE: '${{ github.event.pull_request.base.sha }}',
+      SDK_RELEASE_NOTE_HEAD: '${{ github.event.pull_request.head.sha }}',
+    });
+  });
+
+  test.each([
+    { file: 'guide.md', missingNote: false },
+    { file: 'python/composio/tools.py', missingNote: true },
+  ])('checks $file from an older PR using the merged validator', ({ file, missingNote }) => {
     const directory = mkdtempSync(join(tmpdir(), 'sdk-release-note-policy-'));
     const git = (...args: string[]) =>
       execFileSync(
@@ -49,38 +69,57 @@ describe('SDK fragment policy', () => {
         ],
         { cwd: directory, encoding: 'utf8' }
       ).trim();
-    const paths = (base: string, head: string) =>
-      git('diff', '--name-only', `${base}...${head}`).split('\n');
+    const write = (path: string, body: string) => {
+      mkdirSync(join(directory, dirname(path)), { recursive: true });
+      writeFileSync(join(directory, path), body);
+    };
+    const script = 'ts/scripts/validate-changesets.mjs';
     try {
       git('init', '--quiet', '--initial-branch=next');
-      mkdirSync(join(directory, 'ts/packages/core/src'), { recursive: true });
-      writeFileSync(
-        join(directory, 'ts/packages/core/src/index.ts'),
-        'export const version = 1;\n'
-      );
+      write('package.json', JSON.stringify({ name: 'fixture', version: '1.0.0', private: true }));
+      write('.changeset/config.json', '{}');
+      write(script, 'process.exitCode = 0;');
       git('add', '.');
-      git('commit', '--quiet', '-m', 'Base');
+      git('commit', '--quiet', '-m', 'Old release tooling');
       const eventBase = git('rev-parse', 'HEAD');
-      git('checkout', '--quiet', '-b', 'docs');
-      mkdirSync(join(directory, 'docs'));
-      writeFileSync(join(directory, 'docs/guide.mdx'), 'Documentation change.\n');
+
+      git('checkout', '--quiet', '-b', 'contribution');
+      write(file, 'change = 1\n');
       git('add', '.');
-      git('commit', '--quiet', '-m', 'Docs only');
+      git('commit', '--quiet', '-m', 'PR change');
       const prHead = git('rev-parse', 'HEAD');
+
       git('checkout', '--quiet', 'next');
-      writeFileSync(
-        join(directory, 'ts/packages/core/src/index.ts'),
-        'export const version = 2;\n'
+      copyFileSync(new URL(`../${script}`, import.meta.url), join(directory, script));
+      write('python/setup.py', 'version = 2\n');
+      git('add', '.');
+      git('commit', '--quiet', '-m', 'Update the validator and SDK on next');
+      git('merge', '--quiet', '--no-ff', 'contribution', '-m', 'Synthetic PR merge');
+      symlinkSync(
+        new URL('../node_modules', import.meta.url),
+        join(directory, 'node_modules'),
+        'junction'
       );
-      git('commit', '--quiet', '-am', 'Later SDK change on next');
-      git('merge', '--quiet', '--no-ff', 'docs', '-m', 'Synthetic PR merge');
-      const mergeHead = git('rev-parse', 'HEAD');
-      expect(missingReleaseNotes(paths(eventBase, mergeHead), [], packages)).toEqual([
-        '@composio/core',
-      ]);
-      const checkedOutHead =
-        checkout?.with?.ref === '${{ github.event.pull_request.head.sha }}' ? prHead : mergeHead;
-      expect(missingReleaseNotes(paths(eventBase, checkedOutHead), [], packages)).toEqual([]);
+
+      const result = spawnSync('node', [script], {
+        cwd: directory,
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          SDK_RELEASE_NOTE_BASE: eventBase,
+          SDK_RELEASE_NOTE_HEAD: prHead,
+          SDK_RELEASE_PR_BODY: '',
+        },
+      });
+      if (missingNote) {
+        expect(result.stderr).toContain(
+          'SDK behavior changes require release notes for: @composio/python-sdk.'
+        );
+        expect(result.status).toBe(1);
+      } else {
+        expect(result.stdout).toContain('changeset validation passed');
+        expect(result.status).toBe(0);
+      }
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }

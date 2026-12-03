@@ -23,8 +23,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          # Check the PR head, without newer base commits from the merge ref.
-          ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm-bun
@@ -32,5 +30,6 @@ jobs:
       - name: Require a changeset for published SDK behavior
         env:
           SDK_RELEASE_NOTE_BASE: ${{ github.event.pull_request.base.sha }}
+          SDK_RELEASE_NOTE_HEAD: ${{ github.event.pull_request.head.sha }}
           SDK_RELEASE_PR_BODY: ${{ github.event.pull_request.body }}
         run: pnpm validate:changesets
