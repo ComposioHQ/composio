@@ -21,6 +21,9 @@ name: First Task E2E (live, staging)
 # Models, hosts, SDK versions, budgets and the backend URL come from
 # ts/e2e-tests/first-task/first-task.config.ts. This file names secrets and nothing else.
 #
+# Every pnpm and bun install passes --ignore-scripts: the suite needs no dependency's install
+# script, and the paid jobs hold their keys while they install.
+#
 # Schedules this consolidates. Neither of the two workflows below is changed here.
 #   examples-live.yml (daily 07:00) provisions connected accounts on staging, sweeps
 #     examples-manifest.json with mocked model traffic, then runs four examples live against
@@ -151,11 +154,12 @@ jobs:
 
       - name: Install Dependencies
         working-directory: ${{ github.workspace }}
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # The secrets of this workflow belong to the staging project. The suite takes its
       # backend from the config, so a config that points anywhere else stops the run here,
-      # in a job that holds no key.
+      # in a job that holds no key. Every job that holds a key names this job's success in
+      # its `if`, so none of them starts after this check, or any other plan step, fails.
       - name: Check the config targets the staging backend
         env:
           # Staging is not a secret; the API keys are.
@@ -292,9 +296,9 @@ jobs:
   preflight:
     name: Preflight
     needs: plan
-    # Always, also when the plan refused the run: what is true of staging, the catalog,
-    # the models and the hosts today is a result in itself.
-    if: ${{ !cancelled() }}
+    # Only after the plan passed. This job holds every key and probes the backend the
+    # config names, so it does not start when the plan's staging check has not passed.
+    if: ${{ needs.plan.result == 'success' }}
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -318,7 +322,7 @@ jobs:
 
       - name: Install Dependencies
         working-directory: ${{ github.workspace }}
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Preflight exits 1 when any check failed, and a missing key is a failed check. That
       # is information for the summary, not a reason to stop: every other job blocks only
@@ -356,7 +360,7 @@ jobs:
   sdk-matrix:
     name: SDK cells
     needs: plan
-    if: ${{ needs.plan.outputs.sdk-cells != '0' }}
+    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.sdk-cells != '0' }}
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -383,7 +387,7 @@ jobs:
 
       - name: Install Dependencies
         working-directory: ${{ github.workspace }}
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # Exit 1 means some row failed, went stale or was not started, which is what the
       # batch exists to measure. The step fails only when the batch produced no rows. A
@@ -452,9 +456,18 @@ jobs:
           if-no-files-found: error
 
   hosts:
+    # Security. A host cell runs a real coding agent with a shell and an open network, and
+    # the tasks have it read public web pages. A page can carry instructions written for the
+    # model, and a host that follows them can send out any secret this job holds: each host
+    # is handed its provider key and COMPOSIO_USER_API_KEY, and as the same user it can read
+    # the rest of `env` below from the process that started it. Nothing here restricts
+    # egress. Every secret of this job must therefore be dedicated to this suite and belong
+    # to staging only, and every provider key must carry a spend cap. Rotate them all after
+    # a run whose traces look suspicious. See "Security of host cells" in
+    # ts/e2e-tests/first-task/README.md.
     name: Host cells
     needs: plan
-    if: ${{ needs.plan.outputs.host-cells != '0' }}
+    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.host-cells != '0' }}
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 180
@@ -479,7 +492,7 @@ jobs:
 
       - name: Install Dependencies
         working-directory: ${{ github.workspace }}
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # The Composio CLI logs in with a user key only. Without one the suite writes a
       # blocked row (missing-credential, naming the key) for every cell that needs the
@@ -522,7 +535,10 @@ jobs:
             fi
             reported="$("$path" --version 2>&1 < /dev/null | head -n 1)"
             echo "| \`$binary\` | $version | $reported |" >> "$GITHUB_STEP_SUMMARY"
-            if [[ "$reported" != *"$version"* ]]; then
+            # The first x.y.z of the line is the version, the token versionIn reads in
+            # src/hosts/home.ts. It has to equal the pin: 1.6.10 is not 1.6.1.
+            found="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?' <<< "$reported" | head -n 1)"
+            if [ "$found" != "$version" ]; then
               echo "::warning::${binary} reports '${reported}'; the config pins ${version}."
               continue
             fi
@@ -569,7 +585,7 @@ jobs:
   examples:
     name: Published examples
     needs: plan
-    if: ${{ github.event_name == 'schedule' || inputs.examples }}
+    if: ${{ needs.plan.result == 'success' && (github.event_name == 'schedule' || inputs.examples) }}
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -591,12 +607,12 @@ jobs:
 
       - name: Install Dependencies
         working-directory: ${{ github.workspace }}
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # The inventory loads the docs' own code-example extractor from docs/node_modules.
       - name: Install docs dependencies
         working-directory: docs
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
       # The published CLI blocks run against an installed binary, found where the installer
       # puts it. Without one the suite runs the other examples and writes no row for a
@@ -616,11 +632,13 @@ jobs:
           fi
 
       # A failed example fails the job: published examples are contracts, unlike a model
-      # that gives a wrong answer in the matrix.
+      # that gives a wrong answer in the matrix. A snippet that fails the published-dependency
+      # type-check is a result, not a failed run: --static-report-only keeps those failures
+      # in coverage.md and run-summary.json and out of the exit code.
       - name: Run the published examples
         run: |
           set -o pipefail
-          bun run src/bin.ts examples run | tee "$RUNNER_TEMP/examples.log"
+          bun run src/bin.ts examples run --static-report-only | tee "$RUNNER_TEMP/examples.log"
 
       - name: Append the coverage counts to the job summary
         if: ${{ always() }}
@@ -675,7 +693,7 @@ jobs:
 
       - name: Install Dependencies
         working-directory: ${{ github.workspace }}
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # With a pattern, every artifact lands in a directory of its own name, and no match
       # is not an error: a job that was skipped or uploaded nothing leaves nothing here.
@@ -757,11 +775,12 @@ jobs:
 
   publish-fixtures:
     name: Open a pull request with refreshed bundles
-    needs: sdk-matrix
+    needs: [plan, sdk-matrix]
     # Only from next, and only for a recording: the weekly run, or a record dispatch that
     # asks for it. Nothing here pushes to a protected branch.
     if: >-
-      ${{ github.ref == 'refs/heads/next'
+      ${{ needs.plan.result == 'success'
+      && github.ref == 'refs/heads/next'
       && (github.event_name == 'schedule' || (inputs.publish_fixtures && inputs.mode == 'record')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -779,7 +798,7 @@ jobs:
 
       - name: Install Dependencies
         working-directory: ${{ github.workspace }}
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # The artifact is the whole bundle set as the recording job left it, so the directory
       # is replaced, not merged into.

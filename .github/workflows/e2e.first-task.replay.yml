@@ -107,10 +107,11 @@ jobs:
       - name: Setup Python and uv
         uses: ./.github/actions/setup-python-uv
 
+      # Both installs pass --ignore-scripts: the suite needs no dependency's install script.
       - name: Install Dependencies
         id: install
         working-directory: ${{ github.workspace }}
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       # No workspace package is built. The TypeScript entry point installs the published
       # @composio/core the config pins, and python-async runs python/ from source through uv.
@@ -120,7 +121,7 @@ jobs:
       - name: Install docs dependencies
         id: docs
         working-directory: docs
-        run: bun install --frozen-lockfile
+        run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Typecheck
         run: pnpm run typecheck
