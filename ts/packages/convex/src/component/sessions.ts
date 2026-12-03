@@ -1,4 +1,5 @@
 import { ConvexError, v } from 'convex/values';
+import { z } from 'zod';
 import { internal } from './_generated/api.js';
 import {
   action,
@@ -237,6 +238,14 @@ export const listSessionTools = action({
   },
 });
 
+const sessionToolInputResponses = z.record(
+  z.string(),
+  z.object({
+    action: z.enum(['accept', 'decline', 'cancel']),
+    content: z.record(z.string(), z.unknown()).optional(),
+  })
+);
+
 /**
  * Executes a tool, meta tools included, inside a Tool Router session.
  *
@@ -254,6 +263,8 @@ export const executeSessionTool = action({
     argumentsJson: v.optional(v.string()),
     /** Connected account alias or id to run as, for multi-account sessions. */
     account: v.optional(v.string()),
+    inputResponsesJson: v.optional(v.string()),
+    requestState: v.optional(v.string()),
     maxOutputChars: v.optional(v.number()),
   },
   returns: sessionToolResult,
@@ -264,11 +275,25 @@ export const executeSessionTool = action({
     }
     const maxChars = clampChars(args.maxOutputChars, DEFAULT_MAX_OUTPUT_CHARS);
     const toolArguments = parseJsonObject(args.argumentsJson, 'argumentsJson');
+    const inputResponses =
+      args.inputResponsesJson === undefined
+        ? undefined
+        : sessionToolInputResponses.safeParse(
+            parseJsonObject(args.inputResponsesJson, 'inputResponsesJson')
+          );
+    if (inputResponses?.success === false) {
+      throw new ConvexError({
+        code: 'INVALID_ARGUMENT',
+        message: 'inputResponsesJson must contain answers keyed by input request id',
+      });
+    }
     const result = await composioCall('toolRouter.session.execute', () =>
       client.toolRouter.session.execute(args.sessionId, {
         tool_slug: args.toolSlug,
         ...(toolArguments !== undefined && { arguments: toolArguments }),
         ...(args.account !== undefined && { account: args.account }),
+        ...(inputResponses !== undefined && { input_responses: inputResponses.data }),
+        ...(args.requestState !== undefined && { request_state: args.requestState }),
         enable_auto_workbench_offload: true,
       })
     );

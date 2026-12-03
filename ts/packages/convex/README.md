@@ -113,6 +113,20 @@ export const chat = action({
 
 Tool results are capped (200,000 characters by default, see `maxToolOutputChars`) so a large response never exceeds Convex's 1 MiB limit. A capped result reaches the model as `{ truncated: true, preview }`.
 
+### Resume a tool after user input
+
+Pass `onInputRequired` to `getTools` to receive the paused call on the server. Save it against the signed-in user and show the questions in `call.request.inputRequestsJson` to that user. Keep the stored call and its `requestState` on the server. The tool output contains the questions but excludes the opaque continuation state.
+
+When the user answers, load the stored call in a server action, check its owner, and pass the answers to `resumeSessionTool`:
+
+```ts
+const result = await composio.resumeSessionTool(ctx, storedCall, {
+  [questionId]: { action: 'accept', content: userAnswers },
+});
+```
+
+Use `action: 'decline'` or `action: 'cancel'` when the user declines or cancels. If resuming returns another `input_required` result, save it as the call's new `request` and show the new questions. If the request was truncated, don't present a partial question as a complete form.
+
 Do not call `waitForConnections`, or turn on `manageConnections.waitForConnections`, inside an action: waiting for a user to finish OAuth outlasts an action's time limit. Send the connect link, end the turn, and continue when the user returns. Never store `session.mcp.headers`: they carry credentials, and the component keeps only the session id.
 
 ## Connect accounts
@@ -207,9 +221,9 @@ composio.registerRoutes(http, {
 export default http;
 ```
 
-The route verifies the `webhook-signature` header with Web Crypto (accepting any signature in a rotated header), rejects timestamps older than five minutes with `401`, and validates the payload. Each `webhook-id` is recorded once: a redelivery returns `200` without running your handlers again. `composio.connected_account.activated` and `composio.connected_account.expired` events also update `connectedAccounts`. Events are stored for `listTriggerEvents`; delete old ones with `pruneTriggerEvents` from a cron.
+The route verifies the `webhook-signature` header with Web Crypto (accepting any signature in a rotated header), rejects timestamps older than five minutes with `401`, and validates the payload. A redelivery of a completed `webhook-id` returns `200` without running handlers again. A redelivery while a handler is running returns `503` so Composio can retry. `composio.connected_account.activated` and `composio.connected_account.expired` events also update `connectedAccounts`. Events are stored for `listTriggerEvents`; delete old ones with `pruneTriggerEvents` from a cron.
 
-If a handler throws, the recorded `webhook-id` is removed before returning `500`, and if the HTTP action terminates unexpectedly, its claim lease expires after 60 seconds so Composio retries can run the handler again. Keep handlers small and idempotent, and hand longer work to `ctx.scheduler`.
+If a handler throws, the current claim is released before returning `500`. If the HTTP action terminates unexpectedly, its claim expires after 60 seconds. Each completion or release checks which attempt owns the claim. Make handlers idempotent using the event ID and hand longer work to `ctx.scheduler`.
 
 ## Testing
 

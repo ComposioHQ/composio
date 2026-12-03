@@ -74,7 +74,8 @@ export const upsertConnectionRow = async (
     lastWebhookEventAt?: number;
     createdAt?: number;
     updatedAt?: number;
-  }
+  },
+  snapshotStartedAt?: number
 ): Promise<Connection> => {
   const now = Date.now();
   const updatedAt = fields.updatedAt ?? now;
@@ -85,6 +86,9 @@ export const upsertConnectionRow = async (
         code: 'FORBIDDEN',
         message: 'Connected account belongs to a different user',
       });
+    }
+    if (snapshotStartedAt !== undefined && existing.updatedAt >= snapshotStartedAt) {
+      return toConnection(existing);
     }
     await ctx.db.patch(existing._id, {
       toolkitSlug: fields.toolkitSlug,
@@ -112,9 +116,10 @@ export const upsertConnectionRow = async (
 };
 
 export const upsertConnection = internalMutation({
-  args: upsertFields.fields,
+  args: { ...upsertFields.fields, snapshotStartedAt: v.number() },
   returns: connection,
-  handler: async (ctx, args) => upsertConnectionRow(ctx, args),
+  handler: async (ctx, { snapshotStartedAt, ...fields }) =>
+    upsertConnectionRow(ctx, fields, snapshotStartedAt),
 });
 
 export const getConnectionRow = internalQuery({
@@ -187,6 +192,7 @@ export const createConnectLink = action({
     status: v.literal('INITIATED'),
   }),
   handler: async (ctx, args) => {
+    const snapshotStartedAt = Date.now();
     const client = createComposioClient(args);
     const optional = {
       ...(args.alias !== undefined && { alias: args.alias }),
@@ -249,6 +255,7 @@ export const createConnectLink = action({
       }
     }
     await ctx.runMutation(internal.connections.upsertConnection, {
+      snapshotStartedAt,
       userId: args.userId,
       connectedAccountId: link.connectedAccountId,
       toolkitSlug: link.toolkitSlug,
@@ -275,9 +282,11 @@ export const syncConnection = action({
   args: { ...credentials, userId: v.string(), connectedAccountId: v.string() },
   returns: connection,
   handler: async (ctx, args): Promise<Connection> => {
+    const snapshotStartedAt = Date.now();
     const client = createComposioClient(args);
     const account = await retrieveOwnedAccount(client, args.userId, args.connectedAccountId);
     return ctx.runMutation(internal.connections.upsertConnection, {
+      snapshotStartedAt,
       ...remoteFields(account),
       createdAt: parseTimestamp(account.created_at, Date.now()),
     });
@@ -288,6 +297,7 @@ export const reconcileUserConnections = internalMutation({
   args: {
     userId: v.string(),
     accounts: v.array(upsertFields),
+    snapshotStartedAt: v.number(),
     /** Remove local rows the API no longer returns (only for unfiltered status syncs). */
     removeMissing: v.boolean(),
     toolkitSlugs: v.optional(v.array(v.string())),
@@ -297,7 +307,7 @@ export const reconcileUserConnections = internalMutation({
     const connections: Connection[] = [];
     for (const account of args.accounts) {
       if (account.userId !== args.userId) continue;
-      connections.push(await upsertConnectionRow(ctx, account));
+      connections.push(await upsertConnectionRow(ctx, account, args.snapshotStartedAt));
     }
     let removedCount = 0;
     if (args.removeMissing) {
@@ -309,7 +319,12 @@ export const reconcileUserConnections = internalMutation({
       for (const row of local) {
         const inScope = !args.toolkitSlugs || args.toolkitSlugs.includes(row.toolkitSlug);
         const pending = (PENDING_STATUSES as readonly string[]).includes(row.status);
-        if (inScope && !pending && !seen.has(row.connectedAccountId)) {
+        if (
+          inScope &&
+          !pending &&
+          row.updatedAt < args.snapshotStartedAt &&
+          !seen.has(row.connectedAccountId)
+        ) {
           await ctx.db.delete(row._id);
           removedCount++;
         }
@@ -333,6 +348,7 @@ export const syncUserConnections = action({
   },
   returns: v.object({ connections: v.array(connection), removedCount: v.number() }),
   handler: async (ctx, args): Promise<{ connections: Connection[]; removedCount: number }> => {
+    const snapshotStartedAt = Date.now();
     const client = createComposioClient(args);
     const { items: accounts, capped } = await collectPages(cursor =>
       composioCall('connectedAccounts.list', () =>
@@ -345,6 +361,7 @@ export const syncUserConnections = action({
       )
     );
     return ctx.runMutation(internal.connections.reconcileUserConnections, {
+      snapshotStartedAt,
       userId: args.userId,
       accounts: accounts.map(account => ({
         ...remoteFields(account),

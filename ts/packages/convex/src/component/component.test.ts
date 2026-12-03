@@ -421,6 +421,73 @@ describe('connection sync and lifecycle', () => {
     ).toMatchObject([{ connectedAccountId: 'ca_b', toolkitSlug: 'slack' }]);
   });
 
+  test('reconciling a stale API snapshot preserves newer webhook updates', async () => {
+    const t = setup();
+    mockComposio({
+      'GET /api/v3.1/connected_accounts': async () => {
+        const stalePage = [connectedAccountFixture('ca_changed', 'u1', { status: 'EXPIRED' })];
+        vi.setSystemTime(Date.now() + 1000);
+        for (const connectedAccountId of ['ca_changed', 'ca_added']) {
+          await t.mutation(api.webhooks.recordWebhookEvent, {
+            webhookId: `msg_${connectedAccountId}`,
+            eventType: 'composio.connected_account.activated',
+            userId: 'u1',
+            connectedAccountId,
+            toolkitSlug: 'gmail',
+            eventTimestampMs: Date.now(),
+            payloadJson: '{}',
+          });
+        }
+        return { body: { items: stalePage } };
+      },
+    });
+
+    const result = await t.action(api.connections.syncUserConnections, {
+      ...credentials,
+      userId: 'u1',
+    });
+    expect(result.removedCount).toBe(0);
+    expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
+      { connectedAccountId: 'ca_changed', status: 'ACTIVE' },
+      { connectedAccountId: 'ca_added', status: 'ACTIVE' },
+    ]);
+  });
+
+  test('creating a link preserves an activation recorded while the link was fetched', async () => {
+    const t = setup();
+    mockComposio({
+      'POST /api/v3.1/connected_accounts/link': () => ({
+        body: {
+          link_token: 'lt',
+          redirect_url: 'https://connect.example/ca_1',
+          connected_account_id: 'ca_1',
+        },
+      }),
+      'GET /api/v3.1/connected_accounts/ca_1': async () => {
+        vi.setSystemTime(Date.now() + 1000);
+        await t.mutation(api.webhooks.recordWebhookEvent, {
+          webhookId: 'msg_early_activation',
+          eventType: 'composio.connected_account.activated',
+          userId: 'u1',
+          connectedAccountId: 'ca_1',
+          toolkitSlug: 'gmail',
+          eventTimestampMs: Date.now(),
+          payloadJson: '{}',
+        });
+        return { body: connectedAccountFixture('ca_1', 'u1', { status: 'INITIATED' }) };
+      },
+    });
+
+    await t.action(api.connections.createConnectLink, {
+      ...credentials,
+      userId: 'u1',
+      target: { kind: 'authConfig', authConfigId: 'ac_1' },
+    });
+    expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
+      { connectedAccountId: 'ca_1', status: 'ACTIVE' },
+    ]);
+  });
+
   test('disconnectAccount checks ownership before deleting', async () => {
     const calls = mockComposio({
       'DELETE /api/v3.1/connected_accounts/:id': () => ({ body: { success: true } }),
@@ -724,9 +791,8 @@ describe('webhook events', () => {
       userId: 'u1',
       payloadJson: '{}',
     });
-    expect(first.duplicate).toBe(false);
-    expect(first.stale).toBe(false);
-    expect(second).toEqual({ duplicate: true, stale: false, eventId: first.eventId });
+    expect(first.status).toBe('claimed');
+    expect(second).toEqual({ status: 'inFlight' });
     const events = await t.query(api.webhooks.listTriggerEvents, { userId: 'u1' });
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ truncated: true });
@@ -751,15 +817,24 @@ describe('webhook events', () => {
       eventType: 'composio.trigger.message',
       payloadJson: '{}',
     });
-    expect(reclaimed).toEqual({ duplicate: false, stale: false, eventId: id });
+    expect(reclaimed).toEqual({ status: 'claimed', eventId: id, claimedAt: Date.now() });
+    if (reclaimed.status !== 'claimed') throw new Error('expected a reclaimed event');
 
-    await t.mutation(api.webhooks.completeWebhookEvent, { eventId: id });
+    const oldClaim = { eventId: id, claimedAt: expiredClaim };
+    expect(await t.mutation(api.webhooks.completeWebhookEvent, oldClaim)).toBe(false);
+    await t.mutation(api.webhooks.forgetWebhookEvent, oldClaim);
+    expect(
+      await t.mutation(api.webhooks.completeWebhookEvent, {
+        eventId: id,
+        claimedAt: reclaimed.claimedAt,
+      })
+    ).toBe(true);
     const afterComplete = await t.mutation(api.webhooks.recordWebhookEvent, {
       webhookId: 'msg_crashed',
       eventType: 'composio.trigger.message',
       payloadJson: '{}',
     });
-    expect(afterComplete).toEqual({ duplicate: true, stale: false, eventId: id });
+    expect(afterComplete).toEqual({ status: 'completed' });
   });
 
   test('executeSessionTool and executeTool reject cross-user ownership mismatches', async () => {
@@ -812,9 +887,35 @@ describe('webhook events', () => {
       payloadJson: '{}',
       eventTimestampMs: now - 60_000,
     });
-    expect(webhookResult).toMatchObject({ duplicate: false, stale: false });
+    expect(webhookResult.status).toBe('claimed');
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
       { connectedAccountId: 'ca_raced', status: 'ACTIVE' },
+    ]);
+  });
+
+  test('expiration of an unknown account prevents an older activation from reviving it', async () => {
+    const t = setup();
+    const identity = {
+      userId: 'u1',
+      toolkitSlug: 'gmail',
+      connectedAccountId: 'ca_unknown',
+      payloadJson: '{}',
+    };
+    await t.mutation(api.webhooks.recordWebhookEvent, {
+      ...identity,
+      webhookId: 'msg_expired_first',
+      eventType: 'composio.connected_account.expired',
+      eventTimestampMs: Date.now() - 1000,
+    });
+    const activation = await t.mutation(api.webhooks.recordWebhookEvent, {
+      ...identity,
+      webhookId: 'msg_activated_older',
+      eventType: 'composio.connected_account.activated',
+      eventTimestampMs: Date.now() - 2000,
+    });
+    expect(activation.status).toBe('stale');
+    expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
+      { connectedAccountId: 'ca_unknown', status: 'EXPIRED' },
     ]);
   });
 

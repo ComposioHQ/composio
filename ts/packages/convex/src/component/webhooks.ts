@@ -18,19 +18,9 @@ const MAX_READ_CHARS = 4_000_000;
 const WEBHOOK_LEASE_MS = 60_000;
 
 /**
- * Records a verified webhook event once per `webhookId`.
- *
- * The duplicate check and the insert run in one transaction, so concurrent
- * redeliveries record a single event. Connection lifecycle events also update
- * `connectedAccounts`: `activated` upserts an `ACTIVE` row, `expired` marks
- * the existing row `EXPIRED`. Event ordering is tracked with
- * `lastWebhookEventAt` separately from local `updatedAt`, so local sweeps like
- * `expireStaleConnections` never drop a later activation webhook.
- *
- * Unfinished deliveries whose lease expired (e.g. from an HTTP action crash or
- * timeout) are reclaimed on retry so handlers are not permanently lost.
- *
- * Call it only after checking the webhook signature; `registerRoutes` does.
+ * Claims a verified event in the same transaction that records it and
+ * applies any connection status change. The claim timestamp identifies the
+ * attempt, including when an unfinished claim is replaced after its lease.
  */
 export const recordWebhookEvent = mutation({
   args: {
@@ -47,11 +37,16 @@ export const recordWebhookEvent = mutation({
     eventTimestampMs: v.optional(v.number()),
     maxPayloadChars: v.optional(v.number()),
   },
-  returns: v.object({
-    duplicate: v.boolean(),
-    stale: v.boolean(),
-    eventId: v.id('triggerEvents'),
-  }),
+  returns: v.union(
+    v.object({
+      status: v.literal('claimed'),
+      eventId: v.id('triggerEvents'),
+      claimedAt: v.number(),
+    }),
+    v.object({
+      status: v.union(v.literal('completed'), v.literal('inFlight'), v.literal('stale')),
+    })
+  ),
   handler: async (ctx, args) => {
     const now = Date.now();
     const existing = await ctx.db
@@ -59,15 +54,12 @@ export const recordWebhookEvent = mutation({
       .withIndex('by_webhook_id', q => q.eq('webhookId', args.webhookId))
       .first();
     if (existing) {
-      const completed = existing.completedAt !== undefined;
-      const inFlight =
-        existing.claimedAt !== undefined && now - existing.claimedAt < WEBHOOK_LEASE_MS;
-      if (completed || inFlight) {
-        return { duplicate: true, stale: false, eventId: existing._id };
+      if (existing.completedAt !== undefined) return { status: 'completed' as const };
+      if (existing.claimedAt !== undefined && now - existing.claimedAt < WEBHOOK_LEASE_MS) {
+        return { status: 'inFlight' as const };
       }
-      // Previous attempt crashed or timed out before completing; reclaim lease.
       await ctx.db.patch(existing._id, { claimedAt: now });
-      return { duplicate: false, stale: false, eventId: existing._id };
+      return { status: 'claimed' as const, eventId: existing._id, claimedAt: now };
     }
 
     const payload = capString(
@@ -91,83 +83,64 @@ export const recordWebhookEvent = mutation({
     });
 
     const { connectedAccountId, userId, toolkitSlug, eventTimestampMs } = args;
-    if (
-      args.eventType === 'composio.connected_account.activated' &&
-      connectedAccountId !== undefined &&
-      userId !== undefined &&
-      toolkitSlug !== undefined
-    ) {
-      const owner = await findByAccountId(ctx, connectedAccountId);
-      // A row owned by another user is never reassigned from a webhook.
-      if (owner && owner.userId !== userId) {
-        await ctx.db.patch(eventId, { completedAt: now });
-        return { duplicate: false, stale: true, eventId };
-      }
-      // Skip stale out-of-order deliveries older than the latest webhook event applied.
-      if (
-        owner?.lastWebhookEventAt !== undefined &&
-        eventTimestampMs !== undefined &&
-        eventTimestampMs < owner.lastWebhookEventAt
-      ) {
-        await ctx.db.patch(eventId, { completedAt: now });
-        return { duplicate: false, stale: true, eventId };
-      }
-      await upsertConnectionRow(ctx, {
-        userId,
-        connectedAccountId,
-        toolkitSlug,
-        ...(args.authConfigId !== undefined && { authConfigId: args.authConfigId }),
-        status: 'ACTIVE',
-        ...(eventTimestampMs !== undefined && { lastWebhookEventAt: eventTimestampMs }),
-      });
-    } else if (
-      args.eventType === 'composio.connected_account.expired' &&
-      connectedAccountId !== undefined
-    ) {
+    const status =
+      args.eventType === 'composio.connected_account.activated'
+        ? 'ACTIVE'
+        : args.eventType === 'composio.connected_account.expired'
+          ? 'EXPIRED'
+          : undefined;
+    if (status !== undefined && connectedAccountId !== undefined) {
       const row = await findByAccountId(ctx, connectedAccountId);
-      if (
+      const foreignOwner = row && userId !== undefined && row.userId !== userId;
+      const olderThanLastEvent =
         row?.lastWebhookEventAt !== undefined &&
         eventTimestampMs !== undefined &&
-        eventTimestampMs < row.lastWebhookEventAt
-      ) {
+        eventTimestampMs < row.lastWebhookEventAt;
+      if (foreignOwner || olderThanLastEvent) {
         await ctx.db.patch(eventId, { completedAt: now });
-        return { duplicate: false, stale: true, eventId };
+        return { status: 'stale' as const };
       }
-      if (row) {
-        await ctx.db.patch(row._id, {
-          status: 'EXPIRED',
-          updatedAt: now,
+
+      const owner = userId ?? row?.userId;
+      const toolkit = toolkitSlug ?? row?.toolkitSlug;
+      if (owner !== undefined && toolkit !== undefined) {
+        await upsertConnectionRow(ctx, {
+          userId: owner,
+          connectedAccountId,
+          toolkitSlug: toolkit,
+          ...(args.authConfigId !== undefined && { authConfigId: args.authConfigId }),
+          status,
           ...(eventTimestampMs !== undefined && { lastWebhookEventAt: eventTimestampMs }),
         });
       }
     }
-    return { duplicate: false, stale: false, eventId };
+    return { status: 'claimed' as const, eventId, claimedAt: now };
   },
 });
 
-/** Marks a recorded webhook event as finished after its handlers succeed. */
+const webhookClaim = { eventId: v.id('triggerEvents'), claimedAt: v.number() };
+
 export const completeWebhookEvent = mutation({
-  args: { eventId: v.id('triggerEvents') },
-  returns: v.null(),
+  args: webhookClaim,
+  returns: v.boolean(),
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.eventId);
-    if (existing && existing.completedAt === undefined) {
+    if (existing?.claimedAt !== args.claimedAt) return false;
+    if (existing.completedAt === undefined) {
       await ctx.db.patch(args.eventId, { completedAt: Date.now() });
     }
-    return null;
+    return true;
   },
 });
 
-/**
- * Removes a recorded webhook event by id so a failed handler does not cause
- * subsequent Composio retries to be dropped as duplicates.
- */
 export const forgetWebhookEvent = mutation({
-  args: { eventId: v.id('triggerEvents') },
+  args: webhookClaim,
   returns: v.null(),
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.eventId);
-    if (existing) await ctx.db.delete(args.eventId);
+    if (existing?.claimedAt === args.claimedAt && existing.completedAt === undefined) {
+      await ctx.db.delete(args.eventId);
+    }
     return null;
   },
 });

@@ -189,7 +189,9 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           apiKey: string;
           argumentsJson?: string;
           baseURL?: string;
+          inputResponsesJson?: string;
           maxOutputChars?: number;
+          requestState?: string;
           sessionId: string;
           toolSlug: string;
           userId?: string;
@@ -368,7 +370,12 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       listSessionTools: FunctionReference<
         "action",
         "internal",
-        { apiKey: string; baseURL?: string; sessionId: string; userId?: string },
+        {
+          apiKey: string;
+          baseURL?: string;
+          sessionId: string;
+          userId?: string;
+        },
         Array<{
           description: string;
           inputParametersJson: string;
@@ -554,14 +561,14 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       completeWebhookEvent: FunctionReference<
         "mutation",
         "internal",
-        { eventId: string },
-        null,
+        { claimedAt: number; eventId: string },
+        boolean,
         Name
       >;
       forgetWebhookEvent: FunctionReference<
         "mutation",
         "internal",
-        { eventId: string },
+        { claimedAt: number; eventId: string },
         null,
         Name
       >;
@@ -608,7 +615,8 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           userId?: string;
           webhookId: string;
         },
-        { duplicate: boolean; eventId: string; stale: boolean },
+        | { claimedAt: number; eventId: string; status: "claimed" }
+        | { status: "completed" | "inFlight" | "stale" },
         Name
       >;
     };

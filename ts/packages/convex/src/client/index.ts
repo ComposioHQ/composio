@@ -17,12 +17,15 @@ import {
   triggerEvent,
   type Connection,
   type SessionConfig,
+  type SessionToolResult,
 } from '../component/validators.js';
 import {
   buildToolSet,
   parseComponentJson,
   type GetToolsOptions,
+  type PendingSessionToolCall,
   type RunActionCtx,
+  type SessionToolInputResponses,
 } from './tools.js';
 import { registerWebhookRoutes, type RegisterRoutesOptions } from './webhook.js';
 
@@ -39,7 +42,14 @@ export type {
   TriggerEvent,
   TriggerType,
 } from '../component/validators.js';
-export type { ComposioAiTool, GetToolsOptions, JsonSchemaObject, RunActionCtx } from './tools.js';
+export type {
+  ComposioAiTool,
+  GetToolsOptions,
+  JsonSchemaObject,
+  PendingSessionToolCall,
+  RunActionCtx,
+  SessionToolInputResponses,
+} from './tools.js';
 export {
   ComposioWebhookEventSchema,
   verifyWebhookSignature,
@@ -295,6 +305,29 @@ export class Composio {
     const maxOutputChars = options.maxOutputChars ?? this.options.maxToolOutputChars;
     return buildToolSet(ctx, this.component, this.credentials(), {
       ...options,
+      ...(maxOutputChars !== undefined && { maxOutputChars }),
+    });
+  }
+
+  /**
+   * Resumes a stored tool call after its owner answers the input request.
+   * Load the call on the server and verify the signed-in user owns it before calling this method.
+   */
+  async resumeSessionTool(
+    ctx: RunActionCtx,
+    call: PendingSessionToolCall,
+    inputResponses: SessionToolInputResponses
+  ): Promise<SessionToolResult> {
+    const { userId, sessionId, toolSlug, argumentsJson, request } = call;
+    const maxOutputChars = this.options.maxToolOutputChars;
+    return ctx.runAction(this.component.sessions.executeSessionTool, {
+      ...this.credentials(),
+      userId,
+      sessionId,
+      toolSlug,
+      argumentsJson,
+      inputResponsesJson: JSON.stringify(inputResponses),
+      ...(request.requestState !== null && { requestState: request.requestState }),
       ...(maxOutputChars !== undefined && { maxOutputChars }),
     });
   }

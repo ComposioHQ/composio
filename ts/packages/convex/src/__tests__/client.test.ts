@@ -1,7 +1,7 @@
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { register } from '../test.js';
-import { api, internal } from './app/_generated/api.js';
+import { api, components, internal } from './app/_generated/api.js';
 import { WEBHOOK_SECRET } from './app/composio.js';
 import { failOnceIds, handled } from './app/webhookLog.js';
 import {
@@ -132,6 +132,53 @@ describe('getTools', () => {
     'COMPOSIO_MANAGE_CONNECTIONS',
   ];
 
+  test('keeps request state out of model output and resumes with the user answer', async () => {
+    const toolSlug = 'COMPOSIO_MULTI_EXECUTE_TOOL';
+    let executions = 0;
+    const calls = mockComposio({
+      'POST /api/v3.1/tool_router/session': () => ({ body: sessionFixture('trs_approval') }),
+      'GET /api/v3.1/tool_router/session/trs_approval/tools': () => ({
+        body: { items: [toolFixture(toolSlug)], total_pages: 1, current_page: 1, total_items: 1 },
+      }),
+      'POST /api/v3.1/tool_router/session/trs_approval/execute': () => ({
+        body:
+          executions++ === 0
+            ? {
+                result_type: 'input_required',
+                input_requests: { question_1: { type: 'approval' } },
+                request_state: 'opaque-test-state',
+              }
+            : { result_type: 'completed', data: { sent: true }, error: null, log_id: 'log_1' },
+      }),
+    });
+    const t = setup();
+    const result = await t.action(internal.composio.runAgentTool, {
+      userId: 'u1',
+      toolSlug,
+      input: { query: 'hello' },
+    });
+    expect(JSON.parse(result.outputJson)).toEqual({
+      successful: false,
+      inputRequired: true,
+      inputRequests: { question_1: { type: 'approval' } },
+    });
+    expect(result.resumed).toMatchObject({ resultType: 'completed', dataJson: '{"sent":true}' });
+    expect(calls.filter(call => call.path.endsWith('/execute')).map(call => call.body)).toEqual([
+      {
+        tool_slug: toolSlug,
+        arguments: { query: 'hello' },
+        enable_auto_workbench_offload: true,
+      },
+      {
+        tool_slug: toolSlug,
+        arguments: { query: 'hello' },
+        enable_auto_workbench_offload: true,
+        input_responses: { question_1: { action: 'accept' } },
+        request_state: 'opaque-test-state',
+      },
+    ]);
+  });
+
   const mockRouter = (data: unknown) => {
     let sessions = 0;
     return mockComposio({
@@ -255,6 +302,16 @@ describe('executeTool', () => {
   });
 });
 
+const webhookTimestamp = () => String(Math.floor(Date.now() / 1000));
+
+const accountEvent = (id: string, type: string) => ({
+  id,
+  timestamp: '2026-12-01T12:00:00Z',
+  type,
+  metadata: { project_id: 'pr_1' },
+  data: connectedAccountFixture('ca_hook', 'u1', { toolkit: 'slack', authConfigId: 'ac_9' }),
+});
+
 describe('registerRoutes webhook', () => {
   const encoder = new TextEncoder();
 
@@ -274,8 +331,6 @@ describe('registerRoutes webhook', () => {
     return btoa(String.fromCharCode(...new Uint8Array(signature)));
   };
 
-  const now = () => String(Math.floor(Date.now() / 1000));
-
   const deliver = async (
     t: ReturnType<typeof setup>,
     event: Record<string, unknown>,
@@ -288,7 +343,7 @@ describe('registerRoutes webhook', () => {
   ) => {
     const body = JSON.stringify(event);
     const id = options.id ?? String(event.id);
-    const timestamp = options.timestamp ?? now();
+    const timestamp = options.timestamp ?? webhookTimestamp();
     const signature = options.signature ?? `v1,${await sign(id, timestamp, body)}`;
     return t.fetch('/composio/webhook', {
       method: 'POST',
@@ -316,14 +371,6 @@ describe('registerRoutes webhook', () => {
       user_id: 'u1',
     },
     data,
-  });
-
-  const accountEvent = (id: string, type: string) => ({
-    id,
-    timestamp: '2026-12-01T12:00:00Z',
-    type,
-    metadata: { project_id: 'pr_1' },
-    data: connectedAccountFixture('ca_hook', 'u1', { toolkit: 'slack', authConfigId: 'ac_9' }),
   });
 
   test('accepts a valid trigger message and runs typed handlers once', async () => {
@@ -358,10 +405,23 @@ describe('registerRoutes webhook', () => {
     expect(handled).toHaveLength(2);
   });
 
+  test('leaves an in-flight webhook delivery eligible for retry', async () => {
+    const t = setup();
+    const event = triggerMessage('msg_in_flight');
+    await t.mutation(components.composio.webhooks.recordWebhookEvent, {
+      webhookId: event.id,
+      eventType: event.type,
+      payloadJson: JSON.stringify(event),
+    });
+    const response = await deliver(t, event);
+    expect(response.status).toBe(503);
+    expect(handled).toHaveLength(0);
+  });
+
   test('accepts any matching signature in a rotated header', async () => {
     const t = setup();
     const event = triggerMessage('msg_rot');
-    const timestamp = now();
+    const timestamp = webhookTimestamp();
     const good = await sign('msg_rot', timestamp, JSON.stringify(event));
     const old = await sign('msg_rot', timestamp, JSON.stringify(event), 'old_secret');
     const response = await deliver(t, event, { timestamp, signature: `v1,${old} v1,${good}` });
@@ -371,7 +431,7 @@ describe('registerRoutes webhook', () => {
   test('rejects bad signatures, missing headers, and stale timestamps with 401', async () => {
     const t = setup();
     const event = triggerMessage('msg_bad');
-    const wrongSecret = `v1,${await sign('msg_bad', now(), JSON.stringify(event), 'wrong')}`;
+    const wrongSecret = `v1,${await sign('msg_bad', webhookTimestamp(), JSON.stringify(event), 'wrong')}`;
     expect((await deliver(t, event, { signature: wrongSecret })).status).toBe(401);
     expect((await deliver(t, event, { signature: 'v1,not base64!' })).status).toBe(401);
     expect(

@@ -90,7 +90,7 @@ export type RegisterRoutesOptions = {
   toleranceSeconds?: number;
   /** Cap for the stored payload, in characters. Defaults to 256,000. */
   maxPayloadChars?: number;
-  /** Handlers per event type. They run once per `webhook-id`. */
+  /** Handlers per event type. Make side effects idempotent by `webhook-id`. */
   events?: WebhookEventHandlers;
   /** Runs for every new event, after the matching `events` handler. */
   onEvent?: (ctx: WebhookCtx, event: ComposioWebhookEvent) => Promise<void> | void;
@@ -296,21 +296,28 @@ export const registerWebhookRoutes = (
         ...(Number.isNaN(eventTimestampMs) ? {} : { eventTimestampMs }),
         ...(options.maxPayloadChars !== undefined && { maxPayloadChars: options.maxPayloadChars }),
       });
-      if (recorded.duplicate) return json(200, { status: 'duplicate' });
-      if (recorded.stale) return json(202, { status: 'ignored' });
+      if (recorded.status !== 'claimed') {
+        switch (recorded.status) {
+          case 'completed':
+            return json(200, { status: 'duplicate' });
+          case 'inFlight':
+            return json(503, { status: 'in_flight' });
+          case 'stale':
+            return json(202, { status: 'ignored' });
+        }
+      }
 
+      const claim = { eventId: recorded.eventId, claimedAt: recorded.claimedAt };
       try {
         await runTypedHandler(options.events, ctx, event);
         await options.onEvent?.(ctx, event);
       } catch (error) {
-        await ctx.runMutation(component.webhooks.forgetWebhookEvent, {
-          eventId: recorded.eventId,
-        });
+        await ctx.runMutation(component.webhooks.forgetWebhookEvent, claim);
         throw error;
       }
-      await ctx.runMutation(component.webhooks.completeWebhookEvent, {
-        eventId: recorded.eventId,
-      });
+      if (!(await ctx.runMutation(component.webhooks.completeWebhookEvent, claim))) {
+        return json(503, { status: 'superseded' });
+      }
       return json(202, { status: 'accepted' });
     }),
   });

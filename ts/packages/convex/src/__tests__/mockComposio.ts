@@ -8,7 +8,8 @@ export type RecordedCall = {
   apiKey: string | null;
 };
 
-type Responder = (call: RecordedCall) => { status?: number; body: unknown };
+type Reply = { status?: number; body: unknown };
+type Responder = (call: RecordedCall) => Reply | Promise<Reply>;
 
 const matchPath = (patternSegments: readonly string[], actualPath: string): boolean => {
   const actualSegments = actualPath.split('/');
@@ -50,7 +51,7 @@ export const mockComposio = (routes: Record<string, Responder>) => {
         }
       );
     }
-    const { status = 200, body } = route.respond(call);
+    const { status = 200, body } = await route.respond(call);
     return new Response(JSON.stringify(body), {
       status,
       headers: { 'content-type': 'application/json' },

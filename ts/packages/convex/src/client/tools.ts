@@ -1,3 +1,4 @@
+import type { SessionExecuteParams } from '@composio/client';
 import type { GenericActionCtx, GenericDataModel } from 'convex/server';
 import { z } from 'zod';
 import type { ComponentApi } from '../component/_generated/component.js';
@@ -21,6 +22,17 @@ export type ComposioAiTool<TSchema> = {
   execute: (input: unknown) => Promise<unknown>;
 };
 
+/** A paused execution to store in your app's server-side approval flow. */
+export type PendingSessionToolCall = {
+  userId: string;
+  sessionId: string;
+  toolSlug: string;
+  argumentsJson: string;
+  request: Extract<SessionToolResult, { resultType: 'input_required' }>;
+};
+
+export type SessionToolInputResponses = NonNullable<SessionExecuteParams['input_responses']>;
+
 export type GetToolsOptions<TSchema> = {
   /** The user the tools act for. Derive it on the server, never from client input. */
   userId: string;
@@ -42,6 +54,8 @@ export type GetToolsOptions<TSchema> = {
   forceNewSession?: boolean;
   /** Cap for each tool result, in characters. Defaults to the client option, then 200,000. */
   maxOutputChars?: number;
+  /** Receives the paused call on the server, including its opaque continuation state. */
+  onInputRequired?: (call: PendingSessionToolCall) => Promise<void> | void;
 };
 
 const JsonObject = z.record(z.string(), z.unknown());
@@ -95,7 +109,6 @@ export const toModelOutput = (result: SessionToolResult) => {
         inputRequests: result.truncated
           ? result.inputRequestsJson
           : parseComponentJson(result.inputRequestsJson),
-        requestState: result.requestState,
       };
     default: {
       const unexpected: never = result;
@@ -136,19 +149,23 @@ export const buildToolSet = async <TSchema>(
     toolSet[info.slug] = {
       description: info.description,
       inputSchema: options.jsonSchema(toInputSchema(info.inputParametersJson)),
-      execute: async (input: unknown) =>
-        toModelOutput(
-          await ctx.runAction(component.sessions.executeSessionTool, {
-            ...credentials,
-            sessionId,
-            userId: options.userId,
-            toolSlug: info.slug,
-            argumentsJson: JSON.stringify(input ?? {}),
-            ...(options.maxOutputChars !== undefined && {
-              maxOutputChars: options.maxOutputChars,
-            }),
-          })
-        ),
+      execute: async (input: unknown) => {
+        const call = {
+          sessionId,
+          userId: options.userId,
+          toolSlug: info.slug,
+          argumentsJson: JSON.stringify(input ?? {}),
+        };
+        const result = await ctx.runAction(component.sessions.executeSessionTool, {
+          ...credentials,
+          ...call,
+          ...(options.maxOutputChars !== undefined && { maxOutputChars: options.maxOutputChars }),
+        });
+        if (result.resultType === 'input_required') {
+          await options.onInputRequired?.({ ...call, request: result });
+        }
+        return toModelOutput(result);
+      },
     };
   }
   return toolSet;

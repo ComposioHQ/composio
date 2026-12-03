@@ -1,7 +1,7 @@
 import { jsonSchema } from 'ai';
 import { internalActionGeneric, internalMutationGeneric } from 'convex/server';
 import { v } from 'convex/values';
-import { Composio } from '../../client/index.js';
+import { Composio, type PendingSessionToolCall } from '../../client/index.js';
 import { sessionConfig } from '../../component/validators.js';
 import { components } from './_generated/api.js';
 
@@ -37,9 +37,13 @@ export const runAgentTool = internalActionGeneric({
     maxOutputChars: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
+    const pendingCalls: PendingSessionToolCall[] = [];
     const tools = await composio.getTools(ctx, {
       userId: args.userId,
       jsonSchema,
+      onInputRequired: call => {
+        pendingCalls.push(call);
+      },
       ...(args.config !== undefined && { config: args.config }),
       ...(args.sessionId !== undefined && { sessionId: args.sessionId }),
       ...(args.maxOutputChars !== undefined && { maxOutputChars: args.maxOutputChars }),
@@ -47,10 +51,16 @@ export const runAgentTool = internalActionGeneric({
     const tool = tools[args.toolSlug];
     if (!tool) throw new Error(`Missing tool ${args.toolSlug}`);
     const output = await tool.execute(args.input);
+    const pending = pendingCalls[0];
     return {
       toolNames: Object.keys(tools).sort(),
       schemaJson: JSON.stringify(tool.inputSchema.jsonSchema),
       outputJson: JSON.stringify(output),
+      ...(pending && {
+        resumed: await composio.resumeSessionTool(ctx, pending, {
+          question_1: { action: 'accept' },
+        }),
+      }),
     };
   },
 });
