@@ -318,6 +318,11 @@ def prepare_json_schema_object_policy(
                 return
             seen.add(id(value))
             current_draft = json_schema_draft(value, inherited)
+            reference = value.get("$ref")
+            if isinstance(reference, str):
+                collect(resolve(reference, value), predicate, current_draft)
+                if not root_conjoins:
+                    return
             properties = value.get("properties")
             if isinstance(properties, dict):
                 names.update(properties)
@@ -328,9 +333,6 @@ def prepare_json_schema_object_policy(
             additional = value.get("additionalProperties")
             if not predicate and (additional is True or isinstance(additional, dict)):
                 open_scope = True
-            reference = value.get("$ref")
-            if isinstance(reference, str):
-                collect(resolve(reference, value), predicate, current_draft)
             for keyword in _COMPOSITIONS:
                 branches = value.get(keyword)
                 if isinstance(branches, list):

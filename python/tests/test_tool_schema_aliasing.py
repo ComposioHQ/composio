@@ -16,6 +16,7 @@ from composio.exceptions import InvalidSchemaError
 from composio.utils.shared import (
     alias_tool_input_schema,
     json_schema_to_model,
+    validate_and_serialize_tool_arguments,
     substitute_reserved_python_keywords,
 )
 
@@ -87,6 +88,32 @@ def test_alias_tool_input_schema_restores_nested_aliases_without_mutating_schema
         "from": "sender@example.com",
         "payload": {"class": "primary"},
         "items": [{"for": "recipient@example.com"}],
+    }
+
+
+def test_array_prefix_and_tail_restore_aliases_by_position():
+    schema = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "items": {
+                "type": "array",
+                "prefixItems": [
+                    {"type": "object", "properties": {"from_rs": {"type": "string"}}},
+                    {"type": "object", "properties": {"class": {"type": "string"}}},
+                ],
+                "items": {"type": "object", "properties": {"from": {"type": "string"}}},
+            }
+        },
+    }
+    aliases = alias_tool_input_schema(schema)
+    wire_arguments = {
+        "items": [{"from_rs": "prefix"}, {"class_rs": "category"}, {"from_rs": "tail"}]
+    }
+    model = json_schema_to_model(aliases.schema)
+    validated = validate_and_serialize_tool_arguments(model, wire_arguments)
+    assert aliases.restore_arguments(validated) == {
+        "items": [{"from_rs": "prefix"}, {"class": "category"}, {"from": "tail"}]
     }
 
 

@@ -448,9 +448,10 @@ def _reject_literal_alias_projections(
             _reject_literal_alias_projections(
                 child, mapping, mapping.get(_ITEMS_MARKER, {}), draft
             )
-    elif isinstance(children, dict):
+    tail = schema.get("items")
+    if isinstance(tail, dict):
         _reject_literal_alias_projections(
-            children, items, items.get(_ITEMS_MARKER, {}), draft
+            tail, items, items.get(_ITEMS_MARKER, {}), draft
         )
 
 
@@ -702,29 +703,29 @@ def _alias_nested_array_schema(
             if isinstance(branch, dict):
                 _, branch_aliases = _alias_nested_array_schema(branch, draft)
                 _merge_aliases(aliases, branch_aliases)
-    items_schema = property_schema.get("items")
-    if isinstance(items_schema, dict):
-        aliased_items, object_aliases = _alias_schema_properties(items_schema, draft)
-        _, array_aliases = _alias_nested_array_schema(aliased_items, draft)
+
+    def alias_item(item: dict) -> dict:
+        _, object_aliases = _alias_schema_properties(item, draft)
+        _, array_aliases = _alias_nested_array_schema(item, draft)
         if array_aliases:
             object_aliases[_ITEMS_MARKER] = array_aliases
-        _merge_aliases(aliases, object_aliases)
-        property_schema["items"] = aliased_items
-    else:
-        tuple_schemas = (
-            property_schema.get("prefixItems", items_schema)
-            if keyword_is_active("prefixItems", draft)
-            else items_schema
-        )
-        if isinstance(tuple_schemas, list):
-            for index, item in enumerate(tuple_schemas):
-                if isinstance(item, dict):
-                    _, object_aliases = _alias_schema_properties(item, draft)
-                    _, array_aliases = _alias_nested_array_schema(item, draft)
-                    if array_aliases:
-                        object_aliases[_ITEMS_MARKER] = array_aliases
-                    if object_aliases:
-                        aliases[f"{_TUPLE_MARKER}{index}"] = object_aliases
+        return object_aliases
+
+    items_schema = property_schema.get("items")
+    tail_aliases = alias_item(items_schema) if isinstance(items_schema, dict) else {}
+    _merge_aliases(aliases, tail_aliases)
+    prefix = (
+        property_schema.get("prefixItems")
+        if keyword_is_active("prefixItems", draft)
+        else None
+    )
+    positions = prefix if isinstance(prefix, list) else items_schema
+    if isinstance(positions, list):
+        for index, item in enumerate(positions):
+            item_aliases = alias_item(item) if isinstance(item, dict) else {}
+            # An empty prefix mapping prevents restoration from using the tail map.
+            if item_aliases or tail_aliases:
+                _merge_aliases(aliases, {f"{_TUPLE_MARKER}{index}": item_aliases})
     return property_schema, aliases
 
 

@@ -138,6 +138,23 @@ def test_conjoined_defaults_use_json_equality_instead_of_python_numeric_equality
 
 
 @pytest.mark.parametrize("entry_point", ["model", "type_adapter"])
+def test_conjoined_defaults_at_the_same_node_conflict(entry_point):
+    source = {
+        "type": "object",
+        "properties": {
+            "count": {
+                "type": "integer",
+                "allOf": [{"default": 1}, {"default": 2}],
+            }
+        },
+    }
+    with pytest.raises((ValueError, TypeError), match="(?i)conflicting.*default"):
+        _boundary(source, entry_point)
+    validate, _ = _boundary(source, entry_point, "suppress")
+    assert validate({"count": 3}) == {"count": 3}
+
+
+@pytest.mark.parametrize("entry_point", ["model", "type_adapter"])
 def test_explicit_draft7_defaults_follow_target_and_ignore_reference_siblings(
     entry_point,
 ):

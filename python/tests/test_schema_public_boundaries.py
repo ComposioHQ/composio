@@ -629,6 +629,19 @@ def test_old_draft_reference_nullable_sibling_does_not_widen_target(dialect):
     assert "anyOf" not in exported
 
 
+def test_explicit_draft7_reference_sibling_does_not_open_object_scope():
+    source = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "properties": {"name": {"type": "string"}},
+        "allOf": [{"$ref": "#/$defs/Value", "additionalProperties": True}],
+        "$defs": {"Value": {}},
+    }
+    adapter = TypeAdapter(json_schema_to_pydantic_type(source))
+    assert adapter.validate_python({"name": "example"}) == {"name": "example"}
+    with pytest.raises(ValidationError):
+        adapter.validate_python({"name": "example", "extra": 1})
+
+
 def test_old_reference_root_retains_resource_context_when_target_nullable_is_lowered():
     source = {
         "$schema": "http://json-schema.org/draft-07/schema#",
