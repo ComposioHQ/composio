@@ -354,11 +354,12 @@ class TestToolHandlerExecution:
             mock_sdk_tool.side_effect = capture_decorator
             provider.wrap_tool(mock_tool, mock_execute)
 
+            assert captured_handler is not None
             result = asyncio.run(
                 captured_handler(
                     {"to": "test@example.com", "subject": "Subject", "body": "Body"}
                 )
-            )  # ty: ignore[not-callable]
+            )
 
             assert result["content"][0]["type"] == "text"
             response = json.loads(result["content"][0]["text"])
@@ -383,11 +384,12 @@ class TestToolHandlerExecution:
             mock_sdk_tool.side_effect = capture_decorator
             provider.wrap_tool(mock_tool, mock_execute)
 
+            assert captured_handler is not None
             result = asyncio.run(
                 captured_handler(
                     {"to": "test@example.com", "subject": "Subject", "body": "Body"}
                 )
-            )  # ty: ignore[not-callable]
+            )
 
             assert result["content"][0]["type"] == "text"
             assert result["content"][0]["text"] == "Simple string result"

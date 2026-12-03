@@ -560,7 +560,7 @@ class _DynamicKeyValidator(t.NamedTuple):
     materializer: t.Optional[TypeAdapter]
 
     def validate(self, value: t.Any) -> None:
-        error = next(self.validator.iter_errors(value), None)
+        error = next(iter(self.validator.iter_errors(value)), None)
         if error is not None:
             raise ValueError(error.message)
 
@@ -1196,15 +1196,15 @@ def _strict_json_type_annotation(type_: str) -> t.Any:
                 value = integer
             return handler(value)
 
-        return t.Annotated[base, WrapValidator(materialize_integer)]
+        return t.Annotated[int, WrapValidator(materialize_integer)]
     if type_ == "number":
 
         def materialize_number(value: t.Any, handler: t.Any) -> t.Any:
             value = guard(value)
             return value if isinstance(value, int) else handler(value)
 
-        return t.Annotated[base, WrapValidator(materialize_number)]
-    return t.Annotated[base, BeforeValidator(guard)]
+        return t.Annotated[base, WrapValidator(materialize_number)]  # ty: ignore[invalid-type-form]
+    return t.Annotated[base, BeforeValidator(guard)]  # ty: ignore[invalid-type-form]
 
 
 def _convert_simple_type(schema: t.Dict[str, t.Any]) -> t.Type[t.Any]:

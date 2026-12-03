@@ -9,6 +9,7 @@ Verifies:
 - _process_execution_result helper
 """
 
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, Mock, PropertyMock, patch
 
 import pytest
@@ -24,13 +25,18 @@ try:
 except ImportError:
     HAS_COMPOSIO_GEMINI = False
 
-try:
+if TYPE_CHECKING:
     from google.genai import types as genai_types
 
     HAS_GENAI = True
-except ImportError:
-    genai_types = None  # type: ignore[assignment]
-    HAS_GENAI = False
+else:
+    try:
+        from google.genai import types as genai_types
+
+        HAS_GENAI = True
+    except ImportError:
+        genai_types = None
+        HAS_GENAI = False
 
 pytestmark = [
     pytest.mark.gemini,
@@ -562,14 +568,14 @@ class TestHandleResponseUser:
 
     @staticmethod
     def _response(*slugs: str):
-        return genai_types.GenerateContentResponse(  # ty: ignore[missing-union-attribute]
+        return genai_types.GenerateContentResponse(
             candidates=[
-                genai_types.Candidate(  # ty: ignore[missing-union-attribute]
-                    content=genai_types.Content(  # ty: ignore[missing-union-attribute]
+                genai_types.Candidate(
+                    content=genai_types.Content(
                         role="model",
                         parts=[
-                            genai_types.Part(  # ty: ignore[missing-union-attribute]
-                                function_call=genai_types.FunctionCall(  # ty: ignore[missing-union-attribute]
+                            genai_types.Part(
+                                function_call=genai_types.FunctionCall(
                                     name=slug, args={"query": "is:unread"}
                                 )
                             )
