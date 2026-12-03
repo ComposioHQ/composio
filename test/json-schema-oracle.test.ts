@@ -192,6 +192,17 @@ describe('oracle grading', () => {
     ).toEqual({ '/properties/value': { format: 'email', type: 'string' } });
   });
 
+  it('collects formats at active schema positions with escaped pointers', () => {
+    const schema = {
+      $schema: DRAFT_07,
+      dependencies: { 'a/b~': { format: 'email' }, requires: ['other'] },
+      prefixItems: [{ format: 'uuid' }],
+    };
+    expect(formatAnnotations(schema)).toEqual({
+      '/dependencies/a~1b~0': { format: 'email' },
+    });
+  });
+
   it('asserts the ip format without zone identifiers', () => {
     const ip = property({ type: 'string', format: 'ip' });
     expect(accepts(ip, '192.0.2.1')).toBe(true);

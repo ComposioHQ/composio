@@ -186,31 +186,15 @@ const oracleDocument = (schema: unknown, referenceOnly: boolean): unknown => {
 };
 
 /** Every `format` annotation at a schema position, keyed by schema pointer. */
-export const formatAnnotations = (schema: unknown, prefix = ''): Record<string, unknown> => {
-  if (!isObject(schema)) return {};
+export const formatAnnotations = (schema: unknown): Record<string, unknown> => {
   const found: Record<string, unknown> = {};
-  if (typeof schema.format === 'string') {
-    found[prefix] = {
-      format: schema.format,
-      ...(schema.type === undefined ? {} : { type: schema.type }),
+  forEachSchema(schema, ({ node, pointer, referenceOnly }) => {
+    if (referenceOnly || typeof node.format !== 'string') return;
+    found[pointer] = {
+      format: node.format,
+      ...(node.type === undefined ? {} : { type: node.type }),
     };
-  }
-  for (const [key, value] of Object.entries(schema)) {
-    if (schemaMaps.has(key) && isObject(value)) {
-      for (const [name, child] of Object.entries(value))
-        Object.assign(found, formatAnnotations(child, `${prefix}/${key}/${name}`));
-    } else if (schemaLists.has(key) && Array.isArray(value)) {
-      value.forEach((child, index) =>
-        Object.assign(found, formatAnnotations(child, `${prefix}/${key}/${index}`))
-      );
-    } else if (schemaValues.has(key)) {
-      if (Array.isArray(value))
-        value.forEach((child, index) =>
-          Object.assign(found, formatAnnotations(child, `${prefix}/${key}/${index}`))
-        );
-      else Object.assign(found, formatAnnotations(value, `${prefix}/${key}`));
-    }
-  }
+  });
   return found;
 };
 

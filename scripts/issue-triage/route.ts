@@ -20,10 +20,10 @@ export const LABEL_METADATA: Readonly<Record<string, { readonly color: string; r
   [FORWARD_FAILED]: { color: 'd93f0b', description: 'Forwarding to Plain failed; retry via dispatch or triage label' },
 };
 export const ASSIGNEES: Readonly<Record<SdkArea, readonly string[]>> = {
-  docs: ['shawnesquivel', 'Sushmithamallesh'],
+  docs: ['Sushmithamallesh'],
   py: ['jkomyno'],
   ts: ['jkomyno'],
-  cli: ['CryogenicPlanet'],
+  cli: [],
 };
 
 export const DASHBOARD_SUPPORT_URL = 'https://dashboard.composio.dev/~/org/support';
@@ -174,7 +174,8 @@ function issueTriage(
     !isSupport && !toolRequest && canClose && answers.missing_details >= thresholds.missingDetails;
   return [
     ...(isBug ? addMissing(labels, 'bug') : []),
-    ...(area ? [...addMissing(labels, area), { type: 'add-assignees' as const, assignees: ASSIGNEES[area] }] : []),
+    ...(area ? addMissing(labels, area) : []),
+    ...(area && ASSIGNEES[area].length > 0 ? [{ type: 'add-assignees' as const, assignees: ASSIGNEES[area] }] : []),
     ...(toolRequest ? addMissing(labels, 'tool-request') : []),
     ...(toolRequest && canClose
       ? [{ type: 'comment' as const, body: TOOL_REQUEST_COMMENT }, { type: 'close' as const, reason: 'not_planned' as const }]
