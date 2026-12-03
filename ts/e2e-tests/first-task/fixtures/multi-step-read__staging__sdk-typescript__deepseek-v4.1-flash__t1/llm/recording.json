@@ -1,0 +1,234 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "deepseek/deepseek-v4.1-flash",
+        "turnIndex": 0,
+        "hasToolResult": false
+      },
+      "response": {
+        "content": "I'll find the right tools to interact with Hacker News.\n\n",
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_SEARCH_TOOLS",
+            "arguments": "{\"queries\": [{\"use_case\": \"fetch a Hacker News item and its comments by item id\"}, {\"use_case\": \"get Hacker News story details and top-level replies\"}], \"session\": {\"generate_id\": true}}",
+            "id": "call_40b9e8a5e14248289434dcc448ff37f4"
+          }
+        ],
+        "reasoning": "The user wants to open Hacker News item 8863 and then the first reply under it, and report who wrote it and what it says. Let me search for tools to interact with Hacker News.\n\nLet me use COMPOSIO_SEARCH_TOOLS to find Hacker News tools.",
+        "usage": {
+          "prompt_tokens": 5576,
+          "completion_tokens": 171,
+          "total_tokens": 5747,
+          "cost": 0.000184788,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 5504,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.000184788,
+            "upstream_inference_prompt_cost": 0.000102708,
+            "upstream_inference_completions_cost": 0.00008208
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 60,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "efefeef7e11f38cd"
+      },
+      "firstTask": {
+        "id": "000-caf1b3523e34",
+        "key": {
+          "model": "deepseek/deepseek-v4.1-flash",
+          "turnIndex": 0,
+          "previousToolCallId": null,
+          "toolResultsSha256": null,
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "deepseek/deepseek-v4.1-flash",
+        "turnIndex": 1,
+        "hasToolResult": true,
+        "toolCallId": "call_40b9e8a5e14248289434dcc448ff37f4"
+      },
+      "response": {
+        "content": "I need to connect the Hacker News toolkit first.\n\n",
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MANAGE_CONNECTIONS",
+            "arguments": "{\"session_id\": \"milk\", \"toolkits\": [\"hackernews\"]}",
+            "id": "call_1dcef5ae87ee41c0b3eb33e3ff898ada"
+          }
+        ],
+        "reasoning": "I need to establish a connection to the hackernews toolkit first. Let me call COMPOSIO_MANAGE_CONNECTIONS.\n\nActually, HN API is public. But the instructions say I must connect first. Let me try managing connections.",
+        "usage": {
+          "prompt_tokens": 7020,
+          "completion_tokens": 128,
+          "total_tokens": 7148,
+          "cost": 0.00023291,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 5632,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.00023291,
+            "upstream_inference_prompt_cost": 0.00017147,
+            "upstream_inference_completions_cost": 0.00006144
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 49,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "b3a17a358f3f9374"
+      },
+      "firstTask": {
+        "id": "001-58a87ce77f3e",
+        "key": {
+          "model": "deepseek/deepseek-v4.1-flash",
+          "turnIndex": 1,
+          "previousToolCallId": "call_40b9e8a5e14248289434dcc448ff37f4",
+          "toolResultsSha256": "d8f6594466cd75a76ee1d524735dd1167a0ef726c0b74ccacec493b7be8d496f",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "deepseek/deepseek-v4.1-flash",
+        "turnIndex": 2,
+        "hasToolResult": true,
+        "toolCallId": "call_1dcef5ae87ee41c0b3eb33e3ff898ada"
+      },
+      "response": {
+        "content": "Connection is active. Now let me fetch item 8863.\n\n",
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": "{\"current_step\": \"FETCHING_ITEM\", \"current_step_metric\": \"0/2 items\", \"session_id\": \"milk\", \"sync_response_to_workbench\": false, \"thought\": \"Fetch HN item 8863 to identify the story and its first reply comment ID.\", \"tools\": [{\"arguments\": {\"item_id\": \"8863\", \"max_children\": 3, \"max_depth\": 1, \"truncate_text\": true}, \"tool_slug\": \"HACKERNEWS_GET_ITEM_WITH_ID\"}]}",
+            "id": "call_dbfb9a7dec36430b8aa0f3918d6ea9a3"
+          }
+        ],
+        "reasoning": "The connection is active. Now let me get item 8863.",
+        "usage": {
+          "prompt_tokens": 7259,
+          "completion_tokens": 241,
+          "total_tokens": 7500,
+          "cost": 0.0002534595,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 7040,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0002534595,
+            "upstream_inference_prompt_cost": 0.0001377795,
+            "upstream_inference_completions_cost": 0.00011568
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 15,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "11169f40da4408cd"
+      },
+      "firstTask": {
+        "id": "002-147561179ecc",
+        "key": {
+          "model": "deepseek/deepseek-v4.1-flash",
+          "turnIndex": 2,
+          "previousToolCallId": "call_1dcef5ae87ee41c0b3eb33e3ff898ada",
+          "toolResultsSha256": "915b89fde862f659881f33530586e5d370e824d7d618ff396cde9bb4fa2cf65b",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "deepseek/deepseek-v4.1-flash",
+        "turnIndex": 3,
+        "hasToolResult": true,
+        "toolCallId": "call_dbfb9a7dec36430b8aa0f3918d6ea9a3"
+      },
+      "response": {
+        "content": "I fetched Hacker News item **8863**, which is the story *\"My YC app: Dropbox – Throw away your USB drive\"* (posted by `dhouston`, 104 points).\n\n**First reply listed under it:**\n- **Author:** `dhouston` (comment ID 8865, posted 2007‑04‑04)\n- **Text:** \"oh, and a mac port is coming :)\"\n\nSide note: `dhouston` is the same user who submitted the story — it's a self-reply by the founder. The next replies are from `zaidf` (\"This has great potential!…\") and `Readmore` (\"That's hot!\"). The story has 32 comments in total.",
+        "reasoning": "The item 8863 is \"My YC app: Dropbox - Throw away your USB drive\" by dhouston, with 32 total children. The first reply listed is by \"dhouston\" (id 8865) with text \"oh, and a mac port is coming :)\".\n\nWait, but is that the \"first reply listed under it\"? The children array lists dhouston first (id 8865, created 19:22:55), then zaidf (8869, 19:36:20), then Readmore (8870, 19:38:05). But HN's default ordering is by... Actually the API returns children in a specific order. The \"first reply listed under it\" — the first child in the children array is dhouston's comment 8865.\n\nHmm, but note HN sorts comments. On the HN website, comments are typically ordered by... The API returns them in the order of the \"kids\" field. Let me just report the first reply listed.\n\nThe first reply listed: author \"dhouston\", text \"oh, and a mac port is coming :)\".\n\nLet me confirm this is the first reply. The question says \"the first reply listed under it\". The children array's first element is dhouston. So the answer is dhouston, \"oh, and a mac port is coming :)\".\n\nI'm fairly confident. Let me provide the answer.",
+        "usage": {
+          "prompt_tokens": 8163,
+          "completion_tokens": 455,
+          "total_tokens": 8618,
+          "cost": 0.0003976715,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 7168,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0003976715,
+            "upstream_inference_prompt_cost": 0.0001792715,
+            "upstream_inference_completions_cost": 0.0002184
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 298,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "9f005ed35096a311"
+      },
+      "firstTask": {
+        "id": "003-066931d972f4",
+        "key": {
+          "model": "deepseek/deepseek-v4.1-flash",
+          "turnIndex": 3,
+          "previousToolCallId": "call_dbfb9a7dec36430b8aa0f3918d6ea9a3",
+          "toolResultsSha256": "35aa102db76d8e5e57e127ccccc2aa3e5e5517be414cb7d10670d9fbb0b2cfe2",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    }
+  ],
+  "$comment": "Recorded through AIMock by first-task. Do not edit by hand; record again. Load with startReplay: the firstTask keys are enforced there.",
+  "format": 1
+}

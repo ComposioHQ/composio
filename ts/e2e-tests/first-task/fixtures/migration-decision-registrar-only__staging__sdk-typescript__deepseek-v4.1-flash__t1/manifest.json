@@ -1,0 +1,137 @@
+{
+  "format": 1,
+  "rowId": "migration-decision-registrar-only__staging__sdk-typescript__deepseek-v4.1-flash__t1",
+  "case": {
+    "id": "migration-decision-registrar-only",
+    "sourceHash": "061257d2bff5ae3e"
+  },
+  "model": {
+    "label": "deepseek-v4.1-flash",
+    "advertisedId": "deepseek/deepseek-v4.1-flash",
+    "observedId": "deepseek/deepseek-v4.1-flash"
+  },
+  "surface": {
+    "kind": "sdk",
+    "entryPoint": "typescript"
+  },
+  "userId": "first-task-9d2c9591049a71ffeff5",
+  "reference": {
+    "fetchedAt": "2026-12-03T19:38:10.764Z",
+    "passages": [
+      {
+        "id": "custom-domains-requirement",
+        "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
+        "tool": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+        "found": true,
+        "passage": "To add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](/dns/zone-setups/).\n2. A Worker to invoke."
+      },
+      {
+        "id": "migration-guide-nameserver-requirement",
+        "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+        "tool": "CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE",
+        "found": false,
+        "passage": ""
+      }
+    ],
+    "independent": {
+      "fetchedAt": "2026-12-03T19:38:10.764Z",
+      "passages": [
+        {
+          "id": "custom-domains-requirement",
+          "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
+          "status": 200,
+          "found": true,
+          "passage": "To add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](https://developers.cloudflare.com/dns/zone-setups/).\n2. A Worker to invoke."
+        },
+        {
+          "id": "migration-guide-nameserver-requirement",
+          "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+          "status": 200,
+          "found": true,
+          "passage": "### Custom domains\n\nIf your domain's nameservers are managed by Cloudflare, you can, like Pages, configure a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) for your Worker. Additionally, you can configure a [route](https://developers.cloudflare.com/workers/configuration/routing/routes/) if you only want a subset of paths to be served by your Worker."
+        }
+      ]
+    }
+  },
+  "versions": {
+    "sdk": "published:0.33.0",
+    "cli": null,
+    "host": null,
+    "plugin": null
+  },
+  "toolSchemaDigest": "sha256:1c1a28486863122abe10cd2ebc3c8ed7cd5747a5360e40a4f5f257c6d40e6058",
+  "promptRevisionDigest": "sha256:c18c61d447606ff65f8fe3160b62e6b8da6c298a618d976361d2c890d4333a0c",
+  "recordedAt": "2026-12-03T19:52:04.144Z",
+  "provenance": {
+    "batchId": "2026-12-03-live",
+    "repoSha": "fd90a9f0f77a4f3a67bb4a59d75081507762d24c",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "passed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": true,
+        "failedChecks": []
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": true
+  },
+  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2",
+      "llm/recording.json#3",
+      "llm/recording.json#4",
+      "llm/recording.json#5",
+      "llm/recording.json#6",
+      "llm/recording.json#7"
+    ],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005",
+      "backend#006",
+      "backend#007",
+      "backend#008",
+      "backend#009"
+    ],
+    "judge": [
+      "judge/recording.json#0"
+    ]
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "322001cfcfafd634d27291e2821b46c9c92e57dd06ce4c19fce85734c1e11bd4",
+      "bytes": 180396
+    },
+    {
+      "path": "judge/recording.json",
+      "sha256": "f3755874ad6e5aef4b6aa0046ada238648d7e13642ca968698e1af765029d7a8",
+      "bytes": 14072
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "72cf41b6a64fc0a68e86d45fc15e6aaee4480e033642302c34163519c451b42e",
+      "bytes": 52681
+    },
+    {
+      "path": "trace.json",
+      "sha256": "7e2031c52b723fbbea8fb925173c7ee903ac856d38096226c9154d7fc731581a",
+      "bytes": 115491
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "a98a56dc6d1ee35053f7df2ce06174c4b0a742ac40d19fe0a51ba2091e97bfff",
+      "bytes": 3799
+    }
+  ]
+}

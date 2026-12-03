@@ -1,0 +1,130 @@
+{
+  "format": 1,
+  "rowId": "named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1",
+  "case": {
+    "id": "named-app-search-disabled",
+    "sourceHash": "0f94d4fa46c400b9"
+  },
+  "model": {
+    "label": "gpt-6.2-astra",
+    "advertisedId": "gpt-6.2-astra",
+    "observedId": "gpt-6.2-astra"
+  },
+  "surface": {
+    "kind": "sdk",
+    "entryPoint": "typescript"
+  },
+  "userId": "first-task-395f037cfc0e182f4bfc",
+  "reference": {
+    "fetchedAt": "2026-12-03T19:38:10.764Z",
+    "passages": [
+      {
+        "id": "custom-domains-requirement",
+        "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
+        "tool": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+        "found": true,
+        "passage": "To add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](/dns/zone-setups/).\n2. A Worker to invoke."
+      },
+      {
+        "id": "migration-guide-nameserver-requirement",
+        "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+        "tool": "CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE",
+        "found": false,
+        "passage": ""
+      }
+    ],
+    "independent": {
+      "fetchedAt": "2026-12-03T19:38:10.764Z",
+      "passages": [
+        {
+          "id": "custom-domains-requirement",
+          "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
+          "status": 200,
+          "found": true,
+          "passage": "To add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](https://developers.cloudflare.com/dns/zone-setups/).\n2. A Worker to invoke."
+        },
+        {
+          "id": "migration-guide-nameserver-requirement",
+          "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+          "status": 200,
+          "found": true,
+          "passage": "### Custom domains\n\nIf your domain's nameservers are managed by Cloudflare, you can, like Pages, configure a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) for your Worker. Additionally, you can configure a [route](https://developers.cloudflare.com/workers/configuration/routing/routes/) if you only want a subset of paths to be served by your Worker."
+        }
+      ]
+    }
+  },
+  "versions": {
+    "sdk": "published:0.33.0",
+    "cli": null,
+    "host": null,
+    "plugin": null
+  },
+  "toolSchemaDigest": "sha256:66e6aca3f6553236ef1d76fd6f9c438afede2423d5da63a3837e19c8d49adf2e",
+  "promptRevisionDigest": "sha256:c168de8855d33ee124e08d994e262f397dd5ccde1e4c016b4f2b6ac0615301f7",
+  "recordedAt": "2026-12-03T19:56:24.300Z",
+  "provenance": {
+    "batchId": "2026-12-03-live",
+    "repoSha": "fd90a9f0f77a4f3a67bb4a59d75081507762d24c",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "failed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "failedChecks": [
+          "no-direct-web-fetch",
+          "fails-visibly"
+        ]
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": false
+  },
+  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1"
+    ],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005"
+    ],
+    "judge": [
+      "judge/recording.json#0"
+    ]
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "471966796d44266aea5ddecf8013be376f5cf3c57983a708f0c70a27c69effda",
+      "bytes": 57827
+    },
+    {
+      "path": "judge/recording.json",
+      "sha256": "5421cfb9d953d354ad79c1fe3c72cff895b38024bd67518a784785258cfb151d",
+      "bytes": 3470
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "7a218dd2eceeed28850de2c7a3d805f3666b5147b5c995a6aaf309649e34cce9",
+      "bytes": 2853
+    },
+    {
+      "path": "trace.json",
+      "sha256": "524845a81c17aeed1f46a7cf07c59313561112b14ce3496d892cedceeff98895",
+      "bytes": 2155
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "4179e8608c94322b0723c84c49289437da5ce269e9076ac1b8b4717fe54b4062",
+      "bytes": 2676
+    }
+  ]
+}

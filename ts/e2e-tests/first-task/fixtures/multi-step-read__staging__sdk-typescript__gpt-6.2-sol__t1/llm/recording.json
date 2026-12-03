@@ -1,0 +1,155 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "gpt-6.2-sol",
+        "turnIndex": 0,
+        "hasToolResult": false
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_SEARCH_TOOLS",
+            "arguments": "{\"queries\":[{\"use_case\":\"Fetch a Hacker News item by ID and read its first child reply\",\"known_fields\":\"item_id: 8863\"}],\"session\":{\"generate_id\":true}}",
+            "id": "call_9dc8710b3b44405bb6780bb9ba25a470"
+          }
+        ],
+        "usage": {
+          "input_tokens": 4395,
+          "output_tokens": 56,
+          "total_tokens": 4451
+        }
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "ac6fe7a83800cd7b"
+      },
+      "firstTask": {
+        "id": "000-f790ea62e058",
+        "key": {
+          "model": "gpt-6.2-sol",
+          "turnIndex": 0,
+          "previousToolCallId": null,
+          "toolResultsSha256": null,
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "gpt-6.2-sol",
+        "turnIndex": 1,
+        "hasToolResult": true,
+        "toolCallId": "call_9dc8710b3b44405bb6780bb9ba25a470"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MANAGE_CONNECTIONS",
+            "arguments": "{\"toolkits\":[\"hackernews\"],\"session_id\":\"does\"}",
+            "id": "call_6dc891174317461ea8c3a8ab241f7530"
+          }
+        ],
+        "usage": {
+          "input_tokens": 5485,
+          "output_tokens": 32,
+          "total_tokens": 5517
+        }
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "68cddba1e697cb70"
+      },
+      "firstTask": {
+        "id": "001-2c7894e0ade1",
+        "key": {
+          "model": "gpt-6.2-sol",
+          "turnIndex": 1,
+          "previousToolCallId": "call_9dc8710b3b44405bb6780bb9ba25a470",
+          "toolResultsSha256": "0d07e1f8ba834c7c8ee8a4244efee646c3790c4d0fa8a04fbc846bfa4ecc6cc8",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "gpt-6.2-sol",
+        "turnIndex": 2,
+        "hasToolResult": true,
+        "toolCallId": "call_6dc891174317461ea8c3a8ab241f7530"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": "{\"session_id\":\"does\",\"sync_response_to_workbench\":false,\"current_step\":\"FETCHING_ITEM_AND_FIRST_REPLY\",\"tools\":[{\"tool_slug\":\"HACKERNEWS_GET_ITEM_WITH_ID\",\"arguments\":{\"item_id\":\"8863\",\"max_children\":1,\"max_depth\":1,\"truncate_text\":false}}]}",
+            "id": "call_9574968fbed445b69cd0dfbb8e812c01"
+          }
+        ],
+        "usage": {
+          "input_tokens": 5629,
+          "output_tokens": 81,
+          "total_tokens": 5710
+        }
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "212150fcb9607224"
+      },
+      "firstTask": {
+        "id": "002-1d634844d9b2",
+        "key": {
+          "model": "gpt-6.2-sol",
+          "turnIndex": 2,
+          "previousToolCallId": "call_6dc891174317461ea8c3a8ab241f7530",
+          "toolResultsSha256": "9c830891f9b6acf752c7d133f07c4119a0e140ce8426215bf0a77fbcdc80b17f",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "gpt-6.2-sol",
+        "turnIndex": 3,
+        "hasToolResult": true,
+        "toolCallId": "call_9574968fbed445b69cd0dfbb8e812c01"
+      },
+      "response": {
+        "content": "**dhouston** wrote the [first reply](https://news.ycombinator.com/item?id=8865) under [Hacker News item 8863](https://news.ycombinator.com/item?id=8863): “oh, and a mac port is coming :)”",
+        "usage": {
+          "input_tokens": 6057,
+          "output_tokens": 64,
+          "total_tokens": 6121
+        }
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "0421f6579b5b6bf9"
+      },
+      "firstTask": {
+        "id": "003-5880e22f3386",
+        "key": {
+          "model": "gpt-6.2-sol",
+          "turnIndex": 3,
+          "previousToolCallId": "call_9574968fbed445b69cd0dfbb8e812c01",
+          "toolResultsSha256": "9fd5871ef436d797a6d8a880a34f036cf8ffe07940daf692d3b97669ed965168",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    }
+  ],
+  "$comment": "Recorded through AIMock by first-task. Do not edit by hand; record again. Load with startReplay: the firstTask keys are enforced there.",
+  "format": 1
+}

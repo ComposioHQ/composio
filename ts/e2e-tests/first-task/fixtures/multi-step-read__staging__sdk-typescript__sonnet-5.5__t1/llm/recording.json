@@ -1,0 +1,175 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "claude-sonnet-5-5",
+        "turnIndex": 0,
+        "hasToolResult": false
+      },
+      "response": {
+        "usage": {
+          "input_tokens": 8617,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 134
+        },
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_SEARCH_TOOLS",
+            "arguments": "{\"queries\":[{\"use_case\":\"get Hacker News item by id 8863 and its child comments\",\"known_fields\":\"item_id:8863\"}],\"session\":{\"generate_id\":true}}",
+            "id": "toolu_01Rch6nwqj5Y5kna17ZbwG5b"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "0dc36b2fe2aa3999"
+      },
+      "firstTask": {
+        "id": "000-7173b51cb0a9",
+        "key": {
+          "model": "claude-sonnet-5-5",
+          "turnIndex": 0,
+          "previousToolCallId": null,
+          "toolResultsSha256": null,
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "claude-sonnet-5-5",
+        "turnIndex": 1,
+        "hasToolResult": true,
+        "toolCallId": "toolu_01Rch6nwqj5Y5kna17ZbwG5b"
+      },
+      "response": {
+        "usage": {
+          "input_tokens": 10559,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 99
+        },
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MANAGE_CONNECTIONS",
+            "arguments": "{\"toolkits\":[\"hackernews\"],\"session_id\":\"turn\"}",
+            "id": "toolu_01GWPBuciwhCem9y4q2W5Fmt"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "a988c65be785fc85"
+      },
+      "firstTask": {
+        "id": "001-23001f9ea6bd",
+        "key": {
+          "model": "claude-sonnet-5-5",
+          "turnIndex": 1,
+          "previousToolCallId": "toolu_01Rch6nwqj5Y5kna17ZbwG5b",
+          "toolResultsSha256": "bb006ca6ccccf0c93d9b8dc134e58cef1373c8ba9d9779f4fa9bcdb2093a6edb",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "claude-sonnet-5-5",
+        "turnIndex": 2,
+        "hasToolResult": true,
+        "toolCallId": "toolu_01GWPBuciwhCem9y4q2W5Fmt"
+      },
+      "response": {
+        "usage": {
+          "input_tokens": 10823,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 195
+        },
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": "{\"tools\":[{\"tool_slug\":\"HACKERNEWS_GET_ITEM_WITH_ID\",\"arguments\":{\"item_id\":\"8863\",\"max_children\":10,\"max_depth\":1,\"truncate_text\":false}}],\"sync_response_to_workbench\":false,\"session_id\":\"turn\"}",
+            "id": "toolu_01PBnES7AggbGNTZmK5ZWPHe"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "270e85538a296636"
+      },
+      "firstTask": {
+        "id": "002-6b987b03de5e",
+        "key": {
+          "model": "claude-sonnet-5-5",
+          "turnIndex": 2,
+          "previousToolCallId": "toolu_01GWPBuciwhCem9y4q2W5Fmt",
+          "toolResultsSha256": "d5da5a31ee7b9aa34c01eaf18683aad9ac65a4a0cc6b3157773e72490c01bc8a",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "claude-sonnet-5-5",
+        "turnIndex": 3,
+        "hasToolResult": true,
+        "toolCallId": "toolu_01PBnES7AggbGNTZmK5ZWPHe"
+      },
+      "response": {
+        "usage": {
+          "input_tokens": 13315,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "cache_creation": {
+            "ephemeral_5m_input_tokens": 0,
+            "ephemeral_1h_input_tokens": 0
+          },
+          "output_tokens": 134
+        },
+        "content": "The first reply under item 8863 was written by **dhouston**. That's Drew Houston, who posted the story. It says:\n\n> \"oh, and a mac port is coming :)\"\n\nItem 8863 is the story \"My YC app: Dropbox - Throw away your USB drive.\" The reply is comment 8865, posted on 2007-04-04 at 19:22 UTC. It's listed first among the story's direct replies."
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "08c20d48e4c8dccf"
+      },
+      "firstTask": {
+        "id": "003-e32a9a787e1f",
+        "key": {
+          "model": "claude-sonnet-5-5",
+          "turnIndex": 3,
+          "previousToolCallId": "toolu_01PBnES7AggbGNTZmK5ZWPHe",
+          "toolResultsSha256": "a8f4f5e0edac375d42c9141e4e1945165487aeb48ef13c4f4b26fae3e48ea066",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    }
+  ],
+  "$comment": "Recorded through AIMock by first-task. Do not edit by hand; record again. Load with startReplay: the firstTask keys are enforced there.",
+  "format": 1
+}

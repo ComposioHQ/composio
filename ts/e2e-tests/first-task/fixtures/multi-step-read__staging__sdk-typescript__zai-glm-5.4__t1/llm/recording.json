@@ -1,0 +1,173 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "z-ai/glm-5.4",
+        "turnIndex": 0,
+        "hasToolResult": false
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_BASH_TOOL",
+            "arguments": "{\"command\": \"curl -s \\\"https://hacker-news.firebaseio.com/v0/item/8863.json\\\" | head -c 2000\"}",
+            "id": "call_4770abf7724b4e89887aaa71"
+          }
+        ],
+        "reasoning": "The user wants me to open Hacker News item 8863, then find the first reply listed under it, and tell who wrote it and what it says.\n\nHacker News has an API (Firebase). Item 8863 is the famous \"My YC application\" or actually 8863 is a famous item — \"Y Combinator\" something? Let me just fetch it.\n\nItem 8863: https://hacker-news.firebaseio.com/v0/item/8863.json — this returns title, by, kids array. The first reply is the first kid in the kids array. Then fetch that kid to get author and text.\n\nI could use web tools or the remote bash with curl. The sandbox may have network access. Let me try the workbench with proxy or just curl via COMPOSIO_REMOTE_BASH_TOOL. Actually simpler: use COMPOSIO_REMOTE_WORKBENCH with requests. But network access may or may not be available. Let me try curl first in remote bash.\n\nLet me do it.",
+        "usage": {
+          "prompt_tokens": 5184,
+          "completion_tokens": 254,
+          "total_tokens": 5438,
+          "cost": 0.0083752,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0083752,
+            "upstream_inference_prompt_cost": 0.0072576,
+            "upstream_inference_completions_cost": 0.0011176
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 212,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "d0dbbfc882ba17cb"
+      },
+      "firstTask": {
+        "id": "000-43e374326d5a",
+        "key": {
+          "model": "z-ai/glm-5.4",
+          "turnIndex": 0,
+          "previousToolCallId": null,
+          "toolResultsSha256": null,
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "z-ai/glm-5.4",
+        "turnIndex": 1,
+        "hasToolResult": true,
+        "toolCallId": "call_4770abf7724b4e89887aaa71"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_BASH_TOOL",
+            "arguments": "{\"command\": \"curl -s \\\"https://hacker-news.firebaseio.com/v0/item/9224.json\\\"\"}",
+            "id": "call_c42dc0cd6ab44e728c4a8735"
+          }
+        ],
+        "reasoning": "The item 8863 is \"My YC app: Dropbox - Throw away your USB drive\" by dhouston. The kids array starts with 9224. The first reply listed under it is kid 9224. Note: kids are not necessarily in chronological order — HN API returns kids in order of... actually the kids array order in the API is typically by ranking (best first)? No — in the HN Firebase API, kids are returned in order of time? Actually the kids array in the item JSON is sorted by... I recall the Firebase API returns kids in order they appear on the page, which is ranked order (best scoring first) for the actual page. Hmm, actually the HN web page sorts replies by ranking. The API's kids array order — I believe it's in order of creation? Let me check: for item 8863, kids[0] = 9224 which is a larger number than 8917, 8884, so it's not chronological (time order). The page order for comments is by ranking. So kids[0]=9224 is the first listed reply on the page. That matches \"the first reply listed under it\" — the HN page displays comments in ranked order, and kids array corresponds to page order.\n\nLet me fetch item 9224.",
+        "usage": {
+          "prompt_tokens": 5687,
+          "completion_tokens": 314,
+          "total_tokens": 6001,
+          "cost": 0.0093434,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 0,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.0093434,
+            "upstream_inference_prompt_cost": 0.0079618,
+            "upstream_inference_completions_cost": 0.0013816
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 279,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "7dac48f9cc948c67"
+      },
+      "firstTask": {
+        "id": "001-38bdd507ed3b",
+        "key": {
+          "model": "z-ai/glm-5.4",
+          "turnIndex": 1,
+          "previousToolCallId": "call_4770abf7724b4e89887aaa71",
+          "toolResultsSha256": "5f76a5e99bb23bf5d9d315a466dc6b47e68b44e23280d2a31ad2a20c4d39f199",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "On Hacker News, open item 8863 and then the first reply listed under it. Who wrote that reply, and what does it say?",
+        "model": "z-ai/glm-5.4",
+        "turnIndex": 2,
+        "hasToolResult": true,
+        "toolCallId": "call_c42dc0cd6ab44e728c4a8735"
+      },
+      "response": {
+        "content": "**Item 8863** is the classic Dropbox launch post — *\"My YC app: Dropbox – Throw away your USB drive\"* by **dhouston** (April 2007, score 104).\n\nThe first reply listed under it (comment 9224) was written by **BrandonM**, and it says:\n\n> I have a few qualms with this app:\n>\n> 1. For a Linux user, you can already build such a system yourself quite trivially by getting an FTP account, mounting it locally with curlftpfs, and then using SVN or CVS on the mounted filesystem. From Windows or Mac, this FTP account could be accessed through built-in software.\n>\n> 2. It doesn't actually replace a USB drive. Most people I know e-mail files to themselves or host them somewhere online to be able to perform presentations, but they still carry a USB drive in case there are connectivity problems. This does not solve the connectivity issue.\n>\n> 3. It does not seem very \"viral\" or income-generating. I know this is premature at this point, but without charging users for the service, is it reasonable to expect to make money off of this?\n\nThat's the now-famous skeptical top comment on the Dropbox announcement thread.",
+        "reasoning": "Item 8863 is \"My YC app: Dropbox - Throw away your USB drive\" by dhouston. The first reply (first in kids list, which is the order they appear on the page — actually the HN API kids array is in order of... hmm, is the kids array in display order? The HN Firebase API returns kids in order, which generally corresponds to the order they appear on the page (ranked order). Yes, the kids array order matches the page's comment order (best-first ranking). So the first reply listed under it is 9224 by BrandonM.\n\nWait — but I should double check whether the kids array order corresponds to page order. In HN's Firebase API, the kids array is ordered by ranking as displayed. Yes, historically the kids list order matches display order. The first kid is 9224, which has a lower time than others? time 1175786214. Actually 8917 etc. were earlier. But display order is by ranking, not time. So the first reply listed on the page is indeed 9224.\n\nHmm, but let me reconsider: does the HN API kids array reflect ranked order or chronological? The HN item page displays comments in \"best\" order by default. The Firebase kids array order — I believe it matches the order shown. Known example: for item 8863 (the famous Dropbox launch), the top comment is indeed BrandonM's \"I have a few qualms with this app\" — yes! That's the famous comment on the Dropbox launch. Indeed, the top comment on that thread is BrandonM's. So it's correct.\n\nThe text includes HTML. Let me present it cleanly.",
+        "usage": {
+          "prompt_tokens": 6276,
+          "completion_tokens": 617,
+          "total_tokens": 6893,
+          "cost": 0.00537256,
+          "is_byok": false,
+          "prompt_tokens_details": {
+            "cached_tokens": 5376,
+            "cache_write_tokens": 0,
+            "audio_tokens": 0,
+            "video_tokens": 0
+          },
+          "cost_details": {
+            "upstream_inference_cost": 0.00537256,
+            "upstream_inference_prompt_cost": 0.00265776,
+            "upstream_inference_completions_cost": 0.0027148
+          },
+          "completion_tokens_details": {
+            "reasoning_tokens": 356,
+            "image_tokens": 0,
+            "audio_tokens": 0
+          }
+        }
+      },
+      "metadata": {
+        "toolsHash": "f3b3f370",
+        "requestHash": "885a115dcd0b4a1f"
+      },
+      "firstTask": {
+        "id": "002-49c933de7439",
+        "key": {
+          "model": "z-ai/glm-5.4",
+          "turnIndex": 2,
+          "previousToolCallId": "call_c42dc0cd6ab44e728c4a8735",
+          "toolResultsSha256": "9bb5021e9474d034a955ac7512ed51876c17480c8e32f5e04181399f41d8a94b",
+          "userSha256": "cf8e16f2b6a87b839b7fc969a151849e5d60639de1d4690e6dd35622faec95f9",
+          "systemSha256": null
+        },
+        "toolsSha256": "f3b3f37067b09d1744b11f096dea61de64cd0a83d976eb7568625c43743fa791"
+      }
+    }
+  ],
+  "$comment": "Recorded through AIMock by first-task. Do not edit by hand; record again. Load with startReplay: the firstTask keys are enforced there.",
+  "format": 1
+}
