@@ -64,6 +64,8 @@ class GoogleAdkProvider(
     Composio toolset for Google ADK framework.
     """
 
+    async_tool_execution = "native"
+
     __schema_skip_defaults__ = True
 
     def wrap_tool(
@@ -89,27 +91,45 @@ class GoogleAdkProvider(
             aliases.schema, skip_default=self.skip_default
         )
 
+        def arguments_for(kwargs: dict[str, t.Any]) -> dict[str, t.Any]:
+            arguments = validate_and_serialize_tool_arguments(
+                args_schema, normalize_tool_arguments(kwargs)
+            )
+            return aliases.restore_arguments(arguments)
+
         def _execute(**kwargs: t.Any) -> dict:
             try:
-                arguments = validate_and_serialize_tool_arguments(
-                    args_schema, normalize_tool_arguments(kwargs)
-                )
-            except pydantic.ValidationError as e:
+                arguments = arguments_for(kwargs)
+            except pydantic.ValidationError as exc:
                 return {
                     "successful": False,
-                    "error": parse_pydantic_error(e),
+                    "error": parse_pydantic_error(exc),
                     "data": None,
                 }
-            return execute_tool(
-                slug=tool.slug, arguments=aliases.restore_arguments(arguments)
+
+            return execute_tool(slug=tool.slug, arguments=arguments)
+
+        async_execute = getattr(type(execute_tool), "aexecute", None)
+
+        async def _execute_async(**kwargs: t.Any) -> t.Dict:
+            assert async_execute is not None
+            try:
+                arguments = arguments_for(kwargs)
+            except pydantic.ValidationError as exc:
+                return {
+                    "successful": False,
+                    "error": parse_pydantic_error(exc),
+                    "data": None,
+                }
+
+            return await async_execute(
+                execute_tool, slug=tool.slug, arguments=arguments
             )
 
-        # The owned declaration supplies the complete source contract. A native
-        # Python signature cannot represent boolean schemas, tuple positions or
-        # composed requiredness; the callable validates the complete mapping.
-        _execute.__name__ = tool.slug
-        _execute.__doc__ = tool.description or f"Execute {tool.slug}"
-        return _ComposioFunctionTool(_execute, args_schema.model_json_schema())
+        function = _execute_async if async_execute is not None else _execute
+        function.__name__ = tool.slug
+        function.__doc__ = tool.description or f"Execute {tool.slug}"
+        return _ComposioFunctionTool(function, args_schema.model_json_schema())
 
     def wrap_tools(
         self,

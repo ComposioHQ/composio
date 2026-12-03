@@ -3,10 +3,7 @@
 import threading
 import typing as t
 
-from pydantic import BaseModel, PrivateAttr, ValidationError
-
 from composio.client.types import Tool
-from composio.exceptions import InvalidParams
 from composio.core.provider import (
     AgenticProvider,
     ToolCallExecutionTarget,
@@ -14,6 +11,7 @@ from composio.core.provider import (
     get_execution_target,
 )
 from composio.core.provider.agentic import AgenticProviderExecuteFn
+from composio.exceptions import InvalidParams
 from composio.utils.shared import (
     ToolSchemaAliases,
     alias_tool_input_schema,
@@ -21,9 +19,11 @@ from composio.utils.shared import (
     normalize_tool_arguments,
     validate_and_serialize_tool_arguments,
 )
+from pydantic import BaseModel, PrivateAttr, ValidationError
 
 # google-genai is only needed for handle_response (backward compat)
 if t.TYPE_CHECKING:
+    from composio.core.provider.base import AsyncToolCallSession
     from google.genai import types as genai_types
 
     HAS_GENAI = True
@@ -131,6 +131,16 @@ def _process_execution_result(result: t.Any) -> t.Dict:
     return result
 
 
+def _response_part(fc: t.Any, payload: dict) -> "genai_types.Part":
+    from google.genai import types
+
+    return types.Part(
+        function_response=types.FunctionResponse(
+            name=fc.name, id=getattr(fc, "id", None), response=payload
+        )
+    )
+
+
 class GeminiProvider(
     AgenticProvider["genai_types.Tool", list["genai_types.Tool"]], name="gemini"
 ):
@@ -141,6 +151,7 @@ class GeminiProvider(
     and the schema/executor snapshot that declared them.
     """
 
+    async_tool_execution = "native"
     __schema_skip_defaults__ = False
 
     def __init__(self, **kwargs: t.Any):
@@ -153,6 +164,13 @@ class GeminiProvider(
         # fetched for, so ``handle_response`` runs a call as the caller's user,
         # with the caller's schema, rather than whoever fetched the tool last.
         self._wrapped_tools: t.Dict[object, t.Dict[str, t.Optional[_WrappedTool]]] = {}
+
+    def _for_async_client(self) -> "GeminiProvider":
+        bound = super()._for_async_client()
+        bound._lock = threading.Lock()
+        bound._snapshot_owner = object()
+        bound._wrapped_tools = {}
+        return bound
 
     def wrap_tool(
         self,
@@ -212,6 +230,54 @@ class GeminiProvider(
             are ``genai_types.Part`` objects ready to send back, and *executed*
             is ``True`` if any functions were executed.
         """
+        parts = []
+        for fc, execute_tool, arguments in self._response_calls(
+            response, user_id=user_id, session=session, tools=tools
+        ):
+            if isinstance(arguments, dict):
+                result = execute_tool(slug=fc.name, arguments=arguments)
+                parts.append(_response_part(fc, _process_execution_result(result)))
+            else:
+                parts.append(arguments)
+        return parts, bool(parts)
+
+    async def ahandle_response(
+        self,
+        response: t.Any,
+        *,
+        user_id: t.Optional[str] = None,
+        session: t.Optional["AsyncToolCallSession"] = None,
+        tools: t.Optional[t.Sequence["genai_types.Tool"]] = None,
+    ) -> tuple[list, bool]:
+        """Execute a Gemini response using the tools fetched from AsyncComposio."""
+        parts = []
+        for fc, execute_tool, arguments in self._response_calls(
+            response, user_id=user_id, session=session, tools=tools
+        ):
+            if isinstance(arguments, dict):
+                async_execute = getattr(type(execute_tool), "aexecute", None)
+                if async_execute is None:
+                    raise RuntimeError(
+                        "Fetch tools with AsyncComposio before calling ahandle_response()."
+                    )
+                result = await async_execute(
+                    execute_tool, slug=fc.name, arguments=arguments
+                )
+                parts.append(_response_part(fc, _process_execution_result(result)))
+            else:
+                parts.append(arguments)
+        return parts, bool(parts)
+
+    def _response_calls(
+        self,
+        response: t.Any,
+        *,
+        user_id: t.Optional[str],
+        session: t.Optional[ToolCallSession],
+        tools: t.Optional[t.Sequence["genai_types.Tool"]],
+    ) -> t.Iterator[
+        tuple[t.Any, AgenticProviderExecuteFn, t.Union[dict, "genai_types.Part"]]
+    ]:
         target = (
             None
             if user_id is None and session is None
@@ -221,14 +287,14 @@ class GeminiProvider(
         )
 
         if not HAS_GENAI:
-            return [], False
+            return
 
         if not (hasattr(response, "candidates") and response.candidates):
-            return [], False
+            return
 
         candidate = response.candidates[0]
         if not (hasattr(candidate, "content") and candidate.content.parts):
-            return [], False
+            return
 
         function_calls = [
             part.function_call
@@ -245,7 +311,7 @@ class GeminiProvider(
                 for fc in function_calls
                 for wrapped in self._wrapped_tools.values()
             ):
-                return [], False
+                return
             wrapped_tools = self._wrapped_tools_for(target, tools)
             calls = []
             for fc in function_calls:
@@ -258,7 +324,6 @@ class GeminiProvider(
                     )
                 calls.append((fc, *snapshot))
 
-        function_responses: list = []
         for fc, execute_tool, aliases, args_schema in calls:
             # Validate raw arguments before any framework signature filtering can lose keys.
             try:
@@ -268,21 +333,15 @@ class GeminiProvider(
                 )
             except (ValidationError, InvalidParams) as error:
                 # Return a native tool error so the model can repair its call.
-                processed = {"error": "Invalid tool arguments", "details": str(error)}
-            else:
-                arguments = aliases.restore_arguments(arguments)
-                result = execute_tool(slug=fc.name, arguments=arguments)
-                processed = _process_execution_result(result)
-
-            function_responses.append(
-                genai_types.Part(
-                    function_response=genai_types.FunctionResponse(
-                        name=fc.name, id=getattr(fc, "id", None), response=processed
-                    )
+                yield (
+                    fc,
+                    execute_tool,
+                    _response_part(
+                        fc, {"error": "Invalid tool arguments", "details": str(error)}
+                    ),
                 )
-            )
-
-        return function_responses, bool(function_responses)
+            else:
+                yield fc, execute_tool, aliases.restore_arguments(arguments)
 
     def _wrapped_tools_for(
         self,

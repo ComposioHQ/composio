@@ -1113,6 +1113,16 @@
       ]
     },
     {
+      "id": "py/async_sdk",
+      "lang": "py",
+      "file": "python/examples/async_sdk.py",
+      "tier": "1",
+      "toolkits": [
+        "hackernews"
+      ],
+      "timeoutSec": 120
+    },
+    {
       "id": "py/tool_router/authorize",
       "lang": "py",
       "file": "python/examples/tool_router/authorize.py",

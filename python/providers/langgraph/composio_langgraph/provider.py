@@ -5,15 +5,11 @@ import typing as t
 from inspect import Signature
 
 import pydantic
-from langchain_core.tools import StructuredTool as BaseStructuredTool
-from langchain_core.utils.function_calling import convert_to_openai_tool
-
-from composio.utils.json_schema import dereference_json_schema
-from composio.utils.schema_positions import child_schema_position
-
 from composio.core.provider import AgenticProvider, AgenticProviderExecuteFn
 from composio.types import Tool
+from composio.utils.json_schema import dereference_json_schema
 from composio.utils.pydantic import parse_pydantic_error
+from composio.utils.schema_positions import child_schema_position
 from composio.utils.shared import (
     get_signature_format_from_schema_params,
     json_schema_to_model,
@@ -22,6 +18,8 @@ from composio.utils.shared import (
     substitute_reserved_python_keywords,
     validate_and_serialize_tool_arguments,
 )
+from langchain_core.tools import StructuredTool as BaseStructuredTool
+from langchain_core.utils.function_calling import convert_to_openai_tool
 
 
 class StructuredTool(BaseStructuredTool):  # type: ignore[misc]
@@ -67,6 +65,8 @@ class LanggraphProvider(
     Composio toolset for Langchain framework.
     """
 
+    async_tool_execution = "native"
+
     def _wrap_action(
         self,
         tool: str,
@@ -105,6 +105,17 @@ class LanggraphProvider(
         schema_params, keywords = substitute_reserved_python_keywords(
             schema=tool.input_parameters
         )
+        async_execute = getattr(type(execute_tool), "aexecute", None)
+
+        async def async_action(**kwargs: t.Any) -> t.Dict:
+            assert async_execute is not None
+            arguments = reinstate_reserved_python_keywords(
+                request=kwargs, keywords=keywords
+            )
+            return await async_execute(
+                execute_tool, tool.slug, normalize_tool_arguments(arguments)
+            )
+
         wrapped = t.cast(
             StructuredTool,
             StructuredTool.from_function(
@@ -115,6 +126,7 @@ class LanggraphProvider(
                     skip_default=self.skip_default,
                 ),
                 return_schema=True,
+                coroutine=async_action if async_execute is not None else None,
                 func=self._wrap_action(
                     tool=tool.slug,
                     description=tool.description,

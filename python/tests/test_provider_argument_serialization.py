@@ -1084,3 +1084,102 @@ def test_autogen_schema_mirrors_root_openness(
     assert {key: parameters.get(key) for key in expected} == expected
     if expected.get("additionalProperties") is None:
         assert "additionalProperties" not in parameters
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        "crewai",
+        "langchain",
+        "langgraph",
+        "gemini",
+        "google_adk",
+        "llamaindex",
+        "autogen",
+    ],
+)
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_async_framework_executes_on_client_loop(row, anyio_backend):
+    from unittest.mock import MagicMock
+
+    from composio.core.provider._async import AsyncToolCallback
+
+    caller_loop = asyncio.get_running_loop()
+    received = []
+
+    async def execute(slug, arguments):
+        assert asyncio.get_running_loop() is caller_loop
+        received.append((slug, arguments))
+        return {"successful": True, "data": arguments, "error": None}
+
+    schema, arguments = PRESERVATION_CASES["nested_free_form"]
+    provider = _matrix_provider(row)
+    wrapped = provider.wrap_tool(_make_tool(schema), AsyncToolCallback(execute))
+    if row in {"langchain", "langgraph"}:
+        await wrapped.ainvoke(arguments)
+    elif row == "crewai":
+        await wrapped.to_structured_tool().ainvoke(arguments)
+    elif row == "llamaindex":
+        await wrapped.acall(**arguments)
+    elif row == "google_adk":
+        context = MagicMock()
+        context.tool_confirmation = None
+        await wrapped.run_async(args=arguments, tool_context=context)
+    elif row == "autogen":
+        from autogen_core import CancellationToken
+
+        await wrapped.run_json(arguments, CancellationToken())
+    else:
+        from google.genai import types
+
+        response = types.GenerateContentResponse(
+            candidates=[
+                types.Candidate(
+                    content=types.Content(
+                        parts=[
+                            types.Part.from_function_call(
+                                name="TEST_TOOL", args=arguments
+                            )
+                        ]
+                    )
+                )
+            ]
+        )
+        await provider.ahandle_response(response, tools=[wrapped])
+    assert received == [("TEST_TOOL", arguments)]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("anyio_backend", ["asyncio"])
+async def test_ag2_async_chat_executes_async_client_tools(anyio_backend):
+    autogen = pytest.importorskip("autogen")
+    from composio_autogen import AutogenProvider
+
+    from composio.core.provider._async import AsyncToolCallback
+
+    caller_loop = asyncio.get_running_loop()
+    received = []
+
+    async def execute(slug, arguments):
+        assert asyncio.get_running_loop() is caller_loop
+        received.append((slug, arguments))
+        return {"successful": True, "data": arguments, "error": None}
+
+    schema, arguments = PRESERVATION_CASES["nested_free_form"]
+    provider = AutogenProvider()
+    wrapped = provider.wrap_tool(_make_tool(schema), AsyncToolCallback(execute))
+    caller = autogen.ConversableAgent(
+        "caller",
+        llm_config={"config_list": [{"model": "gpt-4o-mini", "api_key": "x"}]},
+        human_input_mode="NEVER",
+    )
+    executor = autogen.ConversableAgent(
+        "executor", llm_config=False, human_input_mode="NEVER"
+    )
+    provider.register_tools(caller=caller, executor=executor, tools=[wrapped])
+    succeeded, result = await executor.a_execute_function(
+        {"name": wrapped.name, "arguments": json.dumps(arguments)}
+    )
+    assert succeeded, result["content"]
+    assert received == [("TEST_TOOL", arguments)]

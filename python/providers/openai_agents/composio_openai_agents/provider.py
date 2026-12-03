@@ -5,7 +5,6 @@ import typing as t
 import pydantic
 import typing_extensions as te
 from agents import FunctionTool
-
 from composio.core.provider import AgenticProvider
 from composio.core.provider.agentic import AgenticProviderExecuteFn
 from composio.core.provider.base import BaseProviderConfig
@@ -38,6 +37,8 @@ class OpenAIAgentsProvider(
     """
     Composio toolset for OpenAI Agents framework.
     """
+
+    async_tool_execution = "native"
 
     def __init__(
         self, strict: bool = False, **kwargs: te.Unpack[BaseProviderConfig]
@@ -87,15 +88,16 @@ class OpenAIAgentsProvider(
                 arguments = validate_and_serialize_tool_arguments(
                     args_schema, arguments
                 )
-                return json.dumps(
-                    obj=(
-                        await asyncio.to_thread(  # Running a thread since `execute_tool` is not async
-                            execute_tool,
-                            slug=tool.slug,
-                            arguments=arguments,
-                        )
+                async_execute = getattr(type(execute_tool), "aexecute", None)
+                if async_execute is None:
+                    result = await asyncio.to_thread(
+                        execute_tool, slug=tool.slug, arguments=arguments
                     )
-                )
+                else:
+                    result = await async_execute(
+                        execute_tool, slug=tool.slug, arguments=arguments
+                    )
+                return json.dumps(result)
             except pydantic.ValidationError as e:
                 return json.dumps(
                     {

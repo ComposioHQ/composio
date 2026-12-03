@@ -30,6 +30,7 @@ import {
 } from '../../ts/scripts/check-provider-compatibility';
 
 const PYPI_INDEX = 'https://pypi.org/simple';
+const SESSION_CONSUMER = 'scripts/sdk-release/fixtures/python/session_consumer.py';
 const Versioned = Schema.Struct({ version: Schema.String });
 const MiseTools = Schema.Struct({ tools: Schema.Struct({ python: Schema.String }) });
 
@@ -250,6 +251,10 @@ const verifyPythonConsumer = (
       yield* command('uv', ['pip', 'check', '--python', executable]);
       yield* writeFile(path.join(environment, 'verify.py'), pythonVerifier(names, version));
       yield* command(executable, [path.join(environment, 'verify.py')]);
+      if (pkg.name === 'composio-openai') {
+        const consumer = path.join(cwd, SESSION_CONSUMER);
+        yield* command(executable, ['-I', consumer, 'async']);
+      }
     }
   });
 
@@ -288,6 +293,28 @@ export const verifyPublishedProviders = (
       const executable = path.join(environment, 'bin/python');
       yield* Effect.gen(function* () {
         yield* command('uv', ['venv', '--python', python, environment]);
+        const checkUpgrade = provider.name === 'composio-openai';
+        const consumer = path.join(cwd, SESSION_CONSUMER);
+        let providerRequirement = provider.name;
+        if (checkUpgrade) {
+          yield* command('uv', [
+            'pip',
+            'install',
+            '--python',
+            executable,
+            '--index-url',
+            PYPI_INDEX,
+            'composio',
+            provider.name,
+          ]);
+          yield* command(executable, ['-I', consumer, 'sync']);
+          const providerVersion = yield* command(executable, [
+            '-I',
+            '-c',
+            'from importlib.metadata import version; print(version("composio-openai"))',
+          ]);
+          providerRequirement = `${provider.name}==${providerVersion.trim()}`;
+        }
         yield* command('uv', [
           'pip',
           'install',
@@ -296,8 +323,13 @@ export const verifyPublishedProviders = (
           '--index-url',
           PYPI_INDEX,
           core,
-          provider.name,
+          providerRequirement,
         ]);
+        if (checkUpgrade) {
+          yield* command('uv', ['pip', 'check', '--python', executable]);
+          yield* command(executable, ['-I', consumer, 'sync']);
+          yield* command(executable, ['-I', consumer, 'async']);
+        }
         yield* writeFile(path.join(environment, 'verify.py'), providerImport(provider.name));
         yield* command(executable, [path.join(environment, 'verify.py')]);
       }).pipe(
