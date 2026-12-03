@@ -761,6 +761,29 @@ exports[`v4 JSON Schema of the shared corpus > matches the pinned snapshot 1`] =
     },
   },
   {
+    "id": "pattern-leading-unicode-case-folding",
+    "jsonSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "additionalProperties": false,
+      "properties": {
+        "bounded": {
+          "maxLength": 2,
+          "pattern": "(?i)^(?=k)ks$",
+          "type": "string",
+        },
+        "linear": {
+          "pattern": "(?i)^ks$",
+          "type": "string",
+        },
+      },
+      "required": [
+        "linear",
+        "bounded",
+      ],
+      "type": "object",
+    },
+  },
+  {
     "id": "pattern-leading-dotall-flag",
     "jsonSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",

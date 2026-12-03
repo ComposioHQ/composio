@@ -966,6 +966,25 @@
       ]
     },
     {
+      "id": "pattern-leading-unicode-case-folding",
+      "description": "Case-insensitive linear and bounded patterns agree on Unicode case equivalents.",
+      "divergesFromJsonSchema": "Composio contract v1 reads the leading flag group for the whole pattern.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "linear": { "type": "string", "pattern": "(?i)^ks$" },
+          "bounded": { "type": "string", "pattern": "(?i)^(?=k)ks$", "maxLength": 2 }
+        },
+        "required": ["linear", "bounded"]
+      },
+      "instances": [
+        { "input": { "linear": "Kſ", "bounded": "Kſ" }, "accepted": true },
+        { "input": { "linear": "KS", "bounded": "ks" }, "accepted": true },
+        { "input": { "linear": "Kx", "bounded": "Kſ" }, "accepted": false },
+        { "input": { "linear": "Kſ", "bounded": "Kx" }, "accepted": false }
+      ]
+    },
+    {
       "id": "pattern-leading-dotall-flag",
       "description": "A leading `(?s)` group lets `.` match line terminators.",
       "divergesFromJsonSchema": "ECMA-262 has no inline flag groups, so a JSON Schema validator rejects a pattern that starts with `(?i)` or `(?s)`; Composio contract v1 reads one leading group as flags for the whole pattern.",

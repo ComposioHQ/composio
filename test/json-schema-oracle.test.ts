@@ -109,6 +109,13 @@ describe('oracle grading', () => {
     expect(grade({}).errors.map(error => error.keyword)).toContain('required');
   });
 
+  it('grades Unicode case folding in the shared leading flag case', () => {
+    const row = cases('object').find(item => item.id === 'pattern-leading-unicode-case-folding')!;
+    const grade = validatorForDeclaration(row.schema);
+    for (const instance of row.instances)
+      expect(grade(instance.input), JSON.stringify(instance.input)).toBe(instance.accepted);
+  });
+
   it('reads one leading (?i) or (?s) group as flags and rejects other inline flags', () => {
     expect(accepts(property({ pattern: '(?i)^(asc|desc)$' }), 'DESC')).toBe(true);
     expect(accepts(property({ pattern: '(?s)^a.b$' }), 'a\nb')).toBe(true);

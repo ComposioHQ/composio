@@ -20,9 +20,9 @@ const LEADING_FLAG_GROUP = /^\(\?(i|s|is|si)\)/;
 const contractRegExp = Object.assign(
   (pattern: string, flags: string): RegExp => {
     const group = LEADING_FLAG_GROUP.exec(pattern);
-    return group
-      ? new RegExp(pattern.slice(group[0].length), flags + group[1])
-      : new RegExp(pattern, flags);
+    if (!group) return new RegExp(pattern, flags);
+    const unicodeCase = group[1].includes('i') && !flags.includes('u') ? 'u' : '';
+    return new RegExp(pattern.slice(group[0].length), flags + group[1] + unicodeCase);
   },
   { code: 'contractRegExp' }
 );

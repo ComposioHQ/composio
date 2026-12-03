@@ -391,10 +391,12 @@ export const createPatternMatcher = (pattern: string): PatternMatcher | undefine
   if (linear !== undefined) {
     return { kind: 'linear', regex: linear };
   }
-  if (isSafeForBacktracking(body)) {
-    return { kind: 'backtracking', regex: new RegExp(body, flags) };
-  }
-  return undefined;
+  // RE2 folds case in Unicode. Keep the bounded matcher on the same profile
+  // after spelling legacy escapes in the Unicode grammar.
+  const ignoreCase = flags.includes('i');
+  const fallback = ignoreCase ? unicodePattern : body;
+  if (fallback === undefined || !isSafeForBacktracking(fallback)) return undefined;
+  return { kind: 'backtracking', regex: new RegExp(fallback, ignoreCase ? flags + 'u' : flags) };
 };
 
 /** Whether `input` satisfies the pattern behind `matcher`. */

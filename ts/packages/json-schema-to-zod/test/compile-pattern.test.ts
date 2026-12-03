@@ -60,6 +60,19 @@ describe('compilePattern', () => {
     expect(regex.test('a\nc')).toBe(false);
   });
 
+  it('uses Unicode folding for linear and bounded patterns while retaining legacy escapes', () => {
+    const linear = compilePattern('pattern', '(?i)^ks$', { path: [] });
+    const bounded = compilePattern('pattern', String.raw`(?i)^(?=k)k\_s$`, {
+      path: [],
+      maxLength: 3,
+    });
+
+    expect(linear.test('Kſ')).toBe(true);
+    expect(bounded.test('K_ſ')).toBe(true);
+    expect(bounded.exec('K_ſ')?.[0]).toBe('K_ſ');
+    expect(bounded.test('K_x')).toBe(false);
+  });
+
   it('accepts a leading flag group on a patternProperties key', () => {
     const regex = compilePattern('patternProperties', '(?i)^x-', { path: [] });
     expect(regex.matcher.kind).toBe('linear');
