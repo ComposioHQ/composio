@@ -83,6 +83,7 @@
     "extract-zip": "^2.0.1",
     "fast-string-width": "^3.0.2",
     "json5": "^2.2.3",
+    "knotkit": "catalog:",
     "mime": "^4.1.2",
     "open": "^11.0.4",
     "picocolors": "catalog:",

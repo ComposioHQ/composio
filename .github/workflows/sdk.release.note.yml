@@ -29,6 +29,8 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Require a changeset for published SDK behavior
         env:
-          SDK_RELEASE_NOTE_BASE: ${{ github.event.pull_request.base.sha }}
           SDK_RELEASE_PR_BODY: ${{ github.event.pull_request.body }}
-        run: pnpm validate:changesets
+        run: |
+          # The first parent is the base of the PR merge commit checked out above.
+          sdk_release_note_base="$(git rev-parse HEAD^1)"
+          SDK_RELEASE_NOTE_BASE="$sdk_release_note_base" pnpm validate:changesets
