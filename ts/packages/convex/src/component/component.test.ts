@@ -1218,6 +1218,32 @@ describe('webhook ordering', () => {
     ]);
   });
 
+  test('an activation that arrives during a sync wins even with a skewed event clock', async () => {
+    const t = setup();
+    mockComposio({
+      'GET /api/v3.1/connected_accounts/ca_1': async () => {
+        const syncStartedAt = Date.now();
+        vi.setSystemTime(syncStartedAt + 1000);
+        await t.mutation(api.webhooks.recordWebhookEvent, {
+          webhookId: 'msg_skewed_activation',
+          eventType: 'composio.connected_account.activated',
+          userId: 'u1',
+          connectedAccountId: 'ca_1',
+          toolkitSlug: 'gmail',
+          eventTimestampMs: syncStartedAt - 5000,
+          payloadJson: '{}',
+        });
+        return { body: connectedAccountFixture('ca_1', 'u1', { status: 'INITIATED' }) };
+      },
+    });
+    const synced = await t.action(api.connections.syncConnection, {
+      ...credentials,
+      userId: 'u1',
+      connectedAccountId: 'ca_1',
+    });
+    expect(synced.status).toBe('ACTIVE');
+  });
+
   test('a delayed activation does not undo a newer disconnect but still claims handlers', async () => {
     mockComposio({
       'DELETE /api/v3.1/connected_accounts/ca_1': () => ({ body: { success: true } }),
