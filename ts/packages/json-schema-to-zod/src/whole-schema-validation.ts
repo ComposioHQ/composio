@@ -1,13 +1,14 @@
 import {
+  dereference,
   encodePointer,
   format,
   ignoredKeyword,
   schemaArrayKeyword,
   schemaKeyword,
   schemaMapKeyword,
-  Validator,
+  validate,
 } from '@cfworker/json-schema';
-import type { Schema as InterpreterSchema } from '@cfworker/json-schema';
+import type { Schema as InterpreterSchema, ValidationResult } from '@cfworker/json-schema';
 
 import type { WholeSchemaGuard } from './backend/types';
 import type { JsonSchema, JsonSchemaObject } from './types';
@@ -285,12 +286,7 @@ export const requiresPermissiveMaterialization = (schema: JsonSchema): boolean =
       (Object.keys(schema).some(key => TYPELESS_TYPE_SCOPED_KEYWORDS.has(key)) ||
         ['if', 'then', 'else', 'not'].some(key => key in schema))));
 
-/**
- * The guard schema for a node nested at `path` inside `root`: the enclosing
- * document pointed at that node, so local `$ref`s resolve exactly as they do
- * for the document root. Draft 7 ignores the keywords next to `$ref`, which
- * is what lets the root's own assertions be reused as the pointer carrier.
- */
+/** Addresses a nested guard within its enclosing document. */
 type NestedGuard = { root: Record<string, unknown>; id: string; pointer: string };
 const nestedGuards = new WeakMap<object, NestedGuard>();
 
@@ -620,33 +616,25 @@ const prepareInterpreterSchema = (
   }
 };
 
+type ValidateValue = (value: unknown) => ValidationResult;
+type ValidatorAt = (pointer?: string) => ValidateValue;
+
 type PreparedInterpreter = {
-  validator: Validator;
+  schemaAt: (pointer?: string) => InterpreterSchema | boolean;
+  lookup: ReturnType<typeof dereference>;
   formats: PatternFormats;
   /** Interpreter spelling of each respelled `patternProperties` key, to its key. */
   renamed: ReadonlyMap<string, string>;
 };
 
-/**
- * The Draft 7 guard for `jsonSchema`: validates a source value against the
- * complete schema with the interpreter, with patterns spelled as the native
- * parsers match them. The backend attaches it to the parsed schema so it runs
- * before defaults and other transforms.
- */
-export const createJsonSchemaValidator = (
-  jsonSchema: JsonSchema,
-  schemaDraftOverride?: ReturnType<typeof jsonSchemaDraft>
-): ((value: unknown) => ReturnType<Validator['validate']>) => {
-  const nested = isObject(jsonSchema) ? nestedGuards.get(jsonSchema) : undefined;
-  const original = (nested?.root ?? jsonSchema) as JsonSchema;
+const prepareDocument = (
+  original: JsonSchema,
+  draft: ReturnType<typeof jsonSchemaDraft>,
+  scopeId?: string
+): ValidatorAt => {
   const document = bridgeAnnotationReferences(original);
-  const alias =
-    nested && isObject(document)
-      ? annotationAliases
-          .get(document)
-          ?.get(createJsonSchemaReferenceResolver(original).resolve(original, nested.pointer))
-      : undefined;
-  const draft = schemaDraftOverride ?? schemaDraft(document);
+  const aliases = isObject(document) ? annotationAliases.get(document) : undefined;
+  const resolveAnnotation = aliases && createJsonSchemaReferenceResolver(original);
   const patternMatchers = new Map<string, PatternMatcher>();
   const selected = interpretedSchemaObjects(document);
   const originalNodes = [...interpreterSchemaNodes(document)].filter(({ value }) =>
@@ -676,22 +664,25 @@ export const createJsonSchemaValidator = (
         schemaObjects
       );
     }
-    const pointer =
-      nested &&
-      renameRefThroughPatternKeys(nested.pointer, document, renamePatternKeys, schemaObjects);
-    const validator = new Validator(
-      nested
-        ? { $ref: alias ?? `${nested.id}${pointer}` }
-        : (interpreterSchema as InterpreterSchema),
-      draft,
-      false
+    const schema = interpreterSchema as InterpreterSchema | boolean;
+    const lookup = dereference(
+      scopeId === undefined ? schema : { ...(schema as InterpreterSchema), $id: scopeId }
     );
-    if (nested) validator.addSchema(interpreterSchema as InterpreterSchema, nested.id);
-    return {
-      validator,
-      formats,
-      renamed,
+    const schemaAt = (pointer?: string): InterpreterSchema | boolean => {
+      if (pointer === undefined) return schema;
+      const alias = resolveAnnotation && aliases.get(resolveAnnotation.resolve(original, pointer));
+      const target = renameRefThroughPatternKeys(
+        pointer,
+        document,
+        renamePatternKeys,
+        schemaObjects
+      );
+      const carrier = { $ref: alias ?? `${scopeId}${target}` };
+      // Resolve the carrier URI without walking the enclosing document again.
+      dereference(carrier);
+      return carrier;
     };
+    return { schemaAt, lookup, formats, renamed };
   };
 
   // Without `patternProperties` the interpreter schema never changes. With
@@ -717,38 +708,73 @@ export const createJsonSchemaValidator = (
     });
   };
 
-  return value => {
-    // The interpreter only reads formats from its process-wide table. This
-    // guard's pattern formats live there only for this synchronous call, so
-    // the table does not grow with every distinct pattern ever converted.
-    const prepared = prepareFor(value);
-    try {
-      prepared.formats.forEach((test, name) => {
-        format[name] = test;
-      });
-      const result = withJsonSchemaFormats(() => prepared.validator.validate(value));
-      for (const issue of result.errors) {
-        prepared.renamed.forEach((key, spelling) => {
-          issue.error = issue.error.split(`"${spelling}"`).join(`"${key}"`);
-          issue.keywordLocation = issue.keywordLocation
-            .split(`/patternProperties/${encodePointer(spelling)}`)
-            .join(`/patternProperties/${encodePointer(key)}`);
+  return pointer => {
+    const initialSchema = initial.schemaAt(pointer);
+    return value => {
+      // The interpreter only reads formats from its process-wide table. Install
+      // this document's patterns only for the duration of the synchronous call.
+      const prepared = prepareFor(value);
+      const schema = prepared === shared ? initialSchema : prepared.schemaAt(pointer);
+      try {
+        prepared.formats.forEach((test, name) => {
+          format[name] = test;
+        });
+        const result = withJsonSchemaFormats(() =>
+          validate(value, schema, draft, prepared.lookup, false)
+        );
+        for (const issue of result.errors) {
+          prepared.renamed.forEach((key, spelling) => {
+            issue.error = issue.error.split(`"${spelling}"`).join(`"${key}"`);
+            issue.keywordLocation = issue.keywordLocation
+              .split(`/patternProperties/${encodePointer(spelling)}`)
+              .join(`/patternProperties/${encodePointer(key)}`);
+          });
+        }
+        return result;
+      } finally {
+        prepared.formats.forEach((_, name) => {
+          delete format[name];
         });
       }
-      return result;
-    } finally {
-      prepared.formats.forEach((_, name) => {
-        delete format[name];
-      });
-    }
+    };
   };
+};
+
+// Nested guards index their enclosing document under an explicit resource URI.
+// Share that index across pointers into the same prepared source and dialect.
+const scopedValidators = new WeakMap<
+  object,
+  Map<ReturnType<typeof jsonSchemaDraft>, ValidatorAt>
+>();
+
+/** Validate source values before native parsers apply defaults or transforms. */
+export const createJsonSchemaValidator = (
+  jsonSchema: JsonSchema,
+  schemaDraftOverride?: ReturnType<typeof jsonSchemaDraft>
+): ValidateValue => {
+  const nested = isObject(jsonSchema) ? nestedGuards.get(jsonSchema) : undefined;
+  const original = (nested?.root ?? jsonSchema) as JsonSchema;
+  const draft = schemaDraftOverride ?? schemaDraft(original);
+  if (!nested) return prepareDocument(original, draft)();
+
+  let validators = scopedValidators.get(nested.root);
+  if (!validators) {
+    validators = new Map();
+    scopedValidators.set(nested.root, validators);
+  }
+  let validatorAt = validators.get(draft);
+  if (!validatorAt) {
+    validatorAt = prepareDocument(original, draft, nested.id);
+    validators.set(draft, validatorAt);
+  }
+  return validatorAt(nested.pointer);
 };
 
 /** Validates before the native model materializes defaults and annotations. */
 export const createWholeSchemaGuard = (jsonSchema: JsonSchema): WholeSchemaGuard => {
   const validate = createJsonSchemaValidator(jsonSchema);
   return value => {
-    let result: ReturnType<Validator['validate']>;
+    let result: ValidationResult;
     try {
       result = validate(value);
     } catch (cause) {

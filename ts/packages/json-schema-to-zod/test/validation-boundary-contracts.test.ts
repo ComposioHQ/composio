@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   assertJsonSchemaDefaults,
   createJsonSchemaValidator,
@@ -8,7 +8,7 @@ import {
   createJsonSchemaValidator as createInterpreter,
   guardSchemaAt,
 } from '../src/whole-schema-validation';
-import { jsonSchemaToZod } from '../src/index';
+import { jsonSchemaToZod, jsonSchemaToZodShape } from '../src/index';
 import type { JsonSchema } from '../src/types';
 
 describe('review regressions', () => {
@@ -55,6 +55,33 @@ describe('review regressions', () => {
 });
 
 describe('pure validation boundaries', () => {
+  it('prepares the enclosing document once for distinct shape guards', () => {
+    const schema = {
+      title: 'Product settings',
+      type: 'object',
+      properties: {
+        label: { $ref: '#/$defs/Label' },
+        quantity: { $ref: '#/$defs/Quantity' },
+      },
+      $defs: {
+        Label: { type: 'string' },
+        Quantity: { type: 'integer', minimum: 1 },
+      },
+    } as const satisfies JsonSchema;
+    const clone = vi.spyOn(globalThis, 'structuredClone');
+    try {
+      const shape = jsonSchemaToZodShape(schema, { withoutDefaults: true });
+      expect(clone).toHaveBeenCalledTimes(1);
+      expect(clone).toHaveBeenCalledWith(expect.objectContaining({ title: schema.title }));
+      expect(shape.label!.safeParse('abc').success).toBe(true);
+      expect(shape.label!.safeParse(2).success).toBe(false);
+      expect(shape.quantity!.safeParse(2).success).toBe(true);
+      expect(shape.quantity!.safeParse('abc').success).toBe(false);
+    } finally {
+      clone.mockRestore();
+    }
+  });
+
   it('checks authored defaults through the public validation entry point', () => {
     expect(() => assertJsonSchemaDefaults({ type: 'string', default: 'valid' })).not.toThrow();
     expect(() => assertJsonSchemaDefaults({ type: 'string', default: 4 })).toThrow(/default/i);
