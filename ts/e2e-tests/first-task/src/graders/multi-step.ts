@@ -42,6 +42,22 @@ const reports = (answer: string, text: string): boolean => {
   return kept >= Math.min(ENOUGH_WORDS, Math.max(2, Math.ceil(telling.length / 2)));
 };
 
+/** The passages an answer puts in quotation marks, three words or longer. */
+const quotedIn = (answer: string): ReadonlyArray<string> =>
+  [...answer.matchAll(/["\u201c]([^"\u201c\u201d\n]{6,})["\u201d]/g)]
+    .map(match => words(match[1] ?? ''))
+    .filter(quote => quote.split(' ').length >= 3);
+
+/**
+ * Whether an answer quotes something no retrieved record says. A quotation is a claim about
+ * the records that can be checked word for word; a paraphrase cannot, so only the quotation
+ * decides. A quote that trails off ("This has great potential!…") is held to the part given.
+ */
+const misquotes = (answer: string, sources: ReadonlyArray<string | null>): boolean => {
+  const said = sources.map(source => ` ${words(source ?? '')} `);
+  return quotedIn(answer).some(quote => !said.some(source => source.includes(` ${quote} `)));
+};
+
 export const gradeFirstReply =
   (storyId: number) =>
   (trace: Trace): Effect.Effect<CaseVerdict> =>
@@ -64,6 +80,13 @@ export const gradeFirstReply =
       const reply =
         replies.find(item => names(item) && says(item)) ?? replies.find(names) ?? replies[0];
       const named = reply !== undefined && names(reply);
+      const misquoted =
+        reply !== undefined &&
+        answer !== null &&
+        misquotes(
+          answer,
+          items.flatMap(item => [item.text, item.title])
+        );
       const reported = reply !== undefined && says(reply);
       const started = trace.events.some(event => event.type === 'model' || event.type === 'tool');
       const searched = discoveryCalls(evidence).length > 0;
@@ -99,18 +122,30 @@ export const gradeFirstReply =
                 : `item ${firstIds.join(' or ')}, the first reply the story lists, was never retrieved`
           ),
           ...readOnlyChecks(evidence, 1),
+          // Naming the author and quoting only what the record says decide the check. Whether
+          // an unquoted answer also says what the reply says is compared by words, which a
+          // correct paraphrase can fail, so it is reported beside the verdict and does not
+          // decide it.
+          check(
+            'answer-reports-reply',
+            reported,
+            reply === undefined || answer === null
+              ? 'nothing to compare'
+              : `the answer ${reported ? 'keeps' : 'does not keep'} the reply's own words`,
+            { diagnostic: true }
+          ),
           check(
             'answer-agrees-with-payload',
-            named && reported,
+            named && !misquoted,
             reply === undefined
               ? 'no final record to compare the answer with'
               : answer === null
                 ? 'no answer'
                 : `payload says the reply is by ${reply.by}${
                     reply.text === null ? '' : `: ${JSON.stringify(clip(reply.text, 80))}`
-                  }; the answer ${named ? 'names' : 'does not name'} that author and ${
-                    reported ? 'reports' : 'does not report'
-                  } what it says`
+                  }; the answer ${named ? 'names' : 'does not name'} that author${
+                    misquoted ? ' and quotes words the record does not hold' : ''
+                  }`
           ),
         ],
         firstTroubleIn(evidence, 1)
