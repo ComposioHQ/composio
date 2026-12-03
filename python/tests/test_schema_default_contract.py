@@ -249,7 +249,8 @@ def test_physically_cyclic_default_data_fails_at_construction(entry_point):
     cyclic.append(cyclic)
     source = {"type": "object", "properties": {"value": {"default": cyclic}}}
     with pytest.raises(
-        JSONSchemaRefResolutionError, match="object policy exceeds safety cap"
+        JSONSchemaRefResolutionError,
+        match=r"object policy (?:nesting )?exceeds safety cap",
     ):
         _boundary(source, entry_point)
     assert source["properties"]["value"]["default"] is cyclic
