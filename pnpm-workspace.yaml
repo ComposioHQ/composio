@@ -3,6 +3,7 @@ packages:
   - ts/e2e-tests/_utils
   - ts/e2e-tests/cli/*
   - ts/e2e-tests/cli/**/*
+  - ts/e2e-tests/first-task
   - ts/e2e-tests/runtimes/node/*
   - ts/e2e-tests/runtimes/cloudflare/*
   - ts/e2e-tests/runtimes/convex/*

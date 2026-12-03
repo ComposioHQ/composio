@@ -428,6 +428,27 @@ importers:
         specifier: workspace:*
         version: link:../../_utils
 
+  ts/e2e-tests/first-task:
+    devDependencies:
+      '@composio/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@copilotkit/aimock':
+        specifier: 'catalog:'
+        version: 1.49.0(vitest@5.1.0)
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.7
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   ts/e2e-tests/runtimes/cloudflare/cf-workers-basic:
     dependencies:
       '@composio/core':

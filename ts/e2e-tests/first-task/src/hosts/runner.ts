@@ -1,0 +1,412 @@
+/**
+ * Drives one host cell: clean home, published Composio setup, every user turn in one session,
+ * and the normalized trace with the artifacts that say what the condition consisted of.
+ */
+import { Effect, Layer } from 'effect';
+import * as FileSystem from 'effect/FileSystem';
+import type { HttpClient } from 'effect/http';
+import type { ChildProcessSpawner } from 'effect/process';
+import type * as Scope from 'effect/Scope';
+import { firstTaskConfig, type FirstTaskConfig } from '../config';
+import type { TraceEvent } from '../domain';
+import { Endpoints, type HostCell, type HostError, type HostRun, HostRunner } from '../services';
+import { ADAPTERS, type HostAdapter, type Prepared } from './adapters';
+import {
+  cannotRunUnattended,
+  cellNameOf,
+  composioUserKeyMissing,
+  malformedOutput,
+  modelUnresolved,
+  providerCredentialMissing,
+  publishedSetupFailed,
+  setupFailed,
+} from './blocked';
+import { CONDITION_ARTIFACTS, pluginLoadedOf } from './condition';
+import { type ComposioTarget, hostEnvironment, type NamedSecret, scrubber } from './environment';
+import { createLayout, hostsCacheRoot, installCli, linkHostBinary, onParentPath } from './home';
+import {
+  conditionDifferences,
+  inventoryArtifacts,
+  pluginSetupFault,
+  takeInventory,
+} from './inventory';
+import { causeText, runLines, type Streamed, tail } from './process';
+import {
+  composioInvocations,
+  finalEvent,
+  type FinalEvent,
+  lastCliExitStatus,
+  type ParsedTurn,
+  scrubTrace,
+} from './trace';
+
+type Platform = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
+
+export interface HostRunOptions {
+  /**
+   * `required`: a cell without the Composio user key is blocked before anything is installed.
+   * `absent`: the cell runs with the CLI logged out, which is what a first-time user gets
+   * today; it exists to observe that experience, not to produce a graded row.
+   */
+  readonly composioLogin: 'required' | 'absent';
+  /** Install a host that is not on PATH through mise, into this package's cache only. */
+  readonly allowMise: boolean;
+  /** Tighter bounds than the config's for one run (a smoke, a test). Unset fields keep the config's. */
+  readonly budget?: Partial<FirstTaskConfig['budget']>;
+}
+
+export const defaultHostRunOptions: HostRunOptions = { composioLogin: 'required', allowMise: true };
+
+/** What a host prints when it wants a person: a login, an approval, a browser. */
+const NEEDS_A_PERSON =
+  /authentication required|not logged in|please run \/login|run `?codex login|sign in|interactive|no api key|api key (is )?(missing|not set|required)/i;
+
+/** What a host relays when the provider does not serve the model it was asked for. */
+const MODEL_REFUSED =
+  /model_not_found|model[^\n]{0,80}(not found|no longer available|does not exist|is not supported|not available)|unknown model/i;
+
+interface TurnOutcome {
+  readonly parsed: ParsedTurn;
+  readonly events: ReadonlyArray<TraceEvent>;
+  readonly final: FinalEvent;
+}
+
+const withFinal = (parsed: ParsedTurn, final: FinalEvent): ReadonlyArray<TraceEvent> => [
+  ...parsed.events.filter(event => event.type !== 'final'),
+  final,
+];
+
+const finalOf = (parsed: ParsedTurn, turn: number): FinalEvent =>
+  parsed.events.find((event): event is FinalEvent => event.type === 'final') ??
+  finalEvent(turn, '', 'error', 'the host reported no result');
+
+/** Reads one finished turn: a run cut short by a bound still yields its partial trace. */
+const settleTurn = (params: {
+  readonly adapter: HostAdapter;
+  readonly streamed: Streamed;
+  readonly turn: number;
+  readonly wallSeconds: number;
+  readonly modelLabel: string;
+}): Effect.Effect<TurnOutcome, HostError> =>
+  Effect.gen(function* () {
+    const { adapter, streamed, turn } = params;
+    const parsed = adapter.parse(streamed.lines, turn);
+    const reported = finalOf(parsed, turn);
+    const ranAModel = parsed.events.some(event => event.type === 'model');
+    if (streamed.end.by === 'timeout') {
+      const final = finalEvent(
+        turn,
+        reported.text,
+        'timeout',
+        `cell wall time of ${params.wallSeconds}s ran out`
+      );
+      return { parsed, events: withFinal(parsed, final), final };
+    }
+    if (streamed.end.by === 'stop') {
+      const ended = streamed.end.reason === 'budget' ? 'budget' : 'max-model-calls';
+      const final = finalEvent(
+        turn,
+        reported.text,
+        ended,
+        `the runner stopped the host: ${streamed.end.reason}`
+      );
+      return { parsed, events: withFinal(parsed, final), final };
+    }
+    const output = `${streamed.stderr}\n${streamed.lines.join('\n')}`;
+    if (!ranAModel) {
+      const waiting = parsed.unattended ?? (NEEDS_A_PERSON.test(output) ? tail(output, 300) : null);
+      if (waiting !== null) return yield* cannotRunUnattended(adapter.id, waiting, tail(output));
+      if (MODEL_REFUSED.test(output)) {
+        return yield* modelUnresolved(
+          adapter.id,
+          params.modelLabel,
+          reported.detail ?? tail(output, 300)
+        );
+      }
+      if (streamed.end.exitCode !== 0) {
+        return yield* setupFailed(
+          adapter.id,
+          'host-run',
+          `exited ${streamed.end.exitCode} before any model response`,
+          tail(output)
+        );
+      }
+      if (
+        streamed.lines.length > 0 &&
+        parsed.unreadLines === streamed.lines.filter(line => line.trim() !== '').length
+      ) {
+        return yield* malformedOutput(adapter.id, `turn ${turn}`, tail(output, 300));
+      }
+    }
+    return { parsed, events: parsed.events, final: reported };
+  });
+
+/**
+ * Runs a cell end to end. Blocks are checked cheapest first and in a fixed order: host binary,
+ * its version, the provider credential, the Composio user key; only then is anything installed.
+ */
+export const runHostCell = (
+  cell: HostCell,
+  options: HostRunOptions = defaultHostRunOptions
+): Effect.Effect<HostRun, HostError, Platform | HttpClient.HttpClient | Endpoints | Scope.Scope> =>
+  Effect.gen(function* () {
+    const { host, model, condition } = cell;
+    const { environment } = firstTaskConfig;
+    const budget = { ...firstTaskConfig.budget, ...options.budget };
+    const adapter = ADAPTERS[host.id];
+    const endpoints = yield* Endpoints;
+    const fs = yield* FileSystem.FileSystem;
+    const started = Date.now();
+
+    if (!host.conditions.includes(condition)) {
+      return yield* setupFailed(host.id, 'condition', `${host.id} has no condition ${condition}`);
+    }
+    if (model.catalogId === null) {
+      return yield* modelUnresolved(
+        host.id,
+        model.label,
+        model.unresolved?.note ?? 'the config has no catalog ID for it'
+      );
+    }
+    const catalogId = model.catalogId;
+
+    const layout = yield* createLayout(host.id, cellNameOf(host.id, condition, model.label));
+    const onPath = onParentPath(host.binary) !== null;
+    const linkedEarly =
+      onPath || !options.allowMise
+        ? yield* linkHostBinary(layout, host, { allowMise: false, enforceVersion: true })
+        : null;
+
+    const credential: NamedSecret = {
+      name: adapter.credentialVariable(host),
+      value: yield* endpoints
+        .providerCredential(model.provider)
+        .pipe(Effect.mapError(() => providerCredentialMissing(host.id, host.credentialEnv))),
+    };
+    const userKey: NamedSecret | null =
+      options.composioLogin === 'absent'
+        ? null
+        : {
+            name: environment.userKeyEnv,
+            value: yield* endpoints.composioUserKey.pipe(
+              Effect.mapError(() => composioUserKeyMissing(host.id, environment.userKeyEnv))
+            ),
+          };
+    const scrub = scrubber(userKey === null ? [credential] : [credential, userKey]);
+
+    // A host that is not on PATH is installed only now, once nothing cheaper blocks the cell.
+    const binary =
+      linkedEarly ??
+      (yield* linkHostBinary(layout, host, { allowMise: true, enforceVersion: true }));
+
+    const composio: ComposioTarget = {
+      baseUrl: endpoints.composioBaseUrl,
+      webUrl: endpoints.composioWebUrl,
+      userKey,
+    };
+    const before = yield* takeInventory(layout, host);
+    const cli = yield* installCli({ layout, host, condition, composio });
+    const after = yield* takeInventory(layout, host);
+    // The installer exited 0; whether it left the plugin as published is checked before any model is paid for.
+    const fault = pluginSetupFault(condition, host.plugin?.id ?? null, after);
+    if (fault !== null) {
+      return yield* publishedSetupFailed(
+        host.id,
+        fault.step,
+        fault.detail,
+        `${cli.command} | plugins listed by ${host.binary}: ${JSON.stringify(
+          after.plugins.map(plugin => `${plugin.id}${plugin.enabled ? '' : ' (disabled)'}`)
+        )}`
+      );
+    }
+
+    const baseEnv = hostEnvironment({ layout, host: host.id, credential, composio });
+    const prepared: Prepared = yield* adapter.prepare({
+      layout,
+      host,
+      model,
+      catalogId,
+      env: baseEnv,
+      providerBaseUrl: endpoints.providerBaseUrl(model.provider),
+    });
+    const env = { ...baseEnv, ...prepared.extraEnv };
+    const probe =
+      host.plugin === null ? {} : yield* adapter.pluginProbe({ layout, host, env }, host.plugin.id);
+
+    const events: Array<TraceEvent> = [];
+    let sessionId: string | null = null;
+    let sessionFacts: Readonly<Record<string, string>> = {};
+    let observedModelId: string | null = null;
+    let costReported: number | null = null;
+    let turnsRun = 0;
+    const turnTimings: Array<NonNullable<HostRun['turnTimings']>[number]> = [];
+
+    for (const [index, prompt] of cell.userTurns.entries()) {
+      const turn = index + 1;
+      const wallSeconds = budget.cellWallTimeSeconds - (Date.now() - started) / 1000;
+      events.push({ type: 'user', turn, text: prompt });
+      if (wallSeconds <= 1) {
+        events.push(finalEvent(turn, '', 'timeout', 'no wall time was left for this turn'));
+        break;
+      }
+      const remainingBudget = Math.max(0.01, budget.maxCellCost - (costReported ?? 0));
+      const command = adapter.turnCommand({
+        prepared,
+        prompt,
+        sessionId,
+        remainingBudget,
+        wallSeconds,
+      });
+      const modelCalls = adapter.modelCallCounter();
+      let turnCost = 0;
+      const turnStartedAtMs = Date.now();
+      const streamed = yield* runLines({
+        command: host.binary,
+        args: command.args,
+        stdin: command.stdin,
+        env,
+        cwd: layout.work,
+        timeout: `${wallSeconds} seconds`,
+        stop: line => {
+          if (modelCalls(line) > budget.maxModelCallsPerTurn) return 'max-model-calls';
+          turnCost += adapter.lineCost?.(line) ?? 0;
+          return turnCost > remainingBudget ? 'budget' : null;
+        },
+      }).pipe(
+        Effect.mapError(failure =>
+          setupFailed(host.id, 'host-run', failure.message, causeText(failure.cause))
+        )
+      );
+      turnTimings.push({ turn, startedAtMs: turnStartedAtMs, endedAtMs: Date.now() });
+      yield* Effect.gen(function* () {
+        yield* fs.writeFileString(
+          `${layout.logs}/turn-${turn}.jsonl`,
+          scrub(streamed.lines.join('\n'))
+        );
+        yield* fs.writeFileString(`${layout.logs}/turn-${turn}.stderr`, scrub(streamed.stderr));
+      }).pipe(Effect.mapError(cause => setupFailed(host.id, 'logs', String(cause))));
+
+      const outcome = yield* settleTurn({
+        adapter,
+        streamed,
+        turn,
+        wallSeconds: budget.cellWallTimeSeconds,
+        modelLabel: model.label,
+      });
+      turnsRun = turn;
+      events.push(...scrubTrace(outcome.events, scrub));
+      if (turn === 1) sessionFacts = outcome.parsed.facts;
+      sessionId = outcome.parsed.sessionId ?? sessionId;
+      observedModelId = outcome.parsed.observedModelId ?? observedModelId;
+      const cost = outcome.parsed.cost;
+      if (cost !== null)
+        costReported = cost.scope === 'session' ? cost.amount : (costReported ?? 0) + cost.amount;
+
+      if (outcome.final.ended !== 'answered') break;
+      if (turn < cell.userTurns.length && sessionId === null) {
+        return yield* malformedOutput(
+          host.id,
+          `turn ${turn}`,
+          'the stream carried no session id to resume'
+        );
+      }
+    }
+
+    if (sessionId !== null) {
+      observedModelId = (yield* adapter.recordedModel(layout, sessionId)) ?? observedModelId;
+    }
+    const trace = { events };
+    const invocations = composioInvocations(trace);
+    const pluginId = host.plugin?.id ?? null;
+    const sessionSaid =
+      pluginId === null ? null : adapter.sessionLoadedPlugin(sessionFacts, pluginId);
+    // Codex's stream does not list plugins; its own rendering of a session's prompt input does.
+    const probed =
+      pluginId === null || probe.promptInputPluginSkills === undefined
+        ? null
+        : probe.promptInputPluginSkills !== '[]';
+    const loaded = sessionSaid ?? probed;
+
+    return {
+      trace,
+      artifacts: {
+        host: host.id,
+        hostVersion: binary.version,
+        hostBinarySource: binary.source,
+        hostInterpreters: JSON.stringify(binary.interpreters),
+        condition,
+        permissionMode: adapter.permissionMode,
+        costBound: adapter.costBound,
+        modelCallGranularity: adapter.modelCallGranularity,
+        modelArgument: prepared.modelId,
+        credentialNames: JSON.stringify(
+          [
+            credential.name === host.credentialEnv
+              ? credential.name
+              : `${credential.name} (value of ${host.credentialEnv})`,
+            ...(userKey === null ? [] : [userKey.name]),
+          ].sort()
+        ),
+        environmentVariables: JSON.stringify(Object.keys(env).sort()),
+        composioLogin:
+          userKey === null ? 'none (CLI logged out)' : `${userKey.name} in the environment`,
+        composioBaseUrl: composio.baseUrl,
+        composioWebUrl: composio.webUrl,
+        cliReleaseTag: cli.releaseTag,
+        cliVersion: cli.version,
+        cliBinarySha256: cli.binarySha256,
+        cliChecksumLine: cli.release.checksumLine,
+        cliArchiveMatchesChecksum: String(cli.release.archiveMatchesChecksum),
+        cliBinaryMatchesRelease: String(cli.binaryMatchesRelease),
+        cliInstallCommand: cli.command,
+        cliPluginSetup: cli.pluginSetup,
+        cliInstallerSha256: cli.installerSha256,
+        ...inventoryArtifacts(after, pluginId),
+        [CONDITION_ARTIFACTS.pluginLoaded]: pluginLoadedOf(pluginId, loaded),
+        [CONDITION_ARTIFACTS.pluginLoadedSource]:
+          pluginId === null
+            ? 'the host has no Composio plugin'
+            : sessionSaid !== null
+              ? "the session's own init event"
+              : probed !== null
+                ? `\`${host.binary} debug prompt-input\` in the cell, outside the session`
+                : 'not reported by host',
+        [CONDITION_ARTIFACTS.conditionDifferences]: JSON.stringify(
+          conditionDifferences(before, after, pluginId)
+        ),
+        ...prepared.facts,
+        ...probe,
+        ...sessionFacts,
+        turnsRun: String(turnsRun),
+        composioInvocations: JSON.stringify(
+          invocations.map(invocation => ({
+            turn: invocation.turn,
+            command: invocation.command,
+            exitCode: invocation.exitCode,
+          }))
+        ),
+      },
+      cliExitStatus: lastCliExitStatus(trace),
+      observedModelId,
+      costReported,
+      turnTimings,
+    };
+  });
+
+/** The live `HostRunner`: every cell needs the Composio user key. */
+export const hostRunnerLayer = (
+  options: HostRunOptions = defaultHostRunOptions
+): Layer.Layer<HostRunner, never, Platform | HttpClient.HttpClient | Endpoints> =>
+  Layer.effect(
+    HostRunner,
+    Effect.gen(function* () {
+      const context = yield* Effect.context<Platform | HttpClient.HttpClient | Endpoints>();
+      return HostRunner.of({ run: cell => Effect.provide(runHostCell(cell, options), context) });
+    })
+  );
+
+export const HostRunnerLive = hostRunnerLayer();
+
+/** Where a cell's scrubbed raw stream logs (`turn-N.jsonl`, installer log) are kept after a run. */
+export const cellLogsDirectory = (cell: Pick<HostCell, 'host' | 'model' | 'condition'>): string =>
+  `${hostsCacheRoot}/${cellNameOf(cell.host.id, cell.condition, cell.model.label)}/logs`;

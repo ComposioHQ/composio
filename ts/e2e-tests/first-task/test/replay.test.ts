@@ -1,0 +1,209 @@
+/**
+ * Every committed bundle replays, keyless and offline, through the current loop and graders,
+ * the replay uses each recorded turn exactly once, and it arrives at the last live verdict:
+ * a bundle recorded from a passing live run passes, and one recorded from a failing live run
+ * fails on the same checks. A bundle that is stale, unmatched, partly unused or graded
+ * differently fails here.
+ */
+import { describe, expect, test } from 'bun:test';
+import * as BunServices from '@effect/platform-bun/BunServices';
+import { Effect } from 'effect';
+import { join } from 'node:path';
+import { firstTaskConfig } from '../src/config';
+import type { Row } from '../src/domain';
+import { checkIndex, MANIFEST_FILE } from '../src/fixtures/bundle';
+import { describeCases, planMatrix } from '../src/plan';
+import { RUN_CASES } from '../src/run/cells';
+import { batchProblems, committedBundleRowIds, reproducesLiveFailure } from '../src/run/replay';
+import { committedFixtures, committedRowIds, readJson, replayRow } from './run-support';
+
+const rowIds = committedRowIds();
+const credentialNames = [
+  firstTaskConfig.environment.projectKeyEnv,
+  firstTaskConfig.environment.userKeyEnv,
+  ...Object.values(firstTaskConfig.providers).map(provider => provider.credentialEnv),
+];
+const lastLive = (rowId: string): 'passed' | 'failed' =>
+  readJson<{ lastLiveVerdict: { status: 'passed' | 'failed' } }>(
+    join(committedFixtures, rowId, MANIFEST_FILE)
+  ).lastLiveVerdict.status;
+
+describe('committed replay bundles', () => {
+  test('at least one bundle is committed, and the index describes exactly what is there', async () => {
+    expect(rowIds.length).toBeGreaterThan(0);
+    const index = await Effect.runPromise(
+      checkIndex(committedFixtures).pipe(Effect.provide(BunServices.layer))
+    );
+    expect(index).toEqual({ missing: [], unindexed: [], changed: [] });
+    const indexed = await Effect.runPromise(
+      committedBundleRowIds(committedFixtures).pipe(Effect.provide(BunServices.layer))
+    );
+    expect([...indexed].sort()).toEqual([...rowIds]);
+  });
+
+  test('at least one bundle replays a model and a judge', () => {
+    expect(rowIds.some(rowId => !rowId.includes('__no-model__'))).toBe(true);
+  });
+
+  for (const rowId of rowIds) {
+    test(`${rowId} replays to its last live verdict with every turn used once`, async () => {
+      // A replay must not depend on a key; none is given to it even when the shell has one.
+      const saved = credentialNames.map(name => [name, process.env[name]] as const);
+      for (const name of credentialNames) delete process.env[name];
+      const row = await replayRow(rowId).finally(() => {
+        for (const [name, value] of saved) if (value !== undefined) process.env[name] = value;
+      });
+
+      const live = lastLive(rowId);
+      expect({ status: row.status, blocked: row.blocked }).toEqual({ status: live, blocked: null });
+      // A passing replay needs no explanation; a failing one says it is the recorded failure.
+      if (live === 'passed') expect(row.statusDetail).toBeUndefined();
+      else expect(row.statusDetail).toContain('reproduces the last live verdict');
+      expect(row.mode).toBe('replay');
+      expect(row.artifacts.lastLiveVerdict).toBe(live);
+      expect(row.artifacts.replayIssues).toBe('0');
+      expect(row.artifacts.replayedVerdictEqualsLastLive).toBe('true');
+      expect(batchProblems({ mode: 'replay', rows: [row], indexedRowIds: rowIds })).toEqual([]);
+      expect(row.artifacts.connectedAccountsBefore).toBe('0');
+      expect(row.dependencies.backend).toBe('recorded');
+      expect(row.dependencies.model).toBe(row.model === null ? 'none' : 'replayed');
+      // Nothing is spent in a replay: no cost for a model, a known zero without one.
+      expect(row.cost.amount).toBe(row.model === null ? 0 : null);
+      expect(row.traceRef).not.toBeNull();
+      expect(new URL(row.artifacts.effectiveBaseUrl ?? '').hostname).toBe('127.0.0.1');
+    }, 180_000);
+  }
+});
+
+describe('what keeps a batch from being green', () => {
+  const cells = planMatrix(describeCases(RUN_CASES).descriptors).cells;
+  const sdkCell = cells.find(cell => cell.surface.kind === 'sdk' && cell.model !== null);
+  const hostCell = cells.find(cell => cell.surface.kind === 'host' && cell.blocked === null);
+  const base = (rowId: string, mode: Row['mode']): Row => ({
+    rowId,
+    batchId: 'b',
+    startedAt: '2026-12-03T00:00:00.000Z',
+    mode,
+    repoSha: 'test',
+    case: { id: 'c', split: 'dev', sourceHash: 'h' },
+    environment: 'staging',
+    surface: { kind: 'sdk', entryPoint: 'typescript' },
+    model: null,
+    trial: 1,
+    status: 'passed',
+    blocked: null,
+    turns: [],
+    firstAttempt: true,
+    recovered: false,
+    funnel: {
+      setup: true,
+      discovery: null,
+      correctTool: null,
+      execution: null,
+      groundedAnswer: null,
+    },
+    artifacts: {},
+    dependencies: { model: 'none', backend: 'recorded', judge: 'none' },
+    timing: { wallMs: 1, firstCorrectAnswerMs: null },
+    usage: { modelCalls: 0, toolCalls: 0, inputTokens: 0, outputTokens: 0, toolOutputBytes: 0 },
+    cost: { amount: null, currency: 'USD', basis: 'none' },
+    cliExitStatus: null,
+    traceRef: null,
+    rerun: 'x',
+  });
+  const blocked = (
+    rowId: string,
+    mode: Row['mode'],
+    reason: 'no-recording' | 'missing-credential'
+  ) =>
+    ({
+      ...base(rowId, mode),
+      status: 'blocked',
+      blocked: { reason, detail: 'd', evidence: 'e' },
+    }) satisfies Row;
+  const problems = (
+    mode: Row['mode'],
+    rows: ReadonlyArray<Row>,
+    indexed: ReadonlyArray<string> = []
+  ) => batchProblems({ mode, rows, indexedRowIds: indexed });
+
+  test('a batch in which nothing was executed is not green, in any mode', () => {
+    const allBlockedLive = [
+      blocked('a', 'live', 'missing-credential'),
+      blocked('b', 'live', 'missing-credential'),
+    ];
+    expect(problems('live', allBlockedLive)).toEqual([
+      'no row was executed: 2 planned, 2 blocked, 0 excluded',
+    ]);
+    expect(problems('replay', [blocked('a', 'replay', 'no-recording')])).toHaveLength(1);
+    // One executed row is enough: rows that were never recorded stay blocked and visible.
+    expect(
+      problems('replay', [base('a', 'replay'), blocked('b', 'replay', 'no-recording')])
+    ).toEqual([]);
+  });
+
+  test('in replay, a blocked row that has a committed bundle is not green', () => {
+    const rows = [base('a', 'replay'), blocked('b', 'replay', 'no-recording')];
+    expect(problems('replay', rows, ['a', 'b'])).toEqual([
+      'b has a committed bundle and was blocked (no-recording)',
+    ]);
+  });
+
+  test('a failed replay row is green only when it reproduces a failed live verdict', () => {
+    const failed: Row = { ...base('a', 'replay'), status: 'failed' };
+    const reproduced: Row = {
+      ...failed,
+      artifacts: {
+        lastLiveVerdict: 'failed',
+        replayedVerdictEqualsLastLive: 'true',
+        replayIssues: '0',
+      },
+    };
+    expect(reproducesLiveFailure(reproduced)).toBe(true);
+    expect(problems('replay', [reproduced])).toEqual([]);
+    for (const artifacts of [
+      { lastLiveVerdict: 'passed', replayedVerdictEqualsLastLive: 'false', replayIssues: '0' },
+      { lastLiveVerdict: 'failed', replayedVerdictEqualsLastLive: 'false', replayIssues: '0' },
+      { lastLiveVerdict: 'failed', replayedVerdictEqualsLastLive: 'true', replayIssues: '2' },
+    ]) {
+      const row: Row = { ...failed, artifacts };
+      expect(reproducesLiveFailure(row)).toBe(false);
+      expect(problems('replay', [row])).toEqual([
+        '1 row(s) failed other than by reproducing a failed live verdict: a',
+      ]);
+    }
+    // The same artifacts on a live row excuse nothing: a live failure is a failure.
+    expect(problems('live', [{ ...reproduced, mode: 'live' }])).toEqual(['1 row(s) failed: a']);
+  });
+
+  test('stale and not-run rows are never green', () => {
+    const stale: Row = { ...base('a', 'replay'), status: 'stale' };
+    const notRun: Row = { ...base('b', 'replay'), status: 'not-run' };
+    expect(problems('replay', [base('c', 'replay'), stale, notRun])).toEqual([
+      '1 row(s) are stale: a',
+      '1 row(s) are not-run: b',
+    ]);
+  });
+
+  test('a host cell in replay says replay is not implemented for hosts, not that a transport is unsupported', async () => {
+    expect(hostCell).toBeDefined();
+    const row = await replayRow(hostCell?.rowId ?? '');
+    expect(row.status).toBe('blocked');
+    expect(row.blocked?.reason).toBe('replay-not-implemented');
+    expect(row.blocked?.detail).toContain('replay is not implemented for host cells');
+  });
+
+  test('an SDK row that was never recorded is blocked as no-recording', async () => {
+    const unrecorded = cells.find(
+      cell =>
+        cell.surface.kind === 'sdk' &&
+        cell.blocked === null &&
+        !rowIds.includes(cell.rowId) &&
+        cell.rowId !== sdkCell?.rowId
+    );
+    expect(unrecorded).toBeDefined();
+    const row = await replayRow(unrecorded?.rowId ?? '');
+    expect(row.status).toBe('blocked');
+    expect(['no-recording', 'replay-transport-unsupported']).toContain(row.blocked?.reason ?? '');
+  });
+});

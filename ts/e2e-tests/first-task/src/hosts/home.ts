@@ -1,0 +1,524 @@
+/**
+ * A clean home per cell, and the Composio CLI installed into it the published way.
+ *
+ * A cell's home starts empty. The host binary is exposed through a shim directory first, then
+ * the published installer runs, because its `setup --target auto --yes --if-present` step only
+ * configures hosts it can find on PATH at that moment.
+ */
+import { fileURLToPath } from 'node:url';
+import { Effect, Option, Schema } from 'effect';
+import * as FileSystem from 'effect/FileSystem';
+import { HttpClient, HttpClientResponse } from 'effect/http';
+import type { ChildProcessSpawner } from 'effect/process';
+import type * as Scope from 'effect/Scope';
+import { firstTaskConfig, type HostCondition, type HostConfig, type HostId } from '../config';
+import { HostError } from '../services';
+import {
+  binaryNotInstalled,
+  publishedSetupFailed,
+  setupFailed,
+  timedOut,
+  versionMismatch,
+} from './blocked';
+import {
+  baseEnvironment,
+  composioEnvironment,
+  type ComposioTarget,
+  hostConfigDirectory,
+  type HostLayout,
+  SYSTEM_PATH,
+} from './environment';
+import { causeText, type Completed, type CommandSpec, ProcessFailure, run, tail } from './process';
+
+type Platform = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
+
+export const packageRoot: string = fileURLToPath(new URL('../../', import.meta.url)).replace(
+  /\/$/,
+  ''
+);
+
+/** Per-cell homes. Git-ignored with the rest of `.cache`. */
+export const hostsCacheRoot = `${packageRoot}/.cache/hosts`;
+
+/** Shared, read-only downloads: a mise-managed host binary and the verified CLI release. */
+const toolsRoot = `${hostsCacheRoot}/_tools`;
+
+const SETUP_TIMEOUT_SECONDS = 300;
+
+export const sha256Hex = (bytes: Uint8Array): string =>
+  new Bun.CryptoHasher('sha256').update(bytes).digest('hex');
+
+/** The first `x.y.z` in a `--version` line, which is where all four hosts and the CLI put it. */
+export const versionIn = (output: string): string | null =>
+  /\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?/.exec(output)?.[0] ?? null;
+
+const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
+
+/**
+ * Runs a setup command, turning a process that could not start or overran into the cell's
+ * `HostError`. A non-zero exit is returned: the caller knows what it means.
+ */
+export const runStep = (
+  host: HostId,
+  step: string,
+  spec: Omit<CommandSpec, 'timeout'> & { readonly timeoutSeconds?: number }
+): Effect.Effect<Completed, HostError, ChildProcessSpawner.ChildProcessSpawner> => {
+  const seconds = spec.timeoutSeconds ?? SETUP_TIMEOUT_SECONDS;
+  return run({ ...spec, timeout: `${seconds} seconds` }).pipe(
+    Effect.mapError((failure: ProcessFailure) =>
+      failure.reason === 'timeout'
+        ? timedOut(host, step, seconds)
+        : setupFailed(host, step, failure.message, causeText(failure.cause))
+    )
+  );
+};
+
+const orSetupFailure =
+  (host: HostId, step: string) =>
+  <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, HostError, R> =>
+    // A failure that already says what it is (a published-setup failure) keeps its own reason.
+    Effect.mapError(effect, cause =>
+      cause instanceof HostError ? cause : setupFailed(host, step, String(cause))
+    );
+
+/**
+ * Creates `.cache/hosts/<cell>` from scratch, plus a working directory outside the repository
+ * that is removed when the scope closes.
+ */
+export const createLayout = (
+  host: HostId,
+  cell: string
+): Effect.Effect<HostLayout, HostError, FileSystem.FileSystem | Scope.Scope> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const root = `${hostsCacheRoot}/${cell}`;
+    yield* fs.remove(root, { recursive: true, force: true });
+    const outside = yield* fs.makeTempDirectoryScoped({ directory: '/tmp', prefix: 'first-task-' });
+    const layout: HostLayout = {
+      cell,
+      root,
+      home: `${root}/home`,
+      bin: `${root}/bin`,
+      logs: `${root}/logs`,
+      work: `${yield* fs.realPath(outside)}/work`,
+      tmp: `${yield* fs.realPath(outside)}/tmp`,
+    };
+    // Codex refuses to start while CODEX_HOME names a directory that does not exist yet.
+    const config = hostConfigDirectory(layout, host);
+    for (const directory of [
+      layout.home,
+      layout.bin,
+      layout.logs,
+      layout.work,
+      layout.tmp,
+      config,
+    ]) {
+      yield* fs.makeDirectory(directory, { recursive: true });
+    }
+    return layout;
+  }).pipe(orSetupFailure(host, 'clean-home'));
+
+/**
+ * Finds a program on the PATH of the process running the suite, as it is now. (`Bun.which`
+ * without an explicit PATH keeps using the one the process started with.)
+ */
+export const onParentPath = (program: string): string | null =>
+  Bun.which(program, { PATH: process.env.PATH ?? '' });
+
+export interface LocatedBinary {
+  /** The real file the shim executes. */
+  readonly path: string;
+  /** `path`: found on the developer's PATH. `mise`: installed by mise into this package's cache. */
+  readonly source: 'path' | 'mise';
+}
+
+const miseEnvironment = (): Record<string, string> => ({
+  HOME: `${toolsRoot}/mise-home`,
+  PATH: SYSTEM_PATH.join(':'),
+  TERM: 'dumb',
+  MISE_DATA_DIR: `${toolsRoot}/mise-data`,
+  MISE_CACHE_DIR: `${toolsRoot}/mise-cache`,
+  MISE_STATE_DIR: `${toolsRoot}/mise-state`,
+  MISE_CONFIG_DIR: `${toolsRoot}/mise-config`,
+  // An empty global config: the developer's own tools and its locked mode stay out of it.
+  MISE_GLOBAL_CONFIG_FILE: `${toolsRoot}/mise-config/config.toml`,
+  MISE_LOCKED: '0',
+  MISE_YES: '1',
+});
+
+/**
+ * Installs the pinned host through mise into `.cache/hosts/_tools` and returns the binary.
+ * Nothing is activated globally: mise's data, cache, state and config all live in that directory.
+ */
+const locateWithMise = (
+  host: HostConfig,
+  mise: string
+): Effect.Effect<LocatedBinary, HostError, Platform> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    yield* Effect.gen(function* () {
+      yield* fs.makeDirectory(`${toolsRoot}/mise-home`, { recursive: true });
+      yield* fs.makeDirectory(`${toolsRoot}/mise-config`, { recursive: true });
+      yield* fs.writeFileString(`${toolsRoot}/mise-config/config.toml`, '');
+    }).pipe(orSetupFailure(host.id, 'mise-directories'));
+    const located = yield* runStep(host.id, 'mise-install', {
+      command: mise,
+      args: ['x', `${host.binary}@${host.version}`, '--', 'sh', '-c', `command -v ${host.binary}`],
+      env: miseEnvironment(),
+      cwd: '/tmp',
+      timeoutSeconds: 600,
+    });
+    const path = located.stdout.trim().split('\n').at(-1) ?? '';
+    if (located.exitCode !== 0 || !path.startsWith('/')) {
+      return yield* binaryNotInstalled(
+        host.id,
+        host.binary,
+        `not on PATH, and \`mise x ${host.binary}@${host.version}\` failed: ${tail(located.stderr, 300)}`
+      );
+    }
+    return {
+      path: yield* fs.realPath(path).pipe(orSetupFailure(host.id, 'mise-install')),
+      source: 'mise',
+    };
+  });
+
+/**
+ * Finds the host's real binary: on the developer's PATH, else through mise. The parent PATH is
+ * read here only to find the file; the cell's PATH never contains it.
+ */
+export const locateHostBinary = (
+  host: HostConfig,
+  options: { readonly allowMise: boolean }
+): Effect.Effect<LocatedBinary, HostError, Platform> =>
+  Effect.gen(function* () {
+    const onPath = onParentPath(host.binary);
+    if (onPath !== null) return { path: onPath, source: 'path' as const };
+    // An earlier run's mise install is reused without starting mise again.
+    const fs = yield* FileSystem.FileSystem;
+    const installed = `${toolsRoot}/mise-data/installs/${host.binary}/${host.version}`;
+    for (const candidate of [`${installed}/${host.binary}`, `${installed}/bin/${host.binary}`]) {
+      if (yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false))) {
+        return { path: candidate, source: 'mise' as const };
+      }
+    }
+    const mise = onParentPath('mise');
+    if (!options.allowMise || mise === null) {
+      return yield* binaryNotInstalled(
+        host.id,
+        host.binary,
+        mise === null ? 'not on PATH, and mise is not available to install it' : 'not on PATH'
+      );
+    }
+    return yield* locateWithMise(host, mise);
+  });
+
+export interface HostBinary extends LocatedBinary {
+  readonly name: string;
+  readonly version: string;
+  /** Interpreters shimmed next to the host because its launcher is a script (`node` for Codex). */
+  readonly interpreters: ReadonlyArray<string>;
+}
+
+const writeShim = (
+  fs: FileSystem.FileSystem,
+  directory: string,
+  name: string,
+  target: string
+): Effect.Effect<void, unknown> =>
+  Effect.gen(function* () {
+    const shim = `${directory}/${name}`;
+    yield* fs.writeFileString(shim, `#!/bin/sh\nexec ${shellQuote(target)} "$@"\n`);
+    yield* fs.chmod(shim, 0o755);
+  });
+
+/**
+ * Makes the host runnable inside the cell and checks its version against the config. Call this
+ * before `installCli`: the installer only sets up hosts it finds.
+ */
+export const linkHostBinary = (
+  layout: HostLayout,
+  host: HostConfig,
+  options: { readonly allowMise: boolean; readonly enforceVersion: boolean }
+): Effect.Effect<HostBinary, HostError, Platform> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const located = yield* locateHostBinary(host, options);
+    const interpreters = yield* Effect.gen(function* () {
+      yield* writeShim(fs, layout.bin, host.binary, located.path);
+      const head = new TextDecoder().decode((yield* fs.readFile(located.path)).slice(0, 2));
+      const node = head === '#!' ? onParentPath('node') : null;
+      if (node === null) return [];
+      yield* writeShim(fs, layout.bin, 'node', node);
+      return ['node'];
+    }).pipe(orSetupFailure(host.id, 'host-shim'));
+    const reported = yield* runStep(host.id, 'host-version', {
+      command: host.binary,
+      args: ['--version'],
+      env: baseEnvironment(layout, host.id),
+      cwd: layout.work,
+      timeoutSeconds: 60,
+    });
+    const version = versionIn(reported.stdout) ?? versionIn(reported.stderr);
+    if (reported.exitCode !== 0 || version === null) {
+      return yield* binaryNotInstalled(
+        host.id,
+        host.binary,
+        `\`${host.binary} --version\` exited ${reported.exitCode}: ${tail(reported.stderr || reported.stdout, 300)}`
+      );
+    }
+    if (options.enforceVersion && version !== host.version) {
+      return yield* versionMismatch(host.id, host.version, version);
+    }
+    return { ...located, name: host.binary, version, interpreters };
+  });
+
+/** What the release publishes for this platform, checked once per tag and cached. */
+export const ReleaseFacts = Schema.Struct({
+  releaseTag: Schema.String,
+  archiveName: Schema.String,
+  /** The line of the release's `checksums.txt` for `archiveName`, verbatim. */
+  checksumLine: Schema.String,
+  /** sha256 of the archive this machine downloaded. */
+  archiveSha256: Schema.String,
+  archiveMatchesChecksum: Schema.Boolean,
+  /** sha256 of the `composio` executable inside that archive. */
+  binarySha256: Schema.String,
+});
+export type ReleaseFacts = typeof ReleaseFacts.Type;
+
+export const releaseArchiveName = (): string => {
+  const arch = process.arch === 'arm64' ? 'aarch64' : 'x64';
+  return `composio-${process.platform === 'darwin' ? 'darwin' : 'linux'}-${arch}.zip`;
+};
+
+/** The archive's line in a `checksums.txt` body (`<sha256>  <name>`), or null when it has none. */
+export const checksumLineFor = (checksums: string, archiveName: string): string | null =>
+  checksums
+    .split('\n')
+    .map(line => line.trim())
+    .find(line => line.split(/\s+/)[1] === archiveName) ?? null;
+
+const releaseAsset = (name: string): string =>
+  `https://github.com/ComposioHQ/composio/releases/download/${firstTaskConfig.cli.releaseTag}/${name}`;
+
+const ReleaseFactsJson = Schema.fromJsonString(ReleaseFacts);
+
+/**
+ * Downloads the release archive independently of the installer, compares it with the published
+ * checksum, and hashes the executable inside. A cell's installed binary is then compared with
+ * that hash, which ties what ran to what the release published.
+ */
+export const releaseFacts = (
+  host: HostId,
+  /** Where the checked facts are cached. Only a test names another place. */
+  cacheRoot: string = toolsRoot
+): Effect.Effect<ReleaseFacts, HostError, Platform | HttpClient.HttpClient> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const tag = firstTaskConfig.cli.releaseTag;
+    const directory = `${cacheRoot}/release/${tag.replace(/[^0-9A-Za-z.-]+/g, '_')}`;
+    const cached = `${directory}/facts.json`;
+    const archiveName = releaseArchiveName();
+    if (yield* fs.exists(cached)) {
+      const facts = yield* Effect.option(
+        Effect.flatMap(fs.readFileString(cached), Schema.decodeUnknownEffect(ReleaseFactsJson))
+      );
+      if (Option.isSome(facts) && facts.value.archiveName === archiveName) return facts.value;
+    }
+    const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
+    const checksums = yield* Effect.flatMap(client.get(releaseAsset('checksums.txt')), r => r.text);
+    const checksumLine = checksumLineFor(checksums, archiveName);
+    if (checksumLine === null) {
+      return yield* publishedSetupFailed(
+        host,
+        'release-checksum',
+        `checksums.txt of ${tag} has no line for ${archiveName}`,
+        tail(checksums, 300)
+      );
+    }
+    const archive = new Uint8Array(
+      yield* Effect.flatMap(client.get(releaseAsset(archiveName)), r => r.arrayBuffer)
+    );
+    const archiveSha256 = sha256Hex(archive);
+    yield* fs.remove(directory, { recursive: true, force: true });
+    yield* fs.makeDirectory(`${directory}/bundle`, { recursive: true });
+    yield* fs.writeFile(`${directory}/${archiveName}`, archive);
+    const unzip = yield* run({
+      command: '/usr/bin/unzip',
+      args: ['-oq', `${directory}/${archiveName}`, '-d', `${directory}/bundle`],
+      env: { PATH: SYSTEM_PATH.join(':') },
+      cwd: directory,
+      timeout: '120 seconds',
+    });
+    if (unzip.exitCode !== 0) return yield* Effect.fail(`unzip failed: ${tail(unzip.stderr)}`);
+    const binary = `${directory}/bundle/${archiveName.replace(/\.zip$/, '')}/composio`;
+    const facts: ReleaseFacts = {
+      releaseTag: tag,
+      archiveName,
+      checksumLine,
+      archiveSha256,
+      archiveMatchesChecksum: checksumLine.split(/\s+/)[0] === archiveSha256,
+      binarySha256: sha256Hex(yield* fs.readFile(binary)),
+    };
+    yield* fs.remove(`${directory}/bundle`, { recursive: true, force: true });
+    yield* fs.remove(`${directory}/${archiveName}`, { force: true });
+    yield* fs.writeFileString(cached, yield* Schema.encodeEffect(ReleaseFactsJson)(facts));
+    return facts;
+  }).pipe(orSetupFailure(host, 'release-checksum'));
+
+/** What curl and the installer print when the release cannot be reached at all. */
+const INSTALLER_OFFLINE =
+  /could not resolve host|failed to connect|connection (?:timed out|refused|reset)|network is unreachable|curl: \((?:5|6|7|28|35|56)\)/i;
+
+export interface CliInstall {
+  readonly releaseTag: string;
+  readonly version: string;
+  /** `<home>/.composio/composio`: the executable the entry point links to. */
+  readonly binaryPath: string;
+  readonly binarySha256: string;
+  readonly release: ReleaseFacts;
+  /** True when the installed executable is byte-identical to the one in the release archive. */
+  readonly binaryMatchesRelease: boolean;
+  /** The published one-liner this install is equivalent to. */
+  readonly command: string;
+  readonly pluginSetup: 'default' | 'opt-out';
+  readonly installerSha256: string;
+}
+
+/** The documented command for a condition, as a user would paste it. */
+export const publishedInstallCommand = (condition: HostCondition): string => {
+  const { installer, pluginOptOutEnv, releaseTag } = firstTaskConfig.cli;
+  const shell = condition === 'no-plugin' ? `${pluginOptOutEnv}=0 sh` : 'sh';
+  return `curl -fsSL ${installer} | ${shell} -s -- ${releaseTag}`;
+};
+
+/**
+ * Runs the published installer in the cell: default plugin setup for `plugin` (and for hosts
+ * that have no plugin, where setup finds nothing to do), the documented opt-out for
+ * `no-plugin`. The installer script is fetched once and piped to `sh`, as the docs show.
+ */
+export const installCli = (params: {
+  readonly layout: HostLayout;
+  readonly host: HostConfig;
+  readonly condition: HostCondition;
+  readonly composio: ComposioTarget;
+  /** Where the release facts are cached. Only a test names another place. */
+  readonly releaseCacheRoot?: string;
+}): Effect.Effect<CliInstall, HostError, Platform | HttpClient.HttpClient> =>
+  Effect.gen(function* () {
+    const { layout, host, condition } = params;
+    const fs = yield* FileSystem.FileSystem;
+    const { installer, pluginOptOutEnv, releaseTag } = firstTaskConfig.cli;
+    const release = yield* releaseFacts(host.id, params.releaseCacheRoot);
+    if (!release.archiveMatchesChecksum) {
+      return yield* publishedSetupFailed(
+        host.id,
+        'release-checksum',
+        `${release.archiveName} hashes to ${release.archiveSha256}, the release publishes ${release.checksumLine}`
+      );
+    }
+    const script = yield* (yield* HttpClient.HttpClient)
+      .pipe(HttpClient.filterStatusOk)
+      .get(installer)
+      .pipe(
+        Effect.flatMap((response: HttpClientResponse.HttpClientResponse) => response.text),
+        orSetupFailure(host.id, 'composio-installer-download')
+      );
+    const optOut = condition === 'no-plugin';
+    const installed = yield* runStep(host.id, 'composio-installer', {
+      command: '/bin/sh',
+      args: ['-s', '--', releaseTag],
+      stdin: script,
+      // No user key here: the installer and `composio setup` need none, and login is a separate step.
+      env: {
+        ...baseEnvironment(layout, host.id),
+        ...composioEnvironment({ ...params.composio, userKey: null }),
+        ...(optOut ? { [pluginOptOutEnv]: '0' } : {}),
+      },
+      cwd: layout.work,
+      timeoutSeconds: 600,
+    });
+    yield* fs
+      .writeFileString(
+        `${layout.logs}/composio-installer.log`,
+        `${installed.stdout}\n--- stderr ---\n${installed.stderr}`
+      )
+      .pipe(orSetupFailure(host.id, 'installer-log'));
+    if (installed.exitCode !== 0) {
+      const output = tail(installed.stderr || installed.stdout);
+      // The installer downloads the release itself: when it could not reach it, the network failed, not the setup.
+      return yield* INSTALLER_OFFLINE.test(`${installed.stderr}\n${installed.stdout}`)
+        ? setupFailed(
+            host.id,
+            'composio-installer-network',
+            `the published installer exited ${installed.exitCode} without reaching the release`,
+            output
+          )
+        : publishedSetupFailed(
+            host.id,
+            'composio-installer',
+            `the published installer exited ${installed.exitCode}`,
+            output
+          );
+    }
+    const binaryPath = `${layout.home}/.composio/composio`;
+    const binarySha256 = yield* fs.readFile(binaryPath).pipe(
+      Effect.map(sha256Hex),
+      Effect.mapError(() =>
+        publishedSetupFailed(
+          host.id,
+          'composio-binary',
+          'the installer exited 0 but left no ~/.composio/composio',
+          tail(installed.stderr || installed.stdout)
+        )
+      )
+    );
+    const reported = yield* runStep(host.id, 'composio-version', {
+      command: 'composio',
+      args: ['--version'],
+      env: {
+        ...baseEnvironment(layout, host.id),
+        ...composioEnvironment({ ...params.composio, userKey: null }),
+      },
+      cwd: layout.work,
+      timeoutSeconds: 60,
+    }).pipe(
+      // The entry point the installer put on PATH is what could not be started.
+      Effect.mapError(error =>
+        publishedSetupFailed(
+          host.id,
+          'composio-version',
+          'the installed `composio` entry point could not be run',
+          error.message
+        )
+      )
+    );
+    const version = versionIn(reported.stdout);
+    if (reported.exitCode !== 0 || version === null) {
+      return yield* publishedSetupFailed(
+        host.id,
+        'composio-version',
+        `\`composio --version\` exited ${reported.exitCode} through the installed entry point`,
+        tail(reported.stderr || reported.stdout)
+      );
+    }
+    if (`@composio/cli@${version}` !== releaseTag) {
+      return yield* publishedSetupFailed(
+        host.id,
+        'composio-version',
+        `the installer was asked for ${releaseTag} and the installed CLI reports @composio/cli@${version}`,
+        tail(reported.stdout)
+      );
+    }
+    return {
+      releaseTag,
+      version,
+      binaryPath,
+      binarySha256,
+      release,
+      binaryMatchesRelease: binarySha256 === release.binarySha256,
+      command: publishedInstallCommand(condition),
+      pluginSetup: optOut ? 'opt-out' : 'default',
+      installerSha256: sha256Hex(new TextEncoder().encode(script)),
+    };
+  });

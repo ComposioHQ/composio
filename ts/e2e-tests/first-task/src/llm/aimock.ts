@@ -1,0 +1,696 @@
+/**
+ * AIMock as a scoped resource, in the two modes a run needs.
+ *
+ * RECORD: every request is proxied to the real provider with the real key, which only the
+ * recorder holds; callers send `AIMOCK_PLACEHOLDER_KEY`. `finish` then rewrites what AIMock
+ * captured into one fixture file whose turns are keyed on the request that produced them.
+ *
+ * REPLAY: strict. A request no fixture answers gets 503 and is never passed through, a
+ * fixture's turn index must hold exactly, and `report` says which turns were served, which
+ * were not, and which requests went unanswered.
+ *
+ * Match keys. AIMock reduces a request on any wire to chat-completions form (`model`,
+ * `messages`, `tools`) before matching. A recorded turn is served only to a request with:
+ *
+ *   - `model`: the same model ID, exactly;
+ *   - `turnIndex`: the same number of assistant messages before it;
+ *   - `previousToolCallId`: the same tool-call ID on the last message when that message is
+ *     a tool result, and no tool result last when the recording had none;
+ *   - `toolResultsSha256`: the same SHA-256 over every tool result since the last
+ *     assistant message, each as `[tool_call_id, content]`, in order;
+ *   - `userSha256`: the same SHA-256 of the last user message's text;
+ *   - `systemSha256`: the same SHA-256 of the system text.
+ *
+ * So a changed tool result, prompt, system prompt, model or turn count leaves the request
+ * unmatched. Tool definitions are not a match key: a drifted tool list is reported in
+ * `ReplayReport.toolDrift` and left to the caller. The first three keys are also written
+ * as AIMock's own `model`, `turnIndex`, `toolCallId` and `hasToolResult`; the digests are
+ * stored beside the match as `firstTask` and enforced by a predicate attached at load, so
+ * the fixtures must be loaded through `startReplay`.
+ */
+import { LLMock, type JournalEntry } from '@copilotkit/aimock';
+import { createHash } from 'node:crypto';
+import { Data, Duration, Effect, FileSystem, Option, Path, Schema, type Scope } from 'effect';
+import { firstTaskConfig, type Provider, type Wire } from '../config';
+import type { ModelError } from '../services';
+
+/** AIMock swaps a credential with this prefix for the provider key it holds. */
+export const AIMOCK_PLACEHOLDER_KEY = 'sk-aimock-first-task';
+
+export class AimockError extends Data.TaggedError('first-task/AimockError')<{
+  readonly operation: 'start' | 'load-fixtures' | 'finish-recording';
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+const PROVIDERS: ReadonlyArray<Provider> = ['anthropic', 'openai', 'gemini', 'openrouter'];
+
+const WIRES: ReadonlyArray<Wire> = [
+  'anthropic-messages',
+  'openai-responses',
+  'gemini-generate-content',
+  'openai-chat-completions',
+];
+
+/**
+ * What a recorded turn loses on each wire, established by recording a provider-shaped
+ * response and replaying the fixture AIMock 1.49.0 wrote (`test/aimock-record.test.ts`
+ * pins each entry). AIMock stores a turn in one neutral shape (text, reasoning, tool
+ * calls, usage) and rebuilds the provider's body from it on replay. A wire is `faithful`
+ * when what replay rebuilds carries everything a row reports (calls, text, stop, token
+ * usage, observed model) and everything the provider would need sent back.
+ */
+export const replaySupport: Readonly<
+  Record<Wire, { readonly faithful: boolean; readonly lost: ReadonlyArray<string> }>
+> = {
+  'anthropic-messages': { faithful: true, lost: [] },
+  'openai-chat-completions': { faithful: true, lost: [] },
+  'openai-responses': {
+    faithful: true,
+    lost: [
+      'output item IDs (rs_…, fc_…, msg_… are minted anew on every replay)',
+      'reasoning items (replay serves a synthetic item with synthetic encrypted content)',
+    ],
+  },
+  'gemini-generate-content': {
+    faithful: false,
+    lost: [
+      'thoughtSignature on function-call parts',
+      'usageMetadata (token counts replay as 0)',
+      'modelVersion (no observed model ID on replay)',
+    ],
+  },
+};
+
+/**
+ * Wires whose recordings do not replay what a row reports or what the provider requires
+ * to be sent back. Cells on these wires cannot be claimed as replayed.
+ */
+export const unsupportedReplayWires: ReadonlyArray<Wire> = WIRES.filter(
+  wire => !replaySupport[wire].faithful
+);
+
+/** The path prefix a provider's base URL carries (`/api` for OpenRouter), kept on the mock. */
+const pathPrefix = (provider: Provider): string =>
+  new URL(firstTaskConfig.providers[provider].baseUrl).pathname.replace(/\/+$/, '');
+
+const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
+
+const MatchRequest = Schema.Struct({
+  model: Schema.optional(Schema.String),
+  messages: Schema.Array(
+    Schema.Struct({
+      role: Schema.String,
+      content: Schema.optional(Schema.Unknown),
+      tool_call_id: Schema.optional(Schema.NullOr(Schema.String)),
+      tool_calls: Schema.optional(
+        Schema.NullOr(
+          Schema.Array(
+            Schema.Struct({
+              id: Schema.String,
+              function: Schema.Struct({ name: Schema.String }),
+            })
+          )
+        )
+      ),
+    })
+  ),
+  tools: Schema.optional(Schema.Unknown),
+});
+type MatchRequest = typeof MatchRequest.Type;
+
+const decodeMatchRequest = Schema.decodeUnknownOption(MatchRequest);
+
+const TextPart = Schema.Struct({ type: Schema.Literal('text'), text: Schema.String });
+const isTextPart = Schema.is(TextPart);
+
+/** The text AIMock itself matches on: a string, or the joined text parts of an array. */
+const textOf = (content: unknown): string | null => {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return null;
+  const texts = content.filter(isTextPart).map(part => part.text);
+  return texts.length === 0 ? null : texts.join('');
+};
+
+const TurnKey = Schema.Struct({
+  model: Schema.NullOr(Schema.String),
+  turnIndex: Schema.Number,
+  previousToolCallId: Schema.NullOr(Schema.String),
+  toolResultsSha256: Schema.NullOr(Schema.String),
+  userSha256: Schema.NullOr(Schema.String),
+  systemSha256: Schema.NullOr(Schema.String),
+});
+export type TurnKey = typeof TurnKey.Type;
+
+const sameKey = (left: TurnKey, right: TurnKey): boolean =>
+  left.model === right.model &&
+  left.turnIndex === right.turnIndex &&
+  left.previousToolCallId === right.previousToolCallId &&
+  left.toolResultsSha256 === right.toolResultsSha256 &&
+  left.userSha256 === right.userSha256 &&
+  left.systemSha256 === right.systemSha256;
+
+const lastIndexOfRole = (messages: MatchRequest['messages'], role: string): number =>
+  messages.reduce((found, message, index) => (message.role === role ? index : found), -1);
+
+export const turnKeyOf = (request: MatchRequest): TurnKey => {
+  const { messages } = request;
+  const last = messages.at(-1);
+  const sinceAssistant = messages
+    .slice(lastIndexOfRole(messages, 'assistant') + 1)
+    .filter(message => message.role === 'tool');
+  const lastUser = messages[lastIndexOfRole(messages, 'user')];
+  const userText = lastUser === undefined ? null : textOf(lastUser.content);
+  const systemTexts = messages
+    .filter(message => message.role === 'system')
+    .flatMap(message => textOf(message.content) ?? []);
+  return {
+    model: request.model ?? null,
+    turnIndex: messages.filter(message => message.role === 'assistant').length,
+    previousToolCallId: last?.role === 'tool' ? (last.tool_call_id ?? null) : null,
+    toolResultsSha256:
+      sinceAssistant.length === 0
+        ? null
+        : sha256(
+            JSON.stringify(
+              sinceAssistant.map(message => [message.tool_call_id ?? null, textOf(message.content)])
+            )
+          ),
+    userSha256: userText === null ? null : sha256(userText),
+    systemSha256: systemTexts.length === 0 ? null : sha256(systemTexts.join('\n')),
+  };
+};
+
+const toolsDigest = (request: MatchRequest): string | null =>
+  request.tools === undefined ? null : sha256(JSON.stringify(request.tools));
+
+/** What `finish` stores beside a recorded turn's match. */
+const RecordedKey = Schema.Struct({
+  /** Stable across re-serialization: the turn's position and a digest of its key. */
+  id: Schema.String,
+  key: TurnKey,
+  toolsSha256: Schema.NullOr(Schema.String),
+});
+type RecordedKey = typeof RecordedKey.Type;
+
+const RawRecord = Schema.Record(Schema.String, Schema.Unknown);
+
+const FixtureFile = Schema.fromJsonString(
+  Schema.Struct({
+    fixtures: Schema.Array(
+      Schema.Struct({
+        match: RawRecord,
+        response: RawRecord,
+        metadata: Schema.optional(RawRecord),
+        recordedTimings: Schema.optional(Schema.Unknown),
+        firstTask: Schema.optional(RecordedKey),
+      })
+    ),
+  })
+);
+
+type FileEntry = (typeof FixtureFile.Type)['fixtures'][number];
+
+interface LoadedTurn {
+  readonly id: string;
+  readonly file: string;
+  readonly recorded: RecordedKey | null;
+}
+
+export interface AimockHandle {
+  readonly mode: 'record' | 'replay';
+  /** The mock's own origin. */
+  readonly url: string;
+  /** The shape `Endpoints.providerBaseUrl` needs. */
+  readonly providerBaseUrl: (provider: Provider) => string;
+  /** The shape `Endpoints.providerCredential` needs: never a real key. */
+  readonly providerCredential: (provider: Provider) => Effect.Effect<string, ModelError>;
+}
+
+export interface RecordingSummary {
+  /** The fixture file written. */
+  readonly file: string;
+  /** IDs of the recorded turns, in the order the requests were made. */
+  readonly turns: ReadonlyArray<string>;
+  /**
+   * Upstream failures the recorder saw. They are left out of the fixture file. AIMock also
+   * answers an identical retry from its in-memory copy of the failure, so a run that lists
+   * one here did not get a second attempt upstream and should be recorded again.
+   */
+  readonly upstreamErrors: ReadonlyArray<{
+    readonly provider: string;
+    readonly status: number | null;
+    readonly message: string;
+  }>;
+}
+
+export interface AimockRecorder extends AimockHandle {
+  readonly mode: 'record';
+  /** Keys the turns recorded so far and writes them as one fixture file. Call once, last. */
+  readonly finish: Effect.Effect<RecordingSummary, AimockError>;
+}
+
+export interface ReplayReport {
+  /** IDs of every turn the fixture directory holds. */
+  readonly present: ReadonlyArray<string>;
+  /** IDs of the turns served, once per time served. */
+  readonly served: ReadonlyArray<string>;
+  /** Turns no request asked for. */
+  readonly unused: ReadonlyArray<string>;
+  /** One line per request that no turn answered. */
+  readonly unmatched: ReadonlyArray<string>;
+  /** Turns served to a request whose tool definitions differ from the recorded ones. */
+  readonly toolDrift: ReadonlyArray<string>;
+}
+
+export interface AimockReplay extends AimockHandle {
+  readonly mode: 'replay';
+  readonly report: Effect.Effect<ReplayReport>;
+}
+
+/** Every way a replay departed from its fixtures. Empty when each turn was served once. */
+export const replayProblems = (report: ReplayReport): ReadonlyArray<string> => [
+  ...report.unmatched.map(request => `unmatched request: ${request}`),
+  ...report.unused.map(turn => `unused fixture: ${turn}`),
+  ...[...new Set(report.served)]
+    .filter(turn => report.served.indexOf(turn) !== report.served.lastIndexOf(turn))
+    .map(turn => `fixture served more than once: ${turn}`),
+  ...report.toolDrift.map(turn => `tool definitions changed since recording: ${turn}`),
+];
+
+const handle = <Mode extends 'record' | 'replay'>(mode: Mode, url: string) => ({
+  mode,
+  url,
+  providerBaseUrl: (provider: Provider) => `${url}${pathPrefix(provider)}`,
+  providerCredential: () => Effect.succeed(AIMOCK_PLACEHOLDER_KEY),
+});
+
+const start = (mock: LLMock): Effect.Effect<string, AimockError, Scope.Scope> =>
+  Effect.acquireRelease(
+    Effect.tryPromise({
+      try: () => mock.start(),
+      catch: cause =>
+        new AimockError({ operation: 'start', message: 'AIMock did not start', cause }),
+    }),
+    () => Effect.promise(() => mock.stop().catch(() => undefined))
+  );
+
+const describeRequest = (entry: JournalEntry): string => {
+  const key = Option.map(decodeMatchRequest(entry.body), turnKeyOf);
+  return Option.match(key, {
+    onNone: () => `${entry.method} ${entry.path} -> ${entry.response.status}`,
+    onSome: found =>
+      `${entry.method} ${entry.path} -> ${entry.response.status} ` +
+      `(model ${found.model ?? '?'}, turn ${found.turnIndex}, ` +
+      `after tool call ${found.previousToolCallId ?? 'none'})`,
+  });
+};
+
+export interface ReplayOptions {
+  /** Directory whose `*.json` files are the fixtures of this replay. */
+  readonly fixturesDir: string;
+}
+
+export const startReplay = (
+  options: ReplayOptions
+): Effect.Effect<AimockReplay, AimockError, Scope.Scope | FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const loadFailure = (message: string) => (cause: unknown) =>
+      new AimockError({ operation: 'load-fixtures', message, cause });
+
+    const names = yield* fs
+      .readDirectory(options.fixturesDir)
+      .pipe(Effect.mapError(loadFailure(`cannot read ${options.fixturesDir}`)));
+    const files = names.filter(name => name.endsWith('.json')).sort();
+
+    // AIMock reads this from the environment on every match; without it a fixture's
+    // turnIndex is only a preference.
+    yield* Effect.sync(() => {
+      process.env.AIMOCK_STRICT_TURN_INDEX = '1';
+    });
+    const mock = yield* Effect.try({
+      try: () => new LLMock({ port: 0, strict: true, logLevel: 'silent', journalMaxEntries: 0 }),
+      catch: loadFailure('AIMock rejected its options'),
+    });
+
+    const turns: Array<LoadedTurn> = [];
+    const toolsSeen = new Map<string, string | null>();
+    for (const name of files) {
+      const text = yield* fs
+        .readFileString(path.join(options.fixturesDir, name))
+        .pipe(Effect.mapError(loadFailure(`cannot read ${name}`)));
+      const file = yield* Schema.decodeUnknownEffect(FixtureFile)(text).pipe(
+        Effect.mapError(loadFailure(`${name} is not a fixture file`))
+      );
+      const before = mock.getFixtures().length;
+      yield* Effect.try({
+        try: () =>
+          mock.addFixturesFromJSON(
+            JSON.stringify(file.fixtures.map(({ firstTask: _, ...entry }) => entry))
+          ),
+        catch: loadFailure(`AIMock rejected ${name}`),
+      });
+      const added = mock.getFixtures().slice(before);
+      if (added.length !== file.fixtures.length) {
+        return yield* new AimockError({
+          operation: 'load-fixtures',
+          message: `${name}: ${file.fixtures.length} entries loaded as ${added.length} fixtures`,
+        });
+      }
+      file.fixtures.forEach((entry, index) => {
+        const recorded = entry.firstTask ?? null;
+        const fixture = added[index];
+        if (recorded !== null && fixture !== undefined) {
+          fixture.match.predicate = request =>
+            Option.exists(decodeMatchRequest(request), decoded => {
+              const same = sameKey(recorded.key, turnKeyOf(decoded));
+              // The journal drops bodies over 64 KB, so the tools are read while the request is whole.
+              if (same) toolsSeen.set(recorded.id, toolsDigest(decoded));
+              return same;
+            });
+        }
+        turns.push({ id: recorded?.id ?? `${name}#${index}`, file: name, recorded });
+      });
+    }
+
+    const fixtures = mock.getFixtures();
+    const url = yield* start(mock);
+
+    const report = Effect.sync((): ReplayReport => {
+      const served: Array<string> = [];
+      const unmatched: Array<string> = [];
+      const toolDrift = new Set<string>();
+      for (const entry of mock.getRequests()) {
+        const turn =
+          entry.response.fixture === null
+            ? undefined
+            : turns[fixtures.indexOf(entry.response.fixture)];
+        if (turn === undefined) {
+          if (entry.response.status >= 400) unmatched.push(describeRequest(entry));
+          continue;
+        }
+        served.push(turn.id);
+        const recordedTools = turn.recorded?.toolsSha256 ?? null;
+        if (turn.recorded !== null && recordedTools !== (toolsSeen.get(turn.id) ?? null)) {
+          toolDrift.add(turn.id);
+        }
+      }
+      const present = turns.map(turn => turn.id);
+      return {
+        present,
+        served,
+        unused: present.filter(id => !served.includes(id)),
+        unmatched,
+        toolDrift: [...toolDrift],
+      };
+    });
+
+    return { ...handle('replay', url), report };
+  });
+
+export interface RecordOptions {
+  /** Directory the finished fixture file is written to. */
+  readonly fixturesDir: string;
+  /** Real provider keys. They stay in the recorder and are checked against the output. */
+  readonly providerKeys: Readonly<Partial<Record<Provider, string>>>;
+  /** Origins to record from instead of the configured providers, for rehearsals and tests. */
+  readonly upstreams?: Readonly<Partial<Record<Provider, string>>>;
+  /** Name of the fixture file. */
+  readonly fileName?: string;
+}
+
+const DEFAULT_FIXTURE_FILE = 'recording.json';
+
+/** Credential shapes that must never reach a fixture, whichever key produced them. */
+const CREDENTIAL_MARKERS =
+  /sk-ant-|sk-proj-|sk-or-v1-|AIza[0-9A-Za-z_-]{30,}|"(?:x-api-key|authorization|x-goog-api-key)"\s*:/i;
+
+const providerOfPath = (pathname: string): Provider | null => {
+  if (pathname.startsWith('/api/v1/')) return 'openrouter';
+  if (pathname.startsWith('/v1beta/')) return 'gemini';
+  if (pathname.startsWith('/v1/messages')) return 'anthropic';
+  if (pathname.startsWith('/v1/')) return 'openai';
+  return null;
+};
+
+const ErrorResponse = Schema.Struct({
+  error: Schema.Struct({ message: Schema.optional(Schema.String) }),
+  status: Schema.optional(Schema.Number),
+});
+const decodeErrorResponse = Schema.decodeUnknownOption(ErrorResponse);
+
+interface Proxied {
+  readonly order: number;
+  readonly key: TurnKey;
+  readonly userText: string | null;
+  readonly toolsSha256: string | null;
+  /** Digest of every message of the request. */
+  readonly conversation: string;
+  /** Digest of the messages before the last assistant message: the request that preceded it. */
+  readonly precededBy: string | null;
+  /** The calls of the last assistant message, as this request names them. */
+  readonly answeredCalls: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+}
+
+const RecordedToolCalls = Schema.Array(RawRecord);
+const decodeRecordedToolCalls = Schema.decodeUnknownOption(RecordedToolCalls);
+
+/** The ID AIMock invents for a Gemini call that has none; it is not the provider's. */
+const AIMOCK_INVENTED_CALL_ID = /^call_gemini_/;
+
+/**
+ * The recorder drops the ID of a Gemini function call, and the next request is keyed on
+ * that ID. The request that answered the call still names it, so it is put back.
+ */
+const withCallIds = (
+  response: FileEntry['response'],
+  calls: Proxied['answeredCalls']
+): FileEntry['response'] =>
+  Option.match(decodeRecordedToolCalls(response.toolCalls), {
+    onNone: () => response,
+    onSome: recorded => ({
+      ...response,
+      toolCalls: recorded.map((call, index) => {
+        const answered = calls[index];
+        return call.id === undefined &&
+          answered !== undefined &&
+          answered.name === call.name &&
+          !AIMOCK_INVENTED_CALL_ID.test(answered.id)
+          ? { ...call, id: answered.id }
+          : call;
+      }),
+    }),
+  });
+
+export const startRecording = (
+  options: RecordOptions
+): Effect.Effect<AimockRecorder, AimockError, Scope.Scope | FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const failure = (message: string) => (cause: unknown) =>
+      new AimockError({ operation: 'finish-recording', message, cause });
+
+    // AIMock writes one file per answered request here; only `finish` reads them.
+    const rawDirectory = yield* fs
+      .makeTempDirectoryScoped({ prefix: 'first-task-aimock-' })
+      .pipe(
+        Effect.mapError(
+          cause =>
+            new AimockError({ operation: 'start', message: 'no directory to record into', cause })
+        )
+      );
+
+    const requestTimeoutMs = Duration.toMillis(
+      Duration.seconds(firstTaskConfig.budget.modelRequestTimeoutSeconds)
+    );
+    // AIMock's journal keeps a request body only while it is under 64 KB, and a journey's
+    // requests outgrow that within a few tool results. The transform hook is handed every
+    // request whole, so the requests are read there; the hook changes nothing.
+    const proxied: Array<Proxied> = [];
+    const known = new WeakSet<object>();
+    const observe = <Request extends object>(body: Request): Request => {
+      const request = Option.getOrUndefined(decodeMatchRequest(body));
+      if (known.has(body) || request === undefined) return body;
+      known.add(body);
+      const lastUser = request.messages[lastIndexOfRole(request.messages, 'user')];
+      const lastAssistant = lastIndexOfRole(request.messages, 'assistant');
+      proxied.push({
+        order: proxied.length,
+        key: turnKeyOf(request),
+        userText: lastUser === undefined ? null : textOf(lastUser.content),
+        toolsSha256: toolsDigest(request),
+        conversation: sha256(JSON.stringify(request.messages)),
+        precededBy:
+          lastAssistant === -1
+            ? null
+            : sha256(JSON.stringify(request.messages.slice(0, lastAssistant))),
+        answeredCalls: (request.messages[lastAssistant]?.tool_calls ?? []).map(call => ({
+          id: call.id,
+          name: call.function.name,
+        })),
+      });
+      return body;
+    };
+
+    const mock = yield* Effect.try({
+      try: () =>
+        new LLMock({
+          port: 0,
+          logLevel: 'silent',
+          journalMaxEntries: 0,
+          requestTransform: observe,
+          record: {
+            // The request path already carries a provider's prefix, so upstream is an origin.
+            providers: Object.fromEntries(
+              PROVIDERS.map(provider => [
+                provider,
+                options.upstreams?.[provider] ??
+                  new URL(firstTaskConfig.providers[provider].baseUrl).origin,
+              ])
+            ),
+            providerKeys: { ...options.providerKeys },
+            fixturePath: rawDirectory,
+            recordFullModelVersion: true,
+            // AIMock's 30 s default is shorter than a reasoning model's non-streaming reply.
+            upstreamTimeoutMs: requestTimeoutMs,
+            bodyTimeoutMs: requestTimeoutMs,
+          },
+        }),
+      catch: cause =>
+        new AimockError({ operation: 'start', message: 'AIMock rejected its options', cause }),
+    });
+    const url = yield* start(mock);
+
+    const finish = Effect.gen(function* () {
+      const names = yield* fs
+        .readDirectory(rawDirectory, { recursive: true })
+        .pipe(Effect.mapError(failure('cannot read what AIMock recorded')));
+      // File names start with the provider and an ISO timestamp, so sorting is chronological.
+      const rawFiles = names.filter(name => name.endsWith('.json')).sort();
+
+      const claimed = new Set<number>();
+      const paired: Array<{ readonly request: Proxied; readonly entry: FileEntry }> = [];
+      const upstreamErrors: Array<RecordingSummary['upstreamErrors'][number]> = [];
+      for (const name of rawFiles) {
+        const provider = path.basename(name).split('-')[0] ?? '';
+        const text = yield* fs
+          .readFileString(path.join(rawDirectory, name))
+          .pipe(Effect.mapError(failure(`cannot read ${name}`)));
+        const file = yield* Schema.decodeUnknownEffect(FixtureFile)(text).pipe(
+          Effect.mapError(failure(`${name} is not a fixture file`))
+        );
+        for (const entry of file.fixtures) {
+          // The recorder keyed the turn on model, turn index and last user text; the same
+          // three find the request it came from.
+          const request = proxied.find(
+            candidate =>
+              !claimed.has(candidate.order) &&
+              candidate.key.turnIndex === entry.match.turnIndex &&
+              candidate.key.model === entry.match.model &&
+              (entry.match.userMessage === undefined ||
+                candidate.userText === entry.match.userMessage)
+          );
+          if (request === undefined) {
+            const describe = (userText: unknown): string =>
+              typeof userText === 'string'
+                ? `${userText.length} chars ${sha256(userText).slice(0, 8)}`
+                : 'none';
+            const open = proxied
+              .filter(candidate => !claimed.has(candidate.order))
+              .map(
+                candidate =>
+                  `#${candidate.order} turn ${candidate.key.turnIndex} of ${candidate.key.model} (user text ${describe(candidate.userText)})`
+              );
+            return yield* new AimockError({
+              operation: 'finish-recording',
+              message: `${name}: no request matches the recorded turn ${String(entry.match.turnIndex)} of ${String(entry.match.model)} (user text ${describe(entry.match.userMessage)}); unclaimed requests: ${open.join('; ') || 'none'} of ${proxied.length}`,
+            });
+          }
+          claimed.add(request.order);
+          const upstreamError = decodeErrorResponse(entry.response);
+          if (Option.isSome(upstreamError)) {
+            upstreamErrors.push({
+              provider,
+              status: upstreamError.value.status ?? null,
+              message: upstreamError.value.error.message ?? '',
+            });
+          } else {
+            paired.push({ request, entry });
+          }
+        }
+      }
+      if (paired.length === 0) {
+        return yield* new AimockError({
+          operation: 'finish-recording',
+          message: 'no successful model response was recorded',
+        });
+      }
+
+      paired.sort((left, right) => left.request.order - right.request.order);
+      const fixtures = paired.map(({ request, entry }, ordinal) => ({
+        match: {
+          ...entry.match,
+          ...(request.key.previousToolCallId === null
+            ? {}
+            : { toolCallId: request.key.previousToolCallId }),
+        },
+        response: withCallIds(
+          entry.response,
+          proxied.find(
+            later =>
+              later.key.model === request.key.model && later.precededBy === request.conversation
+          )?.answeredCalls ?? []
+        ),
+        ...(entry.metadata === undefined ? {} : { metadata: entry.metadata }),
+        ...(entry.recordedTimings === undefined ? {} : { recordedTimings: entry.recordedTimings }),
+        firstTask: {
+          id: `${String(ordinal).padStart(3, '0')}-${sha256(JSON.stringify(request.key)).slice(0, 12)}`,
+          key: request.key,
+          toolsSha256: request.toolsSha256,
+        } satisfies RecordedKey,
+      }));
+
+      const output = `${JSON.stringify(
+        {
+          $comment:
+            'Recorded through AIMock by first-task. Do not edit by hand; record again. ' +
+            'Load with startReplay: the firstTask keys are enforced there.',
+          format: firstTaskConfig.recording.format,
+          fixtures,
+        },
+        null,
+        2
+      )}\n`;
+
+      // Nothing that could carry a credential is written, whatever the recorder captured.
+      const leaked =
+        Object.values(options.providerKeys).some(
+          key => key !== undefined && output.includes(key)
+        ) || CREDENTIAL_MARKERS.test(output);
+      if (leaked) {
+        return yield* new AimockError({
+          operation: 'finish-recording',
+          message: 'refusing to write: the recording contains a credential',
+        });
+      }
+
+      const target = path.join(options.fixturesDir, options.fileName ?? DEFAULT_FIXTURE_FILE);
+      yield* fs
+        .makeDirectory(options.fixturesDir, { recursive: true })
+        .pipe(Effect.mapError(failure(`cannot create ${options.fixturesDir}`)));
+      yield* fs
+        .writeFileString(target, output)
+        .pipe(Effect.mapError(failure(`cannot write ${target}`)));
+
+      return {
+        file: target,
+        turns: fixtures.map(fixture => fixture.firstTask.id),
+        upstreamErrors,
+      };
+    });
+
+    return { ...handle('record', url), finish };
+  });

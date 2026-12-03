@@ -1,0 +1,31 @@
+{
+  "name": "@e2e-tests/first-task",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "bun test",
+    "first-task": "bun run src/bin.ts",
+    "preflight": "bun run src/bin.ts preflight",
+    "plan": "bun run src/bin.ts plan",
+    "replay": "bun run src/bin.ts run --mode replay",
+    "record": "bun run src/bin.ts run --mode record",
+    "live": "bun run src/bin.ts run --mode live",
+    "report": "bun run src/bin.ts report",
+    "regrade": "bun run src/bin.ts regrade",
+    "findings": "bun run src/bin.ts findings",
+    "examples:check": "bun run src/bin.ts examples check",
+    "examples:update": "bun run src/bin.ts examples update",
+    "examples:run": "bun run src/bin.ts examples run",
+    "cli-direct": "bun run src/bin.ts cli-direct"
+  },
+  "devDependencies": {
+    "@composio/core": "workspace:*",
+    "@copilotkit/aimock": "catalog:",
+    "@effect/platform-bun": "catalog:",
+    "@types/bun": "catalog:",
+    "effect": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,906 @@
+/**
+ * The replay bundle: one directory per recorded cell.
+ *
+ *   <fixtures>/<rowId>/manifest.json           what it was recorded from, and file digests
+ *   <fixtures>/<rowId>/llm/*.json              AIMock fixture files for the subject's model
+ *   <fixtures>/<rowId>/backend.cassette.json   the Composio backend exchanges
+ *   <fixtures>/<rowId>/judge/*.json            AIMock fixture files for the judge
+ *   <fixtures>/<rowId>/trace.json              the sanitized live trace
+ *   <fixtures>/<rowId>/verdict.json            the last LIVE verdict
+ *   <fixtures>/index.json                      the list of accepted bundles
+ *
+ * A graded live recording becomes a bundle whether the model passed or failed the case: the
+ * manifest and `verdict.json` keep the live verdict, and a replay has to arrive at the same
+ * one. A recording that cannot be accepted (the run was not graded, the recorders were
+ * incomplete, or a replay of it differs) is kept as evidence under
+ * `results/<batch>/failed-evidence/<rowId>/`, with `evidence.json` in place of the manifest,
+ * and `readBundle` refuses to read it.
+ */
+import { Data, Effect, Schema } from 'effect';
+import * as FileSystem from 'effect/FileSystem';
+import * as Path from 'effect/Path';
+import { firstTaskConfig } from '../config';
+import { Trace, type Funnel, type TurnVerdict } from '../domain';
+import { surfaceKey } from '../plan';
+import { assertClean, scrubJson, type ScanOptions, type UncleanError } from '../scan/index';
+import { sha256 } from './digest';
+import { failedCheckIds, LiveVerdict, Manifest, type FileDigest } from './manifest';
+import type { ReplayChannel } from './replay';
+
+/** An AIMock fixture file. Only the list of fixtures is interpreted here. */
+export interface AimockFixtureFile {
+  readonly fixtures: ReadonlyArray<unknown>;
+  readonly [key: string]: unknown;
+}
+
+/** The backend cassette. Every interaction carries the ID the backend replayer reports. */
+export interface BackendCassette {
+  readonly interactions: ReadonlyArray<{ readonly id: string; readonly [key: string]: unknown }>;
+  readonly [key: string]: unknown;
+}
+
+const AimockFixtureFileView = Schema.Struct({ fixtures: Schema.Array(Schema.Unknown) });
+const BackendCassetteView = Schema.Struct({
+  interactions: Schema.Array(Schema.Struct({ id: Schema.String })),
+});
+
+/** What a recorder hands over for one cell. */
+export interface Recording {
+  readonly meta: Omit<Manifest, 'format' | 'lastLiveVerdict' | 'turns' | 'files' | 'provenance'> & {
+    readonly provenance: { readonly batchId: string; readonly repoSha: string };
+  };
+  /** File name (`turns.json`) to AIMock fixture file. */
+  readonly llm: Readonly<Record<string, AimockFixtureFile>>;
+  readonly backend: BackendCassette;
+  readonly judge: Readonly<Record<string, AimockFixtureFile>>;
+  readonly trace: Trace;
+  readonly verdict: {
+    readonly turns: ReadonlyArray<TurnVerdict>;
+    readonly funnel: Funnel;
+    readonly firstAttempt: boolean;
+    readonly recovered: boolean;
+  };
+}
+
+/** A bundle as read back from disk, with every file checked against the manifest. */
+export interface Bundle {
+  readonly dir: string;
+  readonly manifest: Manifest;
+  readonly llm: Readonly<Record<string, AimockFixtureFile>>;
+  readonly backend: BackendCassette;
+  readonly judge: Readonly<Record<string, AimockFixtureFile>>;
+  readonly trace: Trace;
+  readonly verdict: LiveVerdict;
+  /** The turn IDs the files hold, to compare with `manifest.turns`. */
+  readonly present: Readonly<Record<ReplayChannel, ReadonlyArray<string>>>;
+}
+
+export class BundleError extends Data.TaggedError('first-task/BundleError')<{
+  readonly kind:
+    | 'not-found'
+    | 'malformed'
+    | 'corrupt'
+    | 'not-graded'
+    | 'failed-evidence'
+    | 'invalid-name'
+    | 'io';
+  readonly rowId: string;
+  /** The file at fault, relative to the bundle directory. */
+  readonly path: string | null;
+  readonly message: string;
+  readonly cause?: unknown;
+}> {}
+
+export const MANIFEST_FILE = 'manifest.json';
+export const EVIDENCE_FILE = 'evidence.json';
+export const INDEX_FILE = 'index.json';
+export const FAILED_EVIDENCE_DIR = 'failed-evidence';
+
+const ROW_ID = /^[a-z0-9][a-z0-9_.-]*$/;
+const FIXTURE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*\.json$/;
+
+/** The ID of fixture `index` of an AIMock file: what a replayer reports as served. */
+export const aimockTurnId = (channel: 'llm' | 'judge', file: string, index: number): string =>
+  channel + '/' + file + '#' + index;
+
+const aimockTurnIds = (
+  channel: 'llm' | 'judge',
+  files: Readonly<Record<string, { readonly fixtures: ReadonlyArray<unknown> }>>
+): ReadonlyArray<string> =>
+  Object.keys(files)
+    .sort()
+    .flatMap(file =>
+      (files[file]?.fixtures ?? []).map((_, index) => aimockTurnId(channel, file, index))
+    );
+
+const toJsonText = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
+
+const passed = (verdict: Recording['verdict']): boolean =>
+  verdict.turns.length > 0 && verdict.turns.every(turn => turn.passed);
+
+/** `<package>/<recording.fixturesDir>`. */
+export const fixturesRoot = (packageRoot: string): Effect.Effect<string, never, Path.Path> =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    return path.join(packageRoot, firstTaskConfig.recording.fixturesDir);
+  });
+
+interface PreparedFile {
+  readonly path: string;
+  readonly text: string;
+}
+
+const VERDICT_FILE = 'verdict.json';
+
+/** The verdict as the manifest keeps it: per turn, whether it passed and on which checks it failed. */
+const briefOf = (verdict: LiveVerdict): Manifest['lastLiveVerdict'] => ({
+  status: verdict.passed ? 'passed' : 'failed',
+  turns: verdict.turns.map(turn => ({
+    turn: turn.turn,
+    passed: turn.passed,
+    failedChecks: failedCheckIds(turn),
+  })),
+  firstAttempt: verdict.firstAttempt,
+  recovered: verdict.recovered,
+});
+
+/** Scrubs a recording and lays it out as files, the manifest last. Nothing is written. */
+const prepare = (recording: Recording, manifestFile: string, options: ScanOptions | undefined) =>
+  Effect.gen(function* () {
+    const rowId = recording.meta.rowId;
+    const fail = (
+      kind: BundleError['kind'],
+      path: string | null,
+      message: string,
+      cause?: unknown
+    ) => new BundleError({ kind, rowId, path, message, cause });
+    if (!ROW_ID.test(rowId)) {
+      return yield* fail('invalid-name', null, 'row ID is not usable as a directory name');
+    }
+    for (const [channel, files] of [
+      ['llm', recording.llm],
+      ['judge', recording.judge],
+    ] as const) {
+      for (const name of Object.keys(files)) {
+        if (!FIXTURE_FILE_NAME.test(name)) {
+          return yield* fail(
+            'invalid-name',
+            channel + '/' + name,
+            'fixture file name is not a plain .json name'
+          );
+        }
+      }
+    }
+
+    const clean = scrubJson(
+      {
+        meta: recording.meta,
+        llm: recording.llm,
+        backend: recording.backend,
+        judge: recording.judge,
+        trace: recording.trace,
+        verdict: recording.verdict,
+      },
+      options
+    );
+    if (clean.meta.rowId !== rowId) {
+      return yield* fail('invalid-name', null, 'row ID contains a value the scanner replaces');
+    }
+    const trace = yield* Schema.decodeUnknownEffect(Trace)(clean.trace).pipe(
+      Effect.mapError(cause =>
+        fail('malformed', 'trace.json', 'trace is not a Trace: ' + cause.message, cause)
+      )
+    );
+    yield* Schema.decodeUnknownEffect(BackendCassetteView)(clean.backend).pipe(
+      Effect.mapError(cause =>
+        fail(
+          'malformed',
+          'backend.cassette.json',
+          'cassette needs interactions with an id: ' + cause.message,
+          cause
+        )
+      )
+    );
+    const verdict: LiveVerdict = {
+      source: 'live',
+      batchId: clean.meta.provenance.batchId,
+      recordedAt: clean.meta.recordedAt,
+      passed: passed(clean.verdict),
+      turns: clean.verdict.turns,
+      funnel: clean.verdict.funnel,
+      firstAttempt: clean.verdict.firstAttempt,
+      recovered: clean.verdict.recovered,
+    };
+
+    const body: Array<PreparedFile> = [
+      ...Object.keys(clean.llm).map(name => ({
+        path: 'llm/' + name,
+        text: toJsonText(clean.llm[name]),
+      })),
+      ...Object.keys(clean.judge).map(name => ({
+        path: 'judge/' + name,
+        text: toJsonText(clean.judge[name]),
+      })),
+      { path: 'backend.cassette.json', text: toJsonText(clean.backend) },
+      { path: 'trace.json', text: toJsonText(trace) },
+      { path: VERDICT_FILE, text: toJsonText(verdict) },
+    ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+
+    const manifest: Manifest = {
+      format: firstTaskConfig.recording.format,
+      rowId,
+      case: clean.meta.case,
+      model: clean.meta.model,
+      surface: clean.meta.surface,
+      ...(clean.meta.userId === undefined ? {} : { userId: clean.meta.userId }),
+      ...(clean.meta.reference === undefined ? {} : { reference: clean.meta.reference }),
+      versions: clean.meta.versions,
+      toolSchemaDigest: clean.meta.toolSchemaDigest,
+      promptRevisionDigest: clean.meta.promptRevisionDigest,
+      recordedAt: clean.meta.recordedAt,
+      provenance: {
+        batchId: clean.meta.provenance.batchId,
+        repoSha: clean.meta.provenance.repoSha,
+        recordedBy: 'trusted-live',
+      },
+      lastLiveVerdict: briefOf(verdict),
+      turns: {
+        llm: aimockTurnIds('llm', clean.llm),
+        backend: clean.backend.interactions.map(interaction => interaction.id),
+        judge: aimockTurnIds('judge', clean.judge),
+      },
+      files: body.map(file => ({
+        path: file.path,
+        sha256: sha256(file.text),
+        bytes: new TextEncoder().encode(file.text).length,
+      })),
+    };
+    const encoded = yield* Schema.encodeEffect(Manifest)(manifest).pipe(
+      Effect.mapError(cause =>
+        fail('malformed', manifestFile, 'manifest is invalid: ' + cause.message, cause)
+      )
+    );
+    const files = [...body, { path: manifestFile, text: toJsonText(encoded) }];
+    yield* Effect.forEach(
+      files,
+      file => assertClean(file.text, { ...options, source: file.path }),
+      {
+        discard: true,
+      }
+    );
+    return { manifest, files };
+  });
+
+const writeFiles = (dir: string, rowId: string, files: ReadonlyArray<PreparedFile>) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    yield* fs.remove(dir, { recursive: true, force: true });
+    yield* Effect.forEach(
+      files,
+      file => {
+        const target = path.join(dir, ...file.path.split('/'));
+        return fs
+          .makeDirectory(path.dirname(target), { recursive: true })
+          .pipe(Effect.andThen(fs.writeFileString(target, file.text)));
+      },
+      { discard: true }
+    );
+  }).pipe(
+    Effect.mapError(
+      cause =>
+        new BundleError({
+          kind: 'io',
+          rowId,
+          path: null,
+          message: 'cannot write: ' + cause.message,
+          cause,
+        })
+    )
+  );
+
+type Services = FileSystem.FileSystem | Path.Path;
+
+/**
+ * Writes an accepted bundle to `<root>/<rowId>/`, replacing any earlier one. The recording
+ * is scrubbed, then every file is checked with the scanner before the first byte is
+ * written. The live verdict is stored as it was, passed or failed; a recording with no
+ * graded turn has no verdict for a replay to reproduce and is refused.
+ */
+export const writeBundle = (
+  root: string,
+  recording: Recording,
+  options?: ScanOptions
+): Effect.Effect<{ dir: string; manifest: Manifest }, BundleError | UncleanError, Services> =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    if (recording.verdict.turns.length === 0) {
+      return yield* new BundleError({
+        kind: 'not-graded',
+        rowId: recording.meta.rowId,
+        path: null,
+        message: 'only a graded live recording becomes a bundle; keep this one as failed evidence',
+      });
+    }
+    const prepared = yield* prepare(recording, MANIFEST_FILE, options);
+    const dir = path.join(root, recording.meta.rowId);
+    yield* writeFiles(dir, recording.meta.rowId, prepared.files);
+    return { dir, manifest: prepared.manifest };
+  });
+
+/** `<resultsRoot>/<batchId>/failed-evidence/<rowId>`. */
+export const failedEvidenceDir = (
+  resultsRoot: string,
+  batchId: string,
+  rowId: string
+): Effect.Effect<string, never, Path.Path> =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    return path.join(resultsRoot, batchId, FAILED_EVIDENCE_DIR, rowId);
+  });
+
+/**
+ * Keeps a live recording that was not accepted as a bundle, for a person to read. It is
+ * scrubbed and scanned like a bundle, lives outside the fixtures directory, and carries
+ * `evidence.json` instead of a manifest, so replay cannot pick it up.
+ */
+export const writeFailedEvidence = (
+  resultsRoot: string,
+  recording: Recording,
+  options?: ScanOptions
+): Effect.Effect<{ dir: string }, BundleError | UncleanError, Services> =>
+  Effect.gen(function* () {
+    const prepared = yield* prepare(recording, EVIDENCE_FILE, options);
+    const dir = yield* failedEvidenceDir(
+      resultsRoot,
+      recording.meta.provenance.batchId,
+      recording.meta.rowId
+    );
+    yield* writeFiles(dir, recording.meta.rowId, prepared.files);
+    return { dir };
+  });
+
+/**
+ * Reads one recording directory against the manifest it carries under `manifestFile`. Fails
+ * with `corrupt` when a file is absent, differs from the digest the manifest holds, or is in
+ * the directory without being listed in the manifest.
+ */
+const readRecording = (
+  dir: string,
+  rowId: string,
+  manifestFile: string
+): Effect.Effect<Bundle, BundleError, Services> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const fail = (
+      kind: BundleError['kind'],
+      file: string | null,
+      message: string,
+      cause?: unknown
+    ) => new BundleError({ kind, rowId, path: file, message, cause });
+    const io = <A>(effect: Effect.Effect<A, { readonly message: string }>, file: string | null) =>
+      Effect.mapError(effect, cause => fail('io', file, 'cannot read: ' + cause.message, cause));
+
+    if (!ROW_ID.test(rowId)) return yield* fail('invalid-name', null, 'not a row ID');
+    if (!(yield* io(fs.exists(path.join(dir, manifestFile)), manifestFile))) {
+      return yield* fail('not-found', manifestFile, 'no recording for ' + rowId);
+    }
+
+    const decode = <S extends Schema.Top & { readonly DecodingServices: never }>(
+      file: string,
+      schema: S,
+      text: string
+    ) =>
+      Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(text).pipe(
+        Effect.mapError(cause =>
+          fail('malformed', file, file + ' is malformed: ' + cause.message, cause)
+        )
+      );
+    const parse = (file: string, text: string) => decode(file, Schema.Unknown, text);
+    const readJson = <S extends Schema.Top & { readonly DecodingServices: never }>(
+      file: string,
+      schema: S
+    ) =>
+      Effect.gen(function* () {
+        const text = yield* io(fs.readFileString(path.join(dir, ...file.split('/'))), file);
+        return { text, value: yield* decode(file, schema, text) };
+      });
+
+    const manifest = (yield* readJson(manifestFile, Manifest)).value;
+    if (manifest.rowId !== rowId) {
+      return yield* fail('corrupt', manifestFile, 'manifest belongs to ' + manifest.rowId);
+    }
+
+    const digests = new Map(manifest.files.map(file => [file.path, file]));
+    const entries = yield* io(fs.readDirectory(dir, { recursive: true }), null);
+    const unlisted = yield* Effect.filter(
+      entries.map(entry => entry.split(path.sep).join('/')).sort(),
+      entry =>
+        entry === manifestFile || digests.has(entry)
+          ? Effect.succeed(false)
+          : io(fs.stat(path.join(dir, ...entry.split('/'))), entry).pipe(
+              Effect.map(info => info.type !== 'Directory')
+            )
+    );
+    if (unlisted[0] !== undefined) {
+      return yield* fail(
+        'corrupt',
+        unlisted[0],
+        unlisted.join(', ') + ' is in the bundle directory and not listed in the manifest'
+      );
+    }
+    /** Reads a file the manifest lists, and fails unless its content is what was recorded. */
+    const readListed = <S extends Schema.Top & { readonly DecodingServices: never }>(
+      file: string,
+      schema: S
+    ) =>
+      Effect.gen(function* () {
+        const digest = digests.get(file);
+        if (digest === undefined) {
+          return yield* fail('corrupt', file, file + ' is not listed in the manifest');
+        }
+        if (!(yield* io(fs.exists(path.join(dir, ...file.split('/'))), file))) {
+          return yield* fail('corrupt', file, file + ' is listed in the manifest and absent');
+        }
+        const read = yield* readJson(file, schema);
+        if (sha256(read.text) !== digest.sha256) {
+          return yield* fail('corrupt', file, file + ' differs from the digest in the manifest');
+        }
+        return read;
+      });
+
+    const readAimock = (channel: 'llm' | 'judge') =>
+      Effect.gen(function* () {
+        const names = manifest.files
+          .map(file => file.path)
+          .filter(file => file.startsWith(channel + '/'))
+          .sort();
+        const entries = yield* Effect.forEach(names, file =>
+          Effect.gen(function* () {
+            const read = yield* readListed(file, AimockFixtureFileView);
+            // The view proved the shape; the raw value keeps the fields the view does not name.
+            const raw = (yield* parse(file, read.text)) as AimockFixtureFile;
+            return [file.slice(channel.length + 1), raw] as const;
+          })
+        );
+        return Object.fromEntries(entries);
+      });
+
+    const llm = yield* readAimock('llm');
+    const judge = yield* readAimock('judge');
+    const cassette = yield* readListed('backend.cassette.json', BackendCassetteView);
+    const backend = (yield* parse('backend.cassette.json', cassette.text)) as BackendCassette;
+    const trace = (yield* readListed('trace.json', Trace)).value;
+    const verdict = (yield* readListed(VERDICT_FILE, LiveVerdict)).value;
+    const brief = manifest.lastLiveVerdict;
+    if (
+      (brief.status === 'passed') !== verdict.passed ||
+      brief.turns.length !== verdict.turns.length ||
+      brief.turns.some((turn, index) => turn.passed !== verdict.turns[index]?.passed)
+    ) {
+      return yield* fail(
+        'corrupt',
+        manifestFile,
+        'the last live verdict in the manifest disagrees with verdict.json'
+      );
+    }
+
+    return {
+      dir,
+      manifest,
+      llm,
+      backend,
+      judge,
+      trace,
+      verdict,
+      present: {
+        llm: aimockTurnIds('llm', llm),
+        backend: backend.interactions.map(interaction => interaction.id),
+        judge: aimockTurnIds('judge', judge),
+      },
+    };
+  });
+
+/**
+ * Reads the bundle of one row. Fails with `not-found` when there is none (the cell is then
+ * blocked as `no-recording`), and with `corrupt` when a file is absent, differs from the
+ * digest the manifest holds, or is in the directory without being listed in the manifest:
+ * a replayer must never be handed a file the manifest does not vouch for.
+ */
+export const readBundle = (
+  root: string,
+  rowId: string
+): Effect.Effect<Bundle, BundleError, Services> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const dir = path.join(root, rowId);
+    const isEvidence =
+      ROW_ID.test(rowId) &&
+      (path.resolve(dir).split(path.sep).includes(FAILED_EVIDENCE_DIR) ||
+        (yield* fs.exists(path.join(dir, EVIDENCE_FILE)).pipe(
+          Effect.mapError(
+            cause =>
+              new BundleError({
+                kind: 'io',
+                rowId,
+                path: EVIDENCE_FILE,
+                message: 'cannot read: ' + cause.message,
+                cause,
+              })
+          )
+        )));
+    if (isEvidence) {
+      return yield* new BundleError({
+        kind: 'failed-evidence',
+        rowId,
+        path: null,
+        message: 'failed live evidence is never replayed',
+      });
+    }
+    return yield* readRecording(dir, rowId, MANIFEST_FILE);
+  });
+
+/**
+ * Reads the recording a record-mode batch kept as failed evidence for one row, checked
+ * against `evidence.json` as a bundle is against its manifest. It is never a replay source:
+ * only `regrade` reads it, for the judge exchanges of a graded run that was not promoted.
+ */
+export const readFailedEvidence = (
+  resultsRoot: string,
+  batchId: string,
+  rowId: string
+): Effect.Effect<Bundle, BundleError, Services> =>
+  Effect.flatMap(failedEvidenceDir(resultsRoot, batchId, rowId), dir =>
+    readRecording(dir, rowId, EVIDENCE_FILE)
+  );
+
+export const FixtureIndex = Schema.Struct({
+  format: Schema.Number,
+  bundles: Schema.Array(
+    Schema.Struct({
+      rowId: Schema.String,
+      caseId: Schema.String,
+      caseSourceHash: Schema.String,
+      surface: Schema.String,
+      model: Schema.NullOr(Schema.String),
+      recordedAt: Schema.String,
+      /** Digest of `manifest.json`, which in turn holds the digest of every other file. */
+      manifestSha256: Schema.String,
+      files: Schema.Number,
+    })
+  ),
+});
+export type FixtureIndex = typeof FixtureIndex.Type;
+
+const indexError = (path: string, message: string, cause?: unknown): BundleError =>
+  new BundleError({ kind: 'io', rowId: '', path, message, cause });
+
+/** The index entries of the bundles that are on disk now, ordered by row ID. */
+const scanBundles = (root: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    if (!(yield* fs.exists(root))) return [];
+    const names = (yield* fs.readDirectory(root)).sort();
+    const entries = yield* Effect.forEach(names, name =>
+      Effect.gen(function* () {
+        const manifestPath = path.join(root, name, MANIFEST_FILE);
+        if (!ROW_ID.test(name)) return [];
+        if ((yield* fs.stat(path.join(root, name))).type !== 'Directory') return [];
+        if (!(yield* fs.exists(manifestPath))) return [];
+        const text = yield* fs.readFileString(manifestPath);
+        const manifest = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest))(
+          text
+        ).pipe(
+          Effect.mapError(
+            cause =>
+              new BundleError({
+                kind: 'malformed',
+                rowId: name,
+                path: MANIFEST_FILE,
+                message: name + '/' + MANIFEST_FILE + ' is malformed: ' + cause.message,
+                cause,
+              })
+          )
+        );
+        return [
+          {
+            rowId: manifest.rowId,
+            caseId: manifest.case.id,
+            caseSourceHash: manifest.case.sourceHash,
+            surface: surfaceKey(manifest.surface),
+            model: manifest.model?.label ?? null,
+            recordedAt: manifest.recordedAt,
+            manifestSha256: sha256(text),
+            files: manifest.files.length,
+          },
+        ];
+      })
+    );
+    return entries.flat();
+  }).pipe(
+    Effect.catchTag('PlatformError', cause =>
+      Effect.fail(indexError(root, 'cannot list bundles: ' + cause.message, cause))
+    )
+  );
+
+/** Reads `index.json`. A fixtures directory without one has an empty index. */
+export const readIndex = (root: string): Effect.Effect<FixtureIndex, BundleError, Services> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const file = path.join(root, INDEX_FILE);
+    const read = Effect.gen(function* () {
+      if (!(yield* fs.exists(file))) return null;
+      return yield* fs.readFileString(file);
+    }).pipe(
+      Effect.mapError(cause => indexError(INDEX_FILE, 'cannot read: ' + cause.message, cause))
+    );
+    const text = yield* read;
+    if (text === null) return { format: firstTaskConfig.recording.format, bundles: [] };
+    return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(FixtureIndex))(text).pipe(
+      Effect.mapError(cause =>
+        indexError(INDEX_FILE, INDEX_FILE + ' is malformed: ' + cause.message, cause)
+      )
+    );
+  });
+
+/** Rewrites `index.json` from the bundles on disk. The result depends on nothing else. */
+export const rebuildIndex = (root: string): Effect.Effect<FixtureIndex, BundleError, Services> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const index: FixtureIndex = {
+      format: firstTaskConfig.recording.format,
+      bundles: yield* scanBundles(root),
+    };
+    yield* fs.makeDirectory(root, { recursive: true }).pipe(
+      Effect.andThen(fs.writeFileString(path.join(root, INDEX_FILE), toJsonText(index))),
+      Effect.mapError(cause => indexError(INDEX_FILE, 'cannot write: ' + cause.message, cause))
+    );
+    return index;
+  });
+
+export interface IndexCheck {
+  /** Indexed and not on disk: restore these from the committed bundle set. */
+  readonly missing: ReadonlyArray<string>;
+  /** On disk and not indexed: a bundle was added without `rebuildIndex`. */
+  readonly unindexed: ReadonlyArray<string>;
+  /** On disk with a manifest other than the indexed one. */
+  readonly changed: ReadonlyArray<string>;
+}
+
+/**
+ * Compares `index.json` with the bundles on disk. After a cache eviction or a partial
+ * checkout, `missing` names exactly the bundles to restore from the committed set.
+ */
+export const checkIndex = (root: string): Effect.Effect<IndexCheck, BundleError, Services> =>
+  Effect.gen(function* () {
+    const index = yield* readIndex(root);
+    const onDisk = new Map((yield* scanBundles(root)).map(entry => [entry.rowId, entry]));
+    const indexed = new Map(index.bundles.map(entry => [entry.rowId, entry]));
+    return {
+      missing: [...indexed.keys()].filter(rowId => !onDisk.has(rowId)),
+      unindexed: [...onDisk.keys()].filter(rowId => !indexed.has(rowId)),
+      changed: [...indexed.values()]
+        .filter(entry => {
+          const present = onDisk.get(entry.rowId);
+          return present !== undefined && present.manifestSha256 !== entry.manifestSha256;
+        })
+        .map(entry => entry.rowId),
+    };
+  });
+
+/**
+ * `ok`: indexed, on disk, and the manifest is the indexed one. `absent`: neither indexed nor
+ * on disk, so the row was never recorded. `missing`: indexed and not on disk. `unindexed`:
+ * on disk and not indexed. `changed`: the manifest is not the one the index holds.
+ */
+export type IndexState = 'ok' | 'absent' | 'missing' | 'unindexed' | 'changed';
+
+/** Where one row stands between `index.json` and the bundles on disk. */
+export const indexStateOf = (
+  root: string,
+  rowId: string
+): Effect.Effect<IndexState, BundleError, Services> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    if (!ROW_ID.test(rowId)) {
+      return yield* new BundleError({
+        kind: 'invalid-name',
+        rowId,
+        path: null,
+        message: 'not a row ID',
+      });
+    }
+    const indexed = (yield* readIndex(root)).bundles.find(entry => entry.rowId === rowId);
+    const manifestPath = path.join(root, rowId, MANIFEST_FILE);
+    const text = yield* Effect.gen(function* () {
+      if (!(yield* fs.exists(manifestPath))) return null;
+      return yield* fs.readFileString(manifestPath);
+    }).pipe(
+      Effect.mapError(
+        cause =>
+          new BundleError({
+            kind: 'io',
+            rowId,
+            path: MANIFEST_FILE,
+            message: 'cannot read: ' + cause.message,
+            cause,
+          })
+      )
+    );
+    if (text === null) return indexed === undefined ? 'absent' : 'missing';
+    if (indexed === undefined) return 'unindexed';
+    return indexed.manifestSha256 === sha256(text) ? 'ok' : 'changed';
+  });
+
+/** What an offline regrade puts in place of a bundle's verdict. */
+export interface BundleRegrade {
+  /** The source hash of the case as it is graded now. */
+  readonly caseSourceHash: string;
+  /** The verdict the current graders give the bundle's live run. */
+  readonly verdict: Recording['verdict'];
+  readonly regradedAt: string;
+}
+
+/** A regraded bundle, scrubbed and scanned, not yet on disk. */
+export interface PreparedRegrade {
+  readonly dir: string;
+  readonly rowId: string;
+  readonly manifest: Manifest;
+  /** `verdict.json`, then the manifest that vouches for it. */
+  readonly files: ReadonlyArray<PreparedFile>;
+}
+
+/**
+ * Lays out a bundle whose live run was graded again offline. `verdict.json` takes the new
+ * verdict; the manifest takes the case source hash it was graded under, the verdict in
+ * brief, `regradedAt` and the digest of the new `verdict.json`. The recorded model turns,
+ * the cassette, the judge exchanges and the trace keep their bytes and their digests.
+ * Nothing is written: `writeRegrade` does that, and `reindexBundles` then makes the index
+ * vouch for the new manifest.
+ */
+export const prepareRegrade = (
+  bundle: Bundle,
+  regrade: BundleRegrade,
+  options?: ScanOptions
+): Effect.Effect<PreparedRegrade, BundleError | UncleanError> =>
+  Effect.gen(function* () {
+    const rowId = bundle.manifest.rowId;
+    if (regrade.verdict.turns.length === 0) {
+      return yield* new BundleError({
+        kind: 'not-graded',
+        rowId,
+        path: VERDICT_FILE,
+        message: 'a regrade with no graded turn has no verdict for a replay to reproduce',
+      });
+    }
+    const clean = scrubJson(regrade, options);
+    const verdict: LiveVerdict = {
+      ...bundle.verdict,
+      passed: passed(clean.verdict),
+      turns: clean.verdict.turns,
+      funnel: clean.verdict.funnel,
+      firstAttempt: clean.verdict.firstAttempt,
+      recovered: clean.verdict.recovered,
+    };
+    const verdictText = toJsonText(verdict);
+    const {
+      lastLiveVerdict: _before,
+      regradedAt: _earlier,
+      turns,
+      files,
+      ...recordedFrom
+    } = bundle.manifest;
+    const manifest: Manifest = {
+      ...recordedFrom,
+      case: { id: recordedFrom.case.id, sourceHash: clean.caseSourceHash },
+      lastLiveVerdict: briefOf(verdict),
+      regradedAt: clean.regradedAt,
+      turns,
+      files: files.map(file =>
+        file.path === VERDICT_FILE
+          ? {
+              path: file.path,
+              sha256: sha256(verdictText),
+              bytes: new TextEncoder().encode(verdictText).length,
+            }
+          : file
+      ),
+    };
+    const encoded = yield* Schema.encodeEffect(Manifest)(manifest).pipe(
+      Effect.mapError(
+        cause =>
+          new BundleError({
+            kind: 'malformed',
+            rowId,
+            path: MANIFEST_FILE,
+            message: 'manifest is invalid: ' + cause.message,
+            cause,
+          })
+      )
+    );
+    const prepared = [
+      { path: VERDICT_FILE, text: verdictText },
+      { path: MANIFEST_FILE, text: toJsonText(encoded) },
+    ];
+    yield* Effect.forEach(
+      prepared,
+      file => assertClean(file.text, { ...options, source: file.path }),
+      { discard: true }
+    );
+    return { dir: bundle.dir, rowId, manifest, files: prepared };
+  });
+
+/** Writes a prepared regrade over the bundle it was prepared from. */
+export const writeRegrade = (
+  prepared: PreparedRegrade
+): Effect.Effect<void, BundleError, Services> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    yield* Effect.forEach(
+      prepared.files,
+      file => fs.writeFileString(path.join(prepared.dir, file.path), file.text),
+      { discard: true }
+    ).pipe(
+      Effect.mapError(
+        cause =>
+          new BundleError({
+            kind: 'io',
+            rowId: prepared.rowId,
+            path: null,
+            message: 'cannot write: ' + cause.message,
+            cause,
+          })
+      )
+    );
+  });
+
+/**
+ * Brings the index entries of the given rows up to date with their manifests on disk. Only
+ * rows the index already lists are touched: a bundle that was never promoted stays out, and
+ * every other entry keeps the manifest digest it had.
+ */
+export const reindexBundles = (
+  root: string,
+  rowIds: ReadonlyArray<string>
+): Effect.Effect<FixtureIndex, BundleError, Services> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const current = yield* readIndex(root);
+    const onDisk = new Map((yield* scanBundles(root)).map(entry => [entry.rowId, entry]));
+    const index: FixtureIndex = {
+      format: current.format,
+      bundles: current.bundles.map(entry =>
+        rowIds.includes(entry.rowId) ? (onDisk.get(entry.rowId) ?? entry) : entry
+      ),
+    };
+    yield* fs
+      .writeFileString(path.join(root, INDEX_FILE), toJsonText(index))
+      .pipe(
+        Effect.mapError(cause => indexError(INDEX_FILE, 'cannot write: ' + cause.message, cause))
+      );
+    return index;
+  });
+
+/**
+ * Accepts a graded live recording: writes its bundle and brings the index up to date.
+ * Promotions that run concurrently should be followed by one `rebuildIndex`, because each
+ * rewrites the whole index from what is on disk at that moment.
+ */
+export const promoteRecording = (
+  root: string,
+  recording: Recording,
+  options?: ScanOptions
+): Effect.Effect<{ dir: string; manifest: Manifest }, BundleError | UncleanError, Services> =>
+  Effect.gen(function* () {
+    const written = yield* writeBundle(root, recording, options);
+    yield* rebuildIndex(root);
+    return written;
+  });

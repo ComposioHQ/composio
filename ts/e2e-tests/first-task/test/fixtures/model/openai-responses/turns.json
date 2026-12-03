@@ -1,0 +1,73 @@
+{
+  "$comment": "Hand-authored. Two user turns with one tool call, plus one turn nothing asks for.",
+  "fixtures": [
+    {
+      "match": {
+        "turnIndex": 0,
+        "hasToolResult": false,
+        "userMessage": "What is the top story on Hacker News?"
+      },
+      "response": {
+        "raw": {
+          "wire": "openai-responses",
+          "json": {
+            "id": "resp_first_task_01",
+            "object": "response",
+            "model": "gpt-6.2-sol",
+            "status": "completed",
+            "output": [
+              {
+                "type": "reasoning",
+                "id": "rs_first_task_01",
+                "summary": [],
+                "encrypted_content": "ENCRYPTED-REASONING-01"
+              },
+              {
+                "type": "function_call",
+                "id": "fc_first_task_01",
+                "call_id": "call_first_task_01",
+                "name": "lookup_story",
+                "arguments": "{\"rank\":1}",
+                "status": "completed"
+              }
+            ],
+            "usage": {
+              "input_tokens": 68,
+              "output_tokens": 19,
+              "total_tokens": 87
+            }
+          }
+        }
+      }
+    },
+    {
+      "match": {
+        "turnIndex": 1,
+        "toolCallId": "call_first_task_01",
+        "toolResultContains": "\"title\":\"Show HN: First\""
+      },
+      "response": {
+        "content": "The top story is \"Show HN: First\" by pg."
+      }
+    },
+    {
+      "match": {
+        "turnIndex": 2,
+        "hasToolResult": false,
+        "userMessage": "Now give me only the author."
+      },
+      "response": {
+        "content": "pg"
+      }
+    },
+    {
+      "match": {
+        "turnIndex": 3,
+        "userMessage": "A question nobody asks."
+      },
+      "response": {
+        "content": "unused"
+      }
+    }
+  ]
+}
