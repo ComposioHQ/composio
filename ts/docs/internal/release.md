@@ -184,7 +184,7 @@ Complete these hosted prerequisites before the first release.
 1. Install a dedicated SDK release App with repository Contents, Pull requests, and Issues write, Actions read, and organization Members read. It needs no protection bypass on `next`. Set the `SDK_RELEASE_APP_SLUG` and `SDK_RELEASE_APP_CLIENT_ID` variables. Put `SDK_RELEASE_APP_PRIVATE_KEY` only in the `sdk-release-control` environment, restricted to `next`. Every release job uses this pair, except the post-publish `docs` job: it runs on the release tag, which `sdk-release-control` does not admit, so it opens the docs pin PR with the `RELEASE_BOT_*` pair. Both pairs belong to the same App.
 2. Protect `sdk-release/*` tags against creation, update, and deletion, with only this App allowed to bypass. Publishing trusts these tags, so check that an ordinary writer cannot create or move one.
 3. Create `npm-release` and `pypi-release` environments that deploy only from `sdk-release/*` tags.
-4. Register trusted publishers for `.github/workflows/sdk.release.yml` with the `npm-release` environment on every npm package, and with `pypi-release` on every PyPI package. Always set the environment: PyPI treats a publisher without one as matching any environment. On npm, enable **Allow npm dist-tag**, because the publish job moves `latest` or `next` and removes the release-only tag with `npm dist-tag`. Register within 2 days before the first release through this workflow, because npm drops a new trusted publisher that hasn't published within 2 days. **Allow npm dist-tag** can only be set on the npm website, not with the CLI. Confirm each package with `npm trust list <package>`. Keep the existing `ts.release.yml` and `py.release.yml` publishers. npm allows up to 10 trusted publishers per package and PyPI accepts several, so the `main` beta lane and core prereleases keep publishing.
+4. Register trusted publishers for `.github/workflows/sdk.release.yml` with the `npm-release` environment on every npm package, and with `pypi-release` on every PyPI package. Always set the environment: PyPI treats a publisher without one as matching any environment. On npm, enable **Allow npm dist-tag**, because the publish job moves `latest` or `next` and removes the release-only tag with `npm dist-tag`. Register within 2 days before the first release through this workflow, because npm drops a new trusted publisher that hasn't published within 2 days. **Allow npm dist-tag** can only be set on the npm website, not with the CLI. Confirm each package with `npm trust list <package>`.
 5. Restrict pushes to `sdk-release/batch-*` branches to the App. The tag step refuses heads the App did not commit, so this only prevents confusion.
 6. Keep Actions artifact retention at 30 days or more.
 
@@ -216,7 +216,3 @@ dispatch authorizes publication, with no separate approver or release credential
 
 `@composio/cli` stays excluded from Changesets. Add CLI release notes under
 `## Unreleased` in `ts/packages/cli/CHANGELOG.md`.
-
-## The 1.0 prerelease train
-
-The 1.0 prerelease train on `main` keeps `ts.release.yml`, its prerelease state, the npm `beta` dist-tag and its trusted identity. `py.release.yml` keeps build-only dispatch and core prereleases. Betas of `next` use `sdk.release.yml` instead.
