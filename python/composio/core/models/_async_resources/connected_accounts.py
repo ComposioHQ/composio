@@ -56,9 +56,10 @@ class AsyncConnectionRequest(AsyncResource):
     async def wait_for_connection(
         self, timeout: t.Optional[float] = None
     ) -> connected_account_retrieve_response.ConnectedAccountRetrieveResponse:
-        """Wait for the connection to be established."""
+        """Wait for the connection, checking once for a nonpositive timeout."""
         timeout = self.DEFAULT_WAIT_TIMEOUT if timeout is None else timeout
-        timer = asyncio.timeout(max(0.0, timeout))
+        check_once = not timeout > 0
+        timer = asyncio.timeout(None if check_once else timeout)
         poll_delay = _INITIAL_POLL_DELAY_SECONDS
         try:
             async with timer:
@@ -78,16 +79,18 @@ class AsyncConnectionRequest(AsyncResource):
                             raise exceptions.SDKError(
                                 message=f"Connection {self.id} entered terminal state {self.status!r} before becoming active"
                             )
+                    if check_once:
+                        break
                     await asyncio.sleep(delay)
                     poll_delay = min(
                         poll_delay * _POLL_DELAY_GROWTH, _MAX_POLL_DELAY_SECONDS
                     )
-        except TimeoutError as error:
+        except TimeoutError:
             if not timer.expired():
                 raise
-            raise exceptions.ComposioSDKTimeoutError(
-                message=f"Timeout while waiting for connection {self.id} to be active"
-            ) from error
+        raise exceptions.ComposioSDKTimeoutError(
+            message=f"Timeout while waiting for connection {self.id} to be active"
+        )
 
     @classmethod
     async def from_id(cls, id: str, client: AsyncHttpClient) -> te.Self:

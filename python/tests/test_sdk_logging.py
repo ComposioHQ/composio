@@ -95,7 +95,7 @@ class TestCustomLogger:
         logger, output = custom_logger
         composio = Composio(api_key="test-key", logger=logger)
 
-        assert composio.logger.logger is logger
+        assert composio.logger.logger is logger  # ty: ignore[missing-attribute]
         composio.logger.info("sdk record api_key=sdk-secret")
 
         text = output.getvalue()
@@ -358,7 +358,7 @@ class TestDeprecationWarnings:
         composio = Composio(api_key="test-key")
 
         with pytest.warns(ComposioDeprecationWarning, match="tool_router"):
-            alias = composio.tool_router
+            alias = composio.tool_router  # ty: ignore[deprecated]
 
         assert alias is composio.sessions
 

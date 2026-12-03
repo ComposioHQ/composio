@@ -9,14 +9,13 @@ import typing as t
 
 import pydantic
 import pytest
-
 from composio.client.types import Tool, tool_list_response
 from composio.utils.shared import (
     json_schema_to_model,
     validate_and_serialize_tool_arguments,
 )
 
-PROVIDERS = ("crewai", "langchain", "langgraph")
+PROVIDERS = ("core", "crewai", "langchain", "langgraph")
 
 
 @pytest.fixture(autouse=True)
@@ -67,11 +66,23 @@ def _wrap(name: str, input_parameters: t.Dict[str, t.Any]):
         received.append(arguments)
         return {"successful": True, "data": arguments, "error": None}
 
+    if name == "core":
+        args_schema = json_schema_to_model(input_parameters)
+
+        def invoke(arguments):
+            return execute_tool(
+                "TEST_TOOL",
+                validate_and_serialize_tool_arguments(args_schema, arguments),
+            )
+
+        return invoke, received
     wrapped = _provider(name).wrap_tool(_make_tool(input_parameters), execute_tool)
     return wrapped, received
 
 
 def _run(name: str, wrapped: t.Any, arguments: t.Dict[str, t.Any]):
+    if name == "core":
+        return wrapped(arguments)
     if name == "crewai":
         return wrapped.run(**arguments)
     return wrapped.run(arguments)
@@ -522,10 +533,16 @@ def test_provider_serialization_validates_pattern_only_schemas(name: str):
     )
 
     _run(name, wrapped, {"count_valid": 2})
-    invalid_result = _run(name, wrapped, {"count_invalid": "not-an-integer"})
+    if name == "core":
+        with pytest.raises(pydantic.ValidationError):
+            _run(name, wrapped, {"count_invalid": "not-an-integer"})
+        invalid_result = None
+    else:
+        invalid_result = _run(name, wrapped, {"count_invalid": "not-an-integer"})
 
     assert received == [{"count_valid": 2}]
     if name == "crewai":
+        assert invalid_result is not None
         assert invalid_result["successful"] is False
         assert invalid_result["data"] is None
 
@@ -628,11 +645,7 @@ def _matrix_call(row: str, input_parameters: t.Dict[str, t.Any], arguments):
     provider = _matrix_provider(row)
     tool = _make_tool(input_parameters)
     wrapped = provider.wrap_tool(tool, execute_tool)
-    try:
-        result = _matrix_invoke(row, provider, wrapped, arguments)
-    except pydantic.ValidationError as error:
-        # Gemini's callable raises; google-genai reports it back to the model.
-        result = error
+    result = _matrix_invoke(row, provider, wrapped, arguments)
     return received, result
 
 
@@ -641,11 +654,53 @@ def _matrix_invoke(row: str, provider, wrapped, arguments):
         result = wrapped.run(**arguments)
     elif row in ("langchain", "langgraph"):
         result = wrapped.invoke(arguments)
+    elif row == "langgraph_toolnode":
+        from langchain_core.messages import AIMessage
+        from langgraph.graph import MessagesState, StateGraph
+        from langgraph.prebuilt import ToolNode
+
+        graph = StateGraph(MessagesState)  # ty: ignore[invalid-argument-type]
+        graph.add_node("tools", ToolNode([wrapped]))
+        graph.set_entry_point("tools")
+        graph.set_finish_point("tools")
+        result = graph.compile().invoke(
+            {
+                "messages": [
+                    AIMessage(
+                        content="",
+                        tool_calls=[
+                            {
+                                "name": wrapped.name,
+                                "args": arguments,
+                                "id": "schema-contract-call",
+                            }
+                        ],
+                    )
+                ]
+            }
+        )
     elif row == "langchain_async":
         result = asyncio.run(wrapped.ainvoke(arguments))
     elif row == "gemini":
-        # Gemini's automatic function calling invokes the callable directly.
-        result = wrapped(**arguments)
+        from google.genai import types
+
+        response = types.GenerateContentResponse(
+            candidates=[
+                types.Candidate(
+                    content=types.Content(
+                        parts=[
+                            types.Part(
+                                function_call=types.FunctionCall(
+                                    name=wrapped.function_declarations[0].name,
+                                    args=arguments,
+                                )
+                            )
+                        ]
+                    )
+                )
+            ]
+        )
+        result = provider.handle_response(response, tools=[wrapped])
     elif row == "autogen":
         from autogen_core import CancellationToken
 
@@ -673,6 +728,8 @@ def _matrix_invoke(row: str, provider, wrapped, arguments):
         result = asyncio.run(wrapped.run_async(args=arguments, tool_context=context))
     elif row == "llamaindex":
         result = wrapped.call(**arguments)
+    elif row == "llamaindex_async":
+        result = asyncio.run(wrapped.acall(**arguments))
     elif row == "openai_agents":
         result = asyncio.run(wrapped.on_invoke_tool(None, json.dumps(arguments)))
     else:  # pragma: no cover - guarded by MATRIX_PROVIDERS
@@ -831,8 +888,13 @@ def _rejection_error(row: str, result: t.Any) -> t.Optional[str]:
         assert result == "Tool input validation error"
         return None
     if row == "gemini":
-        assert isinstance(result, pydantic.ValidationError)
-        return str(result)
+        # handle_response returns the validation error to the model as a
+        # repair response rather than raising.
+        parts, handled = result
+        assert handled is True and len(parts) == 1
+        response = parts[0].function_response.response
+        assert response["error"] == "Invalid tool arguments"
+        return response["details"]
     if row == "autogen_ag2":
         # AG2 returns the tool result serialized into the function message.
         result = ast.literal_eval(result["content"])
@@ -998,7 +1060,7 @@ def test_autogen_run_json_logs_the_tool_call(caplog: pytest.LogCaptureFixture):
     [
         (
             PRESERVATION_CASES["root_free_form"][0],
-            {"additionalProperties": True},
+            {"additionalProperties": None},
         ),
         (
             REJECTION_CASES["pattern_property_type"][0],
@@ -1020,6 +1082,8 @@ def test_autogen_schema_mirrors_root_openness(
     parameters = wrapped.schema["parameters"]
 
     assert {key: parameters.get(key) for key in expected} == expected
+    if expected.get("additionalProperties") is None:
+        assert "additionalProperties" not in parameters
 
 
 @pytest.mark.parametrize(
@@ -1050,9 +1114,8 @@ async def test_async_framework_executes_on_client_loop(row, anyio_backend):
         return {"successful": True, "data": arguments, "error": None}
 
     schema, arguments = PRESERVATION_CASES["nested_free_form"]
-    wrapped = _matrix_provider(row).wrap_tool(
-        _make_tool(schema), AsyncToolCallback(execute)
-    )
+    provider = _matrix_provider(row)
+    wrapped = provider.wrap_tool(_make_tool(schema), AsyncToolCallback(execute))
     if row in {"langchain", "langgraph"}:
         await wrapped.ainvoke(arguments)
     elif row == "crewai":
@@ -1068,7 +1131,22 @@ async def test_async_framework_executes_on_client_loop(row, anyio_backend):
 
         await wrapped.run_json(arguments, CancellationToken())
     else:
-        await wrapped(**arguments)
+        from google.genai import types
+
+        response = types.GenerateContentResponse(
+            candidates=[
+                types.Candidate(
+                    content=types.Content(
+                        parts=[
+                            types.Part.from_function_call(
+                                name="TEST_TOOL", args=arguments
+                            )
+                        ]
+                    )
+                )
+            ]
+        )
+        await provider.ahandle_response(response, tools=[wrapped])
     assert received == [("TEST_TOOL", arguments)]
 
 

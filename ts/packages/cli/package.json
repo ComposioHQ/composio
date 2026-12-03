@@ -83,6 +83,7 @@
     "extract-zip": "^2.0.1",
     "fast-string-width": "^3.0.2",
     "json5": "^2.2.3",
+    "knotkit": "catalog:",
     "mime": "^4.1.2",
     "open": "^11.0.4",
     "picocolors": "catalog:",
@@ -90,6 +91,7 @@
     "semver": "^7.8.6",
     "source-map-js": "^1.2.4",
     "uniku": "^0.9.0",
+    "xz-decompress": "0.2.3",
     "zod": "catalog:"
   },
   "gitHead": "4fae6e54d5c150fba955cc5fa314281da5a1e064",

@@ -11,7 +11,7 @@ import httpx
 import pytest
 from composio_client import ProjectAuth
 
-from composio import exceptions
+from composio import AsyncComposio, exceptions
 from composio.client._async import AsyncHttpClient
 from composio.core.models._async_resources import (
     AsyncConnectionRequest,
@@ -41,6 +41,30 @@ def test_resource_uses_native_transport_and_project_identity():
             provider="test-async", auth=ProjectAuth("unused"), http_client=http
         ) as client:
             assert await AsyncToolkits(client).get() == []
+
+    asyncio.run(exercise())
+
+
+def test_reopened_session_exposes_the_returned_assistive_prompt():
+    def respond(request):
+        return httpx.Response(
+            200,
+            json={
+                "session_id": "sess_1",
+                "config": {"user_id": "u", "preload": {"tools": []}},
+                "config_version": 1,
+                "mcp": {"type": "http", "url": "https://example.invalid/mcp"},
+                "experimental": {"assistive_prompt": "Use local time."},
+            },
+        )
+
+    async def exercise():
+        http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+        async with AsyncComposio(
+            api_key="unused", allow_tracking=False, http_client=http
+        ) as client:
+            session = await client.use("sess_1")
+            assert session.experimental.assistive_prompt == "Use local time."
 
     asyncio.run(exercise())
 
@@ -94,21 +118,31 @@ def test_connection_deadline_interrupts_http_client_retries():
 
 
 @pytest.mark.parametrize(
-    "status,error",
+    "timeout,status,error",
     [
-        ("EXPIRED", exceptions.SDKError),
-        ("INITIATED", exceptions.ComposioSDKTimeoutError),
+        (0, "ACTIVE", None),
+        (-1, "ACTIVE", None),
+        (0, "EXPIRED", exceptions.SDKError),
+        (0, "INITIATED", exceptions.ComposioSDKTimeoutError),
     ],
 )
-def test_connection_wait_fails_with_sync_error_types(status, error):
+def test_nonpositive_connection_timeout_checks_current_status_once(
+    timeout, status, error
+):
     async def exercise():
+        async def retrieve(*, nanoid):
+            await asyncio.sleep(0)
+            return SimpleNamespace(status=status)
+
         client = Mock()
-        client.connected_accounts.retrieve = AsyncMock(
-            return_value=SimpleNamespace(status=status)
-        )
-        request = AsyncConnectionRequest("ca_1", "INITIATED", None, client)
-        with pytest.raises(error):
-            await request.wait_for_connection(timeout=0)
+        client.connected_accounts.retrieve = AsyncMock(side_effect=retrieve)
+        request = AsyncConnectionRequest("ca_1", "INITIALIZING", None, client)
+        if error is None:
+            assert (await request.wait_for_connection(timeout=timeout)).status == status
+        else:
+            with pytest.raises(error):
+                await request.wait_for_connection(timeout=timeout)
+        client.connected_accounts.retrieve.assert_awaited_once_with(nanoid="ca_1")
         assert request.status == status
 
     asyncio.run(exercise())
@@ -220,10 +254,48 @@ def test_realtime_listener_recovers_after_a_failed_resubscribe(monkeypatch):
         await reconnect()
         assert not subscription.is_alive()
 
+        await subscription.restart()
+        waiting = asyncio.create_task(subscription.wait_forever())
+        await asyncio.sleep(0)
+        assert not waiting.done()
         pusher.subscribe.side_effect = None
         await reconnect()
         assert subscription.is_alive()
         await triggers.aclose()
+        await asyncio.wait_for(waiting, timeout=2)
+
+    asyncio.run(exercise())
+
+
+def test_closing_triggers_stops_other_listeners_after_disconnect_failure(monkeypatch):
+    async def exercise():
+        pushers = [Mock(), Mock()]
+        disconnects = Mock(side_effect=[RuntimeError("disconnect failed"), None])
+        for pusher in pushers:
+            pusher.disconnect.side_effect = disconnects
+            pusher.connect.side_effect = lambda p=pusher: (
+                p.connection.bind.call_args.args[1]("{}")
+            )
+        monkeypatch.setattr(
+            "composio.core.models._async_resources.subscription._new_realtime_pusher",
+            Mock(side_effect=pushers),
+        )
+        client = Mock()
+        client._logger.logger = logging.getLogger("test-async-trigger")
+        client.get = AsyncMock(
+            return_value=SimpleNamespace(
+                project_id="p1", pusher_cluster="eu", pusher_key="unused"
+            )
+        )
+        triggers = AsyncTriggers(client)
+        first = await triggers.subscribe(timeout=1)
+        second = await triggers.subscribe(timeout=1)
+        with pytest.raises(RuntimeError, match="disconnect failed"):
+            await triggers.aclose()
+        assert not first.is_alive()
+        assert not second.is_alive()
+        for pusher in pushers:
+            pusher.disconnect.assert_called_once()
 
     asyncio.run(exercise())
 

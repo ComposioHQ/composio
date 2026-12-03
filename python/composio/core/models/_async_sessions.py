@@ -406,7 +406,10 @@ class AsyncToolRouter(
         )
         files_mount = AsyncToolRouterSessionFilesMount(self._client, session.session_id)
         experimental_response = AsyncToolRouterSessionExperimental(
-            files=files_mount, assistive_prompt=None
+            files=files_mount,
+            assistive_prompt=session.experimental.assistive_prompt
+            if session.experimental
+            else None,
         )
         session_cls: t.Type[AsyncToolRouterSession[TTool, TToolCollection]] = (
             AsyncToolRouterSessionWithMcp if mcp else AsyncToolRouterSession
@@ -530,11 +533,8 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
             )
         if issubclass(type(self._provider), NonAgenticProvider):
             return t.cast(
-                TToolCollection,
-                t.cast(
-                    NonAgenticProvider[TTool, TToolCollection], self._provider
-                ).wrap_tools(tools=router_tools),
-            )
+                NonAgenticProvider[TTool, TToolCollection], self._provider
+            ).wrap_tools(tools=router_tools)
         if self._has_custom_tools():
             execute_fn = self._create_routing_execute_fn(tools_model, modifiers)
         else:
@@ -542,11 +542,10 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
                 tools_model, modifiers=modifiers
             )
         return t.cast(
-            TToolCollection,
-            t.cast(AgenticProvider[TTool, TToolCollection], self._provider).wrap_tools(
-                tools=router_tools,
-                execute_tool=bind_execution_target(AsyncToolCallback(execute_fn), self),
-            ),
+            AgenticProvider[TTool, TToolCollection], self._provider
+        ).wrap_tools(
+            tools=router_tools,
+            execute_tool=bind_execution_target(AsyncToolCallback(execute_fn), self),
         )
 
     def _create_routing_execute_fn(
@@ -630,7 +629,7 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
             async with limit:
                 return idx, await self._run_local(entry, parsed[idx]["arguments"])
 
-        async def remote() -> tuple[dict[str, t.Any] | None, str | None]:
+        async def remote(items: list) -> tuple[dict[str, t.Any] | None, str | None]:
             if not remote_indices:
                 return None, None
             async with limit:
@@ -638,7 +637,7 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
                     execute = self._tool_router_backend_execute(tools_model)
                     payload = {
                         **input_args,
-                        "tools": [tool_items[i] for i in remote_indices],
+                        "tools": [items[i] for i in remote_indices],
                     }
                     return await execute(COMPOSIO_MULTI_EXECUTE_TOOL, payload), None
                 except exceptions.ToolInputRequiredError:
@@ -651,7 +650,7 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
         local_tasks = [
             asyncio.create_task(local(idx, entry)) for idx, entry in local_items
         ]
-        remote_task = asyncio.create_task(remote())
+        remote_task = asyncio.create_task(remote(tool_items))
         await asyncio.gather(*local_tasks, remote_task, return_exceptions=True)
         local_results = [task.result() for task in local_tasks]
         remote_result, remote_error_message = remote_task.result()
@@ -930,7 +929,24 @@ class _WorkerSessionContext:
         self.user_id = user_id
         self._custom_tools_map = custom_tools_map
         self._remote = AsyncToolCallback(session.execute)
-        self.proxy_execute = AsyncToolCallback(session.proxy_execute)
+        self._proxy_execute = AsyncToolCallback(session.proxy_execute)
+
+    def proxy_execute(
+        self,
+        *,
+        toolkit: str,
+        endpoint: str,
+        method: t.Literal["GET", "POST", "PUT", "DELETE", "PATCH"],
+        body: t.Any = None,
+        parameters: t.Optional[t.List[t.Dict[str, t.Any]]] = None,
+    ) -> ToolRouterSessionProxyExecuteResponse:
+        return self._proxy_execute(
+            toolkit=toolkit,
+            endpoint=endpoint,
+            method=method,
+            body=body,
+            parameters=parameters,
+        )
 
     def execute(
         self, tool_slug: str, arguments: dict[str, t.Any]

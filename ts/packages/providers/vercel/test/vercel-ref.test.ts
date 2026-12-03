@@ -122,8 +122,10 @@ describe('VercelProvider regression: $ref in JSON Schema', () => {
     expect((await schema.validate({ message: 42 })).success).toBe(false);
   });
 
-  it('does not throw when $ref points into an undeclared $defs block', () => {
-    expect(() => provider.wrapTool(danglingRefTool, executeToolFn)).not.toThrow();
+  it('rejects unresolved references at construction', () => {
+    expect(() => provider.wrapTool(danglingRefTool, executeToolFn)).toThrow(
+      /unresolved.*reference/i
+    );
   });
 
   it('does not throw on a self-referential $defs schema', () => {

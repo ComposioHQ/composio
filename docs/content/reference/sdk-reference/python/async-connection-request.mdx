@@ -16,7 +16,7 @@ description: "Async counterpart to ConnectionRequest."
 
 ### wait_for_connection()
 
-Wait for the connection to be established.
+Wait for the connection, checking once for a nonpositive timeout.
 
 ```python signature
 async def wait_for_connection(timeout: float | None = ...) -> connected_account_retrieve_response.ConnectedAccountRetri...

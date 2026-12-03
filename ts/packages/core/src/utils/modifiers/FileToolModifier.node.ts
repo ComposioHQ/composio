@@ -3,6 +3,7 @@ import {
   ToolExecuteParams,
   ToolExecuteResponse,
   JSONSchemaProperty,
+  JSONSchemaValue,
 } from '../../types/tool.types';
 import ComposioClient from '@composio/client';
 import logger from '../logger';
@@ -24,6 +25,7 @@ import {
 import {
   DELETE_VALUE,
   findSchemaVariantWithFileProperty,
+  fileArrayItemSchema,
   getSchemaVariants,
   isEmptyFileValue,
   isPlainObject,
@@ -32,6 +34,7 @@ import {
 } from './FileToolModifier.utils.neutral';
 import { dereferenceJsonSchema } from '../jsonSchema';
 import { withCancellation } from '../cancellation';
+import { jsonSchemaDraft } from '@composio/json-schema-to-zod/schema-policy';
 
 /**
  * Inlines internal `$ref` pointers so the file walkers below can see the
@@ -208,9 +211,11 @@ const downloadS3File = async (
  */
 const hydrateDownloads = async (
   value: unknown,
-  schema: JSONSchemaProperty | undefined,
-  ctx: { toolSlug: string; fileDownloadDir?: string; signal?: AbortSignal }
+  schema: JSONSchemaValue | undefined,
+  ctx: { toolSlug: string; fileDownloadDir?: string; signal?: AbortSignal },
+  draft = jsonSchemaDraft(schema)
 ): Promise<unknown> => {
+  if (typeof schema === 'boolean') schema = undefined;
   // ──────────────────────────────────────────────────────────────────────────
   // 1. Direct S3 reference (data-driven detection)
   // ──────────────────────────────────────────────────────────────────────────
@@ -234,14 +239,15 @@ const hydrateDownloads = async (
     const downloadableVariant = findSchemaVariantWithFileProperty(
       schema,
       'file_downloadable',
-      value
+      value,
+      draft
     );
     if (downloadableVariant) {
-      return hydrateDownloads(value, downloadableVariant, ctx);
+      return hydrateDownloads(value, downloadableVariant, ctx, draft);
     }
 
     // If no downloadable variants found, still traverse the value for s3url objects
-    return hydrateDownloads(value, undefined, ctx);
+    return hydrateDownloads(value, undefined, ctx, draft);
   }
 
   // ──────────────────────────────────────────────────────────────────────────
@@ -251,7 +257,7 @@ const hydrateDownloads = async (
     const pairs = await Promise.all(
       Object.entries(value).map(async ([k, v]) => [
         k,
-        await hydrateDownloads(v, schema?.properties?.[k], ctx),
+        await hydrateDownloads(v, schema?.properties?.[k], ctx, draft),
       ])
     );
     return Object.fromEntries(pairs);
@@ -261,14 +267,10 @@ const hydrateDownloads = async (
   // 5. Array → traverse each item
   // ──────────────────────────────────────────────────────────────────────────
   if (Array.isArray(value)) {
-    const itemSchema = schema?.items
-      ? Array.isArray(schema.items)
-        ? schema.items[0]
-        : schema.items
-      : undefined;
-
     return Promise.all(
-      value.map(item => hydrateDownloads(item, itemSchema as JSONSchemaProperty | undefined, ctx))
+      value.map((item, index) =>
+        hydrateDownloads(item, schema && fileArrayItemSchema(schema, index, draft), ctx, draft)
+      )
     );
   }
 
@@ -299,7 +301,10 @@ export class FileToolModifier {
     }
 
     const inputParameters = resolveFileSchema(schema.inputParameters)!;
-    const properties = transformProperties(inputParameters.properties!);
+    const properties = transformProperties(
+      inputParameters.properties!,
+      jsonSchemaDraft(inputParameters)
+    );
 
     return {
       ...schema,

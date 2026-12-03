@@ -37,7 +37,7 @@ _environment = os.getenv("ENVIRONMENT", "development")
 
 
 @contextmanager
-def _trace_invocation(name: str, provider: str) -> t.Iterator[None]:
+def _trace_invocation(name: str, provider: str) -> t.Generator[None, None, None]:
     start = time.monotonic()
     event = create_event(
         type="metric",
@@ -45,7 +45,7 @@ def _trace_invocation(name: str, provider: str) -> t.Iterator[None]:
         timestamp=time.time(),
         props={},
         source={
-            "environment": _environment,  # type: ignore[typeddict-item]  # Preserve deployment-provided environment labels.
+            "environment": _environment,
             "language": "python",
             "service": "sdk",
             "version": __version__,

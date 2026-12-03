@@ -12,16 +12,23 @@ import typing as t
 from claude_agent_sdk import (
     McpSdkServerConfig,
     SdkMcpTool,
-    create_sdk_mcp_server,
 )
 from claude_agent_sdk import (
     tool as sdk_tool,
 )
+from mcp.server import Server
+from mcp.types import CallToolResult, TextContent
+from mcp.types import Tool as McpTool
 
 from composio.core.provider import AgenticProvider
 from composio.core.provider.agentic import AgenticProviderExecuteFn
 from composio.types import Tool
-from composio.utils.shared import alias_tool_input_schema, normalize_tool_arguments
+from composio.utils.shared import (
+    alias_tool_input_schema,
+    json_schema_to_model,
+    normalize_tool_arguments,
+    validate_and_serialize_tool_arguments,
+)
 
 
 class ClaudeAgentSDKProvider(
@@ -94,16 +101,22 @@ class ClaudeAgentSDKProvider(
             A Claude Agent SDK MCP tool definition
         """
         aliases = alias_tool_input_schema(tool.input_parameters or {})
+        args_model = json_schema_to_model(aliases.schema, skip_default=False)
+        schema = args_model.model_json_schema()
 
         @sdk_tool(
             tool.slug,
             tool.description or f"Execute {tool.slug}",
-            aliases.schema,
+            schema,
         )
         async def tool_handler(args: t.Dict[str, t.Any]) -> t.Dict[str, t.Any]:
             """Execute the Composio tool with the given arguments."""
             try:
-                arguments = aliases.restore_arguments(normalize_tool_arguments(args))
+                arguments = aliases.restore_arguments(
+                    validate_and_serialize_tool_arguments(
+                        args_model, normalize_tool_arguments(args)
+                    )
+                )
                 async_execute = getattr(type(execute_tool), "aexecute", None)
                 if async_execute is None:
                     result = await asyncio.to_thread(execute_tool, tool.slug, arguments)
@@ -121,6 +134,7 @@ class ClaudeAgentSDKProvider(
                 }
             except Exception as e:
                 return {
+                    "is_error": True,
                     "content": [
                         {
                             "type": "text",
@@ -132,7 +146,7 @@ class ClaudeAgentSDKProvider(
                                 }
                             ),
                         }
-                    ]
+                    ],
                 }
 
         return tool_handler
@@ -189,8 +203,44 @@ class ClaudeAgentSDKProvider(
                 print(message)
             ```
         """
-        return create_sdk_mcp_server(
-            name=self.server_name,
-            version=self.server_version,
-            tools=wrapped_tools,
-        )
+        tools_by_name = {tool.name: tool for tool in wrapped_tools}
+        declarations = [
+            McpTool.model_validate(
+                {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "inputSchema": tool.input_schema,
+                    "annotations": tool.annotations,
+                }
+            )
+            for tool in wrapped_tools
+        ]
+
+        async def call_tool(name: str, arguments: t.Dict[str, t.Any]) -> CallToolResult:
+            try:
+                wrapped = tools_by_name.get(name)
+                if wrapped is None:
+                    raise ValueError(f"Tool '{name}' not found")
+                result = await wrapped.handler(arguments)
+                return CallToolResult.model_validate(
+                    {
+                        "content": result.get("content", []),
+                        "isError": result.get("is_error", False),
+                    }
+                )
+            except Exception as error:
+                return CallToolResult(
+                    content=[TextContent(type="text", text=str(error))], isError=True
+                )
+
+        # The wrapped handler validates the authoritative Composio schema.
+        # MCP/SDK revalidation uses a different JSON Schema profile (including
+        # binary-float multipleOf), so register through MCP's public APIs.
+        server = Server(self.server_name, version=self.server_version)
+
+        async def list_tools() -> list[McpTool]:
+            return declarations
+
+        server.list_tools()(list_tools)
+        server.call_tool(validate_input=False)(call_tool)
+        return McpSdkServerConfig(type="sdk", name=self.server_name, instance=server)

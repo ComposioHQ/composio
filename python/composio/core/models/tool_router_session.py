@@ -383,15 +383,12 @@ class _LocalSessionTools:
 
             tool = self._custom_tool_entry_to_tool(entry)
             if modifiers is not None:
-                tool = t.cast(
-                    Tool,
-                    apply_modifier_by_type(
-                        modifiers=modifiers,
-                        toolkit=tool.toolkit.slug,
-                        tool=tool.slug,
-                        type="schema",
-                        schema=tool,
-                    ),
+                tool = apply_modifier_by_type(
+                    modifiers=modifiers,
+                    toolkit=tool.toolkit.slug,
+                    tool=tool.slug,
+                    type="schema",
+                    schema=tool,
                 )
             tools.append(tool)
 
@@ -710,7 +707,7 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
                 t.cast(
                     NonAgenticProvider[TTool, TToolCollection], self._provider
                 ).wrap_tools(tools=router_tools),
-            )
+            )  # ty: ignore[redundant-cast]
 
         # For agentic providers: if custom tools are bound, create a routing
         # execute function that intercepts COMPOSIO_MULTI_EXECUTE_TOOL
@@ -727,7 +724,7 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
                 tools=router_tools,
                 execute_tool=bind_execution_target(execute_fn, self),
             ),
-        )
+        )  # ty: ignore[redundant-cast]
 
     def _create_routing_execute_fn(
         self,
@@ -1340,16 +1337,17 @@ def _merge_multi_execute_results(
     # Build local result entries matching backend format
     local_entries = []
     for idx, result in local_results:
+        response: dict[str, t.Any] = {
+            "successful": result["successful"],
+            "data": result["data"],
+        }
         local_entry: t.Dict[str, t.Any] = {
-            "response": {
-                "successful": result["successful"],
-                "data": result["data"],
-            },
+            "response": response,
             "tool_slug": parsed[idx]["tool_slug"],
             "index": idx,
         }
         if result.get("error"):
-            local_entry["response"]["error"] = result["error"]
+            response["error"] = result["error"]
             local_entry["error"] = result["error"]
         local_entries.append(local_entry)
 

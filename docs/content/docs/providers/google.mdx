@@ -282,7 +282,7 @@ Invalid arguments return an error result to the agent: `{"successful": false, "e
 
 Python ADK builds tool declarations from named parameters, so a wholly free-form argument object isn't advertised as open and the model may omit its keys. Free-form objects nested under a declared argument work with ADK.
 
-The TypeScript provider sends the tool's JSON Schema to Gemini as is, with `$ref` pointers inlined, so free-form argument objects stay open and optional arguments stay optional. It forwards the model's arguments to Composio without validating them first.
+The TypeScript provider sends the tool's JSON Schema to Gemini with its `$defs` and `$ref` pointers kept, so free-form argument objects stay open and optional arguments stay optional. Objects with named properties are closed unless the schema allows other keys. It validates the model's arguments against the schema before the tool runs; invalid arguments fail the call without reaching Composio.
 
 </IntegrationContent>
 

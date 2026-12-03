@@ -6,7 +6,8 @@
 - `python/tests/`: pytest coverage.
 - `python/providers/`: provider packages.
 - `python/scripts/`: release and maintenance scripts.
-- `python/config/`: Ruff, pytest, and mypy config.
+- `python/config/`: Ruff and pytest config.
+- `python/ty.toml`: Python type checking config.
 
 ## Patterns
 

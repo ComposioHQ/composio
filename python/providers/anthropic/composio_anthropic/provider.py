@@ -10,7 +10,6 @@ from anthropic.types.cache_control_ephemeral_param import CacheControlEphemeralP
 from anthropic.types.message import Message as ToolsBetaMessage
 from anthropic.types.tool_param import ToolParam
 from anthropic.types.tool_use_block import ToolUseBlock
-
 from composio.core.provider import NonAgenticProvider, ToolCallSession
 from composio.types import Modifiers, Tool, ToolExecutionResponse
 from composio.utils.shared import (
@@ -221,7 +220,7 @@ class AnthropicProvider(
             response = ToolsBetaMessage(**response)
         for content in response.content:
             if isinstance(content, (ToolUseBlock, BetaToolUseBlock)):
-                yield content
+                yield t.cast(ToolUseBlock, content)
 
     def _arguments(self, tool_call: ToolUseBlock) -> dict[str, t.Any]:
         # Models occasionally emit tool input as a JSON string rather than a dict (issue #2406).

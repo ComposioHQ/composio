@@ -69,10 +69,10 @@ class AsyncTriggers(AsyncResource, _WebhookParser):
 
     async def list_active(
         self,
-        trigger_ids: t.Optional[list[str]] = None,
-        trigger_names: t.Optional[list[str]] = None,
-        auth_config_ids: t.Optional[list[str]] = None,
-        connected_account_ids: t.Optional[list[str]] = None,
+        trigger_ids: t.Optional[t.List[str]] = None,
+        trigger_names: t.Optional[t.List[str]] = None,
+        auth_config_ids: t.Optional[t.List[str]] = None,
+        connected_account_ids: t.Optional[t.List[str]] = None,
         show_disabled: t.Optional[bool] = None,
         limit: t.Optional[int] = None,
         cursor: t.Optional[str] = None,
@@ -93,7 +93,7 @@ class AsyncTriggers(AsyncResource, _WebhookParser):
         *,
         cursor: t.Optional[str] = None,
         limit: t.Optional[int] = None,
-        toolkit_slugs: t.Optional[list[str]] = None,
+        toolkit_slugs: t.Optional[t.List[str]] = None,
     ):
         """List all the trigger types."""
         return await self._client.triggers_types.list(
@@ -190,9 +190,16 @@ class AsyncTriggers(AsyncResource, _WebhookParser):
         for connection in connections:
             connection.cancel()
         await asyncio.gather(*connections, return_exceptions=True)
+        first_error = None
         for subscription in tuple(self._subscriptions):
-            await subscription.stop()
+            try:
+                await subscription.stop()
+            except Exception as error:
+                if first_error is None:
+                    first_error = error
             self._subscriptions.discard(subscription)
+        if first_error is not None:
+            raise first_error
 
     def verify_webhook(
         self,

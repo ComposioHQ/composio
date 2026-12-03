@@ -1,13 +1,13 @@
 """
 Type inference verification tests for the Composio SDK.
 
-This file verifies that type checkers (mypy) correctly infer
+This file verifies that ty correctly infers
 provider-specific return types from `Composio.tools.get()`.
 
 **This file is NOT executed at runtime.** It is analyzed statically by type
 checkers to verify that type inference works correctly.
 
-Run: mypy tests/test_type_inference.py
+Run: ty check tests/test_type_inference.py
 
 Requirements:
     - composio (core SDK)
@@ -150,7 +150,8 @@ def test_auth_config_response_types() -> None:
         assert_type(deleted.revoke_job_id, str | None)
         assert_type(enabled.success, bool)
         assert_type(disabled.message, str)
-        assert_type(custom.model_dump(), dict[str, Any])
+        # ty reports Unknown for Pydantic's BaseModel.model_dump().
+        assert_type(custom.model_dump(), dict[str, Any])  # ty: ignore[type-assertion-failure]
 
 
 def test_auth_config_create_option_types() -> None:

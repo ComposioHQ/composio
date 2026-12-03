@@ -20,7 +20,7 @@ agent = Agent(
     mcps=[
         MCPServerHTTP(
             url=session.mcp.url,
-            headers=session.mcp.headers,  # type: ignore[arg-type]  # headers is typed Dict[str, Optional[str]]; the SDK always populates it with str values
+            headers=session.mcp.headers,  # type: ignore[arg-type]  # headers is typed Dict[str, Optional[str]]; the SDK always populates it with str values  # ty: ignore[invalid-argument-type]
         )
     ],
 )

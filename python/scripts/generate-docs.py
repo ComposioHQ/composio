@@ -917,7 +917,7 @@ def main():
         cls = config["cls"]
         print(f"  Processing {class_name}...")
 
-        info = extract_class_info(cls, class_name, {"access": config["access"]})
+        info = extract_class_info(cls, class_name, {"access": config["access"]})  # ty: ignore[invalid-argument-type]
 
         mdx = generate_class_mdx(info, property_links.get(class_name))
 
@@ -982,7 +982,7 @@ def main():
 
     print(f"\nDone! Generated {len(documented_classes)} class docs + index")
     print(f"  Classes: {', '.join(c['name'] for c in documented_classes)}")
-    print(f"  Decorators: {', '.join(d['name'] for d in decorators)}")
+    print(f"  Decorators: {', '.join(d['name'] for d in decorators)}")  # ty: ignore[no-matching-overload]
 
 
 if __name__ == "__main__":

@@ -1,3 +1,5 @@
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
+import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
 /**
  * Llamaindex Provider
  *
@@ -13,15 +15,13 @@ import {
   McpServerGetResponse,
   McpUrlResponse,
   deduplicateJsonSchemaRequiredArrays,
-  dereferenceJsonSchema,
-  jsonSchemaToZodSchema,
   normalizeToolArguments,
 } from '@composio/core';
 import { FunctionTool, type tool as createLlamaindexTool } from 'llamaindex';
 
 export type LlamaindexTool = ReturnType<typeof createLlamaindexTool>;
 type LlamaindexToolParameters = ConstructorParameters<
-  typeof FunctionTool<Record<string, unknown>, Promise<string>>
+  typeof FunctionTool<unknown, Promise<string>>
 >[1]['parameters'];
 export type LlamaindexToolCollection = Array<LlamaindexTool>;
 
@@ -40,27 +40,29 @@ export class LlamaindexProvider extends BaseAgenticProvider<
   wrapTool(tool: Tool, executeTool: ExecuteToolFn): LlamaindexTool {
     // The model sees the tool's JSON Schema as is, so keywords a Zod schema
     // cannot carry (`format`, `contentEncoding`, `contentMediaType`, `default`,
-    // ...) reach it; LlamaIndex validates the arguments with the Zod schema
-    // built from the same JSON Schema. The Zod converter does not follow $ref,
-    // so inline the definitions first, then canonicalize the required arrays
-    // the inlined definitions brought along.
+    // ...) reach it. LlamaIndex only warns when its native validation fails,
+    // so the execution callback also enforces the complete input contract.
     const parameters = deduplicateJsonSchemaRequiredArrays(
-      dereferenceJsonSchema(tool.inputParameters ?? {}, { onUnresolved: 'sentinel' })
+      prepareJsonSchemaObjectPolicy(tool.inputParameters ?? {})
     );
-    const execute = async (input: Record<string, unknown>) => {
+    const validator = jsonSchemaToZod(parameters as JsonSchema);
+    const execute = async (input: unknown) => {
       // Models occasionally emit tool input as a JSON string rather than an object (issue #2406).
-      const result = await executeTool(tool.slug, normalizeToolArguments(input, tool.slug));
+      const result = await executeTool(
+        tool.slug,
+        await validator.parseAsync(normalizeToolArguments(input, tool.slug))
+      );
       return JSON.stringify(result);
     };
-    return new FunctionTool(
+    return new FunctionTool<unknown, Promise<string>>(
       execute,
       {
         name: tool.slug,
         description: tool.description ?? tool.name ?? '',
         parameters: parameters as LlamaindexToolParameters,
       },
-      jsonSchemaToZodSchema(parameters)
-    ) as unknown as LlamaindexTool;
+      validator
+    );
   }
 
   /**

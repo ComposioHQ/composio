@@ -19,6 +19,7 @@ import {
 import { McpUrlResponse, McpServerGetResponse } from '../types/mcp.types';
 import { normalizeToolArguments } from '../utils/toolArguments';
 import { deduplicateJsonSchemaRequiredArrays } from '../utils/jsonSchema';
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
 
 export type OpenAiTool = OpenAI.ChatCompletionTool;
 export type OpenAiToolCollection = Array<OpenAiTool>;
@@ -99,7 +100,9 @@ export class OpenAIProvider extends BaseNonAgenticProvider<
     const formattedSchema: OpenAI.FunctionDefinition = {
       name: tool.slug,
       description: tool.description,
-      parameters: deduplicateJsonSchemaRequiredArrays(tool.inputParameters),
+      parameters: deduplicateJsonSchemaRequiredArrays(
+        prepareJsonSchemaObjectPolicy(tool.inputParameters)
+      ),
     };
     return {
       type: 'function',

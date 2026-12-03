@@ -260,6 +260,83 @@ describe('PusherService trigger callback errors', () => {
   });
 });
 
+describe('PusherService chunked triggers', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const emitChunk = (id: string, index: number, chunk: string, final = false) =>
+    clients[0].channel.emit('chunked-trigger_to_client', { id, index, chunk, final });
+
+  it('reassembles out-of-order chunks and counts duplicates once', async () => {
+    const service = createService();
+    const handler = vi.fn();
+    await service.subscribe(handler);
+
+    emitChunk('event', 2, '2}', true);
+    emitChunk('event', 0, '');
+    emitChunk('event', 0, '{"n"');
+    expect(handler).not.toHaveBeenCalled();
+    emitChunk('event', 1, ':4');
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith({ n: 42 });
+    await service.unsubscribe();
+  });
+
+  it('keeps at most 100 incomplete events and evicts the least recently used', async () => {
+    const service = createService();
+    const handler = vi.fn();
+    await service.subscribe(handler);
+
+    Array.from({ length: 100 }, (_, index) => emitChunk(String(index), 0, '{"id":'));
+    emitChunk('0', 0, '{"id":');
+    emitChunk('new', 0, '{"id":');
+    emitChunk('0', 1, '0}', true);
+    emitChunk('1', 1, '1}', true);
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith({ id: 0 });
+    await service.unsubscribe();
+  });
+
+  it('ignores an out-of-range chunk without discarding the rest of the event', async () => {
+    const service = createService();
+    const handler = vi.fn();
+    await service.subscribe(handler);
+
+    emitChunk('event', 0, '{"id":');
+    emitChunk('event', 1_001, '', true);
+    emitChunk('event', 1, '1}', true);
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith({ id: 1 });
+    await service.unsubscribe();
+  });
+
+  it('clears expired chunks while idle and stops the sweep on unsubscribe', async () => {
+    const service = createService();
+    const handler = vi.fn();
+    await service.subscribe(handler);
+
+    emitChunk('expired', 0, '{"id":');
+    vi.advanceTimersByTime(30_000);
+    Array.from({ length: 99 }, (_, index) => emitChunk(String(index), 0, '{"id":'));
+    // Touch the oldest assembly so lazy LRU eviction would pick a live entry instead.
+    emitChunk('expired', 0, '{"id":');
+    vi.advanceTimersByTime(31_000);
+
+    emitChunk('new', 0, '{"id":');
+    emitChunk('0', 1, '0}', true);
+    emitChunk('expired', 1, '1}', true);
+
+    expect(handler).toHaveBeenCalledExactlyOnceWith({ id: 0 });
+    await service.unsubscribe();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('PusherService connection lifecycle', () => {
   it('disconnects the client and removes its handlers on unsubscribe', async () => {
     const service = createService();

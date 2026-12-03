@@ -1,10 +1,11 @@
 import asyncio
+import copy
 import functools
 import hashlib
 import logging
 import types
 import typing as t
-from inspect import Signature
+from inspect import Parameter, Signature
 
 import pydantic
 from autogen.agentchat.conversable_agent import ConversableAgent
@@ -13,15 +14,12 @@ from autogen.tools import serialize_to_str
 from autogen_core import EVENT_LOGGER_NAME, CancellationToken, trace_tool_span
 from autogen_core.logging import ToolCallEvent
 from autogen_core.tools import FunctionTool, ToolSchema
-
 from composio.client.types import Tool
 from composio.core.provider import AgenticProvider
 from composio.core.provider.agentic import AgenticProviderExecuteFn
 from composio.utils.pydantic import parse_pydantic_error
-from composio.utils.schema_converter import object_is_open
 from composio.utils.shared import (
     alias_tool_input_schema,
-    get_signature_format_from_schema_params,
     json_schema_to_model,
     normalize_tool_arguments,
     validate_and_serialize_tool_arguments,
@@ -46,7 +44,7 @@ class ComposioFunctionTool(FunctionTool):
         func: t.Callable[..., t.Any],
         description: str,
         name: str,
-        root_schema: t.Dict[str, t.Any],
+        root_schema: dict[str, t.Any],
         async_callback: bool = False,
     ) -> None:
         super().__init__(func=func, description=description, name=name)
@@ -55,21 +53,18 @@ class ComposioFunctionTool(FunctionTool):
 
     @property
     def schema(self) -> ToolSchema:
-        schema = super().schema
-        parameters = t.cast(t.Dict[str, t.Any], schema["parameters"])
-        root = self._root_schema
-        parameters["additionalProperties"] = root.get(
-            "additionalProperties", object_is_open(root)
-        )
-        if "patternProperties" in root:
-            parameters["patternProperties"] = root["patternProperties"]
-        return schema
+        return {
+            "name": self.name,
+            "description": self.description,
+            "parameters": t.cast(t.Any, copy.deepcopy(self._root_schema)),
+            "strict": False,
+        }
 
     async def run_json(
         self,
         args: t.Mapping[str, t.Any],
         cancellation_token: CancellationToken,
-        call_id: t.Optional[str] = None,
+        call_id: str | None = None,
     ) -> t.Any:
         arguments = normalize_tool_arguments(args)
         # Same span and event as `BaseTool.run_json`, which this does not call
@@ -124,7 +119,7 @@ class AutogenProvider(
         self,
         caller: ConversableAgent,
         executor: ConversableAgent,
-        tools: t.List[FunctionTool],
+        tools: list[FunctionTool],
     ) -> None:
         """
         Register tools to the proxy agents.
@@ -134,9 +129,10 @@ class AutogenProvider(
         :param tools: List of tools to register.
         """
         for tool in tools:
-            # The model-facing declaration is derived from the function signature.
-            caller.register_for_llm(name=tool.name, description=tool.description)(
-                tool._func
+            # AG2's signature decorator drops root assertions and annotations.
+            # Register the complete declaration through its public schema API.
+            caller.update_tool_signature(
+                {"type": "function", "function": tool.schema}, is_remove=False
             )
             # Execution bypasses AG2's signature-based parameter injection,
             # which drops keys the signature does not name, so the wrapped
@@ -176,7 +172,7 @@ class AutogenProvider(
             aliases.schema, skip_default=self.skip_default
         )
 
-        def execute_action(**kwargs: t.Any) -> t.Dict:
+        def execute_action(**kwargs: t.Any) -> dict:
             """Validate the model's arguments and execute the tool."""
             try:
                 arguments = validate_and_serialize_tool_arguments(
@@ -200,24 +196,30 @@ class AutogenProvider(
             name=self._process_function_name_for_registration(input_string=tool.slug),
         )
 
-        # The signature only declares the tool; `execute_action` accepts any
-        # keys and validates them against the source schema.
-        params = get_signature_format_from_schema_params(
-            schema_params=aliases.schema,
-            skip_default=self.skip_default,
-        )
+        # Autogen interprets the first Annotated metadata item as a description,
+        # which is incompatible with Pydantic's validation/source metadata.
+        # These signature fields only initialize the native tool; the complete
+        # owned declaration and raw-argument source validator supply its contract.
+        required = aliases.schema.get("required", [])
+        params = [
+            Parameter(
+                name=name,
+                kind=Parameter.KEYWORD_ONLY,
+                annotation=t.Any,
+                default=Parameter.empty if name in required else None,
+            )
+            for name in aliases.schema.get("properties", {})
+        ]
         function.__doc__ = tool.description
-        setattr(function, "__signature__", Signature(parameters=params))
-        setattr(
-            function,
-            "__annotations__",
-            {p.name: p.annotation for p in params} | {"return": t.Dict[str, t.Any]},
-        )
+        t.cast(t.Any, function).__signature__ = Signature(parameters=params)
+        function.__annotations__ = {p.name: p.annotation for p in params} | {
+            "return": dict[str, t.Any]
+        }
         return ComposioFunctionTool(
             func=function,
             description=tool.description,
             name=self._process_function_name_for_registration(input_string=tool.slug),
-            root_schema=aliases.schema,
+            root_schema=args_schema.model_json_schema(),
             async_callback=getattr(type(execute_tool), "aexecute", None) is not None,
         )
 

@@ -780,7 +780,7 @@ class TriggerSubscription(Resource, _SubscriptionFrames):
         """Register a trigger callaback."""
 
         def _wrap(f: TriggerCallback) -> TriggerCallback:
-            self.logger.debug(f"Registering callback `{f.__name__}`")
+            self.logger.debug(f"Registering callback `{f.__name__}`")  # ty: ignore[missing-attribute]
             self._callbacks.append((f, filters))
             return f
 
@@ -793,14 +793,14 @@ class TriggerSubscription(Resource, _SubscriptionFrames):
         filters: TriggerEventFilters,
     ) -> t.Any:
         """Handle callback."""
-        if not self._filters_match(data, filters, callback.__name__):
+        if not self._filters_match(data, filters, callback.__name__):  # ty: ignore[missing-attribute]
             return
 
         try:
             callback(data)
         except Exception:
             self.logger.error(
-                f"Error executing `{callback.__name__}` for "
+                f"Error executing `{callback.__name__}` for "  # ty: ignore[missing-attribute]
                 f"event `{data['metadata']['trigger_slug']}` "
                 f"with error:\n {traceback.format_exc()}"
             )
@@ -1024,7 +1024,7 @@ class _ComposioPusher(Pusher):
     def _request_channel_auth(self, request_data: t.Dict[str, t.Any]) -> str:
         try:
             response = requests.post(
-                self.auth_endpoint,
+                self.auth_endpoint,  # ty: ignore[invalid-argument-type]
                 data=request_data,
                 headers=self.auth_endpoint_headers,
                 timeout=PUSHER_AUTH_TIMEOUT,
@@ -1495,10 +1495,10 @@ class Triggers(Resource, _WebhookParser):
 
     def list_active(
         self,
-        trigger_ids: t.Optional[list[str]] = None,
-        trigger_names: t.Optional[list[str]] = None,
-        auth_config_ids: t.Optional[list[str]] = None,
-        connected_account_ids: t.Optional[list[str]] = None,
+        trigger_ids: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
+        trigger_names: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
+        auth_config_ids: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
+        connected_account_ids: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
         show_disabled: t.Optional[bool] = None,
         limit: t.Optional[int] = None,
         cursor: t.Optional[str] = None,
@@ -1530,7 +1530,7 @@ class Triggers(Resource, _WebhookParser):
         *,
         cursor: t.Optional[str] = None,
         limit: t.Optional[int] = None,
-        toolkit_slugs: t.Optional[list[str]] = None,
+        toolkit_slugs: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
     ):
         """
         List all the trigger types.

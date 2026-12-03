@@ -244,19 +244,13 @@ class AsyncTools(AsyncResource, t.Generic[TTool, TToolCollection]):
                 )
         if issubclass(type(self.provider), NonAgenticProvider):
             return t.cast(
-                TToolCollection,
-                t.cast(
-                    NonAgenticProvider[TTool, TToolCollection], self.provider
-                ).wrap_tools(tools=tools_list),
-            )
+                NonAgenticProvider[TTool, TToolCollection], self.provider
+            ).wrap_tools(tools=tools_list)
         return t.cast(
-            TToolCollection,
-            t.cast(AgenticProvider[TTool, TToolCollection], self.provider).wrap_tools(
-                tools=tools_list,
-                execute_tool=self._wrap_execute_tool(
-                    user_id=user_id, modifiers=modifiers
-                ),
-            ),
+            AgenticProvider[TTool, TToolCollection], self.provider
+        ).wrap_tools(
+            tools=tools_list,
+            execute_tool=self._wrap_execute_tool(user_id=user_id, modifiers=modifiers),
         )
 
     async def get(

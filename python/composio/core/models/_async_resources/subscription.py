@@ -177,7 +177,8 @@ class AsyncTriggerSubscription(_SubscriptionFrames):
         return self._pusher is None or not self._pusher.connection.is_alive()
 
     async def wait_forever(self) -> None:
-        while self.is_alive() and not self.has_errored():
+        """Wait through reconnects until stopped or the websocket worker exits."""
+        while not self._closed and not self.has_errored():
             await asyncio.sleep(0.5)
 
     async def restart(self) -> None:

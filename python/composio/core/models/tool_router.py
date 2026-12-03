@@ -370,7 +370,7 @@ def _session_preload_config(
     if tools == PRELOAD_TOOLS_ALL:
         return ToolRouterSessionPreloadConfig(tools=PRELOAD_TOOLS_ALL)
     if isinstance(tools, list):
-        return ToolRouterSessionPreloadConfig(tools=t.cast(t.List[str], tools))
+        return ToolRouterSessionPreloadConfig(tools=t.cast(t.List[str], tools))  # ty: ignore[redundant-cast]
     return ToolRouterSessionPreloadConfig(tools=[])
 
 
@@ -383,7 +383,7 @@ def _preloads_all_custom_tools(
     elif isinstance(preload, dict):
         tools = preload.get("tools")
     else:
-        tools = preload.tools
+        tools = preload.tools  # ty: ignore[missing-union-attribute]
     return tools == PRELOAD_TOOLS_ALL
 
 

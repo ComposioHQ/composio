@@ -1960,7 +1960,7 @@ class TestSubscriptionBuilderConnectTimeout:
         builder = self._make_builder(pusher)
         # subscription.is_alive() returns False, so the wait loop never
         # returns early -> the deadline elapses -> timeout path runs.
-        builder.subscription.is_alive.return_value = False
+        builder.subscription.is_alive.return_value = False  # ty: ignore[missing-attribute]
 
         with (
             patch.object(
@@ -1976,7 +1976,7 @@ class TestSubscriptionBuilderConnectTimeout:
         """On success, the pusher stays connected and is attached to the sub."""
         pusher = Mock()
         builder = self._make_builder(pusher)
-        builder.subscription.is_alive.return_value = True
+        builder.subscription.is_alive.return_value = True  # ty: ignore[missing-attribute]
 
         with patch.object(
             _SubcriptionBuilder, "_get_pusher_instance", return_value=pusher
@@ -1999,7 +1999,7 @@ class TestSubscriptionBuilderConnectTimeout:
         failure = RuntimeError("auth rejected")
         # The connection handler records the failure; on the mocked
         # subscription this is the wait loop's re-raise hook.
-        builder.subscription._raise_on_connection_error.side_effect = failure
+        builder.subscription._raise_on_connection_error.side_effect = failure  # ty: ignore[missing-attribute]
         builder._get_connection_handler = Mock(  # type: ignore[method-assign]
             return_value=lambda *a, **k: None
         )

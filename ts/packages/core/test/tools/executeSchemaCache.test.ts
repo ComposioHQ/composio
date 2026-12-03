@@ -31,7 +31,7 @@ const rateLimited = () =>
 /** A real client whose schema and execute responses come from the given handlers. */
 const createTools = (
   options: {
-    retrieve?: () => Response;
+    retrieve?: (request: Request) => Response | Promise<Response>;
     execute?: () => Response;
     toolkitVersions?: Record<string, string>;
   } = {}
@@ -39,8 +39,8 @@ const createTools = (
   const retrieve = vi.fn(options.retrieve ?? (() => json(toolMocks.rawTool)));
   const execute = vi.fn(options.execute ?? (() => json(toolMocks.rawToolExecuteResponse)));
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
-    const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
-    return method === 'GET' ? retrieve() : execute();
+    const request = new Request(input, init);
+    return request.method === 'GET' ? retrieve(request) : execute();
   });
   const client = new ComposioClient({
     auth: Auth.project('test-api-key'),
@@ -145,6 +145,96 @@ describe('tools.execute schema cache', () => {
     expect(retrieve).toHaveBeenCalledTimes(501);
     await run(tools, 'v0');
     expect(retrieve).toHaveBeenCalledTimes(502);
+  });
+
+  it('keeps a schema that is still read past 500 entries', async () => {
+    const { tools, retrieve } = createTools();
+
+    for (let i = 0; i < 500; i++) {
+      await run(tools, `v${i}`);
+    }
+    await run(tools, 'v0');
+    await run(tools, 'v500');
+    expect(retrieve).toHaveBeenCalledTimes(501);
+
+    // v1 was the least recently used, so v500 replaced it and v0 stayed.
+    await run(tools, 'v0');
+    expect(retrieve).toHaveBeenCalledTimes(501);
+    await run(tools, 'v1');
+    expect(retrieve).toHaveBeenCalledTimes(502);
+  });
+
+  it('shares one schema fetch between concurrent executions', async () => {
+    const { tools, retrieve, execute } = createTools();
+
+    await Promise.all([run(tools), run(tools), run(tools)]);
+
+    expect(retrieve).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledTimes(3);
+  });
+
+  it('shares in-flight fetches only within each version', async () => {
+    const { tools, retrieve, execute } = createTools();
+    const versions = ['20250909_00', '20250910_00'];
+
+    await Promise.all(versions.flatMap(version => [run(tools, version), run(tools, version)]));
+
+    const requestedVersions = retrieve.mock.calls.map(([request]) =>
+      new URL(request.url).searchParams.get('version')
+    );
+    expect(retrieve).toHaveBeenCalledTimes(2);
+    expect(new Set(requestedVersions)).toEqual(new Set(versions));
+    expect(execute).toHaveBeenCalledTimes(4);
+  });
+
+  it('aborts an isolated schema fetch while the shared fetch is pending', async () => {
+    const pending = Promise.withResolvers<Response>();
+    const isolatedRequest = Promise.withResolvers<void>();
+    const retrieve = vi
+      .fn<(request: Request) => Promise<Response>>()
+      .mockReturnValueOnce(pending.promise)
+      .mockImplementationOnce(
+        request =>
+          new Promise((_, reject) => {
+            request.signal.addEventListener('abort', () => reject(request.signal.reason), {
+              once: true,
+            });
+            isolatedRequest.resolve();
+          })
+      );
+    const { tools, execute } = createTools({ retrieve });
+    const controller = new AbortController();
+    const shared = Promise.all([run(tools), run(tools)]);
+    const isolated = tools.execute(
+      SLUG,
+      { userId: 'user_1', arguments: {}, dangerouslySkipVersionCheck: true },
+      { signal: controller.signal }
+    );
+
+    await isolatedRequest.promise;
+    const cancellation = expect(isolated).rejects.toBeInstanceOf(ComposioRequestCancelledError);
+    controller.abort();
+    await cancellation;
+    expect(execute).not.toHaveBeenCalled();
+
+    pending.resolve(json(toolMocks.rawTool));
+    await expect(shared).resolves.toHaveLength(2);
+    expect(retrieve).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it('lets the next execution retry a shared fetch that failed', async () => {
+    const retrieve = vi
+      .fn<() => Response>()
+      .mockReturnValueOnce(json({ error: { message: 'bad' } }, 400))
+      .mockReturnValue(json(toolMocks.rawTool));
+    const { tools } = createTools({ retrieve });
+
+    const results = await Promise.allSettled([run(tools), run(tools)]);
+    expect(results.map(result => result.status)).toEqual(['rejected', 'rejected']);
+
+    await expect(run(tools)).resolves.toBeDefined();
+    expect(retrieve).toHaveBeenCalledTimes(2);
   });
 
   it('does not cache a failed fetch', async () => {

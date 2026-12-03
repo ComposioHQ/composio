@@ -182,7 +182,7 @@ def get(
     """Set up the logger."""
     global _logger, _logger_wrapper
     if _logger_wrapper is not None:
-        return t.cast(_VerbosityWrapper, _logger_wrapper)
+        return t.cast(_VerbosityWrapper, _logger_wrapper)  # ty: ignore[redundant-cast]
 
     # Setup logging format.
     logging.basicConfig(format=log_format)

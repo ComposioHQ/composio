@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, assert } from 'vitest';
 import ComposioClient, { Auth, createFetchTransport } from '@composio/client';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { Tools } from '../../src/models/Tools';
 import { ToolRouterSession } from '../../src/models/ToolRouterSession';
 import { SessionContextImpl } from '../../src/models/SessionContext';

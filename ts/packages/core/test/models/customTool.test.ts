@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ComposioClient, { APIError, Auth } from '@composio/client';
-import { z as z4 } from 'zod';
-import { z } from 'zod/v3';
+import { z } from 'zod';
+import { z as z3 } from 'zod/v3';
 import {
   createCustomTool,
   createCustomToolkit,
@@ -78,13 +78,13 @@ describe('createCustomTool', () => {
     const tool = createCustomTool('ZOD4_TOOL', {
       name: 'Zod 4 tool',
       description: 'Tool using Zod 4 schemas',
-      inputParams: z4.object({
-        repository: z4.string().describe('Repository name'),
-        limit: z4.number().optional(),
-        category: z4.string().default('all'),
+      inputParams: z.object({
+        repository: z.string().describe('Repository name'),
+        limit: z.number().optional(),
+        category: z.string().default('all'),
       }),
-      outputParams: z4.object({
-        starred: z4.boolean(),
+      outputParams: z.object({
+        starred: z.boolean(),
       }),
       execute: vi.fn().mockImplementation(async input => ({
         repository: input.repository.toUpperCase(),
@@ -109,43 +109,30 @@ describe('createCustomTool', () => {
     });
   });
 
-  it('should keep v3 and v4 input schemas in parity for defaulted fields (input mode)', () => {
-    const v3Tool = createCustomTool('ZOD3_DEFAULT', {
-      ...baseOptions,
-      inputParams: z.object({
-        query: z.string(),
-        category: z.string().default('all'),
-      }),
-    });
-    const v4Tool = createCustomTool('ZOD4_DEFAULT', {
-      ...baseOptions,
-      inputParams: z4.object({
-        query: z4.string(),
-        category: z4.string().default('all'),
-      }),
-    });
-
-    // In input mode a defaulted field is optional in both runtimes: only `query` is required.
-    expect(v3Tool.inputSchema).toMatchObject({ type: 'object', required: ['query'] });
-    expect(v4Tool.inputSchema).toMatchObject({ type: 'object', required: ['query'] });
+  it('should reject a Zod v3 input schema with one actionable message', () => {
+    // Zod 3 custom tools are no longer converted (contract §10). The parity
+    // window this test used to pin is closed by the same major.
+    expect(() =>
+      createCustomTool('ZOD3_DEFAULT', {
+        ...baseOptions,
+        inputParams: z3.object({
+          query: z3.string(),
+          category: z3.string().default('all'),
+        }),
+      })
+    ).toThrow('Custom tool schemas must use Zod 4');
   });
 
-  it('should convert a Zod v3 array output schema without misrouting it through the v4 converter', () => {
-    // Regression: a v3 z.array()/z.promise() stores its element schema on `_def.type`, which used
-    // to be mistaken for a v4 schema and crash inside z4.toJSONSchema().
-    const tool = createCustomTool('ZOD3_ARRAY_OUTPUT', {
-      ...baseOptions,
-      outputParams: z.array(z.object({ id: z.string() })),
-    });
-
-    expect(tool.outputSchema).toMatchObject({
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: { id: { type: 'string' } },
-        required: ['id'],
-      },
-    });
+  it('should reject a Zod v3 array output schema at the boundary instead of crashing', () => {
+    // Regression guard: a v3 z.array()/z.promise() stores its element schema on `_def.type`,
+    // which a naive discriminator mistakes for a v4 schema and crashes inside z4.toJSONSchema().
+    // The structural check now rejects it explicitly before any converter runs.
+    expect(() =>
+      createCustomTool('ZOD3_ARRAY_OUTPUT', {
+        ...baseOptions,
+        outputParams: z3.array(z3.object({ id: z3.string() })),
+      })
+    ).toThrow('Custom tool schemas must use Zod 4');
   });
 
   it('should not have outputSchema when outputParams is not provided', () => {
@@ -243,7 +230,7 @@ describe('createCustomTool', () => {
 
     it('should throw if a Zod v4 input schema is not an object', () => {
       expect(() =>
-        createCustomTool('SLUG', { ...baseOptions, inputParams: z4.string() as unknown })
+        createCustomTool('SLUG', { ...baseOptions, inputParams: z.string() as unknown })
       ).toThrow('inputParams must be a z.object() schema');
     });
   });
