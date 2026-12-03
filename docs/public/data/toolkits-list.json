@@ -1711,14 +1711,6 @@
     "triggerCount": 0
   },
   {
-    "slug": "rippling",
-    "name": "Rippling",
-    "logo": "https://logos.composio.dev/api/rippling",
-    "category": "human resources",
-    "toolCount": 265,
-    "triggerCount": 0
-  },
-  {
     "slug": "active_campaign",
     "name": "ActiveCampaign",
     "logo": "https://logos.composio.dev/api/active_campaign",
