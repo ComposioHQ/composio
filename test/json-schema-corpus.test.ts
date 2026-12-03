@@ -19,7 +19,10 @@ const read = (name: string) => JSON.parse(readFileSync(path.join(directory, name
 const caseFiles = ['object', 'semantic', 'reference', 'strict', 'mode', 'rejection', 'official'];
 
 const schema = z.union([z.boolean(), z.record(z.string(), z.unknown())]);
-const override = z.object({ accepted: z.boolean().optional(), output: z.unknown().optional() });
+const override = z.strictObject({
+  accepted: z.boolean().optional(),
+  output: z.unknown().optional(),
+});
 const instance = z.object({
   input: z.unknown(),
   accepted: z.boolean(),
@@ -455,6 +458,12 @@ describe('shared JSON Schema data contracts', () => {
     }
     for (const [label, document] of allDocuments())
       expect(activeUnsupported(document), label).toEqual([]);
+  });
+
+  it('rejects misspelled instance override keys', () => {
+    expect(
+      strictInstance.safeParse({ input: 'text', accepted: true, ajv: { acepted: false } }).success
+    ).toBe(false);
   });
 
   it('pins the exact answer shape of every case file', () => {
