@@ -106,9 +106,9 @@ export const toModelOutput = (result: SessionToolResult) => {
       return {
         successful: false,
         inputRequired: true,
-        inputRequests: result.truncated
-          ? result.inputRequestsJson
-          : parseComponentJson(result.inputRequestsJson),
+        ...(result.truncated
+          ? { truncated: true, preview: result.inputRequestsJson }
+          : { inputRequests: parseComponentJson(result.inputRequestsJson) }),
       };
     default: {
       const unexpected: never = result;

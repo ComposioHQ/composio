@@ -1,5 +1,6 @@
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { toModelOutput } from '../client/tools.js';
 import { register } from '../test.js';
 import { api, components, internal } from './app/_generated/api.js';
 import { WEBHOOK_SECRET } from './app/composio.js';
@@ -177,6 +178,23 @@ describe('getTools', () => {
         request_state: 'opaque-test-state',
       },
     ]);
+  });
+
+  test('marks a partial approval form as a preview without leaking continuation state', () => {
+    const preview = '{"question_1":';
+    expect(
+      toModelOutput({
+        resultType: 'input_required',
+        inputRequestsJson: preview,
+        truncated: true,
+        requestState: 'opaque-test-state',
+      })
+    ).toEqual({
+      successful: false,
+      inputRequired: true,
+      truncated: true,
+      preview,
+    });
   });
 
   const mockRouter = (data: unknown) => {

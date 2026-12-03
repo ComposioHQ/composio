@@ -354,6 +354,7 @@ export const syncUserConnections = action({
       composioCall('connectedAccounts.list', () =>
         client.connectedAccounts.list({
           user_ids: [args.userId],
+          account_type: 'ALL',
           ...(args.toolkitSlugs !== undefined && { toolkit_slugs: args.toolkitSlugs }),
           ...(args.statuses !== undefined && { statuses: args.statuses }),
           ...(cursor !== undefined && { cursor }),

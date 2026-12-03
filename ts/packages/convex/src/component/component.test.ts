@@ -376,18 +376,28 @@ describe('connection sync and lifecycle', () => {
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toHaveLength(1);
   });
 
-  test('syncUserConnections reconciles rows with the API', async () => {
+  test('syncUserConnections reconciles private and shared accounts', async () => {
     const calls = mockComposio({
-      'GET /api/v3.1/connected_accounts': () => ({
-        body: {
-          items: [
-            connectedAccountFixture('ca_a', 'u1', { status: 'ACTIVE' }),
-            connectedAccountFixture('ca_b', 'u1', { status: 'EXPIRED', toolkit: 'slack' }),
-          ],
-          total_pages: 1,
-          current_page: 1,
-          total_items: 2,
-        },
+      'GET /api/v3.1/connected_accounts': call => ({
+        body: call.query.has('cursor')
+          ? {
+              items:
+                call.query.get('account_type') === 'ALL'
+                  ? [
+                      {
+                        ...connectedAccountFixture('ca_shared', 'u1'),
+                        experimental: { account_type: 'SHARED' },
+                      },
+                    ]
+                  : [],
+            }
+          : {
+              items: [
+                connectedAccountFixture('ca_a', 'u1', { status: 'ACTIVE' }),
+                connectedAccountFixture('ca_b', 'u1', { status: 'EXPIRED', toolkit: 'slack' }),
+              ],
+              next_cursor: 'page_2',
+            },
       }),
     });
     const t = setup();
@@ -403,18 +413,27 @@ describe('connection sync and lifecycle', () => {
         connectedAccountId: 'ca_pending',
         status: 'INITIATED',
       });
+      await ctx.db.insert('connectedAccounts', {
+        ...base,
+        connectedAccountId: 'ca_shared',
+        status: 'ACTIVE',
+      });
     });
     const result = await t.action(api.connections.syncUserConnections, {
       ...credentials,
       userId: 'u1',
     });
     expect(result.removedCount).toBe(1);
-    expect(calls[0]?.query.getAll('user_ids').join(',')).toContain('u1');
+    expect(calls.map(call => Object.fromEntries(call.query))).toEqual([
+      { user_ids: 'u1', account_type: 'ALL' },
+      { user_ids: 'u1', cursor: 'page_2', account_type: 'ALL' },
+    ]);
     const rows = await t.query(api.connections.listConnections, { userId: 'u1' });
     expect(rows.map(row => `${row.connectedAccountId}:${row.status}`).sort()).toEqual([
       'ca_a:ACTIVE',
       'ca_b:EXPIRED',
       'ca_pending:INITIATED',
+      'ca_shared:ACTIVE',
     ]);
     expect(
       await t.query(api.connections.listConnections, { userId: 'u1', status: 'EXPIRED' })
@@ -773,6 +792,30 @@ describe('triggers', () => {
       t.action(api.triggers.deleteTrigger, { ...credentials, triggerId: 'ti_x' })
     ).rejects.toThrow(/COMPOSIO_API_ERROR/);
   });
+});
+
+test('does not retry direct or session tool execution after a 503', async () => {
+  const unavailable = () => ({ status: 503, body: { error: { message: 'unavailable' } } });
+  const calls = mockComposio({
+    'POST /api/v3.1/tools/execute/FIXTURE': unavailable,
+    'POST /api/v3.1/tool_router/session/trs_1/execute': unavailable,
+  });
+  const t = setup();
+
+  await expect(
+    t.action(api.tools.executeTool, { ...credentials, toolSlug: 'FIXTURE' })
+  ).rejects.toThrow(/COMPOSIO_API_ERROR/);
+  await expect(
+    t.action(api.sessions.executeSessionTool, {
+      ...credentials,
+      toolSlug: 'FIXTURE',
+      sessionId: 'trs_1',
+    })
+  ).rejects.toThrow(/COMPOSIO_API_ERROR/);
+  expect(calls.map(call => call.path)).toEqual([
+    '/api/v3.1/tools/execute/FIXTURE',
+    '/api/v3.1/tool_router/session/trs_1/execute',
+  ]);
 });
 
 describe('webhook events', () => {

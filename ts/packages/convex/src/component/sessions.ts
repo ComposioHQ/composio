@@ -288,14 +288,18 @@ export const executeSessionTool = action({
       });
     }
     const result = await composioCall('toolRouter.session.execute', () =>
-      client.toolRouter.session.execute(args.sessionId, {
-        tool_slug: args.toolSlug,
-        ...(toolArguments !== undefined && { arguments: toolArguments }),
-        ...(args.account !== undefined && { account: args.account }),
-        ...(inputResponses !== undefined && { input_responses: inputResponses.data }),
-        ...(args.requestState !== undefined && { request_state: args.requestState }),
-        enable_auto_workbench_offload: true,
-      })
+      client.toolRouter.session.execute(
+        args.sessionId,
+        {
+          tool_slug: args.toolSlug,
+          ...(toolArguments !== undefined && { arguments: toolArguments }),
+          ...(args.account !== undefined && { account: args.account }),
+          ...(inputResponses !== undefined && { input_responses: inputResponses.data }),
+          ...(args.requestState !== undefined && { request_state: args.requestState }),
+          enable_auto_workbench_offload: true,
+        },
+        { maxRetries: 0 }
+      )
     );
     switch (result.result_type) {
       case 'completed':

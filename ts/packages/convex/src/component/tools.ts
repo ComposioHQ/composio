@@ -114,15 +114,19 @@ export const executeTool = action({
     }
     const toolArguments = parseJsonObject(args.argumentsJson, 'argumentsJson');
     const result = await composioCall('tools.execute', () =>
-      client.tools.execute(args.toolSlug, {
-        ...(args.userId !== undefined && { user_id: args.userId }),
-        ...(args.connectedAccountId !== undefined && {
-          connected_account_id: args.connectedAccountId,
-        }),
-        ...(toolArguments !== undefined && { arguments: toolArguments }),
-        ...(args.text !== undefined && { text: args.text }),
-        ...(args.version !== undefined && { version: args.version }),
-      })
+      client.tools.execute(
+        args.toolSlug,
+        {
+          ...(args.userId !== undefined && { user_id: args.userId }),
+          ...(args.connectedAccountId !== undefined && {
+            connected_account_id: args.connectedAccountId,
+          }),
+          ...(toolArguments !== undefined && { arguments: toolArguments }),
+          ...(args.text !== undefined && { text: args.text }),
+          ...(args.version !== undefined && { version: args.version }),
+        },
+        { maxRetries: 0 }
+      )
     );
     const data = capJson(result.data, clampChars(args.maxOutputChars, DEFAULT_MAX_OUTPUT_CHARS));
     return {
