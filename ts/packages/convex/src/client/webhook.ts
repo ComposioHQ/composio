@@ -312,7 +312,7 @@ export const registerWebhookRoutes = (
         await runTypedHandler(options.events, ctx, event);
         await options.onEvent?.(ctx, event);
       } catch (error) {
-        await ctx.runMutation(component.webhooks.forgetWebhookEvent, claim);
+        await ctx.runMutation(component.webhooks.releaseWebhookEvent, claim);
         throw error;
       }
       if (!(await ctx.runMutation(component.webhooks.completeWebhookEvent, claim))) {

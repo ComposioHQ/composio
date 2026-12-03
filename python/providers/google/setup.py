@@ -24,7 +24,7 @@ setup(
     python_requires=">=3.11,<3.16",
     install_requires=[
         "google-cloud-aiplatform>=1.162.0,<3",
-        "composio",
+        "composio>=0.35.1,<1",
     ],
     include_package_data=True,
 )

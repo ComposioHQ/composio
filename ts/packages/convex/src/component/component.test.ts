@@ -1,18 +1,31 @@
 import { convexTest } from 'convex-test';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import {
+  activeTriggerFixture,
+  activeTriggerPage,
   connectedAccountFixture,
   mockComposio,
   sessionFixture,
   toolFixture,
 } from '../__tests__/mockComposio.js';
-import { api } from './_generated/api.js';
+import { api, internal } from './_generated/api.js';
 import schema from './schema.js';
 
 const modules = import.meta.glob(['./**/*.ts', '!./**/*.test.ts']);
 const credentials = { apiKey: 'test_api_key' };
 
 const setup = () => convexTest(schema, modules);
+
+const seedSession = (t: ReturnType<typeof setup>, userId: string, sessionId: string) =>
+  t.run(ctx =>
+    ctx.db.insert('sessions', {
+      userId,
+      configKey: 'seeded',
+      sessionId,
+      createdAt: 1,
+      updatedAt: 1,
+    })
+  );
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -168,9 +181,11 @@ describe('sessions', () => {
       }),
     });
     const t = setup();
+    await seedSession(t, 'u1', 'trs_1');
     const run = (toolSlug: string) =>
       t.action(api.sessions.executeSessionTool, {
         ...credentials,
+        userId: 'u1',
         sessionId: 'trs_1',
         toolSlug,
         argumentsJson: JSON.stringify({ $weird: true }),
@@ -219,8 +234,10 @@ describe('sessions', () => {
       }),
     });
     const t = setup();
+    await seedSession(t, 'u1', 'trs_1');
     const result = await t.action(api.sessions.executeSessionTool, {
       ...credentials,
+      userId: 'u1',
       sessionId: 'trs_1',
       toolSlug: 'BIG',
       maxOutputChars: 5_000_000,
@@ -233,9 +250,11 @@ describe('sessions', () => {
   test('rejects argumentsJson that is not a JSON object', async () => {
     mockComposio({});
     const t = setup();
+    await seedSession(t, 'u1', 'trs_1');
     await expect(
       t.action(api.sessions.executeSessionTool, {
         ...credentials,
+        userId: 'u1',
         sessionId: 'trs_1',
         toolSlug: 'X',
         argumentsJson: '[1,2]',
@@ -402,7 +421,7 @@ describe('connection sync and lifecycle', () => {
     });
     const t = setup();
     await t.run(async ctx => {
-      const base = { userId: 'u1', toolkitSlug: 'gmail', createdAt: 1, updatedAt: 1 };
+      const base = { userId: 'u1', toolkitSlug: 'gmail', createdAt: 1, updatedAt: 1, stateAsOf: 1 };
       await ctx.db.insert('connectedAccounts', {
         ...base,
         connectedAccountId: 'ca_gone',
@@ -517,7 +536,13 @@ describe('connection sync and lifecycle', () => {
     });
     const t = setup();
     await t.run(async ctx => {
-      const base = { toolkitSlug: 'gmail', status: 'ACTIVE', createdAt: 1, updatedAt: 1 };
+      const base = {
+        toolkitSlug: 'gmail',
+        status: 'ACTIVE',
+        createdAt: 1,
+        updatedAt: 1,
+        stateAsOf: 1,
+      };
       await ctx.db.insert('connectedAccounts', {
         ...base,
         userId: 'u1',
@@ -573,6 +598,7 @@ describe('connection sync and lifecycle', () => {
           status,
           createdAt: now - ageMs,
           updatedAt: now - ageMs,
+          stateAsOf: now - ageMs,
         });
       await row('old_initiated', 'INITIATED', 11 * 60_000);
       await row('old_initializing', 'INITIALIZING', 30 * 60_000);
@@ -590,6 +616,74 @@ describe('connection sync and lifecycle', () => {
       fresh_initiated: 'INITIATED',
       old_active: 'ACTIVE',
     });
+  });
+});
+
+describe('connection sync races', () => {
+  test('a newer API snapshot wins over an older one that saved first', async () => {
+    const t = setup();
+    const account = { userId: 'u1', connectedAccountId: 'ca_1', toolkitSlug: 'gmail' };
+    const olderStartedAt = Date.now();
+    vi.setSystemTime(olderStartedAt + 2000);
+    await t.mutation(internal.connections.upsertConnection, {
+      ...account,
+      status: 'INITIATED',
+      snapshotStartedAt: olderStartedAt,
+    });
+    await t.mutation(internal.connections.upsertConnection, {
+      ...account,
+      status: 'ACTIVE',
+      snapshotStartedAt: olderStartedAt + 1000,
+    });
+    expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
+      { connectedAccountId: 'ca_1', status: 'ACTIVE' },
+    ]);
+  });
+
+  test('a sync that started before a local removal does not recreate the account', async () => {
+    const t = setup();
+    await t.run(ctx =>
+      ctx.db.insert('connectedAccounts', {
+        userId: 'u1',
+        connectedAccountId: 'ca_1',
+        toolkitSlug: 'gmail',
+        status: 'ACTIVE',
+        createdAt: 1,
+        updatedAt: 1,
+        stateAsOf: 1,
+      })
+    );
+    mockComposio({
+      'DELETE /api/v3.1/connected_accounts/ca_1': () => ({ body: { success: true } }),
+      'GET /api/v3.1/connected_accounts': async () => {
+        vi.setSystemTime(Date.now() + 1000);
+        await t.action(api.connections.disconnectAccount, {
+          ...credentials,
+          userId: 'u1',
+          connectedAccountId: 'ca_1',
+          deleteLocal: true,
+        });
+        return { body: { items: [connectedAccountFixture('ca_1', 'u1')] } };
+      },
+      'GET /api/v3.1/connected_accounts/ca_1': () => ({
+        body: connectedAccountFixture('ca_1', 'u1'),
+      }),
+    });
+
+    const synced = await t.action(api.connections.syncUserConnections, {
+      ...credentials,
+      userId: 'u1',
+    });
+    expect(synced.connections).toEqual([]);
+    expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toEqual([]);
+
+    vi.setSystemTime(Date.now() + 1000);
+    const later = await t.action(api.connections.syncConnection, {
+      ...credentials,
+      userId: 'u1',
+      connectedAccountId: 'ca_1',
+    });
+    expect(later).toMatchObject({ connectedAccountId: 'ca_1', status: 'ACTIVE' });
   });
 });
 
@@ -611,6 +705,7 @@ test.each([
         status: 'INITIATED',
         createdAt,
         updatedAt: createdAt,
+        stateAsOf: createdAt,
       })
     );
     mockComposio({
@@ -746,34 +841,10 @@ describe('triggers', () => {
         body: { trigger_id: 'ti_1', type: 'poll', fallback_reason: null, polling_interval: 60 },
       }),
       'GET /api/v3.1/trigger_instances/active': () => ({
-        body: {
-          items: [
-            {
-              id: 'ti_1',
-              connected_account_id: 'ca_1',
-              trigger_name: 'GMAIL_NEW_MESSAGE',
-              connected_account_uuid: 'uuid',
-              user_id: 'u1',
-              version: '1',
-              trigger_config: { labelIds: ['INBOX'] },
-              type: 'poll',
-              fallback_reason: null,
-              polling_interval: 60,
-              egress_url: null,
-              state: null,
-              updated_at: '2026-12-01T00:00:00Z',
-              disabled_at: null,
-              disabledAt: null,
-              connectedAccountId: 'ca_1',
-              triggerName: 'GMAIL_NEW_MESSAGE',
-              updatedAt: '2026-12-01T00:00:00Z',
-              triggerConfig: {},
-            },
-          ],
-          total_pages: 1,
-          current_page: 1,
-          total_items: 1,
-        },
+        body: activeTriggerPage([activeTriggerFixture('ti_1', 'u1')]),
+      }),
+      'GET /api/v3.1/connected_accounts/ca_1': () => ({
+        body: connectedAccountFixture('ca_1', 'u1'),
       }),
       'PATCH /api/v3.1/trigger_instances/manage/ti_1': () => ({ body: { status: 'success' } }),
       'DELETE /api/v3.1/trigger_instances/manage/ti_1': () => ({ body: { trigger_id: 'ti_1' } }),
@@ -791,11 +862,13 @@ describe('triggers', () => {
       await t.action(api.triggers.createTrigger, {
         ...credentials,
         slug: 'GMAIL_NEW_MESSAGE',
+        userId: 'u1',
         connectedAccountId: 'ca_1',
         triggerConfigJson: '{"labelIds":["INBOX"]}',
       })
     ).toEqual({ triggerId: 'ti_1', type: 'poll', fallbackReason: null, pollingInterval: 60 });
-    expect(calls[1]?.body).toEqual({
+    expect(calls.find(call => call.path.endsWith('/upsert'))?.body).toEqual({
+      user_id: 'u1',
       connected_account_id: 'ca_1',
       trigger_config: { labelIds: ['INBOX'] },
     });
@@ -809,13 +882,21 @@ describe('triggers', () => {
     ]);
 
     expect(
-      await t.action(api.triggers.disableTrigger, { ...credentials, triggerId: 'ti_1' })
+      await t.action(api.triggers.disableTrigger, {
+        ...credentials,
+        userId: 'u1',
+        triggerId: 'ti_1',
+      })
     ).toEqual({
       triggerId: 'ti_1',
       status: 'disable',
     });
     expect(
-      await t.action(api.triggers.enableTrigger, { ...credentials, triggerId: 'ti_1' })
+      await t.action(api.triggers.enableTrigger, {
+        ...credentials,
+        userId: 'u1',
+        triggerId: 'ti_1',
+      })
     ).toEqual({
       triggerId: 'ti_1',
       status: 'enable',
@@ -825,7 +906,11 @@ describe('triggers', () => {
       { status: 'enable' },
     ]);
     expect(
-      await t.action(api.triggers.deleteTrigger, { ...credentials, triggerId: 'ti_1' })
+      await t.action(api.triggers.deleteTrigger, {
+        ...credentials,
+        userId: 'u1',
+        triggerId: 'ti_1',
+      })
     ).toEqual({
       triggerId: 'ti_1',
     });
@@ -833,6 +918,9 @@ describe('triggers', () => {
 
   test('surfaces Composio API errors as ConvexError data', async () => {
     mockComposio({
+      'GET /api/v3.1/trigger_instances/active': () => ({
+        body: activeTriggerPage([activeTriggerFixture('ti_x', 'u1')]),
+      }),
       'DELETE /api/v3.1/trigger_instances/manage/:id': () => ({
         status: 400,
         body: { error: { message: 'bad trigger' } },
@@ -840,8 +928,33 @@ describe('triggers', () => {
     });
     const t = setup();
     await expect(
-      t.action(api.triggers.deleteTrigger, { ...credentials, triggerId: 'ti_x' })
+      t.action(api.triggers.deleteTrigger, { ...credentials, userId: 'u1', triggerId: 'ti_x' })
     ).rejects.toThrow(/COMPOSIO_API_ERROR/);
+  });
+
+  test("rejects managing another user's trigger or account", async () => {
+    const calls = mockComposio({
+      'GET /api/v3.1/trigger_instances/active': () => ({
+        body: activeTriggerPage([activeTriggerFixture('ti_u2', 'u2')]),
+      }),
+      'GET /api/v3.1/connected_accounts/ca_u2': () => ({
+        body: connectedAccountFixture('ca_u2', 'u2'),
+      }),
+    });
+    const t = setup();
+    const target = { ...credentials, userId: 'u1', triggerId: 'ti_u2' };
+    await expect(t.action(api.triggers.disableTrigger, target)).rejects.toThrow(/different user/);
+    await expect(t.action(api.triggers.enableTrigger, target)).rejects.toThrow(/different user/);
+    await expect(t.action(api.triggers.deleteTrigger, target)).rejects.toThrow(/different user/);
+    await expect(
+      t.action(api.triggers.createTrigger, {
+        ...credentials,
+        slug: 'GMAIL_NEW_MESSAGE',
+        userId: 'u1',
+        connectedAccountId: 'ca_u2',
+      })
+    ).rejects.toThrow(/different user/);
+    expect(calls.map(call => call.method)).toEqual(['GET', 'GET', 'GET', 'GET']);
   });
 });
 
@@ -852,6 +965,7 @@ test('does not retry direct or session tool execution after a 503', async () => 
     'POST /api/v3.1/tool_router/session/trs_1/execute': unavailable,
   });
   const t = setup();
+  await seedSession(t, 'u1', 'trs_1');
 
   await expect(
     t.action(api.tools.executeTool, { ...credentials, toolSlug: 'FIXTURE' })
@@ -859,6 +973,7 @@ test('does not retry direct or session tool execution after a 503', async () => 
   await expect(
     t.action(api.sessions.executeSessionTool, {
       ...credentials,
+      userId: 'u1',
       toolSlug: 'FIXTURE',
       sessionId: 'trs_1',
     })
@@ -916,7 +1031,7 @@ describe('webhook events', () => {
 
     const oldClaim = { eventId: id, claimedAt: expiredClaim };
     expect(await t.mutation(api.webhooks.completeWebhookEvent, oldClaim)).toBe(false);
-    await t.mutation(api.webhooks.forgetWebhookEvent, oldClaim);
+    await t.mutation(api.webhooks.releaseWebhookEvent, oldClaim);
     expect(
       await t.mutation(api.webhooks.completeWebhookEvent, {
         eventId: id,
@@ -958,6 +1073,61 @@ describe('webhook events', () => {
     ).rejects.toThrow(/different user/);
   });
 
+  test('executeTool requires the owner of a connectedAccountId', async () => {
+    const calls = mockComposio({});
+    const t = setup();
+    await expect(
+      t.action(api.tools.executeTool, {
+        ...credentials,
+        toolSlug: 'GMAIL_SEND_EMAIL',
+        connectedAccountId: 'ca_u2',
+      })
+    ).rejects.toThrow(/requires the userId/);
+    expect(calls).toHaveLength(0);
+  });
+
+  test('a failed delivery retried after a newer account event still runs its handlers', async () => {
+    const t = setup();
+    const event = {
+      userId: 'u1',
+      toolkitSlug: 'gmail',
+      connectedAccountId: 'ca_1',
+      payloadJson: '{}',
+    };
+    const activation = {
+      ...event,
+      webhookId: 'msg_activated',
+      eventType: 'composio.connected_account.activated',
+      eventTimestampMs: Date.now() - 2000,
+    };
+    const first = await t.mutation(api.webhooks.recordWebhookEvent, activation);
+    if (first.status !== 'claimed') throw new Error('expected a claim');
+    await t.mutation(api.webhooks.releaseWebhookEvent, {
+      eventId: first.eventId,
+      claimedAt: first.claimedAt,
+    });
+
+    const expiry = await t.mutation(api.webhooks.recordWebhookEvent, {
+      ...event,
+      webhookId: 'msg_expired',
+      eventType: 'composio.connected_account.expired',
+      eventTimestampMs: Date.now() - 1000,
+    });
+    if (expiry.status !== 'claimed') throw new Error('expected a claim');
+    expect(
+      await t.mutation(api.webhooks.completeWebhookEvent, {
+        eventId: expiry.eventId,
+        claimedAt: expiry.claimedAt,
+      })
+    ).toBe(true);
+
+    const retry = await t.mutation(api.webhooks.recordWebhookEvent, activation);
+    expect(retry).toMatchObject({ status: 'claimed', eventId: first.eventId });
+    expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
+      { connectedAccountId: 'ca_1', status: 'EXPIRED' },
+    ]);
+  });
+
   test('activation webhook still activates a row marked EXPIRED by local sweep', async () => {
     const t = setup();
     const now = Date.now();
@@ -969,6 +1139,7 @@ describe('webhook events', () => {
         status: 'INITIATED',
         createdAt: now - 15 * 60_000,
         updatedAt: now - 15 * 60_000,
+        stateAsOf: now - 15 * 60_000,
       })
     );
     await t.mutation(api.connections.expireStaleConnections, {});

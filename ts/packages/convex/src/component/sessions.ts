@@ -256,8 +256,8 @@ export const executeSessionTool = action({
   args: {
     ...credentials,
     sessionId: v.string(),
-    /** When provided, verifies `sessionId` belongs to `userId` before executing. */
-    userId: v.optional(v.string()),
+    /** Owner of `sessionId`, verified before executing. */
+    userId: v.string(),
     toolSlug: v.string(),
     /** JSON object string of the tool arguments. */
     argumentsJson: v.optional(v.string()),
@@ -270,9 +270,7 @@ export const executeSessionTool = action({
   returns: sessionToolResult,
   handler: async (ctx, args): Promise<SessionToolResult> => {
     const client = createComposioClient(args);
-    if (args.userId !== undefined) {
-      await assertOwnedSession(ctx, client, args.userId, args.sessionId);
-    }
+    await assertOwnedSession(ctx, client, args.userId, args.sessionId);
     const maxChars = clampChars(args.maxOutputChars, DEFAULT_MAX_OUTPUT_CHARS);
     const toolArguments = parseJsonObject(args.argumentsJson, 'argumentsJson');
     const inputResponses =

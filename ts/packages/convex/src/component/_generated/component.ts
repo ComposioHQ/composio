@@ -190,7 +190,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           requestState?: string;
           sessionId: string;
           toolSlug: string;
-          userId?: string;
+          userId: string;
         },
         | {
             dataJson: string;
@@ -464,7 +464,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
           connectedAccountId?: string;
           slug: string;
           triggerConfigJson?: string;
-          userId?: string;
+          userId: string;
           version?: string;
         },
         {
@@ -478,21 +478,21 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
       deleteTrigger: FunctionReference<
         "action",
         "internal",
-        { apiKey: string; baseURL?: string; triggerId: string },
+        { apiKey: string; baseURL?: string; triggerId: string; userId: string },
         { triggerId: string },
         Name
       >;
       disableTrigger: FunctionReference<
         "action",
         "internal",
-        { apiKey: string; baseURL?: string; triggerId: string },
+        { apiKey: string; baseURL?: string; triggerId: string; userId: string },
         { status: "disable"; triggerId: string },
         Name
       >;
       enableTrigger: FunctionReference<
         "action",
         "internal",
-        { apiKey: string; baseURL?: string; triggerId: string },
+        { apiKey: string; baseURL?: string; triggerId: string; userId: string },
         { status: "enable"; triggerId: string },
         Name
       >;
@@ -561,13 +561,6 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         boolean,
         Name
       >;
-      forgetWebhookEvent: FunctionReference<
-        "mutation",
-        "internal",
-        { claimedAt: number; eventId: string },
-        null,
-        Name
-      >;
       listTriggerEvents: FunctionReference<
         "query",
         "internal",
@@ -613,6 +606,13 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         },
         | { claimedAt: number; eventId: string; status: "claimed" }
         | { status: "completed" | "inFlight" | "stale" },
+        Name
+      >;
+      releaseWebhookEvent: FunctionReference<
+        "mutation",
+        "internal",
+        { claimedAt: number; eventId: string },
+        null,
         Name
       >;
     };

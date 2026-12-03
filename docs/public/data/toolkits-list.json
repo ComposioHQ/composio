@@ -20,7 +20,7 @@
     "name": "GitHub",
     "logo": "https://logos.composio.dev/api/github",
     "category": "developer tools",
-    "toolCount": 905,
+    "toolCount": 1332,
     "triggerCount": 46
   },
   {
@@ -2026,6 +2026,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "acuity_scheduling",
+    "name": "Acuity Scheduling",
+    "logo": "https://logos.composio.dev/api/acuity_scheduling",
+    "category": "scheduling & booking",
+    "toolCount": 36,
+    "triggerCount": 0
+  },
+  {
     "slug": "adafruit_io",
     "name": "Adafruit IO",
     "logo": "https://logos.composio.dev/api/adafruit_io",
@@ -2472,6 +2480,14 @@
     "logo": "https://logos.composio.dev/api/alttext_ai",
     "category": "artificial intelligence",
     "toolCount": 10,
+    "triggerCount": 0
+  },
+  {
+    "slug": "alttext_ai_mcp",
+    "name": "AltText.ai MCP",
+    "logo": "https://logos.composio.dev/api/alttext_ai",
+    "category": "model context protocol",
+    "toolCount": 18,
     "triggerCount": 0
   },
   {
@@ -3765,6 +3781,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "buddy_works",
+    "name": "Buddy.Works",
+    "logo": "https://logos.composio.dev/api/buddy_works",
+    "category": "developer tools",
+    "toolCount": 265,
+    "triggerCount": 0
+  },
+  {
     "slug": "buffer",
     "name": "Buffer",
     "logo": "https://logos.composio.dev/api/buffer",
@@ -4092,7 +4116,7 @@
     "name": "Carta",
     "logo": "https://logos.composio.dev/api/carta",
     "category": "accounting",
-    "toolCount": 83,
+    "toolCount": 96,
     "triggerCount": 0
   },
   {
@@ -5293,6 +5317,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "cypress_mcp",
+    "name": "Cypress MCP",
+    "logo": "https://logos.composio.dev/api/cypress",
+    "category": "model context protocol",
+    "toolCount": 8,
+    "triggerCount": 0
+  },
+  {
     "slug": "dadata_ru",
     "name": "DaData.ru",
     "logo": "https://logos.composio.dev/api/dadata_ru",
@@ -5412,7 +5444,7 @@
     "name": "Daytona",
     "logo": "https://logos.composio.dev/api/daytona",
     "category": "developer tools",
-    "toolCount": 114,
+    "toolCount": 310,
     "triggerCount": 0
   },
   {
@@ -6564,6 +6596,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "expo_mcp",
+    "name": "Expo MCP",
+    "logo": "https://logos.composio.dev/api/expo",
+    "category": "model context protocol",
+    "toolCount": 57,
+    "triggerCount": 0
+  },
+  {
     "slug": "expofp",
     "name": "Expofp",
     "logo": "https://logos.composio.dev/api/expofp",
@@ -6786,6 +6826,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "fineguide_mcp",
+    "name": "FineGuide MCP",
+    "logo": "https://logos.composio.dev/api/fineguide_mcp",
+    "category": "model context protocol",
+    "toolCount": 40,
+    "triggerCount": 0
+  },
+  {
     "slug": "finerworks",
     "name": "Finerworks",
     "logo": "https://logos.composio.dev/api/finerworks",
@@ -6873,7 +6921,7 @@
     "name": "Firmable",
     "logo": "https://logos.composio.dev/api/firmable",
     "category": "business intelligence",
-    "toolCount": 4,
+    "toolCount": 8,
     "triggerCount": 0
   },
   {
@@ -9135,6 +9183,14 @@
     "logo": "https://logos.composio.dev/api/kaggle",
     "category": "artificial intelligence",
     "toolCount": 35,
+    "triggerCount": 0
+  },
+  {
+    "slug": "kahoot_mcp",
+    "name": "Kahoot MCP",
+    "logo": "https://logos.composio.dev/api/kahoot",
+    "category": "model context protocol",
+    "toolCount": 5,
     "triggerCount": 0
   },
   {
@@ -11655,6 +11711,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "open_table",
+    "name": "OpenTable",
+    "logo": "https://logos.composio.dev/api/opentable",
+    "category": "scheduling & booking",
+    "toolCount": 22,
+    "triggerCount": 0
+  },
+  {
     "slug": "openui",
     "name": "OpenUI Cloud",
     "logo": "https://logos.composio.dev/api/openui",
@@ -13368,7 +13432,7 @@
     "name": "Reddit Ads",
     "logo": "https://logos.composio.dev/api/reddit_ads",
     "category": "marketing",
-    "toolCount": 83,
+    "toolCount": 84,
     "triggerCount": 0
   },
   {
@@ -14968,6 +15032,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "spreaker",
+    "name": "Spreaker",
+    "logo": "https://logos.composio.dev/api/spreaker",
+    "category": "video & audio",
+    "toolCount": 75,
+    "triggerCount": 0
+  },
+  {
     "slug": "sprout_social",
     "name": "Sprout Social",
     "logo": "https://logos.composio.dev/api/sprout_social",
@@ -15493,7 +15565,7 @@
     "name": "Teamwork",
     "logo": "https://logos.composio.dev/api/teamwork",
     "category": "project management",
-    "toolCount": 29,
+    "toolCount": 32,
     "triggerCount": 0
   },
   {
@@ -15681,6 +15753,14 @@
     "logo": "https://logos.composio.dev/api/ticktick",
     "category": "productivity",
     "toolCount": 23,
+    "triggerCount": 0
+  },
+  {
+    "slug": "tidal",
+    "name": "TIDAL",
+    "logo": "https://logos.composio.dev/api/tidal",
+    "category": "video & audio",
+    "toolCount": 102,
     "triggerCount": 0
   },
   {
@@ -16211,6 +16291,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "universe",
+    "name": "Universe",
+    "logo": "https://logos.composio.dev/api/universe",
+    "category": "event management",
+    "toolCount": 129,
+    "triggerCount": 0
+  },
+  {
     "slug": "unkey",
     "name": "Unkey",
     "logo": "https://logos.composio.dev/api/unkey",
@@ -16419,6 +16507,14 @@
     "logo": "https://logos.composio.dev/api/vectorshift",
     "category": "developer tools",
     "toolCount": 11,
+    "triggerCount": 0
+  },
+  {
+    "slug": "veed_mcp",
+    "name": "VEED MCP",
+    "logo": "https://logos.composio.dev/api/veed_mcp",
+    "category": "model context protocol",
+    "toolCount": 7,
     "triggerCount": 0
   },
   {

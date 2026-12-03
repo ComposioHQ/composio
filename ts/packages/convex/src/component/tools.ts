@@ -1,7 +1,6 @@
 import { ConvexError, v } from 'convex/values';
-import { internal } from './_generated/api.js';
 import { action } from './_generated/server.js';
-import { retrieveOwnedAccount } from './connections.js';
+import { assertOwnedAccount } from './connections.js';
 import {
   capJson,
   clampChars,
@@ -76,7 +75,8 @@ export const getTool = action({
 });
 
 /**
- * Executes one tool directly, outside a Tool Router session.
+ * Executes one tool directly, outside a Tool Router session. A
+ * `connectedAccountId` requires the `userId` that owns it.
  *
  * Output is capped at `maxOutputChars` (default 200,000, ceiling 300,000)
  * and flagged `truncated`.
@@ -97,20 +97,14 @@ export const executeTool = action({
   returns: toolOutput,
   handler: async (ctx, args) => {
     const client = createComposioClient(args);
-    if (args.userId !== undefined && args.connectedAccountId !== undefined) {
-      const local = await ctx.runQuery(internal.connections.getConnectionRow, {
-        connectedAccountId: args.connectedAccountId,
-      });
-      if (local) {
-        if (local.userId !== args.userId) {
-          throw new ConvexError({
-            code: 'FORBIDDEN',
-            message: 'Connected account belongs to a different user',
-          });
-        }
-      } else {
-        await retrieveOwnedAccount(client, args.userId, args.connectedAccountId);
+    if (args.connectedAccountId !== undefined) {
+      if (args.userId === undefined) {
+        throw new ConvexError({
+          code: 'INVALID_ARGUMENT',
+          message: 'connectedAccountId requires the userId that owns it',
+        });
       }
+      await assertOwnedAccount(ctx, client, args.userId, args.connectedAccountId);
     }
     const toolArguments = parseJsonObject(args.argumentsJson, 'argumentsJson');
     const result = await composioCall('tools.execute', () =>

@@ -12,12 +12,12 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
-from pydantic import ValidationError
-
 from composio.client.types import Tool, tool_list_response
 from composio.core.models.base import allow_tracking
 from composio.core.models.tools import Tools
 from composio.core.provider import AgenticProvider, NonAgenticProvider
+from pydantic import ValidationError
+
 from tests.conftest import mock_http_client
 from tests.fixtures.json_schema_conversion_corpus import find_case
 
@@ -485,12 +485,11 @@ class TestNonAgenticProviderHelperMethods:
 
     def test_openai_responses_provider_preserves_session_result_order(self):
         """Responses helpers keep provider order and result shape for session calls."""
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
         from openai.types.responses.response import Response
         from openai.types.responses.response_function_tool_call import (
             ResponseFunctionToolCall,
         )
-
-        from composio.core.provider._openai_responses import OpenAIResponsesProvider
 
         mock_client = mock_http_client()
         provider = OpenAIResponsesProvider()
@@ -553,12 +552,11 @@ class TestNonAgenticProviderHelperMethods:
 
     def test_openai_responses_provider_propagates_session_exceptions(self):
         """Responses helpers preserve their existing exception propagation behavior."""
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
         from openai.types.responses.response import Response
         from openai.types.responses.response_function_tool_call import (
             ResponseFunctionToolCall,
         )
-
-        from composio.core.provider._openai_responses import OpenAIResponsesProvider
 
         provider = OpenAIResponsesProvider()
         session = Mock()
@@ -1249,22 +1247,11 @@ class TestProviderIntegration:
 
 
 class TestAgenticSkipDefaultsParity:
-    """Regression: agentic providers must honor skip_defaults in __signature__.
+    """Default profiles preserve optionality through native tool invocation.
 
-    The langchain and langgraph providers strip schema defaults from
-    args_schema when schema_config={"skip_defaults": True}, but kept the
-    defaults in the function __signature__, so the signature and args_schema
-    disagreed about which optional params were required. They now pass the
-    same skip_default to both, matching the sibling llamaindex provider.
-
-    autogen only builds __signature__ (no args_schema), so it never had the
-    mismatch, but its signature likewise ignored skip_defaults; it is aligned
-    too and checked on the signature alone.
-
-    Provider packages are optional. The shared unit-test job installs langchain
-    and langgraph, while Autogen runs separately because their protobuf
-    requirements conflict. Each case skips via importorskip when its provider
-    is absent.
+    LangChain/Graph run in the shared unit job; Autogen has an isolated CI
+    environment. Each installed provider must publish and deliver the selected
+    profile without turning an optional source property into a required field.
     """
 
     def _make_tool_with_default(self):
@@ -1310,39 +1297,58 @@ class TestAgenticSkipDefaultsParity:
             else provider_cls()
         )
 
+    def _wrap_default_tool(self, name, schema_config=None):
+        received = []
+
+        def execute(slug, arguments):
+            received.append((slug, arguments))
+            return {"successful": True, "data": arguments, "error": None}
+
+        provider = self._provider(name, schema_config)
+        return provider.wrap_tool(self._make_tool_with_default(), execute), received
+
     @pytest.mark.parametrize("name", ["langchain", "langgraph"])
     def test_skip_defaults_signature_matches_args_schema(self, name):
-        from inspect import Parameter
+        wrapped, received = self._wrap_default_tool(name, {"skip_defaults": True})
 
-        provider = self._provider(name, {"skip_defaults": True})
-        wrapped = provider.wrap_tool(self._make_tool_with_default(), Mock())
-
-        limit = wrapped.func.__signature__.parameters["limit"]
-        assert limit.default is Parameter.empty
-        assert wrapped.args_schema.model_fields["limit"].is_required()
+        assert not wrapped.args_schema.model_fields["limit"].is_required()
+        declaration = wrapped.args_schema.model_json_schema()
+        assert "default" not in declaration["properties"]["limit"]
+        assert "limit" not in declaration.get("required", [])
+        wrapped.invoke({})
+        assert received == [("TEST_TOOL", {})]
 
     @pytest.mark.parametrize("name", ["langchain", "langgraph"])
     def test_default_preserved_without_skip_defaults(self, name):
-        provider = self._provider(name)
-        wrapped = provider.wrap_tool(self._make_tool_with_default(), Mock())
+        wrapped, received = self._wrap_default_tool(name)
 
-        limit = wrapped.func.__signature__.parameters["limit"]
-        assert limit.default == 5
         assert not wrapped.args_schema.model_fields["limit"].is_required()
+        declaration = wrapped.args_schema.model_json_schema()
+        assert declaration["properties"]["limit"]["default"] == 5
+        assert "limit" not in declaration.get("required", [])
+        wrapped.invoke({})
+        assert received == [("TEST_TOOL", {"limit": 5})]
 
     def test_autogen_signature_honors_skip_defaults(self):
-        from inspect import Parameter
+        import asyncio
 
-        provider = self._provider("autogen", {"skip_defaults": True})
-        wrapped = provider.wrap_tool(self._make_tool_with_default(), Mock())
+        wrapped, received = self._wrap_default_tool("autogen", {"skip_defaults": True})
+        from autogen_core import CancellationToken
 
-        # autogen exposes the wrapped function as `_func` and has no args_schema.
-        limit = wrapped._func.__signature__.parameters["limit"]
-        assert limit.default is Parameter.empty
+        declaration = wrapped.schema["parameters"]
+        assert "default" not in declaration["properties"]["limit"]
+        assert "limit" not in declaration.get("required", [])
+        asyncio.run(wrapped.run_json({}, CancellationToken()))
+        assert received == [("TEST_TOOL", {})]
 
     def test_autogen_signature_preserves_default(self):
-        provider = self._provider("autogen")
-        wrapped = provider.wrap_tool(self._make_tool_with_default(), Mock())
+        import asyncio
 
-        limit = wrapped._func.__signature__.parameters["limit"]
-        assert limit.default == 5
+        wrapped, received = self._wrap_default_tool("autogen")
+        from autogen_core import CancellationToken
+
+        declaration = wrapped.schema["parameters"]
+        assert declaration["properties"]["limit"]["default"] == 5
+        assert "limit" not in declaration.get("required", [])
+        asyncio.run(wrapped.run_json({}, CancellationToken()))
+        assert received == [("TEST_TOOL", {"limit": 5})]

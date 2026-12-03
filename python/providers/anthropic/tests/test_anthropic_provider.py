@@ -84,7 +84,13 @@ def test_wrap_tool_still_preserves_schema_and_metadata_with_caching_enabled():
 
     assert wrapped["name"] == tool.slug
     assert wrapped["description"] == tool.description
-    assert wrapped["input_schema"] == tool.input_parameters
+    assert wrapped["input_schema"] == {
+        **tool.input_parameters,
+        "additionalProperties": False,
+    }
+    assert (
+        wrapped["input_schema"] == AnthropicProvider().wrap_tool(tool)["input_schema"]
+    )
 
 
 @pytest.mark.parametrize("target", ["session", "direct"])

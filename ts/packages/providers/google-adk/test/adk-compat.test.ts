@@ -87,7 +87,7 @@ describe('@google/adk agent loop', () => {
         {
           name: 'GET_WEATHER',
           description: 'Get the current weather for a city',
-          parametersJsonSchema: getWeather.inputParameters,
+          parametersJsonSchema: { ...getWeather.inputParameters, additionalProperties: false },
         },
       ],
     });

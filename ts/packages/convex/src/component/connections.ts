@@ -1,4 +1,4 @@
-import { ConvexError, v } from 'convex/values';
+import { ConvexError, v, type Infer } from 'convex/values';
 import { internal } from './_generated/api.js';
 import type { Doc } from './_generated/dataModel.js';
 import {
@@ -7,6 +7,7 @@ import {
   internalQuery,
   mutation,
   query,
+  type ActionCtx,
   type MutationCtx,
   type QueryCtx,
 } from './_generated/server.js';
@@ -31,6 +32,9 @@ import {
 const PENDING_STATUSES = ['INITIATED', 'INITIALIZING'] as const;
 const DEFAULT_PENDING_MAX_AGE_MS = 10 * 60 * 1000;
 const DEFAULT_EXPIRE_BATCH_SIZE = 500;
+/** Outlives in-flight syncs (Convex actions stop after 10 minutes) and delayed webhook retries. */
+const REMOVAL_RETENTION_MS = 24 * 60 * 60 * 1000;
+const REMOVAL_PRUNE_BATCH_SIZE = 100;
 
 const toConnection = (row: Doc<'connectedAccounts'>): Connection => ({
   userId: row.userId,
@@ -59,9 +63,38 @@ const upsertFields = v.object({
   createdAt: v.optional(v.number()),
 });
 
+const findRemoval = (ctx: { db: QueryCtx['db'] }, connectedAccountId: string) =>
+  ctx.db
+    .query('removedConnectedAccounts')
+    .withIndex('by_connected_account_id', q => q.eq('connectedAccountId', connectedAccountId))
+    .first();
+
+/** Deletes a local row and remembers when, pruning removals past retention. */
+const removeConnectionRow = async (
+  ctx: MutationCtx,
+  row: Doc<'connectedAccounts'>,
+  removedAt: number
+) => {
+  await ctx.db.delete(row._id);
+  await ctx.db.insert('removedConnectedAccounts', {
+    connectedAccountId: row.connectedAccountId,
+    userId: row.userId,
+    removedAt,
+  });
+  const expired = await ctx.db
+    .query('removedConnectedAccounts')
+    .withIndex('by_removed_at', q => q.lt('removedAt', Date.now() - REMOVAL_RETENTION_MS))
+    .take(REMOVAL_PRUNE_BATCH_SIZE);
+  for (const removal of expired) await ctx.db.delete(removal._id);
+};
+
 /**
  * Inserts or updates the row for a connected account. Never moves a row to a
  * different user: a mismatch means the caller has the wrong account.
+ *
+ * An API snapshot (`snapshotStartedAt`) applies only when it started after
+ * the stored state was last known true, and never recreates a row removed
+ * after it started. Returns `null` when a removal wins.
  */
 export const upsertConnectionRow = async (
   ctx: MutationCtx,
@@ -77,9 +110,10 @@ export const upsertConnectionRow = async (
     updatedAt?: number;
   },
   snapshotStartedAt?: number
-): Promise<Connection> => {
+): Promise<Connection | null> => {
   const now = Date.now();
   const updatedAt = fields.updatedAt ?? now;
+  const stateAsOf = snapshotStartedAt ?? now;
   const existing = await findByAccountId(ctx, fields.connectedAccountId);
   if (existing) {
     if (existing.userId !== fields.userId) {
@@ -88,15 +122,14 @@ export const upsertConnectionRow = async (
         message: 'Connected account belongs to a different user',
       });
     }
-    const lastAccountUpdateAt = existing.updatedAtBeforeLocalExpiry ?? existing.updatedAt;
-    if (snapshotStartedAt !== undefined && lastAccountUpdateAt >= snapshotStartedAt) {
+    if (snapshotStartedAt !== undefined && existing.stateAsOf >= snapshotStartedAt) {
       return toConnection(existing);
     }
     await ctx.db.patch(existing._id, {
       toolkitSlug: fields.toolkitSlug,
       status: fields.status,
       updatedAt,
-      updatedAtBeforeLocalExpiry: undefined,
+      stateAsOf,
       ...(fields.authConfigId !== undefined && { authConfigId: fields.authConfigId }),
       ...(fields.redirectUrl !== undefined && { redirectUrl: fields.redirectUrl }),
       ...(fields.lastWebhookEventAt !== undefined && {
@@ -107,11 +140,18 @@ export const upsertConnectionRow = async (
     if (!updated) throw new Error('Connected account row vanished during update');
     return toConnection(updated);
   }
+  const removal = await findRemoval(ctx, fields.connectedAccountId);
+  if (removal) {
+    const observedAt = snapshotStartedAt ?? fields.lastWebhookEventAt;
+    if (observedAt === undefined || observedAt <= removal.removedAt) return null;
+    await ctx.db.delete(removal._id);
+  }
   const { createdAt, updatedAt: _ignoredUpdatedAt, ...rest } = fields;
   const id = await ctx.db.insert('connectedAccounts', {
     ...rest,
     createdAt: createdAt ?? now,
     updatedAt,
+    stateAsOf,
   });
   const inserted = await ctx.db.get(id);
   if (!inserted) throw new Error('Connected account row vanished after insert');
@@ -120,7 +160,7 @@ export const upsertConnectionRow = async (
 
 export const upsertConnection = internalMutation({
   args: { ...upsertFields.fields, snapshotStartedAt: v.number() },
-  returns: connection,
+  returns: v.union(connection, v.null()),
   handler: async (ctx, { snapshotStartedAt, ...fields }) =>
     upsertConnectionRow(ctx, fields, snapshotStartedAt),
 });
@@ -148,6 +188,30 @@ const remoteFields = (account: AccountSummary) => ({
   authConfigId: account.auth_config.id,
   status: account.status,
 });
+
+const accountRemoved = () =>
+  new ConvexError({ code: 'NOT_FOUND', message: 'Connected account was removed' });
+
+/**
+ * Checks `userId` owns the account: from the local row, or from the API
+ * when no row exists.
+ */
+export const assertOwnedAccount = async (
+  ctx: Pick<ActionCtx, 'runQuery'>,
+  client: ComposioApi,
+  userId: string,
+  connectedAccountId: string
+): Promise<void> => {
+  const local = await ctx.runQuery(internal.connections.getConnectionRow, { connectedAccountId });
+  if (!local) {
+    await retrieveOwnedAccount(client, userId, connectedAccountId);
+  } else if (local.userId !== userId) {
+    throw new ConvexError({
+      code: 'FORBIDDEN',
+      message: 'Connected account belongs to a different user',
+    });
+  }
+};
 
 export const retrieveOwnedAccount = async (
   client: ComposioApi,
@@ -190,7 +254,7 @@ export const createConnectLink = action({
     ),
   },
   returns: connectLink,
-  handler: async (ctx, args) => {
+  handler: async (ctx, args): Promise<Infer<typeof connectLink>> => {
     const snapshotStartedAt = Date.now();
     const client = createComposioClient(args);
     const optional = {
@@ -231,11 +295,12 @@ export const createConnectLink = action({
       }
     }
     const account = await retrieveOwnedAccount(client, args.userId, link.connected_account_id);
-    const saved: Connection = await ctx.runMutation(internal.connections.upsertConnection, {
+    const saved: Connection | null = await ctx.runMutation(internal.connections.upsertConnection, {
       snapshotStartedAt,
       ...remoteFields(account),
       redirectUrl: link.redirect_url,
     });
+    if (!saved) throw accountRemoved();
     return {
       connectedAccountId: saved.connectedAccountId,
       redirectUrl: link.redirect_url,
@@ -258,11 +323,13 @@ export const syncConnection = action({
     const snapshotStartedAt = Date.now();
     const client = createComposioClient(args);
     const account = await retrieveOwnedAccount(client, args.userId, args.connectedAccountId);
-    return ctx.runMutation(internal.connections.upsertConnection, {
+    const saved: Connection | null = await ctx.runMutation(internal.connections.upsertConnection, {
       snapshotStartedAt,
       ...remoteFields(account),
       createdAt: parseTimestamp(account.created_at, Date.now()),
     });
+    if (!saved) throw accountRemoved();
+    return saved;
   },
 });
 
@@ -280,7 +347,8 @@ export const reconcileUserConnections = internalMutation({
     const connections: Connection[] = [];
     for (const account of args.accounts) {
       if (account.userId !== args.userId) continue;
-      connections.push(await upsertConnectionRow(ctx, account, args.snapshotStartedAt));
+      const saved = await upsertConnectionRow(ctx, account, args.snapshotStartedAt);
+      if (saved) connections.push(saved);
     }
     let removedCount = 0;
     if (args.removeMissing) {
@@ -295,10 +363,10 @@ export const reconcileUserConnections = internalMutation({
         if (
           inScope &&
           !pending &&
-          row.updatedAt < args.snapshotStartedAt &&
+          row.stateAsOf < args.snapshotStartedAt &&
           !seen.has(row.connectedAccountId)
         ) {
-          await ctx.db.delete(row._id);
+          await removeConnectionRow(ctx, row, args.snapshotStartedAt);
           removedCount++;
         }
       }
@@ -381,14 +449,11 @@ export const finishDisconnect = internalMutation({
   handler: async (ctx, args) => {
     const row = await findByAccountId(ctx, args.connectedAccountId);
     if (!row || row.userId !== args.userId) return null;
+    const now = Date.now();
     if (args.deleteLocal) {
-      await ctx.db.delete(row._id);
+      await removeConnectionRow(ctx, row, now);
     } else {
-      await ctx.db.patch(row._id, {
-        status: 'REVOKED',
-        updatedAt: Date.now(),
-        updatedAtBeforeLocalExpiry: undefined,
-      });
+      await ctx.db.patch(row._id, { status: 'REVOKED', updatedAt: now, stateAsOf: now });
     }
     return null;
   },
@@ -411,19 +476,7 @@ export const disconnectAccount = action({
   returns: v.object({ success: v.boolean(), revokeJobId: v.union(v.string(), v.null()) }),
   handler: async (ctx, args) => {
     const client = createComposioClient(args);
-    const local = await ctx.runQuery(internal.connections.getConnectionRow, {
-      connectedAccountId: args.connectedAccountId,
-    });
-    if (local) {
-      if (local.userId !== args.userId) {
-        throw new ConvexError({
-          code: 'FORBIDDEN',
-          message: 'Connected account belongs to a different user',
-        });
-      }
-    } else {
-      await retrieveOwnedAccount(client, args.userId, args.connectedAccountId);
-    }
+    await assertOwnedAccount(ctx, client, args.userId, args.connectedAccountId);
     const result = await composioCall('connectedAccounts.delete', () =>
       client.connectedAccounts.delete(
         args.connectedAccountId,
@@ -460,11 +513,7 @@ export const expireStaleConnections = mutation({
         .take(batchSize + 1);
       if (rows.length > batchSize) hasMore = true;
       for (const row of rows.slice(0, batchSize)) {
-        await ctx.db.patch(row._id, {
-          status: 'EXPIRED',
-          updatedAt: now,
-          updatedAtBeforeLocalExpiry: row.updatedAt,
-        });
+        await ctx.db.patch(row._id, { status: 'EXPIRED', updatedAt: now });
         expiredCount++;
       }
     }

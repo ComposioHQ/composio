@@ -103,21 +103,24 @@ export type CreateConnectLinkArgs = {
 
 export type ExecuteToolArgs = {
   toolSlug: string;
-  userId?: string;
-  connectedAccountId?: string;
   arguments?: Record<string, unknown>;
   text?: string;
   version?: string;
   maxOutputChars?: number;
-};
+} & (
+  | { userId: string; connectedAccountId?: string }
+  | { userId?: undefined; connectedAccountId?: undefined }
+);
 
 export type CreateTriggerArgs = {
   slug: string;
-  userId?: string;
+  userId: string;
   connectedAccountId?: string;
   triggerConfig?: Record<string, unknown>;
   version?: string;
 };
+
+export type TriggerInstanceArgs = { userId: string; triggerId: string };
 
 type Api = ComponentApi;
 
@@ -383,7 +386,7 @@ export class Composio {
     });
   }
 
-  /** Creates or updates a trigger instance. */
+  /** Creates or updates a trigger instance for `userId`, checking account ownership. */
   async createTrigger(ctx: RunActionCtx, args: CreateTriggerArgs) {
     const { triggerConfig, ...rest } = args;
     return ctx.runAction(this.component.triggers.createTrigger, {
@@ -404,21 +407,24 @@ export class Composio {
     });
   }
 
-  async enableTrigger(ctx: RunActionCtx, args: { triggerId: string }) {
+  /** Turns one of `userId`'s trigger instances back on. */
+  async enableTrigger(ctx: RunActionCtx, args: TriggerInstanceArgs) {
     return ctx.runAction(this.component.triggers.enableTrigger, {
       ...this.credentials(),
       ...args,
     });
   }
 
-  async disableTrigger(ctx: RunActionCtx, args: { triggerId: string }) {
+  /** Pauses one of `userId`'s trigger instances. */
+  async disableTrigger(ctx: RunActionCtx, args: TriggerInstanceArgs) {
     return ctx.runAction(this.component.triggers.disableTrigger, {
       ...this.credentials(),
       ...args,
     });
   }
 
-  async deleteTrigger(ctx: RunActionCtx, args: { triggerId: string }) {
+  /** Deletes one of `userId`'s trigger instances. */
+  async deleteTrigger(ctx: RunActionCtx, args: TriggerInstanceArgs) {
     return ctx.runAction(this.component.triggers.deleteTrigger, {
       ...this.credentials(),
       ...args,

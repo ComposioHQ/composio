@@ -1,5 +1,5 @@
 import { Composio, jsonSchemaToZodSchema } from '@composio/core';
-import zodToJsonSchema from 'zod-to-json-schema';
+import { z } from 'zod/v4';
 
 const composio = new Composio({
   apiKey: process.env.COMPOSIO_API_KEY,
@@ -14,4 +14,4 @@ console.log(JSON.stringify(inputParams, null, 2));
 
 const zodSchema = jsonSchemaToZodSchema(inputParams ?? {});
 console.log(`---------- Zod Schema Parsed ----------`);
-console.log(JSON.stringify(zodToJsonSchema(zodSchema, { target: "jsonSchema7"}), null, 2));
+console.log(JSON.stringify(z.toJSONSchema(zodSchema, { target: 'draft-7', io: 'input' }), null, 2));

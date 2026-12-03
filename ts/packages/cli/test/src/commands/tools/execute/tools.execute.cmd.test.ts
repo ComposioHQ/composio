@@ -1637,8 +1637,7 @@ describe('CLI: composio execute', () => {
             inputSchema: {
               type: 'object',
               properties: { recipient_email: { type: 'string' } },
-              // Not a JavaScript regular expression, so the validator cannot be built.
-              patternProperties: { '(?i)^x-': { type: 'string' } },
+              patternProperties: { '[': { type: 'string' } },
             },
           }),
           'utf8'

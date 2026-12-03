@@ -1,6 +1,7 @@
-import { v } from 'convex/values';
+import { ConvexError, v } from 'convex/values';
 import { action } from './_generated/server.js';
-import { composioCall, createComposioClient, parseJsonObject } from './shared.js';
+import { assertOwnedAccount } from './connections.js';
+import { composioCall, createComposioClient, parseJsonObject, type ComposioApi } from './shared.js';
 import { activeTrigger, credentials, nextCursor, triggerType } from './validators.js';
 
 /** Lists trigger types, optionally for some toolkits, one page at a time. */
@@ -38,12 +39,31 @@ export const listTriggerTypes = action({
   },
 });
 
-/** Creates a trigger instance, or updates the matching one. */
+const assertOwnedTrigger = async (client: ComposioApi, userId: string, triggerId: string) => {
+  const page = await composioCall('triggerInstances.listActive', () =>
+    client.triggerInstances.listActive({ trigger_ids: [triggerId], show_disabled: true })
+  );
+  const trigger = page.items.find(item => item.id === triggerId);
+  if (!trigger) {
+    throw new ConvexError({ code: 'NOT_FOUND', message: 'Trigger instance not found' });
+  }
+  if (trigger.user_id !== userId) {
+    throw new ConvexError({
+      code: 'FORBIDDEN',
+      message: 'Trigger instance belongs to a different user',
+    });
+  }
+};
+
+/**
+ * Creates a trigger instance for `userId`, or updates the matching one. A
+ * `connectedAccountId` must belong to `userId`.
+ */
 export const createTrigger = action({
   args: {
     ...credentials,
     slug: v.string(),
-    userId: v.optional(v.string()),
+    userId: v.string(),
     connectedAccountId: v.optional(v.string()),
     /** JSON object string matching the trigger type's config schema. */
     triggerConfigJson: v.optional(v.string()),
@@ -55,12 +75,15 @@ export const createTrigger = action({
     fallbackReason: v.union(v.string(), v.null()),
     pollingInterval: v.union(v.number(), v.null()),
   }),
-  handler: async (_ctx, args) => {
+  handler: async (ctx, args) => {
     const client = createComposioClient(args);
     const triggerConfig = parseJsonObject(args.triggerConfigJson, 'triggerConfigJson');
+    if (args.connectedAccountId !== undefined) {
+      await assertOwnedAccount(ctx, client, args.userId, args.connectedAccountId);
+    }
     const result = await composioCall('triggerInstances.upsert', () =>
       client.triggerInstances.upsert(args.slug, {
-        ...(args.userId !== undefined && { user_id: args.userId }),
+        user_id: args.userId,
         ...(args.connectedAccountId !== undefined && {
           connected_account_id: args.connectedAccountId,
         }),
@@ -124,10 +147,11 @@ export const listActiveTriggers = action({
 
 const setTriggerStatus = (status: 'enable' | 'disable') =>
   action({
-    args: { ...credentials, triggerId: v.string() },
+    args: { ...credentials, userId: v.string(), triggerId: v.string() },
     returns: v.object({ triggerId: v.string(), status: v.literal(status) }),
     handler: async (_ctx, args) => {
       const client = createComposioClient(args);
+      await assertOwnedTrigger(client, args.userId, args.triggerId);
       await composioCall(`triggerInstances.manage.update(${status})`, () =>
         client.triggerInstances.manage.update(args.triggerId, { status })
       );
@@ -135,18 +159,19 @@ const setTriggerStatus = (status: 'enable' | 'disable') =>
     },
   });
 
-/** Turns a trigger instance back on. */
+/** Turns a trigger instance of `userId` back on. */
 export const enableTrigger = setTriggerStatus('enable');
 
-/** Pauses a trigger instance without deleting it. */
+/** Pauses a trigger instance of `userId` without deleting it. */
 export const disableTrigger = setTriggerStatus('disable');
 
-/** Deletes a trigger instance. */
+/** Deletes a trigger instance of `userId`. */
 export const deleteTrigger = action({
-  args: { ...credentials, triggerId: v.string() },
+  args: { ...credentials, userId: v.string(), triggerId: v.string() },
   returns: v.object({ triggerId: v.string() }),
   handler: async (_ctx, args) => {
     const client = createComposioClient(args);
+    await assertOwnedTrigger(client, args.userId, args.triggerId);
     const result = await composioCall('triggerInstances.manage.delete', () =>
       client.triggerInstances.manage.delete(args.triggerId)
     );

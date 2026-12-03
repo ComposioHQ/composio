@@ -559,9 +559,9 @@
       }
     },
     {
-      // The JSON Schema semantics of the Zod converter are written once over
-      // an opaque schema type. Only the backends, the public type aliases, and
-      // the two entry modules speak Zod.
+      // The JSON Schema semantics of the Zod converter live in its parsers,
+      // which build schemas through the backend. Only the backend and the
+      // entry module speak Zod.
       "files": [
         "ts/packages/json-schema-to-zod/src/parsers/**/*.ts",
         "ts/packages/json-schema-to-zod/src/utils/**/*.ts",
@@ -581,13 +581,13 @@
               { "name": "node:buffer", "message": "Use Uint8Array instead." },
               {
                 "name": "zod",
-                "message": "Shared converter code calls the backend on the parse context; only src/backend/** may import Zod."
+                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
               }
             ],
             "patterns": [
               {
                 "group": ["zod/*"],
-                "message": "Shared converter code calls the backend on the parse context; only src/backend/** may import Zod."
+                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
               }
             ]
           }
