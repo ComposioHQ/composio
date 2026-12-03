@@ -52,6 +52,14 @@
       "env": ["COMPOSIO_API_KEY", "COMPOSIO_BASE_URL", "COMPOSIO_USER_API_KEY", "OPENAI_API_KEY"],
       "cache": false
     },
+    // Runs against a local Convex backend and a mock Composio API, so no
+    // Composio key reaches it. CONVEX_E2E_CODEGEN=1 regenerates the fixture's
+    // convex/_generated.
+    "test:e2e:convex": {
+      "dependsOn": ["^build"],
+      "env": ["CONVEX_E2E_CODEGEN"],
+      "cache": false
+    },
     "install:binary": {
       "dependsOn": ["build:binary"],
       "cache": false
