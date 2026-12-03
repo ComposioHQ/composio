@@ -28,8 +28,8 @@ catalogs:
       specifier: ^5.20261129.1
       version: 5.20261129.1
     '@composio/client':
-      specifier: 2.1.36
-      version: 2.1.36
+      specifier: 2.2.0
+      version: 2.2.0
     '@copilotkit/aimock':
       specifier: 1.49.0
       version: 1.49.0
@@ -224,9 +224,18 @@ importers:
       '@types/semver':
         specifier: ^7.8.0
         version: 7.8.0
+      '@vitest/coverage-v8':
+        specifier: 5.1.0
+        version: 5.1.0(vitest@5.1.0)
       '@vitest/ui':
         specifier: 'catalog:'
         version: 5.1.0(vitest@5.1.0)
+      ajv:
+        specifier: ^8.20.0
+        version: 8.20.0
+      ajv-formats:
+        specifier: ^3.0.1
+        version: 3.0.1(ajv@8.20.0)
       effect:
         specifier: 'catalog:'
         version: 4.1.7
@@ -277,7 +286,7 @@ importers:
         version: 5.2.0
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -327,7 +336,7 @@ importers:
     devDependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.1.36(effect@4.1.7)
+        version: 2.2.0(effect@4.1.7)
       '@e2e-tests/utils':
         specifier: workspace:*
         version: link:../../_utils
@@ -448,7 +457,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: catalog:vitest4
-        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
         version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@4.1.12)
@@ -479,7 +488,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: catalog:vitest4
-        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
         version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@4.1.12)
@@ -522,7 +531,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: catalog:vitest4
-        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
         version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@4.1.12)
@@ -654,22 +663,6 @@ importers:
         specifier: workspace:*
         version: link:../../../_utils
 
-  ts/e2e-tests/runtimes/node/json-schema-to-zod-v3:
-    dependencies:
-      '@composio/json-schema-to-zod':
-        specifier: workspace:*
-        version: link:../../../../packages/json-schema-to-zod
-      zod:
-        specifier: 3.25.76
-        version: 3.25.76
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@3.25.76)
-    devDependencies:
-      '@e2e-tests/utils':
-        specifier: workspace:*
-        version: link:../../../_utils
-
   ts/e2e-tests/runtimes/node/json-schema-to-zod-v4:
     dependencies:
       '@composio/json-schema-to-zod':
@@ -678,34 +671,6 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
-    devDependencies:
-      '@e2e-tests/utils':
-        specifier: workspace:*
-        version: link:../../../_utils
-
-  ts/e2e-tests/runtimes/node/mastra-tool-router-zod-v3:
-    dependencies:
-      '@ai-sdk/openai':
-        specifier: catalog:mastra
-        version: 3.0.147(zod@3.25.76)
-      '@composio/core':
-        specifier: workspace:*
-        version: link:../../../../packages/core
-      '@composio/mastra':
-        specifier: workspace:*
-        version: link:../../../../packages/providers/mastra
-      '@mastra/core':
-        specifier: 'catalog:'
-        version: 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@3.25.76))(express@5.3.0)(supports-color@10.2.2)(zod@3.25.76)
-      '@mastra/mcp':
-        specifier: 1.17.2
-        version: 1.17.2(@cfworker/json-schema@4.1.7)(@mastra/core@1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@3.25.76))(express@5.3.0)(supports-color@10.2.2)(zod@3.25.76))(express@5.3.0)(zod@3.25.76)
-      ai:
-        specifier: 'catalog:'
-        version: 7.0.187(zod@3.25.76)
-      zod:
-        specifier: 3.25.76
-        version: 3.25.76
     devDependencies:
       '@e2e-tests/utils':
         specifier: workspace:*
@@ -724,7 +689,7 @@ importers:
         version: link:../../../../packages/providers/mastra
       '@mastra/core':
         specifier: 'catalog:'
-        version: 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
+        version: 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)
       '@mastra/mcp':
         specifier: 1.17.2
         version: 1.17.2(@cfworker/json-schema@4.1.7)(@mastra/core@1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
@@ -834,7 +799,7 @@ importers:
         version: link:../../packages/core
       '@mastra/core':
         specifier: 'catalog:'
-        version: 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
+        version: 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)
       '@mastra/mcp':
         specifier: 1.17.2
         version: 1.17.2(@cfworker/json-schema@4.1.7)(@mastra/core@1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
@@ -906,7 +871,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: catalog:vitest4
-        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
         version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@4.1.12)
@@ -1017,9 +982,9 @@ importers:
       dotenv:
         specifier: 'catalog:'
         version: 18.0.10
-      zod-to-json-schema:
+      zod:
         specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
+        version: 4.6.7
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
@@ -1103,7 +1068,7 @@ importers:
         version: link:../../packages/providers/mastra
       '@mastra/core':
         specifier: 'catalog:'
-        version: 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
+        version: 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)
       ai:
         specifier: 'catalog:'
         version: 7.0.187(zod@4.6.7)
@@ -1233,7 +1198,7 @@ importers:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.1.36(effect@4.1.7)
+        version: 2.2.0(effect@4.1.7)
       '@composio/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -1357,9 +1322,6 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
@@ -1481,7 +1443,7 @@ importers:
         version: link:../cli-keyring
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.1.36(effect@4.1.7)
+        version: 2.2.0(effect@4.1.7)
       '@composio/core':
         specifier: workspace:*
         version: link:../core
@@ -1530,6 +1492,9 @@ importers:
       uniku:
         specifier: ^0.9.0
         version: 0.9.0
+      xz-decompress:
+        specifier: 0.2.3
+        version: 0.2.3
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1566,7 +1531,7 @@ importers:
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/cli-keyring:
     devDependencies:
@@ -1587,13 +1552,13 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/core:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.1.36(effect@4.1.7)
+        version: 2.2.0(effect@4.1.7)
       '@composio/json-schema-to-zod':
         specifier: workspace:*
         version: link:../json-schema-to-zod
@@ -1621,9 +1586,6 @@ importers:
       undici:
         specifier: ^7.30.2
         version: 7.30.2
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
     devDependencies:
       '@hono/node-server':
         specifier: ^2.1.11
@@ -1634,6 +1596,9 @@ importers:
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0
@@ -1657,7 +1622,7 @@ importers:
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1688,20 +1653,20 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/json-schema-to-effect-schema:
     dependencies:
       '@cfworker/json-schema':
         specifier: ^4.1.7
         version: 4.1.7
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../json-schema-to-zod
       effect:
         specifier: 'catalog:'
         version: 4.1.7
     devDependencies:
-      '@composio/json-schema-to-zod':
-        specifier: workspace:*
-        version: link:../json-schema-to-zod
       tsdown:
         specifier: 'catalog:'
         version: 0.23.7(@arethetypeswrong/core@0.18.5)(publint@0.3.25)(tsx@4.23.15)(typescript@7.0.2)(unrun@0.2.27(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2))
@@ -1710,7 +1675,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1753,21 +1718,19 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: ^4.6.7
         version: 4.6.7
-      zod-3-25:
-        specifier: npm:zod@3.25.76
-        version: zod@3.25.76
       zod-floor:
         specifier: npm:zod@4.1.13
         version: zod@4.1.13
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
 
   ts/packages/providers/anthropic:
+    dependencies:
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
     devDependencies:
       '@anthropic-ai/sdk':
         specifier: ^1.14.0
@@ -1783,7 +1746,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/claude-agent-sdk:
     dependencies:
@@ -1811,13 +1774,16 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/cloudflare:
     dependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261129.1
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
     devDependencies:
       '@composio/core':
         specifier: workspace:*
@@ -1830,10 +1796,13 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/eve:
     dependencies:
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
       safe-stable-stringify:
         specifier: ^3.0.1
         version: 3.0.1
@@ -1852,9 +1821,13 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/google:
+    dependencies:
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
     devDependencies:
       '@composio/core':
         specifier: workspace:*
@@ -1870,6 +1843,10 @@ importers:
         version: 7.0.2
 
   ts/packages/providers/google-adk:
+    dependencies:
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
     devDependencies:
       '@composio/core':
         specifier: workspace:*
@@ -1885,9 +1862,16 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/langchain:
+    dependencies:
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
     devDependencies:
       '@composio/core':
         specifier: workspace:*
@@ -1903,13 +1887,13 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-      zod:
-        specifier: 'catalog:'
-        version: 4.6.7
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/llamaindex:
     dependencies:
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
       llamaindex:
         specifier: ^0.12.0
         version: 0.12.1(@modelcontextprotocol/sdk@1.32.2(@cfworker/json-schema@4.1.7)(zod@4.6.7))(hono@4.13.23)(tree-sitter@0.22.4)(web-tree-sitter@0.24.7)(zod@4.6.7)
@@ -1926,6 +1910,9 @@ importers:
 
   ts/packages/providers/mastra:
     dependencies:
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
       '@mastra/schema-compat':
         specifier: ^1.4.1
         version: 1.4.1(zod@4.6.7)
@@ -1935,7 +1922,7 @@ importers:
         version: link:../../core
       '@mastra/core':
         specifier: 'catalog:'
-        version: 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
+        version: 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)
       ai:
         specifier: 'catalog:'
         version: 7.0.187(zod@4.6.7)
@@ -1947,12 +1934,19 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
 
   ts/packages/providers/openai:
+    dependencies:
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
+      dequal:
+        specifier: ^2.0.3
+        version: 2.0.3
     devDependencies:
       '@composio/core':
         specifier: workspace:*
@@ -1968,9 +1962,13 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/openai-agents:
+    dependencies:
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
     devDependencies:
       '@composio/core':
         specifier: workspace:*
@@ -1986,12 +1984,16 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
 
   ts/packages/providers/typesafe:
+    dependencies:
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
     devDependencies:
       '@composio/core':
         specifier: workspace:*
@@ -2016,12 +2018,16 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
 
   ts/packages/providers/vercel:
+    dependencies:
+      '@composio/json-schema-to-zod':
+        specifier: workspace:*
+        version: link:../../json-schema-to-zod
     devDependencies:
       '@composio/core':
         specifier: workspace:*
@@ -2037,7 +2043,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -2046,7 +2052,7 @@ importers:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.1.36(effect@4.1.7)
+        version: 2.2.0(effect@4.1.7)
       '@composio/json-schema-to-zod':
         specifier: workspace:*
         version: link:../json-schema-to-zod
@@ -2075,11 +2081,8 @@ importers:
         specifier: ^7.30.2
         version: 7.30.2
       zod:
-        specifier: '>=3.25.76 <5'
+        specifier: '>=4.1.13 <5'
         version: 4.6.7
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
     devDependencies:
       '@composio/core':
         specifier: workspace:*
@@ -2102,7 +2105,7 @@ importers:
         version: 0.23.7(@arethetypeswrong/core@0.18.5)(publint@0.3.25)(tsx@4.23.15)(typescript@7.0.2)(unrun@0.2.27(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2))
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
 packages:
 
@@ -2476,6 +2479,10 @@ packages:
     resolution: {integrity: sha512-Aup7aUOfpbAUg2ROOJN6Iw5f9DMBlzu0mIkm/malLQFN/YQgO48wCj0Kxa3sEHJvPVFg7siR+qRInwXd2qhQKw==}
     engines: {node: '>=6.9.0'}
 
+  '@babel/helper-string-parser@7.29.15':
+    resolution: {integrity: sha512-C2FuapQ2Kh1OnVHAoLi5rD3GBJ8COb9Q609T6HEpLqaBAo560PDP5OxBE5dCI/h951MBO/+bCUYU5SZ+8ZlV+w==}
+    engines: {node: '>=6.9.0'}
+
   '@babel/helper-validator-identifier@7.29.7':
     resolution: {integrity: sha512-qehxGkRj55h/ff8EMaJ+cYhyaKlHIxqYDn682wQD7RNp9UujOQsHog2uS0r2vzr4pW+sXf90NeeayjcNaX3fFg==}
     engines: {node: '>=6.9.0'}
@@ -2484,12 +2491,25 @@ packages:
     resolution: {integrity: sha512-HYx0YmuchRxRSpnjvcNffnPS8DCauKNmnumIuHG3jnQAVewRA7kfJGwF13ayEpSZs7s4R/oBH4eppuXcAQd5JQ==}
     engines: {node: ^22.18.0 || >=24.11.0}
 
+  '@babel/parser@7.29.15':
+    resolution: {integrity: sha512-RpKWyisHoP81twtSCgmE02iU0RnPcq1DN5bBEbpUePrjA9Q3wXhufnCJrrayPpoZieqFh3zyZQqwtSK0gGccRA==}
+    engines: {node: '>=6.0.0'}
+    hasBin: true
+
   '@babel/runtime@7.29.10':
     resolution: {integrity: sha512-NpugTzbKgGrNe45Ui32cN8vCFFMxVtP/9rtfwv0nP5FRDAjvYBxJcLVpYA9mr1jxP6cnIT7x9LUzuDTbWYYNRA==}
     engines: {node: '>=6.9.0'}
 
+  '@babel/types@7.29.15':
+    resolution: {integrity: sha512-/XKpKDakL//LZ66bq1XsZOswuqeI5MZqPLDu18o3XdkU1fNJ7bdPtzgnc4ZNS+bBGHV0FJG8jjb8SwcC3nNVQQ==}
+    engines: {node: '>=6.9.0'}
+
   '@balena/dockerignore@1.0.2':
     resolution: {integrity: sha512-wMue2Sy4GAVTk6Ic4tJVcnfdau+gx2EnG7S+uAEe+TWJFqE4YoWN4/H8MSLj4eYJKxGg26lZwboEniNiNwZQ6Q==}
+
+  '@bcoe/v8-coverage@1.0.2':
+    resolution: {integrity: sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA==}
+    engines: {node: '>=18'}
 
   '@braidai/lang@1.1.2':
     resolution: {integrity: sha512-qBcknbBufNHlui137Hft8xauQMTZDKdophmLFv05r2eNmdIv/MlPuP4TdUknHG68UdWLgVZwgxVe735HzJNIwA==}
@@ -2694,8 +2714,8 @@ packages:
     resolution: {integrity: sha512-dTmUJzXSuayBK+hZydEaXd2mhx61qWQwkwaBBY6LyEOVx/L9aQU5ac8eFNEsd9nrD1+zb9zvDCphLSe8g1F4Qw==}
     engines: {node: '>=0.1.90'}
 
-  '@composio/client@2.1.36':
-    resolution: {integrity: sha512-wb9Z5jUvgVWmAh95RI2pzvdOLj9EjsjBttbYGsS8uhsY2n2qLXe5paeCw77lqUu7gMjMx0hUQMgytBMky7FSWA==}
+  '@composio/client@2.2.0':
+    resolution: {integrity: sha512-hXNRremAbCapQSCXXZN6lXyAR9+4FQFBxRS+6PlOTuFABT8k0X6BTiNuB+8hitaaWZlRe7VfY2uPCoV39f9KMA==}
     engines: {node: '>=22'}
     peerDependencies:
       effect: '*'
@@ -4909,8 +4929,25 @@ packages:
     resolution: {integrity: sha512-UycprH3T6n3jH0k44NHMa7pnFHGu/N05MjojYr+Mc6I7obkoLIJujSWwin1pCvdy/eOxrI/l3uDLQsmcrOb4ug==}
     engines: {node: '>= 20'}
 
+  '@vitest/coverage-v8@5.1.0':
+    resolution: {integrity: sha512-OY9aShBQG5KOIw2zCo9fDoCHI9RHliNHJ//nM7m6jGg41Hyke9JOGWmeMlK74xYErsxMoK8mIB3gAeEyFVA7LA==}
+    peerDependencies:
+      '@vitest/browser': 5.1.0
+      vitest: 5.1.0
+    peerDependenciesMeta:
+      '@vitest/browser':
+        optional: true
+
   '@vitest/expect@4.1.12':
     resolution: {integrity: sha512-vFlTt+YEu9WBpNjdGayNmlMVzrWPi1+sv853/7t2FU7hpO5gAFBKHzQmkCq5Xjpr+evegF2994LQT3hF3mRlqQ==}
+
+  '@vitest/istanbul-lib-coverage@2.1.1':
+    resolution: {integrity: sha512-pF9nMHHuyQzyEXdkWX3d4wElEKjymfL5TEoofegJn/jK2WjmTLOcJKfJ7/YwYGYdbZf8Ebrt4VDUoBPiTuO9zg==}
+    engines: {node: '>=22'}
+
+  '@vitest/istanbul-lib-report@2.1.1':
+    resolution: {integrity: sha512-Qba+8OpQQAbWrmq3u1olh6jqE/vyW4OYJe6TLrrTBpXhjJhbY7Os69wyVvMQmNA64KJhGd5nQ/c7l4io8tPCHQ==}
+    engines: {node: '>=22'}
 
   '@vitest/mocker@4.1.12':
     resolution: {integrity: sha512-fKShNpKZzupWZuY0z7egydvL0sqW4INEZBEExMBMAa6izlENEVHwoXgdaTCaBZ5fwlr4xf2o1wXC83n9RpO+NA==}
@@ -5097,6 +5134,9 @@ packages:
   assertion-error@2.0.1:
     resolution: {integrity: sha512-Izi8RQcffqCeNVgFigKli1ssklIbpHnCYc6AknXGYoB6grJqyeby7jv12JUQgmTAnIDnbck1uxksT4dzN3PWBA==}
     engines: {node: '>=12'}
+
+  ast-v8-to-istanbul@1.0.8:
+    resolution: {integrity: sha512-lPdpagk13ANXV+HClJEpCZM7kUsl5XcvgqKzZhaj6Ve1ZFICcY2sGhAN1n1vT0tML6EclT7bfVgTxqL57Gkpow==}
 
   astring@1.9.0:
     resolution: {integrity: sha512-LElXdjswlqjWrPpJFg1Fx4wpkOCxj1TDHlSV4PlaRxHGWko024xICaa97ZkMfs6DRKlCguiAI+rbXv5GWwXIkg==}
@@ -6120,6 +6160,9 @@ packages:
   js-tiktoken@1.0.21:
     resolution: {integrity: sha512-biOj/6M5qdgx5TKjDnFT1ymSpM5tbd3ylwDtrQvFQSu0Z7bBYko2dF+W/aUkXUPuk6IVpRxk/3Q2sHOzGlS36g==}
 
+  js-tokens@10.0.2:
+    resolution: {integrity: sha512-DXL98F5NsFBwDz7kcb4UUlrg9ePDgBCPjK4inUYi5gahxsTrKNW8Oh6F3WAuh7hntbP41EL/DkUYccRsDfLQLQ==}
+
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
 
@@ -6283,6 +6326,9 @@ packages:
 
   magic-string@1.4.3:
     resolution: {integrity: sha512-z12OxmaPGE0F4xlpGdjuAUckipLpQlTAuAmyGhNoD7ODpYUzvDfvtxUbjM/jwznyP178oju/KDdyi220wNJ0RQ==}
+
+  magicast@0.5.5:
+    resolution: {integrity: sha512-UicdXN8zQ3JHlxVq+28afMXPr1z7WNY6+7EJnzTdQWkTAlMLF5fNCCKxJHBQwGaNGR11581EiQmQzx73+MvszA==}
 
   markdown-extensions@2.0.0:
     resolution: {integrity: sha512-o5vL7aDWatOTX8LzaS1WMoaoxIiLRQJuIKKe2wAw6IeULDHaqbiqiggmx+pKvZDb1Sj+pE46Sn1T7lCqfFtg1Q==}
@@ -7805,6 +7851,10 @@ packages:
   xxhash-wasm@1.1.0:
     resolution: {integrity: sha512-147y/6YNh+tlp6nd/2pWq38i9h6mz/EuQ6njIrmW8D1BS5nCqs0P6DG+m6zTGnNz5I+uhZ0SHxBs9BsPrwcKDA==}
 
+  xz-decompress@0.2.3:
+    resolution: {integrity: sha512-O8v6HG8T0PrKBcpyWA13GkSYWFvncwzuzcLx5A7++l3HsE3atmoetXjIxrZ/JV/nbvSZ7WS4+3XvREZuVn+rEA==}
+    engines: {node: '>=16'}
+
   y18n@5.0.8:
     resolution: {integrity: sha512-0pfFzegeDWJHJIAmTLRP2DwHjdF5s7jo9tuztdQxAhINCdvS+3nGINqPd00AphqJR/0LhANUS6/+7SCb98YOfA==}
     engines: {node: '>=10'}
@@ -7908,13 +7958,6 @@ snapshots:
       '@ai-sdk/provider-utils': 5.0.85(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/gateway@4.0.160(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.87(zod@3.25.76)
-      '@vercel/oidc': 3.2.0
-      zod: 3.25.76
-
   '@ai-sdk/gateway@4.0.160(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
@@ -7930,12 +7973,6 @@ snapshots:
       pkce-challenge: 5.0.2
       zod: 4.6.7
 
-  '@ai-sdk/openai@3.0.147(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 3.0.19
-      '@ai-sdk/provider-utils': 4.0.69(zod@3.25.76)
-      zod: 3.25.76
-
   '@ai-sdk/openai@3.0.147(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 3.0.19
@@ -7948,26 +7985,12 @@ snapshots:
       '@ai-sdk/provider-utils': 5.0.87(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@2.2.8(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 1.1.3
-      nanoid: 3.3.20
-      secure-json-parse: 2.7.0
-      zod: 3.25.76
-
   '@ai-sdk/provider-utils@2.2.8(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 1.1.3
       nanoid: 3.3.20
       secure-json-parse: 2.7.0
       zod: 4.6.7
-
-  '@ai-sdk/provider-utils@3.0.30(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 2.0.3
-      '@standard-schema/spec': 1.1.0
-      eventsource-parser: 3.1.1
-      zod: 3.25.76
 
   '@ai-sdk/provider-utils@3.0.30(zod@4.6.7)':
     dependencies:
@@ -7976,27 +7999,12 @@ snapshots:
       eventsource-parser: 3.1.1
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@4.0.40(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 3.0.14
-      '@standard-schema/spec': 1.1.0
-      eventsource-parser: 3.1.1
-      zod: 3.25.76
-
   '@ai-sdk/provider-utils@4.0.40(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 3.0.14
       '@standard-schema/spec': 1.1.0
       eventsource-parser: 3.1.1
       zod: 4.6.7
-
-  '@ai-sdk/provider-utils@4.0.69(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 3.0.19
-      '@standard-schema/spec': 1.1.0
-      eventsource-parser: 3.1.1
-      undici: 6.29.1
-      zod: 3.25.76
 
   '@ai-sdk/provider-utils@4.0.69(zod@4.6.7)':
     dependencies:
@@ -8005,14 +8013,6 @@ snapshots:
       eventsource-parser: 3.1.1
       undici: 6.29.1
       zod: 4.6.7
-
-  '@ai-sdk/provider-utils@5.0.11(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 4.0.3
-      '@standard-schema/spec': 1.1.0
-      '@workflow/serde': 4.1.0
-      eventsource-parser: 3.1.1
-      zod: 3.25.76
 
   '@ai-sdk/provider-utils@5.0.11(zod@4.6.7)':
     dependencies:
@@ -8029,14 +8029,6 @@ snapshots:
       '@workflow/serde': 4.1.0
       eventsource-parser: 3.1.1
       zod: 4.6.7
-
-  '@ai-sdk/provider-utils@5.0.87(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 4.0.40
-      '@standard-schema/spec': 1.1.0
-      '@workflow/serde': 4.1.0
-      eventsource-parser: 3.1.1
-      zod: 3.25.76
 
   '@ai-sdk/provider-utils@5.0.87(zod@4.6.7)':
     dependencies:
@@ -8073,13 +8065,6 @@ snapshots:
   '@ai-sdk/provider@4.0.40':
     dependencies:
       json-schema: 0.4.0
-
-  '@ai-sdk/ui-utils@1.2.11(zod@3.25.76)':
-    dependencies:
-      '@ai-sdk/provider': 1.1.3
-      '@ai-sdk/provider-utils': 2.2.8(zod@3.25.76)
-      zod: 3.25.76
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
 
   '@ai-sdk/ui-utils@1.2.11(zod@4.6.7)':
     dependencies:
@@ -8428,14 +8413,27 @@ snapshots:
       js-tokens: 4.0.0
       picocolors: 1.1.1
 
+  '@babel/helper-string-parser@7.29.15': {}
+
   '@babel/helper-validator-identifier@7.29.7': {}
 
   '@babel/helper-validator-identifier@8.0.6': {}
 
+  '@babel/parser@7.29.15':
+    dependencies:
+      '@babel/types': 7.29.15
+
   '@babel/runtime@7.29.10': {}
+
+  '@babel/types@7.29.15':
+    dependencies:
+      '@babel/helper-string-parser': 7.29.15
+      '@babel/helper-validator-identifier': 7.29.7
 
   '@balena/dockerignore@1.0.2':
     optional: true
+
+  '@bcoe/v8-coverage@1.0.2': {}
 
   '@braidai/lang@1.1.2': {}
 
@@ -8595,7 +8593,7 @@ snapshots:
       cjs-module-lexer: 1.2.3
       esbuild: 0.28.1
       miniflare: 5.20260815.0-alpha(@types/node@26.6.11)
-      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler: 4.124.0(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)
       zod: 4.4.3
     transitivePeerDependencies:
@@ -8643,7 +8641,7 @@ snapshots:
       dotenv: 16.3.1
       undici: 7.30.2
     optionalDependencies:
-      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@cloudflare/workers-utils@0.59.0(vitest@5.1.0)':
     dependencies:
@@ -8652,7 +8650,7 @@ snapshots:
       dotenv: 16.3.1
       undici: 7.30.2
     optionalDependencies:
-      vitest: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@colors/colors@1.5.0':
     optional: true
@@ -8661,13 +8659,13 @@ snapshots:
 
   '@colors/colors@1.6.1': {}
 
-  '@composio/client@2.1.36(effect@4.1.7)':
+  '@composio/client@2.2.0(effect@4.1.7)':
     optionalDependencies:
       effect: 4.1.7
 
   '@copilotkit/aimock@1.49.0(vitest@5.1.0)':
     optionalDependencies:
-      vitest: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
@@ -8829,7 +8827,7 @@ snapshots:
   '@effect/vitest@4.1.7(effect@4.1.7)(vitest@5.1.0)':
     dependencies:
       effect: 4.1.7
-      vitest: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@emnapi/core@2.0.0-beta.2':
     dependencies:
@@ -9476,53 +9474,7 @@ snapshots:
       tinyglobby: 0.2.17
       yaml: 2.9.1
 
-  '@mastra/core@1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@3.25.76))(express@5.3.0)(supports-color@10.2.2)(zod@3.25.76)':
-    dependencies:
-      '@a2a-js/sdk': 0.3.14(@grpc/grpc-js@1.14.7)(express@5.3.0)
-      '@ai-sdk/provider-utils-v5': '@ai-sdk/provider-utils@3.0.30(zod@3.25.76)'
-      '@ai-sdk/provider-utils-v6': '@ai-sdk/provider-utils@4.0.40(zod@3.25.76)'
-      '@ai-sdk/provider-utils-v7': '@ai-sdk/provider-utils@5.0.11(zod@3.25.76)'
-      '@ai-sdk/provider-v5': '@ai-sdk/provider@2.0.3'
-      '@ai-sdk/provider-v6': '@ai-sdk/provider@3.0.14'
-      '@ai-sdk/provider-v7': '@ai-sdk/provider@4.0.3'
-      '@ai-sdk/ui-utils-v5': '@ai-sdk/ui-utils@1.2.11(zod@3.25.76)'
-      '@isaacs/ttlcache': 2.1.5
-      '@lukeed/uuid': 2.0.1
-      '@mastra/schema-compat': 1.3.4(patch_hash=1d32e0a15ad79a9d35393cd910d52caaf920adb79cf3b1e3cd41d7fbb200f42b)(zod@3.25.76)
-      '@modelcontextprotocol/sdk': 1.32.0(@cfworker/json-schema@4.1.7)(supports-color@10.2.2)(zod@3.25.76)
-      '@sindresorhus/slugify': 2.2.1
-      '@standard-schema/spec': 1.1.0
-      ajv: 8.20.0
-      chat: 4.34.0(ai@7.0.187(zod@3.25.76))(zod@3.25.76)
-      croner: 10.0.1
-      dotenv: 17.4.2
-      execa: 9.6.1
-      fastq: 1.20.1
-      gray-matter: 4.0.3
-      ignore: 7.0.6
-      jpeg-js: 0.4.4
-      json-schema: 0.4.0
-      lru-cache: 11.5.2
-      p-map: 7.0.6
-      p-retry: 7.1.1
-      picomatch: 4.0.7
-      posthog-node: 5.46.1
-      tokenx: 1.3.0
-      ws: 8.23.1
-      xxhash-wasm: 1.1.0
-      zod: 3.25.76
-    transitivePeerDependencies:
-      - '@bufbuild/protobuf'
-      - '@cfworker/json-schema'
-      - '@grpc/grpc-js'
-      - ai
-      - bufferutil
-      - express
-      - rxjs
-      - supports-color
-      - utf-8-validate
-
-  '@mastra/core@1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(zod@4.6.7)':
+  '@mastra/core@1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
       '@a2a-js/sdk': 0.3.14(@grpc/grpc-js@1.14.7)(express@5.3.0)
       '@ai-sdk/provider-utils-v5': '@ai-sdk/provider-utils@3.0.30(zod@4.6.7)'
@@ -9535,7 +9487,7 @@ snapshots:
       '@isaacs/ttlcache': 2.1.5
       '@lukeed/uuid': 2.0.1
       '@mastra/schema-compat': 1.3.4(patch_hash=1d32e0a15ad79a9d35393cd910d52caaf920adb79cf3b1e3cd41d7fbb200f42b)(zod@4.6.7)
-      '@modelcontextprotocol/sdk': 1.32.0(@cfworker/json-schema@4.1.7)(zod@4.6.7)
+      '@modelcontextprotocol/sdk': 1.32.0(@cfworker/json-schema@4.1.7)(supports-color@10.2.2)(zod@4.6.7)
       '@sindresorhus/slugify': 2.2.1
       '@standard-schema/spec': 1.1.0
       ajv: 8.20.0
@@ -9568,29 +9520,9 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@mastra/mcp@1.17.2(@cfworker/json-schema@4.1.7)(@mastra/core@1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@3.25.76))(express@5.3.0)(supports-color@10.2.2)(zod@3.25.76))(express@5.3.0)(zod@3.25.76)':
-    dependencies:
-      '@mastra/core': 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@3.25.76))(express@5.3.0)(supports-color@10.2.2)(zod@3.25.76)
-      '@modelcontextprotocol/client': 2.4.0
-      '@modelcontextprotocol/core': 2.4.0
-      '@modelcontextprotocol/ext-apps': 1.7.5(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.7)(zod@3.25.76))(zod@3.25.76)
-      '@modelcontextprotocol/node': 2.1.2(@modelcontextprotocol/server@2.4.0)
-      '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.7)(zod@3.25.76)
-      '@modelcontextprotocol/server': 2.4.0
-      '@modelcontextprotocol/server-legacy': 2.4.0(express@5.3.0)
-      exit-hook: 5.1.0
-      fast-deep-equal: 3.1.3
-    transitivePeerDependencies:
-      - '@cfworker/json-schema'
-      - express
-      - react
-      - react-dom
-      - supports-color
-      - zod
-
   '@mastra/mcp@1.17.2(@cfworker/json-schema@4.1.7)(@mastra/core@1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(zod@4.6.7))(express@5.3.0)(zod@4.6.7)':
     dependencies:
-      '@mastra/core': 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(zod@4.6.7)
+      '@mastra/core': 1.53.0(@cfworker/json-schema@4.1.7)(@grpc/grpc-js@1.14.7)(ai@7.0.187(zod@4.6.7))(express@5.3.0)(supports-color@10.2.2)(zod@4.6.7)
       '@modelcontextprotocol/client': 2.4.0
       '@modelcontextprotocol/core': 2.4.0
       '@modelcontextprotocol/ext-apps': 1.7.5(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.7)(zod@4.6.7))(zod@4.6.7)
@@ -9607,14 +9539,6 @@ snapshots:
       - react-dom
       - supports-color
       - zod
-
-  '@mastra/schema-compat@1.3.4(patch_hash=1d32e0a15ad79a9d35393cd910d52caaf920adb79cf3b1e3cd41d7fbb200f42b)(zod@3.25.76)':
-    dependencies:
-      json-schema-to-zod: 2.8.1
-      zod: 3.25.76
-      zod-from-json-schema: 0.5.6
-      zod-from-json-schema-v3: zod-from-json-schema@0.0.5
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
 
   '@mastra/schema-compat@1.3.4(patch_hash=1d32e0a15ad79a9d35393cd910d52caaf920adb79cf3b1e3cd41d7fbb200f42b)(zod@4.6.7)':
     dependencies:
@@ -9676,12 +9600,6 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@modelcontextprotocol/ext-apps@1.7.5(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.7)(zod@3.25.76))(zod@3.25.76)':
-    dependencies:
-      '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.7)(zod@3.25.76)
-      '@standard-schema/spec': 1.1.0
-      zod: 3.25.76
-
   '@modelcontextprotocol/ext-apps@1.7.5(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.7)(zod@4.6.7))(zod@4.6.7)':
     dependencies:
       '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.7)(zod@4.6.7)
@@ -9694,31 +9612,7 @@ snapshots:
       '@modelcontextprotocol/server': 2.4.0
       hono: 4.13.22
 
-  '@modelcontextprotocol/sdk@1.32.0(@cfworker/json-schema@4.1.7)(supports-color@10.2.2)(zod@3.25.76)':
-    dependencies:
-      '@hono/node-server': 2.1.11(hono@4.13.22)
-      ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
-      content-type: 1.0.5
-      cors: 2.8.6
-      cross-spawn: 7.1.2
-      eventsource: 3.0.7
-      eventsource-parser: 3.1.1
-      express: 5.3.0
-      express-rate-limit: 8.7.1(express@5.3.0)(supports-color@10.2.2)
-      hono: 4.13.22
-      jose: 6.2.13
-      json-schema-typed: 8.0.2
-      pkce-challenge: 5.0.2
-      raw-body: 3.0.2
-      zod: 3.25.76
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
-    optionalDependencies:
-      '@cfworker/json-schema': 4.1.7
-    transitivePeerDependencies:
-      - supports-color
-
-  '@modelcontextprotocol/sdk@1.32.0(@cfworker/json-schema@4.1.7)(zod@4.6.7)':
+  '@modelcontextprotocol/sdk@1.32.0(@cfworker/json-schema@4.1.7)(supports-color@10.2.2)(zod@4.6.7)':
     dependencies:
       '@hono/node-server': 2.1.11(hono@4.13.22)
       ajv: 8.20.0
@@ -9737,30 +9631,6 @@ snapshots:
       raw-body: 3.0.2
       zod: 4.6.7
       zod-to-json-schema: 3.25.2(zod@4.6.7)
-    optionalDependencies:
-      '@cfworker/json-schema': 4.1.7
-    transitivePeerDependencies:
-      - supports-color
-
-  '@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.7)(zod@3.25.76)':
-    dependencies:
-      '@hono/node-server': 2.1.11(hono@4.13.22)
-      ajv: 8.20.0
-      ajv-formats: 3.0.1(ajv@8.20.0)
-      content-type: 1.0.5
-      cors: 2.8.6
-      cross-spawn: 7.1.2
-      eventsource: 3.0.7
-      eventsource-parser: 3.1.1
-      express: 5.3.0
-      express-rate-limit: 8.7.1(express@5.3.0)(supports-color@10.2.2)
-      hono: 4.13.22
-      jose: 6.2.13
-      json-schema-typed: 8.0.2
-      pkce-challenge: 5.0.2
-      raw-body: 3.0.2
-      zod: 3.25.76
-      zod-to-json-schema: 3.25.2(zod@3.25.76)
     optionalDependencies:
       '@cfworker/json-schema': 4.1.7
     transitivePeerDependencies:
@@ -10741,6 +10611,18 @@ snapshots:
 
   '@vercel/oidc@3.2.0': {}
 
+  '@vitest/coverage-v8@5.1.0(vitest@5.1.0)':
+    dependencies:
+      '@bcoe/v8-coverage': 1.0.2
+      '@vitest/istanbul-lib-coverage': 2.1.1
+      '@vitest/istanbul-lib-report': 2.1.1
+      ast-v8-to-istanbul: 1.0.8
+      magicast: 0.5.5
+      obug: 3.0.0
+      std-env: 4.3.0
+      tinyrainbow: 3.2.0
+      vitest: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
   '@vitest/expect@4.1.12':
     dependencies:
       '@standard-schema/spec': 1.1.0
@@ -10749,6 +10631,12 @@ snapshots:
       '@vitest/utils': 4.1.12
       chai: 6.3.0
       tinyrainbow: 3.2.0
+
+  '@vitest/istanbul-lib-coverage@2.1.1': {}
+
+  '@vitest/istanbul-lib-report@2.1.1':
+    dependencies:
+      '@vitest/istanbul-lib-coverage': 2.1.1
 
   '@vitest/mocker@4.1.12(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
@@ -10800,7 +10688,7 @@ snapshots:
       sirv: 3.0.2
       tinyglobby: 0.2.17
       tinyrainbow: 3.2.0
-      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@vitest/ui@5.1.0(vitest@5.1.0)':
     dependencies:
@@ -10810,7 +10698,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.2.0
-      vitest: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@vitest/utils@4.1.12':
     dependencies:
@@ -10871,13 +10759,6 @@ snapshots:
     dependencies:
       humanize-ms: 1.2.1
 
-  ai@7.0.187(zod@3.25.76):
-    dependencies:
-      '@ai-sdk/gateway': 4.0.160(zod@3.25.76)
-      '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.87(zod@3.25.76)
-      zod: 3.25.76
-
   ai@7.0.187(zod@4.6.7):
     dependencies:
       '@ai-sdk/gateway': 4.0.160(zod@4.6.7)
@@ -10928,6 +10809,12 @@ snapshots:
     optional: true
 
   assertion-error@2.0.1: {}
+
+  ast-v8-to-istanbul@1.0.8:
+    dependencies:
+      '@jridgewell/trace-mapping': 0.3.31
+      estree-walker: 3.0.3
+      js-tokens: 10.0.2
 
   astring@1.9.0: {}
 
@@ -11043,21 +10930,6 @@ snapshots:
   character-entities@2.0.2: {}
 
   character-reference-invalid@2.0.1: {}
-
-  chat@4.34.0(ai@7.0.187(zod@3.25.76))(zod@3.25.76):
-    dependencies:
-      '@workflow/serde': 4.1.0-beta.2
-      mdast-util-to-string: 4.0.0
-      remark-gfm: 4.0.1
-      remark-parse: 11.0.0
-      remark-stringify: 11.0.0
-      remend: 1.3.0
-      unified: 11.0.5
-    optionalDependencies:
-      ai: 7.0.187(zod@3.25.76)
-      zod: 3.25.76
-    transitivePeerDependencies:
-      - supports-color
 
   chat@4.34.0(ai@7.0.187(zod@4.6.7))(zod@4.6.7):
     dependencies:
@@ -12004,6 +11876,8 @@ snapshots:
     dependencies:
       base64-js: 1.5.1
 
+  js-tokens@10.0.2: {}
+
   js-tokens@4.0.0: {}
 
   js-yaml@3.15.2:
@@ -12175,6 +12049,12 @@ snapshots:
   magic-string@1.4.3:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  magicast@0.5.5:
+    dependencies:
+      '@babel/parser': 7.29.15
+      '@babel/types': 7.29.15
+      source-map-js: 1.2.4
 
   markdown-extensions@2.0.0: {}
 
@@ -13880,7 +13760,7 @@ snapshots:
       tsx: 4.23.15
       yaml: 2.9.1
 
-  vitest@4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  vitest@4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@vitest/expect': 4.1.12
       '@vitest/mocker': 4.1.12(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -13905,11 +13785,12 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       '@types/node': 26.6.11
+      '@vitest/coverage-v8': 5.1.0(vitest@5.1.0)
       '@vitest/ui': 4.1.12(vitest@4.1.12)
     transitivePeerDependencies:
       - msw
 
-  vitest@4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  vitest@4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@vitest/expect': 4.1.12
       '@vitest/mocker': 4.1.12(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -13934,11 +13815,12 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       '@types/node': 26.6.6
+      '@vitest/coverage-v8': 5.1.0(vitest@5.1.0)
       '@vitest/ui': 4.1.12(vitest@4.1.12)
     transitivePeerDependencies:
       - msw
 
-  vitest@5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  vitest@5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.0(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -13957,11 +13839,12 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       '@types/node': 26.6.11
+      '@vitest/coverage-v8': 5.1.0(vitest@5.1.0)
       '@vitest/ui': 5.1.0(vitest@5.1.0)
     transitivePeerDependencies:
       - msw
 
-  vitest@5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  vitest@5.1.0(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.0(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -13980,6 +13863,7 @@ snapshots:
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
       '@types/node': 26.6.6
+      '@vitest/coverage-v8': 5.1.0(vitest@5.1.0)
       '@vitest/ui': 5.1.0(vitest@5.1.0)
     transitivePeerDependencies:
       - msw
@@ -14131,6 +14015,8 @@ snapshots:
 
   xxhash-wasm@1.1.0: {}
 
+  xz-decompress@0.2.3: {}
+
   y18n@5.0.8: {}
 
   yaml-ast-parser@0.0.43: {}
@@ -14206,10 +14092,6 @@ snapshots:
   zod-from-json-schema@0.5.6:
     dependencies:
       zod: 4.6.7
-
-  zod-to-json-schema@3.25.2(zod@3.25.76):
-    dependencies:
-      zod: 3.25.76
 
   zod-to-json-schema@3.25.2(zod@4.6.7):
     dependencies:

@@ -49,12 +49,6 @@
   },
   {
     "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/core/models/auth_configs.py",
-    "source": "            type=options[\"type\"],  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
     "file": "python/composio/core/models/base.py",
     "source": "                \"environment\": _environment,  # type: ignore",
     "count": 1
@@ -97,12 +91,6 @@
   },
   {
     "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/schema_converter.py",
-    "source": "    union_type = reduce(lambda a, b: t.Union[a, b], cast_types)  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
     "file": "python/composio/utils/shared.py",
     "source": "        Field(**field),  # type: ignore",
     "count": 1
@@ -121,12 +109,6 @@
   },
   {
     "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/shared.py",
-    "source": "    return field_definitions  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
     "file": "python/examples/fastapi_app.py",
     "source": "    return RedirectResponse(url=connection_request.redirect_url)  # type: ignore",
     "count": 1
@@ -135,18 +117,6 @@
     "ruleId": "py-unchecked-ignore",
     "file": "python/examples/modifiers.py",
     "source": "    params[\"custom_auth_params\"][\"parameters\"].append(  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/providers/gemini/composio_gemini/provider.py",
-    "source": "        action_func.__signature__ = Signature(parameters=sig_params)  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/providers/gemini/composio_gemini/provider.py",
-    "source": "    genai_types = None  # type: ignore",
     "count": 1
   },
   {
@@ -235,80 +205,50 @@
   },
   {
     "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod-v3.ts",
-    "source": "  tuple: (items, rest) => buildTuple<S>(z.tuple(items as unknown as [S]), rest),",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod-v3.ts",
-    "source": "  union: options => z.union(options as unknown as [S, S]),",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod-v4.ts",
+    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
     "source": "        payload.issues.push({\n          input: payload.value,\n          continue: true,\n          ...issue,\n        } as unknown as z.core.$ZodRawIssue)",
     "count": 1
   },
   {
     "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod-v4.ts",
+    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
     "source": "        sinkFor(issue => ctx.addIssue(issue as unknown as z.core.$ZodRawIssue))",
     "count": 1
   },
   {
     "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod-v4.ts",
+    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
+    "source": "    const tuple = z.tuple(items as unknown as [S]);",
+    "count": 1
+  },
+  {
+    "ruleId": "ts-double-assertion",
+    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
     "source": "    zod.constr = Instrumented as unknown as SchemaConstructor;",
     "count": 1
   },
   {
     "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod-v4.ts",
+    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
     "source": "  const constructor = Instrumented as unknown as SchemaConstructor;",
     "count": 1
   },
   {
     "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod-v4.ts",
-    "source": "  tuple: (items, rest) => buildTuple<S>(z.tuple(items as unknown as [S]), rest),",
+    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
+    "source": "  union: (options: readonly S[]): S => z.union(options as unknown as [S, S]),",
     "count": 1
   },
   {
     "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod-v4.ts",
-    "source": "  union: options => z.union(options as unknown as [S, S]),",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod-v4.ts",
+    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
     "source": "const internals = (schema: S): Internals => (schema as unknown as { _zod: Internals })._zod;",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/parsers/parse-array.ts",
-    "source": "      variants.length === 1 ? variants[0] : backend.union(variants as unknown as [S, S, ...S[]]);",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/parsers/parse-literal-values.ts",
-    "source": "    return backend.union(primitives.map(value => backend.literal(value)) as unknown as [S, S]);",
     "count": 1
   },
   {
     "ruleId": "ts-double-assertion",
     "file": "ts/packages/json-schema-to-zod/src/utils/extend-schema.ts",
     "source": "    const errorMessage = (jsonSchema as unknown as { errorMessage?: Record<string, string> })",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/utils/its.ts",
-    "source": "      (x as unknown as { nullable: boolean }).nullable === true,",
     "count": 1
   },
   {
@@ -321,12 +261,6 @@
     "ruleId": "ts-double-assertion",
     "file": "ts/packages/providers/cloudflare/src/index.ts",
     "source": "      parameters: inputParameters as unknown as {\n        type: 'object';\n        properties: {\n          [key: string]: {\n            type: string;\n            description?: string;\n          };\n        };\n        required: string[];\n      },",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/providers/llamaindex/src/index.ts",
-    "source": "    return new FunctionTool(\n      execute,\n      {\n        name: tool.slug,\n        description: tool.description ?? tool.name ?? '',\n        parameters: parameters as LlamaindexToolParameters,\n      },\n      jsonSchemaToZodSchema(parameters)\n    ) as unknown as LlamaindexTool;",
     "count": 1
   },
   {

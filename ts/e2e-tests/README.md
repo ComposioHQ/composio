@@ -35,7 +35,6 @@ ts/e2e-tests/
     │   ├── google-genai/                    # @composio/google tool loop with @google/genai against the live API and Gemini
     │   ├── json-schema-to-zod-v3/           # @composio/json-schema-to-zod + Zod v3 tests
     │   ├── json-schema-to-zod-v4/           # @composio/json-schema-to-zod + Zod v4 tests
-    │   ├── mastra-tool-router-zod-v3/       # @composio/mastra Tool Router + Zod v3 tests
     │   ├── mastra-tool-router-zod-v4/       # @composio/mastra Tool Router + Zod v4 tests
     │   ├── openai-zod4-compat/              # OpenAI + Zod v4 compatibility tests
     │   ├── tool-router-files/              # Tool Router session files (list, upload, download, delete)

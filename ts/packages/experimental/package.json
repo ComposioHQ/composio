@@ -1,6 +1,6 @@
 {
   "name": "@composio/experimental",
-  "version": "0.2.10",
+  "version": "0.3.0",
   "description": "Experimental Composio integrations and helpers",
   "main": "src/index.ts",
   "type": "module",
@@ -62,7 +62,7 @@
     "typebox": "1.4.7"
   },
   "peerDependencies": {
-    "@composio/core": ">=0.10.0 <1.0.0",
+    "@composio/core": "workspace:^",
     "@earendil-works/pi-coding-agent": ">=0.79.0 <2.0.0"
   },
   "peerDependenciesMeta": {

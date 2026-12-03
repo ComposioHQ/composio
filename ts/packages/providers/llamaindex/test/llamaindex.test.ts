@@ -320,7 +320,13 @@ describe('LlamaindexProvider', () => {
     });
 
     it('should handle execution with various parameter types', async () => {
-      const wrappedTool = provider.wrapTool(sampleTool, executeToolFn);
+      const wrappedTool = provider.wrapTool(
+        {
+          ...sampleTool,
+          inputParameters: { ...sampleTool.inputParameters!, additionalProperties: true },
+        },
+        executeToolFn
+      );
       const complexParams = {
         query: 'test search',
         options: {

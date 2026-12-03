@@ -4,7 +4,7 @@
   "engines": {
     "node": ">=22.22.3"
   },
-  "version": "0.32.0",
+  "version": "0.33.0",
   "description": "",
   "main": "src/index.ts",
   "publishConfig": {
@@ -17,30 +17,35 @@
       "workerd": "./dist/platform/workerd.mjs",
       "edge-light": "./dist/platform/workerd.mjs",
       "node": "./dist/platform/node.mjs",
+      "convex": "./dist/platform/workerd.mjs",
       "default": "./dist/platform/node.mjs"
     },
     "#files": {
       "workerd": "./dist/models/Files.workerd.mjs",
       "edge-light": "./dist/models/Files.workerd.mjs",
       "node": "./dist/models/Files.node.mjs",
+      "convex": "./dist/models/Files.workerd.mjs",
       "default": "./dist/models/Files.node.mjs"
     },
     "#file_tool_modifier": {
       "workerd": "./dist/utils/modifiers/FileToolModifier.workerd.mjs",
       "edge-light": "./dist/utils/modifiers/FileToolModifier.workerd.mjs",
       "node": "./dist/utils/modifiers/FileToolModifier.node.mjs",
+      "convex": "./dist/utils/modifiers/FileToolModifier.workerd.mjs",
       "default": "./dist/utils/modifiers/FileToolModifier.node.mjs"
     },
     "#config_defaults": {
       "workerd": "./dist/utils/config-defaults/ConfigDefaults.workerd.mjs",
       "edge-light": "./dist/utils/config-defaults/ConfigDefaults.workerd.mjs",
       "node": "./dist/utils/config-defaults/ConfigDefaults.node.mjs",
+      "convex": "./dist/utils/config-defaults/ConfigDefaults.workerd.mjs",
       "default": "./dist/utils/config-defaults/ConfigDefaults.node.mjs"
     },
     "#ssrf_guard": {
       "workerd": "./dist/utils/ssrfGuard.workerd.mjs",
       "edge-light": "./dist/utils/ssrfGuard.workerd.mjs",
       "node": "./dist/utils/ssrfGuard.node.mjs",
+      "convex": "./dist/utils/ssrfGuard.convex.mjs",
       "default": "./dist/utils/ssrfGuard.node.mjs"
     },
     "#client_identity": "./package.json"
@@ -67,6 +72,10 @@
         "types": "./dist/platform/node.d.mts",
         "default": "./dist/platform/node.mjs"
       },
+      "convex": {
+        "types": "./dist/platform/workerd.d.mts",
+        "default": "./dist/platform/workerd.mjs"
+      },
       "default": {
         "types": "./dist/platform/node.d.mts",
         "default": "./dist/platform/node.mjs"
@@ -89,6 +98,10 @@
         "types": "./dist/utils/ssrfGuard.node.d.mts",
         "default": "./dist/utils/ssrfGuard.node.mjs"
       },
+      "convex": {
+        "types": "./dist/utils/ssrfGuard.convex.d.mts",
+        "default": "./dist/utils/ssrfGuard.convex.mjs"
+      },
       "default": {
         "types": "./dist/utils/ssrfGuard.node.d.mts",
         "default": "./dist/utils/ssrfGuard.node.mjs"
@@ -109,9 +122,11 @@
   "scripts": {
     "clean": "git clean -xdf node_modules",
     "build": "pnpm exec tsdown",
-    "test": "vitest run",
+    "test": "vitest run --exclude test/platform/convex.test.ts",
+    "test:convex": "vitest run test/platform/convex.test.ts",
     "typecheck": "tsc --noEmit --skipLibCheck && tsc --noEmit --skipLibCheck -p tsconfig.type-tests.json",
-    "generate:docs": "tsx scripts/generate-docs.ts"
+    "generate:docs": "tsx scripts/generate-docs.ts",
+    "test:schema:coverage": "vitest run --config vitest.schema.config.ts --coverage"
   },
   "keywords": [],
   "author": "",
@@ -123,6 +138,7 @@
     "@hono/node-server": "^2.1.11",
     "@types/semver": "^7.8.0",
     "ajv": "^8.20.0",
+    "esbuild": "^0.28.2",
     "fast-check": "^4.11.0",
     "hono": "catalog:",
     "mime": "^4.1.2",
@@ -134,7 +150,7 @@
     "zod": "catalog:"
   },
   "peerDependencies": {
-    "zod": ">=3.25.76 <5"
+    "zod": ">=4.1.13 <5"
   },
   "dependencies": {
     "@composio/client": "catalog:",
@@ -146,8 +162,7 @@
     "picocolors": "catalog:",
     "pusher-js": "^8.6.0",
     "semver": "^7.8.6",
-    "undici": "^7.30.2",
-    "zod-to-json-schema": "catalog:"
+    "undici": "^7.30.2"
   },
   "gitHead": "4fae6e54d5c150fba955cc5fa314281da5a1e064",
   "repository": {
