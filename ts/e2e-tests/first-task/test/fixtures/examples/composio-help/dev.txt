@@ -1,0 +1,31 @@
+DESCRIPTION
+  Developer workflows: init, playground execution, logs, projects, toolkits, accounts, and triggers.
+
+USAGE
+  composio dev <subcommand> [flags]
+
+FLAGS
+  --mode choice            Set developer mode on or off. (choices: on, off)
+  --user-id string         User id to act as or filter by. Without it, commands that act as a user use the test user id of this directory (for its own project), then the global one, and name it on stderr.
+  --project-name string    Developer project to use instead of the one configured in this directory
+
+INHERITED FLAGS
+  --log-level choice    Define log level (choices: All, Fatal, Error, Warn, Info, Debug, Trace, None)
+
+GLOBAL FLAGS
+  --help, -h       Show help information
+  --version, -v    Show version information
+
+SUBCOMMANDS
+  init                Initialize this directory with a developer project.
+  playground-execute  Test tool executions against playground users using your developer project auth configs.
+  listen              Listen to realtime trigger events for your developer project and optionally forward them into your local dev environment.
+  logs                Inspect trigger and tool execution logs.
+  toolkits            Discover and inspect Composio toolkits.
+  auth-configs        View and manage Composio auth configs.
+  connected-accounts  View and manage Composio connected accounts.
+  triggers            Inspect and subscribe to trigger events.
+  projects            Inspect developer projects and project context helpers.
+EXAMPLES
+  composio dev --mode on
+  composio dev --mode off

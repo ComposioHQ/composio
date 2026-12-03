@@ -1,0 +1,49 @@
+DESCRIPTION
+  Connect AI agents to external tools. Start with search, execute, and link.
+
+USAGE
+  composio <subcommand> [flags]
+
+FLAGS
+  --log-level choice    Define log level (choices: All, Fatal, Error, Warn, Info, Debug, Trace, None)
+
+GLOBAL FLAGS
+  --help, -h       Show help information
+  --version, -v    Show version information
+
+SUBCOMMANDS
+  version        Display the current Composio CLI version.
+  upgrade        Upgrade your Composio CLI. Pass a version (e.g. "0.13.1" or "0.13.1-beta.42") to install a specific release, or omit it to install the latest.
+  whoami         Display your account information.
+  login          Log in to the Composio SDK.
+  signup         Sign up and optionally log in as a Composio agent.
+  setup          Install or uninstall Composio plugins for supported agent hosts.
+  agent          Manage Composio agent identity, inbox, and handoff.
+  logout         Log out from the Composio SDK.
+  run            Run inline TS/JS code or a file with injected Composio helpers that behave like their CLI counterparts.
+  proxy          curl-like access to any toolkit API through Composio using your connected account.
+  artifacts      Inspect session artifact directories.
+  install        Set up shell integration (PATH and completions). Set COMPOSIO_BIN_DIR to choose the directory added to PATH; it otherwise defaults to ~/.local/bin when that holds this executable, and to the directory of the running binary.
+  tools          Browse and inspect tools before executing them.
+  triggers       Browse and inspect trigger types before creating subscriptions.
+  search         Find tools by use case. Defaults to full JSON output; use `--human` for formatted output.
+  link           Connect an external account (GitHub, Gmail, Slack, etc.) for the user this command acts as.
+  execute        Execute a tool by slug. Validates inputs against cached schemas and checks connections
+  connections    Inspect and remove connected toolkit accounts.
+  generate       Generate type stubs for toolkits, tools, and triggers, auto-detecting project language (TypeScript | Python)
+  orgs           Manage default global organization/project context.
+  config         View and manage CLI configuration.
+  dev            Developer workflows: init, playground execution, logs, projects, toolkits, accounts, and triggers.
+  help           Show help for a command.
+EXAMPLES
+  # Find tools for a task.
+  composio search "send an email"
+
+  # Connect an app account.
+  composio link gmail
+
+  # Inspect tool inputs.
+  composio execute GMAIL_SEND_EMAIL --get-schema
+
+Use `composio <command> --help` for command details.
+Documentation: https://docs.composio.dev

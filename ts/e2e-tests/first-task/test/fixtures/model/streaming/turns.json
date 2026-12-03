@@ -1,0 +1,23 @@
+{
+  "$comment": "Hand-authored. One tool-call turn, served to a streaming request on every wire.",
+  "fixtures": [
+    {
+      "match": {
+        "turnIndex": 0,
+        "userMessage": "What is the top story on Hacker News?"
+      },
+      "response": {
+        "content": "Let me check.",
+        "toolCalls": [
+          {
+            "id": "call_stream_01",
+            "name": "lookup_story",
+            "arguments": {
+              "rank": 1
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

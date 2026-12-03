@@ -1,0 +1,58 @@
+{
+  "$comment": "Hand-authored. Two user turns with one tool call, plus one turn nothing asks for.",
+  "fixtures": [
+    {
+      "match": {
+        "turnIndex": 0,
+        "hasToolResult": false,
+        "userMessage": "What is the top story on Hacker News?"
+      },
+      "response": {
+        "reasoning": "I should look it up.",
+        "content": "Let me check.",
+        "toolCalls": [
+          {
+            "id": "toolu_first_task_01",
+            "name": "lookup_story",
+            "arguments": {
+              "rank": 1
+            }
+          }
+        ],
+        "usage": {
+          "input_tokens": 386,
+          "output_tokens": 48
+        }
+      }
+    },
+    {
+      "match": {
+        "turnIndex": 1,
+        "toolCallId": "toolu_first_task_01",
+        "toolResultContains": "\"title\":\"Show HN: First\""
+      },
+      "response": {
+        "content": "The top story is \"Show HN: First\" by pg."
+      }
+    },
+    {
+      "match": {
+        "turnIndex": 2,
+        "hasToolResult": false,
+        "userMessage": "Now give me only the author."
+      },
+      "response": {
+        "content": "pg"
+      }
+    },
+    {
+      "match": {
+        "turnIndex": 3,
+        "userMessage": "A question nobody asks."
+      },
+      "response": {
+        "content": "unused"
+      }
+    }
+  ]
+}

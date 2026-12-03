@@ -1,0 +1,20 @@
+DESCRIPTION
+  Discover and inspect Composio toolkits.
+
+USAGE
+  composio dev toolkits <subcommand> [flags]
+
+INHERITED FLAGS
+  --log-level choice       Define log level (choices: All, Fatal, Error, Warn, Info, Debug, Trace, None)
+  --user-id string         User id to act as or filter by. Without it, commands that act as a user use the test user id of this directory (for its own project), then the global one, and name it on stderr.
+  --project-name string    Developer project to use instead of the one configured in this directory
+
+GLOBAL FLAGS
+  --help, -h       Show help information
+  --version, -v    Show version information
+
+SUBCOMMANDS
+  list       List available toolkits with connection status.
+  info       View details of a specific toolkit.
+  search     Search toolkits by use case.
+  version    Show latest and recent versions for a toolkit.

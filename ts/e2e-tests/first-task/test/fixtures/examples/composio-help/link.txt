@@ -1,0 +1,29 @@
+DESCRIPTION
+  Connect an external account (GitHub, Gmail, Slack, etc.) for the user this command acts as.
+Opens a browser for OAuth authorization and waits for confirmation.
+`composio link` acts as you; `composio dev connected-accounts link` acts as a user of a developer project, its test user unless another is named.
+
+USAGE
+  composio link [flags] [<toolkit>]
+
+ARGUMENTS
+  toolkit string    Toolkit slug to link (e.g. "github", "gmail") (optional)
+
+FLAGS
+  --auth-config string    Auth config ID (e.g. "ac_..."). Uses legacy flow (no Tool Router).
+  --no-wait               Do not wait for authorization; only print link info
+  --no-browser            Do not open the browser automatically; print the URL to open manually
+  --alias string          Alias to assign to the connected account. Required when creating an additional account for the same toolkit/auth config.
+  --list                  List existing connected accounts for the toolkit instead of creating a new link
+
+INHERITED FLAGS
+  --log-level choice    Define log level (choices: All, Fatal, Error, Warn, Info, Debug, Trace, None)
+
+GLOBAL FLAGS
+  --help, -h       Show help information
+  --version, -v    Show version information
+
+EXAMPLES
+  composio link github
+  composio link gmail --alias work
+  composio link github --list

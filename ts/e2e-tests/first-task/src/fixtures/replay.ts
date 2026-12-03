@@ -1,0 +1,161 @@
+/**
+ * The check that a replay used its recording completely and used nothing else, and that it
+ * arrived at the verdict the live run had. A replay that skipped a recorded turn, asked for
+ * one that was never recorded, was served one the manifest does not list, or graded
+ * differently from the live run did not reproduce the recorded run and must not count as if
+ * it had.
+ */
+import { Data, Effect } from 'effect';
+import type { TurnVerdict } from '../domain';
+import { scrub } from '../scan/index';
+import { failedCheckIds, type LiveVerdict, type Manifest } from './manifest';
+
+export type ReplayChannel = 'llm' | 'backend' | 'judge';
+
+/** What one replayer saw. The AIMock and backend replayers each report one of these. */
+export interface ChannelReport {
+  /** IDs of the recorded turns that were served, once per time served. */
+  readonly served: ReadonlyArray<string>;
+  /** A short description of every request no recorded turn matched. */
+  readonly unmatched: ReadonlyArray<string>;
+  /** IDs of every turn the replayer loaded and could have served, when it reports them. */
+  readonly loaded?: ReadonlyArray<string>;
+}
+
+export type ReplayReport = Readonly<Partial<Record<ReplayChannel, ChannelReport>>>;
+
+export interface ReplayIssue {
+  readonly channel: ReplayChannel;
+  /**
+   * `missing`: the manifest lists the turn and the bundle's files do not hold it.
+   * `unused`: recorded and never served. `unmatched`: a request nothing recorded answers.
+   * `duplicate`: served more than once. `foreign`: served and not part of this bundle.
+   * `unlisted`: held by the bundle's files or loaded by the replayer, and not in the manifest.
+   */
+  readonly kind: 'missing' | 'unused' | 'unmatched' | 'duplicate' | 'foreign' | 'unlisted';
+  readonly turn: string;
+}
+
+export class ReplayMismatch extends Data.TaggedError('first-task/ReplayMismatch')<{
+  readonly rowId: string;
+  readonly issues: ReadonlyArray<ReplayIssue>;
+  /** How the replayed verdict differs from the last live one. Empty when it was not compared. */
+  readonly verdict: ReadonlyArray<string>;
+  readonly message: string;
+}> {}
+
+/** The parts of a bundle the check reads. */
+export interface ReplayExpectation {
+  readonly manifest: Pick<Manifest, 'rowId' | 'turns'>;
+  /** The turn IDs the bundle's files actually hold. */
+  readonly present: Readonly<Record<ReplayChannel, ReadonlyArray<string>>>;
+}
+
+const CHANNELS: ReadonlyArray<ReplayChannel> = ['llm', 'backend', 'judge'];
+
+/** Every way a replay departed from its recording. Empty when it replayed it exactly. */
+export const replayIssues = (
+  bundle: ReplayExpectation,
+  report: ReplayReport
+): ReadonlyArray<ReplayIssue> =>
+  CHANNELS.flatMap(channel => {
+    const expected = bundle.manifest.turns[channel];
+    const present = new Set(bundle.present[channel]);
+    const served = report[channel]?.served ?? [];
+    const servedOnce = new Set(served);
+    const issue = (kind: ReplayIssue['kind']) => (turn: string) => ({ channel, kind, turn });
+    return [
+      ...expected.filter(turn => !present.has(turn)).map(issue('missing')),
+      ...expected.filter(turn => present.has(turn) && !servedOnce.has(turn)).map(issue('unused')),
+      ...(report[channel]?.unmatched ?? []).map(request => issue('unmatched')(scrub(request))),
+      ...[...servedOnce]
+        .filter(turn => served.indexOf(turn) !== served.lastIndexOf(turn))
+        .map(issue('duplicate')),
+      ...[...servedOnce].filter(turn => !expected.includes(turn)).map(issue('foreign')),
+      ...[...new Set([...bundle.present[channel], ...(report[channel]?.loaded ?? [])])]
+        .filter(turn => !expected.includes(turn) && !servedOnce.has(turn))
+        .map(issue('unlisted')),
+    ];
+  });
+
+const shownChecks = (ids: ReadonlyArray<string>): string =>
+  ids.length === 0 ? 'no failed check' : ids.join(', ');
+
+/**
+ * How a replayed verdict differs from the last live one: a turn that passed on one side
+ * only, or a turn that failed on both and not on the same decisive checks. Empty when the
+ * replay reproduced the live verdict, passed or failed. `null` is a replay that produced no
+ * verdict at all.
+ */
+export const verdictDifferences = (
+  live: Pick<LiveVerdict, 'passed' | 'turns'>,
+  replayed: { readonly turns: ReadonlyArray<TurnVerdict> } | null
+): ReadonlyArray<string> => {
+  if (replayed === null) return ['the replay produced no verdict'];
+  if (replayed.turns.length !== live.turns.length) {
+    return [
+      'the live run graded ' +
+        live.turns.length +
+        ' turn(s) and the replay ' +
+        replayed.turns.length,
+    ];
+  }
+  return live.turns.flatMap((turn, index) => {
+    const again = replayed.turns[index];
+    if (again === undefined) return [];
+    const then = failedCheckIds(turn);
+    const now = failedCheckIds(again);
+    const same =
+      turn.passed === again.passed &&
+      then.length === now.length &&
+      then.every(id => now.includes(id));
+    return same
+      ? []
+      : [
+          'turn ' +
+            turn.turn +
+            ' ' +
+            (turn.passed ? 'passed' : 'failed') +
+            ' live (' +
+            shownChecks(then) +
+            ') and ' +
+            (again.passed ? 'passed' : 'failed') +
+            ' in the replay (' +
+            shownChecks(now) +
+            ')',
+        ];
+  });
+};
+
+/**
+ * Fails, listing every issue, unless the replay served each recorded turn exactly once.
+ * When the replayed verdict is given, it also has to be the last live verdict.
+ */
+export const verifyReplay = (
+  bundle: ReplayExpectation & { readonly verdict?: Pick<LiveVerdict, 'passed' | 'turns'> },
+  report: ReplayReport,
+  replayed?: { readonly turns: ReadonlyArray<TurnVerdict> } | null
+): Effect.Effect<void, ReplayMismatch> => {
+  const issues = replayIssues(bundle, report);
+  const verdict =
+    replayed === undefined || bundle.verdict === undefined
+      ? []
+      : verdictDifferences(bundle.verdict, replayed);
+  return issues.length === 0 && verdict.length === 0
+    ? Effect.void
+    : Effect.fail(
+        new ReplayMismatch({
+          rowId: bundle.manifest.rowId,
+          issues,
+          verdict,
+          message:
+            'replay of ' +
+            bundle.manifest.rowId +
+            ' did not match its recording: ' +
+            [
+              ...issues.map(issue => issue.kind + ' ' + issue.channel + ' turn ' + issue.turn),
+              ...verdict,
+            ].join('; '),
+        })
+      );
+};

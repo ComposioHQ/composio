@@ -1,0 +1,75 @@
+{
+  "$comment": "Hand-authored. Two user turns with one tool call, plus one turn nothing asks for.",
+  "fixtures": [
+    {
+      "match": {
+        "turnIndex": 0,
+        "hasToolResult": false,
+        "userMessage": "What is the top story on Hacker News?"
+      },
+      "response": {
+        "raw": {
+          "wire": "gemini",
+          "json": {
+            "candidates": [
+              {
+                "content": {
+                  "role": "model",
+                  "parts": [
+                    {
+                      "functionCall": {
+                        "name": "lookup_story",
+                        "args": {
+                          "rank": 1
+                        }
+                      },
+                      "thoughtSignature": "THOUGHT-SIGNATURE-01"
+                    }
+                  ]
+                },
+                "finishReason": "STOP",
+                "index": 0
+              }
+            ],
+            "usageMetadata": {
+              "promptTokenCount": 100,
+              "candidatesTokenCount": 23,
+              "thoughtsTokenCount": 7,
+              "totalTokenCount": 130
+            },
+            "modelVersion": "gemini-4-neon"
+          }
+        }
+      }
+    },
+    {
+      "match": {
+        "turnIndex": 1,
+        "toolCallId": "call_gemini_lookup_story_0",
+        "toolResultContains": "\"title\":\"Show HN: First\""
+      },
+      "response": {
+        "content": "The top story is \"Show HN: First\" by pg."
+      }
+    },
+    {
+      "match": {
+        "turnIndex": 2,
+        "hasToolResult": false,
+        "userMessage": "Now give me only the author."
+      },
+      "response": {
+        "content": "pg"
+      }
+    },
+    {
+      "match": {
+        "turnIndex": 3,
+        "userMessage": "A question nobody asks."
+      },
+      "response": {
+        "content": "unused"
+      }
+    }
+  ]
+}
