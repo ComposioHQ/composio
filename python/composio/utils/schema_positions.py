@@ -44,7 +44,7 @@ def _require_object(schema: dict, keyword: str) -> None:
         raise InvalidSchemaError(f"Invalid JSON Schema {keyword}: expected an object.")
 
 
-def check_supported_schema_keywords(schema: dict, draft: SchemaDraft) -> None:
+def check_supported_schema_keywords(schema: dict) -> None:
     unsupported = UNSUPPORTED_SCHEMA_KEYWORDS.intersection(schema)
     if unsupported:
         raise InvalidSchemaError(
@@ -59,9 +59,6 @@ def check_supported_schema_keywords(schema: dict, draft: SchemaDraft) -> None:
             )
     _require_object(schema, "properties")
     _require_object(schema, "patternProperties")
-    for keyword in ("dependencies", "dependentSchemas"):
-        if keyword_is_active(keyword, draft):
-            _require_object(schema, keyword)
     if "multipleOf" in schema:
         multiple = schema["multipleOf"]
         if (

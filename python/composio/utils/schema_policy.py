@@ -18,6 +18,7 @@ from composio.utils.schema_positions import (
     LITERAL_DATA_KEYWORDS,
     SchemaDraft,
     SchemaPosition,
+    _require_object,
     assert_finite_schema_numbers,
     check_supported_schema_keywords,
     declared_dialect,
@@ -94,7 +95,7 @@ def _reject_nonproductive_reference_cycles(
             raise InvalidSchemaError(
                 "Unsupported JSON Schema keyword '$schema': mixed resource dialects are not supported."
             )
-        check_supported_schema_keywords(node, draft)
+        check_supported_schema_keywords(node)
         assert_schema_patterns(node)
         identity = id(node)
         if identity in active:
@@ -152,10 +153,9 @@ def _reject_nonproductive_reference_cycles(
         for keyword in ("dependencies", "dependentSchemas"):
             if not keyword_is_active(keyword, draft):
                 continue
-            branches = node.get(keyword)
-            if isinstance(branches, dict):
-                for branch in branches.values():
-                    group(branch, active)
+            _require_object(node, keyword)
+            for branch in node.get(keyword, {}).values():
+                group(branch, active)
         checked.add(identity)
         # These assertions validate a distinct instance; recursive references
         # reached through them are productive and begin a new traversal group.
@@ -229,7 +229,7 @@ def prepare_json_schema_object_policy(
                 if "$schema" in value:
                     declared_dialect(value["$schema"])
                 draft = json_schema_draft(value, draft)
-                check_supported_schema_keywords(value, draft)
+                check_supported_schema_keywords(value)
                 assert_schema_patterns(value)
             for key, child in value.items():
                 declarations(
@@ -377,7 +377,7 @@ def prepare_json_schema_object_policy(
             return value
         if position == "schema":
             state = state._replace(draft=json_schema_draft(value, state.draft))
-            check_supported_schema_keywords(value, state.draft)
+            check_supported_schema_keywords(value)
             assert_schema_patterns(value)
 
         reference = value.get("$ref") if position == "schema" else None

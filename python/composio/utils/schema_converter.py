@@ -842,9 +842,8 @@ def _validate_dynamic_object_policies(
     root_schema: t.Dict[str, t.Any],
 ) -> None:
     """Validate every reachable dynamic object policy before conversion fallback."""
-    draft = json_schema_draft(root_schema)
     for candidate in _iter_reachable_schemas(schema, root_schema):
-        check_supported_schema_keywords(candidate, draft)
+        check_supported_schema_keywords(candidate)
         if "pattern" in candidate:
             pattern = candidate["pattern"]
             _string_pattern_matcher(pattern, candidate.get("maxLength"))

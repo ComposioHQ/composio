@@ -715,7 +715,7 @@ class TestOpenAIResponsesProviderStrict:
         executor.reset_mock()
         with pytest.raises(ValueError, match="tools="):
             invoke()
-        with pytest.raises(ValueError, match="original strict declaration"):
+        with pytest.raises(ValueError, match="original tool declaration"):
             invoke(tools=[dict(original[0])])
         executor.assert_not_called()
 
@@ -753,10 +753,55 @@ class TestOpenAIResponsesProviderStrict:
         )
         with pytest.raises(ValueError, match="tools="):
             provider.execute_tool_call(user_id="user", tool_call=call)
+        with pytest.raises(ValueError, match="original tool declaration"):
+            provider.execute_tool_call(
+                user_id="user", tool_call=call, tools=[dict(loose[0])]
+            )
+        executor.assert_not_called()
+
+        # Argument restoration uses the original declaration's binding.
+        loose[0]["strict"] = True
+        strict[0]["strict"] = False
         provider.execute_tool_call(user_id="user", tool_call=call, tools=loose)
         assert executor.call_args.kwargs["arguments"] == {"label": None}
         provider.execute_tool_call(user_id="user", tool_call=call, tools=strict)
         assert executor.call_args.kwargs["arguments"] == {}
+
+    def test_nonstrict_tools_require_matching_original_declarations(self):
+        from unittest.mock import Mock
+
+        from openai.types.responses.response_output_item import ResponseFunctionToolCall
+
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
+
+        provider = OpenAIResponsesProvider()
+        foreign_provider = OpenAIResponsesProvider()
+        source = self._tool({"type": "object"})
+        original = provider.wrap_tool(source)
+        foreign = foreign_provider.wrap_tool(source)
+        executor = Mock(return_value={"data": {}, "error": None, "successful": True})
+        provider.set_execute_tool_fn(executor)
+        call = ResponseFunctionToolCall(
+            type="function_call",
+            call_id="call_1",
+            name="TEST_TOOL",
+            arguments="{}",
+        )
+        with pytest.raises(ValueError, match="exactly one"):
+            provider.execute_tool_call(user_id="user", tool_call=call, tools=[])
+        with pytest.raises(ValueError, match="original tool declaration"):
+            provider.execute_tool_call(user_id="user", tool_call=call, tools=[foreign])
+        executor.assert_not_called()
+        provider.execute_tool_call(user_id="user", tool_call=call, tools=[original])
+        executor.assert_called_once()
+
+        original["name"] = "RENAMED_TOOL"
+        renamed = call.model_copy(update={"name": "RENAMED_TOOL"})
+        with pytest.raises(ValueError, match="original tool declaration"):
+            provider.execute_tool_call(
+                user_id="user", tool_call=renamed, tools=[original]
+            )
+        assert executor.call_count == 1
 
 
 NULL_BRANCH = {"type": "null"}

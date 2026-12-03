@@ -186,6 +186,46 @@ def test_inactive_dependency_map_leaves_draft7_defaults_unchanged():
     assert validate({}) == {"row": {}}
 
 
+@pytest.mark.parametrize(
+    ("outer", "inner", "keyword"),
+    [
+        (
+            "http://json-schema.org/draft-07/schema#",
+            "https://json-schema.org/draft/2020-12/schema",
+            "dependentSchemas",
+        ),
+        (
+            "https://json-schema.org/draft/2020-12/schema",
+            "http://json-schema.org/draft-07/schema#",
+            "dependencies",
+        ),
+    ],
+)
+def test_malformed_dependency_map_in_unused_definition_is_inert(outer, inner, keyword):
+    source = {
+        "$schema": outer,
+        "type": "object",
+        "properties": {"label": {"type": "string", "default": "example"}},
+        "$defs": {
+            "Unused": {"$schema": inner, "type": "object", "default": {}, keyword: []}
+        },
+    }
+    validate, declaration = _boundary(source, "model")
+    assert validate({}) == {"label": "example"}
+    assert declaration["$defs"]["Unused"] == source["$defs"]["Unused"]
+
+
+def test_draft7_ignored_reference_sibling_dependency_map_is_inert():
+    source = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "$defs": {"Row": {"type": "object", "default": {}}},
+        "properties": {"row": {"$ref": "#/$defs/Row", "dependencies": []}},
+    }
+    validate, _ = _boundary(source, "model")
+    assert validate({}) == {"row": {}}
+
+
 @pytest.mark.parametrize("entry_point", ["model", "type_adapter"])
 def test_explicit_draft7_defaults_follow_target_and_ignore_reference_siblings(
     entry_point,
