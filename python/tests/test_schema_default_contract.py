@@ -4,7 +4,7 @@ import copy
 import typing as t
 
 import pytest
-from composio.exceptions import JSONSchemaRefResolutionError
+from composio.exceptions import InvalidSchemaError, JSONSchemaRefResolutionError
 from composio.utils.schema_converter import (
     _materialized_value_to_python,
     json_schema_to_pydantic_type,
@@ -152,6 +152,38 @@ def test_conjoined_defaults_at_the_same_node_conflict(entry_point):
         _boundary(source, entry_point)
     validate, _ = _boundary(source, entry_point, "suppress")
     assert validate({"count": 3}) == {"count": 3}
+
+
+@pytest.mark.parametrize("entry_point", ["model", "type_adapter"])
+@pytest.mark.parametrize(
+    ("dialect", "keyword"),
+    [
+        ("http://json-schema.org/draft-07/schema#", "dependencies"),
+        ("https://json-schema.org/draft/2020-12/schema", "dependentSchemas"),
+    ],
+)
+def test_malformed_active_dependency_map_fails_before_materializing_defaults(
+    entry_point, dialect, keyword
+):
+    source = {
+        "$schema": dialect,
+        "type": "object",
+        "properties": {"row": {"type": "object", "default": {}, keyword: []}},
+    }
+    with pytest.raises(InvalidSchemaError, match=rf"{keyword}: expected an object"):
+        _boundary(source, entry_point)
+
+
+def test_inactive_dependency_map_leaves_draft7_defaults_unchanged():
+    source = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+            "row": {"type": "object", "default": {}, "dependentSchemas": []}
+        },
+    }
+    validate, _ = _boundary(source, "model")
+    assert validate({}) == {"row": {}}
 
 
 @pytest.mark.parametrize("entry_point", ["model", "type_adapter"])

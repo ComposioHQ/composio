@@ -403,7 +403,8 @@ if SELECTED & {"openai_responses", "openai_agents"}:
                 (ValueError, TypeError),
                 match=(
                     "(?i)reference.*(?:cycle|progress)|unresolved.*reference"
-                    "|invalid json schema properties: expected an object"
+                    "|invalid json schema "
+                    "(?:properties|patternProperties|dependencies|dependentSchemas): expected an object"
                 ),
             ):
                 provider.wrap_tool(*args)

@@ -21,15 +21,17 @@ from composio.utils.schema_positions import (
     LITERAL_DATA_KEYWORDS,
     SchemaPosition,
     child_schema_position,
+    json_schema_draft,
+    keyword_is_active,
 )
 
 
 class SchemaReferenceResolver:
-    """Index resource bindings independently from assertion vocabulary.
+    """Index resource identifiers and anchors for local references.
 
-    Unknown extension objects can contain explicitly referenced resources. Literal
-    instance data never contributes bindings. Registry construction receives the
-    complete public resource/anchor maps, so inactive annotations are not crawled.
+    Unknown extension objects can contain explicitly referenced resources.
+    Literal instance data and keywords inactive in the root dialect do not
+    register identifiers or anchors.
     """
 
     def __init__(self, root: t.Any):
@@ -41,6 +43,7 @@ class SchemaReferenceResolver:
         bases: dict[int, str] = {}
         seen: set[int] = set()
         visits = 0
+        draft = json_schema_draft(root)
 
         def resource(node: t.Any) -> Resource:
             return Resource.from_contents(node, default_specification=DRAFT7)
@@ -97,6 +100,8 @@ class SchemaReferenceResolver:
                     name=anchor, resource=resource(node)
                 )
             for key, child in node.items():
+                if position == "schema" and not keyword_is_active(key, draft):
+                    continue
                 if key in LITERAL_DATA_KEYWORDS and position not in (
                     "schema-map",
                     "dependencies-map",

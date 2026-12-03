@@ -31,6 +31,38 @@ def test_reference_anchor_bindings_preserve_legacy_fragment_ids_and_decoded_name
     assert source == before
 
 
+@pytest.mark.parametrize(
+    ("dialect", "keyword", "inactive"),
+    [
+        (
+            "http://json-schema.org/draft-07/schema#",
+            "prefixItems",
+            [{"$id": "item", "type": "string"}],
+        ),
+        (
+            "https://json-schema.org/draft/2020-12/schema",
+            "additionalItems",
+            {"$id": "item", "type": "string"},
+        ),
+    ],
+)
+def test_inactive_keyword_cannot_shadow_an_active_resource(dialect, keyword, inactive):
+    source = {
+        "$schema": dialect,
+        "$id": "https://example.test/root",
+        "type": "object",
+        "properties": {
+            keyword: {"$id": "item", "type": "integer"},
+            "value": {"$ref": "item"},
+        },
+        keyword: inactive,
+    }
+    model = json_schema_to_model(source)
+    assert model(value=1).model_dump()["value"] == 1
+    with pytest.raises(ValidationError):
+        model(value="wrong")
+
+
 def test_reference_rejects_invalid_utf8_anchor_and_non_schema_targets():
     resolver = SchemaReferenceResolver({"default": {"payload": 1}})
     with pytest.raises(InvalidSchemaError, match="Unresolved JSON Schema reference"):
