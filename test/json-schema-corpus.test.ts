@@ -461,7 +461,8 @@ describe('shared JSON Schema data contracts', () => {
     const activeUnsupported = (document: unknown) => {
       const found: string[] = [];
       try {
-        forEachSchema(document, ({ node }) => {
+        forEachSchema(document, ({ node, referenceOnly }) => {
+          if (referenceOnly) return;
           for (const key of Object.keys(node)) if (unsupported.has(key)) found.push(key);
         });
       } catch (error) {

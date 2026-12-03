@@ -54,7 +54,7 @@ def trace_method(method: t.Callable, name: str) -> t.Callable:
                 "language": "python",
                 "service": "sdk",
                 "version": __version__,
-            },
+            },  # ty: ignore[invalid-argument-type]
             metadata={
                 "provider": self._client.provider,
             },
@@ -75,7 +75,7 @@ def trace_method(method: t.Callable, name: str) -> t.Callable:
                 event[1]["durationMs"] = (time.time() - start_time) * 1000
                 push_event(event=event)
 
-    trace_wrapper.__name__ = method.__name__
+    trace_wrapper.__name__ = method.__name__  # ty: ignore[missing-attribute]
     return trace_wrapper
 
 

@@ -889,7 +889,7 @@ def json_schema_to_fields_dict(json_schema: t.Dict[str, t.Any]) -> t.Dict[str, t
             root_schema=json_schema,
         )
         field_definitions[updated_name] = (pydantic_type, pydantic_field)
-    return field_definitions  # type: ignore
+    return field_definitions
 
 
 def json_schema_to_model(
@@ -997,12 +997,12 @@ def pydantic_model_from_param_schema(param_schema: t.Dict) -> t.Type:
         if prop_name in required_props:
             required_fields[prop_name] = (
                 signature_prop_type,
-                Field(..., **field_kwargs),
+                Field(..., **field_kwargs),  # ty: ignore[no-matching-overload]
             )
         else:
             optional_fields[prop_name] = (
                 signature_prop_type,
-                Field(default=prop_default, **field_kwargs),
+                Field(default=prop_default, **field_kwargs),  # ty: ignore[no-matching-overload]
             )
 
     if not required_fields and not optional_fields:

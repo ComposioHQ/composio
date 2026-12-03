@@ -1,6 +1,6 @@
 {
   "name": "@composio/experimental",
-  "version": "0.2.10",
+  "version": "0.3.0",
   "description": "Experimental Composio integrations and helpers",
   "main": "src/index.ts",
   "type": "module",
@@ -58,8 +58,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "safe-stable-stringify": "^3.0.0",
-    "typebox": "1.4.6"
+    "safe-stable-stringify": "^3.0.1",
+    "typebox": "1.4.7"
   },
   "peerDependencies": {
     "@composio/core": "workspace:^",
@@ -72,7 +72,7 @@
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
-    "@earendil-works/pi-coding-agent": "^1.5.2",
+    "@earendil-works/pi-coding-agent": "^1.6.1",
     "tsdown": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

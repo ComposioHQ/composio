@@ -1,6 +1,6 @@
 {
   "name": "@composio/eve",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "eve provider for the Composio SDK",
   "main": "src/index.ts",
   "type": "module",
@@ -46,7 +46,7 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "safe-stable-stringify": "^3.0.0",
+    "safe-stable-stringify": "^3.0.1",
     "@composio/json-schema-to-zod": "workspace:*"
   },
   "peerDependencies": {
@@ -55,7 +55,7 @@
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
-    "eve": "^1.5.0",
+    "eve": "^1.6.0",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -1,0 +1,123 @@
+name: SDK release canary
+run-name: SDK release canary (${{ github.event_name }}, ${{ github.sha }})
+
+# Publishes every merge to next that changes an SDK as a prerelease anyone can install: npm
+# X.Y.Z-canary.N under the `canary` dist-tag, and PyPI composio X.Y.Z.devN, where N is this
+# workflow's run number. There is no request, release PR, gate, tag, commit or docs PR: stable
+# releases and betas stay in sdk.release.yml. A dispatch on next bootstraps the trusted publishers.
+on:
+  push:
+    branches: [next]
+    paths:
+      - 'ts/packages/**'
+      - '!ts/packages/cli/**'
+      - 'python/**'
+      - '.changeset/**'
+      - 'scripts/sdk-release/**'
+      - '.github/workflows/sdk.release.canary.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Queued, never cancelled: runs publish in run order, so an older run cannot move `canary` back
+# over a newer one.
+concurrency:
+  group: sdk-release-canary
+  queue: max
+
+jobs:
+  # Plans, builds and installs the canary with no credentials. The smoke step runs third-party
+  # code that holds this run's artifact token, so the build step outputs the digests the publish
+  # jobs check the artifact against.
+  build:
+    if: github.repository == 'ComposioHQ/composio' && github.ref == 'refs/heads/next'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      pins: ${{ steps.build.outputs.pins }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          enable-caching: 'false'
+      - uses: ./.github/actions/setup-python-uv
+        with:
+          enable-caching: 'false'
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Plan the canary versions and build the packages
+        id: build
+        run: bun scripts/sdk-release/canary.ts build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sdk-canary
+          path: sdk-canary/
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
+      - name: Install and import the canary like a user
+        run: bun scripts/sdk-release/canary.ts smoke
+
+  publish-npm:
+    needs: build
+    runs-on: ubuntu-latest
+    # Room for the 20-minute registry waits after the upload and after the canary tag moves.
+    timeout-minutes: 60
+    environment: npm-canary
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm-bun
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Pin npm with native dist-tag OIDC support
+        run: npm install --global npm@11.21.0 --ignore-scripts --registry=https://registry.npmjs.org
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: sdk-canary
+          path: sdk-publication
+      # Checks npm's trusted-publishing login for every package before uploading anything.
+      - name: Check the npm login, upload missing npm files, check their provenance and move canary
+        env:
+          PINS: ${{ needs.build.outputs.pins }}
+        run: bun scripts/sdk-release/canary.ts publish typescript
+
+  publish-pypi:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: pypi-canary
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm-bun
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: sdk-canary
+          path: sdk-publication
+      - name: Stage the PyPI files that are still missing
+        id: stage
+        env:
+          PINS: ${{ needs.build.outputs.pins }}
+        run: bun scripts/sdk-release/canary.ts publish python
+      - name: Upload missing PyPI files
+        if: steps.stage.outputs.missing == 'true'
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086
+        with:
+          packages-dir: sdk-publication/missing-python/
+      - name: Wait until PyPI serves every file, then check each attestation's publisher
+        env:
+          PINS: ${{ needs.build.outputs.pins }}
+        run: bun scripts/sdk-release/canary.ts verify python

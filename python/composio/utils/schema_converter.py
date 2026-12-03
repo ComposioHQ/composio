@@ -907,7 +907,7 @@ def _apply_nested_object_policies(
         schema.get("title", "GeneratedModel"),
         __base__=base_model,
         **field_overrides,
-    )
+    )  # ty: ignore[no-matching-overload]
 
 
 class _DynamicObjectModel(BaseModel):
@@ -1535,7 +1535,7 @@ def _relax_exact_model_fields(
         base_model.__name__,
         __base__=base_model,
         **field_definitions,
-    )
+    )  # ty: ignore[no-matching-overload]
 
 
 def _exact_validation_multiple_of(
@@ -2009,7 +2009,7 @@ def _convert_object_with_unsatisfiable_properties(
         model_name,
         __base__=base_model,
         **field_definitions,
-    )
+    )  # ty: ignore[no-matching-overload]
 
 
 _TYPE_ARRAY_CHILD_KEYWORDS_MAPS = (
@@ -2330,7 +2330,7 @@ def _build_union_from_options(
 
     # Build union
     cast_types = [t.cast(t.Type, ptype) for ptype in pydantic_types]
-    union_type = reduce(lambda a, b: t.Union[a, b], cast_types)  # type: ignore
+    union_type = reduce(lambda a, b: t.Union[a, b], cast_types)
     if has_null:
         return t.Optional[union_type]  # type: ignore
-    return union_type
+    return union_type  # ty: ignore[invalid-explicit-return]

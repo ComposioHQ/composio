@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 
 /**
- * Generate `checksums.txt` from all `.zip` files in `dist/binaries/`.
+ * Generate `checksums.txt` from all ZIP and tar.xz archives in `dist/binaries/`.
  *
  * Usage: `bun scripts/generate-checksums.ts`
  *
@@ -27,29 +27,27 @@ const BINARIES_DIR = './dist/binaries';
 export function generateChecksums() {
   return Effect.gen(function* () {
     const entries = yield* Effect.tryPromise(() => readdir(BINARIES_DIR));
-    const zipFiles = entries.filter(entry => entry.endsWith('.zip')).sort();
+    const archives = entries.filter(entry => /(?:\.zip|\.tar\.xz)$/u.test(entry)).sort();
 
-    if (zipFiles.length === 0) {
-      yield* Console.error(
-        'No .zip files found in dist/binaries/. Run build:binary:package first.'
-      );
+    if (archives.length === 0) {
+      yield* Console.error('No archives found in dist/binaries/. Run build:binary:package first.');
       process.exitCode = 1;
       return;
     }
 
-    yield* Console.log(`Generating checksums for ${zipFiles.length} archives...`);
+    yield* Console.log(`Generating checksums for ${archives.length} archives...`);
 
     const lines: string[] = [];
 
-    for (const zipFile of zipFiles) {
-      const filePath = path.join(BINARIES_DIR, zipFile);
+    for (const archive of archives) {
+      const filePath = path.join(BINARIES_DIR, archive);
       const data = yield* Effect.tryPromise(() => readFile(filePath));
       const hashBuffer = yield* Effect.tryPromise(() => crypto.subtle.digest('SHA-256', data));
       const hash = Array.from(new Uint8Array(hashBuffer))
         .map(b => b.toString(16).padStart(2, '0'))
         .join('');
-      lines.push(`${hash}  ${zipFile}`);
-      yield* Console.log(`  ${hash}  ${zipFile}`);
+      lines.push(`${hash}  ${archive}`);
+      yield* Console.log(`  ${hash}  ${archive}`);
     }
 
     const checksumsPath = path.join(BINARIES_DIR, 'checksums.txt');

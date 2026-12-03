@@ -330,7 +330,7 @@ class TestToolHandlerExecution:
 
             # Execute the captured handler
             arguments = {"to": "test@example.com", "subject": "Subject", "body": "Body"}
-            result = asyncio.run(captured_handler(arguments))
+            result = asyncio.run(captured_handler(arguments))  # ty: ignore[not-callable]
             mock_execute.assert_called_once_with(mock_tool.slug, arguments)
 
             assert result["content"][0]["type"] == "text"
@@ -358,7 +358,7 @@ class TestToolHandlerExecution:
                 captured_handler(
                     {"to": "test@example.com", "subject": "Subject", "body": "Body"}
                 )
-            )
+            )  # ty: ignore[not-callable]
 
             assert result["content"][0]["type"] == "text"
             response = json.loads(result["content"][0]["text"])
@@ -387,7 +387,7 @@ class TestToolHandlerExecution:
                 captured_handler(
                     {"to": "test@example.com", "subject": "Subject", "body": "Body"}
                 )
-            )
+            )  # ty: ignore[not-callable]
 
             assert result["content"][0]["type"] == "text"
             assert result["content"][0]["text"] == "Simple string result"

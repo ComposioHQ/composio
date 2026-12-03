@@ -49,12 +49,6 @@
   },
   {
     "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/core/models/auth_configs.py",
-    "source": "            type=options[\"type\"],  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
     "file": "python/composio/core/models/base.py",
     "source": "                \"environment\": _environment,  # type: ignore",
     "count": 1
@@ -97,12 +91,6 @@
   },
   {
     "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/schema_converter.py",
-    "source": "    union_type = reduce(lambda a, b: t.Union[a, b], cast_types)  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
     "file": "python/composio/utils/shared.py",
     "source": "        Field(**field),  # type: ignore",
     "count": 1
@@ -117,12 +105,6 @@
     "ruleId": "py-unchecked-ignore",
     "file": "python/composio/utils/shared.py",
     "source": "    model = create_model(  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/shared.py",
-    "source": "    return field_definitions  # type: ignore",
     "count": 1
   },
   {

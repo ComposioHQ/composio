@@ -7,7 +7,7 @@ when using the LangGraph provider with Composio.
 **This file is NOT executed at runtime.** It is analyzed statically by type
 checkers to verify that type inference works correctly.
 
-Run: mypy tests/test_type_inference_langgraph.py
+Run: ty check tests/test_type_inference_langgraph.py
 
 Requirements:
     - composio (core SDK)

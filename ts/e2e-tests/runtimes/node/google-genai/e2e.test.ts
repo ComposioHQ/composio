@@ -1,10 +1,13 @@
 /**
  * @composio/google with @google/genai against the live Composio API and a real
- * Gemini model. The fixture runs the manual tool loop (generateContent, then
- * executeToolCall, then a functionResponse back to the model) twice: once with
+ * Gemini model. The fixture runs the manual tool loop twice: once with
  * HACKERNEWS_GET_USER executed for a user ID, once with the meta tools of a
- * Hacker News session executed for that session. Hacker News needs no
- * connected account.
+ * Hacker News session executed for that session. Each run makes the model call
+ * a tool on its first turn, executes its calls with executeToolCall, and sends
+ * each result back as a functionResponse until the model replies with text. A
+ * fixed HACKERNEWS_GET_USER call through the same executeToolCall checks the
+ * returned data, so no assertion depends on the slug or arguments the model
+ * picks. Hacker News needs no connected account.
  *
  * Requires COMPOSIO_API_KEY and GEMINI_API_KEY.
  */
@@ -18,14 +21,17 @@ declare module 'bun' {
   }
 }
 
+type Summary = {
+  name: string;
+  successful: unknown;
+  error: unknown;
+  results: { slug: unknown; successful: boolean; error: unknown; payloadBytes: number }[];
+};
+
 type Run = {
   calls: { name: string; args: unknown }[];
-  responses: {
-    name: string;
-    successful: unknown;
-    error: unknown;
-    results: { slug: unknown; successful: boolean; payloadBytes: number }[];
-  }[];
+  responses: Summary[];
+  fixed: Summary;
   text: string;
 };
 
@@ -40,11 +46,13 @@ const RUNS = [
     label: 'DIRECT',
     title: 'HACKERNEWS_GET_USER from composio.tools.get, executed for a user ID',
     calls: 'HACKERNEWS_GET_USER',
+    isExpectedCall: (name: string) => name === 'HACKERNEWS_GET_USER',
   },
   {
     label: 'SESSION',
     title: 'session.tools() of a Hacker News session, executed for the session',
-    calls: 'COMPOSIO_MULTI_EXECUTE_TOOL',
+    calls: 'a session meta tool',
+    isExpectedCall: (name: string) => name.startsWith('COMPOSIO_'),
   },
 ] as const;
 
@@ -82,32 +90,31 @@ e2e(import.meta.url, {
       describe(run.title, () => {
         it(`calls ${run.calls}`, () => {
           const { calls } = line<Run>(result.stdout, run.label);
-          expect(calls.map(call => call.name)).toContain(run.calls);
+          expect(calls.length).toBeGreaterThan(0);
+          expect(calls.map(call => call.name).filter(name => !run.isExpectedCall(name))).toEqual(
+            []
+          );
         });
 
-        it('gets a successful response for every tool call', () => {
+        // Which slug and arguments the model sends varies between runs, so only the
+        // round trip is checked here; the data check below uses a fixed call.
+        it('gets a Composio response for every tool call the model makes', () => {
           const { calls, responses } = line<Run>(result.stdout, run.label);
           expect(responses).toHaveLength(calls.length);
           for (const response of responses) {
-            expect(response).toMatchObject({ successful: true });
+            expect(typeof response.successful).toBe('boolean');
           }
         });
 
-        it('gets data back from a Hacker News tool', () => {
-          const results = line<Run>(result.stdout, run.label).responses.flatMap(
-            response => response.results
-          );
-          // An empty batch, an unrelated tool, or an empty response would also report
-          // success. pg's profile is about 50 bytes; {} and null are 2 and 4.
-          expect(
-            results.some(
-              item =>
-                typeof item.slug === 'string' &&
-                item.slug.startsWith('HACKERNEWS_') &&
-                item.successful &&
-                item.payloadBytes > 20
-            )
-          ).toBe(true);
+        it('gets Hacker News data from a fixed HACKERNEWS_GET_USER call', () => {
+          const { fixed } = line<Run>(result.stdout, run.label);
+          expect(fixed).toMatchObject({
+            successful: true,
+            results: [{ slug: 'HACKERNEWS_GET_USER', successful: true }],
+          });
+          // An empty response would also report success. pg's profile is about 50
+          // bytes; {} and null are 2 and 4.
+          expect(fixed.results[0]?.payloadBytes).toBeGreaterThan(20);
         });
 
         it('replies with text', () => {

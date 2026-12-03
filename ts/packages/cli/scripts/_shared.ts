@@ -380,6 +380,11 @@ export const executableBuildArgs = (
   ...buildCliReleaseVersionDefineArgs(process.env.RELEASE_TAG),
   '--compile',
   '--production',
+  // Bun 1.4.5 supports ESM bytecode for compiled binaries. Limit eager
+  // bytecode to module scope to keep the download cost of faster startup low.
+  '--bytecode',
+  '--format=esm',
+  '--bytecode-depth=0',
   // Code behind a dynamic import (the generation pipeline) becomes its own chunk
   // inside the executable, parsed only when a command imports it.
   '--splitting',

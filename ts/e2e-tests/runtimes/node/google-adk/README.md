@@ -10,7 +10,9 @@ Runs `@composio/google-adk` with `@google/adk` against the live Composio API and
 | `DIRECT`                      | `HACKERNEWS_GET_USER` from `composio.tools.get` as the agent's tools                |
 | `SESSION`                     | The meta tools of a Hacker News session from `session.tools()` as the agent's tools |
 
-For both runs the test asserts that the expected tool was called, that every tool call got a response with `successful: true`, that a `HACKERNEWS_*` tool returned data, and that the model replied with text. No assertion depends on the model's wording.
+For both runs the test asserts that the model called only the expected tools (`HACKERNEWS_GET_USER`, or the session's `COMPOSIO_*` meta tools), that each call got a Composio response, and that the model replied with text. The slug and arguments the model sends vary between runs, so the data check runs a fixed `HACKERNEWS_GET_USER` call for `pg` through the wrapped `FunctionTool`'s `runAsync` (inside `COMPOSIO_MULTI_EXECUTE_TOOL` for the session) and asserts that it returned the profile. No assertion depends on the model's wording or tool choices.
+
+Each Gemini request times out after 60 seconds and is retried up to twice, so a stalled request fails the attempt instead of hanging the suite.
 
 ## Fixture
 

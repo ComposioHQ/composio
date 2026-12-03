@@ -32,7 +32,7 @@
   "license": "ISC",
   "dependencies": {
     "@composio/json-schema-to-zod": "workspace:*",
-    "@cfworker/json-schema": "^4.1.6",
+    "@cfworker/json-schema": "^4.1.7",
     "effect": "catalog:"
   },
   "devDependencies": {

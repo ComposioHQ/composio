@@ -40,6 +40,12 @@ describe('upgrade faults', () => {
     expect(version.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
   };
 
+  const releaseWithZip = (tag: string): Release => ({
+    tag,
+    prerelease: false,
+    assets: [{ name: archive, digest: `sha256:${sha256(NOT_A_ZIP)}`, read: () => NOT_A_ZIP }],
+  });
+
   const downloads = (result: CommandResult) =>
     result.requests.filter(entry => entry.route === 'github.releases.download');
 
@@ -118,7 +124,7 @@ describe('upgrade faults', () => {
   it(
     'a download cut off mid-body: fails without a second attempt',
     async () => {
-      publish({ tag: TAG, prerelease: false, assets: [{ name: archive, read: () => NOT_A_ZIP }] });
+      publish(releaseWithZip(TAG));
       rig.fake.faults.inject({
         route: 'github.releases.download',
         fault: { kind: 'reset-mid-body' },
@@ -151,10 +157,7 @@ describe('upgrade faults', () => {
     'a pinned version: downloads that release, not the latest one',
     async () => {
       const older = '@composio/cli@1.5.0';
-      publish(
-        { tag: TAG, prerelease: false, assets: [{ name: archive, read: () => NOT_A_ZIP }] },
-        { tag: older, prerelease: false, assets: [{ name: archive, read: () => NOT_A_ZIP }] }
-      );
+      publish(releaseWithZip(TAG), releaseWithZip(older));
       const result = await rig.run('composio upgrade 1.5.0');
       // The archive is not a real build, so the upgrade still fails; which release it fetched is the point.
       expect(result.exitCode).toBe(1);

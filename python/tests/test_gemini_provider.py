@@ -562,14 +562,14 @@ class TestHandleResponseUser:
 
     @staticmethod
     def _response(*slugs: str):
-        return genai_types.GenerateContentResponse(
+        return genai_types.GenerateContentResponse(  # ty: ignore[missing-union-attribute]
             candidates=[
-                genai_types.Candidate(
-                    content=genai_types.Content(
+                genai_types.Candidate(  # ty: ignore[missing-union-attribute]
+                    content=genai_types.Content(  # ty: ignore[missing-union-attribute]
                         role="model",
                         parts=[
-                            genai_types.Part(
-                                function_call=genai_types.FunctionCall(
+                            genai_types.Part(  # ty: ignore[missing-union-attribute]
+                                function_call=genai_types.FunctionCall(  # ty: ignore[missing-union-attribute]
                                     name=slug, args={"query": "is:unread"}
                                 )
                             )
