@@ -36,7 +36,13 @@ import {
   Language,
   type Language as Lang,
 } from './lanes';
-import { verifyNpmProvenance, verifyPypiProvenance } from './provenance';
+import {
+  publisherOf,
+  verifyNpmProvenance,
+  verifyPypiProvenance,
+  type Publication,
+  type Publisher,
+} from './provenance';
 import {
   REGISTRY_WAIT,
   isPending,
@@ -483,19 +489,27 @@ const alreadyUploaded = (error: unknown, file: Distribution) =>
   );
 
 /**
- * Checks the npm trusted-publishing login for every package, publishes under a release-only
- * dist-tag, checks that each tarball's provenance names this release, then moves the channel's
- * tag and drops the release-only tag. A failed check leaves the channel tag where it was. A
+ * Checks the npm trusted-publishing login for every package, publishes under the publisher's
+ * staging dist-tag, checks that each tarball's provenance names the publisher, then moves the
+ * channel's tag and drops the staging tag. A failed check leaves the channel tag where it was. A
  * version npm already holds is not uploaded again: the wait for the registry then compares the
  * bytes npm serves with the reviewed tarball.
  */
-export const publishNpm = (cwd: string, batch: ReleaseBatch, files: ReadonlyArray<Distribution>) =>
+export const publishNpm = (
+  cwd: string,
+  publication: Publication,
+  files: ReadonlyArray<Distribution>
+) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    const channel = batch.plan.choices.channel;
+    const channel = publication.plan.choices.channel;
+    const publisher = publisherOf(publication);
     const cli = yield* NpmCli;
     const npm = cli.run;
-    yield* checkNpmLogin(files.map(file => file.name));
+    yield* checkNpmLogin(
+      files.map(file => file.name),
+      publisher
+    );
     for (const file of (yield* reconcileRegistry(files, channel)).missing)
       yield* npm([
         'publish',
@@ -503,7 +517,7 @@ export const publishNpm = (cwd: string, batch: ReleaseBatch, files: ReadonlyArra
         '--ignore-scripts',
         '--provenance',
         '--access=public',
-        `--tag=sdk-release-${batch.id}`,
+        `--tag=${publisher.stagingTag}`,
       ]).pipe(
         Effect.catchIf(
           error => alreadyUploaded(error, file),
@@ -517,35 +531,42 @@ export const publishNpm = (cwd: string, batch: ReleaseBatch, files: ReadonlyArra
     const deadline = yield* registryDeadline;
     const visible = yield* waitForRegistry(files, { channelTags: false, channel, deadline });
     // Users only install a version once its channel tag moves, so it moves after the checks.
-    for (const file of files) yield* verifyNpmProvenance(file, batch.id, deadline);
+    for (const file of files) yield* verifyNpmProvenance(file, publisher, deadline);
     for (const tag of visible.tagsToRepair)
       yield* npmDistTag(['add', `${tag.name}@${tag.version}`, tag.tag], tag.name);
     yield* waitForRegistry(files, { channel });
-    // The release-only tag only served the upload; a re-run finds it already gone.
-    const releaseOnly = `sdk-release-${batch.id}`;
+    // The staging tag only served the upload; a re-run finds it already gone.
     for (const file of files) {
-      const tags = yield* registryJson(
-        `${NPM_REGISTRY}/-/package/${encodeURIComponent(file.name)}/dist-tags`,
-        Schema.Record(Schema.String, Schema.String)
-      );
-      if (Option.exists(tags, value => releaseOnly in value))
-        yield* npmDistTag(['rm', file.name, releaseOnly], file.name);
+      const tags = yield* npmDistTags(file.name);
+      if (publisher.stagingTag in tags)
+        yield* npmDistTag(['rm', file.name, publisher.stagingTag], file.name);
     }
   });
+
+/** Every dist-tag of an npm package; none for a package npm does not know. */
+export const npmDistTags = (name: string) =>
+  registryJson(
+    `${NPM_REGISTRY}/-/package/${encodeURIComponent(name)}/dist-tags`,
+    Schema.Record(Schema.String, Schema.String)
+  ).pipe(Effect.map(tags => Option.getOrElse(tags, () => ({}))));
 
 /** The `name@version` specs of the published tarballs, for a fresh install. */
 export const npmSpecs = (files: ReadonlyArray<Distribution>) =>
   files.map(file => `${file.name}@${file.version}`).join(' ');
 
 /**
- * Checks that every PyPI file is attested by this release, and returns the file URLs for the
+ * Checks that every PyPI file is attested by `publisher`, and returns the file URLs for the
  * signature check that `pypi-attestations` runs next.
  */
-export const verifyPypiFiles = (files: ReadonlyArray<Distribution>, deadline?: RegistryDeadline) =>
+export const verifyPypiFiles = (
+  files: ReadonlyArray<Distribution>,
+  publisher: Publisher,
+  deadline?: RegistryDeadline
+) =>
   Effect.gen(function* () {
     const urls: string[] = [];
     for (const file of files) {
-      yield* verifyPypiProvenance(file, deadline);
+      yield* verifyPypiProvenance(file, publisher, deadline);
       const metadata = yield* registryJson(
         REGISTRY_LANES.python.versionUrl(file.name, file.version),
         PypiVersion
@@ -610,7 +631,7 @@ const main = Effect.gen(function* () {
     if (mode === 'verify') {
       const deadline = yield* registryDeadline;
       yield* waitForRegistry(files, { channel: batch.plan.choices.channel, deadline });
-      const urls = yield* verifyPypiFiles(files, deadline);
+      const urls = yield* verifyPypiFiles(files, publisherOf(batch), deadline);
       return yield* appendFile(env.output, `files=${urls.join(' ')}\n`);
     }
     if (language === 'typescript') {

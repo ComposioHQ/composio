@@ -1,7 +1,7 @@
 import { Config, Console, Effect, Option, Redacted, Schema } from 'effect';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 import { NPM_REGISTRY } from './lanes';
-import { RELEASE_PUBLISHER } from './provenance';
+import type { Publisher } from './provenance';
 import { isSuccess } from './registry-wait';
 import { fail } from './runtime';
 
@@ -108,7 +108,7 @@ const exchange = (name: string, idToken: Redacted.Redacted<string>) =>
  * npm refuses any of them, naming each package and npm's reason. Every planned package is
  * checked, not only the ones still missing, because moving a dist-tag needs the same login.
  */
-export const checkNpmLogin = (names: ReadonlyArray<string>) =>
+export const checkNpmLogin = (names: ReadonlyArray<string>, publisher: Publisher) =>
   Effect.gen(function* () {
     const idToken = yield* githubIdToken;
     const refusals: string[] = [];
@@ -127,7 +127,7 @@ export const checkNpmLogin = (names: ReadonlyArray<string>) =>
         [
           `npm refused the trusted-publishing login for ${refusals.length} of ${names.length} packages, so nothing was uploaded:`,
           ...refusals.map(reason => `  ${reason}`),
-          `Check each package's trusted publisher (${npmTrustedPublisherSettings('<package>')}): repository ${RELEASE_PUBLISHER.repository}, workflow ${RELEASE_PUBLISHER.workflow}, environment npm-release. See ${NPM_TRUSTED_PUBLISHING_RUNBOOK}.`,
+          `Check each package's trusted publisher (${npmTrustedPublisherSettings('<package>')}): repository ${publisher.repository}, workflow ${publisher.workflow}, environment ${publisher.npmEnvironment}. See ${NPM_TRUSTED_PUBLISHING_RUNBOOK}.`,
         ].join('\n')
       );
   });
