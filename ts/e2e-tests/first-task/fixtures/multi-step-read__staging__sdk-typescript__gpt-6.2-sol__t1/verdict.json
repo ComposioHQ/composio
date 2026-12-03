@@ -54,7 +54,7 @@
         {
           "id": "answer-agrees-with-payload",
           "passed": true,
-          "evidence": "payload says the reply is by dhouston; the answer names that author"
+          "evidence": "payload says the reply is by dhouston: \"oh, and a mac port is coming :)\"; the answer names that author and reports what it says"
         }
       ],
       "firstFailedOperation": null,

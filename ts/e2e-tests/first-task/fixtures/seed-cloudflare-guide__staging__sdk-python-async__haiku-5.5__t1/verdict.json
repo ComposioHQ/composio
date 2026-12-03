@@ -16,7 +16,7 @@
         {
           "id": "allowed-toolkit",
           "passed": true,
-          "evidence": "every toolkit call stayed within cloudflare_docs_mcp"
+          "evidence": "every toolkit call and every tool search offered stayed within cloudflare_docs_mcp"
         },
         {
           "id": "called-expected-tool",

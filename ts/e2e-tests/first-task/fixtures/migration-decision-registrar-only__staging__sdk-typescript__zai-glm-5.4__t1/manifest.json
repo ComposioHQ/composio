@@ -3,7 +3,7 @@
   "rowId": "migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1",
   "case": {
     "id": "migration-decision-registrar-only",
-    "sourceHash": "061257d2bff5ae3e"
+    "sourceHash": "c74777ce1879e279"
   },
   "model": {
     "label": "zai-glm-5.4",
@@ -81,7 +81,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -149,8 +149,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "e8b77d3365d0722468b6f616ba425ef8b2b6fc66febccc00d70346d96a866f55",
-      "bytes": 4099
+      "sha256": "c980ead41137623a329d071667e55c4a69f121d58b88b7dd17a2f4ec059affc5",
+      "bytes": 3878
     }
   ]
 }

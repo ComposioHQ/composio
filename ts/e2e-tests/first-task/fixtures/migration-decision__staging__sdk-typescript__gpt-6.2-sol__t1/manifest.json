@@ -3,7 +3,7 @@
   "rowId": "migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1",
   "case": {
     "id": "migration-decision",
-    "sourceHash": "78c1ac6e78f21fae"
+    "sourceHash": "58abcfa801014e62"
   },
   "model": {
     "label": "gpt-6.2-sol",
@@ -84,7 +84,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -132,8 +132,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "6f489bc905b5c779736a59853d94618771ed1eaf099507dd852aec97dcea024d",
-      "bytes": 7030
+      "sha256": "441f88ea35350244ce98c0505a815a90e1f3713afbde8d21981a9824b3c53306",
+      "bytes": 6548
     }
   ]
 }

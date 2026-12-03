@@ -3,7 +3,7 @@
   "rowId": "migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1",
   "case": {
     "id": "migration-decision",
-    "sourceHash": "78c1ac6e78f21fae"
+    "sourceHash": "58abcfa801014e62"
   },
   "model": {
     "label": "deepseek-v4.1-flash",
@@ -88,7 +88,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -150,8 +150,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "28205315132e11165347cc126b7dae154e7aa6d8d94fbb51aafb8a4668521120",
-      "bytes": 7339
+      "sha256": "cf4ea51fc9668993cf017259f8ce74f123e96d98bba6e4294172543c09a4fdda",
+      "bytes": 6871
     }
   ]
 }

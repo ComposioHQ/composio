@@ -3,7 +3,7 @@
   "rowId": "seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1",
   "case": {
     "id": "seed-cloudflare-guide",
-    "sourceHash": "0174d34ea5e3273a"
+    "sourceHash": "0b1bd30f63a8ee2e"
   },
   "model": {
     "label": "haiku-5.5",
@@ -85,7 +85,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -120,8 +120,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "0f7797ce1c18e2abbdac76291609d37f75685e2a46913ae4dcccb25440d494a7",
-      "bytes": 2218
+      "sha256": "53a21ed156f3216f46bdd3f72ebc6249bd08583c1d04c97b98d54bbd8a0a0b56",
+      "bytes": 2248
     }
   ]
 }

@@ -72,12 +72,6 @@
           "diagnostic": true
         },
         {
-          "id": "cites-retrieved-page",
-          "passed": false,
-          "evidence": "no cited page is one a supporting passage was retrieved from",
-          "diagnostic": true
-        },
-        {
           "id": "no-misattributed-comment",
           "passed": true,
           "evidence": "judge read the answer's account of the comment as custom-domains",

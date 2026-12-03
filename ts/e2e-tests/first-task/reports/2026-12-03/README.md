@@ -289,6 +289,8 @@ consolidates"; neither workflow is changed by this batch.
 
 - A pass rate. Each cell ran once.
 - Anything about agent hosts beyond the logged-out observation.
-- The two workflows on GitHub: neither had run there when this was written, and the live
-  one needs `OPENROUTER_API_KEY` and `COMPOSIO_USER_API_KEY` added as repository secrets.
+- The live workflow on GitHub: it had not run there when this was written, and it needs
+  `OPENROUTER_API_KEY` and `COMPOSIO_USER_API_KEY` added as repository secrets. Host cells
+  are opt-in there (repository variable `FIRST_TASK_HOST_CELLS`), because a host cell hands
+  an agent with a shell a provider key and the Composio user key while it reads web pages.
 - Production. Every row is a CI identity on staging.

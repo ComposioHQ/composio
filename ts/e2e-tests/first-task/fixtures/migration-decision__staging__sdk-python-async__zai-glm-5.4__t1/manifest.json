@@ -3,7 +3,7 @@
   "rowId": "migration-decision__staging__sdk-python-async__zai-glm-5.4__t1",
   "case": {
     "id": "migration-decision",
-    "sourceHash": "78c1ac6e78f21fae"
+    "sourceHash": "58abcfa801014e62"
   },
   "model": {
     "label": "zai-glm-5.4",
@@ -90,7 +90,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -161,8 +161,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "dc54bf420f6742ceac6b1ccf3f3c0f776adddfd5c3e3b5f0cbe4887798d7683b",
-      "bytes": 7486
+      "sha256": "c17afc72821a4c81637a8f9ac5e2d5bd02c0d148ca6b1f68dd1fa3ab0c676d19",
+      "bytes": 7044
     }
   ]
 }

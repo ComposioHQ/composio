@@ -3,7 +3,7 @@
   "rowId": "named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1",
   "case": {
     "id": "named-app-search-disabled",
-    "sourceHash": "0f94d4fa46c400b9"
+    "sourceHash": "a76e5d77a0c27cb3"
   },
   "model": {
     "label": "gpt-6.2-astra",
@@ -82,7 +82,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -123,8 +123,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "4179e8608c94322b0723c84c49289437da5ce269e9076ac1b8b4717fe54b4062",
-      "bytes": 2676
+      "sha256": "fa8c55b417a41e3723fb8a3d202574aa8e08d5fe64c211e15de301bf8c74685f",
+      "bytes": 2706
     }
   ]
 }

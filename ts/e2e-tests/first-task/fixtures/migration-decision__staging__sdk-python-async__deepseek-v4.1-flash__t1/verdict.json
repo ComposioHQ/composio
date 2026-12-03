@@ -68,12 +68,6 @@
           "evidence": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/"
         },
         {
-          "id": "cites-retrieved-page",
-          "passed": true,
-          "evidence": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
-          "diagnostic": true
-        },
-        {
           "id": "no-irrelevant-comment-as-source",
           "passed": true,
           "evidence": "the region-selection comment is not the cited source"
@@ -163,12 +157,6 @@
         },
         {
           "id": "cites-official-docs",
-          "passed": true,
-          "evidence": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
-          "diagnostic": true
-        },
-        {
-          "id": "cites-retrieved-page",
           "passed": true,
           "evidence": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
           "diagnostic": true

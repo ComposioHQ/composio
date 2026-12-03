@@ -3,7 +3,7 @@
   "rowId": "seed-cloudflare-guide__staging__sdk-python-async__no-model__t1",
   "case": {
     "id": "seed-cloudflare-guide",
-    "sourceHash": "0174d34ea5e3273a"
+    "sourceHash": "0b1bd30f63a8ee2e"
   },
   "model": null,
   "surface": {
@@ -75,7 +75,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [],
     "backend": [
@@ -100,8 +100,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "4828db5f115355569230240ee34ede1055ae53651427241cbf8ce7fbe780b365",
-      "bytes": 1878
+      "sha256": "ded9c51a8587d83c70941bd1dd79ba443497e919be241b085939d812d233daa7",
+      "bytes": 1908
     }
   ]
 }

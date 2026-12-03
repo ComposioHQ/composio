@@ -3,7 +3,7 @@
   "rowId": "migration-decision__staging__sdk-typescript__sonnet-5.5__t1",
   "case": {
     "id": "migration-decision",
-    "sourceHash": "78c1ac6e78f21fae"
+    "sourceHash": "58abcfa801014e62"
   },
   "model": {
     "label": "sonnet-5.5",
@@ -90,7 +90,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -143,8 +143,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "6396e335bf95280264210f01d5add407048ea09aa337a986ea960fc0fb6d236a",
-      "bytes": 7381
+      "sha256": "ea932ee93f16ace122376406db1f92f5cc65166156a748070c235464afb1f0f8",
+      "bytes": 6939
     }
   ]
 }

@@ -3,7 +3,7 @@
   "rowId": "seed-hn-8863__staging__sdk-typescript__no-model__t1",
   "case": {
     "id": "seed-hn-8863",
-    "sourceHash": "9974093130fe8ccc"
+    "sourceHash": "9c1ba6e1c3f64659"
   },
   "model": null,
   "surface": {
@@ -75,7 +75,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [],
     "backend": [
@@ -100,8 +100,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "a2be7ce775fe4bc9175f8f6b0cc3196a172e1daa99cf798fe6d82c89a5b5a54d",
-      "bytes": 1789
+      "sha256": "cd4a9676d60a5c76a921ce3888a3a71bc7bd3f6947decf93261298d9cecf86f2",
+      "bytes": 1819
     }
   ]
 }

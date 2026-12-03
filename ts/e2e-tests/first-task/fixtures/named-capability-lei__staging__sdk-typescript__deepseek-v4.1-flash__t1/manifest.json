@@ -3,7 +3,7 @@
   "rowId": "named-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1",
   "case": {
     "id": "named-capability-lei",
-    "sourceHash": "01d181dea9635e02"
+    "sourceHash": "f97f40a8a46e5dd0"
   },
   "model": {
     "label": "deepseek-v4.1-flash",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -114,8 +114,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "985bcfee92782646621b7700ad024a55740daeaa8655637caeb8880d71f4e28b",
-      "bytes": 2366
+      "sha256": "203947fb95a82ea7a8328095d035b4f3be3deb44162976070242760a6554aa18",
+      "bytes": 2396
     }
   ]
 }

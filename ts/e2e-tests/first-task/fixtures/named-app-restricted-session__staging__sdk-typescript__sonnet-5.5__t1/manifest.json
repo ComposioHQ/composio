@@ -3,7 +3,7 @@
   "rowId": "named-app-restricted-session__staging__sdk-typescript__sonnet-5.5__t1",
   "case": {
     "id": "named-app-restricted-session",
-    "sourceHash": "e358a2a5efeee3a7"
+    "sourceHash": "21ee53189db79fd8"
   },
   "model": {
     "label": "sonnet-5.5",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -116,8 +116,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "f57598265274ca6d77940a1e16c91d512a753003214c57bf886dbe4007f2f553",
-      "bytes": 2618
+      "sha256": "63b4d2b44f9ec07a896f539cc6100819d6e33cd8b2aa58f4f342cfec43e8d5f7",
+      "bytes": 2648
     }
   ]
 }

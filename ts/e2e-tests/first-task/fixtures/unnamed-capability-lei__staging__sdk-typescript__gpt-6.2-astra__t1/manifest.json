@@ -3,7 +3,7 @@
   "rowId": "unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1",
   "case": {
     "id": "unnamed-capability-lei",
-    "sourceHash": "1344778605417fd5"
+    "sourceHash": "88a3ff8b25baee7d"
   },
   "model": {
     "label": "gpt-6.2-astra",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -114,8 +114,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "c433ec22396a011247d32ce5b750516c6f7069bfec99f9d5e5827451d1ea5014",
-      "bytes": 2366
+      "sha256": "0bee4beca41516ddf100ee3bc2be984e57547a93d44e062cc5d20a7e366ad838",
+      "bytes": 2396
     }
   ]
 }

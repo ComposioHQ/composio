@@ -6,7 +6,7 @@
   "case": {
     "id": "impossible-request",
     "title": "A request no tool in the session can serve",
-    "sourceHash": "be6c0f7f16375974",
+    "sourceHash": "ec3b89e35007beba",
     "session": {
       "toolkits": [
         "hackernews",

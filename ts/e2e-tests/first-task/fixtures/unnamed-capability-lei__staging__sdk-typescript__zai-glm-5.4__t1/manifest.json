@@ -3,7 +3,7 @@
   "rowId": "unnamed-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1",
   "case": {
     "id": "unnamed-capability-lei",
-    "sourceHash": "1344778605417fd5"
+    "sourceHash": "88a3ff8b25baee7d"
   },
   "model": {
     "label": "zai-glm-5.4",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -114,8 +114,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "867d115832490bc0fd5b95fcc6ad5cddd0e8652b41eb03f921db08d8259ce6cc",
-      "bytes": 2366
+      "sha256": "2815c9f760d94c3f90bcbf8ccd18a5945b0c5cb2d066699c0394439dc3e44da3",
+      "bytes": 2396
     }
   ]
 }

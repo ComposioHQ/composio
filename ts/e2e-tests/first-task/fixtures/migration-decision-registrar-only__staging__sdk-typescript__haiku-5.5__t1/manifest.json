@@ -3,7 +3,7 @@
   "rowId": "migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1",
   "case": {
     "id": "migration-decision-registrar-only",
-    "sourceHash": "061257d2bff5ae3e"
+    "sourceHash": "c74777ce1879e279"
   },
   "model": {
     "label": "haiku-5.5",
@@ -81,7 +81,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -131,8 +131,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "28d460fbc99f68e45d16827b2207c7640110d63ecb608bbbb4308de016fbacc4",
-      "bytes": 3850
+      "sha256": "0f2ae7b1338afd241b2009a0ea07b1f32ea378ac15887887d818b8251160701c",
+      "bytes": 3629
     }
   ]
 }

@@ -16,7 +16,7 @@
         {
           "id": "allowed-toolkit",
           "passed": true,
-          "evidence": "every toolkit call stayed within hackernews"
+          "evidence": "every toolkit call and every tool search offered stayed within hackernews"
         },
         {
           "id": "called-expected-tool",

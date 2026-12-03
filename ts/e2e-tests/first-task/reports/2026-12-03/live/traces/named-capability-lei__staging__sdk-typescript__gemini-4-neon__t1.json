@@ -6,7 +6,7 @@
   "case": {
     "id": "named-capability-lei",
     "title": "The same capability request with the app named",
-    "sourceHash": "01d181dea9635e02",
+    "sourceHash": "f97f40a8a46e5dd0",
     "session": {
       "toolkits": [
         "hackernews",
@@ -186,7 +186,7 @@
           {
             "id": "allowed-toolkit",
             "passed": true,
-            "evidence": "every toolkit call stayed within hackernews, gleif, cloudflare_docs_mcp"
+            "evidence": "every toolkit call and every tool search offered stayed within hackernews, gleif, cloudflare_docs_mcp"
           },
           {
             "id": "called-expected-tool",
