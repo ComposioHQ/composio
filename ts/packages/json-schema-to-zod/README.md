@@ -73,6 +73,7 @@ Unknown formats remain annotations. The `base64` content encoding is asserted; o
 
 Patterns use linear matching where supported. A vetted native lookaround requires an authored integer `maxLength` from 0 through 1000.
 Patterns longer than 1024 characters, unsafe patterns, and nonlinear `patternProperties` keys fail at construction.
+A pattern may start with one `(?i)`, `(?s)`, `(?is)`, or `(?si)` group, which applies case-insensitive or dot-all matching to the whole pattern. This is not ECMA-262 syntax; other inline flags fail at construction.
 Validation does not generate code or evaluate schema expressions.
 
 ### Defaults and model edits

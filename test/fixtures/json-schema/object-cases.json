@@ -925,6 +925,212 @@
       ]
     },
     {
+      "id": "pattern-leading-case-insensitive-flag",
+      "description": "A leading `(?i)` group makes the whole pattern case-insensitive.",
+      "divergesFromJsonSchema": "ECMA-262 has no inline flag groups, so a JSON Schema validator rejects a pattern that starts with `(?i)` or `(?s)`; Composio contract v1 reads one leading group as flags for the whole pattern.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "order": {
+            "type": "string",
+            "pattern": "(?i)^(asc|desc)$"
+          }
+        },
+        "required": ["order"]
+      },
+      "instances": [
+        {
+          "input": {
+            "order": "asc"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "order": "ASC"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "order": "Desc"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "order": "x"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "pattern-leading-unicode-case-folding",
+      "description": "Case-insensitive linear and bounded patterns agree on Unicode case equivalents.",
+      "divergesFromJsonSchema": "Composio contract v1 reads the leading flag group for the whole pattern.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "linear": { "type": "string", "pattern": "(?i)^ks$" },
+          "bounded": { "type": "string", "pattern": "(?i)^(?=k)ks$", "maxLength": 2 }
+        },
+        "required": ["linear", "bounded"]
+      },
+      "instances": [
+        { "input": { "linear": "Kſ", "bounded": "Kſ" }, "accepted": true },
+        { "input": { "linear": "KS", "bounded": "ks" }, "accepted": true },
+        { "input": { "linear": "Kx", "bounded": "Kſ" }, "accepted": false },
+        { "input": { "linear": "Kſ", "bounded": "Kx" }, "accepted": false }
+      ]
+    },
+    {
+      "id": "pattern-leading-dotall-flag",
+      "description": "A leading `(?s)` group lets `.` match line terminators.",
+      "divergesFromJsonSchema": "ECMA-262 has no inline flag groups, so a JSON Schema validator rejects a pattern that starts with `(?i)` or `(?s)`; Composio contract v1 reads one leading group as flags for the whole pattern.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "pair": {
+            "type": "string",
+            "pattern": "(?s)^a.b$"
+          }
+        },
+        "required": ["pair"]
+      },
+      "instances": [
+        {
+          "input": {
+            "pair": "a\nb"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "pair": "a-b"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "pair": "A\nb"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "pair": "ab"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "pattern-leading-dotall-flag-multiline-text",
+      "description": "A catalog-shaped `(?s)` pattern accepts trimmed text that spans lines.",
+      "divergesFromJsonSchema": "ECMA-262 has no inline flag groups, so a JSON Schema validator rejects a pattern that starts with `(?i)` or `(?s)`; Composio contract v1 reads one leading group as flags for the whole pattern.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "pattern": "(?s)^\\s*(\\S.*\\S|\\S)\\s*$"
+          }
+        },
+        "required": ["body"]
+      },
+      "instances": [
+        {
+          "input": {
+            "body": "x"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "body": "  first line\nsecond line  "
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "body": " \n "
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "pattern-leading-combined-flags",
+      "description": "A leading `(?is)` group applies both flags to the whole pattern.",
+      "divergesFromJsonSchema": "ECMA-262 has no inline flag groups, so a JSON Schema validator rejects a pattern that starts with `(?i)` or `(?s)`; Composio contract v1 reads one leading group as flags for the whole pattern.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "marker": {
+            "type": "string",
+            "pattern": "(?is)^begin.end$"
+          }
+        },
+        "required": ["marker"]
+      },
+      "instances": [
+        {
+          "input": {
+            "marker": "BEGIN\nend"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "marker": "begin-END"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "marker": "begin\n\nend"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "pattern-property-leading-case-insensitive-flag",
+      "description": "A `patternProperties` key with a leading `(?i)` group matches keys case-insensitively.",
+      "divergesFromJsonSchema": "ECMA-262 has no inline flag groups, so a JSON Schema validator rejects a pattern that starts with `(?i)` or `(?s)`; Composio contract v1 reads one leading group as flags for the whole pattern.",
+      "schema": {
+        "type": "object",
+        "patternProperties": {
+          "(?i)^x-": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      },
+      "instances": [
+        {
+          "input": {
+            "x-rate": 1,
+            "X-Limit": 2
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "X-Rate": "one"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "y-rate": 1
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
       "id": "primitive-draft4-boolean-exclusive-bounds",
       "description": "OpenAPI 3.0 style boolean exclusiveMinimum/exclusiveMaximum flags turn the paired bound exclusive.",
       "schema": {

@@ -4,6 +4,7 @@ import {
   createPatternMatcher,
   MAX_BACKTRACKING_INPUT_LENGTH,
   patternMatches,
+  splitFlagGroup,
   type PatternMatcher,
 } from './linear-pattern';
 
@@ -45,17 +46,25 @@ export class InvalidPatternError extends Error {
 
 /**
  * A schema pattern as a `RegExp` whose matching cannot be made to backtrack
- * catastrophically. The native `source` stays intact, so JSON Schema emitted
- * from the Zod schema still carries the original pattern for the model, while
- * `test` and `exec` go through a {@link PatternMatcher}: RE2 where it can run
- * the pattern, otherwise a statically vetted, explicitly length-bounded native match.
+ * catastrophically. `source` keeps the authored pattern, leading flag group
+ * included, so JSON Schema emitted from the Zod schema still carries the
+ * original pattern for the model, while `test` and `exec` go through a
+ * {@link PatternMatcher}: RE2 where it can run the pattern, otherwise a
+ * statically vetted, explicitly length-bounded native match.
  */
 export class SchemaPatternRegExp extends RegExp {
   readonly matcher: PatternMatcher;
+  readonly #flagGroup: string;
 
   constructor(pattern: string, matcher: PatternMatcher) {
-    super(pattern);
+    const { flags, body } = splitFlagGroup(pattern);
+    super(body, flags);
     this.matcher = matcher;
+    this.#flagGroup = pattern.slice(0, pattern.length - body.length);
+  }
+
+  override get source(): string {
+    return this.#flagGroup + super.source;
   }
 
   override test(input: string): boolean {
@@ -116,7 +125,8 @@ export const compilePattern = (
   }
 
   try {
-    new RegExp(pattern);
+    const { flags, body } = splitFlagGroup(pattern);
+    new RegExp(body, flags);
   } catch (cause) {
     const detail = (cause as SyntaxError).message;
     throw new InvalidPatternError(keyword, pattern, path, 'syntax', detail, { cause });

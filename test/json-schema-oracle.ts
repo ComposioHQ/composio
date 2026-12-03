@@ -2,7 +2,7 @@
  * Independent JSON Schema oracle for the shared contract in
  * test/fixtures/json-schema/CONTRACT.md. It grades schema documents with Ajv, a
  * maintained validator that shares no code with either SDK, after applying the
- * contract's dialect table and format profile.
+ * contract's dialect table, format profile, and leading pattern flag group.
  */
 import { isIP } from 'node:net';
 import Ajv, { type ErrorObject, type Options, type ValidateFunction } from 'ajv';
@@ -198,6 +198,23 @@ export const formatAnnotations = (schema: unknown): Record<string, unknown> => {
   return found;
 };
 
+const LEADING_FLAG_GROUP = /^\(\?(i|s|is|si)\)/;
+
+/**
+ * Ajv's pattern engine, with the contract's one documented regex divergence: a
+ * pattern may start with `(?i)`, `(?s)`, `(?is)` or `(?si)`, read as native
+ * flags for the rest of the pattern. Other inline flag syntax still fails.
+ */
+export const contractRegExp = Object.assign(
+  (pattern: string, flags: string): RegExp => {
+    const group = LEADING_FLAG_GROUP.exec(pattern);
+    if (!group) return new RegExp(pattern, flags);
+    const unicodeCase = group[1].includes('i') && !flags.includes('u') ? 'u' : '';
+    return new RegExp(pattern.slice(group[0].length), flags + group[1] + unicodeCase);
+  },
+  { code: 'contractRegExp' }
+);
+
 const compile = (schema: Json | boolean): ValidateFunction => {
   const profile = oracleProfile(schema);
   const referenceOnly = profile.referenceSiblings === 'ignored';
@@ -207,6 +224,7 @@ const compile = (schema: Json | boolean): ValidateFunction => {
     logger: false,
     allErrors: true,
     ignoreKeywordsWithRef: referenceOnly,
+    code: { regExp: contractRegExp },
   };
   // A fresh instance per document keeps bundled $id resources independent.
   const oracle = profile.dialect === '2020-12' ? new Ajv2020(options) : new Ajv(options);
