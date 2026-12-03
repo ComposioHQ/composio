@@ -14,4 +14,4 @@ make build
 
 The release pipeline installs locked build tools from the root workspace's `release` dependency group and builds with `BUILD_ARGS=--no-isolation`. Update generated-client pins only after verifying that the client version exists, and regenerate `uv.lock` with uv.
 
-The legacy `py.release.yml` keeps build-only dispatch and core-prerelease publishing. Stable releases use the shared workflow rather than manual version bumps or `py@` tags.
+Stable and beta releases use the shared `sdk.release.yml` workflow rather than manual version bumps or tags.

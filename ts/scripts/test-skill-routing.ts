@@ -139,6 +139,11 @@ const probes = [
     terms: ['pytest markers', 'mypy', 'sanity tests', 'Python SDK verification'],
   },
   {
+    task: 'request an SDK beta, install the canary from npm, or fix a trusted publisher',
+    expect: 'sdk-release',
+    terms: ['canary', 'trusted publishing', 'release PRs', 'sdk.release.yml'],
+  },
+  {
     task: 'navigate the monorepo layout and prepare a PR with a changeset',
     expect: 'repo-guidance',
     terms: ['monorepo', 'repo layout', 'changesets', 'generated-file boundaries'],

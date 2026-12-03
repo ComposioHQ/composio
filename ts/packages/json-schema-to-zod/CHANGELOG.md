@@ -1,5 +1,11 @@
 # @composio/json-schema-to-zod
 
+## 0.4.3
+
+### Patch Changes
+
+- b68c6d0: Refresh TypeScript runtime and provider test dependencies, including the core OpenAI client and the Cloudflare Workers types. Update the Python release tooling to semver 3.1.3.
+
 ## 0.4.2
 
 ### Patch Changes

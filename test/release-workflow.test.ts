@@ -26,10 +26,6 @@ const tsCorePackageJson = JSON.parse(
 const changesetConfig = JSON.parse(
   readFileSync(new URL('../.changeset/config.json', import.meta.url), 'utf8')
 );
-const tsReleaseWorkflow = readFileSync(
-  new URL('../.github/workflows/ts.release.yml', import.meta.url),
-  'utf8'
-);
 const tsTestWorkflow = readFileSync(
   new URL('../.github/workflows/ts.test.yml', import.meta.url),
   'utf8'
@@ -39,15 +35,8 @@ const pythonRuntimeVersionModule = readFileSync(
   new URL('../python/composio/__version__.py', import.meta.url),
   'utf8'
 );
-const pythonReleaseWorkflow = readFileSync(
-  new URL('../.github/workflows/py.release.yml', import.meta.url),
-  'utf8'
-);
 const pythonMakefilePath = new URL('../python/Makefile', import.meta.url).pathname;
 const changesetBinPath = new URL('../node_modules/.bin/changeset', import.meta.url).pathname;
-const releaseScriptUrl = new URL('../ts/scripts/changeset-release.sh', import.meta.url);
-const releaseScriptPath = releaseScriptUrl.pathname;
-const releaseScript = readFileSync(releaseScriptUrl, 'utf8');
 const rootInstallGuide = readFileSync(new URL('../INSTALL.md', import.meta.url), 'utf8');
 const buildCliWorkflow = readFileSync(
   new URL('../.github/workflows/build-cli-binaries.yml', import.meta.url),
@@ -323,14 +312,6 @@ touch "$target/dist/provider.whl"
   }
 }
 
-if (!tsReleaseWorkflow.includes('publish-script: pnpm changeset:release')) {
-  throw new Error('ts.release.yml must use the repository-controlled changeset:release script');
-}
-
-if (packageJson.scripts?.['changeset:release'] !== 'bash ts/scripts/changeset-release.sh') {
-  throw new Error('changeset:release must use the CLI-release filtering script');
-}
-
 if (packageJson.scripts?.['validate:changesets'] !== 'node ts/scripts/validate-changesets.mjs') {
   throw new Error('validate:changesets must use the ignored-package guard');
 }
@@ -410,37 +391,6 @@ if (
   }
 }
 
-const validateChangesetsIdx = tsReleaseWorkflow.indexOf('run: pnpm validate:changesets');
-const changesetsActionIdx = tsReleaseWorkflow.indexOf('uses: changesets/action@');
-if (
-  validateChangesetsIdx === -1 ||
-  changesetsActionIdx === -1 ||
-  validateChangesetsIdx > changesetsActionIdx
-) {
-  throw new Error('ts.release.yml must validate pending changesets before changesets/action');
-}
-
-if (
-  !tsReleaseWorkflow.includes('changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2')
-) {
-  throw new Error('ts.release.yml must use changesets/action v2 with Changesets v3');
-}
-
-for (const input of [
-  'github-token: ${{ steps.app-token.outputs.token }}',
-  'publish-script: pnpm changeset:release',
-  "commit-message: 'Release: update version'",
-  "pr-title: 'Release: update version'",
-]) {
-  if (!tsReleaseWorkflow.includes(input)) {
-    throw new Error(`ts.release.yml must use the changesets/action v2 ${input} input`);
-  }
-}
-
-if (!tsReleaseWorkflow.includes('steps.changesets.outputs.published-packages')) {
-  throw new Error('ts.release.yml must read the changesets/action v2 published-packages output');
-}
-
 if (changesetConfig.baseBranch !== 'next') {
   throw new Error('changesets must compare against next, the active release branch');
 }
@@ -482,74 +432,7 @@ if (
 
 // --- Python release metadata: package version, runtime version, and docs changelog must agree ---
 
-// PEP 440 compact prereleases (0.23.1rc1) and the separator form that
-// python/scripts/bump.py --pre emits (0.23.1-rc.1) must both count as prereleases,
-// here and in the workflow's inline detector.
 const PYTHON_PRERELEASE_PATTERN = /(?:a|b|rc|dev)[-_.]?\d/i;
-const PYTHON_PRERELEASE_SAMPLES: ReadonlyArray<readonly [string, boolean]> = [
-  ['0.23.0', false],
-  ['0.23.1', false],
-  ['0.23.1rc1', true],
-  ['0.23.1-rc.1', true],
-  ['0.23.1b2', true],
-  ['0.23.1.dev3', true],
-  ['0.23.1a1', true],
-];
-const workflowPrereleaseDetector = requireMatch(
-  pythonReleaseWorkflow,
-  /is_prerelease = re\.search\(r"([^"]+)", version, re\.IGNORECASE\) is not None/,
-  'py.release.yml prerelease detector'
-);
-for (const [sample, expected] of PYTHON_PRERELEASE_SAMPLES) {
-  if (PYTHON_PRERELEASE_PATTERN.test(sample) !== expected) {
-    throw new Error(`release-workflow prerelease detector misclassifies ${sample}`);
-  }
-  if (new RegExp(workflowPrereleaseDetector, 'i').test(sample) !== expected) {
-    throw new Error(`py.release.yml prerelease detector misclassifies ${sample}`);
-  }
-}
-
-if (!pythonReleaseWorkflow.includes('run: pnpm test:release-workflow')) {
-  throw new Error('py.release.yml must validate release metadata before publishing');
-}
-for (const input of ['id: release_mode', 'core_only=']) {
-  if (!pythonReleaseWorkflow.includes(input)) {
-    throw new Error(`py.release.yml must select the core-only build for prereleases: ${input}`);
-  }
-}
-if (
-  !/if \[\[ "\$\{\{ steps\.release_mode\.outputs\.core_only \}\}" == "true" \]\]; then\s+make build-core\s+else\s+make build\s+fi/.test(
-    pythonReleaseWorkflow
-  )
-) {
-  throw new Error(
-    'py.release.yml must build only the core package for prereleases and all Python packages for stable releases'
-  );
-}
-for (const input of ['run: uv sync --locked --only-group release', 'BUILD_ARGS: --no-isolation']) {
-  if (!pythonReleaseWorkflow.includes(input)) {
-    throw new Error(`py.release.yml must build from uv.lock: ${input}`);
-  }
-}
-{
-  // Only the publish job may request an OIDC token; build steps must never see it.
-  const workflow = Bun.YAML.parse(pythonReleaseWorkflow);
-  const grantsToken = permissions =>
-    typeof permissions === 'string'
-      ? permissions === 'write-all'
-      : permissions?.['id-token'] === 'write';
-  const tokenJobs = Object.entries(workflow.jobs)
-    .filter(([, job]) => grantsToken(job.permissions))
-    .map(([name]) => name);
-  if (grantsToken(workflow.permissions) || tokenJobs.join() !== 'publish') {
-    throw new Error('py.release.yml must grant id-token: write to the publish job only');
-  }
-}
-for (const input of ['make env', 'password:', 'PYPI_PASSWORD', 'PYPI_USERNAME']) {
-  if (pythonReleaseWorkflow.includes(input)) {
-    throw new Error(`py.release.yml must not install unlocked deps or use PyPI tokens: ${input}`);
-  }
-}
 
 {
   const pythonVersion = readPyprojectVersion(pythonPyproject, 'python/pyproject.toml version');
@@ -643,16 +526,6 @@ for (const input of ['make env', 'password:', 'PYPI_PASSWORD', 'PYPI_USERNAME'])
       `docs/content/changelog must document the current TypeScript core package version (${tsCorePackageJson.version})`
     );
   }
-}
-
-if (!releaseScript.includes('pnpm changeset publish')) {
-  throw new Error('release script must still publish non-CLI changeset packages');
-}
-
-if (!releaseScript.includes('CHANGESETS_OUTPUT')) {
-  throw new Error(
-    'release script must filter @composio/cli Changesets v3 output before changesets/action creates GitHub releases'
-  );
 }
 
 // --- build-cli-binaries.yml: the CLI binary workflow is the sole, hardened release writer ---
@@ -1287,106 +1160,6 @@ for (const guide of mirroredUninstallGuides) {
   }
 }
 
-const fakeBin = mkdtempSync(join(tmpdir(), 'composio-release-test-'));
-try {
-  const fakePnpmPath = join(fakeBin, 'pnpm');
-  const changesetsOutputPath = join(fakeBin, 'changesets-output.ndjson');
-  const commandLogPath = join(fakeBin, 'commands.log');
-  writeFileSync(commandLogPath, '');
-  writeFileSync(
-    fakePnpmPath,
-    `#!/usr/bin/env bash
-set -euo pipefail
-printf '%s\n' "$*" >> "$COMMAND_LOG"
-case "$*" in
-  "run build:packages")
-    exit 0
-    ;;
-  "run check:provider-compatibility")
-    if [[ "\${FAIL_PROVIDER_COMPATIBILITY:-}" == "1" ]]; then
-      exit 42
-    fi
-    exit 0
-    ;;
-  "changeset publish")
-    printf '%s\\n' '{"type":"git-tag","tag":"@composio/core@1.2.3","packageName":"@composio/core"}' > "$CHANGESETS_OUTPUT"
-    printf '%s\\n' '{"type":"git-tag","tag":"@composio/cli@9.9.9","packageName":"@composio/cli"}' >> "$CHANGESETS_OUTPUT"
-    echo 'release warning preserved' >&2
-    exit 0
-    ;;
-  *)
-    echo "unexpected pnpm invocation: $*" >&2
-    exit 1
-    ;;
-esac
-`
-  );
-  chmodSync(fakePnpmPath, 0o755);
-
-  const result = spawnSync('bash', [releaseScriptPath], {
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      CHANGESETS_OUTPUT: changesetsOutputPath,
-      COMMAND_LOG: commandLogPath,
-      PATH: `${fakeBin}:${process.env.PATH}`,
-    },
-  });
-
-  if (result.status !== 0) {
-    throw new Error(
-      `release script failed unexpectedly\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`
-    );
-  }
-
-  const outputEvents = readFileSync(changesetsOutputPath, 'utf8')
-    .trim()
-    .split('\n')
-    .map(line => JSON.parse(line));
-  if (
-    outputEvents.length !== 1 ||
-    outputEvents[0].packageName !== '@composio/core' ||
-    outputEvents[0].tag !== '@composio/core@1.2.3'
-  ) {
-    throw new Error('release script must retain only non-CLI Changesets v3 git-tag events');
-  }
-
-  if (!result.stderr.includes('release warning preserved')) {
-    throw new Error('release script must preserve changeset publish stderr');
-  }
-
-  const commands = readFileSync(commandLogPath, 'utf8').trim().split('\n');
-  if (
-    JSON.stringify(commands) !==
-    JSON.stringify(['run build:packages', 'run check:provider-compatibility', 'changeset publish'])
-  ) {
-    throw new Error(
-      `release script must run build → provider compatibility → publish: ${commands.join('\n')}`
-    );
-  }
-
-  writeFileSync(commandLogPath, '');
-  const failedCompatibility = spawnSync('bash', [releaseScriptPath], {
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      CHANGESETS_OUTPUT: changesetsOutputPath,
-      COMMAND_LOG: commandLogPath,
-      FAIL_PROVIDER_COMPATIBILITY: '1',
-      PATH: `${fakeBin}:${process.env.PATH}`,
-    },
-  });
-  const failedCommands = readFileSync(commandLogPath, 'utf8').trim().split('\n');
-  if (failedCompatibility.status !== 42) {
-    throw new Error('release script must preserve a provider compatibility gate failure');
-  }
-  if (failedCommands.includes('changeset publish')) {
-    throw new Error('release script must not publish after provider compatibility fails');
-  }
-} finally {
-  rmSync(fakeBin, { recursive: true, force: true });
-}
-
 // Private workspaces still receive version bumps, but must never get release tags.
 {
   const fixtureDir = mkdtempSync(join(tmpdir(), 'composio-private-release-'));
@@ -1458,10 +1231,6 @@ esac
   } finally {
     rmSync(fixtureDir, { recursive: true, force: true });
   }
-}
-
-if (!tsReleaseWorkflow.includes('create-github-releases: false')) {
-  throw new Error('SDK publication must not create GitHub Releases; the CLI workflow owns them');
 }
 
 // A core minor release must not force every provider package to 1.0.0 while the

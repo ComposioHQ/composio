@@ -105,6 +105,7 @@ const toolkitDetails = (toolkit: SeededToolkit, world: World) => ({
   slug: toolkit.slug,
   name: toolkit.name,
   type: 'native',
+  toolkit_type: 'api',
   enabled: true,
   no_auth: toolkit.noAuth,
   composio_managed_auth_schemes: toolkit.noAuth ? [] : ['OAUTH2'],
@@ -125,6 +126,7 @@ const toolkitDetails = (toolkit: SeededToolkit, world: World) => ({
         {
           mode: 'OAUTH2',
           name: 'OAuth 2.0',
+          is_connection_revoke_supported: false,
           required_scopes: [],
           fields: {
             auth_config_creation: { required: [], optional: [] },
@@ -132,6 +134,7 @@ const toolkitDetails = (toolkit: SeededToolkit, world: World) => ({
           },
         },
       ],
+  docs_url: null,
   meta: {
     created_at: SEEDED_AT,
     updated_at: SEEDED_AT,

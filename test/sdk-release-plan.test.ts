@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import semver from 'semver';
 import { pythonVersion } from '../scripts/sdk-release/channel';
 import {
   applySdkReleasePlan as applyPlanEffect,
@@ -152,6 +153,71 @@ describe('SDK release planning', () => {
     expect(
       (await discoverPythonPackages(cwd)).every(pkg => pkg.version === '0.31.1b19087654321')
     ).toBe(true);
+  });
+
+  test('a beta publishes every package that requires core, with core pinned to the beta', async () => {
+    const { cwd, note, json } = await fixture();
+    await json('packages/schema/package.json', { name: '@composio/schema', version: '0.4.0' });
+    await note('core-feature', { '@composio/core': 'minor' });
+    const plan = await createSdkReleasePlan(cwd, { channel: 'beta', run: '19087654321' });
+    expect(versions(plan)).toEqual({
+      '@composio/core': '0.29.0-beta.19087654321',
+      '@composio/slim': '0.29.0-beta.19087654321',
+      '@composio/provider': '0.11.1-beta.19087654321',
+    });
+    await applySdkReleasePlan(cwd, plan, { updateLockfile: false });
+    const provider = JSON.parse(await readText(`${cwd}/packages/provider/package.json`));
+    expect(provider.version).toBe('0.11.1-beta.19087654321');
+    // npm installs the beta provider beside the beta core only if its peer range admits it.
+    expect(
+      semver.satisfies('0.29.0-beta.19087654321', provider.peerDependencies['@composio/core'])
+    ).toBe(true);
+    expect(semver.satisfies('0.29.0-beta.19087654321', '^0.28.0 || ^0.29.0')).toBe(false);
+  });
+
+  test('a beta with only Python changes publishes no TypeScript packages', async () => {
+    const { cwd, note } = await fixture();
+    await note('python-fix', { '@composio/python-sdk': 'patch' });
+    const plan = await createSdkReleasePlan(cwd, { channel: 'beta', run: '7' });
+    expect(versions(plan)).toEqual({ '@composio/python-sdk': '0.31.1-beta.7' });
+  });
+
+  test('a canary plans every language at the version its pending changesets would release, suffixed with its run', async () => {
+    const { cwd, note } = await fixture();
+    await note('core-feature', { '@composio/core': 'minor' });
+    await note('python-feature', { '@composio/python-sdk': 'minor' });
+    const plan = await createSdkReleasePlan(cwd, { channel: 'canary', run: '412' });
+    expect(versions(plan)).toEqual({
+      '@composio/core': '0.29.0-canary.412',
+      '@composio/slim': '0.29.0-canary.412',
+      '@composio/provider': '0.11.1-canary.412',
+      '@composio/python-sdk': '0.32.0-canary.412',
+    });
+    await applySdkReleasePlan(cwd, plan, { updateLockfile: false });
+    expect(
+      JSON.parse(await readText(`${cwd}/packages/provider/package.json`)).peerDependencies
+    ).toEqual({
+      '@composio/core': '0.29.0-canary.412',
+    });
+    // PyPI spells a canary as a PEP 440 dev release, which pip installs only when asked for.
+    expect(await readText(`${cwd}/python/composio/__version__.py`)).toContain('0.32.0.dev412');  });
+
+  test('a canary with nothing pending publishes the next patch of every package', async () => {
+    const { cwd } = await fixture();
+    const plan = await createSdkReleasePlan(cwd, { channel: 'canary', run: '5' });
+    expect(versions(plan)).toEqual({
+      '@composio/core': '0.28.1-canary.5',
+      '@composio/slim': '0.28.1-canary.5',
+      '@composio/provider': '0.11.1-canary.5',
+      '@composio/python-sdk': '0.31.1-canary.5',
+    });
+  });
+
+  test('a canary needs its planning run', async () => {
+    const { cwd } = await fixture();
+    await expect(createSdkReleasePlan(cwd, { channel: 'canary' })).rejects.toThrow(
+      'A canary plan needs its planning run'
+    );
   });
 
   test('a beta needs its planning run, so its versions are unique', async () => {
@@ -321,7 +387,8 @@ describe('SDK release planning', () => {
   });
 });
 
-test('a beta takes the PEP 440 spelling on PyPI and stable versions keep theirs', () => {
+test('a prerelease takes its PEP 440 spelling on PyPI and stable versions keep theirs', () => {
   expect(pythonVersion('0.31.1-beta.19087654321')).toBe('0.31.1b19087654321');
+  expect(pythonVersion('0.31.1-canary.412')).toBe('0.31.1.dev412');
   expect(pythonVersion('0.31.1')).toBe('0.31.1');
 });
