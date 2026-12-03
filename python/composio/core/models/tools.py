@@ -212,7 +212,7 @@ def hook_results_of(
     if hook_results is None:
         return None
     return [
-        t.cast(ToolRouterHookResult, hook_result.model_dump())
+        t.cast(ToolRouterHookResult, hook_result.model_dump(exclude_unset=True))
         for hook_result in hook_results
     ]
 
