@@ -75,11 +75,16 @@ const recordRemoval = async (
   account: { connectedAccountId: string; userId: string },
   removedAt: number
 ) => {
-  await ctx.db.insert('removedConnectedAccounts', {
-    connectedAccountId: account.connectedAccountId,
-    userId: account.userId,
-    removedAt,
-  });
+  const previous = await findRemoval(ctx, account.connectedAccountId);
+  if (previous) {
+    await ctx.db.patch(previous._id, { removedAt: Math.max(previous.removedAt, removedAt) });
+  } else {
+    await ctx.db.insert('removedConnectedAccounts', {
+      connectedAccountId: account.connectedAccountId,
+      userId: account.userId,
+      removedAt,
+    });
+  }
   const expired = await ctx.db
     .query('removedConnectedAccounts')
     .withIndex('by_removed_at', q => q.lt('removedAt', Date.now() - REMOVAL_RETENTION_MS))
@@ -116,6 +121,7 @@ export const upsertConnectionRow = async (
   const stateAsOf = snapshotStartedAt ?? now;
   const existing = await findByAccountId(ctx, fields.connectedAccountId);
   const removal = await findRemoval(ctx, fields.connectedAccountId);
+  const recentRemoval = removal !== null && removal.removedAt > now - REMOVAL_RETENTION_MS;
   if (existing) {
     if (existing.userId !== fields.userId) {
       throw new ConvexError({
@@ -124,10 +130,11 @@ export const upsertConnectionRow = async (
       });
     }
     const newerStateStored =
-      snapshotStartedAt === undefined ? removal !== null : existing.stateAsOf >= snapshotStartedAt;
+      snapshotStartedAt === undefined ? recentRemoval : existing.stateAsOf >= snapshotStartedAt;
     if (newerStateStored) {
       return toConnection(existing);
     }
+    if (removal && snapshotStartedAt !== undefined) await ctx.db.delete(removal._id);
     await ctx.db.patch(existing._id, {
       toolkitSlug: fields.toolkitSlug,
       status: fields.status,
@@ -144,7 +151,9 @@ export const upsertConnectionRow = async (
     return toConnection(updated);
   }
   if (removal) {
-    if (snapshotStartedAt === undefined || snapshotStartedAt <= removal.removedAt) return null;
+    const removalWins =
+      snapshotStartedAt === undefined ? recentRemoval : snapshotStartedAt <= removal.removedAt;
+    if (removalWins) return null;
     await ctx.db.delete(removal._id);
   }
   const { createdAt, updatedAt: _ignoredUpdatedAt, ...rest } = fields;
