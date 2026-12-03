@@ -811,6 +811,19 @@ describe('direct tools', () => {
     expect(result.truncated).toBe(true);
     expect(result.dataJson).toHaveLength(100);
   });
+
+  test('executeTool requires the owner of a connectedAccountId', async () => {
+    const calls = mockComposio({});
+    const t = setup();
+    await expect(
+      t.action(api.tools.executeTool, {
+        ...credentials,
+        toolSlug: 'GMAIL_SEND_EMAIL',
+        connectedAccountId: 'ca_u2',
+      })
+    ).rejects.toThrow(/requires the userId/);
+    expect(calls).toHaveLength(0);
+  });
 });
 
 describe('triggers', () => {
@@ -1073,61 +1086,6 @@ describe('webhook events', () => {
     ).rejects.toThrow(/different user/);
   });
 
-  test('executeTool requires the owner of a connectedAccountId', async () => {
-    const calls = mockComposio({});
-    const t = setup();
-    await expect(
-      t.action(api.tools.executeTool, {
-        ...credentials,
-        toolSlug: 'GMAIL_SEND_EMAIL',
-        connectedAccountId: 'ca_u2',
-      })
-    ).rejects.toThrow(/requires the userId/);
-    expect(calls).toHaveLength(0);
-  });
-
-  test('a failed delivery retried after a newer account event still runs its handlers', async () => {
-    const t = setup();
-    const event = {
-      userId: 'u1',
-      toolkitSlug: 'gmail',
-      connectedAccountId: 'ca_1',
-      payloadJson: '{}',
-    };
-    const activation = {
-      ...event,
-      webhookId: 'msg_activated',
-      eventType: 'composio.connected_account.activated',
-      eventTimestampMs: Date.now() - 2000,
-    };
-    const first = await t.mutation(api.webhooks.recordWebhookEvent, activation);
-    if (first.status !== 'claimed') throw new Error('expected a claim');
-    await t.mutation(api.webhooks.releaseWebhookEvent, {
-      eventId: first.eventId,
-      claimedAt: first.claimedAt,
-    });
-
-    const expiry = await t.mutation(api.webhooks.recordWebhookEvent, {
-      ...event,
-      webhookId: 'msg_expired',
-      eventType: 'composio.connected_account.expired',
-      eventTimestampMs: Date.now() - 1000,
-    });
-    if (expiry.status !== 'claimed') throw new Error('expected a claim');
-    expect(
-      await t.mutation(api.webhooks.completeWebhookEvent, {
-        eventId: expiry.eventId,
-        claimedAt: expiry.claimedAt,
-      })
-    ).toBe(true);
-
-    const retry = await t.mutation(api.webhooks.recordWebhookEvent, activation);
-    expect(retry).toMatchObject({ status: 'claimed', eventId: first.eventId });
-    expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
-      { connectedAccountId: 'ca_1', status: 'EXPIRED' },
-    ]);
-  });
-
   test('activation webhook still activates a row marked EXPIRED by local sweep', async () => {
     const t = setup();
     const now = Date.now();
@@ -1214,5 +1172,86 @@ describe('webhook events', () => {
     });
     const left = await t.run(ctx => ctx.db.query('triggerEvents').collect());
     expect(left.map(event => event.webhookId)).toEqual(['new']);
+  });
+});
+
+describe('webhook ordering', () => {
+  test('a failed delivery retried after a newer account event still runs its handlers', async () => {
+    const t = setup();
+    const event = {
+      userId: 'u1',
+      toolkitSlug: 'gmail',
+      connectedAccountId: 'ca_1',
+      payloadJson: '{}',
+    };
+    const activation = {
+      ...event,
+      webhookId: 'msg_activated',
+      eventType: 'composio.connected_account.activated',
+      eventTimestampMs: Date.now() - 2000,
+    };
+    const first = await t.mutation(api.webhooks.recordWebhookEvent, activation);
+    if (first.status !== 'claimed') throw new Error('expected a claim');
+    await t.mutation(api.webhooks.releaseWebhookEvent, {
+      eventId: first.eventId,
+      claimedAt: first.claimedAt,
+    });
+
+    const expiry = await t.mutation(api.webhooks.recordWebhookEvent, {
+      ...event,
+      webhookId: 'msg_expired',
+      eventType: 'composio.connected_account.expired',
+      eventTimestampMs: Date.now() - 1000,
+    });
+    if (expiry.status !== 'claimed') throw new Error('expected a claim');
+    expect(
+      await t.mutation(api.webhooks.completeWebhookEvent, {
+        eventId: expiry.eventId,
+        claimedAt: expiry.claimedAt,
+      })
+    ).toBe(true);
+
+    const retry = await t.mutation(api.webhooks.recordWebhookEvent, activation);
+    expect(retry).toMatchObject({ status: 'claimed', eventId: first.eventId });
+    expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
+      { connectedAccountId: 'ca_1', status: 'EXPIRED' },
+    ]);
+  });
+
+  test('a delayed activation does not undo a newer disconnect but still claims handlers', async () => {
+    mockComposio({
+      'DELETE /api/v3.1/connected_accounts/ca_1': () => ({ body: { success: true } }),
+    });
+    const t = setup();
+    await t.run(ctx =>
+      ctx.db.insert('connectedAccounts', {
+        userId: 'u1',
+        connectedAccountId: 'ca_1',
+        toolkitSlug: 'gmail',
+        status: 'INITIATED',
+        createdAt: 1,
+        updatedAt: 1,
+        stateAsOf: 1,
+      })
+    );
+    const activatedAt = Date.now() - 1000;
+    await t.action(api.connections.disconnectAccount, {
+      ...credentials,
+      userId: 'u1',
+      connectedAccountId: 'ca_1',
+    });
+    const delayed = await t.mutation(api.webhooks.recordWebhookEvent, {
+      webhookId: 'msg_delayed_activation',
+      eventType: 'composio.connected_account.activated',
+      userId: 'u1',
+      connectedAccountId: 'ca_1',
+      toolkitSlug: 'gmail',
+      eventTimestampMs: activatedAt,
+      payloadJson: '{}',
+    });
+    expect(delayed.status).toBe('claimed');
+    expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
+      { connectedAccountId: 'ca_1', status: 'REVOKED' },
+    ]);
   });
 });

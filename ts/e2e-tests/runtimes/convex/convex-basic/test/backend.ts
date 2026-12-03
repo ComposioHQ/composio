@@ -251,10 +251,17 @@ const installPackedCopy = (nodeModules: string, name: string) => {
   const destination = path.join(nodeModules, name);
   mkdirSync(destination, { recursive: true });
   cpSync(path.join(source, 'package.json'), path.join(destination, 'package.json'));
+  const exclusions = manifest.files
+    .filter(entry => entry.startsWith('!'))
+    .map(entry => entry.slice(1));
+  const included = (file: string) =>
+    !exclusions.some(pattern => path.matchesGlob(path.relative(source, file), pattern));
   for (const entry of manifest.files) {
     if (entry.startsWith('!')) continue;
     const from = path.join(source, entry);
-    if (existsSync(from)) cpSync(from, path.join(destination, entry), { recursive: true });
+    if (existsSync(from)) {
+      cpSync(from, path.join(destination, entry), { recursive: true, filter: included });
+    }
   }
   for (const dependency of Object.keys(manifest.dependencies)) {
     linkInto(nodeModules, dependency, realpathSync(path.join(source, 'node_modules', dependency)));
