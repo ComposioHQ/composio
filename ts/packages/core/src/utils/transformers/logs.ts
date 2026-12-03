@@ -13,12 +13,19 @@ import {
   ToolExecutionLogMetadataSchema,
   ToolExecutionLogSchema,
 } from '../../types/logs.types';
+import { ValidationError } from '../../errors/ValidationErrors';
 import { transform } from '../transform';
 
 export const transformLogSearchParams = (params: LogSearchParams): RawLogSearchParams => ({
   limit: params.limit,
   cursor: params.cursor,
-  filters: params.filters,
+  filters: params.filters?.map(filter => {
+    const { operator } = filter;
+    if (operator !== '==' && operator !== '!=') {
+      throw new ValidationError('Tool log filters support only "==" and "!="');
+    }
+    return { ...filter, operator };
+  }),
   time_range: params.timeRange,
 });
 

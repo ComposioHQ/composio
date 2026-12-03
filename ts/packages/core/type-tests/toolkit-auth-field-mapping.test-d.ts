@@ -67,6 +67,7 @@ type CoveredDetailKeys =
   | 'proxy'
   | 'auth_hint_url'
   | 'required_scopes'
+  | 'is_connection_revoke_supported'
   | 'deprecated_auth_provider_details';
 
 const everyDetailKeyIsCovered: NoneLeftOver<
@@ -91,7 +92,13 @@ const fieldTargetsExist: NoneLeftOver<MissingOnField> = true;
 void fieldTargetsExist;
 
 type MissingOnDetail = Exclude<
-  'name' | 'mode' | 'fields' | 'proxy' | 'authHintUrl' | 'requiredScopes',
+  | 'name'
+  | 'mode'
+  | 'fields'
+  | 'proxy'
+  | 'authHintUrl'
+  | 'requiredScopes'
+  | 'isConnectionRevokeSupported',
   keyof ToolkitAuthConfigDetails
 >;
 const detailTargetsExist: NoneLeftOver<MissingOnDetail> = true;
