@@ -58,9 +58,9 @@ def test_inactive_keyword_cannot_shadow_an_active_resource(dialect, keyword, ina
         keyword: inactive,
     }
     model = json_schema_to_model(source)
-    assert model(value=1).model_dump()["value"] == 1
+    assert model.model_validate({"value": 1}).model_dump()["value"] == 1
     with pytest.raises(ValidationError):
-        model(value="wrong")
+        model.model_validate({"value": "wrong"})
 
 
 def test_reference_rejects_invalid_utf8_anchor_and_non_schema_targets():
