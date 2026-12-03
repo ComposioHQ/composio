@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { PositiveInt, SDK_RELEASE_REPOSITORY, Sha, runUrl } from './github';
-import type { Channel } from './channel';
+import type { RequestedChannel } from './channel';
 import { PYTHON_RELEASE_MARKER, REGISTRY_VERSION } from './lanes';
 import { issueUrl, type ReleaseBatch } from './source';
 
@@ -80,7 +80,7 @@ const changesetLine = (note: Changeset) => {
 
 /** How a release PR explains its channel to the reviewer. */
 const CHANNEL_COPY: Record<
-  Channel,
+  RequestedChannel,
   {
     readonly title: string;
     readonly summary: string;

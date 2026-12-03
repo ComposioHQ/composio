@@ -28,7 +28,7 @@ import {
   type CandidateFile,
 } from './artifacts';
 import { GitHub, REPOSITORY_PATH, Sha, request } from './github';
-import { CHANNELS, type Channel } from './channel';
+import { CHANNELS, supersedes, type Channel } from './channel';
 import {
   NPM_REGISTRY,
   REGISTRY_LANES,
@@ -230,7 +230,7 @@ const npmAdapter = {
         existing: Option.isSome(metadata) ? [file] : [],
         missing: Option.isSome(metadata) ? [] : [file],
         tagsToRepair:
-          tagged === undefined || semver.lt(tagged, file.version)
+          tagged === undefined || supersedes(channel, file.version, tagged)
             ? [{ name: file.name, version: file.version, tag: npmTag }]
             : [],
       } satisfies RegistryState;

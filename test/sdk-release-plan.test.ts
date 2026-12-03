@@ -182,6 +182,44 @@ describe('SDK release planning', () => {
     expect(versions(plan)).toEqual({ '@composio/python-sdk': '0.31.1-beta.7' });
   });
 
+  test('a canary plans every language at the version its pending changesets would release, suffixed with its run', async () => {
+    const { cwd, note } = await fixture();
+    await note('core-feature', { '@composio/core': 'minor' });
+    await note('python-feature', { '@composio/python-sdk': 'minor' });
+    const plan = await createSdkReleasePlan(cwd, { channel: 'canary', run: '412' });
+    expect(versions(plan)).toEqual({
+      '@composio/core': '0.29.0-canary.412',
+      '@composio/slim': '0.29.0-canary.412',
+      '@composio/provider': '0.11.1-canary.412',
+      '@composio/python-sdk': '0.32.0-canary.412',
+    });
+    await applySdkReleasePlan(cwd, plan, { updateLockfile: false });
+    expect(
+      JSON.parse(await readText(`${cwd}/packages/provider/package.json`)).peerDependencies
+    ).toEqual({
+      '@composio/core': '0.29.0-canary.412',
+    });
+    // PyPI spells a canary as a PEP 440 dev release, which pip installs only when asked for.
+    expect(await readText(`${cwd}/python/composio/__version__.py`)).toContain('0.32.0.dev412');  });
+
+  test('a canary with nothing pending publishes the next patch of every package', async () => {
+    const { cwd } = await fixture();
+    const plan = await createSdkReleasePlan(cwd, { channel: 'canary', run: '5' });
+    expect(versions(plan)).toEqual({
+      '@composio/core': '0.28.1-canary.5',
+      '@composio/slim': '0.28.1-canary.5',
+      '@composio/provider': '0.11.1-canary.5',
+      '@composio/python-sdk': '0.31.1-canary.5',
+    });
+  });
+
+  test('a canary needs its planning run', async () => {
+    const { cwd } = await fixture();
+    await expect(createSdkReleasePlan(cwd, { channel: 'canary' })).rejects.toThrow(
+      'A canary plan needs its planning run'
+    );
+  });
+
   test('a beta needs its planning run, so its versions are unique', async () => {
     const { cwd, note } = await fixture();
     await note('core-feature', { '@composio/core': 'minor' });
@@ -349,7 +387,8 @@ describe('SDK release planning', () => {
   });
 });
 
-test('a beta takes the PEP 440 spelling on PyPI and stable versions keep theirs', () => {
+test('a prerelease takes its PEP 440 spelling on PyPI and stable versions keep theirs', () => {
   expect(pythonVersion('0.31.1-beta.19087654321')).toBe('0.31.1b19087654321');
+  expect(pythonVersion('0.31.1-canary.412')).toBe('0.31.1.dev412');
   expect(pythonVersion('0.31.1')).toBe('0.31.1');
 });

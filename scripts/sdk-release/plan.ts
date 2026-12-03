@@ -6,7 +6,13 @@ import { assembleReleasePlan } from '@changesets/assemble-release-plan';
 import { applyReleasePlan } from '@changesets/apply-release-plan';
 import type { Config, NewChangeset, Packages, ReleasePlan } from '@changesets/types';
 import semver from 'semver';
-import { CHANNELS, prereleaseSnapshot, pythonVersion, stableByDefault } from './channel';
+import {
+  CHANNELS,
+  prereleaseSnapshot,
+  pythonVersion,
+  requestedStableByDefault,
+  stableByDefault,
+} from './channel';
 import { LANGUAGES, Language, PRIMARY_TARGETS, PYTHON_RELEASE_MARKER, languageOf } from './lanes';
 import {
   discoverPythonPackages,
@@ -57,21 +63,27 @@ const Release = Schema.Struct({
   changesets: Schema.Array(Schema.String),
   language: Language,
 });
+const PlanChoices = Schema.Struct({
+  typescript: ReleaseChoice,
+  python: ReleaseChoice,
+  channel: stableByDefault,
+  run: Schema.optionalKey(PlanningRun),
+});
 export const SdkReleasePlan = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   inputFingerprint: Schema.String,
-  choices: Schema.Struct({
-    typescript: ReleaseChoice,
-    python: ReleaseChoice,
-    channel: stableByDefault,
-    run: Schema.optionalKey(PlanningRun),
-  }),
+  choices: PlanChoices,
   recommended: Schema.Array(Release),
   releases: Schema.Array(Release),
   changesets: Schema.Array(Changeset),
   retainedChangesets: Schema.Array(Changeset),
 });
 export type SdkReleasePlan = typeof SdkReleasePlan.Type;
+/** A plan someone requested through the reviewed release PR, which a canary never is. */
+export const RequestedReleasePlan = SdkReleasePlan.mapFields(fields => ({
+  ...fields,
+  choices: PlanChoices.mapFields(choices => ({ ...choices, channel: requestedStableByDefault })),
+}));
 export type SdkRelease = typeof Release.Type;
 
 const decodePlan = Schema.decodeUnknownEffect(SdkReleasePlan);

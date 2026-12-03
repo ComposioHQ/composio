@@ -142,8 +142,8 @@ export const synchronizePythonMetadata = (
 ) =>
   Effect.gen(function* () {
     yield* ensure(
-      /^\d+\.\d+\.\d+(b\d+)?$/.test(version),
-      `Python release requires a final or beta PEP 440 version, received ${version}`
+      /^\d+\.\d+\.\d+(b\d+|\.dev\d+)?$/.test(version),
+      `Python release requires a final, beta or dev PEP 440 version, received ${version}`
     );
     const path = yield* Path.Path;
     const packages = yield* discoverPythonPackages(cwd);

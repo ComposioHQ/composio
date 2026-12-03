@@ -164,6 +164,22 @@ describe('registry reconciliation', () => {
     expect(state.tagsToRepair).toEqual([{ name: beta.name, version: beta.version, tag: 'beta' }]);
     expect(requested.some(url => url.endsWith('/latest'))).toBe(false);
   });
+  test.each([
+    ['a reverted changeset lowered its version', '0.34.0-canary.10', '0.33.1-canary.11', true],
+    ['an older run is retried after a newer one', '0.33.1-canary.12', '0.34.0-canary.11', false],
+  ])('a canary moves npm canary by run when %s', async (_name, tagged, version, moves) => {
+    const canary = { ...tarball, version, file: `composio-core-${version}.tgz` };
+    const fetch: Fetch = async input => {
+      const url = fetchInputUrl(input);
+      if (url.endsWith('/canary')) return new Response(JSON.stringify({ version: tagged }));
+      if (url.endsWith(`/${version}`)) return new Response('{}', { status: 404 });
+      throw new Error(`Unexpected registry request: ${url}`);
+    };
+    const state = await reconcileRegistry([canary], fetch, 'canary');
+    expect(state.tagsToRepair).toEqual(
+      moves ? [{ name: canary.name, version, tag: 'canary' }] : []
+    );
+  });
   test('a content conflict fails at once instead of waiting for propagation', async () => {
     const fake = registry([wheel], { conflict: true });
     await expect(
