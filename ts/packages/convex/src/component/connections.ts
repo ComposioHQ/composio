@@ -69,16 +69,15 @@ const findRemoval = (ctx: { db: QueryCtx['db'] }, connectedAccountId: string) =>
     .withIndex('by_connected_account_id', q => q.eq('connectedAccountId', connectedAccountId))
     .first();
 
-/** Deletes a local row and remembers when, pruning removals past retention. */
-const removeConnectionRow = async (
+/** Remembers that Composio no longer has the account, pruning records past retention. */
+const recordRemoval = async (
   ctx: MutationCtx,
-  row: Doc<'connectedAccounts'>,
+  account: { connectedAccountId: string; userId: string },
   removedAt: number
 ) => {
-  await ctx.db.delete(row._id);
   await ctx.db.insert('removedConnectedAccounts', {
-    connectedAccountId: row.connectedAccountId,
-    userId: row.userId,
+    connectedAccountId: account.connectedAccountId,
+    userId: account.userId,
     removedAt,
   });
   const expired = await ctx.db
@@ -92,10 +91,10 @@ const removeConnectionRow = async (
  * Inserts or updates the row for a connected account. Never moves a row to a
  * different user: a mismatch means the caller has the wrong account.
  *
- * An API snapshot (`snapshotStartedAt`) or webhook event
- * (`lastWebhookEventAt`) applies only when it is newer than the stored
- * state, and never recreates a row removed after it. Returns `null` when a
- * removal wins.
+ * An API snapshot (`snapshotStartedAt`) applies only when it started after
+ * the stored state was last known true, and never recreates a row removed
+ * after it started. A webhook never touches an account Composio no longer
+ * has. Returns `null` when a removal wins.
  */
 export const upsertConnectionRow = async (
   ctx: MutationCtx,
@@ -114,9 +113,9 @@ export const upsertConnectionRow = async (
 ): Promise<Connection | null> => {
   const now = Date.now();
   const updatedAt = fields.updatedAt ?? now;
-  const observedAt = snapshotStartedAt ?? fields.lastWebhookEventAt;
-  const stateAsOf = observedAt ?? now;
+  const stateAsOf = snapshotStartedAt ?? now;
   const existing = await findByAccountId(ctx, fields.connectedAccountId);
+  const removal = await findRemoval(ctx, fields.connectedAccountId);
   if (existing) {
     if (existing.userId !== fields.userId) {
       throw new ConvexError({
@@ -124,11 +123,8 @@ export const upsertConnectionRow = async (
         message: 'Connected account belongs to a different user',
       });
     }
-    // A snapshot may have read before a same-millisecond write; same-time events apply in arrival order.
     const newerStateStored =
-      snapshotStartedAt !== undefined
-        ? existing.stateAsOf >= snapshotStartedAt
-        : observedAt !== undefined && existing.stateAsOf > observedAt;
+      snapshotStartedAt === undefined ? removal !== null : existing.stateAsOf >= snapshotStartedAt;
     if (newerStateStored) {
       return toConnection(existing);
     }
@@ -147,9 +143,8 @@ export const upsertConnectionRow = async (
     if (!updated) throw new Error('Connected account row vanished during update');
     return toConnection(updated);
   }
-  const removal = await findRemoval(ctx, fields.connectedAccountId);
   if (removal) {
-    if (observedAt === undefined || observedAt <= removal.removedAt) return null;
+    if (snapshotStartedAt === undefined || snapshotStartedAt <= removal.removedAt) return null;
     await ctx.db.delete(removal._id);
   }
   const { createdAt, updatedAt: _ignoredUpdatedAt, ...rest } = fields;
@@ -372,7 +367,8 @@ export const reconcileUserConnections = internalMutation({
           row.stateAsOf < args.snapshotStartedAt &&
           !seen.has(row.connectedAccountId)
         ) {
-          await removeConnectionRow(ctx, row, args.snapshotStartedAt);
+          await ctx.db.delete(row._id);
+          await recordRemoval(ctx, row, args.snapshotStartedAt);
           removedCount++;
         }
       }
@@ -454,10 +450,12 @@ export const finishDisconnect = internalMutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const row = await findByAccountId(ctx, args.connectedAccountId);
-    if (!row || row.userId !== args.userId) return null;
+    if (row && row.userId !== args.userId) return null;
     const now = Date.now();
+    await recordRemoval(ctx, args, now);
+    if (!row) return null;
     if (args.deleteLocal) {
-      await removeConnectionRow(ctx, row, now);
+      await ctx.db.delete(row._id);
     } else {
       await ctx.db.patch(row._id, { status: 'REVOKED', updatedAt: now, stateAsOf: now });
     }
