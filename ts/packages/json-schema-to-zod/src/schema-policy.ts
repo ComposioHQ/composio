@@ -52,7 +52,12 @@ export const isJsonSchemaKeywordActive = (key: string, draft: Draft): boolean =>
   !inactiveKeyword(key, draft);
 const compositions = ['allOf', 'anyOf', 'oneOf'] as const;
 /** Schema maps whose value must be an object (contract §13, `invalid-schema-map`). */
-const SCHEMA_MAP_SHAPE_KEYWORDS = ['properties', 'patternProperties'] as const;
+const SCHEMA_MAP_SHAPE_KEYWORDS = [
+  'properties',
+  'patternProperties',
+  'dependencies',
+  'dependentSchemas',
+] as const;
 const sameInstanceValues = new Set(['if', 'then', 'else', 'not']);
 const sameInstanceMaps = new Set(['dependencies', 'dependentSchemas']);
 const predicates = new Set(['if', 'not', 'contains', 'propertyNames']);
@@ -199,6 +204,7 @@ export type JsonSchemaReferenceResolver = {
 
 /** Index registered resources without evaluating opaque extension payloads. */
 export const createJsonSchemaReferenceResolver = (root: unknown): JsonSchemaReferenceResolver => {
+  const draft = jsonSchemaDraft(root);
   const resources = new Map<string, unknown>([['', root]]);
   const anchors = new Map<string, unknown>();
   const ambiguous = new Set<string>();
@@ -233,7 +239,8 @@ export const createJsonSchemaReferenceResolver = (root: unknown): JsonSchemaRefe
         register(anchors, `${base.split('#')[0]}#${value.$anchor}`, value);
     }
     for (const [key, child] of Object.entries(value)) {
-      if (position === 'schema' && literalKeywords.has(key)) continue;
+      if (position === 'schema' && (literalKeywords.has(key) || inactiveKeyword(key, draft)))
+        continue;
       const childPosition = schemaChildPosition(position, key, child);
       index(child, childPosition === 'value' ? 'schema' : childPosition, base);
     }
@@ -691,7 +698,11 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
             throw new Error(`Invalid JSON Schema ${keyword}: expected a nonempty array.`);
         }
         for (const keyword of SCHEMA_MAP_SHAPE_KEYWORDS) {
-          if (Object.hasOwn(source, keyword) && !isObject(source[keyword]))
+          if (
+            !inactiveKeyword(keyword, draft) &&
+            Object.hasOwn(source, keyword) &&
+            !isObject(source[keyword])
+          )
             throw new Error(`Invalid JSON Schema ${keyword}: expected an object.`);
         }
         for (const keyword of UNSUPPORTED_KEYWORDS) {

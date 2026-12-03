@@ -194,7 +194,7 @@
     "unresolved-reference": "A local reference with no target, or any remote reference.",
     "ambiguous-reference": "Two resources or anchors claim the same identifier.",
     "invalid-composition": "allOf, anyOf, or oneOf is not a nonempty array.",
-    "invalid-schema-map": "properties or patternProperties is not an object.",
+    "invalid-schema-map": "An active properties, patternProperties, dependencies, or dependentSchemas map is not an object.",
     "invalid-default": "A default that cannot be applied: it fails its own schema, conflicts with another default, or expands without end."
   }
 }

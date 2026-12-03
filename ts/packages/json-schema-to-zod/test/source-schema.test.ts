@@ -64,7 +64,7 @@ describe.each(builders)('source schema contract ($name)', builder => {
 
   it.each(loadRejectionCases())(
     'rejects the shared unsupported schema $id at construction',
-    ({ schema, error }) => {
+    ({ schema, error, keyword }) => {
       const messages = {
         'unsupported-dialect':
           /Unsupported JSON Schema dialect .* in \$schema\. Declare \$schema as http:\/\/json-schema\.org\/draft-07\/schema# or https:\/\/json-schema\.org\/draft\/2020-12\/schema/,
@@ -75,8 +75,7 @@ describe.each(builders)('source schema contract ($name)', builder => {
         'unresolved-reference': /Unresolved JSON Schema reference/,
         'ambiguous-reference': /Ambiguous JSON Schema resource/,
         'invalid-composition': /Invalid JSON Schema/,
-        'invalid-schema-map':
-          /Invalid JSON Schema (?:properties|patternProperties): expected an object/,
+        'invalid-schema-map': `Invalid JSON Schema ${keyword}: expected an object.`,
       };
       const message = messages[error];
       expect(() => builder.convert(schema)).toThrow(message);
