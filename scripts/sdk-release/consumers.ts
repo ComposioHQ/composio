@@ -9,8 +9,10 @@ import {
   verifyCandidateFiles,
 } from './artifacts';
 import { prepareCandidateSource, tarballName } from './candidates';
+import { CHANNELS } from './channel';
 import { NPM_REGISTRY, REGISTRY_VERSION, type Language } from './lanes';
-import { discoverPythonPackages } from './python-metadata';
+import type { SdkReleasePlan } from './plan';
+import { discoverPythonPackages, publishedPythonPackages } from './python-metadata';
 import {
   ensure,
   fail,
@@ -31,7 +33,7 @@ const PYPI_INDEX = 'https://pypi.org/simple';
 const Versioned = Schema.Struct({ version: Schema.String });
 const MiseTools = Schema.Struct({ tools: Schema.Struct({ python: Schema.String }) });
 
-type Release = ReleaseBatch['plan']['releases'][number];
+type Release = SdkReleasePlan['releases'][number];
 
 /** Third-party packages come from the registry; SDK packages come from the candidate directory. */
 export const npmInstallArgs = (
@@ -140,14 +142,14 @@ export const checkStrictConsumer = (
 /** Installs the candidate npm packages fresh and type-checks a strict consumer. */
 const verifyNpmConsumer = (
   cwd: string,
-  batch: ReleaseBatch,
+  plan: SdkReleasePlan,
   directory: string,
   candidates: string
 ) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const command = inDirectory(directory);
-    const npm = batch.plan.releases.filter(release => release.language === 'typescript');
+    const npm = plan.releases.filter(release => release.language === 'typescript');
     const { packages } = yield* fromPromise(() => getPackages(cwd));
     const peers = yield* externalPeers(npm, packages);
     const typescript = yield* installedVersion(
@@ -208,10 +210,13 @@ const pythonVersion = (cwd: string) =>
 const candidateWheels = (candidates: string) =>
   Effect.flatMap(FileSystem.FileSystem, fs => fs.readDirectory(candidates));
 
-/** Each Python package gets its own environment: providers have incompatible dependency trains. */
+/**
+ * Each Python package the channel publishes gets its own environment: providers have
+ * incompatible dependency trains.
+ */
 const verifyPythonConsumer = (
   cwd: string,
-  batch: ReleaseBatch,
+  plan: SdkReleasePlan,
   directory: string,
   candidates: string
 ) =>
@@ -219,9 +224,9 @@ const verifyPythonConsumer = (
     const path = yield* Path.Path;
     const command = inDirectory(directory);
     const version = REGISTRY_VERSION.python(
-      batch.plan.releases.find(release => release.language === 'python')?.newVersion ?? ''
+      plan.releases.find(release => release.language === 'python')?.newVersion ?? ''
     );
-    const packages = yield* discoverPythonPackages(cwd);
+    const packages = yield* publishedPythonPackages(cwd, CHANNELS[plan.choices.channel].python);
     const python = yield* pythonVersion(cwd);
     const wheels = yield* candidateWheels(candidates);
     const requirement = (name: string) =>
@@ -322,14 +327,14 @@ export const readVerifiedCandidate = (candidates: string) =>
   });
 
 /** Checks a downloaded candidate against its manifest, then installs and imports it like a user. */
-export const verifyCandidateConsumers = (cwd: string, batch: ReleaseBatch, candidates: string) =>
+export const verifyCandidateConsumers = (cwd: string, plan: SdkReleasePlan, candidates: string) =>
   Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const { manifest } = yield* readVerifiedCandidate(candidates);
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'sdk-candidate-consumer-' });
-      yield* CONSUMERS[manifest.language](cwd, batch, directory, candidates);
-      const python = batch.plan.releases.find(release => release.language === 'python');
+      yield* CONSUMERS[manifest.language](cwd, plan, directory, candidates);
+      const python = plan.releases.find(release => release.language === 'python');
       if (manifest.language === 'python' && python)
         yield* verifyPublishedProviders(
           cwd,
@@ -348,7 +353,7 @@ const main = Effect.gen(function* () {
   );
   const batch = yield* readJson(ReleaseBatch, BATCH_PATH);
   yield* prepareCandidateSource(path.resolve('.'), batch);
-  yield* verifyCandidateConsumers(path.resolve('.'), batch, path.resolve(candidates));
+  yield* verifyCandidateConsumers(path.resolve('.'), batch.plan, path.resolve(candidates));
 });
 
 if (import.meta.main) runMain(main);

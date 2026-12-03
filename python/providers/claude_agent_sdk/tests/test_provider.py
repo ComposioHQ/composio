@@ -256,7 +256,7 @@ class TestToolHandlerExecution:
             provider.wrap_tool(mock_tool, mock_execute)
 
             # Execute the captured handler
-            result = asyncio.run(captured_handler({"to": "test@example.com"}))
+            result = asyncio.run(captured_handler({"to": "test@example.com"}))  # ty: ignore[not-callable]
 
             assert result["content"][0]["type"] == "text"
             assert "success" in result["content"][0]["text"]
@@ -279,7 +279,7 @@ class TestToolHandlerExecution:
             mock_sdk_tool.side_effect = capture_decorator
             provider.wrap_tool(mock_tool, mock_execute)
 
-            result = asyncio.run(captured_handler({"to": "test@example.com"}))
+            result = asyncio.run(captured_handler({"to": "test@example.com"}))  # ty: ignore[not-callable]
 
             assert result["content"][0]["type"] == "text"
             response = json.loads(result["content"][0]["text"])
@@ -304,7 +304,7 @@ class TestToolHandlerExecution:
             mock_sdk_tool.side_effect = capture_decorator
             provider.wrap_tool(mock_tool, mock_execute)
 
-            result = asyncio.run(captured_handler({}))
+            result = asyncio.run(captured_handler({}))  # ty: ignore[not-callable]
 
             assert result["content"][0]["type"] == "text"
             assert result["content"][0]["text"] == "Simple string result"

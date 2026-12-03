@@ -153,12 +153,16 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
     Assert ((Get-Sha256 $binary) -eq $expectedBinaryHash) 'A missing native archive modified the executable.'
     Assert ((Get-Content -LiteralPath $userData) -eq 'preserve credentials') 'A missing native archive modified user data.'
 
-    # A checksum mismatch aborts before the installation is touched.
-    Set-Content -LiteralPath $binary -Value 'installed before the corrupt download'
+    # Use a separate installation so Windows can keep the tested executable open.
+    $corruptInstallDir = Join-Path $testRoot 'corrupt download install'
+    New-Item -ItemType Directory -Path $corruptInstallDir | Out-Null
+    $corruptBinary = Join-Path $corruptInstallDir 'composio.exe'
+    Set-Content -LiteralPath $corruptBinary -Value 'installed before the corrupt download'
+    $env:COMPOSIO_INSTALL_DIR = $corruptInstallDir
     $env:COMPOSIO_GITHUB_API_BASE_URL = "$baseUrl/corrupt"
     $output = Invoke-Installer 2>&1 | Out-String
     Assert ($LASTEXITCODE -ne 0 -and $output -like '*Checksum mismatch*') "Expected a checksum mismatch, got: $output"
-    Assert ((Get-Content -LiteralPath $binary) -eq 'installed before the corrupt download') 'A corrupt download modified the executable.'
+    Assert ((Get-Content -LiteralPath $corruptBinary) -eq 'installed before the corrupt download') 'A corrupt download modified the executable.'
 
     # A remote server must use HTTPS: it supplies both the archive and its checksum.
     foreach ($untrusted in 'http://example.com', 'https://user:secret@example.com') {
@@ -183,11 +187,13 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORT, String(server.port));
     Assert (@($userPathEntries | Where-Object { $_ -eq $latestDir }).Count -eq 1) 'The User PATH entry is missing or duplicated.'
 
     $env:COMPOSIO_GITHUB_API_BASE_URL = $baseUrl
-    $env:COMPOSIO_INSTALL_DIR = $installDir
+    $env:COMPOSIO_INSTALL_DIR = $corruptInstallDir
     $env:COMPOSIO_INSTALL_VERSION = $ExpectedVersion
     $env:COMPOSIO_INSTALL_SHELL = 'none'
     Invoke-Installer | Out-Host
     Assert ($LASTEXITCODE -eq 0) 'Reinstallation after a corrupt download failed.'
+    Assert ((Get-Sha256 $corruptBinary) -eq $expectedBinaryHash) 'Reinstallation did not restore the executable.'
+    $env:COMPOSIO_INSTALL_DIR = $installDir
 
     # `composio upgrade` resolves the Windows asset, verifies it, and replaces the executable
     # that is currently running, keeping the previous one as composio.exe.old.

@@ -7,4 +7,4 @@ description: Handle Python SDK release, build, bump, packaging metadata, PyPI cl
 
 Use this skill for Python release and packaging work.
 
-Read `references/release-workflow.md` before changing Python release metadata or generated client pins.
+Read `references/release-workflow.md` before changing Python release metadata or generated client pins. Use `sdk-release` to request, monitor or recover a release.

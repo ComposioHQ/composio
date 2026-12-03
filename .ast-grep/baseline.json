@@ -49,12 +49,6 @@
   },
   {
     "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/core/models/auth_configs.py",
-    "source": "            type=options[\"type\"],  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
     "file": "python/composio/core/models/base.py",
     "source": "                \"environment\": _environment,  # type: ignore",
     "count": 1
@@ -97,12 +91,6 @@
   },
   {
     "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/schema_converter.py",
-    "source": "    union_type = reduce(lambda a, b: t.Union[a, b], cast_types)  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
     "file": "python/composio/utils/shared.py",
     "source": "        Field(**field),  # type: ignore",
     "count": 1
@@ -121,12 +109,6 @@
   },
   {
     "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/shared.py",
-    "source": "    return field_definitions  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
     "file": "python/examples/fastapi_app.py",
     "source": "    return RedirectResponse(url=connection_request.redirect_url)  # type: ignore",
     "count": 1
@@ -141,12 +123,6 @@
     "ruleId": "py-unchecked-ignore",
     "file": "python/providers/gemini/composio_gemini/provider.py",
     "source": "        action_func.__signature__ = Signature(parameters=sig_params)  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/providers/gemini/composio_gemini/provider.py",
-    "source": "    genai_types = None  # type: ignore",
     "count": 1
   },
   {

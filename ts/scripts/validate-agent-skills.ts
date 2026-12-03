@@ -29,6 +29,7 @@ const expectedSkills = [
   'python-sdk',
   'python-testing',
   'repo-guidance',
+  'sdk-release',
   'skill-maintenance',
   'typescript-providers',
   'typescript-sdk',

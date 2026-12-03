@@ -29,7 +29,6 @@ import { HarnessError } from './errors.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const ARTIFACTS = join(ROOT, '.artifacts', 'examples-parity');
-const AIMOCK_VERSION = '1.47.0';
 const AIMOCK_PORT = Number(process.env.AIMOCK_PORT ?? 4010);
 
 // Set by cmdSweep when --llm mock: LLM traffic goes to a local aimock server
@@ -364,15 +363,16 @@ const restorePyBaseline = async (snapshot) => {
 const startLlmMock = async (runDir) => {
   const mockDir = join(ROOT, 'harness', 'llm-mock');
   const logFile = join(runDir, 'aimock.log');
+  const aimock = join(ROOT, 'node_modules', '.bin', 'aimock');
+  if (!existsSync(aimock)) fail('Run pnpm install --frozen-lockfile before a mock sweep.');
   const child = spawn(
-    'npx',
-    ['-y', `@copilotkit/aimock@${AIMOCK_VERSION}`, '-c', 'aimock.json', '-p', String(AIMOCK_PORT), '--host', '127.0.0.1'],
+    aimock,
+    ['-c', 'aimock.json', '-p', String(AIMOCK_PORT), '--host', '127.0.0.1'],
     { cwd: mockDir, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }
   );
   child.stdout.on('data', (c) => appendFileSync(logFile, c));
   child.stderr.on('data', (c) => appendFileSync(logFile, c));
 
-  // First run may download the package; allow a generous readiness window.
   const deadline = Date.now() + 120_000;
   for (;;) {
     try {
@@ -385,7 +385,7 @@ const startLlmMock = async (runDir) => {
     }
     await new Promise((r) => setTimeout(r, 500));
   }
-  console.log(`aimock ${AIMOCK_VERSION} ready on :${AIMOCK_PORT}`);
+  console.log(`aimock ready on :${AIMOCK_PORT}`);
   return () => {
     try { process.kill(-child.pid, 'SIGTERM'); } catch { /* gone */ }
   };

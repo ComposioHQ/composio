@@ -32,7 +32,7 @@ class OpenAIProvider(
             function=FunctionDefinition(
                 name=tool.slug,
                 description=tool.description,
-                parameters=t.cast(FunctionParameters, tool.input_parameters),
+                parameters=t.cast(FunctionParameters, tool.input_parameters),  # ty: ignore[redundant-cast]
                 strict=None,
             ),
             type="function",

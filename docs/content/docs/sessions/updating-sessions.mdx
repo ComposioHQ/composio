@@ -164,7 +164,6 @@ await session.update({ manageConnections: { callbackUrl: null } });
 ```
 </Tab>
 <Tab value="API">
-{/* code-example: unchecked-api rule="api-body-schema" operation="PATCH /api/v3.1/tool_router/session/{session_id}" field="manage_connections.callback_url" reason="openapi.json types callback_url as a string; the API accepts null to remove it" */}
 ```bash
 curl -X PATCH https://backend.composio.dev/api/v3.1/tool_router/session/$SESSION_ID \
   -H "x-api-key: $COMPOSIO_API_KEY" \
@@ -340,7 +339,6 @@ try {
 ```
 </Tab>
 <Tab value="API">
-{/* code-example: unchecked-api rule="api-body-schema" operation="PATCH /api/v3.1/tool_router/session/{session_id}" field="expected_config_version" reason="the PATCH endpoint accepts expected_config_version but its OpenAPI schema omits the field" */}
 ```bash
 CONFIG_VERSION=$(curl -s -X GET https://backend.composio.dev/api/v3.1/tool_router/session/$SESSION_ID \
   -H "x-api-key: $COMPOSIO_API_KEY" | jq -r '.config_version')

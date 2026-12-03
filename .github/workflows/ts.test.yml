@@ -8,7 +8,6 @@ on:
       - '.changeset/**'
       - 'ts/**'
       - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.release.yml'
       - '.github/workflows/ts.test.yml'
       - 'mise.toml'
       - 'mise.lock'
@@ -19,6 +18,7 @@ on:
       - 'test/provider-compatibility.test.ts'
       - 'test/json-schema-*.ts'
       - 'tsconfig.json-schema.json'
+      - 'test/fixtures/mime/**'
       - 'turbo.jsonc'
   pull_request:
     branches: [master, next, main]
@@ -27,7 +27,6 @@ on:
       - '.changeset/**'
       - 'ts/**'
       - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.release.yml'
       - '.github/workflows/ts.test.yml'
       - 'mise.toml'
       - 'mise.lock'
@@ -38,6 +37,7 @@ on:
       - 'test/provider-compatibility.test.ts'
       - 'test/json-schema-*.ts'
       - 'tsconfig.json-schema.json'
+      - 'test/fixtures/mime/**'
       - 'turbo.jsonc'
 
 concurrency:

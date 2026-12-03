@@ -17,6 +17,8 @@ on:
       - 'python/requirements*.txt'
       # The TypeSafe provider tests read the question corpus of the TypeScript provider.
       - 'ts/packages/providers/typesafe/test/fixtures/question-corpus.json'
+      # The MIME tables and cases both SDKs test against.
+      - 'test/fixtures/mime/**'
   pull_request:
     branches: [master, next, main]
     paths:
@@ -33,6 +35,8 @@ on:
       - 'python/requirements*.txt'
       # The TypeSafe provider tests read the question corpus of the TypeScript provider.
       - 'ts/packages/providers/typesafe/test/fixtures/question-corpus.json'
+      # The MIME tables and cases both SDKs test against.
+      - 'test/fixtures/mime/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}

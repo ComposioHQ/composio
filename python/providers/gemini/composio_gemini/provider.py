@@ -37,7 +37,7 @@ try:
 
     HAS_GENAI = True
 except ImportError:
-    genai_types = None  # type: ignore
+    genai_types = None
     HAS_GENAI = False
 
 
@@ -105,7 +105,7 @@ def _afc_annotation(annotation: t.Any, schema: t.Any = None) -> t.Any:
     if origin is t.Annotated:
         return _afc_annotation(args[0], schema)
     if origin is list and args:
-        return t.List[_afc_annotation(args[0])]  # type: ignore[misc]
+        return t.List[_afc_annotation(args[0])]  # type: ignore[misc]  # ty: ignore[invalid-type-form]
     if origin is dict:
         return dict
     if origin in (t.Union, pytypes.UnionType):
@@ -451,8 +451,8 @@ class GeminiProvider(AgenticProvider[t.Callable, list[t.Callable]], name="gemini
             processed = _process_execution_result(result)
 
             function_responses.append(
-                genai_types.Part(
-                    function_response=genai_types.FunctionResponse(
+                genai_types.Part(  # ty: ignore[missing-union-attribute]
+                    function_response=genai_types.FunctionResponse(  # ty: ignore[missing-union-attribute]
                         name=fc.name, response=processed
                     )
                 )

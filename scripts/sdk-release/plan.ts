@@ -6,7 +6,13 @@ import { assembleReleasePlan } from '@changesets/assemble-release-plan';
 import { applyReleasePlan } from '@changesets/apply-release-plan';
 import type { Config, NewChangeset, Packages, ReleasePlan } from '@changesets/types';
 import semver from 'semver';
-import { betaSnapshot, pythonVersion, stableByDefault } from './channel';
+import {
+  CHANNELS,
+  prereleaseSnapshot,
+  pythonVersion,
+  requestedStableByDefault,
+  stableByDefault,
+} from './channel';
 import { LANGUAGES, Language, PRIMARY_TARGETS, PYTHON_RELEASE_MARKER, languageOf } from './lanes';
 import {
   discoverPythonPackages,
@@ -57,21 +63,27 @@ const Release = Schema.Struct({
   changesets: Schema.Array(Schema.String),
   language: Language,
 });
+const PlanChoices = Schema.Struct({
+  typescript: ReleaseChoice,
+  python: ReleaseChoice,
+  channel: stableByDefault,
+  run: Schema.optionalKey(PlanningRun),
+});
 export const SdkReleasePlan = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   inputFingerprint: Schema.String,
-  choices: Schema.Struct({
-    typescript: ReleaseChoice,
-    python: ReleaseChoice,
-    channel: stableByDefault,
-    run: Schema.optionalKey(PlanningRun),
-  }),
+  choices: PlanChoices,
   recommended: Schema.Array(Release),
   releases: Schema.Array(Release),
   changesets: Schema.Array(Changeset),
   retainedChangesets: Schema.Array(Changeset),
 });
 export type SdkReleasePlan = typeof SdkReleasePlan.Type;
+/** A plan someone requested through the reviewed release PR, which a canary never is. */
+export const RequestedReleasePlan = SdkReleasePlan.mapFields(fields => ({
+  ...fields,
+  choices: PlanChoices.mapFields(choices => ({ ...choices, channel: requestedStableByDefault })),
+}));
 export type SdkRelease = typeof Release.Type;
 
 const decodePlan = Schema.decodeUnknownEffect(SdkReleasePlan);
@@ -208,15 +220,71 @@ const maintenanceNotes = (
       })
   );
 
+const CORE = '@composio/core';
+
+const requiresCore = (pkg: Packages['packages'][number]) =>
+  [
+    pkg.packageJson.dependencies,
+    pkg.packageJson.peerDependencies,
+    pkg.packageJson.optionalDependencies,
+  ].some(dependencies => dependencies?.[CORE] !== undefined);
+
+/**
+ * A prerelease publishes each of its languages as one family: core, slim and every public package
+ * that requires core, each at its own prerelease version with its core range pinned to the
+ * prerelease. No stable range admits a prerelease core, so a provider left at its stable version
+ * would refuse to install beside it. A family member with no pending note takes the next patch.
+ */
+const prereleaseNotes = (
+  notes: ReadonlyArray<NewChangeset>,
+  choices: typeof ReleaseOptions.Type,
+  packages: Packages,
+  allowed: Set<string>
+) =>
+  Effect.gen(function* () {
+    const { prerelease } = CHANNELS[choices.channel];
+    if (!prerelease) return [];
+    const families: Record<Language, ReadonlyArray<string>> = {
+      typescript: [
+        ...new Set([
+          ...PRIMARY_TARGETS.typescript,
+          ...packages.packages
+            .filter(pkg => allowed.has(pkg.packageJson.name) && requiresCore(pkg))
+            .map(pkg => pkg.packageJson.name)
+            .filter(name => languageOf(name) === 'typescript'),
+        ]),
+      ].sort(),
+      python: PRIMARY_TARGETS.python,
+    };
+    const releases = LANGUAGES.filter(
+      language =>
+        choices[language] !== 'skip' &&
+        (prerelease.everyLanguage ||
+          notes.some(note => note.releases.some(entry => languageOf(entry.name) === language)))
+    );
+    for (const name of releases.flatMap(language => families[language]))
+      yield* ensure(allowed.has(name), `Missing prerelease SDK release target ${name}`);
+    return releases.map(
+      language =>
+        ({
+          id: `sdk-prerelease-${language}`,
+          summary: 'Prerelease of every package that installs together with core.',
+          releases: families[language].map(name => ({ name, type: 'patch' as const })),
+        }) satisfies NewChangeset
+    );
+  });
+
 /**
  * How Changesets computes versions for a channel: the normal bump for stable, a snapshot of it
- * for beta. A beta needs its planning run, which makes its versions unique.
+ * for a prerelease. A prerelease needs its planning run, which makes its versions unique.
  */
 const versioning = (choices: typeof ReleaseOptions.Type, config: Config) =>
   Effect.gen(function* () {
-    if (choices.channel === 'stable') return { config, snapshot: undefined };
-    if (choices.run === undefined) return yield* fail('A beta plan needs its planning run');
-    const { config: snapshot, parameters } = betaSnapshot(choices.run);
+    const { prerelease } = CHANNELS[choices.channel];
+    if (!prerelease) return { config, snapshot: undefined };
+    if (choices.run === undefined)
+      return yield* fail(`A ${choices.channel} plan needs its planning run`);
+    const { config: snapshot, parameters } = prereleaseSnapshot(prerelease.tag, choices.run);
     return { config: { ...config, snapshot }, snapshot: parameters };
   });
 
@@ -232,9 +300,24 @@ export const createSdkReleasePlan = (cwd: string, options: SdkReleaseOptions = {
           `SDK version must be stable for ${pkg.packageJson.name}`
         );
     const notes = inputs.changesets;
-    const recommendation = assembleReleasePlan(notes, inputs.packages, config, undefined, snapshot);
+    const recommendation = assembleReleasePlan(
+      [
+        ...notes,
+        ...(yield* prereleaseNotes(
+          notes,
+          { ...choices, typescript: 'auto', python: 'auto' },
+          inputs.packages,
+          inputs.allowed
+        )),
+      ],
+      inputs.packages,
+      config,
+      undefined,
+      snapshot
+    );
     const { selected, retained } = splitNotes(notes, choices);
     selected.push(...(yield* maintenanceNotes(selected, choices, inputs.allowed)));
+    selected.push(...(yield* prereleaseNotes(selected, choices, inputs.packages, inputs.allowed)));
     const native = assembleReleasePlan(selected, inputs.packages, config, undefined, snapshot);
     const releases = yield* selectedReleases(native);
     for (const release of releases)
@@ -303,11 +386,14 @@ export const applySdkReleasePlan = (
       sameJson(yield* selectedReleases(native), plan.releases),
       'Release targets changed from the selected Changesets plan'
     );
-    // A snapshot pins internal dependencies to the exact beta versions.
+    // A snapshot pins internal dependencies, provider peers on core included, to the exact
+    // prerelease versions.
     yield* fromPromise(() =>
       applyReleasePlan(native, inputs.packages, config, snapshot !== undefined, cwd)
     );
-    for (const note of plan.retainedChangesets)
+    // A note whose every entry is skipped was never consumed, so it stays as authored.
+    const selectedIds = new Set(plan.changesets.map(note => note.id));
+    for (const note of plan.retainedChangesets.filter(note => selectedIds.has(note.id)))
       yield* writeFile(
         path.resolve(cwd, '.changeset', `${note.id}.md`),
         serializeChangeset(toNewChangeset(note))

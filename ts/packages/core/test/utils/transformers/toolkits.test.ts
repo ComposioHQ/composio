@@ -30,6 +30,7 @@ const rawToolkit = {
       mode: 'API_KEY',
       auth_hint_url: 'https://shopify.dev/api-keys',
       required_scopes: ['offline_access'],
+      is_connection_revoke_supported: false,
       fields: {
         auth_config_creation: {
           required: [
@@ -168,6 +169,32 @@ describe('transformToolkitRetrieveResponse', () => {
     const details = transformToolkitRetrieveResponse(rawToolkit).authConfigDetails?.[0];
 
     expect(details?.requiredScopes).toEqual(['offline_access']);
+  });
+
+  it('maps connection revocation support and preserves an omitted value', () => {
+    expect(
+      transformToolkitRetrieveResponse(rawToolkit).authConfigDetails?.[0]
+        .isConnectionRevokeSupported
+    ).toBe(false);
+    expect(
+      transformToolkitRetrieveResponse(rawToolkitWithoutOptionalKeys).authConfigDetails?.[0]
+        .isConnectionRevokeSupported
+    ).toBeUndefined();
+  });
+
+  it('omits a malformed connection-revocation flag from the API', () => {
+    const malformedToolkit = {
+      ...rawToolkit,
+      auth_config_details: rawToolkit.auth_config_details?.map(detail => ({
+        ...detail,
+        is_connection_revoke_supported: 'true',
+      })),
+    } as unknown as RawRetrieveResponse;
+
+    expect(
+      transformToolkitRetrieveResponse(malformedToolkit).authConfigDetails?.[0]
+        .isConnectionRevokeSupported
+    ).toBeUndefined();
   });
 
   it('maps auth_hint_url to authHintUrl', () => {

@@ -307,7 +307,7 @@ def test_external_ref_is_refused_without_network_io(entry_point: str) -> None:
             self.end_headers()
             self.wfile.write(body)
 
-        def log_message(self, *args: t.Any) -> None:
+        def log_message(self, *args: t.Any) -> None:  # ty: ignore[incompatible-method-override]
             pass
 
     server = HTTPServer(("127.0.0.1", 0), Handler)
