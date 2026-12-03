@@ -591,7 +591,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "anthropic", specifier = ">=0.120.0,<3" },
-    { name = "composio", specifier = ">=0.35.0,<1" },
+    { name = "composio", specifier = ">=0.35.1,<1" },
 ]
 
 [[package]]
@@ -619,7 +619,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.0,<1" },
+    { name = "composio", specifier = ">=0.35.1,<1" },
     { name = "google-genai", specifier = ">=2.34.0,<4" },
 ]
 
@@ -634,7 +634,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.0,<1" },
+    { name = "composio", specifier = ">=0.35.1,<1" },
     { name = "google-cloud-aiplatform", specifier = ">=1.162.0,<3" },
 ]
 
@@ -649,7 +649,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.0,<1" },
+    { name = "composio", specifier = ">=0.35.1,<1" },
     { name = "google-adk", specifier = ">=2.5.0,<3" },
 ]
 
@@ -664,7 +664,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.0,<1" },
+    { name = "composio", specifier = ">=0.35.1,<1" },
     { name = "langchain", specifier = ">=1.3.14,<2.0.0" },
 ]
 
@@ -679,7 +679,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.0,<1" },
+    { name = "composio", specifier = ">=0.35.1,<1" },
     { name = "openai", specifier = ">=2.48.0,<4" },
 ]
 
@@ -694,7 +694,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio", specifier = ">=0.35.0,<1" },
+    { name = "composio", specifier = ">=0.35.1,<1" },
     { name = "openai-agents", specifier = ">=0.18.3,<1" },
 ]
 

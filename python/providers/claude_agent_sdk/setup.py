@@ -25,7 +25,7 @@ setup(
     install_requires=[
         "claude-agent-sdk>=0.2.128,<1",
         "mcp>=1.23,<2",
-        "composio>=0.35.0,<1",
+        "composio>=0.35.1,<1",
     ],
     include_package_data=True,
 )
