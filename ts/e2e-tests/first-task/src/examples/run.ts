@@ -75,7 +75,8 @@ export interface RunOptions {
   readonly cacheDir: string;
   /**
    * Plan IDs, `plan@model` for one execution of an LLM example, or a group: `typescript`,
-   * `python`, `cli`, `installer`, `offline`. Everything runs when omitted.
+   * `python`, `cli`, `installer`, `offline`. Everything runs when omitted. A name that is
+   * none of these selects nothing here; `checkSelection` rejects it before a run starts.
    */
   readonly only?: ReadonlyArray<string>;
   /**
@@ -91,6 +92,21 @@ export class ExampleRunError extends Data.TaggedError('first-task/examples/Examp
   readonly example: string;
   readonly message: string;
   readonly cause?: unknown;
+}> {}
+
+/** The groups `only` takes: the runtime of a run plan, or one of the three other kinds of example. */
+export const RUN_GROUPS = ['typescript', 'python', 'cli', 'installer', 'offline'] as const;
+
+/** `only` named something that selects nothing, or named nothing at all. */
+export class UnknownSelectionError extends Data.TaggedError(
+  'first-task/examples/UnknownSelectionError'
+)<{
+  /** The names that are neither a group nor an ID, as given. Empty when `only` was empty. */
+  readonly unknown: ReadonlyArray<string>;
+  readonly groups: ReadonlyArray<string>;
+  readonly ids: ReadonlyArray<string>;
+  /** Says what was wrong and lists every valid name. */
+  readonly message: string;
 }> {}
 
 type Services =
@@ -1228,6 +1244,51 @@ const OFFLINE_EXPECTED =
   'exits 0 with no request leaving the process, and prints any output the snippet documents ' +
   'beside the line that prints it';
 
+/** The plan ID of a runnable-offline-fixture snippet, which `only` takes to run that one snippet. */
+const offlineId = (entry: Entry): string => `offline.${entry.id}`;
+
+/**
+ * Every ID `only` can name for this inventory and these models: each run plan, each
+ * execution of an LLM plan as `plan@model`, and each offline snippet.
+ */
+export const selectableIds = (inventory: Inventory, target: RunTarget): ReadonlyArray<string> => [
+  ...new Set([
+    ...RUN_PLANS.flatMap(plan => [
+      plan.id,
+      ...variantsOf(plan, target.models).map(variant => variantId(plan, variant)),
+    ]),
+    ...inventory.entries.filter(entry => entry.coverage.detail === OFFLINE_DETAIL).map(offlineId),
+  ]),
+];
+
+/**
+ * Fails when `only` is empty or holds a name that is neither a group nor an ID, so a mistyped
+ * name stops the run instead of selecting nothing. An omitted `only` selects everything.
+ */
+export const checkSelection = (
+  only: ReadonlyArray<string> | undefined,
+  valid: { readonly groups: ReadonlyArray<string>; readonly ids: ReadonlyArray<string> }
+): Effect.Effect<void, UnknownSelectionError> => {
+  if (only === undefined) return Effect.void;
+  const unknown = only.filter(name => !valid.groups.includes(name) && !valid.ids.includes(name));
+  if (only.length > 0 && unknown.length === 0) return Effect.void;
+  const problem =
+    only.length === 0 ? '--only names nothing' : `--only does not know: ${unknown.join(', ')}`;
+  return Effect.fail(
+    new UnknownSelectionError({
+      unknown,
+      groups: valid.groups,
+      ids: valid.ids,
+      message: [
+        problem,
+        `groups: ${valid.groups.join(', ')}`,
+        'IDs:',
+        ...valid.ids.map(id => `  ${id}`),
+      ].join('\n'),
+    })
+  );
+};
+
 /** The plan a runnable-offline-fixture snippet runs under: its own imports, no key, no backend. */
 export const offlinePlanOf = (
   entry: Entry,
@@ -1237,7 +1298,7 @@ export const offlinePlanOf = (
   const runtime = entry.language === 'python' ? 'python' : 'typescript';
   const sdk = runtime === 'python' ? target.python : target.typescript;
   return {
-    id: `offline.${entry.id}`,
+    id: offlineId(entry),
     title: `${entry.locations[0]?.path ?? entry.id}:${entry.locations[0]?.line ?? 0}, offline`,
     runtime,
     blocks: [],
@@ -1330,7 +1391,7 @@ export const runExamples = (
     }
 
     const offline = inventory.entries.filter(entry => entry.coverage.detail === OFFLINE_DETAIL);
-    if (offline.some(entry => wanted('offline', `offline.${entry.id}`))) {
+    if (offline.some(entry => wanted('offline', offlineId(entry)))) {
       const stdlib = yield* pythonStdlib(options.target);
       for (const entry of offline) {
         const plan = offlinePlanOf(entry, options.target, stdlib);

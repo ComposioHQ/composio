@@ -23,7 +23,7 @@ import {
 } from './blocked';
 import { CONDITION_ARTIFACTS, pluginLoadedOf } from './condition';
 import { type ComposioTarget, hostEnvironment, type NamedSecret, scrubber } from './environment';
-import { createLayout, hostsCacheRoot, installCli, linkHostBinary, onParentPath } from './home';
+import { createLayout, installCli, linkHostBinary, onParentPath } from './home';
 import {
   conditionDifferences,
   inventoryArtifacts,
@@ -406,7 +406,3 @@ export const hostRunnerLayer = (
   );
 
 export const HostRunnerLive = hostRunnerLayer();
-
-/** Where a cell's scrubbed raw stream logs (`turn-N.jsonl`, installer log) are kept after a run. */
-export const cellLogsDirectory = (cell: Pick<HostCell, 'host' | 'model' | 'condition'>): string =>
-  `${hostsCacheRoot}/${cellNameOf(cell.host.id, cell.condition, cell.model.label)}/logs`;

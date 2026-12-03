@@ -9,7 +9,14 @@ import { Endpoints, HostError, ModelError, SdkDriverError } from '../services';
 import type { ClassifyContext } from './classify';
 import { loadInventory, repoRoot } from './inventory';
 import { baseEnv, runCommand } from './process';
-import { type RunTarget, runExamples, writeExampleRows } from './run';
+import {
+  type RunTarget,
+  RUN_GROUPS,
+  checkSelection,
+  runExamples,
+  selectableIds,
+  writeExampleRows,
+} from './run';
 import { typecheckPublished } from './typecheck';
 
 export const classifyContext: ClassifyContext = {
@@ -141,10 +148,14 @@ export interface SuiteRunLimits {
   readonly maxCostUsd?: number;
 }
 
+/** The `only` group of the published-dependency type-check. It yields results, not rows. */
+const STATIC_GROUP = 'static';
+
 /**
  * Runs examples as their own batch and appends the rows to `results/<batch>/rows.jsonl`.
  * `only` takes run plan IDs, `plan@model`, or: typescript, python, cli, installer, offline,
- * static. `static` is the published-dependency type-check; it yields results, not rows.
+ * static. Any other name, or an empty list, fails with `UnknownSelectionError` before
+ * anything runs.
  */
 export const runSuiteExamples = (
   loaded: LoadedInventory,
@@ -152,6 +163,10 @@ export const runSuiteExamples = (
   limits: SuiteRunLimits = {}
 ) =>
   Effect.gen(function* () {
+    yield* checkSelection(only, {
+      groups: [...RUN_GROUPS, STATIC_GROUP],
+      ids: selectableIds(loaded.inventory, runTarget),
+    });
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const files = yield* examplePaths;
@@ -184,7 +199,7 @@ export const runSuiteExamples = (
     const rowsFile = path.join(files.results, batchId, 'rows.jsonl');
     yield* writeExampleRows(rowsFile, rows);
     const checked =
-      only === undefined || only.includes('static')
+      only === undefined || only.includes(STATIC_GROUP)
         ? yield* typecheckPublished(loaded.inventory, { target: runTarget, cacheDir: files.cache })
         : null;
     return { rows, batchId, repoSha, ranAt, rowsFile, checked };

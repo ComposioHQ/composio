@@ -6,7 +6,7 @@
  * configures hosts it can find on PATH at that moment.
  */
 import { fileURLToPath } from 'node:url';
-import { Effect, Option, Schema } from 'effect';
+import { Effect, Option, Schema, Semaphore } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -37,7 +37,7 @@ export const packageRoot: string = fileURLToPath(new URL('../../', import.meta.u
   ''
 );
 
-/** Per-cell homes. Git-ignored with the rest of `.cache`. */
+/** One directory per run, grouped by cell. Git-ignored with the rest of `.cache`. */
 export const hostsCacheRoot = `${packageRoot}/.cache/hosts`;
 
 /** Shared, read-only downloads: a mise-managed host binary and the verified CLI release. */
@@ -82,8 +82,12 @@ const orSetupFailure =
     );
 
 /**
- * Creates `.cache/hosts/<cell>` from scratch, plus a working directory outside the repository
- * that is removed when the scope closes.
+ * Creates a directory of this run's own under `.cache/hosts/<cell>`, plus a working directory
+ * outside the repository. Nothing that exists is reused or removed, so runs that share a cell
+ * name (trials, cases, two batches at once) never touch each other's files.
+ *
+ * When the scope closes the logs stay and the rest goes: the working directory, and the home
+ * and shims, because every home holds its own copy of the CLI.
  */
 export const createLayout = (
   host: HostId,
@@ -91,8 +95,9 @@ export const createLayout = (
 ): Effect.Effect<HostLayout, HostError, FileSystem.FileSystem | Scope.Scope> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const root = `${hostsCacheRoot}/${cell}`;
-    yield* fs.remove(root, { recursive: true, force: true });
+    const runs = `${hostsCacheRoot}/${cell}`;
+    yield* fs.makeDirectory(runs, { recursive: true });
+    const root = yield* fs.makeTempDirectory({ directory: runs, prefix: 'run-' });
     const outside = yield* fs.makeTempDirectoryScoped({ directory: '/tmp', prefix: 'first-task-' });
     const layout: HostLayout = {
       cell,
@@ -103,6 +108,13 @@ export const createLayout = (
       work: `${yield* fs.realPath(outside)}/work`,
       tmp: `${yield* fs.realPath(outside)}/tmp`,
     };
+    yield* Effect.addFinalizer(() =>
+      Effect.forEach(
+        [layout.home, layout.bin],
+        directory => Effect.ignore(fs.remove(directory, { recursive: true, force: true })),
+        { discard: true }
+      )
+    );
     // Codex refuses to start while CODEX_HOME names a directory that does not exist yet.
     const config = hostConfigDirectory(layout, host);
     for (const directory of [
@@ -303,6 +315,9 @@ const releaseAsset = (name: string): string =>
 
 const ReleaseFactsJson = Schema.fromJsonString(ReleaseFacts);
 
+/** Cells that start together check the release one at a time: the first downloads it, the rest read its cache. */
+const checkingRelease = Semaphore.makeUnsafe(1);
+
 /**
  * Downloads the release archive independently of the installer, compares it with the published
  * checksum, and hashes the executable inside. A cell's installed binary is then compared with
@@ -340,18 +355,21 @@ export const releaseFacts = (
       yield* Effect.flatMap(client.get(releaseAsset(archiveName)), r => r.arrayBuffer)
     );
     const archiveSha256 = sha256Hex(archive);
-    yield* fs.remove(directory, { recursive: true, force: true });
-    yield* fs.makeDirectory(`${directory}/bundle`, { recursive: true });
-    yield* fs.writeFile(`${directory}/${archiveName}`, archive);
+    // The archive is unpacked in a directory of this call's own, removed when the call ends:
+    // another process checking the same release shares no file with it.
+    yield* fs.makeDirectory(directory, { recursive: true });
+    const scratch = yield* fs.makeTempDirectoryScoped({ directory, prefix: 'checking-' });
+    yield* fs.makeDirectory(`${scratch}/bundle`);
+    yield* fs.writeFile(`${scratch}/${archiveName}`, archive);
     const unzip = yield* run({
       command: '/usr/bin/unzip',
-      args: ['-oq', `${directory}/${archiveName}`, '-d', `${directory}/bundle`],
+      args: ['-oq', `${scratch}/${archiveName}`, '-d', `${scratch}/bundle`],
       env: { PATH: SYSTEM_PATH.join(':') },
-      cwd: directory,
+      cwd: scratch,
       timeout: '120 seconds',
     });
     if (unzip.exitCode !== 0) return yield* Effect.fail(`unzip failed: ${tail(unzip.stderr)}`);
-    const binary = `${directory}/bundle/${archiveName.replace(/\.zip$/, '')}/composio`;
+    const binary = `${scratch}/bundle/${archiveName.replace(/\.zip$/, '')}/composio`;
     const facts: ReleaseFacts = {
       releaseTag: tag,
       archiveName,
@@ -360,11 +378,14 @@ export const releaseFacts = (
       archiveMatchesChecksum: checksumLine.split(/\s+/)[0] === archiveSha256,
       binarySha256: sha256Hex(yield* fs.readFile(binary)),
     };
-    yield* fs.remove(`${directory}/bundle`, { recursive: true, force: true });
-    yield* fs.remove(`${directory}/${archiveName}`, { force: true });
-    yield* fs.writeFileString(cached, yield* Schema.encodeEffect(ReleaseFactsJson)(facts));
+    // The facts take their cached name in one rename, so a reader finds the whole file or none.
+    yield* fs.writeFileString(
+      `${scratch}/facts.json`,
+      yield* Schema.encodeEffect(ReleaseFactsJson)(facts)
+    );
+    yield* fs.rename(`${scratch}/facts.json`, cached);
     return facts;
-  }).pipe(orSetupFailure(host, 'release-checksum'));
+  }).pipe(Effect.scoped, checkingRelease.withPermits(1), orSetupFailure(host, 'release-checksum'));
 
 /** What curl and the installer print when the release cannot be reached at all. */
 const INSTALLER_OFFLINE =
@@ -377,7 +398,10 @@ export interface CliInstall {
   readonly binaryPath: string;
   readonly binarySha256: string;
   readonly release: ReleaseFacts;
-  /** True when the installed executable is byte-identical to the one in the release archive. */
+  /**
+   * True when the installed executable is byte-identical to the one in the release archive.
+   * `installCli` fails on any other, so an install that is returned always says true.
+   */
   readonly binaryMatchesRelease: boolean;
   /** The published one-liner this install is equivalent to. */
   readonly command: string;
@@ -510,13 +534,23 @@ export const installCli = (params: {
         tail(reported.stdout)
       );
     }
+    // The version line alone does not say which bytes answered it.
+    const binaryMatchesRelease = binarySha256 === release.binarySha256;
+    if (!binaryMatchesRelease) {
+      return yield* publishedSetupFailed(
+        host.id,
+        'composio-binary-checksum',
+        `the installed executable hashes to ${binarySha256}; ${release.archiveName} of the release holds ${release.binarySha256}`,
+        tail(reported.stdout)
+      );
+    }
     return {
       releaseTag,
       version,
       binaryPath,
       binarySha256,
       release,
-      binaryMatchesRelease: binarySha256 === release.binarySha256,
+      binaryMatchesRelease,
       command: publishedInstallCommand(condition),
       pluginSetup: optOut ? 'opt-out' : 'default',
       installerSha256: sha256Hex(new TextEncoder().encode(script)),

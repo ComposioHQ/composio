@@ -122,7 +122,7 @@ Every command prints its result to stdout and its progress to stderr.
 | `defects`         | Groups failed rows into reproducible bugs, each with a rerun command, a likely owner, and what verifies a fix.               | Any defect is listed.                                                       |
 | `examples check`  | Compares published code blocks with the committed lock.                                                                      | A block changed, moved, or disappeared.                                     |
 | `examples update` | Rewrites the lock and the coverage report.                                                                                   | The inventory cannot be built.                                              |
-| `examples run`    | Runs the executable published examples against staging.                                                                      | An example failed.                                                          |
+| `examples run`    | Runs the executable published examples against staging.                                                                      | An example row failed, or a snippet failed the type-check.                  |
 | `cli-direct`      | Runs the Composio CLI directly, with no model, as the control for host failures.                                             | An operation failed, or the CLI's help lacks a flag that an operation uses. |
 
 Add `--help` to any command to see its flags.
@@ -345,6 +345,48 @@ A missing key never stops a batch. The cells that need it become `blocked` rows 
 reason `missing-credential`, and the detail names the key. Every other cell runs.
 
 Replay, `regrade`, `plan`, `examples check`, `examples update`, and `bun test` need no keys.
+
+### Security of host cells
+
+A host cell runs a real coding agent with a shell and an open network. Claude Code runs with
+`--permission-mode dontAsk --allowedTools=Bash`, Codex with `sandbox_mode="danger-full-access"`,
+Antigravity CLI with `--dangerously-skip-permissions`, and Pi has no sandbox. The suite does
+not restrict which servers a host connects to.
+
+Host cells reach the real endpoints in record mode as they do in live mode. No recording proxy
+stands between a host and its model provider, or between the Composio CLI and staging, so a
+host holds real keys. A host can reach these values:
+
+- Its own environment. The suite builds it from nothing. It holds the key of the one provider
+  that host uses and `COMPOSIO_USER_API_KEY`. A first-run cell is logged out and holds only
+  the provider key.
+- The environment of the suite process. The host runs as the same operating-system user as the
+  suite, so a shell command can read the environment of the process that started it. That is
+  every key the batch was started with. In the `hosts` job of the live workflow, it is every
+  key in the table above.
+- Your files, when you run a batch on your own machine. The clean home changes `HOME`. It
+  does not stop a shell command from reading any file your user can read.
+
+Treat everything a host fetches as untrusted. The tasks send a host to public pages: a Hacker
+News comment, documentation pages, and web search results. A page can carry instructions
+written for the model, and a model that follows them can send any of these values to another
+server. The suite replaces the two values of the host's environment with their names in the
+traces and logs it writes, and the live workflow scans the results before it uploads them.
+Neither step stops a host from sending a value elsewhere.
+
+The suite has no egress allowlist. These rules are therefore required for every key that a
+batch with host cells receives:
+
+- Use keys that are dedicated to this suite. Do not share one with production, with another
+  workflow, or with a person.
+- Use staging keys only. `COMPOSIO_API_KEY` and `COMPOSIO_USER_API_KEY` must belong to the
+  staging backend, never to production.
+- Put a spend cap on every provider key, so that a stolen key has a bounded cost.
+- Rotate every key of the batch after a suspicious run: a trace in which a host reads
+  environment variables or key files, or sends data to a server that the task did not name.
+
+On your own machine, pass a batch with host cells only the keys its cells need.
+`keyshroud run --only <names>` does that.
 
 ## Read a result: from a matrix cell to its evidence
 
@@ -688,7 +730,17 @@ bun run src/bin.ts examples run --only installer
 
 `--only` takes comma-separated run plan IDs, `<plan>@<model>` for one model of one example,
 or a group: `typescript`, `python`, `cli`, `installer`, `offline`, and `static` for the
-type-check. `--max-cost <amount>` stops starting model examples once that much is spent. The
+type-check. Any other name, or an empty list, stops the command before anything runs. It
+prints the valid names to stderr and exits 2.
+
+`examples run` exits 1 when an example row is `failed` or a snippet fails the type-check, so
+`examples run --only static` exits 1 while `examples/coverage.md` lists a failing snippet.
+`blocked` rows do not change the exit code. Add `--static-report-only` to print and record
+the type-check failures without counting them. The command then exits 1 only for a failed
+example row. The weekly workflow passes this flag: a failed example fails its job, and the
+snippets that fail the type-check are reported in `examples/coverage.md`.
+
+`--max-cost <amount>` stops starting model examples once that much is spent. The
 default is `budget.maxBatchCost`. The example processes hold a placeholder key, and a local
 proxy adds the real one. Published CLI blocks are checked against an installed binary when one
 exists at `$HOME/.composio/composio`. Blocks that need a logged-in CLI are `blocked` rows.

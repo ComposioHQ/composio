@@ -4,7 +4,7 @@
  * PATH that only answers `--version`, and a cell is blocked before anything is downloaded.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { Effect, Layer } from 'effect';
@@ -13,7 +13,7 @@ import { firstTaskConfig, type HostConfig, type ModelConfig, modelByLabel } from
 import { cellNameOf, hostBlockOf } from '../src/hosts/blocked';
 import { hostsCacheRoot } from '../src/hosts/home';
 import { preflightHost } from '../src/hosts/preflight';
-import { hostRunnerLayer, runHostCell } from '../src/hosts/runner';
+import { type HostRunOptions, hostRunnerLayer, runHostCell } from '../src/hosts/runner';
 import { Endpoints, type HostCell, HostError, HostRunner, ModelError } from '../src/services';
 
 const claude = firstTaskConfig.hosts.find(host => host.id === 'claude') as HostConfig;
@@ -86,7 +86,12 @@ const LABELS = [
   'hosts-test-version',
   'hosts-test-absent',
   'hosts-test-layer',
+  'hosts-test-shared',
 ];
+
+/** The directories of the runs kept under one name in `.cache/hosts`. */
+const runsUnder = async (name: string): Promise<ReadonlyArray<string>> =>
+  (await readdir(`${hostsCacheRoot}/${name}`)).map(run => `${hostsCacheRoot}/${name}/${run}`);
 
 let scratch = '';
 const originalPath = process.env.PATH;
@@ -103,13 +108,8 @@ const installStandIn = async (version: string | null): Promise<void> => {
   process.env.PATH = `${directory}:/usr/bin:/bin`;
 };
 
-beforeAll(async () => {
-  scratch = await mkdtemp(`${tmpdir()}/first-task-hosts-blocked-`);
-});
-
-afterAll(async () => {
-  process.env.PATH = originalPath;
-  await rm(scratch, { recursive: true, force: true });
+/** Removes what these tests leave in `.cache/hosts`. Run first too: the tests count a cell's runs. */
+const removeRuns = async (): Promise<void> => {
   for (const label of LABELS) {
     await rm(`${hostsCacheRoot}/${cellNameOf('claude', 'plugin', label)}`, {
       recursive: true,
@@ -117,6 +117,17 @@ afterAll(async () => {
     });
   }
   await rm(`${hostsCacheRoot}/preflight-claude-plugin`, { recursive: true, force: true });
+};
+
+beforeAll(async () => {
+  scratch = await mkdtemp(`${tmpdir()}/first-task-hosts-blocked-`);
+  await removeRuns();
+});
+
+afterAll(async () => {
+  process.env.PATH = originalPath;
+  await rm(scratch, { recursive: true, force: true });
+  await removeRuns();
 });
 
 describe('a host cell that cannot run', () => {
@@ -134,9 +145,24 @@ describe('a host cell that cannot run', () => {
       host: 'claude',
       credentialName: USER_KEY,
     });
-    const home = `${hostsCacheRoot}/${cellNameOf('claude', 'plugin', 'hosts-test-user-key')}/home`;
-    expect(await Bun.file(`${home}/.composio/composio`).exists()).toBe(false);
-    expect(await Bun.file(`${home}/.local/bin/composio`).exists()).toBe(false);
+    // The installer leaves a log whenever it runs.
+    const runs = await runsUnder(cellNameOf('claude', 'plugin', 'hosts-test-user-key'));
+    expect(runs).toHaveLength(1);
+    expect(await readdir(`${runs[0]}/logs`)).toEqual([]);
+  });
+
+  test('runs of the same host, condition and model each get a directory of their own', async () => {
+    await installStandIn(claude.version);
+    const cell = cellOf('hosts-test-shared');
+    const has = { provider: true, userKey: false };
+    const blocks = await Promise.all([blockOf(cell, has), blockOf(cell, has), blockOf(cell, has)]);
+    // Each run got as far as checking the host in its own directory: none lost it to another.
+    expect(blocks.map(({ block }) => block?.reason)).toEqual(
+      blocks.map(() => 'composio-user-key-missing')
+    );
+    const runs = await runsUnder(cellNameOf('claude', 'plugin', 'hosts-test-shared'));
+    expect(runs).toHaveLength(3);
+    for (const run of runs) expect(await readdir(run)).toEqual(['logs']);
   });
 
   test('no provider credential: the same HostError kind, told apart by its block', async () => {

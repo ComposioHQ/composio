@@ -5,13 +5,20 @@
  * the system ones, `HOME` is the cell's clean home, and the only secrets are the one provider
  * credential and (when it exists) the Composio user key. `allowedVariables` names everything
  * that can ever appear, which is what the isolation test checks.
+ *
+ * This bounds what a host is handed, not what it can reach. Both secrets are the real values
+ * whenever a host runs: no local proxy stands between a host and its provider, or between the
+ * Composio CLI and the backend, that could hold them instead. A host also runs a shell as the
+ * same operating-system user as the suite, with an open network, so it can read the
+ * environment of the process that spawned it. "Security of host cells" in the README states
+ * which keys a batch with host cells may be given.
  */
 import type { HostId } from '../config';
 
 /** Where one cell's files live. Every path is absolute. */
 export interface HostLayout {
   readonly cell: string;
-  /** `.cache/hosts/<cell>`: everything below is created fresh for each run. */
+  /** `.cache/hosts/<cell>/<run>`: a directory no other run uses, so everything below starts empty. */
   readonly root: string;
   readonly home: string;
   /** Shims for the host binary (and its interpreter), so nothing else of the developer's PATH leaks in. */

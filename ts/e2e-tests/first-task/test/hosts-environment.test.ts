@@ -94,6 +94,19 @@ describe.each(HOSTS)('%s environment', host => {
     expect(built.COMPOSIO_CLI_TELEMETRY_DISABLED).toBe('1');
   });
 
+  test('logged in, holds exactly two secret values: the provider credential and the user key', () => {
+    const userKey = { name: 'COMPOSIO_USER_API_KEY', value: 'uak_cell-user-key-value' };
+    const built = hostEnvironment({ layout, host, credential, composio: { ...composio, userKey } });
+    const named = Object.keys(built).filter(name => /KEY|TOKEN|SECRET|CREDENTIAL/.test(name));
+    expect(named.sort()).toEqual([userKey.name, credential.name].sort());
+    // No other variable carries either value, under any name.
+    const scrub = scrubber([credential, userKey]);
+    const carrying = Object.entries(built).flatMap(([name, value]) =>
+      scrub(value) === value ? [] : [name]
+    );
+    expect(carrying.sort()).toEqual([userKey.name, credential.name].sort());
+  });
+
   test('a spawned process sees exactly that environment', async () => {
     const built = environment();
     const completed = await Effect.runPromise(

@@ -106,6 +106,7 @@ export type PublishedSetupStep =
   | 'composio-installer'
   | 'composio-binary'
   | 'composio-version'
+  | 'composio-binary-checksum'
   | 'plugin-setup'
   | 'plugin-opt-out';
 

@@ -62,7 +62,6 @@ export {
   type PreflightOptions,
 } from './preflight';
 export {
-  cellLogsDirectory,
   defaultHostRunOptions,
   HostRunnerLive,
   hostRunnerLayer,
