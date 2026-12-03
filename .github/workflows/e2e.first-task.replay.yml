@@ -1,0 +1,176 @@
+name: First Task E2E (replay)
+
+# Replays every committed first-task bundle through the current agent loop, graders and
+# SDK drivers, and checks the published-examples inventory against its lock. See
+# ts/e2e-tests/first-task/README.md.
+#
+# Nothing in this job is real: the model is replayed (AIMock), the Composio backend is a
+# recorded cassette served on the loopback interface, and the judge is replayed. No secret
+# is referenced anywhere in this file, so it runs unchanged for forks and Dependabot.
+# The network is used for one thing only: installing the SDK releases the config pins
+# (npm, PyPI) into ts/e2e-tests/first-task/.cache.
+#
+# The live counterpart is e2e.first-task.live.yml.
+
+on:
+  push:
+    branches: [next]
+    paths:
+      - 'ts/e2e-tests/first-task/**'
+      - 'ts/packages/core/**'
+      # The python-async entry point runs the checkout, so a source change can change a replay.
+      - 'python/composio/**'
+      - 'python/pyproject.toml'
+      # Read by `examples check`: a changed, moved or deleted published code block fails
+      # until the lock is updated in the same pull request.
+      - 'docs/content/**'
+      - 'docs/api-overviews/**'
+      - 'docs/lib/**'
+      - '**/README.md'
+      - 'examples-manifest.json'
+      - 'install.sh'
+      - 'ts/examples/**'
+      - 'python/examples/**'
+      - 'python/providers/**'
+      # Dependencies, the toolchain, and this workflow.
+      - 'pnpm-lock.yaml'
+      - 'mise.lock'
+      - '.github/actions/setup-node-pnpm-bun/action.yml'
+      - '.github/actions/setup-python-uv/action.yml'
+      - '.github/workflows/e2e.first-task.replay.yml'
+  pull_request:
+    paths:
+      - 'ts/e2e-tests/first-task/**'
+      - 'ts/packages/core/**'
+      # The python-async entry point runs the checkout, so a source change can change a replay.
+      - 'python/composio/**'
+      - 'python/pyproject.toml'
+      # Read by `examples check`: a changed, moved or deleted published code block fails
+      # until the lock is updated in the same pull request.
+      - 'docs/content/**'
+      - 'docs/api-overviews/**'
+      - 'docs/lib/**'
+      - '**/README.md'
+      - 'examples-manifest.json'
+      - 'install.sh'
+      - 'ts/examples/**'
+      - 'python/examples/**'
+      - 'python/providers/**'
+      # Dependencies, the toolchain, and this workflow.
+      - 'pnpm-lock.yaml'
+      - 'mise.lock'
+      - '.github/actions/setup-node-pnpm-bun/action.yml'
+      - '.github/actions/setup-python-uv/action.yml'
+      - '.github/workflows/e2e.first-task.replay.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # Every credential the suite knows by name is blank for the whole workflow. A replay that
+  # reached for a provider or for Composio would have nothing to send, and the suite's
+  # replay HTTP client refuses every host but the loopback interface on top of that.
+  COMPOSIO_API_KEY: ''
+  COMPOSIO_USER_API_KEY: ''
+  ANTHROPIC_API_KEY: ''
+  OPENAI_API_KEY: ''
+  GEMINI_API_KEY: ''
+  OPENROUTER_API_KEY: ''
+
+jobs:
+  replay:
+    name: Replay committed bundles
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ts/e2e-tests/first-task
+    env:
+      BATCH: replay-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/next' }}
+
+      # Both Python entry points run through uv on the interpreter the config names.
+      - name: Setup Python and uv
+        uses: ./.github/actions/setup-python-uv
+
+      - name: Install Dependencies
+        id: install
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
+
+      # No workspace package is built. The TypeScript entry point installs the published
+      # @composio/core the config pins, and python-async runs python/ from source through uv.
+
+      # The inventory loads the docs' own code-example extractor, which resolves its
+      # dependencies from docs/node_modules.
+      - name: Install docs dependencies
+        id: docs
+        working-directory: docs
+        run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      # Keyless: graders against planted faults, wire adapters, the planner, the scanner,
+      # and a replay of every bundle under fixtures/ that must use each recorded turn once.
+      - name: Keyless tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun test
+
+      # One row per planned cell. A cell without a bundle is a blocked row (no-recording),
+      # and so is a host or cli-direct cell (replay-not-implemented). The step fails on a
+      # stale or not-run row, on a blocked row that fixtures/index.json lists a bundle for,
+      # when no row was executed, and on a failed row, unless its bundle records a failed
+      # live verdict and the replay failed on the same checks: that row stays failed in the
+      # matrix and does not turn the check red. A bundle older than recording.maxAgeDays in
+      # the config is stale, so this step turns red when the bundle pull requests of
+      # e2e.first-task.live.yml stop being merged.
+      - name: Replay the matrix
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run src/bin.ts run --mode replay --batch "$BATCH" > "$RUNNER_TEMP/replay.json"
+
+      - name: Check the published-examples inventory against its lock
+        if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
+        run: |
+          if ! bun run src/bin.ts examples check; then
+            echo "::error::A published code block changed, moved or disappeared. If that is intended, run 'bun run src/bin.ts examples update' in ts/e2e-tests/first-task and commit examples/."
+            exit 1
+          fi
+
+      - name: Append the matrix to the job summary
+        if: ${{ always() }}
+        run: |
+          matrix="results/$BATCH/matrix.md"
+          if [ ! -f "$matrix" ]; then
+            echo "No matrix was written." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            # The per-row appendix starts at "## Rows"; it is in the artifact.
+            sed '/^## Rows$/,$d' "$matrix"
+            echo
+            echo "Model replayed, backend recorded, judge replayed. Each row's checks, evidence and rerun command are in \`matrix.md\` of the \`first-task-replay\` artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload rows, matrix and traces
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-replay
+          path: ts/e2e-tests/first-task/results/${{ env.BATCH }}/
+          retention-days: 14
+          if-no-files-found: ignore

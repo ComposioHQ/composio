@@ -1,0 +1,861 @@
+name: First Task E2E (live, staging)
+
+# The paid counterpart of e2e.first-task.replay.yml: the first-task matrix against the
+# STAGING backend with real models, real CLI hosts and a real judge. Weekly and on demand,
+# never a required pull-request check. See ts/e2e-tests/first-task/README.md.
+#
+# What is real per job:
+#   preflight   backend real (read-only); each configured model gets one small tool-call probe.
+#   plan        nothing. It is keyless and prints the cost estimate before anything is spent.
+#   sdk-matrix  model real, backend real, judge real. In record mode a graded cell, passed
+#               or failed, also leaves a replay bundle, promoted only after it replays to
+#               the same verdict without keys.
+#   hosts       host CLI real (claude, codex, agy, pi at the versions the config pins),
+#               model real, backend real through the Composio CLI, judge real. The
+#               cli-direct control rows run here too: the Composio CLI with no model.
+#   examples    published examples run as written: backend real, model real for the
+#               examples that call one.
+#   report      nothing: it merges the batches the other jobs wrote into one matrix, with
+#               the findings and the defect list.
+#
+# Models, hosts, SDK versions, budgets and the backend URL come from
+# ts/e2e-tests/first-task/first-task.config.ts. This file names secrets and nothing else.
+#
+# Schedules this consolidates. Neither of the two workflows below is changed here.
+#   examples-live.yml (daily 07:00) provisions connected accounts on staging, sweeps
+#     examples-manifest.json with mocked model traffic, then runs four examples live against
+#     OpenAI (three ts/openai entries and py/tool_router/langchain_agent). Its "Verify
+#     provisioned project state" step has failed on every scheduled run since at least
+#     2026-08-26 (checked 2026-12-03): the staging project has no active Gmail, GitHub or
+#     Slack connection for the examples user. Neither the sweep nor the live runs have
+#     happened on schedule since.
+#   ts.examples-nightly.yml (daily 06:00) builds the workspace packages and runs the mastra
+#     and openai examples (src/index.ts and src/tool-router.ts) live against OpenAI and staging.
+# Paid calls this weekly batch covers:
+#   - one live tool-calling run per language through a published provider package,
+#     ts/examples/anthropic and the python/providers/openai Responses demo, each passing
+#     only when the answer agrees with the tool payload (examples job). That is what the
+#     daily canary's four runs and the nightly's direct-tools runs check.
+#   - OpenAI models driving a tool-router session on staging through the TypeScript and
+#     Python SDKs (sdk-matrix job), which is what the nightly's tool-router runs pay for.
+#   - every cell starts from a fresh user with zero connected accounts, so a missing
+#     connection cannot stop this batch the way it stops the daily sweep.
+# Left for a follow-up:
+#   - unreleased TypeScript source and the @composio/openai and @composio/mastra packages.
+#     The nightly runs them from the workspace build. Here the TypeScript entry point is
+#     the published @composio/core, and only python-async runs the checkout.
+#   - the nightly's keyless `smoke` script, which needs a home in a pull-request check.
+#   - the mocked full-manifest sweep and its connected-account provisioning.
+#   - turning the two daily schedules down to dispatch-only once this batch has run on
+#     schedule.
+
+on:
+  schedule:
+    # Wednesday 08:40 UTC. The other weekly jobs run Monday 06:00 and Friday 06:30, the
+    # staging nightlies between 05:00 and 07:00, and the hourly ones at :00 and :23.
+    - cron: '40 8 * * 3'
+  workflow_dispatch:
+    inputs:
+      case:
+        description: 'Case IDs, comma-separated (empty = all)'
+        type: string
+        default: ''
+      model:
+        description: 'Model labels, comma-separated (empty = all)'
+        type: string
+        default: ''
+      surface:
+        description: 'Surfaces: sdk, host, cli-direct, or keys such as sdk-typescript,host-claude-plugin (empty = all)'
+        type: string
+        default: ''
+      entry_point:
+        description: 'SDK entry points, comma-separated (alone, it drops host cells)'
+        type: string
+        default: ''
+      host:
+        description: 'Hosts, comma-separated (alone, it drops SDK cells)'
+        type: string
+        default: ''
+      condition:
+        description: 'Host conditions, comma-separated (alone, it drops SDK cells)'
+        type: string
+        default: ''
+      mode:
+        description: 'live: run and grade. record: the same, and keep replay bundles of graded SDK cells'
+        type: choice
+        options: [live, record]
+        default: live
+      trials:
+        description: 'Trials per cell (empty = budget.trials from the config)'
+        type: string
+        default: ''
+      max_cost:
+        description: 'USD limit: refuse to start when the estimate exceeds it, and cap what the batches may spend (empty = no extra limit)'
+        type: string
+        default: ''
+      examples:
+        description: 'Also run the published examples'
+        type: boolean
+        default: true
+      publish_fixtures:
+        description: 'Open a pull request with the recorded bundles (record mode, next only)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # The scheduled run records, so the weekly batch is also what keeps replay bundles fresh.
+  MODE: ${{ github.event_name == 'schedule' && 'record' || inputs.mode }}
+  RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+  # The suite's scanner over a directory, run from the package as: bun -e "$SCAN_TREE" <dir>.
+  # It fails on any secret or personal data, by pattern and by the value of every credential
+  # in the environment, and names the rule and the place, never the value.
+  SCAN_TREE: |
+    import { Effect } from 'effect';
+    import * as BunServices from '@effect/platform-bun/BunServices';
+    import { assertClean } from './src/scan/index';
+    await Effect.runPromise(
+      assertClean({ tree: process.argv[1] }).pipe(Effect.provide(BunServices.layer))
+    );
+
+defaults:
+  run:
+    working-directory: ts/e2e-tests/first-task
+
+jobs:
+  plan:
+    name: Plan and cost estimate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sdk-args: ${{ steps.flags.outputs.sdk-args }}
+      sdk-cells: ${{ steps.flags.outputs.sdk-cells }}
+      host-args: ${{ steps.flags.outputs.host-args }}
+      host-cells: ${{ steps.flags.outputs.host-cells }}
+      sdk-max-cost: ${{ steps.flags.outputs.sdk-max-cost }}
+      host-max-cost: ${{ steps.flags.outputs.host-max-cost }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
+
+      # The secrets of this workflow belong to the staging project. The suite takes its
+      # backend from the config, so a config that points anywhere else stops the run here,
+      # in a job that holds no key.
+      - name: Check the config targets the staging backend
+        env:
+          # Staging is not a secret; the API keys are.
+          COMPOSIO_BASE_URL: https://staging-backend.composio.dev
+        run: |
+          set -euo pipefail
+          configured="$(bun -e "import config from './first-task.config.ts'; console.log(config.environment.composioBaseUrl)")"
+          if [ "$configured" != "$COMPOSIO_BASE_URL" ]; then
+            echo "::error::first-task.config.ts targets $configured; this workflow's keys are for $COMPOSIO_BASE_URL."
+            exit 1
+          fi
+
+      # The one place the dispatch inputs become suite flags. Values are checked against a
+      # fixed alphabet first, so the flag strings handed to the other jobs split on spaces
+      # safely. Which cells each paid job runs is decided by the suite's own planner.
+      - name: Turn the inputs into planner flags and estimate the cost
+        id: flags
+        env:
+          INPUT_CASE: ${{ inputs.case }}
+          INPUT_MODEL: ${{ inputs.model }}
+          INPUT_SURFACE: ${{ inputs.surface }}
+          INPUT_ENTRY_POINT: ${{ inputs.entry_point }}
+          INPUT_HOST: ${{ inputs.host }}
+          INPUT_CONDITION: ${{ inputs.condition }}
+          INPUT_TRIALS: ${{ inputs.trials }}
+          INPUT_MAX_COST: ${{ inputs.max_cost }}
+        run: |
+          set -euo pipefail
+          for name in INPUT_CASE INPUT_MODEL INPUT_SURFACE INPUT_ENTRY_POINT INPUT_HOST INPUT_CONDITION; do
+            if [[ ! "${!name}" =~ ^[A-Za-z0-9_.,-]*$ ]]; then
+              echo "::error::${name#INPUT_} may hold only letters, digits, '.', '_', '-' and ','."
+              exit 1
+            fi
+          done
+          if [[ ! "$INPUT_TRIALS" =~ ^([1-9][0-9]*)?$ ]]; then
+            echo "::error::trials must be a positive integer."
+            exit 1
+          fi
+          if [[ ! "$INPUT_MAX_COST" =~ ^([0-9]+(\.[0-9]+)?)?$ ]]; then
+            echo "::error::max_cost must be a number of USD."
+            exit 1
+          fi
+
+          common=()
+          if [ -n "$INPUT_CASE" ]; then common+=(--case "$INPUT_CASE"); fi
+          if [ -n "$INPUT_MODEL" ]; then common+=(--model "$INPUT_MODEL"); fi
+          if [ -n "$INPUT_TRIALS" ]; then common+=(--trials "$INPUT_TRIALS"); fi
+
+          # With every filter as given, the planner says how many SDK and host cells there
+          # are. It exits 1 when the filters match nothing, which stops the run. The
+          # model-less cli-direct control rows ("other") run in the host job.
+          all=("${common[@]}")
+          if [ -n "$INPUT_SURFACE" ]; then all+=(--surface "$INPUT_SURFACE"); fi
+          if [ -n "$INPUT_ENTRY_POINT" ]; then all+=(--entry-point "$INPUT_ENTRY_POINT"); fi
+          if [ -n "$INPUT_HOST" ]; then all+=(--host "$INPUT_HOST"); fi
+          if [ -n "$INPUT_CONDITION" ]; then all+=(--condition "$INPUT_CONDITION"); fi
+          bun run src/bin.ts plan "${all[@]}" --json > "$RUNNER_TEMP/plan.json"
+          sdk_cells="$(jq '.totals.sdk' "$RUNNER_TEMP/plan.json")"
+          host_cells="$(jq '.totals.host + .totals.other' "$RUNNER_TEMP/plan.json")"
+
+          # Each paid job gets the filters of its own surface kind. A job whose kind has no
+          # cell under the full filter set is skipped, so these never widen the selection.
+          sdk_surface=sdk
+          host_surface=host,cli-direct
+          if [ -n "$INPUT_SURFACE" ]; then
+            sdk_surface="$(tr ',' '\n' <<< "$INPUT_SURFACE" | grep -E '^sdk(-|$)' | paste -sd, - || true)"
+            host_surface="$(tr ',' '\n' <<< "$INPUT_SURFACE" | grep -E '^(host(-|$)|cli-direct$)' | paste -sd, - || true)"
+          fi
+          sdk=(--surface "$sdk_surface" "${common[@]}")
+          if [ -n "$INPUT_ENTRY_POINT" ]; then sdk+=(--entry-point "$INPUT_ENTRY_POINT"); fi
+          host=(--surface "$host_surface" "${common[@]}")
+          if [ -n "$INPUT_HOST" ]; then host+=(--host "$INPUT_HOST"); fi
+          if [ -n "$INPUT_CONDITION" ]; then host+=(--condition "$INPUT_CONDITION"); fi
+          {
+            echo "sdk-args=${sdk[*]}"
+            echo "sdk-cells=$sdk_cells"
+            echo "host-args=${host[*]}"
+            echo "host-cells=$host_cells"
+          } >> "$GITHUB_OUTPUT"
+
+          total=0
+          sdk_total=0
+          host_total=0
+          cap=0
+          {
+            echo "## Cost estimate"
+            echo
+            echo "Mode \`$MODE\`. Nothing has been spent yet. The figures are the planner's assumptions, not measurements."
+            if [ "$sdk_cells" != "0" ]; then
+              bun run src/bin.ts plan "${sdk[@]}" --json > "$RUNNER_TEMP/plan-sdk.json"
+              sdk_total="$(jq '.estimate.total' "$RUNNER_TEMP/plan-sdk.json")"
+              total="$(jq --argjson total "$total" '($total + .estimate.total) * 10000 | round / 10000' "$RUNNER_TEMP/plan-sdk.json")"
+              cap="$(jq '.estimate.budget.maxBatchCost' "$RUNNER_TEMP/plan-sdk.json")"
+              printf '\n### SDK cells\n\n```text\n'
+              bun run src/bin.ts plan "${sdk[@]}" 2> /dev/null
+              printf '```\n'
+            fi
+            if [ "$host_cells" != "0" ]; then
+              bun run src/bin.ts plan "${host[@]}" --json > "$RUNNER_TEMP/plan-host.json"
+              host_total="$(jq '.estimate.total' "$RUNNER_TEMP/plan-host.json")"
+              total="$(jq --argjson total "$total" '($total + .estimate.total) * 10000 | round / 10000' "$RUNNER_TEMP/plan-host.json")"
+              cap="$(jq '.estimate.budget.maxBatchCost' "$RUNNER_TEMP/plan-host.json")"
+              printf '\n### Host cells\n\n```text\n'
+              bun run src/bin.ts plan "${host[@]}" 2> /dev/null
+              printf '```\n'
+            fi
+            echo
+            echo "Estimated total: USD $total, before the published examples (single-tool-call model runs). Host cells are a lower bound."
+            echo "The SDK cells and the host cells are one batch each, and the suite stops starting cells in a batch that has spent USD $cap (\`budget.maxBatchCost\`). Cells that use no model run first and are never held back."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # max_cost does two things. It refuses the run here, before any paid job starts,
+          # when the estimate exceeds it. Otherwise it is divided between the two batches in
+          # proportion to their estimates and handed to each as `run --max-cost`, which
+          # lowers budget.maxBatchCost for that batch and can never raise it.
+          sdk_max=''
+          host_max=''
+          if [ -n "$INPUT_MAX_COST" ]; then
+            if jq -en --argjson total "$total" --argjson limit "$INPUT_MAX_COST" '$total > $limit' > /dev/null; then
+              echo "::error::The estimate (USD $total) exceeds max_cost (USD $INPUT_MAX_COST). Nothing was started."
+              exit 1
+            fi
+            if jq -en --argjson total "$total" '$total > 0' > /dev/null; then
+              sdk_max="$(jq -n --argjson limit "$INPUT_MAX_COST" --argjson part "$sdk_total" --argjson total "$total" '$limit * $part / $total * 10000 | floor / 10000')"
+              host_max="$(jq -n --argjson limit "$INPUT_MAX_COST" --argjson part "$host_total" --argjson total "$total" '$limit * $part / $total * 10000 | floor / 10000')"
+              echo "With max_cost USD $INPUT_MAX_COST, the SDK batch may spend USD $sdk_max and the host batch USD $host_max." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          {
+            echo "sdk-max-cost=$sdk_max"
+            echo "host-max-cost=$host_max"
+          } >> "$GITHUB_OUTPUT"
+
+  preflight:
+    name: Preflight
+    needs: plan
+    # Always, also when the plan refused the run: what is true of staging, the catalog,
+    # the models and the hosts today is a result in itself.
+    if: ${{ !cancelled() }}
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+      COMPOSIO_USER_API_KEY: ${{ secrets.COMPOSIO_USER_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # Not configured in this repository yet. Until it is, the value is empty, preflight
+      # lists the name as absent, and the OpenRouter models are blocked (missing-credential).
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
+
+      # Preflight exits 1 when any check failed, and a missing key is a failed check. That
+      # is information for the summary, not a reason to stop: every other job blocks only
+      # the cells a missing key or a dead model actually affects. The step fails only
+      # when no report was written.
+      - name: Run preflight
+        run: |
+          set -uo pipefail
+          code=0
+          bun run src/bin.ts preflight --batch "preflight-$RUN" > /dev/null 2> "$RUNNER_TEMP/preflight.log" || code=$?
+          cat "$RUNNER_TEMP/preflight.log"
+          if [ ! -s "results/preflight-$RUN/preflight.json" ]; then
+            echo "::error::preflight wrote no report (exit $code)."
+            exit 1
+          fi
+          {
+            echo "## Preflight"
+            echo
+            echo '```text'
+            grep -E '^(ok|failed|skipped) ' "$RUNNER_TEMP/preflight.log" || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Scan the report before it is uploaded
+        run: bun -e "$SCAN_TREE" "results/preflight-$RUN"
+
+      - name: Upload preflight.json
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-preflight
+          path: ts/e2e-tests/first-task/results/preflight-${{ env.RUN }}/preflight.json
+          retention-days: 30
+          if-no-files-found: error
+
+  sdk-matrix:
+    name: SDK cells
+    needs: plan
+    if: ${{ needs.plan.outputs.sdk-cells != '0' }}
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # Not configured in this repository yet; see the preflight job.
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      SDK_ARGS: ${{ needs.plan.outputs.sdk-args }}
+      SDK_MAX_COST: ${{ needs.plan.outputs.sdk-max-cost }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Setup Python and uv
+        uses: ./.github/actions/setup-python-uv
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
+
+      # Exit 1 means some row failed, went stale or was not started, which is what the
+      # batch exists to measure. The step fails only when the batch produced no rows. A
+      # cell whose provider key is missing or whose model is gone is a blocked row. In
+      # record mode a row that failed live is promoted too, with its failed verdict, when
+      # its recording replays to the same failure.
+      - name: Run the SDK cells
+        # Shorter than the job, so a batch that runs out of time still uploads its rows.
+        timeout-minutes: 210
+        run: |
+          set -uo pipefail
+          read -r -a args <<< "$SDK_ARGS"
+          if [ -n "$SDK_MAX_COST" ]; then args+=(--max-cost "$SDK_MAX_COST"); fi
+          code=0
+          bun run src/bin.ts run --mode "$MODE" --batch "sdk-$RUN" "${args[@]}" > "$RUNNER_TEMP/run.json" || code=$?
+          if [ ! -s "results/sdk-$RUN/rows.jsonl" ]; then
+            echo "::error::the batch wrote no rows (exit $code)."
+            exit 1
+          fi
+          {
+            echo "## SDK cells (\`$MODE\`)"
+            echo
+            echo '```json'
+            jq '{counts, spent, notStartedForBudget}' "$RUNNER_TEMP/run.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Cells promote their bundles concurrently and each rewrites fixtures/index.json
+      # from what is on disk at that moment, so the index is rebuilt once at the end.
+      - name: Rebuild the bundle index
+        if: ${{ env.MODE == 'record' }}
+        run: |
+          bun -e "
+          import { Effect } from 'effect';
+          import * as BunServices from '@effect/platform-bun/BunServices';
+          import { rebuildIndex } from './src/fixtures/bundle';
+          await Effect.runPromise(rebuildIndex('fixtures').pipe(Effect.provide(BunServices.layer)));
+          "
+
+      # The provider and Composio keys are in this job's environment, so the scan also
+      # compares every file with their values.
+      - name: Scan rows, traces and bundles before they are uploaded
+        id: scan
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          bun -e "$SCAN_TREE" "results/sdk-$RUN"
+          bun -e "$SCAN_TREE" fixtures
+
+      - name: Upload rows, matrix and sanitized traces
+        if: ${{ always() && steps.scan.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-rows-sdk
+          path: ts/e2e-tests/first-task/results/sdk-${{ env.RUN }}/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload the recorded bundle set
+        if: ${{ env.MODE == 'record' && steps.scan.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-fixtures
+          path: ts/e2e-tests/first-task/fixtures/
+          retention-days: 30
+          if-no-files-found: error
+
+  hosts:
+    name: Host cells
+    needs: plan
+    if: ${{ needs.plan.outputs.host-cells != '0' }}
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+      COMPOSIO_USER_API_KEY: ${{ secrets.COMPOSIO_USER_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # Not configured in this repository yet; see the preflight job. Pi is the host it blocks.
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      HOST_ARGS: ${{ needs.plan.outputs.host-args }}
+      HOST_MAX_COST: ${{ needs.plan.outputs.host-max-cost }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
+
+      # The Composio CLI logs in with a user key only. Without one the suite writes a
+      # blocked row (missing-credential, naming the key) for every cell that needs the
+      # login, before it installs or calls anything for that cell. The first-run cells run
+      # logged out on purpose and need only their provider key.
+      - name: Note a missing Composio user key
+        if: ${{ env.COMPOSIO_USER_API_KEY == '' }}
+        run: |
+          echo "::warning::COMPOSIO_USER_API_KEY is not set: host cells that need a Composio login are written as blocked rows."
+          echo "COMPOSIO_USER_API_KEY is not set. Host cells that need a Composio login are blocked rows (\`missing-credential\`); the logged-out first-run cells still run." >> "$GITHUB_STEP_SUMMARY"
+
+      # Each host comes from mise at the version the config pins and joins PATH only when
+      # the executable reports that version. A host that cannot be installed or reports
+      # another version is left out; the suite then tries its own install and, failing
+      # that, blocks the host's rows (host-not-installed, or host-version-mismatch for a
+      # host that reports another version). It checks the version again before every cell.
+      # A failure of Composio's own installer, CLI or plugin setup inside a cell is a failed
+      # row at the setup step, not a blocked one.
+      - name: Install the pinned host CLIs
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+          # The repository's mise.lock does not list the hosts.
+          MISE_LOCKED: '0'
+          MISE_YES: '1'
+        run: |
+          set -uo pipefail
+          bun -e "import config from './first-task.config.ts'; for (const host of config.hosts) console.log(host.binary, host.version)" > "$RUNNER_TEMP/hosts.txt"
+          {
+            echo "## Host CLIs"
+            echo
+            echo "| Host | Pinned | Reported |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cd "$RUNNER_TEMP"
+          while read -r binary version; do
+            if ! path="$(mise x "${binary}@${version}" -- sh -c "command -v ${binary}" | tail -n 1)" || [ ! -x "$path" ]; then
+              echo "::warning::mise could not install ${binary}@${version}."
+              echo "| \`$binary\` | $version | not installed |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            reported="$("$path" --version 2>&1 < /dev/null | head -n 1)"
+            echo "| \`$binary\` | $version | $reported |" >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$reported" != *"$version"* ]]; then
+              echo "::warning::${binary} reports '${reported}'; the config pins ${version}."
+              continue
+            fi
+            dirname "$path" >> "$GITHUB_PATH"
+          done < "$RUNNER_TEMP/hosts.txt"
+
+      # Host cells are never recorded, so record mode runs them exactly as live does. The
+      # batch also holds the cli-direct control rows, which run before the model cells.
+      - name: Run the host cells
+        # Shorter than the job, so a batch that runs out of time still uploads its rows.
+        timeout-minutes: 150
+        run: |
+          set -uo pipefail
+          read -r -a args <<< "$HOST_ARGS"
+          if [ -n "$HOST_MAX_COST" ]; then args+=(--max-cost "$HOST_MAX_COST"); fi
+          code=0
+          bun run src/bin.ts run --mode "$MODE" --batch "hosts-$RUN" "${args[@]}" > "$RUNNER_TEMP/run.json" || code=$?
+          if [ ! -s "results/hosts-$RUN/rows.jsonl" ]; then
+            echo "::error::the batch wrote no rows (exit $code)."
+            exit 1
+          fi
+          {
+            echo "## Host cells (\`$MODE\`)"
+            echo
+            echo '```json'
+            jq '{counts, spent, notStartedForBudget}' "$RUNNER_TEMP/run.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Scan rows and traces before they are uploaded
+        id: scan
+        if: ${{ always() }}
+        run: bun -e "$SCAN_TREE" "results/hosts-$RUN"
+
+      - name: Upload rows, matrix and sanitized traces
+        if: ${{ always() && steps.scan.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-rows-hosts
+          path: ts/e2e-tests/first-task/results/hosts-${{ env.RUN }}/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  examples:
+    name: Published examples
+    needs: plan
+    if: ${{ github.event_name == 'schedule' || inputs.examples }}
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Setup Python and uv
+        uses: ./.github/actions/setup-python-uv
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
+
+      # The inventory loads the docs' own code-example extractor from docs/node_modules.
+      - name: Install docs dependencies
+        working-directory: docs
+        run: bun install --frozen-lockfile
+
+      # The published CLI blocks run against an installed binary, found where the installer
+      # puts it. Without one the suite runs the other examples and writes no row for a
+      # CLI block, so a failed install is a warning here, not a stop.
+      - name: Install the Composio CLI release the config pins
+        run: |
+          set -uo pipefail
+          read -r installer tag opt_out < <(bun -e "import config from './first-task.config.ts'; console.log(config.cli.installer, config.cli.releaseTag, config.cli.pluginOptOutEnv)")
+          if curl -fsSL --retry 3 -o "$RUNNER_TEMP/composio-install.sh" "$installer" \
+            && env "$opt_out=0" sh "$RUNNER_TEMP/composio-install.sh" "$tag" \
+            && reported="$("$HOME/.composio/composio" --version)" \
+            && [[ "$tag" == *"@$reported" ]]; then
+            echo "Installed $tag."
+          else
+            echo "::warning::$tag could not be installed and verified; the published CLI blocks are not run."
+            rm -rf "$HOME/.composio"
+          fi
+
+      # A failed example fails the job: published examples are contracts, unlike a model
+      # that gives a wrong answer in the matrix.
+      - name: Run the published examples
+        run: |
+          set -o pipefail
+          bun run src/bin.ts examples run | tee "$RUNNER_TEMP/examples.log"
+
+      - name: Append the coverage counts to the job summary
+        if: ${{ always() }}
+        run: |
+          {
+            echo "## Published examples"
+            echo
+            echo '```text'
+            grep -vE '^(blocked|excluded) ' "$RUNNER_TEMP/examples.log" || true
+            echo '```'
+            echo
+            sed -n '/^## Counts$/,/^## Source groups$/p' examples/coverage.md | sed '$d'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Example rows, their artifacts, the coverage report and the run summary are written
+      # through the suite's scanner. The example processes only ever hold a placeholder key;
+      # the scan compares the files with the real values of this job all the same.
+      - name: Scan the files to upload
+        id: guard
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          if [ -d results ]; then bun -e "$SCAN_TREE" results; fi
+          bun -e "$SCAN_TREE" examples
+
+      - name: Upload example rows and coverage
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-examples
+          path: |
+            ts/e2e-tests/first-task/results/examples-*/
+            ts/e2e-tests/first-task/examples/coverage.md
+            ts/e2e-tests/first-task/examples/run-summary.json
+          retention-days: 30
+          if-no-files-found: ignore
+
+  report:
+    name: Matrix report
+    needs: [plan, preflight, sdk-matrix, hosts, examples]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
+
+      # With a pattern, every artifact lands in a directory of its own name, and no match
+      # is not an error: a job that was skipped or uploaded nothing leaves nothing here.
+      - name: Download the rows of every batch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: first-task-rows-*
+          path: ${{ runner.temp }}/rows
+
+      - name: Download the example rows
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: first-task-examples
+          path: ${{ runner.temp }}/examples
+
+      # Each batch goes back under results/ with the name its rows carry, so the merged
+      # matrix can link every trace in the batch that holds it.
+      - name: Put the batches back under results/
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          batches=()
+          for kind in sdk hosts; do
+            from="$RUNNER_TEMP/rows/first-task-rows-$kind"
+            if [ -s "$from/rows.jsonl" ]; then
+              mv "$from" "results/$kind-$RUN"
+              batches+=("$kind-$RUN")
+            fi
+          done
+          # The examples artifact holds results/examples-<timestamp>/ as its job wrote it.
+          for from in "$RUNNER_TEMP"/examples/first-task-examples/results/examples-*/; do
+            if [ -s "${from}rows.jsonl" ]; then
+              name="$(basename "$from")"
+              mv "${from%/}" "results/$name"
+              batches+=("$name")
+            fi
+          done
+          if [ "${#batches[@]}" -eq 0 ]; then
+            echo "::error::no batch uploaded any rows."
+            exit 1
+          fi
+          (IFS=,; echo "BATCHES=${batches[*]}") >> "$GITHUB_ENV"
+
+      # The three commands exit 1 on a failed row, a reproduced finding or a listed defect.
+      # Those are results; the step fails only when the matrix could not be written.
+      - name: Render the merged matrix, the findings and the defects
+        run: |
+          set -uo pipefail
+          merged="results/merged-$RUN"
+          bun run src/bin.ts report --merge "$BATCHES" --out "$merged" > /dev/null || true
+          if [ ! -s "$merged/matrix.md" ]; then
+            echo "::error::matrix.md was not written."
+            exit 1
+          fi
+          bun run src/bin.ts findings --batch "$BATCHES" > "$merged/findings.txt" || true
+          bun run src/bin.ts defects --batch "$BATCHES" > "$merged/defects.txt" || true
+          {
+            # The per-row appendix starts at "## Rows"; it is in the artifact. What comes
+            # before it includes the defect list ("## Defects") and the observed rows.
+            sed '/^## Rows$/,$d' "$merged/matrix.md"
+            echo
+            echo "## Search Problem Map findings"
+            echo
+            echo '```text'
+            cat "$merged/findings.txt"
+            echo '```'
+            echo
+            echo "Each row's checks, evidence, trace and rerun command are in \`merged-$RUN/matrix.md\` of the \`first-task-report\` artifact, next to \`defects.txt\` and the batches it links to."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The merged matrix links traces as ../<batch>/traces/..., so the batches go with it.
+      - name: Upload the merged matrix with the batches it links to
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-report
+          path: ts/e2e-tests/first-task/results/
+          retention-days: 30
+          if-no-files-found: error
+
+  publish-fixtures:
+    name: Open a pull request with refreshed bundles
+    needs: sdk-matrix
+    # Only from next, and only for a recording: the weekly run, or a record dispatch that
+    # asks for it. Nothing here pushes to a protected branch.
+    if: >-
+      ${{ github.ref == 'refs/heads/next'
+      && (github.event_name == 'schedule' || (inputs.publish_fixtures && inputs.mode == 'record')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Setup Python and uv
+        uses: ./.github/actions/setup-python-uv
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile
+
+      # The artifact is the whole bundle set as the recording job left it, so the directory
+      # is replaced, not merged into.
+      - name: Remove the checked-out bundle set
+        run: rm -rf fixtures
+
+      - name: Download the recorded bundle set
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: first-task-fixtures
+          path: ts/e2e-tests/first-task/fixtures
+
+      # This job holds no provider or Composio key, so the scan is by pattern; the
+      # recording job already compared the same files with the key values.
+      - name: Scan the bundle set
+        run: bun -e "$SCAN_TREE" fixtures
+
+      # What the replay workflow will ask of the pull request, asked here first.
+      - name: Replay the bundle set without keys
+        run: bun test test/replay.test.ts test/run-zero-accounts.test.ts
+
+      - name: Check for changes
+        id: changes
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain -- ts/e2e-tests/first-task/fixtures)" ]; then
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+            echo "No bundle changed."
+          else
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+            git status --short -- ts/e2e-tests/first-task/fixtures
+          fi
+
+      - name: Generate GitHub App token
+        id: app-token
+        if: steps.changes.outputs.has_changes == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
+          # The token can push the one branch and open the pull request, nothing more.
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Create Pull Request
+        if: steps.changes.outputs.has_changes == 'true'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          commit-message: 'test(e2e): refresh first-task replay bundles'
+          title: 'test(e2e): refresh first-task replay bundles'
+          body: |
+            ## Summary
+            Replay bundles recorded by the weekly first-task batch against staging:
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            A bundle is in this pull request only because its cell was graded live and its
+            recording then replayed to the same verdict without keys. The set was scanned
+            for secrets in the job that held the keys and again before this pull request
+            was opened, and every bundle replayed to its recorded verdict.
+
+            A cell that failed live has a bundle that records the failed verdict. Its
+            replay fails on the same checks, which keeps the replay check green while the
+            matrix shows the row as failed. A cell that was blocked or could not be
+            recorded keeps its old bundle, which goes stale once it is older than
+            `recording.maxAgeDays` in the config. See "Replay bundles" in
+            `ts/e2e-tests/first-task/README.md` for what to do then.
+          branch: chore/first-task-refresh-bundles
+          base: next
+          add-paths: |
+            ts/e2e-tests/first-task/fixtures/**
+
+  report-failure:
+    needs: [plan, preflight, sdk-matrix, hosts, examples, report, publish-fixtures]
+    if: failure() && github.event_name == 'schedule'
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-workflow-failure.yml

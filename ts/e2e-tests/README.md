@@ -23,6 +23,7 @@ ts/e2e-tests/
 │   │   ├── types.ts                         # TypeScript type definitions
 │   │   └── volume.ts                        # Docker volume management
 │   └── README.md                            # Utils documentation
+├── first-task/                              # First-task suite: models, SDKs, and coding-agent hosts against staging (Bun, no Docker)
 ├── runtimes/
     ├── node/                                # Node.js runtime tests
     │   ├── cjs-basic/                       # Node.js 22 require(esm) interop tests
@@ -102,6 +103,18 @@ To run with a specific CLI version:
 ```bash
 COMPOSIO_E2E_CLI_VERSION=0.1.24 pnpm test:e2e:cli
 ```
+
+### First-task Suite Only
+
+The first-task suite does not use Docker. `pnpm test:e2e` runs its keyless tests, which include a replay of every committed recording. Run its commands from `ts/e2e-tests/first-task`:
+
+```bash
+bun test                      # keyless tests
+bun run src/bin.ts run        # replay the matrix from committed recordings, no keys
+bun run src/bin.ts plan       # list the cells of a live run and estimate their cost
+```
+
+Live runs target staging and cost money. See [`first-task/README.md`](./first-task/README.md) for the commands, credentials, and report format.
 
 ## Adding New Tests
 
