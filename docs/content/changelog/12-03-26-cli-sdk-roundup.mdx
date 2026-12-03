@@ -1,0 +1,43 @@
+---
+title: 'composio-google deprecation, new TypeScript provider packages, and CLI setup fixes'
+description: 'Migrate Python composio-google to composio-gemini before the Dec 8 removal release, try the new @composio/google-adk and @composio/eve packages, and get two CLI 0.6.5 fixes for agent setup and search.'
+date: '2026-12-03'
+---
+
+This roundup covers what the CLI and SDK releases since November 22 changed that earlier entries did not spell out. The [tool execution webhooks](/changelog/11-25-26-tool-execution-webhooks) entry covers signed webhooks for tool and proxy calls, [CLI 0.6.4](/changelog/11-25-26-cli-0-6-4) and [CLI 0.6.5](/changelog/12-01-26-cli-0-6-5) cover the rest of those CLI releases, and the SDK release entries for [0.32.0 and 0.35.0](/changelog/11-25-26-sdk-45520260753) and [0.33.0 and 0.35.1](/changelog/12-02-26-sdk-46950765006) list every package version.
+
+### Deprecation
+
+<Callout type="warn">
+  Python `composio-google` is deprecated and will no longer be published after an SDK release on or
+  after December 8, 2026. Migrate to `composio-gemini`.
+</Callout>
+
+`composio-google` depends on Google's deprecated Vertex AI generative module, `vertexai.generative_models`. `composio-gemini` uses Google's `google-genai` SDK, which supports both Vertex AI and the Gemini API. Versions already on PyPI stay installable. The TypeScript `@composio/google` package and `composio-gemini` are not affected.
+
+To migrate, replace the package, switch the provider, and create the model client with `google-genai`:
+
+```bash
+pip uninstall composio-google
+pip install composio composio-gemini google-genai
+```
+
+See the [migration guide](https://github.com/ComposioHQ/composio/issues/5642) for a before and after example, and [Google providers](/docs/providers/google) for the provider docs.
+
+### What's new
+
+- **`@composio/google-adk` 0.1.0.** A new TypeScript package that exposes Composio tools as Agent Development Kit function tools. It requires `@google/adk` 2.5 or later.
+- **`@composio/eve` 0.1.0.** A new TypeScript package for the eve agent framework. eve rebuilds the tools after a restart, so a tool call that is waiting for approval resumes in the new process. It replaces the `@composio/experimental/eve` export, which `@composio/experimental` 0.3.0 removed. Change imports from `@composio/experimental/eve` to `@composio/eve`. See the [Eve provider guide](/docs/providers/eve).
+
+### Bug fixes
+
+- **Agent setup no longer hangs on stdin.** `composio setup` now gives the Claude Code and Codex commands it runs an empty stdin, so installing Composio from inside an agent turn no longer waits for input that never arrives.
+- **Search skips connection prompts for instant-account tools.** `composio search` no longer suggests `composio link` for a tool that runs on a Composio instant account. It still suggests it when the tool is not on the instant-account allowlist. See [Instant tools](/docs/instant-tools).
+
+### In preview
+
+These builds are pre-releases and may change before a stable release. Pin the exact version if you try them.
+
+- **CLI `0.6.6-beta.607`.** Compressed macOS and Linux CLI bundles are about 30% smaller. In the pilot build, a macOS ARM64 release archive weighs 27.8 MiB compressed instead of 42.1 MiB.
+- **`@composio/convex` `0.1.0-canary.10`.** A Convex component for Composio, with the [Convex provider guide](/docs/providers/convex).
+- **Python `composio` `1.0.0.dev10`.** Adds `AsyncComposio` for asyncio applications. Open the client with `async with` and await SDK calls such as session creation and tool execution. Applications that use `Composio` keep working.
