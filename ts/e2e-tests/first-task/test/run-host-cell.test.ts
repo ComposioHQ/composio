@@ -123,6 +123,7 @@ describe('a published setup that failed', () => {
     ['composio-installer', 'the published installer exited 3'],
     ['composio-binary', 'the installer exited 0 but left no ~/.composio/composio'],
     ['composio-version', '`composio --version` exited 2 through the installed entry point'],
+    ['composio-binary-checksum', 'the installed executable hashes to aa; the release holds bb'],
     ['release-checksum', 'the archive hashes to aa, the release publishes bb'],
     [
       'plugin-setup',

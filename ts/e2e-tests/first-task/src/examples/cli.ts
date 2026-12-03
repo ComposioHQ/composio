@@ -3,11 +3,15 @@
  *
  *   bun run src/examples/cli.ts check [--strict]   compare the working tree with the lock
  *   bun run src/examples/cli.ts update             rewrite the lock, coverage.md, existing-checks.md
- *   bun run src/examples/cli.ts run [--only a,b] [--max-cost usd]
+ *   bun run src/examples/cli.ts run [--only a,b] [--max-cost usd] [--static-report-only]
  *                                                  execute examples, then refresh coverage.md
  *
  * --only takes run plan IDs, `plan@model` for one execution of an LLM example, or a group:
  * typescript, python, cli, installer, offline, static (the published-dependency type-check).
+ * Any other name, or an empty list, exits 2 with the valid names before anything runs.
+ * run exits 1 when an example row failed or a snippet failed the type-check;
+ * --static-report-only prints and records type-check failures and leaves them out of the
+ * exit code.
  * check exits 1 on an unclassified, disappeared or changed block and on a source group that
  * yields nothing; --strict also fails on a published block the lock does not hold yet and on
  * a runnable snippet that nothing executes.
@@ -18,6 +22,7 @@
 import * as BunRuntime from '@effect/platform-bun/BunRuntime';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { Console, Effect, FileSystem, Layer, Option, Schema } from 'effect';
+import type { Row } from '../domain';
 import { LiveHttpClient, ProvenOrigin } from '../endpoints';
 import { scrubbedWrite } from '../scan/index';
 import { RunSummary, mergeSummaries, renderCoverage, summarize } from './coverage';
@@ -32,6 +37,7 @@ import {
   runSuiteExamples,
   runTarget,
 } from './suite';
+import type { StaticResult } from './typecheck';
 
 const readSummary = (file: string) =>
   Effect.gen(function* () {
@@ -99,14 +105,39 @@ export const examplesUpdate = Effect.gen(function* () {
   return unclassified > 0 ? 1 : 0;
 });
 
-export const examplesRun = (only: ReadonlyArray<string> | undefined, limits: SuiteRunLimits = {}) =>
+export interface ExamplesRunOptions extends SuiteRunLimits {
+  /** Type-check failures are printed and recorded, and stay out of the exit code. */
+  readonly staticReportOnly?: boolean;
+}
+
+/**
+ * The exit code of `examples run`: 1 when an example row failed, or when a snippet failed
+ * the published-dependency type-check and those failures are not report-only. `checked` is
+ * null when the type-check was not selected.
+ */
+export const runExitCode = (
+  rows: ReadonlyArray<Pick<Row, 'status'>>,
+  checked: ReadonlyArray<Pick<StaticResult, 'status'>> | null,
+  staticReportOnly: boolean
+): 0 | 1 => {
+  const failedRow = rows.some(row => row.status === 'failed');
+  const failedCheck =
+    !staticReportOnly && (checked ?? []).some(result => result.status === 'failed');
+  return failedRow || failedCheck ? 1 : 0;
+};
+
+export const examplesRun = (
+  only: ReadonlyArray<string> | undefined,
+  options: ExamplesRunOptions = {}
+) =>
   Effect.gen(function* () {
+    const staticReportOnly = options.staticReportOnly ?? false;
     const files = yield* examplePaths;
     const loaded = yield* loadSuiteInventory;
     const { rows, repoSha, ranAt, rowsFile, checked } = yield* runSuiteExamples(
       loaded,
       only,
-      limits
+      options
     );
     const ran = summarize(rows, { ranAt, repoSha, environment: runTarget.environment });
     const summary = mergeSummaries(
@@ -117,8 +148,10 @@ export const examplesRun = (only: ReadonlyArray<string> | undefined, limits: Sui
     yield* writeOutputs(loaded, summary);
     if (checked !== null) {
       const failed = checked.filter(result => result.status === 'failed');
+      const note =
+        failed.length > 0 && staticReportOnly ? ' (reported only, not in the exit code)' : '';
       yield* Console.log(
-        `published-dependency type-check: ${checked.length} snippets, ${failed.length} failing`
+        `published-dependency type-check: ${checked.length} snippets, ${failed.length} failing${note}`
       );
     }
     for (const row of rows) {
@@ -128,8 +161,13 @@ export const examplesRun = (only: ReadonlyArray<string> | undefined, limits: Sui
       yield* Console.log(`${row.status.padEnd(8)} ${row.case.id}${why}${blocked}`);
     }
     yield* Console.log(`rows: ${rowsFile}`);
-    return rows.some(row => row.status === 'failed') ? 1 : 0;
-  });
+    return runExitCode(rows, checked, staticReportOnly);
+  }).pipe(
+    // A name --only does not know is a usage error: nothing ran, and the message lists the valid names.
+    Effect.catchTag('first-task/examples/UnknownSelectionError', error =>
+      Console.error(error.message).pipe(Effect.as(2))
+    )
+  );
 
 // Everything below runs only when this file is the entry point; `src/bin.ts` imports the commands.
 const [command, ...flags] = import.meta.main ? process.argv.slice(2) : [];
@@ -141,14 +179,17 @@ const maxCostAt = flags.indexOf('--max-cost');
 const maxCost = maxCostAt >= 0 ? Number(flags[maxCostAt + 1]) : Number.NaN;
 
 const usage = Console.log(
-  'Usage: bun run src/examples/cli.ts <check [--strict] | update | run [--only a,b] [--max-cost usd]>'
+  'Usage: bun run src/examples/cli.ts <check [--strict] | update | run [--only a,b] [--max-cost usd] [--static-report-only]>'
 ).pipe(Effect.as(2));
 
 const program = Effect.gen(function* () {
   if (command === 'check') return yield* examplesCheck(flags.includes('--strict'));
   if (command === 'update') return yield* examplesUpdate;
   if (command === 'run') {
-    return yield* examplesRun(only, Number.isFinite(maxCost) ? { maxCostUsd: maxCost } : {});
+    return yield* examplesRun(only, {
+      ...(Number.isFinite(maxCost) ? { maxCostUsd: maxCost } : {}),
+      staticReportOnly: flags.includes('--static-report-only'),
+    });
   }
   return yield* usage;
 });

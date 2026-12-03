@@ -1,14 +1,15 @@
 /**
  * How LLM examples meet the configured models, without a key or the network: which executions
  * a plan stands for, that an execution which cannot run is still a row saying why, how a
- * provider refusal is told apart from a failing example, and that rows reach the disk scrubbed.
+ * provider refusal is told apart from a failing example, that a name `--only` does not know
+ * stops the run, and that rows reach the disk scrubbed.
  */
 import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as BunServices from '@effect/platform-bun/BunServices';
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Result } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { firstTaskConfig } from '../src/config';
 import type { Row } from '../src/domain';
@@ -24,12 +25,16 @@ import {
 import type { CapturedExchange } from '../src/examples/proxy';
 import {
   type RunTarget,
+  RUN_GROUPS,
+  UnknownSelectionError,
+  checkSelection,
   providerBlock,
   runExamples,
   sameModel,
+  selectableIds,
   writeExampleRows,
 } from '../src/examples/run';
-import { runTarget } from '../src/examples/suite';
+import { runSuiteExamples, runTarget } from '../src/examples/suite';
 import { findings } from '../src/scan/index';
 import { Endpoints, HostError, ModelError, SdkDriverError } from '../src/services';
 import { block, context } from './fixtures/examples/blocks';
@@ -290,6 +295,90 @@ describe('executions that cannot run are still rows', () => {
     const rows = await run(['program.python.openai-responses-demo@o-small'], 0);
     expect(rows[0]?.status).toBe('blocked');
     expect(rows[0]?.blocked?.reason).toBe('budget-exhausted');
+  });
+});
+
+describe('names --only takes', () => {
+  const OFFLINE = 'docs/content/docs/offline-fixture.mdx';
+  const withOffline = buildInventory(
+    [
+      block({
+        path: OFFLINE,
+        language: 'python',
+        code: 'import json\n\nprint(json.dumps({"answer": 42}))',
+      }),
+    ],
+    context
+  );
+  const offlineEntry = withOffline.entries.find(
+    entry => entry.coverage.detail === 'offline-fixture'
+  );
+  const valid = { groups: [...RUN_GROUPS, 'static'], ids: selectableIds(withOffline, TARGET) };
+  const check = (only: ReadonlyArray<string> | undefined) =>
+    Effect.runSync(Effect.result(checkSelection(only, valid)));
+
+  test('the IDs are every plan, every execution of an LLM plan, and every offline snippet', () => {
+    expect(offlineEntry).toBeDefined();
+    expect(valid.ids).toEqual(expect.arrayContaining(RUN_PLANS.map(plan => plan.id)));
+    expect(valid.ids).toContain('program.python.openai-responses-demo@o-missing');
+    expect(valid.ids).toContain(`program.python.openai-responses-demo@${AS_PUBLISHED}`);
+    expect(valid.ids).toContain(`offline.${offlineEntry?.id}`);
+    expect(new Set(valid.ids).size).toBe(valid.ids.length);
+  });
+
+  test('no selection, a group, a plan, one execution and one offline snippet are accepted', () => {
+    for (const only of [
+      undefined,
+      ['typescript', 'python', 'cli', 'installer', 'offline', 'static'],
+      ['docs.unattended-authentication.python'],
+      ['program.python.openai-responses-demo@o-small', 'static'],
+      [`offline.${offlineEntry?.id}`],
+    ]) {
+      expect(Result.isSuccess(check(only))).toBe(true);
+    }
+  });
+
+  test('a mistyped name fails with the names it does not know and every valid name', () => {
+    const result = check(['typescript', 'typescrit', 'program.python.openai-responses-demo@nope']);
+    if (!Result.isFailure(result)) throw new Error('the selection was accepted');
+    expect(result.failure).toBeInstanceOf(UnknownSelectionError);
+    expect(result.failure.unknown).toEqual([
+      'typescrit',
+      'program.python.openai-responses-demo@nope',
+    ]);
+    expect(result.failure.groups).toEqual(valid.groups);
+    expect(result.failure.ids).toEqual(valid.ids);
+    const lines = result.failure.message.split('\n');
+    expect(lines[0]).toBe(
+      '--only does not know: typescrit, program.python.openai-responses-demo@nope'
+    );
+    expect(lines[1]).toBe('groups: typescript, python, cli, installer, offline, static');
+    expect(lines).toContain('  docs.unattended-authentication.typescript');
+  });
+
+  test('an empty list fails too: it would select nothing', () => {
+    const result = check([]);
+    if (!Result.isFailure(result)) throw new Error('the selection was accepted');
+    expect(result.failure.unknown).toEqual([]);
+    expect(result.failure.message.split('\n')[0]).toBe('--only names nothing');
+  });
+
+  test('a batch given a mistyped name fails with the typed error instead of running nothing', async () => {
+    const result = await Effect.runPromise(
+      Effect.result(
+        runSuiteExamples(
+          { inventory, projections: [], generated: { apiOperations: 0, components: 0 } },
+          ['typescrit']
+        )
+      ).pipe(
+        Effect.provide(Keyless),
+        Effect.provide(FetchHttpClient.layer),
+        Effect.provide(BunServices.layer)
+      )
+    );
+    if (!Result.isFailure(result)) throw new Error('the batch ran');
+    expect(result.failure).toBeInstanceOf(UnknownSelectionError);
+    expect(result.failure.message).toContain('--only does not know: typescrit');
   });
 });
 

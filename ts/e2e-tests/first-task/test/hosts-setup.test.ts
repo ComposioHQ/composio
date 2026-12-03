@@ -5,14 +5,20 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { Effect, Layer } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import { firstTaskConfig, type HostConfig } from '../src/config';
 import { hostBlockOf, publishedSetupFailureOf } from '../src/hosts/blocked';
-import { createLayout, hostsCacheRoot, installCli, releaseArchiveName } from '../src/hosts/home';
+import {
+  createLayout,
+  hostsCacheRoot,
+  installCli,
+  releaseArchiveName,
+  releaseFacts,
+} from '../src/hosts/home';
 import { type HostInventory, pluginSetupFault } from '../src/hosts/inventory';
 import { blockFromHostError } from '../src/run/classify';
 import type { HostError } from '../src/services';
@@ -20,7 +26,12 @@ import type { HostError } from '../src/services';
 const claude = firstTaskConfig.hosts.find(host => host.id === 'claude') as HostConfig;
 const { installer, releaseTag } = firstTaskConfig.cli;
 const VERSION = releaseTag.replace(/^.*@/, '');
-const CELLS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map(name => `hosts-test-setup-${name}`);
+const CELLS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map(
+  name => `hosts-test-setup-${name}`
+);
+/** The executable the stand-in release publishes, which is also what a faithful installer leaves. */
+const RELEASED_BODY = `echo "${VERSION}"`;
+const RELEASED_BINARY = `#!/bin/sh\n${RELEASED_BODY}\n`;
 
 let scratch = '';
 let archive = new Uint8Array(new ArrayBuffer(0));
@@ -31,7 +42,7 @@ beforeAll(async () => {
   scratch = await mkdtemp(`${tmpdir()}/first-task-hosts-setup-`);
   const name = releaseArchiveName().replace(/\.zip$/, '');
   await mkdir(`${scratch}/zip/${name}`, { recursive: true });
-  await writeFile(`${scratch}/zip/${name}/composio`, '#!/bin/sh\necho stand-in\n');
+  await writeFile(`${scratch}/zip/${name}/composio`, RELEASED_BINARY);
   const zipped = Bun.spawnSync(['/usr/bin/zip', '-qr', `${scratch}/${name}.zip`, name], {
     cwd: `${scratch}/zip`,
   });
@@ -53,13 +64,14 @@ interface Published {
   readonly checksum?: string;
 }
 
-/** Serves the release assets and the installer; any other URL is a 404. */
-const published = (served: Published) =>
+/** Serves the release assets and the installer; any other URL is a 404. `requested` collects every URL asked for. */
+const published = (served: Published, requested: Array<string> = []) =>
   Layer.succeed(
     HttpClient.HttpClient,
     HttpClient.make((request, url) =>
       Effect.sync(() => {
         const target = url.toString();
+        requested.push(target);
         const reply = (body: BodyInit, status = 200) =>
           HttpClientResponse.fromWeb(request, new Response(body, { status }));
         if (target.endsWith('/checksums.txt')) {
@@ -116,12 +128,26 @@ const failureOf = async (cell: string, served: Published): Promise<HostError> =>
 
 describe("Composio's published setup failing is a product failure", () => {
   test('the stand-in release and installer install cleanly, so the failures below are the planted ones', async () => {
-    const result = await install('a', { installer: installing(`echo "${VERSION}"`) });
+    const result = await install('a', { installer: installing(RELEASED_BODY) });
     expect(result._tag).toBe('Success');
     if (result._tag === 'Success') {
-      expect(result.success).toMatchObject({ releaseTag, version: VERSION });
+      expect(result.success).toMatchObject({
+        releaseTag,
+        version: VERSION,
+        binarySha256: sha256(new TextEncoder().encode(RELEASED_BINARY)),
+        binaryMatchesRelease: true,
+      });
       expect(result.success.release.archiveMatchesChecksum).toBe(true);
     }
+  });
+
+  test('a finished run keeps its logs and gives its home back', async () => {
+    const result = await install('j', { installer: installing(RELEASED_BODY) });
+    if (result._tag !== 'Success') throw new Error('setup j was expected to succeed');
+    const run = result.success.binaryPath.replace(/\/home\/\.composio\/composio$/, '');
+    expect(run.startsWith(`${hostsCacheRoot}/hosts-test-setup-j/`)).toBe(true);
+    expect(await readdir(run)).toEqual(['logs']);
+    expect(await readdir(`${run}/logs`)).toEqual(['composio-installer.log']);
   });
 
   test('the installer exits non-zero', async () => {
@@ -157,14 +183,54 @@ describe("Composio's published setup failing is a product failure", () => {
     expect(error.kind).toBe('setup-failed');
   });
 
+  test('the installed CLI reports the version asked for and is not the released executable', async () => {
+    const other = `${RELEASED_BODY}\n# built from other sources`;
+    const error = await failureOf('i', { installer: installing(other) });
+    const block = publishedSetupFailureOf(error);
+    expect(block).toMatchObject({ step: 'composio-binary-checksum', publishedSetup: true });
+    expect(block?.observed).toContain(sha256(new TextEncoder().encode(`#!/bin/sh\n${other}\n`)));
+    expect(block?.observed).toContain(sha256(new TextEncoder().encode(RELEASED_BINARY)));
+    expect(error.kind).toBe('setup-failed');
+  });
+
   test('the release archive does not match its published checksum', async () => {
     const error = await failureOf('f', {
-      installer: installing(`echo "${VERSION}"`),
+      installer: installing(RELEASED_BODY),
       checksum: 'f'.repeat(64),
     });
     const block = publishedSetupFailureOf(error);
     expect(block).toMatchObject({ step: 'release-checksum' });
     expect(block?.observed).toContain(sha256(archive));
+  });
+});
+
+describe('the release checked by cells that start together', () => {
+  test('is downloaded once, and every cell reads the same facts', async () => {
+    const cacheRoot = `${scratch}/release-shared`;
+    const requested: Array<string> = [];
+    const facts = await Effect.runPromise(
+      Effect.all(
+        Array.from({ length: 6 }, () => releaseFacts(claude.id, cacheRoot)),
+        { concurrency: 'unbounded' }
+      ).pipe(
+        Effect.provide(Layer.mergeAll(BunServices.layer, published({ installer: null }, requested)))
+      )
+    );
+    expect(facts).toHaveLength(6);
+    for (const each of facts) {
+      expect(each).toEqual({
+        releaseTag,
+        archiveName: releaseArchiveName(),
+        checksumLine: `${sha256(archive)}  ${releaseArchiveName()}`,
+        archiveSha256: sha256(archive),
+        archiveMatchesChecksum: true,
+        binarySha256: sha256(new TextEncoder().encode(RELEASED_BINARY)),
+      });
+    }
+    expect(requested.filter(target => target.endsWith(`/${releaseArchiveName()}`))).toHaveLength(1);
+    // Nothing of the preparation is left next to the cached facts.
+    const [tag] = await readdir(`${cacheRoot}/release`);
+    expect(await readdir(`${cacheRoot}/release/${tag}`)).toEqual(['facts.json']);
   });
 });
 

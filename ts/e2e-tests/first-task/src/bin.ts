@@ -609,7 +609,7 @@ const examples = Command.make('examples').pipe(
       {
         only: Flag.String('only').pipe(
           Flag.withDescription(
-            'Run plan IDs, plan@model, or: typescript, python, cli, installer, offline, static'
+            'Comma-separated run plan IDs, plan@model, or: typescript, python, cli, installer, offline, static. Any other name exits 2 and lists the valid ones'
           ),
           Flag.optional
         ),
@@ -619,6 +619,12 @@ const examples = Command.make('examples').pipe(
           ),
           Flag.optional
         ),
+        staticReportOnly: Flag.Boolean('static-report-only').pipe(
+          Flag.withDescription(
+            'Print and record type-check failures without counting them in the exit code'
+          ),
+          Flag.withDefault(false)
+        ),
       },
       Effect.fn(function* (flags) {
         const limits = Option.match(flags.maxCost, {
@@ -626,10 +632,17 @@ const examples = Command.make('examples').pipe(
           onSome: maxCostUsd => ({ maxCostUsd }),
         });
         yield* exitWith(
-          yield* examplesRun(listOf(flags.only), limits).pipe(Effect.provide(ExamplesLive))
+          yield* examplesRun(listOf(flags.only), {
+            ...limits,
+            staticReportOnly: flags.staticReportOnly,
+          }).pipe(Effect.provide(ExamplesLive))
         );
       })
-    ).pipe(Command.withDescription('Execute examples, then refresh coverage.md')),
+    ).pipe(
+      Command.withDescription(
+        'Execute examples and type-check snippets, then refresh coverage.md. Exits 1 when an example or a type-check failed'
+      )
+    ),
   ])
 );
 
