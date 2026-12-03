@@ -22821,9 +22821,6 @@
                         "description": "App name shown to end users on the hosted Connect Link page, up to 75 characters. The page shows Composio when omitted.",
                         "example": "Acme Assistant"
                       },
-                      "mask_secret_keys_in_connected_account": {
-                        "type": "boolean"
-                      },
                       "log_visibility_setting": {
                         "type": "string",
                         "enum": [
