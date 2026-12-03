@@ -52,6 +52,7 @@
   },
   "gitHead": "4fae6e54d5c150fba955cc5fa314281da5a1e064",
   "dependencies": {
-    "@composio/json-schema-to-zod": "workspace:*"
+    "@composio/json-schema-to-zod": "workspace:*",
+    "dequal": "^2.0.3"
   }
 }

@@ -1935,6 +1935,9 @@ importers:
       '@composio/json-schema-to-zod':
         specifier: workspace:*
         version: link:../../json-schema-to-zod
+      dequal:
+        specifier: ^2.0.3
+        version: 2.0.3
     devDependencies:
       '@composio/core':
         specifier: workspace:*

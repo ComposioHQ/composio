@@ -388,6 +388,122 @@ describe('OpenAIResponsesProvider', () => {
       );
     });
 
+    it('uses the original strict schema when a later fetch changes null semantics', async () => {
+      const strictProvider = new OpenAIResponsesProvider({ strict: true });
+      strictProvider._setExecuteToolFn(mockExecuteToolFn);
+      const original = strictProvider.wrapTools([
+        {
+          ...mockTool,
+          inputParameters: { type: 'object', properties: { label: { type: 'string' } } },
+        },
+      ]);
+      // Equivalent re-fetches can keep using the no-options overload.
+      strictProvider.wrapTool({
+        ...mockTool,
+        inputParameters: { properties: { label: { type: 'string' } }, type: 'object' },
+      });
+      const call: OpenAI.Responses.ResponseFunctionToolCall = {
+        type: 'function_call',
+        id: 'fc-earlier',
+        call_id: 'call-earlier',
+        name: mockTool.slug,
+        arguments: '{"label":null}',
+      };
+
+      await strictProvider.executeToolCall('test-user', call);
+      expect(mockExecuteToolFn).toHaveBeenCalledWith(
+        mockTool.slug,
+        expect.objectContaining({ arguments: {} }),
+        undefined
+      );
+
+      const later = strictProvider.wrapTools([
+        {
+          ...mockTool,
+          inputParameters: {
+            type: 'object',
+            properties: { label: { type: ['string', 'null'] } },
+            required: ['label'],
+          },
+        },
+      ]);
+      expect(later[0]?.parameters).toEqual(original[0]?.parameters);
+      await expect(strictProvider.executeToolCall('test-user', call)).rejects.toThrow(
+        'Pass the original declarations in options.tools'
+      );
+      await expect(
+        strictProvider.executeToolCall('test-user', call, { tools: [{ ...original[0]! }] })
+      ).rejects.toThrow('Pass the original declaration');
+      expect(mockExecuteToolFn).toHaveBeenCalledTimes(1);
+
+      await strictProvider.executeToolCall('test-user', call, {
+        tools: original,
+        connectedAccountId: 'conn-123',
+      });
+      expect(mockExecuteToolFn).toHaveBeenLastCalledWith(
+        mockTool.slug,
+        {
+          arguments: {},
+          userId: 'test-user',
+          connectedAccountId: 'conn-123',
+          customAuthParams: undefined,
+        },
+        undefined
+      );
+
+      const session = {
+        execute: vi.fn().mockResolvedValue({
+          data: { label: null },
+          error: null,
+          logId: 'log-later',
+          resultType: 'completed',
+        }),
+      };
+      const response = { output: [call] } as OpenAI.Responses.Response;
+      const results = await strictProvider.handleResponse(session, response, { tools: later });
+      expect(session.execute).toHaveBeenCalledExactlyOnceWith(mockTool.slug, { label: null });
+      expect(results).toEqual([
+        expect.objectContaining({
+          type: 'function_call_output',
+          call_id: 'call-earlier',
+          status: 'completed',
+        }),
+      ]);
+    });
+
+    it('uses a non-strict fallback declaration without restoring strict null placeholders', async () => {
+      const strictProvider = new OpenAIResponsesProvider({ strict: true });
+      strictProvider._setExecuteToolFn(mockExecuteToolFn);
+      const source = {
+        type: 'object',
+        properties: { label: { type: 'string' } },
+      };
+      strictProvider.wrapTool({ ...mockTool, inputParameters: source });
+      const fallback = strictProvider.wrapTool({
+        ...mockTool,
+        inputParameters: { ...source, additionalProperties: true },
+      });
+      expect(fallback.strict).toBe(false);
+
+      const call: OpenAI.Responses.ResponseFunctionToolCall = {
+        type: 'function_call',
+        call_id: 'call-fallback',
+        name: mockTool.slug,
+        arguments: '{"label":null}',
+      };
+      const results = await strictProvider.handleToolCalls('test-user', [call], {
+        tools: [fallback],
+      });
+      expect(results).toEqual([
+        expect.objectContaining({ call_id: 'call-fallback', status: 'completed' }),
+      ]);
+      expect(mockExecuteToolFn).toHaveBeenCalledWith(
+        mockTool.slug,
+        expect.objectContaining({ arguments: { label: null } }),
+        undefined
+      );
+    });
+
     it('should coerce empty-string arguments to an empty object (issue #2406)', async () => {
       const toolCall = {
         id: 'call-123',
@@ -521,16 +637,7 @@ describe('OpenAIResponsesProvider', () => {
 
       const results = await provider.handleToolCalls(userId, toolCalls);
 
-      expect(executeToolCallSpy).toHaveBeenCalledWith(
-        userId,
-        {
-          id: 'call-123',
-          name: 'test-tool',
-          arguments: JSON.stringify({ input: 'test-value' }),
-        },
-        undefined,
-        undefined
-      );
+      expect(executeToolCallSpy).toHaveBeenCalledWith(userId, toolCalls[0], undefined, undefined);
       expect(results).toEqual([
         {
           call_id: 'call-123',
