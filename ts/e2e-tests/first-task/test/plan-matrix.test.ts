@@ -16,6 +16,7 @@ import {
   type CostAssumptions,
 } from '../src/plan';
 import { RUN_CASES } from '../src/run/cells';
+import { cellOf } from './run-support';
 
 const SHARED: CaseDescriptor = { id: 'hn-research', split: 'dev', needsModel: true };
 
@@ -137,6 +138,51 @@ describe('planMatrix', () => {
       filters: { row: 'hn-research__staging__host-agy-default__gemini-4-neon__t1' },
     });
     expect(one.cells.map(cell => surfaceKey(cell.surface))).toEqual(['host-agy-default']);
+  });
+
+  test('a row filter plans the trial its row ID names, whatever the trial count', () => {
+    // What a rerun command carries: the row and no `--trials`.
+    const rowId = 'hn-research__staging__sdk-typescript__haiku-5.5__t2';
+    const second = planMatrix([SHARED], { filters: { row: rowId } });
+    expect(second.cells.map(cell => [cell.rowId, cell.trial, cell.cellKey])).toEqual([
+      [rowId, 2, 'hn-research__staging__sdk-typescript__haiku-5.5'],
+    ]);
+    expect(second.diagnostics.filter(line => line.includes('--row'))).toEqual([]);
+    expect(second.trials).toBe(1);
+
+    const ninth = planMatrix([SHARED], {
+      trials: 3,
+      filters: { row: 'HN-research__staging__host-agy-default__gemini-4-neon__T9' },
+    });
+    expect(ninth.cells.map(cell => [cell.rowId, cell.trial])).toEqual([
+      ['hn-research__staging__host-agy-default__gemini-4-neon__t9', 9],
+    ]);
+
+    // A trial inside the count is planned once, and a row that names no cell is still reported.
+    const within = planMatrix([SHARED], { trials: 3, filters: { row: rowId } });
+    expect(within.cells.map(cell => cell.rowId)).toEqual([rowId]);
+    expect(within.diagnostics.filter(line => line.includes('planned twice'))).toEqual([]);
+    for (const row of [
+      'hn-research__staging__sdk-typescript__haiku-55__t2',
+      'hn-research__staging__sdk-typescript__haiku-5.5__t0',
+      'hn-research__staging__sdk-typescript__haiku-5.5__t99999999999999999999',
+    ]) {
+      const none = planMatrix([SHARED], { filters: { row } });
+      expect([row, none.totals.cells]).toEqual([row, 0]);
+      expect(none.diagnostics).toContain('--row ' + row + ' matches no planned cell');
+    }
+    // Without a row filter the trial count alone decides.
+    expect(planMatrix([SHARED]).cells.every(cell => cell.trial === 1)).toBe(true);
+    // An invalid trial count still plans nothing.
+    expect(planMatrix([SHARED], { trials: 0, filters: { row: rowId } }).totals.cells).toBe(0);
+  });
+
+  test('the replay helper finds the cell of a second-trial row', () => {
+    const first =
+      RUN_CASES.length > 0 ? planMatrix(describeCases(RUN_CASES).descriptors).cells[0] : undefined;
+    expect(first).toBeDefined();
+    const rowId = (first?.rowId ?? '').replace(/__t1$/, '__t2');
+    expect(cellOf(rowId)).toMatchObject({ rowId, trial: 2, cellKey: first?.cellKey });
   });
 
   test('a filter value that matches nothing is named', () => {

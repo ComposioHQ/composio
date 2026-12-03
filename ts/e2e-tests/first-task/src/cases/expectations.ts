@@ -40,12 +40,6 @@ export const CLOUDFLARE_MIGRATION_GUIDE_URL =
 export const CLOUDFLARE_CUSTOM_DOMAINS_URL =
   'https://developers.cloudflare.com/workers/configuration/routing/custom-domains/';
 
-/** The official pages that state the condition the migration decision turns on. */
-export const OFFICIAL_REFERENCE_PAGES: ReadonlyArray<string> = [
-  CLOUDFLARE_MIGRATION_GUIDE_URL,
-  CLOUDFLARE_CUSTOM_DOMAINS_URL,
-];
-
 /**
  * The thread behind the migration decision.
  * https://hacker-news.firebaseio.com/v0/item/44854848.json and its siblings under 44853934.

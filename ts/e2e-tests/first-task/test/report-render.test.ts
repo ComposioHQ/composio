@@ -186,6 +186,36 @@ describe('the report rendered from rows.jsonl', () => {
     expect(markdown).toContain('unknown (1 row without a cost)');
   });
 
+  test('a surface cost holds the known judge spend of a row whose subject cost is unknown', async () => {
+    const { rows } = await load();
+    const priced = rows.find(row => row.status === 'passed' && row.model !== null);
+    expect(priced).toBeDefined();
+    if (priced === undefined) return;
+    const full: Row = {
+      ...priced,
+      rowId: 'full',
+      cost: { ...priced.cost, amount: 1 },
+      artifacts: {},
+    };
+    const unpriced: Row = {
+      ...priced,
+      rowId: 'unpriced',
+      cost: { ...priced.cost, amount: null },
+      artifacts: { judgeCostUsd: '0.200000' },
+    };
+    const [surface] = bySurface([full, unpriced]);
+    expect(surface?.knownCost).toBeCloseTo(1.2, 10);
+    // The subject cost of one row is missing, so the cost per success stays unknown.
+    expect(surface).toMatchObject({ rowsWithoutCost: 1, costPerSuccessfulTask: null });
+    // The surface subtotal is the sum the case breakdown shows for the same rows.
+    const [byCase] = caseCosts([full, unpriced], 'surface');
+    expect(surface?.knownCost).toBeCloseTo(
+      (byCase?.subjectCost ?? 0) + (byCase?.judgeCost ?? 0),
+      10
+    );
+    expect(await render([full, unpriced])).toContain('at least USD 1.2000 (1 row without a cost)');
+  });
+
   test('the funnel has a denominator at every step', async () => {
     const { rows } = await load();
     expect(funnelOf(rows).map(step => [step.key, step.passed, step.reached])).toEqual([

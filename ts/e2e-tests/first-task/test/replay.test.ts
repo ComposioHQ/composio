@@ -23,10 +23,15 @@ const credentialNames = [
   firstTaskConfig.environment.userKeyEnv,
   ...Object.values(firstTaskConfig.providers).map(provider => provider.credentialEnv),
 ];
-const lastLive = (rowId: string): 'passed' | 'failed' =>
-  readJson<{ lastLiveVerdict: { status: 'passed' | 'failed' } }>(
-    join(committedFixtures, rowId, MANIFEST_FILE)
-  ).lastLiveVerdict.status;
+const manifestOf = (rowId: string) =>
+  readJson<{
+    model: { label: string } | null;
+    lastLiveVerdict: { status: 'passed' | 'failed' };
+    turns: { judge: ReadonlyArray<string> };
+  }>(join(committedFixtures, rowId, MANIFEST_FILE));
+const lastLive = (rowId: string): 'passed' | 'failed' => manifestOf(rowId).lastLiveVerdict.status;
+/** The judge exchanges a bundle recorded, which its replay must serve. */
+const judgeTurns = (rowId: string): ReadonlyArray<string> => manifestOf(rowId).turns.judge;
 
 describe('committed replay bundles', () => {
   test('at least one bundle is committed, and the index describes exactly what is there', async () => {
@@ -42,7 +47,12 @@ describe('committed replay bundles', () => {
   });
 
   test('at least one bundle replays a model and a judge', () => {
-    expect(rowIds.some(rowId => !rowId.includes('__no-model__'))).toBe(true);
+    // A model row alone does not show a judge replay: the bundle must hold a recorded judge
+    // exchange. The per-bundle test below then requires that the replay served it.
+    const judged = rowIds.filter(
+      rowId => manifestOf(rowId).model !== null && judgeTurns(rowId).length > 0
+    );
+    expect(judged.length).toBeGreaterThan(0);
   });
 
   for (const rowId of rowIds) {
@@ -67,6 +77,7 @@ describe('committed replay bundles', () => {
       expect(row.artifacts.connectedAccountsBefore).toBe('0');
       expect(row.dependencies.backend).toBe('recorded');
       expect(row.dependencies.model).toBe(row.model === null ? 'none' : 'replayed');
+      expect(row.dependencies.judge).toBe(judgeTurns(rowId).length > 0 ? 'replayed' : 'none');
       // Nothing is spent in a replay: no cost for a model, a known zero without one.
       expect(row.cost.amount).toBe(row.model === null ? 0 : null);
       expect(row.traceRef).not.toBeNull();

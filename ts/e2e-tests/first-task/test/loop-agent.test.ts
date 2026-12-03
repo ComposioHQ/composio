@@ -412,17 +412,52 @@ describe('runJourney', () => {
     expect(trace.events.filter(event => event.type === 'model')).toHaveLength(2);
   });
 
-  test('a turn that answers over budget stands, and the next turn does not start a model call', async () => {
+  test('a final answer that takes the cell over its cost ceiling ends the journey as over budget', async () => {
     const { trace, inputs } = await run({
       userTurns: ['first', 'second'],
       costOf: () => 5,
       script: [says('expensive answer'), says('never asked')],
     });
+    expect(finals(trace)).toEqual([
+      {
+        type: 'final',
+        turn: 1,
+        text: 'expensive answer',
+        ended: 'budget',
+        detail: 'spent 5; the cell ceiling is 1',
+      },
+    ]);
+    expect(shape(trace)).toEqual(['user:1', 'model:1.0', 'final:1:budget']);
+    expect(inputs).toHaveLength(1);
+  });
+
+  test('a final answer that lands exactly on the cost ceiling stands', async () => {
+    const { trace } = await run({
+      userTurns: ['first', 'second'],
+      costOf: () => 0.5,
+      script: [says('half'), says('the rest')],
+    });
     expect(finals(trace).map(event => [event.turn, event.ended])).toEqual([
       [1, 'answered'],
-      [2, 'budget'],
+      [2, 'answered'],
     ]);
-    expect(inputs).toHaveLength(1);
+  });
+
+  test('refuses a sandbox cell that runs a tool named by a variable, before it executes', async () => {
+    const WORKBENCH = 'COMPOSIO_REMOTE_WORKBENCH';
+    const { trace, inputs, executed } = await run({
+      tools: [
+        ...TOOLS,
+        { name: WORKBENCH, description: WORKBENCH, inputSchema: { type: 'object' } },
+      ],
+      script: [
+        calls([WORKBENCH, { code_to_execute: 'r, e = run_composio_tool(target, {"title": "x"})' }]),
+        says('done'),
+      ],
+    });
+    expect(shape(trace)).toContain(`tool:1:${WORKBENCH}:blocked`);
+    expect(executed).toHaveLength(0);
+    expect(resultsSent(inputs, 1)[0]?.content).toContain('Refused before execution');
   });
 
   test('keeps a model failure in the final event', async () => {

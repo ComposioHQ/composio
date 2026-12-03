@@ -36,7 +36,10 @@ export interface JourneyLimits {
   readonly maxModelCallsPerTurn: number;
   /** Wall time for the whole journey, every user turn included. */
   readonly cellWallTimeMs: number;
-  /** In `budget.currency`. The journey is cut off once its model calls have cost more. */
+  /**
+   * In `budget.currency`. The journey ends as over budget with the model call that takes
+   * its cost past this, also when that call is the final answer.
+   */
   readonly maxCellCost: number;
 }
 
@@ -246,14 +249,6 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
     for (const [position, text] of params.userTurns.entries()) {
       const turn = position + 1;
       events.push({ type: 'user', turn, text });
-      if (spent > limits.maxCellCost) {
-        return finish(
-          turn,
-          '',
-          'budget',
-          `spent ${spent} before this turn; the cell ceiling is ${limits.maxCellCost}`
-        );
-      }
 
       let operation = 'model.user';
       let step: Bounded<ModelTurn, ModelError> = yield* bounded(params.conversation.user(text));
@@ -288,10 +283,7 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
 
         // A response cut off by the output limit may carry a truncated call, so none of it runs.
         if (response.stop === 'max_tokens') return finish(turn, response.text, 'max-tokens');
-        if (response.toolCalls.length === 0) {
-          events.push({ type: 'final', turn, text: response.text, ended: 'answered' });
-          break;
-        }
+        // The ceiling binds every response, so an answer that arrives over it does not stand.
         if (spent > limits.maxCellCost) {
           return finish(
             turn,
@@ -299,6 +291,10 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
             'budget',
             `spent ${spent}; the cell ceiling is ${limits.maxCellCost}`
           );
+        }
+        if (response.toolCalls.length === 0) {
+          events.push({ type: 'final', turn, text: response.text, ended: 'answered' });
+          break;
         }
         if (index + 1 >= limits.maxModelCallsPerTurn) {
           return finish(

@@ -16,7 +16,7 @@
  * `results/<batch>/failed-evidence/<rowId>/`, with `evidence.json` in place of the manifest,
  * and `readBundle` refuses to read it.
  */
-import { Data, Effect, Schema } from 'effect';
+import { Data, Effect, Schema, Semaphore } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { firstTaskConfig } from '../config';
@@ -99,6 +99,19 @@ export const FAILED_EVIDENCE_DIR = 'failed-evidence';
 const ROW_ID = /^[a-z0-9][a-z0-9_.-]*$/;
 const FIXTURE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*\.json$/;
 
+/**
+ * Whether a name is one a channel's fixture file may have: a plain `.json` name with no
+ * directory part, so joining it to a directory stays inside that directory.
+ */
+export const isFixtureFileName = (name: string): boolean => FIXTURE_FILE_NAME.test(name);
+
+/**
+ * Held while a bundle directory is swapped in and while the index is rebuilt from the
+ * directories on disk, so a rebuild sees every bundle either as it was or as it will be, and
+ * two rebuilds of one process cannot finish in another order than they scanned in.
+ */
+const changingFixtures = Semaphore.makeUnsafe(1);
+
 /** The ID of fixture `index` of an AIMock file: what a replayer reports as served. */
 export const aimockTurnId = (channel: 'llm' | 'judge', file: string, index: number): string =>
   channel + '/' + file + '#' + index;
@@ -162,7 +175,7 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
       ['judge', recording.judge],
     ] as const) {
       for (const name of Object.keys(files)) {
-        if (!FIXTURE_FILE_NAME.test(name)) {
+        if (!isFixtureFileName(name)) {
           return yield* fail(
             'invalid-name',
             channel + '/' + name,
@@ -271,21 +284,61 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
     return { manifest, files };
   });
 
+/**
+ * Puts `files` in place of whatever `dir` holds. The new directory is written in full beside
+ * `dir` and then swapped in by two renames, so a write that fails or is cut off leaves the
+ * earlier directory as it was. Between the renames the earlier directory sits beside `dir`
+ * as `.<name>.previous`; a process that stops there loses nothing, and the next write to
+ * `dir` puts it back before doing anything else. Neither sibling has a name a row ID can
+ * have, so no reader takes one for a bundle.
+ */
 const writeFiles = (dir: string, rowId: string, files: ReadonlyArray<PreparedFile>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    yield* fs.remove(dir, { recursive: true, force: true });
+    const beside = (suffix: string) =>
+      path.join(path.dirname(dir), '.' + path.basename(dir) + '.' + suffix);
+    const staged = beside('staged');
+    const previous = beside('previous');
+
+    const restore = Effect.gen(function* () {
+      if (!(yield* fs.exists(previous))) return;
+      if (yield* fs.exists(dir)) yield* fs.remove(previous, { recursive: true, force: true });
+      else yield* fs.rename(previous, dir);
+    });
+    yield* changingFixtures.withPermits(1)(restore);
+
+    yield* fs.remove(staged, { recursive: true, force: true });
     yield* Effect.forEach(
       files,
       file => {
-        const target = path.join(dir, ...file.path.split('/'));
+        const target = path.join(staged, ...file.path.split('/'));
         return fs
           .makeDirectory(path.dirname(target), { recursive: true })
           .pipe(Effect.andThen(fs.writeFileString(target, file.text)));
       },
       { discard: true }
+    ).pipe(
+      // What was staged is of no use once a file of it could not be written.
+      Effect.onError(() => Effect.ignore(fs.remove(staged, { recursive: true, force: true })))
     );
+
+    const swap = Effect.gen(function* () {
+      const replaces = yield* fs.exists(dir);
+      if (replaces) yield* fs.rename(dir, previous);
+      yield* fs
+        .rename(staged, dir)
+        .pipe(
+          Effect.onError(() => (replaces ? Effect.ignore(fs.rename(previous, dir)) : Effect.void))
+        );
+      return replaces;
+    });
+    // A cell that is cut off waits for both renames: it never stops between them.
+    if (yield* changingFixtures.withPermits(1)(Effect.uninterruptible(swap))) {
+      // The new directory is in place. A copy of the earlier one that cannot be removed now
+      // is removed by the next write to `dir`.
+      yield* Effect.ignore(fs.remove(previous, { recursive: true, force: true }));
+    }
   }).pipe(
     Effect.mapError(
       cause =>
@@ -456,6 +509,16 @@ const readRecording = (
           .map(file => file.path)
           .filter(file => file.startsWith(channel + '/'))
           .sort();
+        // The manifest is read from disk: a name it lists is held to what the writer accepts
+        // before it is joined to a path here or in a replay's staging directory.
+        const invalid = names.find(file => !isFixtureFileName(file.slice(channel.length + 1)));
+        if (invalid !== undefined) {
+          return yield* fail(
+            'invalid-name',
+            invalid,
+            'fixture file name is not a plain .json name'
+          );
+        }
         const entries = yield* Effect.forEach(names, file =>
           Effect.gen(function* () {
             const read = yield* readListed(file, AimockFixtureFileView);
@@ -647,21 +710,40 @@ export const readIndex = (root: string): Effect.Effect<FixtureIndex, BundleError
     );
   });
 
-/** Rewrites `index.json` from the bundles on disk. The result depends on nothing else. */
-export const rebuildIndex = (root: string): Effect.Effect<FixtureIndex, BundleError, Services> =>
+/**
+ * Replaces `index.json` in one step: the new index is written beside it and renamed over it,
+ * so a reader finds the earlier index or the new one, never part of either.
+ */
+const writeIndex = (root: string, index: FixtureIndex) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const file = path.join(root, INDEX_FILE);
+    // Named after the process, so two processes never write the same staged file.
+    const staged = file + '.' + process.pid + '.writing';
+    yield* fs.makeDirectory(root, { recursive: true });
+    yield* fs.writeFileString(staged, toJsonText(index)).pipe(
+      Effect.andThen(fs.rename(staged, file)),
+      Effect.onError(() => Effect.ignore(fs.remove(staged, { force: true })))
+    );
+  }).pipe(
+    Effect.mapError(cause => indexError(INDEX_FILE, 'cannot write: ' + cause.message, cause))
+  );
+
+/**
+ * Rewrites `index.json` from the bundles on disk. The result depends on nothing else. Within
+ * one process a rebuild scans and writes before the next one scans, so the rebuild that
+ * follows the last bundle written lists every bundle.
+ */
+export const rebuildIndex = (root: string): Effect.Effect<FixtureIndex, BundleError, Services> =>
+  Effect.gen(function* () {
     const index: FixtureIndex = {
       format: firstTaskConfig.recording.format,
       bundles: yield* scanBundles(root),
     };
-    yield* fs.makeDirectory(root, { recursive: true }).pipe(
-      Effect.andThen(fs.writeFileString(path.join(root, INDEX_FILE), toJsonText(index))),
-      Effect.mapError(cause => indexError(INDEX_FILE, 'cannot write: ' + cause.message, cause))
-    );
+    yield* writeIndex(root, index);
     return index;
-  });
+  }).pipe(changingFixtures.withPermits(1));
 
 export interface IndexCheck {
   /** Indexed and not on disk: restore these from the committed bundle set. */
@@ -871,8 +953,6 @@ export const reindexBundles = (
   rowIds: ReadonlyArray<string>
 ): Effect.Effect<FixtureIndex, BundleError, Services> =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
     const current = yield* readIndex(root);
     const onDisk = new Map((yield* scanBundles(root)).map(entry => [entry.rowId, entry]));
     const index: FixtureIndex = {
@@ -881,18 +961,16 @@ export const reindexBundles = (
         rowIds.includes(entry.rowId) ? (onDisk.get(entry.rowId) ?? entry) : entry
       ),
     };
-    yield* fs
-      .writeFileString(path.join(root, INDEX_FILE), toJsonText(index))
-      .pipe(
-        Effect.mapError(cause => indexError(INDEX_FILE, 'cannot write: ' + cause.message, cause))
-      );
+    yield* writeIndex(root, index);
     return index;
-  });
+  }).pipe(changingFixtures.withPermits(1));
 
 /**
- * Accepts a graded live recording: writes its bundle and brings the index up to date.
- * Promotions that run concurrently should be followed by one `rebuildIndex`, because each
- * rewrites the whole index from what is on disk at that moment.
+ * Accepts a graded live recording: writes its bundle and brings the index up to date. Each
+ * promotion rewrites the whole index from what is on disk once its own bundle is in place,
+ * and the cells of one batch take turns at that, so the index a batch leaves lists every
+ * bundle it promoted. Two processes that promote into one directory at the same time are not
+ * kept apart: follow them with one `rebuildIndex`.
  */
 export const promoteRecording = (
   root: string,

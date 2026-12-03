@@ -278,6 +278,80 @@ describe('read-only guard', () => {
     ).toEqual({ allow: true });
   });
 
+  test('refuses a sandbox helper call whose tool slug the code does not spell out', () => {
+    const WORKBENCH = 'COMPOSIO_REMOTE_WORKBENCH';
+    // The slug comes from a variable an earlier cell set, so this cell names no tool at all.
+    const fromEarlierCell = 'r, e = run_composio_tool(target, {"title": "x"})\nprint(r)';
+    expect(classifyCall(WORKBENCH, { code_to_execute: fromEarlierCell })).toEqual([
+      { slug: WORKBENCH, kind: 'sandbox' },
+      { slug: WORKBENCH, kind: 'unclassified', computedSlug: true },
+    ]);
+    const refused = readOnlyGuard(WORKBENCH, { code_to_execute: fromEarlierCell });
+    expect(refused.allow).toBe(false);
+    expect(refused.allow ? '' : refused.reason).toContain('quoted literal');
+
+    const unreadable: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
+      [WORKBENCH, { code_to_execute: 'run_composio_tool(tool_slug=target, arguments={})' }],
+      // A read named elsewhere in the cell does not vouch for the call it cannot read.
+      [
+        WORKBENCH,
+        {
+          code_to_execute:
+            'run_composio_tool("HACKERNEWS_GET_ITEM", {"id": 1})\nrun_composio_tool(target, {})',
+        },
+      ],
+      [
+        WORKBENCH,
+        { code_to_execute: 'for s in ["HACKERNEWS_GET_ITEM"]:\n    run_composio_tool(s, {})' },
+      ],
+      // A literal that is only part of the argument is not the slug.
+      [
+        WORKBENCH,
+        { code_to_execute: 'run_composio_tool("HACKERNEWS_GET_ITEM" if dry else target, {})' },
+      ],
+      [WORKBENCH, { code_to_execute: 'run_composio_tool(f"GMAIL_{verb}_EMAIL", {})' }],
+      ['COMPOSIO_REMOTE_BASH_TOOL', { command: 'composio execute "$SLUG" -d \'{}\'' }],
+      ['COMPOSIO_REMOTE_BASH_TOOL', { command: "composio execute -d '{}' GITHUB_CREATE_AN_ISSUE" }],
+      [
+        'COMPOSIO_MULTI_EXECUTE_TOOL',
+        {
+          tools: [
+            {
+              tool_slug: WORKBENCH,
+              arguments: { code_to_execute: 'run_composio_tool(target, {})' },
+            },
+          ],
+        },
+      ],
+    ];
+    for (const [name, args] of unreadable) {
+      expect([args, readOnlyGuard(name, args).allow]).toEqual([args, false]);
+    }
+
+    // A write the cell names is the reason given, ahead of the call that cannot be read.
+    const both = readOnlyGuard(WORKBENCH, {
+      code_to_execute: 'run_composio_tool("SLACK_SEND_MESSAGE", {})\nrun_composio_tool(target, {})',
+    });
+    expect(both.allow ? '' : both.reason).toContain('SLACK_SEND_MESSAGE');
+
+    // Slugs written out are read as before, with a keyword and across a line break.
+    for (const code of [
+      "run_composio_tool(tool_slug='HACKERNEWS_GET_ITEM', arguments={'id': 1})",
+      'run_composio_tool(\n    "HACKERNEWS_GET_ITEM",\n    {"id": 1},\n)',
+      'run_composio_tool("HACKERNEWS_GET_USER")',
+    ]) {
+      expect([code, readOnlyGuard(WORKBENCH, { code_to_execute: code })]).toEqual([
+        code,
+        { allow: true },
+      ]);
+    }
+    expect(
+      readOnlyGuard('COMPOSIO_REMOTE_BASH_TOOL', {
+        command: 'composio execute HACKERNEWS_GET_ITEM -d \'{"id": 1}\'',
+      })
+    ).toEqual({ allow: true });
+  });
+
   test('allows reads, discovery and the sandbox; refuses the rest with a reason', () => {
     expect(readOnlyGuard('COMPOSIO_SEARCH_TOOLS', { queries: [] })).toEqual({ allow: true });
     expect(readOnlyGuard('HACKERNEWS_GET_ITEM', { id: 1 })).toEqual({ allow: true });

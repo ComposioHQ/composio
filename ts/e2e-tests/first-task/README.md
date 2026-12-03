@@ -362,8 +362,8 @@ host holds real keys. A host can reach these values:
   the provider key.
 - The environment of the suite process. The host runs as the same operating-system user as the
   suite, so a shell command can read the environment of the process that started it. That is
-  every key the batch was started with. In the `hosts` job of the live workflow, it is every
-  key in the table above.
+  every key the batch was started with. In the host job of the live workflow, with host cells
+  enabled, it is every key in the table above.
 - Your files, when you run a batch on your own machine. The clean home changes `HOME`. It
   does not stop a shell command from reading any file your user can read.
 
@@ -387,6 +387,34 @@ batch with host cells receives:
 
 On your own machine, pass a batch with host cells only the keys its cells need.
 `keyshroud run --only <names>` does that.
+
+#### Host cells are opt-in in the live workflow
+
+The live workflow plans no host cell unless you ask for them. It runs them in two cases:
+
+- The repository variable `FIRST_TASK_HOST_CELLS` has the value `enabled`. Host cells then run
+  in every scheduled run and every dispatch.
+- A manual dispatch sets the `host_cells` input. Host cells then run in that dispatch only.
+
+Without either, no host starts. The host job runs only the `cli-direct` control rows, which
+drive the Composio CLI with no agent and no model, and it holds no provider key. The host
+cells that did not run have no row in the matrix. The plan summary and the report summary
+state how many there are and why, and the report artifact repeats it in
+`host-cells-not-run.txt`. A dispatch that selects only host cells stops in the `plan` job.
+
+Enabling host cells exposes these values to agents that read untrusted pages:
+
+- `COMPOSIO_USER_API_KEY` and the key of the host's provider, which the suite puts in each
+  host's environment.
+- Every other key of the host job: the other three provider keys and `COMPOSIO_API_KEY`. A
+  host can read them from the suite process.
+
+The host job is one batch for all hosts, so the workflow does not narrow its keys to one
+provider per host. Each host's cells also need `COMPOSIO_API_KEY` and the judge's
+`ANTHROPIC_API_KEY` in the suite process, so a job per host would still hold those.
+
+Set the variable only after every one of those keys meets the rules above. To turn host cells
+off again, delete the variable.
 
 ## Read a result: from a matrix cell to its evidence
 
@@ -550,6 +578,16 @@ untouched. A row needs a live rerun in these cases.
   recording.
 - The regrade would leave a recorded judge exchange of a bundle unused, so the bundle could
   no longer replay.
+- The recorded run is not a run of the case as it stands: its user turns, session options or
+  toolkit restriction differ from the case, or the trace does not record them.
+- The stored trace is not the row's own: its row, batch or content does not match.
+- A bundle recorded in the same batch holds another run of the row than the stored trace. The
+  row is regraded and that bundle is left alone.
+
+While it writes, `regrade` keeps a journal at `results/<batch>/regrade.pending.json`. A run
+that was interrupted leaves the journal behind, and the next `regrade` first puts the
+half-written bundles back as they were.
+
 - The trace file, the bundle, or the failed evidence is missing or fails its checksums.
 - The row ran on a host and its grader uses the judge. Host runs leave no recording.
 
@@ -750,10 +788,10 @@ example batch into a matrix with `report --merge`.
 
 ## CI workflows
 
-| Workflow                                      | Runs                                                                                                             | Real dependencies                      |
-| --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| `.github/workflows/e2e.first-task.replay.yml` | On pull requests and pushes to `next` that touch the suite, the core SDK, the Python SDK, or published examples. | None. It references no secret.         |
-| `.github/workflows/e2e.first-task.live.yml`   | Weekly, and on manual dispatch.                                                                                  | Models, staging, hosts, and the judge. |
+| Workflow                                      | Runs                                                                                                                             | Real dependencies                                            |
+| --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `.github/workflows/e2e.first-task.replay.yml` | On pull requests and pushes to `next` that touch the suite, the core SDK, the Python SDK or its lockfile, or published examples. | None. It references no secret.                               |
+| `.github/workflows/e2e.first-task.live.yml`   | Weekly, and on manual dispatch.                                                                                                  | Models, staging, the judge, and hosts when they are enabled. |
 
 The replay workflow runs the typecheck, `bun test`, `run --mode replay`, and
 `examples check`. It appends the matrix to the job summary and uploads the batch. A bundle
@@ -761,13 +799,40 @@ that records a failed live verdict keeps the check green as long as its replay f
 same checks. The matrix still shows the row as `failed`.
 
 The live workflow runs in the `staging` environment. Its `plan` job prints the cost estimate
-before any paid job starts. The SDK cells run as one batch. The host cells and their
+before any paid job starts. The SDK cells run as one batch. The host cells and the
 `cli-direct` control rows run as another. `budget.maxBatchCost` bounds each batch. The
 scheduled run uses record mode, and its last job opens a pull request with the refreshed
-bundles, including bundles of rows that failed live. It never pushes to `next`. A manual
-dispatch accepts the planner filters, the mode, the number of trials, and a `max_cost`. The
-run is refused when the estimate exceeds `max_cost`. Otherwise `max_cost` is divided between
-the two batches in proportion to their estimates and passed to each as `run --max-cost`.
+bundles, including bundles of rows that failed live. It never pushes to `next`.
+
+Host cells are opt-in. They run when the repository variable `FIRST_TASK_HOST_CELLS` is
+`enabled` or a dispatch sets `host_cells`. Otherwise the second batch holds only the
+`cli-direct` control rows, its job holds no provider key, and the summaries state how many
+host cells did not run. Read [Security of host cells](#security-of-host-cells) before you
+enable them.
+
+A batch step passes when the batch finished, whatever its rows say. Failed, stale, and not-run
+rows are results. The step fails in these cases:
+
+- `run` printed no final summary, exited with a status other than 0 or 1, or exited 1 without
+  listing a problem.
+- A planned cell has no row in `rows.jsonl`, or `matrix.md` was not written.
+- No row ran to a verdict.
+
+A manual dispatch accepts the planner filters, the mode, the number of trials, and a
+`max_cost`. The run is refused when the estimate exceeds `max_cost`. Otherwise `max_cost` is
+divided between the two batches in proportion to their estimates and passed to each as
+`run --max-cost`. The examples job runs after both batches and passes what they left of
+`max_cost` to `examples run --max-cost`. A batch that did not report its spend counts at its
+whole share.
+
+The `preflight` job probes every configured model. It holds the provider keys only when the
+run selects the whole matrix. In a dispatch with a planner filter it holds none and probes no
+model. Each batch still runs its own preflight, which probes only the models of its planned
+cells. Those probes are one small request per model and do not count against `max_cost`.
+
+The examples job gives its keys only to the step that runs the examples and the step that
+scans the results. It installs the Composio CLI with the `install.sh` of the checkout, not
+with a downloaded script.
 
 The `report` job merges the SDK, host, and example batches with `report --merge`. It appends
 the merged matrix, which holds the defect list, and the output of `findings` to the job summary.

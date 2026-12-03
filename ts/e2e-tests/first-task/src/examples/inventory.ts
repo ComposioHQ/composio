@@ -737,7 +737,7 @@ const coverageOf = (blocks: ReadonlyArray<Block>, verdict: Verdict): Coverage =>
 const EXPECTED: Readonly<Record<Classification, string>> = {
   'runnable-no-auth': 'exits 0 against the configured backend with only the project key',
   'runnable-offline-fixture':
-    'exits 0 against the offline fixture with no request sent, printing any output it documents',
+    'exits 0 with no request reaching the offline fixture, printing any output it documents',
   'static-only': 'not run: compiles and type-checks only',
   fragment: 'not run alone: type-checks within its named context',
   'output-block': 'none: this is text a reader compares or pastes, not something to run',

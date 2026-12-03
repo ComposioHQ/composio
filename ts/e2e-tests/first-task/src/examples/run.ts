@@ -1241,7 +1241,7 @@ export const pythonStdlib = (
   );
 
 const OFFLINE_EXPECTED =
-  'exits 0 with no request leaving the process, and prints any output the snippet documents ' +
+  'exits 0 with no request to the backend or a model provider, and prints any output the snippet documents ' +
   'beside the line that prints it';
 
 /** The plan ID of a runnable-offline-fixture snippet, which `only` takes to run that one snippet. */

@@ -10,12 +10,21 @@ const NAMED_ENTITIES: Readonly<Record<string, string>> = {
   nbsp: ' ',
 };
 
+/**
+ * The character a numeric entity names. A number that is no character (past U+10FFFF, a
+ * surrogate, or zero) becomes U+FFFD, as a browser shows it.
+ */
+const characterOf = (code: number): string =>
+  code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+    ? String.fromCodePoint(code)
+    : '\ufffd';
+
 const decodeEntities = (text: string): string =>
   text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, body: string) => {
     if (body.startsWith('#x') || body.startsWith('#X')) {
-      return String.fromCodePoint(Number.parseInt(body.slice(2), 16));
+      return characterOf(Number.parseInt(body.slice(2), 16));
     }
-    if (body.startsWith('#')) return String.fromCodePoint(Number.parseInt(body.slice(1), 10));
+    if (body.startsWith('#')) return characterOf(Number.parseInt(body.slice(1), 10));
     return NAMED_ENTITIES[body.toLowerCase()] ?? whole;
   });
 

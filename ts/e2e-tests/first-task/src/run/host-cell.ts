@@ -182,13 +182,22 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
     });
     const usage = usageOf(run.trace);
     const adapter = ADAPTERS[host.id];
-    const tokenCost = sumCosts(
-      run.trace.events.flatMap(event =>
-        event.type === 'model'
-          ? [costOf({ inputTokens: event.inputTokens, outputTokens: event.outputTokens }, model)]
-          : []
-      )
-    );
+    const modelEvents = run.trace.events.flatMap(event => (event.type === 'model' ? [event] : []));
+    // Every model request sends input tokens, so an event with no tokens and no charge is one
+    // the host reported no usage for (a Codex turn that completes without `usage`).
+    const unmetered = modelEvents.filter(
+      event =>
+        event.inputTokens === 0 && event.outputTokens === 0 && event.reportedCost === undefined
+    ).length;
+    // Pricing those zeros would record a paid call as a measured USD 0, so the sum is unknown.
+    const tokenCost =
+      unmetered > 0
+        ? NO_COST
+        : sumCosts(
+            modelEvents.map(event =>
+              costOf({ inputTokens: event.inputTokens, outputTokens: event.outputTokens }, model)
+            )
+          );
     const judgeCost =
       judgeModel === null ? NO_COST : sumCosts(judgeUsages.map(each => costOf(each, judgeModel)));
     return {
@@ -224,6 +233,12 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
             ? NOT_REPORTED
             : JSON.stringify(run.turnTimings.map(timing => timing.endedAtMs - timing.startedAtMs)),
         largestToolResultBytes: String(usage.largestToolResultBytes),
+        // The row's token counts cannot be null; this says when a zero in them is not a count.
+        ...(unmetered === 0
+          ? {}
+          : {
+              tokenUsage: `${NOT_REPORTED} for ${unmetered} of ${modelEvents.length} model event(s)`,
+            }),
         judgeModel: judgeUsages.length === 0 ? 'not consulted' : (judgeModel?.catalogId ?? ''),
         judgeCalls: String(judgeUsages.length),
         ...(judgeCost.amount === null

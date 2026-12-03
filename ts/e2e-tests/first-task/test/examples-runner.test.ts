@@ -256,7 +256,8 @@ describe('model and tool agreement', () => {
 
   const anthropic = (
     final: string,
-    input: unknown = { username: 'pg' }
+    input: unknown = { username: 'pg' },
+    shown: unknown = TOOL_DATA
   ): ReadonlyArray<CapturedExchange> => [
     exchange({
       path: '/v1/messages',
@@ -272,7 +273,7 @@ describe('model and tool agreement', () => {
       request: {
         model: 'published-model',
         messages: [
-          { role: 'user', content: [{ type: 'tool_result', content: JSON.stringify(TOOL_DATA) }] },
+          { role: 'user', content: [{ type: 'tool_result', content: JSON.stringify(shown) }] },
         ],
       },
       response: {
@@ -376,6 +377,64 @@ describe('model and tool agreement', () => {
       backend: [exchange({ status: 400, response: { successful: false, error: 'bad request' } })],
     };
     expect(failedIds(assertExample(assertion, evidence))).toEqual(['tool-result']);
+  });
+
+  test('fails when the backend answers HTTP 200 without saying the execution succeeded', () => {
+    // The snippet shows the model a record it held already; the backend returned an error object.
+    const evidence = {
+      ...evidenceFor(answer),
+      backend: [
+        exchange({
+          request: { arguments: { username: 'pg' } },
+          response: { error: { message: 'rate limited' } },
+        }),
+      ],
+    };
+    const checks = assertExample(assertion, evidence);
+    expect(failedIds(checks)).toEqual(['tool-result']);
+    expect(checks.find(item => item.id === 'tool-result')?.evidence).toContain(
+      'did not report successful=true'
+    );
+  });
+
+  test('fails when the result shown to the model is not the record the backend returned', () => {
+    const stale = { ...TOOL_DATA, karma: 150000 };
+    const final = 'pg has 150,000 karma and the bio "Bug fixer."';
+    const evidence = { ...evidenceFor(final), model: anthropic(final, undefined, stale) };
+    const checks = assertExample(assertion, evidence);
+    expect(failedIds(checks)).toEqual(['tool-result']);
+    expect(checks.find(item => item.id === 'tool-result')?.evidence).toContain(
+      'is not the record the backend returned'
+    );
+  });
+
+  test('fails when the backend executed the tool for other arguments or another tool', () => {
+    const otherUser = {
+      ...evidenceFor(answer),
+      backend: [exchange({ ...executed, request: { arguments: { username: 'dang' } } })],
+    };
+    expect(failedIds(assertExample(assertion, otherUser))).toEqual(['tool-result']);
+    const otherTool = {
+      ...evidenceFor(answer),
+      backend: [exchange({ ...executed, path: '/api/v3.1/tools/execute/HACKERNEWS_GET_ITEM' })],
+    };
+    expect(failedIds(assertExample(assertion, otherTool))).toEqual(['tool-result']);
+  });
+
+  test('accepts the record alone or inside the response the SDK passes on', () => {
+    // The TypeScript SDK renames log_id and the Python SDK drops it; the record is unchanged.
+    for (const shown of [
+      TOOL_DATA,
+      { data: TOOL_DATA, error: null, successful: true, logId: 'log_1' },
+      {
+        successful: true,
+        error: null,
+        data: { username: 'pg', karma: 157316, about: 'Bug fixer.' },
+      },
+    ]) {
+      const evidence = { ...evidenceFor(answer), model: anthropic(answer, undefined, shown) };
+      expect(failedIds(assertExample(assertion, evidence))).toEqual([]);
+    }
   });
 
   test('fails on a provider error and says what the provider answered', () => {

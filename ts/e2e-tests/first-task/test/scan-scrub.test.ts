@@ -317,9 +317,62 @@ describe('scrub and assertClean together', () => {
     expect(error._tag).toBe('first-task/UncleanError');
     expect(error.findings).toEqual([
       { rule: 'anthropic-key', source: 'llm/turns.json', where: 'content', line: 2, column: 9 },
-      { rule: 'email', source: 'someone@example.com.txt', where: 'path', line: 1, column: 1 },
+      // The address rule reads `.txt` as the end of the domain, so the placeholder covers it.
+      { rule: 'email', source: '<redacted:email>', where: 'path', line: 1, column: 1 },
     ]);
     expect(error.message).not.toContain(SECRETS[0]?.value ?? 'unreachable');
+    expect(error.message).not.toContain('someone@example.com');
+  });
+
+  test('a file named with a secret is reported under a scrubbed path, for its name and its content', async () => {
+    const key = SECRETS[0]?.value ?? 'unreachable';
+    const program = Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const here = yield* path.fromFileUrl(new URL('.', import.meta.url));
+      yield* fs.makeDirectory(path.join(here, '..', '.cache', 'test-tmp'), { recursive: true });
+      const dir = yield* fs.makeTempDirectoryScoped({
+        directory: path.join(here, '..', '.cache', 'test-tmp'),
+        prefix: 'scan-',
+      });
+      yield* fs.makeDirectory(path.join(dir, 'someone@example.com'), { recursive: true });
+      yield* fs.writeFileString(
+        path.join(dir, 'someone@example.com', key + '.json'),
+        'mail other@example.org\n'
+      );
+      return yield* assertClean({ tree: dir }, BARE).pipe(
+        Effect.catchTag('PlatformError', Effect.die),
+        Effect.flip
+      );
+    });
+    const error = await Effect.runPromise(
+      program.pipe(Effect.scoped, Effect.orDie, Effect.provide(platform))
+    );
+    const shown = '<redacted:email>/<redacted:anthropic-key>.json';
+    expect(error.findings).toEqual([
+      { rule: 'email', source: '<redacted:email>', where: 'path', line: 1, column: 1 },
+      { rule: 'email', source: shown, where: 'path', line: 1, column: 1 },
+      { rule: 'anthropic-key', source: shown, where: 'path', line: 1, column: 21 },
+      { rule: 'email', source: shown, where: 'content', line: 1, column: 6 },
+    ]);
+    for (const text of [error.message, JSON.stringify(error.findings)]) {
+      expect(text).not.toContain(key);
+      expect(text).not.toContain('example.com');
+      expect(text).not.toContain('example.org');
+    }
+  });
+
+  test('the label a caller gives a text is scrubbed before a finding carries it', async () => {
+    const key = SECRETS[0]?.value ?? 'unreachable';
+    const options = { ...BARE, source: 'someone@example.com/' + key + '.log' };
+    const shown = '<redacted:email>/<redacted:anthropic-key>.log';
+    expect(findings('mail other@example.org', options).map(finding => finding.source)).toEqual([
+      shown,
+    ]);
+    const error = await Effect.runPromise(
+      Effect.flip(assertClean('mail other@example.org', options))
+    );
+    expect(error.message).toBe('1 unscrubbed value: email at ' + shown + ':1:6');
   });
 });
 

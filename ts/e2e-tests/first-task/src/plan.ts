@@ -75,7 +75,10 @@ export interface PlanFilters {
   readonly host?: ReadonlyArray<string>;
   readonly condition?: ReadonlyArray<string>;
   readonly trial?: ReadonlyArray<number>;
-  /** Exactly one row. */
+  /**
+   * Exactly one row. The trial its ID names is planned whatever the trial count, so a rerun
+   * command needs nothing but the row.
+   */
   readonly row?: string;
 }
 
@@ -113,6 +116,12 @@ export const surfaceKey = (surface: Surface): string =>
       : surface.kind === 'example'
         ? 'example-' + surface.language
         : surface.kind;
+
+/** The trial a row ID names (`…__t2` is 2), or null for text that does not end like a row ID. */
+const trialOfRowId = (rowId: string): number | null => {
+  const match = /__t([1-9]\d*)$/.exec(rowId.toLowerCase());
+  return match?.[1] === undefined ? null : Number(match[1]);
+};
 
 /** The command that reruns exactly one row, from the package directory. */
 export const rerunCommand = (rowId: string, mode: Row['mode']): string =>
@@ -404,8 +413,14 @@ export const planMatrix = (
   const config = options.config ?? firstTaskConfig;
   const trials = options.trials ?? config.budget.trials;
   const diagnostics: Array<string> = [...configProblems(config)];
+  const trialNumbers: Array<number> = [];
   if (!Number.isInteger(trials) || trials < 1) {
     diagnostics.push('trials must be a positive integer, got ' + trials + '; nothing is planned');
+  } else {
+    for (let trial = 1; trial <= trials; trial += 1) trialNumbers.push(trial);
+    // A row of a later trial was recorded with a higher count than this plan was given.
+    const rowTrial = options.filters?.row === undefined ? null : trialOfRowId(options.filters.row);
+    if (rowTrial !== null && rowTrial > trials) trialNumbers.push(rowTrial);
   }
   for (const model of config.models) {
     if (model.catalogId === null) {
@@ -423,7 +438,7 @@ export const planMatrix = (
   for (const kase of cases) {
     for (const surface of kase.surfaces ?? defaultSurfaces(config, kase.needsModel)) {
       for (const model of modelsFor(config, kase, surface, diagnostics)) {
-        for (let trial = 1; trial <= trials; trial += 1) {
+        for (const trial of trialNumbers) {
           const identity = {
             caseId: kase.id,
             environment: config.environment.name,
