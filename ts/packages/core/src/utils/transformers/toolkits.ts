@@ -13,6 +13,7 @@ import {
   ToolKitListResponse,
   ToolKitListResponseSchema,
   ToolkitAuthField,
+  ToolkitAuthConfigDetailsSchema,
   ToolkitRetrieveResponse,
   ToolkitRetrieveResponseSchema,
   ToolkitRetrieveCategoriesResponse,
@@ -166,30 +167,37 @@ export const transformToolkitRetrieveResponse = (
         ...(app.user_scopes != null && { userScopes: app.user_scopes }),
       })),
       authConfigDetails: response.auth_config_details?.map(
-        (authConfig: RawToolkitAuthConfigDetail) => ({
-          name: authConfig.name,
-          mode: authConfig.mode,
-          ...(authConfig.auth_hint_url !== undefined && {
-            authHintUrl: authConfig.auth_hint_url,
-          }),
-          ...(authConfig.required_scopes !== undefined && {
-            requiredScopes: authConfig.required_scopes,
-          }),
-          ...(authConfig.is_connection_revoke_supported !== undefined && {
-            isConnectionRevokeSupported: authConfig.is_connection_revoke_supported,
-          }),
-          fields: {
-            authConfigCreation: transformToolkitAuthFieldGroup(
-              authConfig.fields?.auth_config_creation
-            ),
-            connectedAccountInitiation: transformToolkitAuthFieldGroup(
-              authConfig.fields?.connected_account_initiation
-            ),
-          },
-          proxy: {
-            baseUrl: authConfig.proxy?.base_url,
-          },
-        })
+        (authConfig: RawToolkitAuthConfigDetail) => {
+          const revokeSupport =
+            ToolkitAuthConfigDetailsSchema.shape.isConnectionRevokeSupported.safeParse(
+              authConfig.is_connection_revoke_supported
+            );
+          return {
+            name: authConfig.name,
+            mode: authConfig.mode,
+            ...(authConfig.auth_hint_url !== undefined && {
+              authHintUrl: authConfig.auth_hint_url,
+            }),
+            ...(authConfig.required_scopes !== undefined && {
+              requiredScopes: authConfig.required_scopes,
+            }),
+            ...(revokeSupport.success &&
+              revokeSupport.data !== undefined && {
+                isConnectionRevokeSupported: revokeSupport.data,
+              }),
+            fields: {
+              authConfigCreation: transformToolkitAuthFieldGroup(
+                authConfig.fields?.auth_config_creation
+              ),
+              connectedAccountInitiation: transformToolkitAuthFieldGroup(
+                authConfig.fields?.connected_account_initiation
+              ),
+            },
+            proxy: {
+              baseUrl: authConfig.proxy?.base_url,
+            },
+          };
+        }
       ),
       baseUrl: response.base_url,
       getCurrentUserEndpoint: response.get_current_user_endpoint,

@@ -182,6 +182,21 @@ describe('transformToolkitRetrieveResponse', () => {
     ).toBeUndefined();
   });
 
+  it('omits a malformed connection-revocation flag from the API', () => {
+    const malformedToolkit = {
+      ...rawToolkit,
+      auth_config_details: rawToolkit.auth_config_details?.map(detail => ({
+        ...detail,
+        is_connection_revoke_supported: 'true',
+      })),
+    } as unknown as RawRetrieveResponse;
+
+    expect(
+      transformToolkitRetrieveResponse(malformedToolkit).authConfigDetails?.[0]
+        .isConnectionRevokeSupported
+    ).toBeUndefined();
+  });
+
   it('maps auth_hint_url to authHintUrl', () => {
     const details = transformToolkitRetrieveResponse(rawToolkit).authConfigDetails?.[0];
 
