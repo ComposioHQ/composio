@@ -1136,6 +1136,7 @@ const releaseJson = (release: Release, baseUrl: string) => ({
   prerelease: release.prerelease,
   assets: release.assets.map(asset => ({
     name: asset.name,
+    digest: asset.digest,
     browser_download_url: `${baseUrl}/ComposioHQ/composio/releases/download/${encodeURIComponent(release.tag)}/${asset.name}`,
   })),
 });

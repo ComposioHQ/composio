@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
 
 /**
- * Package each raw binary in `dist/binaries/` into a `.zip` archive.
+ * Package each raw binary in `dist/binaries/` into ZIP and (on Unix) tar.xz archives.
  *
  * Usage: `bun scripts/package-binaries.ts`
  *
- * Creates a nested directory structure inside each zip:
+ * Creates a nested directory structure inside each archive:
  *   composio-<target>/composio (composio.exe on Windows)
  *
  * This matches the structure expected by `install.sh` and `install.ps1`.
@@ -80,7 +80,9 @@ export function packageBinaries() {
     for (const binary of binaries) {
       const binaryPath = path.join(BINARIES_DIR, compiledBinaryFileName(binary));
       const zipPath = path.join(BINARIES_DIR, `${binary}.zip`);
-      const absoluteZipPath = path.resolve(zipPath);
+      const tarPath = binary.startsWith('composio-windows-')
+        ? undefined
+        : path.join(BINARIES_DIR, `${binary}.tar.xz`);
 
       // Create nested directory structure: <artifact>/<binary-name>
       const tempDir = path.join(BINARIES_DIR, `_pkg_${binary}`);
@@ -104,22 +106,21 @@ export function packageBinaries() {
         if (RELEASE_TAG) {
           await writeFile(path.join(nestedDir, 'release-tag.txt'), `${RELEASE_TAG}\n`, 'utf8');
         }
-        const previousCwd = process.cwd();
-        process.chdir(tempDir);
-        try {
-          await $`zip -r ${absoluteZipPath} ${binary}`.quiet();
-        } finally {
-          process.chdir(previousCwd);
+        await $`zip -r ${path.resolve(zipPath)} ${binary}`.cwd(tempDir).quiet();
+        if (tarPath) {
+          await $`tar -cJf ${path.resolve(tarPath)} ${binary}`.cwd(tempDir).quiet();
         }
         await $`rm -rf ${tempDir}`.quiet();
       });
 
-      const zipStat = yield* Effect.tryPromise(() => stat(zipPath));
-      const sizeMB = (zipStat.size / (1024 * 1024)).toFixed(1);
-      yield* Console.log(`  ${binary}.zip (${sizeMB} MB)`);
+      for (const archive of tarPath ? [zipPath, tarPath] : [zipPath]) {
+        const archiveStat = yield* Effect.tryPromise(() => stat(archive));
+        const sizeMiB = (archiveStat.size / (1024 * 1024)).toFixed(1);
+        yield* Console.log(`  ${path.basename(archive)} (${sizeMiB} MiB)`);
+      }
     }
 
-    yield* Console.log(`\nAll ${binaries.length} archives created.`);
+    yield* Console.log(`\nPackaged ${binaries.length} targets.`);
   });
 }
 
