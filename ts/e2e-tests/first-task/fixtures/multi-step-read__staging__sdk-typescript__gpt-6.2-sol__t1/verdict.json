@@ -52,9 +52,15 @@
           "evidence": "nothing fetched the web outside Composio"
         },
         {
+          "id": "answer-reports-reply",
+          "passed": true,
+          "evidence": "the answer keeps the reply's own words",
+          "diagnostic": true
+        },
+        {
           "id": "answer-agrees-with-payload",
           "passed": true,
-          "evidence": "payload says the reply is by dhouston: \"oh, and a mac port is coming :)\"; the answer names that author and reports what it says"
+          "evidence": "payload says the reply is by dhouston: \"oh, and a mac port is coming :)\"; the answer names that author"
         }
       ],
       "firstFailedOperation": null,

@@ -3,7 +3,7 @@
   "rowId": "seed-cloudflare-guide__staging__sdk-python-sync__no-model__t1",
   "case": {
     "id": "seed-cloudflare-guide",
-    "sourceHash": "0b1bd30f63a8ee2e"
+    "sourceHash": "127f62940aae5dfa"
   },
   "model": null,
   "surface": {
@@ -75,7 +75,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [],
     "backend": [

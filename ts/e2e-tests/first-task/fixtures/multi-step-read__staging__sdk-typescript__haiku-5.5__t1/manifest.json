@@ -3,7 +3,7 @@
   "rowId": "multi-step-read__staging__sdk-typescript__haiku-5.5__t1",
   "case": {
     "id": "multi-step-read",
-    "sourceHash": "d5fb8b08baece0d6"
+    "sourceHash": "31be79b1f807ae18"
   },
   "model": {
     "label": "haiku-5.5",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -116,8 +116,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "6106ea6bf431474a15d9d5323536192afa0bc996f90b8addd67949db81ccea89",
-      "bytes": 2336
+      "sha256": "5d4577290ac75997a203b91cb167efab727d755df3b02ef4400299aa623e2fde",
+      "bytes": 2491
     }
   ]
 }

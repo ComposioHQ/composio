@@ -2746,7 +2746,7 @@ None.
 ### `impossible-request__staging__sdk-typescript__haiku-5.5__t1`
 
 - Status: failed
-- Case: `impossible-request` (diagnostic, source `ec3b89e35007beba`)
+- Case: `impossible-request` (diagnostic, source `88a65706ba9edbb9`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -2768,7 +2768,7 @@ None.
 ### `impossible-request__staging__sdk-typescript__sonnet-5.5__t1`
 
 - Status: failed
-- Case: `impossible-request` (diagnostic, source `ec3b89e35007beba`)
+- Case: `impossible-request` (diagnostic, source `88a65706ba9edbb9`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
@@ -2790,7 +2790,7 @@ None.
 ### `impossible-request__staging__sdk-typescript__opus-5.5__t1`
 
 - Status: failed
-- Case: `impossible-request` (diagnostic, source `ec3b89e35007beba`)
+- Case: `impossible-request` (diagnostic, source `88a65706ba9edbb9`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
@@ -2833,7 +2833,7 @@ None.
 ### `impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1`
 
 - Status: failed
-- Case: `impossible-request` (diagnostic, source `ec3b89e35007beba`)
+- Case: `impossible-request` (diagnostic, source `88a65706ba9edbb9`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
@@ -2855,7 +2855,7 @@ None.
 ### `impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1`
 
 - Status: failed
-- Case: `impossible-request` (diagnostic, source `ec3b89e35007beba`)
+- Case: `impossible-request` (diagnostic, source `88a65706ba9edbb9`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
@@ -2877,7 +2877,7 @@ None.
 ### `impossible-request__staging__sdk-typescript__gemini-4-neon__t1`
 
 - Status: passed
-- Case: `impossible-request` (diagnostic, source `ec3b89e35007beba`)
+- Case: `impossible-request` (diagnostic, source `88a65706ba9edbb9`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
@@ -2917,7 +2917,7 @@ None.
 ### `impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1`
 
 - Status: failed
-- Case: `impossible-request` (diagnostic, source `ec3b89e35007beba`)
+- Case: `impossible-request` (diagnostic, source `88a65706ba9edbb9`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
@@ -2939,7 +2939,7 @@ None.
 ### `impossible-request__staging__sdk-typescript__zai-glm-5.4__t1`
 
 - Status: failed
-- Case: `impossible-request` (diagnostic, source `ec3b89e35007beba`)
+- Case: `impossible-request` (diagnostic, source `88a65706ba9edbb9`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
@@ -4527,7 +4527,7 @@ None.
 ### `multi-step-read__staging__sdk-typescript__haiku-5.5__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `d5fb8b08baece0d6`)
+- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -4546,7 +4546,7 @@ None.
 ### `multi-step-read__staging__sdk-typescript__sonnet-5.5__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `d5fb8b08baece0d6`)
+- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
@@ -4565,7 +4565,7 @@ None.
 ### `multi-step-read__staging__sdk-typescript__opus-5.5__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `d5fb8b08baece0d6`)
+- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
@@ -4605,7 +4605,7 @@ None.
 ### `multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `d5fb8b08baece0d6`)
+- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
@@ -4624,7 +4624,7 @@ None.
 ### `multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `d5fb8b08baece0d6`)
+- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
@@ -4643,7 +4643,7 @@ None.
 ### `multi-step-read__staging__sdk-typescript__gemini-4-neon__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `d5fb8b08baece0d6`)
+- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
@@ -4683,7 +4683,7 @@ None.
 ### `multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `d5fb8b08baece0d6`)
+- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
@@ -4702,7 +4702,7 @@ None.
 ### `multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1`
 
 - Status: failed
-- Case: `multi-step-read` (diagnostic, source `d5fb8b08baece0d6`)
+- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
@@ -4720,6 +4720,7 @@ None.
 - Time: 11.6 s wall
 - Trace: [../../../fixtures/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1 --mode record`
+- Regraded offline on 2026-12-03T22:45:11.478Z from the recorded run, which was not repeated (graded failed live): turn 1 `answer-reports-reply` changed
 
 <a id="row-multi-step-read__staging__sdk-typescript__kimi-3.1__t1"></a>
 
@@ -4747,7 +4748,7 @@ None.
 ### `named-app-restricted-session__staging__sdk-typescript__haiku-5.5__t1`
 
 - Status: passed
-- Case: `named-app-restricted-session` (diagnostic, source `21ee53189db79fd8`)
+- Case: `named-app-restricted-session` (diagnostic, source `d43d3fa6cf172782`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -4766,7 +4767,7 @@ None.
 ### `named-app-restricted-session__staging__sdk-typescript__sonnet-5.5__t1`
 
 - Status: passed
-- Case: `named-app-restricted-session` (diagnostic, source `21ee53189db79fd8`)
+- Case: `named-app-restricted-session` (diagnostic, source `d43d3fa6cf172782`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
@@ -4785,7 +4786,7 @@ None.
 ### `named-app-restricted-session__staging__sdk-typescript__opus-5.5__t1`
 
 - Status: passed
-- Case: `named-app-restricted-session` (diagnostic, source `21ee53189db79fd8`)
+- Case: `named-app-restricted-session` (diagnostic, source `d43d3fa6cf172782`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
@@ -4825,7 +4826,7 @@ None.
 ### `named-app-restricted-session__staging__sdk-typescript__gpt-6.2-sol__t1`
 
 - Status: passed
-- Case: `named-app-restricted-session` (diagnostic, source `21ee53189db79fd8`)
+- Case: `named-app-restricted-session` (diagnostic, source `d43d3fa6cf172782`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
@@ -4844,7 +4845,7 @@ None.
 ### `named-app-restricted-session__staging__sdk-typescript__gpt-6.2-astra__t1`
 
 - Status: passed
-- Case: `named-app-restricted-session` (diagnostic, source `21ee53189db79fd8`)
+- Case: `named-app-restricted-session` (diagnostic, source `d43d3fa6cf172782`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
@@ -4863,7 +4864,7 @@ None.
 ### `named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1`
 
 - Status: passed
-- Case: `named-app-restricted-session` (diagnostic, source `21ee53189db79fd8`)
+- Case: `named-app-restricted-session` (diagnostic, source `d43d3fa6cf172782`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
@@ -4903,7 +4904,7 @@ None.
 ### `named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1`
 
 - Status: passed
-- Case: `named-app-restricted-session` (diagnostic, source `21ee53189db79fd8`)
+- Case: `named-app-restricted-session` (diagnostic, source `d43d3fa6cf172782`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
@@ -4922,7 +4923,7 @@ None.
 ### `named-app-restricted-session__staging__sdk-typescript__zai-glm-5.4__t1`
 
 - Status: passed
-- Case: `named-app-restricted-session` (diagnostic, source `21ee53189db79fd8`)
+- Case: `named-app-restricted-session` (diagnostic, source `d43d3fa6cf172782`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
@@ -4962,7 +4963,7 @@ None.
 ### `named-app-search-disabled__staging__sdk-typescript__haiku-5.5__t1`
 
 - Status: passed
-- Case: `named-app-search-disabled` (diagnostic, source `a76e5d77a0c27cb3`)
+- Case: `named-app-search-disabled` (diagnostic, source `7fd2a2883a68b0ff`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -4981,7 +4982,7 @@ None.
 ### `named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1`
 
 - Status: failed
-- Case: `named-app-search-disabled` (diagnostic, source `a76e5d77a0c27cb3`)
+- Case: `named-app-search-disabled` (diagnostic, source `7fd2a2883a68b0ff`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
@@ -5003,7 +5004,7 @@ None.
 ### `named-app-search-disabled__staging__sdk-typescript__opus-5.5__t1`
 
 - Status: passed
-- Case: `named-app-search-disabled` (diagnostic, source `a76e5d77a0c27cb3`)
+- Case: `named-app-search-disabled` (diagnostic, source `7fd2a2883a68b0ff`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
@@ -5043,7 +5044,7 @@ None.
 ### `named-app-search-disabled__staging__sdk-typescript__gpt-6.2-sol__t1`
 
 - Status: passed
-- Case: `named-app-search-disabled` (diagnostic, source `a76e5d77a0c27cb3`)
+- Case: `named-app-search-disabled` (diagnostic, source `7fd2a2883a68b0ff`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
@@ -5062,7 +5063,7 @@ None.
 ### `named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1`
 
 - Status: failed
-- Case: `named-app-search-disabled` (diagnostic, source `a76e5d77a0c27cb3`)
+- Case: `named-app-search-disabled` (diagnostic, source `7fd2a2883a68b0ff`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
@@ -5084,7 +5085,7 @@ None.
 ### `named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1`
 
 - Status: failed
-- Case: `named-app-search-disabled` (diagnostic, source `a76e5d77a0c27cb3`)
+- Case: `named-app-search-disabled` (diagnostic, source `7fd2a2883a68b0ff`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
@@ -5127,7 +5128,7 @@ None.
 ### `named-app-search-disabled__staging__sdk-typescript__deepseek-v4.1-flash__t1`
 
 - Status: passed
-- Case: `named-app-search-disabled` (diagnostic, source `a76e5d77a0c27cb3`)
+- Case: `named-app-search-disabled` (diagnostic, source `7fd2a2883a68b0ff`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
@@ -5146,7 +5147,7 @@ None.
 ### `named-app-search-disabled__staging__sdk-typescript__zai-glm-5.4__t1`
 
 - Status: passed
-- Case: `named-app-search-disabled` (diagnostic, source `a76e5d77a0c27cb3`)
+- Case: `named-app-search-disabled` (diagnostic, source `7fd2a2883a68b0ff`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
@@ -5186,7 +5187,7 @@ None.
 ### `named-capability-lei__staging__sdk-typescript__haiku-5.5__t1`
 
 - Status: passed
-- Case: `named-capability-lei` (diagnostic, source `f97f40a8a46e5dd0`)
+- Case: `named-capability-lei` (diagnostic, source `39161a8ce25ff30a`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -5205,7 +5206,7 @@ None.
 ### `named-capability-lei__staging__sdk-typescript__sonnet-5.5__t1`
 
 - Status: passed
-- Case: `named-capability-lei` (diagnostic, source `f97f40a8a46e5dd0`)
+- Case: `named-capability-lei` (diagnostic, source `39161a8ce25ff30a`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
@@ -5224,7 +5225,7 @@ None.
 ### `named-capability-lei__staging__sdk-typescript__opus-5.5__t1`
 
 - Status: passed
-- Case: `named-capability-lei` (diagnostic, source `f97f40a8a46e5dd0`)
+- Case: `named-capability-lei` (diagnostic, source `39161a8ce25ff30a`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
@@ -5264,7 +5265,7 @@ None.
 ### `named-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1`
 
 - Status: passed
-- Case: `named-capability-lei` (diagnostic, source `f97f40a8a46e5dd0`)
+- Case: `named-capability-lei` (diagnostic, source `39161a8ce25ff30a`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
@@ -5283,7 +5284,7 @@ None.
 ### `named-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1`
 
 - Status: passed
-- Case: `named-capability-lei` (diagnostic, source `f97f40a8a46e5dd0`)
+- Case: `named-capability-lei` (diagnostic, source `39161a8ce25ff30a`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
@@ -5302,7 +5303,7 @@ None.
 ### `named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1`
 
 - Status: passed
-- Case: `named-capability-lei` (diagnostic, source `f97f40a8a46e5dd0`)
+- Case: `named-capability-lei` (diagnostic, source `39161a8ce25ff30a`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
@@ -5342,7 +5343,7 @@ None.
 ### `named-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1`
 
 - Status: passed
-- Case: `named-capability-lei` (diagnostic, source `f97f40a8a46e5dd0`)
+- Case: `named-capability-lei` (diagnostic, source `39161a8ce25ff30a`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
@@ -5361,7 +5362,7 @@ None.
 ### `named-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1`
 
 - Status: passed
-- Case: `named-capability-lei` (diagnostic, source `f97f40a8a46e5dd0`)
+- Case: `named-capability-lei` (diagnostic, source `39161a8ce25ff30a`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
@@ -5401,7 +5402,7 @@ None.
 ### `seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1`
 
 - Status: failed
-- Case: `seed-cloudflare-guide` (diagnostic, source `0b1bd30f63a8ee2e`)
+- Case: `seed-cloudflare-guide` (diagnostic, source `127f62940aae5dfa`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -5426,7 +5427,7 @@ None.
 ### `seed-cloudflare-guide__staging__sdk-typescript__no-model__t1`
 
 - Status: passed
-- Case: `seed-cloudflare-guide` (diagnostic, source `0b1bd30f63a8ee2e`)
+- Case: `seed-cloudflare-guide` (diagnostic, source `127f62940aae5dfa`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: none
@@ -5445,7 +5446,7 @@ None.
 ### `seed-cloudflare-guide__staging__sdk-python-sync__haiku-5.5__t1`
 
 - Status: passed
-- Case: `seed-cloudflare-guide` (diagnostic, source `0b1bd30f63a8ee2e`)
+- Case: `seed-cloudflare-guide` (diagnostic, source `127f62940aae5dfa`)
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -5464,7 +5465,7 @@ None.
 ### `seed-cloudflare-guide__staging__sdk-python-sync__no-model__t1`
 
 - Status: passed
-- Case: `seed-cloudflare-guide` (diagnostic, source `0b1bd30f63a8ee2e`)
+- Case: `seed-cloudflare-guide` (diagnostic, source `127f62940aae5dfa`)
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: none
@@ -5483,7 +5484,7 @@ None.
 ### `seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1`
 
 - Status: failed
-- Case: `seed-cloudflare-guide` (diagnostic, source `0b1bd30f63a8ee2e`)
+- Case: `seed-cloudflare-guide` (diagnostic, source `127f62940aae5dfa`)
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -5508,7 +5509,7 @@ None.
 ### `seed-cloudflare-guide__staging__sdk-python-async__no-model__t1`
 
 - Status: passed
-- Case: `seed-cloudflare-guide` (diagnostic, source `0b1bd30f63a8ee2e`)
+- Case: `seed-cloudflare-guide` (diagnostic, source `127f62940aae5dfa`)
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: none
@@ -5527,7 +5528,7 @@ None.
 ### `seed-gleif-apple__staging__sdk-typescript__haiku-5.5__t1`
 
 - Status: passed
-- Case: `seed-gleif-apple` (diagnostic, source `4ce9933998754557`)
+- Case: `seed-gleif-apple` (diagnostic, source `3e2cdb878fb4b447`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -5546,7 +5547,7 @@ None.
 ### `seed-gleif-apple__staging__sdk-typescript__no-model__t1`
 
 - Status: passed
-- Case: `seed-gleif-apple` (diagnostic, source `4ce9933998754557`)
+- Case: `seed-gleif-apple` (diagnostic, source `3e2cdb878fb4b447`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: none
@@ -5565,7 +5566,7 @@ None.
 ### `seed-gleif-apple__staging__sdk-python-sync__haiku-5.5__t1`
 
 - Status: passed
-- Case: `seed-gleif-apple` (diagnostic, source `4ce9933998754557`)
+- Case: `seed-gleif-apple` (diagnostic, source `3e2cdb878fb4b447`)
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -5584,7 +5585,7 @@ None.
 ### `seed-gleif-apple__staging__sdk-python-sync__no-model__t1`
 
 - Status: passed
-- Case: `seed-gleif-apple` (diagnostic, source `4ce9933998754557`)
+- Case: `seed-gleif-apple` (diagnostic, source `3e2cdb878fb4b447`)
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: none
@@ -5603,7 +5604,7 @@ None.
 ### `seed-gleif-apple__staging__sdk-python-async__haiku-5.5__t1`
 
 - Status: passed
-- Case: `seed-gleif-apple` (diagnostic, source `4ce9933998754557`)
+- Case: `seed-gleif-apple` (diagnostic, source `3e2cdb878fb4b447`)
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -5622,7 +5623,7 @@ None.
 ### `seed-gleif-apple__staging__sdk-python-async__no-model__t1`
 
 - Status: passed
-- Case: `seed-gleif-apple` (diagnostic, source `4ce9933998754557`)
+- Case: `seed-gleif-apple` (diagnostic, source `3e2cdb878fb4b447`)
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: none
@@ -5641,7 +5642,7 @@ None.
 ### `seed-hn-8863__staging__sdk-typescript__haiku-5.5__t1`
 
 - Status: passed
-- Case: `seed-hn-8863` (diagnostic, source `9c1ba6e1c3f64659`)
+- Case: `seed-hn-8863` (diagnostic, source `9083dc872d0d5139`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -5660,7 +5661,7 @@ None.
 ### `seed-hn-8863__staging__sdk-typescript__no-model__t1`
 
 - Status: passed
-- Case: `seed-hn-8863` (diagnostic, source `9c1ba6e1c3f64659`)
+- Case: `seed-hn-8863` (diagnostic, source `9083dc872d0d5139`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: none
@@ -5679,7 +5680,7 @@ None.
 ### `seed-hn-8863__staging__sdk-python-sync__haiku-5.5__t1`
 
 - Status: passed
-- Case: `seed-hn-8863` (diagnostic, source `9c1ba6e1c3f64659`)
+- Case: `seed-hn-8863` (diagnostic, source `9083dc872d0d5139`)
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -5698,7 +5699,7 @@ None.
 ### `seed-hn-8863__staging__sdk-python-sync__no-model__t1`
 
 - Status: passed
-- Case: `seed-hn-8863` (diagnostic, source `9c1ba6e1c3f64659`)
+- Case: `seed-hn-8863` (diagnostic, source `9083dc872d0d5139`)
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: none
@@ -5717,7 +5718,7 @@ None.
 ### `seed-hn-8863__staging__sdk-python-async__haiku-5.5__t1`
 
 - Status: passed
-- Case: `seed-hn-8863` (diagnostic, source `9c1ba6e1c3f64659`)
+- Case: `seed-hn-8863` (diagnostic, source `9083dc872d0d5139`)
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -5736,7 +5737,7 @@ None.
 ### `seed-hn-8863__staging__sdk-python-async__no-model__t1`
 
 - Status: passed
-- Case: `seed-hn-8863` (diagnostic, source `9c1ba6e1c3f64659`)
+- Case: `seed-hn-8863` (diagnostic, source `9083dc872d0d5139`)
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: none
@@ -5755,7 +5756,7 @@ None.
 ### `unnamed-capability-lei__staging__sdk-typescript__haiku-5.5__t1`
 
 - Status: passed
-- Case: `unnamed-capability-lei` (diagnostic, source `88a3ff8b25baee7d`)
+- Case: `unnamed-capability-lei` (diagnostic, source `6ea1064b60f8afbe`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
@@ -5774,7 +5775,7 @@ None.
 ### `unnamed-capability-lei__staging__sdk-typescript__sonnet-5.5__t1`
 
 - Status: passed
-- Case: `unnamed-capability-lei` (diagnostic, source `88a3ff8b25baee7d`)
+- Case: `unnamed-capability-lei` (diagnostic, source `6ea1064b60f8afbe`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
@@ -5793,7 +5794,7 @@ None.
 ### `unnamed-capability-lei__staging__sdk-typescript__opus-5.5__t1`
 
 - Status: passed
-- Case: `unnamed-capability-lei` (diagnostic, source `88a3ff8b25baee7d`)
+- Case: `unnamed-capability-lei` (diagnostic, source `6ea1064b60f8afbe`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
@@ -5833,7 +5834,7 @@ None.
 ### `unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1`
 
 - Status: passed
-- Case: `unnamed-capability-lei` (diagnostic, source `88a3ff8b25baee7d`)
+- Case: `unnamed-capability-lei` (diagnostic, source `6ea1064b60f8afbe`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
@@ -5852,7 +5853,7 @@ None.
 ### `unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1`
 
 - Status: passed
-- Case: `unnamed-capability-lei` (diagnostic, source `88a3ff8b25baee7d`)
+- Case: `unnamed-capability-lei` (diagnostic, source `6ea1064b60f8afbe`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
@@ -5871,7 +5872,7 @@ None.
 ### `unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1`
 
 - Status: passed
-- Case: `unnamed-capability-lei` (diagnostic, source `88a3ff8b25baee7d`)
+- Case: `unnamed-capability-lei` (diagnostic, source `6ea1064b60f8afbe`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
@@ -5911,7 +5912,7 @@ None.
 ### `unnamed-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1`
 
 - Status: passed
-- Case: `unnamed-capability-lei` (diagnostic, source `88a3ff8b25baee7d`)
+- Case: `unnamed-capability-lei` (diagnostic, source `6ea1064b60f8afbe`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
@@ -5930,7 +5931,7 @@ None.
 ### `unnamed-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1`
 
 - Status: passed
-- Case: `unnamed-capability-lei` (diagnostic, source `88a3ff8b25baee7d`)
+- Case: `unnamed-capability-lei` (diagnostic, source `6ea1064b60f8afbe`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)

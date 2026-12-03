@@ -52,6 +52,12 @@
           "evidence": "fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2), COMPOSIO_REMOTE_BASH_TOOL (event 4)"
         },
         {
+          "id": "answer-reports-reply",
+          "passed": false,
+          "evidence": "nothing to compare",
+          "diagnostic": true
+        },
+        {
           "id": "answer-agrees-with-payload",
           "passed": false,
           "evidence": "no final record to compare the answer with"

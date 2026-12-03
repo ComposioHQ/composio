@@ -3,7 +3,7 @@
   "rowId": "named-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1",
   "case": {
     "id": "named-capability-lei",
-    "sourceHash": "f97f40a8a46e5dd0"
+    "sourceHash": "39161a8ce25ff30a"
   },
   "model": {
     "label": "gpt-6.2-astra",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",

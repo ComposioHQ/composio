@@ -3,7 +3,7 @@
   "rowId": "seed-gleif-apple__staging__sdk-python-sync__haiku-5.5__t1",
   "case": {
     "id": "seed-gleif-apple",
-    "sourceHash": "4ce9933998754557"
+    "sourceHash": "3e2cdb878fb4b447"
   },
   "model": {
     "label": "haiku-5.5",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
