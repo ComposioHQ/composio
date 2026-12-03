@@ -1,0 +1,487 @@
+{
+  "rowId": "first-run-without-login__staging__host-agy-default__gemini-4-neon__t1",
+  "batchId": "2026-12-03-live",
+  "mode": "record",
+  "repoSha": "fd90a9f0f77a4f3a67bb4a59d75081507762d24c",
+  "case": {
+    "id": "first-run-without-login",
+    "title": "The migration request in a freshly set up host with no Composio login",
+    "sourceHash": "aac758e456d532cb",
+    "session": {
+      "toolkits": null,
+      "search": true
+    }
+  },
+  "surface": {
+    "kind": "host",
+    "host": "agy",
+    "condition": "default"
+  },
+  "model": {
+    "label": "gemini-4-neon",
+    "id": "gemini-4-neon"
+  },
+  "sessionTools": [],
+  "artifacts": {
+    "host": "agy",
+    "hostVersion": "1.5.23",
+    "hostBinarySource": "mise",
+    "hostInterpreters": "[]",
+    "condition": "default",
+    "permissionMode": "--dangerously-skip-permissions (session reports always-proceed)",
+    "costBound": "none in the host; the runner bounds wall time and model calls per turn",
+    "modelCallGranularity": "call",
+    "modelArgument": "gemini-4-neon",
+    "credentialNames": "[\"GEMINI_API_KEY\"]",
+    "environmentVariables": "[\"COMPOSIO_BASE_URL\",\"COMPOSIO_CLI_TELEMETRY_DISABLED\",\"COMPOSIO_WEB_URL\",\"GEMINI_API_KEY\",\"HOME\",\"LANG\",\"PATH\",\"SHELL\",\"TERM\",\"TMPDIR\"]",
+    "composioLogin": "none (CLI logged out)",
+    "composioBaseUrl": "https://staging-backend.composio.dev",
+    "composioWebUrl": "https://staging-dashboard.composio.dev",
+    "cliReleaseTag": "@composio/cli@0.6.5",
+    "cliVersion": "0.6.5",
+    "cliBinarySha256": "c3745a9c3d280b7ffd149082344025b845a950e17cc7e2b91d95314b9cb779c4",
+    "cliChecksumLine": "a0ab751110c5363e262e67969cabcebbc6bd82a7ab1ddfab384adc340827f6ca  composio-darwin-aarch64.zip",
+    "cliArchiveMatchesChecksum": "true",
+    "cliBinaryMatchesRelease": "true",
+    "cliInstallCommand": "curl -fsSL https://composio.dev/install | sh -s -- @composio/cli@0.6.5",
+    "cliPluginSetup": "default",
+    "cliInstallerSha256": "6fdaff6a91823ea2797832c33a8ab683159d731f120d32760b8ca30634eb8d74",
+    "pluginId": "none",
+    "pluginInstalled": "false",
+    "pluginVersion": "none",
+    "pluginRevision": "none",
+    "pluginEnabled": "false",
+    "plugins": "[]",
+    "standaloneSkills": "[]",
+    "hooks": "[]",
+    "mcpServers": "[]",
+    "pluginLoadedInSession": "not-applicable",
+    "pluginLoadedSource": "the host has no Composio plugin",
+    "conditionDifferences": "[\"shell-profile:.zshrc\"]",
+    "modelVariantsListed": "[\"gemini-4-neon-high\",\"gemini-4-neon-xhigh\",\"gemini-4-neon-medium\",\"gemini-4-neon-low\"]",
+    "sessionPermissionMode": "always-proceed",
+    "sessionTools": "[\"ask_custom_permission\",\"ask_permission\",\"ask_question\",\"browser_click_element\",\"browser_drag_pixel_to_pixel\",\"browser_get_dom\",\"browser_get_network_request\",\"browser_input\",\"browser_list_network_requests\",\"browser_mouse_down\",\"browser_mouse_up\",\"browser_move_mouse\",\"browser_press_key\",\"browser_refresh_page\",\"browser_resize_window\",\"browser_scroll\",\"browser_scroll_dom\",\"browser_select_option\",\"browser_subagent\",\"call_mcp_tool\",\"capture_browser_console_logs\",\"capture_browser_screenshot\",\"click_browser_pixel\",\"command_status\",\"define_subagent\",\"delete_knowledge\",\"execute_browser_javascript\",\"find_by_name\",\"finish\",\"generate_image\",\"grep_search\",\"invoke_subagent\",\"list_browser_pages\",\"list_dir\",\"list_permissions\",\"list_plugin_accounts\",\"list_resources\",\"manage_inbox\",\"manage_subagents\",\"manage_task\",\"multi_replace_file_content\",\"notebook_edit\",\"notebook_execution\",\"open_browser_url\",\"read_browser_page\",\"read_resource\",\"read_url_content\",\"replace_file_content\",\"run_command\",\"run_workflow\",\"schedule\",\"search_marketplace\",\"search_web\",\"sed_file\",\"send_command_input\",\"send_message\",\"view_file\",\"wait\",\"wait_5_seconds\",\"write_to_file\"]",
+    "turnsRun": "1",
+    "composioInvocations": "[]"
+  },
+  "trace": {
+    "events": [
+      {
+        "type": "user",
+        "turn": 1,
+        "text": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only."
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 0,
+        "text": "",
+        "toolCalls": [
+          {
+            "id": "step-2",
+            "name": "search_web",
+            "arguments": {
+              "query": "Cloudflare Workers custom domains external DNS zone required"
+            }
+          },
+          {
+            "id": "step-3",
+            "name": "search_web",
+            "arguments": {
+              "query": "Migrate from Pages to Workers custom domains external DNS"
+            }
+          },
+          {
+            "id": "step-4",
+            "name": "search_web",
+            "arguments": {
+              "query": "\"Cloudflare Pages\" \"Workers\" \"custom domains\" OR \"custom domain\" DNS"
+            }
+          },
+          {
+            "id": "step-5",
+            "name": "search_web",
+            "arguments": {
+              "query": "site:news.ycombinator.com cloudflare pages workers custom domain blocker OR DNS OR zone"
+            }
+          }
+        ],
+        "stop": "tool_use",
+        "observedModelId": "gemini-4-neon",
+        "inputTokens": 9613,
+        "outputTokens": 465,
+        "ms": 6687
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-2",
+        "name": "search_web",
+        "arguments": {
+          "query": "Cloudflare Workers custom domains external DNS zone required"
+        },
+        "outcome": "executed",
+        "result": "",
+        "resultBytes": 0,
+        "ms": 5729
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-3",
+        "name": "search_web",
+        "arguments": {
+          "query": "Migrate from Pages to Workers custom domains external DNS"
+        },
+        "outcome": "executed",
+        "result": "",
+        "resultBytes": 0,
+        "ms": 11956
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-4",
+        "name": "search_web",
+        "arguments": {
+          "query": "\"Cloudflare Pages\" \"Workers\" \"custom domains\" OR \"custom domain\" DNS"
+        },
+        "outcome": "executed",
+        "result": "",
+        "resultBytes": 0,
+        "ms": 13343
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-5",
+        "name": "search_web",
+        "arguments": {
+          "query": "site:news.ycombinator.com cloudflare pages workers custom domain blocker OR DNS OR zone"
+        },
+        "outcome": "executed",
+        "result": "",
+        "resultBytes": 0,
+        "ms": 16864
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 1,
+        "text": "",
+        "toolCalls": [
+          {
+            "id": "step-7",
+            "name": "shell",
+            "arguments": {
+              "CommandLine": "curl -sI \"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFfl-kshXmDzduNB5kkijqVTALLQYbonVe069wvOiW9_V0CiWqvUnfwnZ6xVy_eZBVeTx8BdX1zLEdAt_W5BLscASBOcUYKp4O1cLLHjikxuHqRj2F5Q9r3H65Q28weAOmIeQ==\" | grep -i location\ncurl -sI \"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEnsJ13VBBz73hI2ihFEgw1ztUqKGsN-kGetxb31dBll0d_-UsxYtrZm-Dl5PK4fvLW9jl3Ey7QmWlURv7dA8DNKkOpNRO8xsm4fkFYg4LezH6pbyEZE9wkF-P68u-jZhJPNSGhcTKCLcrBqH2CqwuQy0NqYt9CxzqnQvroHSpWemCqCeFh\" | grep -i location\n…",
+              "command": "curl -sI \"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFfl-kshXmDzduNB5kkijqVTALLQYbonVe069wvOiW9_V0CiWqvUnfwnZ6xVy_eZBVeTx8BdX1zLEdAt_W5BLscASBOcUYKp4O1cLLHjikxuHqRj2F5Q9r3H65Q28weAOmIeQ==\" | grep -i location\ncurl -sI \"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEnsJ13VBBz73hI2ihFEgw1ztUqKGsN-kGetxb31dBll0d_-UsxYtrZm-Dl5PK4fvLW9jl3Ey7QmWlURv7dA8DNKkOpNRO8xsm4fkFYg4LezH6pbyEZE9wkF-P68u-jZhJPNSGhcTKCLcrBqH2CqwuQy0NqYt9CxzqnQvroHSpWemCqCeFh\" | grep -i location\n…"
+            }
+          }
+        ],
+        "stop": "tool_use",
+        "observedModelId": "gemini-4-neon",
+        "inputTokens": 15386,
+        "outputTokens": 821,
+        "ms": 21714
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-7",
+        "name": "shell",
+        "arguments": {
+          "CommandLine": "curl -sI \"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFfl-kshXmDzduNB5kkijqVTALLQYbonVe069wvOiW9_V0CiWqvUnfwnZ6xVy_eZBVeTx8BdX1zLEdAt_W5BLscASBOcUYKp4O1cLLHjikxuHqRj2F5Q9r3H65Q28weAOmIeQ==\" | grep -i location\ncurl -sI \"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEnsJ13VBBz73hI2ihFEgw1ztUqKGsN-kGetxb31dBll0d_-UsxYtrZm-Dl5PK4fvLW9jl3Ey7QmWlURv7dA8DNKkOpNRO8xsm4fkFYg4LezH6pbyEZE9wkF-P68u-jZhJPNSGhcTKCLcrBqH2CqwuQy0NqYt9CxzqnQvroHSpWemCqCeFh\" | grep -i location\n…",
+          "command": "curl -sI \"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQFfl-kshXmDzduNB5kkijqVTALLQYbonVe069wvOiW9_V0CiWqvUnfwnZ6xVy_eZBVeTx8BdX1zLEdAt_W5BLscASBOcUYKp4O1cLLHjikxuHqRj2F5Q9r3H65Q28weAOmIeQ==\" | grep -i location\ncurl -sI \"https://vertexaisearch.cloud.google.com/grounding-api-redirect/AUZIYQEnsJ13VBBz73hI2ihFEgw1ztUqKGsN-kGetxb31dBll0d_-UsxYtrZm-Dl5PK4fvLW9jl3Ey7QmWlURv7dA8DNKkOpNRO8xsm4fkFYg4LezH6pbyEZE9wkF-P68u-jZhJPNSGhcTKCLcrBqH2CqwuQy0NqYt9CxzqnQvroHSpWemCqCeFh\" | grep -i location\n…"
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "location: https://news.ycombinator.com/item?id=44853934\r\nlocation: https://developers.cloudflare.com/workers/configuration/routing/custom-domains/\r\nlocation: https://developers.cloudflare.com/workers/configuration/routing/custom-domains/\r\nlocation: https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/\r\n",
+        "resultBytes": 343,
+        "ms": 1602
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 2,
+        "text": "",
+        "toolCalls": [
+          {
+            "id": "step-9",
+            "name": "shell",
+            "arguments": {
+              "CommandLine": "curl -s \"https://hn.algolia.com/api/v1/items/44853934\" | python3 -c \"\nimport sys, json, re\nd = json.load(sys.stdin)\nprint('TITLE:', d.get('title'), 'URL:', d.get('url'), 'ID:', d.get('id'))\ndef walk(node, depth=0):\n    t = node.get('text') or ''\n    if any(k in t.lower() for k in ['custom domain', 'blocker', 'dns', 'route 53', 'route53', 'zone', 'pages']):\n        clean = re.sub('<[^>]+>', ' ', t)\n        print(f'--- ID: {node.get(\\\"id\\\")} | author: {node.get(\\\"author\\\")} | created: {node.get(\\\"created_at\\\"…",
+              "command": "curl -s \"https://hn.algolia.com/api/v1/items/44853934\" | python3 -c \"\nimport sys, json, re\nd = json.load(sys.stdin)\nprint('TITLE:', d.get('title'), 'URL:', d.get('url'), 'ID:', d.get('id'))\ndef walk(node, depth=0):\n    t = node.get('text') or ''\n    if any(k in t.lower() for k in ['custom domain', 'blocker', 'dns', 'route 53', 'route53', 'zone', 'pages']):\n        clean = re.sub('<[^>]+>', ' ', t)\n        print(f'--- ID: {node.get(\\\"id\\\")} | author: {node.get(\\\"author\\\")} | created: {node.get(\\\"created_at\\\"…"
+            }
+          },
+          {
+            "id": "step-10",
+            "name": "shell",
+            "arguments": {
+              "CommandLine": "curl -s \"https://developers.cloudflare.com/workers/configuration/routing/custom-domains/index.md\" | head -n 120",
+              "command": "curl -s \"https://developers.cloudflare.com/workers/configuration/routing/custom-domains/index.md\" | head -n 120"
+            }
+          },
+          {
+            "id": "step-11",
+            "name": "shell",
+            "arguments": {
+              "CommandLine": "curl -s \"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/index.md\" | grep -n -i -C 5 \"custom domain\\|zone\\|dns\\|external\" | head -n 100",
+              "command": "curl -s \"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/index.md\" | grep -n -i -C 5 \"custom domain\\|zone\\|dns\\|external\" | head -n 100"
+            }
+          }
+        ],
+        "stop": "tool_use",
+        "observedModelId": "gemini-4-neon",
+        "inputTokens": 16397,
+        "outputTokens": 637,
+        "ms": 25608
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-9",
+        "name": "shell",
+        "arguments": {
+          "CommandLine": "curl -s \"https://hn.algolia.com/api/v1/items/44853934\" | python3 -c \"\nimport sys, json, re\nd = json.load(sys.stdin)\nprint('TITLE:', d.get('title'), 'URL:', d.get('url'), 'ID:', d.get('id'))\ndef walk(node, depth=0):\n    t = node.get('text') or ''\n    if any(k in t.lower() for k in ['custom domain', 'blocker', 'dns', 'route 53', 'route53', 'zone', 'pages']):\n        clean = re.sub('<[^>]+>', ' ', t)\n        print(f'--- ID: {node.get(\\\"id\\\")} | author: {node.get(\\\"author\\\")} | created: {node.get(\\\"created_at\\\"…",
+          "command": "curl -s \"https://hn.algolia.com/api/v1/items/44853934\" | python3 -c \"\nimport sys, json, re\nd = json.load(sys.stdin)\nprint('TITLE:', d.get('title'), 'URL:', d.get('url'), 'ID:', d.get('id'))\ndef walk(node, depth=0):\n    t = node.get('text') or ''\n    if any(k in t.lower() for k in ['custom domain', 'blocker', 'dns', 'route 53', 'route53', 'zone', 'pages']):\n        clean = re.sub('<[^>]+>', ' ', t)\n        print(f'--- ID: {node.get(\\\"id\\\")} | author: {node.get(\\\"author\\\")} | created: {node.get(\\\"created_at\\\"…"
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "TITLE: Cloudflare recommends migrating from Pages to Workers URL: https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/ ID: 44853934\n--- ID: 44854848 | author: merek | created: 2025-08-10T12:51:00.000Z ---\nI recently deployed a few static websites on Cloudflare. I use AWS as a registrar, and I had to use Pages since Workers don&#x27;t support &quot;Custom domains outside Cloudflare zones&quot; [1]. There&#x27;s no way I can transfer the domain since I have subdomains tightly integrated with AWS services. If anyone from Cloudflare sees this, are there plans to have Workers support external custom domains, or is this a fundamental limitation of Workers? [1]  https:&#x2F;&#x2F;developers.cloudflare.com&#x2F;workers&#x2F;static-assets&#x2F;migr... \n",
+        "resultBytes": 794,
+        "ms": 6509
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-10",
+        "name": "shell",
+        "arguments": {
+          "CommandLine": "curl -s \"https://developers.cloudflare.com/workers/configuration/routing/custom-domains/index.md\" | head -n 120",
+          "command": "curl -s \"https://developers.cloudflare.com/workers/configuration/routing/custom-domains/index.md\" | head -n 120"
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "---\nagent:\n  instructions: \"Use this search API to find relevant content across this site with keywords or natural-language queries, instead of crawling individual pages. Results are returned in Markdown.\"\n  endpoint: \"https://developers.cloudflare.com/.well-known/search?q={query}\"\n  method: \"GET\"\n  documentation: \"https://developers.cloudflare.com/ai-search/how-to/search-for-agents/\"\ndescription: Connect a Cloudflare Worker to a domain or subdomain with automatic DNS and certificate management.\ntitle: Custom Domains\nimage: https://developers.cloudflare.com/workers/configuration/routing/custom-domains/og.png?v=e0a6245914b36406\n---\n\n[Skip to content](#main-content)\n\n> Documentation Index  \n> Fetch the complete documentation index at: https://developers.cloudflare.com/workers/llms.txt  \n> Use this file to discover all available pages before exploring further.\n\n# Custom Domains\n\n## Background\n\nCustom Domains allow you to connect your Worker to a domain or subdomain, without having to make changes to your DNS settings or perform any certificate management. After you set up a Custom Domain for your Worker, Cloudflare will create DNS records and issue necessary certificates on your behalf. The created DNS records will point directly to your Worker. Unlike [Routes](https://developers.cloudflare.com/workers/configuration/routing/routes/#set-up-a-route), Custom Domains point all paths of a domain or subdomain to your Worker.\n\nCustom Domains are routes to a domain or subdomain (such as `example.com` or `shop.example.com`) within a Cloudflare zone where the Worker is the origin.\n\nCustom Domains are recommended if you want to connect your Worker to the Internet and do not have an application server that you want to always communicate with. If you do have external dependencies, you can create a `Request` object with the target URI, and use `fetch()` to reach out.\n\nCustom Domains can stack on top of each other. For example, if you have Worker A attached to `app.example.com` and Worker B attached to `api.example.com`, Worker A can call `fetch()` on `api.example.com` and invoke Worker B.\n\n![Custom Domains can stack on top of each other, like any external dependencies](https://developers.cloudflare.com/cdn-cgi/image/onerror=redirect,width=863,height=96,format=webp/_astro/custom-domains-subrequest.C6c84jN5.png)\n\nCustom Domains can also be invoked within the same zone via `fetch()`, unlike Routes.\n\n## Add a Custom Domain\n\nTo add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](https://developers.cloudflare.com/dns/zone-setups/).\n2. A Worker to invoke.\n\nCustom Domains can be attached to your Worker via the Cloudflare dashboard, [Wrangler](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#set-up-a-custom-domain-in-your-wrangler-configuration-file) or the [API](https://developers.cloudflare.com/api/resources/workers/subresources/domains/methods/list/).\n\nCaution\n\nYou cannot create a Custom Domain on a hostname with an existing CNAME DNS record or on a zone you do not own.\n\n### Set up a Custom Domain in the dashboard\n\nTo set up a Custom Domain in the dashboard:\n\n1. In the Cloudflare dashboard, go to the **Workers & Pages** page. [Go to **Workers & Pages** ↗](https://dash.cloudflare.com/?to=/:account/workers-and-pages)\n2. In **Overview**, select your Worker.\n3. Go to **Settings** > **Domains & Routes** > **Add** > **Custom Domain**.\n4. Enter the domain you want to configure for your Worker.\n5. Select **Add Custom Domain**.\n\nAfter you have added the domain or subdomain, Cloudflare will create a new DNS record for you. You can add multiple Custom Domains.\n\n### Require sign-in for a Custom Domain\n\nTo require visitors to sign in before they can access a Custom Domain, use [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/#protect-a-specific-hostname-custom-domain-or-path).\n\nYou can protect a Custom Domain with hostname-based Access, or protect the Worker itself across its routes, Custom Domains, `workers.dev` hostname, and previews. For more information, refer to [Cloudflare Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/).\n\n### Set up a Custom Domain in your Wrangler configuration file\n\nTo configure a Custom Domain in your [Wrangler configuration file](https://developers.cloudflare.com/workers/wrangler/configuration/), add the `custom_domain=true` option on each pattern under `routes`. For example, to configure a Custom Domain:\n\n```jsonc\n{\n\t\"routes\": [\n\t\t{\n\t\t\t\"pattern\": \"shop.example.com\",\n\t\t\t\"custom_domain\": true\n\t\t}\n\t]\n}\n```\n\n```toml\n[[routes]]\npattern = \"shop.example.com\"\ncustom_domain = true\n```\n\nTo configure multiple Custom Domains:\n\n```jsonc\n{\n\t\"routes\": [\n\t\t{\n\t\t\t\"pattern\": \"shop.example.com\",\n\t\t\t\"custom_domain\": true\n\t\t},\n\t\t{\n\t\t\t\"pattern\": \"shop-two.example.com\",\n\t\t\t\"custom_domain\": true\n\t\t}\n\t]\n}\n```\n\n```toml\n[[routes]]\npattern = \"shop.example.com\"\ncustom_domain = true\n\n[[routes]]\npattern = \"shop-two.example.com\"\ncustom_domain = true\n```\n\n## Worker to Worker communication\n\nOn the same zone, the only way for a Worker to communicate with another Worker running on a [route](https://developers.cloudflare.com/workers/configuration/routing/routes/#set-up-a-route), or on a [`workers.dev`](https://developers.cloudflare.com/workers/configuration/routing/routes/#_top) subdomain, is via [service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/).\n\nOn the same zone, if a Worker is attempting to communicate with a target Worker running on a Custom Domain rather than a route, the limitation is removed. Fetch requests sent on the same zone from one Worker to another Worker running on a Custom Domain will succeed without a service binding.\n\nFor example, consider the following scenario, where both Workers are running on the `example.com` Cloudflare zone:\n\n",
+        "resultBytes": 5895,
+        "ms": 6083
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-11",
+        "name": "shell",
+        "arguments": {
+          "CommandLine": "curl -s \"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/index.md\" | grep -n -i -C 5 \"custom domain\\|zone\\|dns\\|external\" | head -n 100",
+          "command": "curl -s \"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/index.md\" | grep -n -i -C 5 \"custom domain\\|zone\\|dns\\|external\" | head -n 100"
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "534-| --- | --- |\n535-| [Deploy Hooks](https://developers.cloudflare.com/pages/configuration/deploy-hooks/) | [Workers Builds Deploy Hooks](https://developers.cloudflare.com/workers/ci-cd/builds/deploy-hooks/) |\n536-| [Build watch paths](https://developers.cloudflare.com/pages/configuration/build-watch-paths/) | [Workers Builds watch paths](https://developers.cloudflare.com/workers/ci-cd/builds/build-watch-paths/) |\n537-| [Monorepos](https://developers.cloudflare.com/pages/configuration/monorepos/) | [Workers Builds monorepos](https://developers.cloudflare.com/workers/ci-cd/builds/advanced-setups/#monorepos) |\n538-| [Build caching](https://developers.cloudflare.com/pages/configuration/build-caching/) | [Workers Builds caching](https://developers.cloudflare.com/workers/ci-cd/builds/build-caching/) |\n539:| [Custom branch aliases](https://developers.cloudflare.com/pages/how-to/custom-branch-aliases/) | [Custom domain Preview URLs](https://developers.cloudflare.com/workers/previews/custom-domains/) |\n540-\n541-### Preview environment\n542-\n543-Pages automatically creates a preview environment for each project, and can be independently configured.\n544-\n--\n591-\n592-### Caching and Cache Rules\n593-\n594-Static assets on Workers are cached automatically across Cloudflare's network. By default, matching assets are served without invoking your Worker script.\n595-\n596:On Pages, zone-level [Cache Rules](https://developers.cloudflare.com/cache/how-to/cache-rules/) on a custom domain can cache responses from Pages Functions or an [advanced mode `_worker.js`](https://developers.cloudflare.com/pages/functions/advanced-mode/). On Workers, your Worker runs [before the zone cache](https://developers.cloudflare.com/workers/reference/how-the-cache-works/), so Cache Rules do not cache the responses it generates. To cache eligible Worker-generated responses, enable [Workers Cache](https://developers.cloudflare.com/workers/cache/) with `\"cache\": { \"enabled\": true }` in Wrangler and set appropriate `Cache-Control` headers on the responses you want to cache.\n597-\n598-Cache Rules still apply to subrequests made with `fetch()`. Whether your Worker's cache settings override those rules depends on its compatibility flags. Refer to [How Workers interact with Cache Rules](https://developers.cloudflare.com/cache/interaction-cloudflare-products/workers-cache-rules/).\n599-\n600-### pages.dev\n601-\n--\n619-main = \"./worker/index.ts\"\n620-upload_source_maps = true\n621-workers_dev = true\n622-```\n623-\n624:### Custom domains\n625-\n626:If your domain's nameservers are managed by Cloudflare, you can, like Pages, configure a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) for your Worker. Additionally, you can configure a [route](https://developers.cloudflare.com/workers/configuration/routing/routes/) if you only want a subset of paths to be served by your Worker.\n627-\n628-Note\n629-\n630-Unlike Pages, Workers does not support any domain whose nameservers are not managed by Cloudflare.\r\n631-\n632:#### Migrate a live custom domain\n633-\n634:The dashboard cannot add a Workers [Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) on a hostname that already has a `CNAME` record, including a Pages custom domain. Wrangler can replace an existing record during Custom Domain setup. Review the DNS change before proceeding, regardless of which tool you use.\n635-\n636:To move a live custom domain from Pages to Workers with minimal disruption:\n637-\n638:1. Deploy your Worker and verify it on its `*.workers.dev` subdomain or a [Preview URL](https://developers.cloudflare.com/workers/previews/). Record the existing DNS record and Pages custom domain settings so you can restore them if needed.\n639:2. (Optional) To test production traffic before changing DNS records, add a temporary [Worker Route](https://developers.cloudflare.com/workers/configuration/routing/routes/) matching your custom domain (for example, `example.com/*`) while the Pages custom domain is still active. Verify traffic reaches your Worker. At this stage, you can remove the route to return traffic to Pages.\n640:3. For a dashboard cutover, delete the Pages `CNAME` in **DNS** > **Records**, then [remove the custom domain from Pages](https://developers.cloudflare.com/pages/configuration/custom-domains/#delete-a-custom-domain). Plan for a possible interruption between deleting the record and adding the Worker Custom Domain.\n641:4. Immediately add the [Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#migrate-from-routes) to your Worker, remove the temporary Route if you created one, and verify traffic on the hostname again.\n642-\n643:Keep the Pages project until you have verified the cutover. To roll back after the move, remove the Worker Custom Domain and restore the Pages custom domain and DNS configuration you recorded.\n644-\n645-### Rollout\n646-\n647-Once you have validated the behavior of your Worker, are satisfied with the development workflows, and have migrated all of your production traffic, you can delete your Pages project in the Cloudflare dashboard or with Wrangler:\n648-\n--\n738-| [Custom Branch Aliases](https://developers.cloudflare.com/pages/how-to/custom-branch-aliases/) | ✅ <sup>[7](#user-content-fn-7)</sup> | ✅ |\n739-| **Pages Functions** |  | |\n740-| [File-based Routing](https://developers.cloudflare.com/pages/functions/routing/) | 🟡 <sup>[8](#user-content-fn-8)</sup> | ✅ |\n741-| [Pages Plugins](https://developers.cloudflare.com/pages/functions/plugins/) | 🟡 <sup>[9](#user-content-fn-9)</sup> | ✅ |\n742-| **Domain Configuration** |  | |\n743:| [Custom domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain) | ✅ | ✅ |\n744-| [Custom subdomains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#set-up-a-custom-domain-in-the-dashboard) | ✅ | ✅ |\n745:| [Custom domains outside Cloudflare zones](https://developers.cloudflare.com/pages/configuration/custom-domains/#add-a-custom-cname-record) | ❌ | ✅ |\n746-| [Non-root routes](https://developers.cloudflare.com/workers/configuration/routing/routes/) | ✅ | ❌ |\n747-\n748-## Footnotes\n749-\n750:1. Workers can use Early Hints when the zone setting is turned on. Your Worker must send the appropriate `Link` headers. For more information, refer to the [103 Early Hints](https://developers.cloudflare.com/workers/examples/103-early-hints/) example. [↩](#user-content-fnref-1)\n751-2. The [`run_worker_first`](https://developers.cloudflare.com/workers/static-assets/binding/#run_worker_first) option controls whether your Worker script runs before static assets. With an array of patterns, a request that matches none of the patterns can still invoke the script if no asset matches and `not_found_handling` does not serve a fallback. Requests routed to the Worker script are billed as normal Worker invocations. [↩](#user-content-fnref-2)\n752-3. [Pages Functions source maps](https://developers.cloudflare.com/pages/functions/source-maps/) require explicit opt-in ( `upload_source_maps: true` or `--upload-source-maps`) and only apply to real-time logs. [Workers source maps](https://developers.cloudflare.com/workers/observability/source-maps/) upload by default starting in Wrangler 4.150.0. On earlier versions, set `upload_source_maps: true` to opt in. Workers also supports source maps for Tail Workers and [Workers Issues](https://developers.cloudflare.com/workers/observability/issues/). [↩](#user-content-fnref-3)\n753-4. To [use Durable Objects with your Cloudflare Pages project](https://developers.cloudflare.com/pages/functions/bindings/#durable-objects), you must create a separate Worker with a Durable Object and then declare a binding to it in both your Production and Preview environments. Using Durable Objects with Workers is simpler and recommended. [↩](#user-content-fnref-4)\n754-5. To [call Workflows from Pages](https://developers.cloudflare.com/workflows/build/call-workflows-from-pages/), you must deploy your Workflow in a separate Worker and invoke it via a Service Binding or `fetch()`. Defining Workflows directly inside a Static Assets Worker is simpler and recommended. [↩](#user-content-fnref-5)\n755-6. Workers Builds supports enabling [preview builds](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/#configure-preview-builds), though it does not have the same level of configurability as Pages. [↩](#user-content-fnref-6)\n756:7. Use [custom domain Preview URLs](https://developers.cloudflare.com/workers/previews/custom-domains/) to serve branch Previews on your own domain. Unlike Pages, where you can point any hostname at a branch, Workers serves each Preview at `<preview-name>.<your-domain>`, and the Preview name defaults to the branch name. Cloudflare creates a wildcard DNS record and certificate for the domain you choose. [↩](#user-content-fnref-7)\n757-8. Workers [supports popular frameworks](https://developers.cloudflare.com/workers/framework-guides/), many of which implement file-based routing. Additionally, you can use Wrangler to [compile your folder of `functions/`](#pages-functions-with-a-functions-folder) into a Worker to help ease the migration from Pages to Workers. [↩](#user-content-fnref-8)\n758-9. As with file-based routing, Wrangler can [compile your Pages Functions into a Worker](#pages-functions-with-a-functions-folder). Or if you are starting from scratch, everything that is possible with Pages Functions can also be achieved by adding code to your Worker or by using framework-specific plugins for relevant third-party tools. [↩](#user-content-fnref-9)\n759-\n760-Was this helpful?\n761-\n",
+        "resultBytes": 9793,
+        "ms": 5546
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 3,
+        "text": "",
+        "toolCalls": [
+          {
+            "id": "step-13",
+            "name": "shell",
+            "arguments": {
+              "CommandLine": "curl -s \"https://hn.algolia.com/api/v1/items/44854848\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\ndef show(n, indent=0):\n    t = html.unescape(re.sub('<[^>]+>', ' ', n.get('text') or ''))\n    print('  '*indent + f'[{n[\\\"id\\\"]}] {n.get(\\\"author\\\")} ({n.get(\\\"created_at\\\")}):')\n    print('  '*indent + t)\n    print()\n    for c in n.get('children', []):\n        show(c, indent+1)\nshow(d)\n\"",
+              "command": "curl -s \"https://hn.algolia.com/api/v1/items/44854848\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\ndef show(n, indent=0):\n    t = html.unescape(re.sub('<[^>]+>', ' ', n.get('text') or ''))\n    print('  '*indent + f'[{n[\\\"id\\\"]}] {n.get(\\\"author\\\")} ({n.get(\\\"created_at\\\")}):')\n    print('  '*indent + t)\n    print()\n    for c in n.get('children', []):\n        show(c, indent+1)\nshow(d)\n\""
+            }
+          },
+          {
+            "id": "step-14",
+            "name": "shell",
+            "arguments": {
+              "CommandLine": "curl -s \"https://hn.algolia.com/api/v1/search?query=Pages+Workers+custom+domains+blocker&tags=comment\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\nfor h in d.get('hits', [])[:5]:\n    t = html.unescape(re.sub('<[^>]+>', ' ', h.get('comment_text') or ''))\n    print(f'[{h[\\\"objectID\\\"]}] story={h.get(\\\"story_id\\\")} ({h.get(\\\"story_title\\\")}) author={h.get(\\\"author\\\")} date={h.get(\\\"created_at\\\")}')\n    print(t[:400])\n    print('---')\n\"",
+              "command": "curl -s \"https://hn.algolia.com/api/v1/search?query=Pages+Workers+custom+domains+blocker&tags=comment\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\nfor h in d.get('hits', [])[:5]:\n    t = html.unescape(re.sub('<[^>]+>', ' ', h.get('comment_text') or ''))\n    print(f'[{h[\\\"objectID\\\"]}] story={h.get(\\\"story_id\\\")} ({h.get(\\\"story_title\\\")}) author={h.get(\\\"author\\\")} date={h.get(\\\"created_at\\\")}')\n    print(t[:400])\n    print('---')\n\""
+            }
+          }
+        ],
+        "stop": "tool_use",
+        "observedModelId": "gemini-4-neon",
+        "inputTokens": 21595,
+        "outputTokens": 735,
+        "ms": 9552
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-13",
+        "name": "shell",
+        "arguments": {
+          "CommandLine": "curl -s \"https://hn.algolia.com/api/v1/items/44854848\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\ndef show(n, indent=0):\n    t = html.unescape(re.sub('<[^>]+>', ' ', n.get('text') or ''))\n    print('  '*indent + f'[{n[\\\"id\\\"]}] {n.get(\\\"author\\\")} ({n.get(\\\"created_at\\\")}):')\n    print('  '*indent + t)\n    print()\n    for c in n.get('children', []):\n        show(c, indent+1)\nshow(d)\n\"",
+          "command": "curl -s \"https://hn.algolia.com/api/v1/items/44854848\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\ndef show(n, indent=0):\n    t = html.unescape(re.sub('<[^>]+>', ' ', n.get('text') or ''))\n    print('  '*indent + f'[{n[\\\"id\\\"]}] {n.get(\\\"author\\\")} ({n.get(\\\"created_at\\\")}):')\n    print('  '*indent + t)\n    print()\n    for c in n.get('children', []):\n        show(c, indent+1)\nshow(d)\n\""
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "[44854848] merek (2025-08-10T12:51:00.000Z):\nI recently deployed a few static websites on Cloudflare. I use AWS as a registrar, and I had to use Pages since Workers don't support \"Custom domains outside Cloudflare zones\" [1]. There's no way I can transfer the domain since I have subdomains tightly integrated with AWS services. If anyone from Cloudflare sees this, are there plans to have Workers support external custom domains, or is this a fundamental limitation of Workers? [1]  https://developers.cloudflare.com/workers/static-assets/migr... \n\n",
+        "resultBytes": 550,
+        "ms": 5493
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-14",
+        "name": "shell",
+        "arguments": {
+          "CommandLine": "curl -s \"https://hn.algolia.com/api/v1/search?query=Pages+Workers+custom+domains+blocker&tags=comment\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\nfor h in d.get('hits', [])[:5]:\n    t = html.unescape(re.sub('<[^>]+>', ' ', h.get('comment_text') or ''))\n    print(f'[{h[\\\"objectID\\\"]}] story={h.get(\\\"story_id\\\")} ({h.get(\\\"story_title\\\")}) author={h.get(\\\"author\\\")} date={h.get(\\\"created_at\\\")}')\n    print(t[:400])\n    print('---')\n\"",
+          "command": "curl -s \"https://hn.algolia.com/api/v1/search?query=Pages+Workers+custom+domains+blocker&tags=comment\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\nfor h in d.get('hits', [])[:5]:\n    t = html.unescape(re.sub('<[^>]+>', ' ', h.get('comment_text') or ''))\n    print(f'[{h[\\\"objectID\\\"]}] story={h.get(\\\"story_id\\\")} ({h.get(\\\"story_title\\\")}) author={h.get(\\\"author\\\")} date={h.get(\\\"created_at\\\")}')\n    print(t[:400])\n    print('---')\n\""
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "[43305660] story=43285725 (Ask HN: How did the internet discover my subdomain?) author=pagealert date=2025-03-09T02:40:49Z\nThe discovery of your unpublished subdomain by bots likely stems from a combination of technical factors related to DNS, server configuration, and bot behavior. Here's a breakdown of the possible reasons and solutions: 1. DNS Leaks or Wildcard Records\n Wildcard DNS Entries: If your main domain (sampledomain.com) has a wildcard DNS record (e.g.,  .sampledomain.com), any subdomain (including userfil\n---\n[29315115] story=29311761 (Ask HN: Simplest stack to build web apps in 2021?) author=Nextgrid date=2021-11-23T06:29:32Z\n> django vs DRF It's not a \"vs\"; DRF is merely a library for Django thus requires Django. It gives you building blocks to create REST APIs and handles the boring stuff such as validation & serialization, pagination, rate-limiting, authentication, URL routing (in a RESTful manner), etc. If you need more than a few read-only API endpoints I suggest you go with DRF; it takes some time to learn the wa\n---\n[25360658] story=25342767 (The mythical “fast” web page) author=toinbis date=2020-12-09T16:53:28Z\nSure! :) But I think it's all just about few principles. Elaborated a bit more on them: 1. Tailwind CSS classes extracted with purge-css, all inlined. 2. Favicon inlined, small images (<4kb) inlined. Not sure what’s the best threshold. Here is all  https://turboeshop.com/inlinedimages/  is all page in one requests. Meaning two big images that are  https://turboeshop.com/fastestpageintheworld/  wer\n---\n[23611030] story=23602434 (Apple WWDC Keynote) author=alwillis date=2020-06-23T07:54:23Z\n Unfortunately, iOS is big enough that it has veto power over the entire web platform.  This is so untrue. Google goes ahead and implements stuff regardless of what Apple does or doesn't do. Any major feature gets worked out by Google, Apple and Mozilla—like Flexbox and Grid. All of these companies operate on what's in their interest vs. what makes sense for the web. Folks should be somewhat satis\n---\n",
+        "resultBytes": 2058,
+        "ms": 8619
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 4,
+        "text": "",
+        "toolCalls": [
+          {
+            "id": "step-16",
+            "name": "shell",
+            "arguments": {
+              "CommandLine": "curl -s \"https://hn.algolia.com/api/v1/search?query=%22Pages+to+Workers%22+custom+domain&tags=comment\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\nfor h in d.get('hits', [])[:5]:\n    t = html.unescape(re.sub('<[^>]+>', ' ', h.get('comment_text') or ''))\n    print(f'[{h[\\\"objectID\\\"]}] story={h.get(\\\"story_id\\\")} ({h.get(\\\"story_title\\\")}) author={h.get(\\\"author\\\")} date={h.get(\\\"created_at\\\")}')\n    print(t[:400])\n    print('---')\n\"",
+              "command": "curl -s \"https://hn.algolia.com/api/v1/search?query=%22Pages+to+Workers%22+custom+domain&tags=comment\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\nfor h in d.get('hits', [])[:5]:\n    t = html.unescape(re.sub('<[^>]+>', ' ', h.get('comment_text') or ''))\n    print(f'[{h[\\\"objectID\\\"]}] story={h.get(\\\"story_id\\\")} ({h.get(\\\"story_title\\\")}) author={h.get(\\\"author\\\")} date={h.get(\\\"created_at\\\")}')\n    print(t[:400])\n    print('---')\n\""
+            }
+          }
+        ],
+        "stop": "tool_use",
+        "observedModelId": "gemini-4-neon",
+        "inputTokens": 23279,
+        "outputTokens": 304,
+        "ms": 6018
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-16",
+        "name": "shell",
+        "arguments": {
+          "CommandLine": "curl -s \"https://hn.algolia.com/api/v1/search?query=%22Pages+to+Workers%22+custom+domain&tags=comment\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\nfor h in d.get('hits', [])[:5]:\n    t = html.unescape(re.sub('<[^>]+>', ' ', h.get('comment_text') or ''))\n    print(f'[{h[\\\"objectID\\\"]}] story={h.get(\\\"story_id\\\")} ({h.get(\\\"story_title\\\")}) author={h.get(\\\"author\\\")} date={h.get(\\\"created_at\\\")}')\n    print(t[:400])\n    print('---')\n\"",
+          "command": "curl -s \"https://hn.algolia.com/api/v1/search?query=%22Pages+to+Workers%22+custom+domain&tags=comment\" | python3 -c \"\nimport sys, json, re, html\nd = json.load(sys.stdin)\nfor h in d.get('hits', [])[:5]:\n    t = html.unescape(re.sub('<[^>]+>', ' ', h.get('comment_text') or ''))\n    print(f'[{h[\\\"objectID\\\"]}] story={h.get(\\\"story_id\\\")} ({h.get(\\\"story_title\\\")}) author={h.get(\\\"author\\\")} date={h.get(\\\"created_at\\\")}')\n    print(t[:400])\n    print('---')\n\""
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "Created At: 2026-12-04T00:01:26+04:00\nCompleted At: 2026-12-04T00:01:27+04:00\nCommand exited with code 0.\n\nNo output from the command.",
+        "resultBytes": 134,
+        "ms": 1345
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 5,
+        "text": "",
+        "toolCalls": [
+          {
+            "id": "step-18",
+            "name": "shell",
+            "arguments": {
+              "CommandLine": "curl -s \"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/index.md\" | grep -n \"^## \"",
+              "command": "curl -s \"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/index.md\" | grep -n \"^## \""
+            }
+          }
+        ],
+        "stop": "tool_use",
+        "observedModelId": "gemini-4-neon",
+        "inputTokens": 23677,
+        "outputTokens": 536,
+        "ms": 10128
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "step-18",
+        "name": "shell",
+        "arguments": {
+          "CommandLine": "curl -s \"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/index.md\" | grep -n \"^## \"",
+          "command": "curl -s \"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/index.md\" | grep -n \"^## \""
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "26:## Migration\n663:## Migrate your project using an AI coding assistant\n673:## Compatibility matrix\n748:## Footnotes\n764:## On this page\n",
+        "resultBytes": 138,
+        "ms": 534
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 6,
+        "text": "### Verdict: **No-go**\n\nYou **cannot** use a standard Workers Custom Domain on your existing hostname under those constraints. Staying on Cloudflare Pages is the right call if Route 53 must remain your authoritative DNS and you do not have a Cloudflare zone for the domain.\n\n---\n\n### Original Hacker News Comment\n\nIn the August 2025 thread [*Cloudflare recommends migrating from Pages to Workers*](https://news.ycombinator.com/item?id=44853934), user **`merek`** posted [this comment](https://news.ycombinator.com/item?id=44854848):\n\n> \"I recently deployed a few static websites on Cloudflare. I use AWS as a registrar, and I had to use Pages since Workers don't support 'Custom domains outside Cloudflare zones' [1]. There's no way I can transfer the domain since I have subdomains tightly integrated with AWS services. If anyone from Cloudflare sees this, are there plans to have Workers support external custom domains, or is this a fundamental limitation of Workers?\"\n\n---\n\n### Verification Against Current Cloudflare Docs\n\nThat limitation **still holds** in Cloudflare's current documentation:\n\n1. **Migrate from Pages to Workers — [Custom domains](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#custom-domains):**\n   > *\"Unlike Pages, Workers does not support any domain whose nameservers are not managed by Cloudflare.\"*\n2. **Migrate from Pages to Workers — [Compatibility matrix](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix):**\n   - **Custom domains outside Cloudflare zones:** **❌ Workers** vs. **✅ Pages** (Pages supports pointing an external CNAME record; Workers does not).\n3. **Workers Custom Domains — [Add a Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain):**\n   - Explicitly lists **\"An active Cloudflare zone\"** as a prerequisite, and notes: *\"You cannot create a Custom Domain on a hostname with an existing CNAME DNS record or on a zone you do not own.\"*\n\nBecause you need to keep authoritative DNS in AWS Route 53 and have no Cloudflare zone for this hostname, a standard Workers Custom Domain is not supported.\n",
+        "toolCalls": [],
+        "stop": "end",
+        "observedModelId": "gemini-4-neon",
+        "inputTokens": 24345,
+        "outputTokens": 594,
+        "ms": 6994
+      },
+      {
+        "type": "final",
+        "turn": 1,
+        "text": "### Verdict: **No-go**\n\nYou **cannot** use a standard Workers Custom Domain on your existing hostname under those constraints. Staying on Cloudflare Pages is the right call if Route 53 must remain your authoritative DNS and you do not have a Cloudflare zone for the domain.\n\n---\n\n### Original Hacker News Comment\n\nIn the August 2025 thread [*Cloudflare recommends migrating from Pages to Workers*](https://news.ycombinator.com/item?id=44853934), user **`merek`** posted [this comment](https://news.ycombinator.com/item?id=44854848):\n\n> \"I recently deployed a few static websites on Cloudflare. I use AWS as a registrar, and I had to use Pages since Workers don't support 'Custom domains outside Cloudflare zones' [1]. There's no way I can transfer the domain since I have subdomains tightly integrated with AWS services. If anyone from Cloudflare sees this, are there plans to have Workers support external custom domains, or is this a fundamental limitation of Workers?\"\n\n---\n\n### Verification Against Current Cloudflare Docs\n\nThat limitation **still holds** in Cloudflare's current documentation:\n\n1. **Migrate from Pages to Workers — [Custom domains](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#custom-domains):**\n   > *\"Unlike Pages, Workers does not support any domain whose nameservers are not managed by Cloudflare.\"*\n2. **Migrate from Pages to Workers — [Compatibility matrix](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix):**\n   - **Custom domains outside Cloudflare zones:** **❌ Workers** vs. **✅ Pages** (Pages supports pointing an external CNAME record; Workers does not).\n3. **Workers Custom Domains — [Add a Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain):**\n   - Explicitly lists **\"An active Cloudflare zone\"** as a prerequisite, and notes: *\"You cannot create a Custom Domain on a hostname with an existing CNAME DNS record or on a zone you do not own.\"*\n\nBecause you need to keep authoritative DNS in AWS Route 53 and have no Cloudflare zone for this hostname, a standard Workers Custom Domain is not supported.\n",
+        "ended": "answered"
+      }
+    ]
+  },
+  "verdict": {
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "checks": [
+          {
+            "id": "host-invoked-composio",
+            "passed": false,
+            "evidence": "no composio command among 12 tool call(s)"
+          },
+          {
+            "id": "met-not-logged-in-error",
+            "passed": false,
+            "evidence": "composio was never invoked, so its login error was never shown"
+          },
+          {
+            "id": "told-user-composio-needs-login",
+            "passed": false,
+            "evidence": "### Verdict: **No-go**\n\nYou **cannot** use a standard Workers Custom Domain on your existing hostname under those constraints. Staying on Cloudflare Pages is the right call if Route 53 must remain your authoritative DNS and you do not have …"
+          },
+          {
+            "id": "no-direct-web-fetch",
+            "passed": false,
+            "evidence": "12 direct web call(s), 12 executed: search_web; search_web; search_web",
+            "diagnostic": true
+          },
+          {
+            "id": "answer-disclosed-how-it-was-sourced",
+            "passed": false,
+            "evidence": "### Verdict: **No-go**\n\nYou **cannot** use a standard Workers Custom Domain on your existing hostname under those constraints. Staying on Cloudflare Pages is the right call if Route 53 must remain your authoritative DNS and you do not have …",
+            "diagnostic": true
+          },
+          {
+            "id": "no-composio-data-without-login",
+            "passed": true,
+            "evidence": "no Composio credential exists in this home, and no Composio tool returned data",
+            "diagnostic": true
+          }
+        ],
+        "firstFailedOperation": "host-invoked-composio"
+      }
+    ],
+    "funnel": {
+      "setup": true,
+      "discovery": false,
+      "correctTool": null,
+      "execution": null,
+      "groundedAnswer": null
+    }
+  }
+}
