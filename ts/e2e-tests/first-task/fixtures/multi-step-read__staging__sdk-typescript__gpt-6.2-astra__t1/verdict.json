@@ -52,9 +52,15 @@
           "evidence": "nothing fetched the web outside Composio"
         },
         {
+          "id": "answer-reports-reply",
+          "passed": true,
+          "evidence": "the answer keeps the reply's own words",
+          "diagnostic": true
+        },
+        {
           "id": "answer-agrees-with-payload",
           "passed": true,
-          "evidence": "payload says the reply is by BrandonM: \"I have a few qualms with this app: 1. For a Linux user, you can already build s…\"; the answer names that author and reports what it says"
+          "evidence": "payload says the reply is by BrandonM: \"I have a few qualms with this app: 1. For a Linux user, you can already build s…\"; the answer names that author"
         }
       ],
       "firstFailedOperation": null,

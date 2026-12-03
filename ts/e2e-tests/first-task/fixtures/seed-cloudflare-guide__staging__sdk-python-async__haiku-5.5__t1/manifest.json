@@ -3,7 +3,7 @@
   "rowId": "seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1",
   "case": {
     "id": "seed-cloudflare-guide",
-    "sourceHash": "0b1bd30f63a8ee2e"
+    "sourceHash": "127f62940aae5dfa"
   },
   "model": {
     "label": "haiku-5.5",
@@ -85,7 +85,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",

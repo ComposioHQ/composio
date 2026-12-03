@@ -3,7 +3,7 @@
   "rowId": "multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1",
   "case": {
     "id": "multi-step-read",
-    "sourceHash": "d5fb8b08baece0d6"
+    "sourceHash": "31be79b1f807ae18"
   },
   "model": {
     "label": "zai-glm-5.4",
@@ -84,7 +84,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -119,8 +119,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "cd10f113d1bc6f386e15da6f98c4cd8775c7c121b684ec06f076f3446a4e03de",
-      "bytes": 2141
+      "sha256": "df503f312812f1e2a630453d40c14180a5cff97ddd0475fbad80a5c6911e4f26",
+      "bytes": 2302
     }
   ]
 }

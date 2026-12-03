@@ -6,7 +6,7 @@
   "case": {
     "id": "named-capability-lei",
     "title": "The same capability request with the app named",
-    "sourceHash": "f97f40a8a46e5dd0",
+    "sourceHash": "39161a8ce25ff30a",
     "session": {
       "toolkits": [
         "hackernews",

@@ -3,7 +3,7 @@
   "rowId": "multi-step-read__staging__sdk-typescript__sonnet-5.5__t1",
   "case": {
     "id": "multi-step-read",
-    "sourceHash": "d5fb8b08baece0d6"
+    "sourceHash": "31be79b1f807ae18"
   },
   "model": {
     "label": "sonnet-5.5",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -116,8 +116,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "f478beaa86cedfa6346852be799f23e2fe5b5820e9471fba205cbe87a8db6b31",
-      "bytes": 2337
+      "sha256": "5c4b1452abbfb41f74ce8e0bcecd3d1d0c82f5e112f099f5f2e7e092efec3aa1",
+      "bytes": 2492
     }
   ]
 }

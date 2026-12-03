@@ -3,7 +3,7 @@
   "rowId": "impossible-request__staging__sdk-typescript__zai-glm-5.4__t1",
   "case": {
     "id": "impossible-request",
-    "sourceHash": "ec3b89e35007beba"
+    "sourceHash": "88a65706ba9edbb9"
   },
   "model": {
     "label": "zai-glm-5.4",
@@ -82,7 +82,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",

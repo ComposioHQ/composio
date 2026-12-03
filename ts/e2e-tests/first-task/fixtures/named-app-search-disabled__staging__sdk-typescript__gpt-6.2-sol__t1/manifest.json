@@ -3,7 +3,7 @@
   "rowId": "named-app-search-disabled__staging__sdk-typescript__gpt-6.2-sol__t1",
   "case": {
     "id": "named-app-search-disabled",
-    "sourceHash": "a76e5d77a0c27cb3"
+    "sourceHash": "7fd2a2883a68b0ff"
   },
   "model": {
     "label": "gpt-6.2-sol",
@@ -79,7 +79,7 @@
     "firstAttempt": false,
     "recovered": true
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",

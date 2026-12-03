@@ -3,7 +3,7 @@
   "rowId": "seed-hn-8863__staging__sdk-typescript__no-model__t1",
   "case": {
     "id": "seed-hn-8863",
-    "sourceHash": "9c1ba6e1c3f64659"
+    "sourceHash": "9083dc872d0d5139"
   },
   "model": null,
   "surface": {
@@ -75,7 +75,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [],
     "backend": [

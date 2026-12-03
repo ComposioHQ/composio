@@ -3,7 +3,7 @@
   "rowId": "named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1",
   "case": {
     "id": "named-app-search-disabled",
-    "sourceHash": "a76e5d77a0c27cb3"
+    "sourceHash": "7fd2a2883a68b0ff"
   },
   "model": {
     "label": "sonnet-5.5",
@@ -82,7 +82,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",

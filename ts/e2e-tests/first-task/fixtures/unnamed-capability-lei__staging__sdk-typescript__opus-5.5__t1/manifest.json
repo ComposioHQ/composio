@@ -3,7 +3,7 @@
   "rowId": "unnamed-capability-lei__staging__sdk-typescript__opus-5.5__t1",
   "case": {
     "id": "unnamed-capability-lei",
-    "sourceHash": "88a3ff8b25baee7d"
+    "sourceHash": "6ea1064b60f8afbe"
   },
   "model": {
     "label": "opus-5.5",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",

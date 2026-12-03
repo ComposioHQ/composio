@@ -3,7 +3,7 @@
   "rowId": "multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1",
   "case": {
     "id": "multi-step-read",
-    "sourceHash": "d5fb8b08baece0d6"
+    "sourceHash": "31be79b1f807ae18"
   },
   "model": {
     "label": "deepseek-v4.1-flash",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:46:08.639Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -116,8 +116,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "946368829754ac09dcd9bfe412b5262320c6a52a7b0c8f9d4c2df203bf778b5c",
-      "bytes": 2340
+      "sha256": "cb0233b2c3ba0ad8c9671a29827928617a65005812f1e7e76ae79b2e5ce48656",
+      "bytes": 2495
     }
   ]
 }

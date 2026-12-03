@@ -6,7 +6,7 @@
   "case": {
     "id": "unnamed-capability-lei",
     "title": "A capability request that names no app",
-    "sourceHash": "88a3ff8b25baee7d",
+    "sourceHash": "6ea1064b60f8afbe",
     "session": {
       "toolkits": [
         "hackernews",

@@ -3,7 +3,7 @@
   "rowId": "multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1",
   "case": {
     "id": "multi-step-read",
-    "sourceHash": "d5fb8b08baece0d6"
+    "sourceHash": "31be79b1f807ae18"
   },
   "model": {
     "label": "gpt-6.2-sol",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -116,8 +116,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "224abc1ff2d4cd4cb3f046dcb920b35f860fd556f2d14e61eb55ece00edd74cf",
-      "bytes": 2336
+      "sha256": "ba80e58fb9718d4ff30ca4f8ba5c5e666da541889b6ed127ed2999bc5169921c",
+      "bytes": 2491
     }
   ]
 }

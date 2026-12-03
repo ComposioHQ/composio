@@ -3,7 +3,7 @@
   "rowId": "multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1",
   "case": {
     "id": "multi-step-read",
-    "sourceHash": "d5fb8b08baece0d6"
+    "sourceHash": "31be79b1f807ae18"
   },
   "model": {
     "label": "gpt-6.2-astra",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -118,8 +118,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "27fe0ae8f5607facc83c59949461abc9f5d0e5c1123cd215279a025e27dd3918",
-      "bytes": 2371
+      "sha256": "452ebc453ab3a73e5043999611e4eb44ee10bae58bcdd278d7dd958fd0d99698",
+      "bytes": 2526
     }
   ]
 }

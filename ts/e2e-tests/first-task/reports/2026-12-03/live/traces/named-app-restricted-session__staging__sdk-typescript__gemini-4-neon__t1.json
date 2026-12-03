@@ -6,7 +6,7 @@
   "case": {
     "id": "named-app-restricted-session",
     "title": "A named app and action in a session restricted to that app",
-    "sourceHash": "21ee53189db79fd8",
+    "sourceHash": "d43d3fa6cf172782",
     "session": {
       "toolkits": [
         "hackernews"

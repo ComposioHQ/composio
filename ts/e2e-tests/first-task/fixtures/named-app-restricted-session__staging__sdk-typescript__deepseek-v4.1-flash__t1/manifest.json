@@ -3,7 +3,7 @@
   "rowId": "named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1",
   "case": {
     "id": "named-app-restricted-session",
-    "sourceHash": "21ee53189db79fd8"
+    "sourceHash": "d43d3fa6cf172782"
   },
   "model": {
     "label": "deepseek-v4.1-flash",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:32:36.705Z",
+  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
