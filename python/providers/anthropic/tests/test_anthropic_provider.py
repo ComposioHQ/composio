@@ -142,12 +142,12 @@ def test_tool_results_preserve_call_ids_and_explicit_outcomes(target):
         http_client=httpx.Client(transport=httpx.MockTransport(respond)),
     ) as client:
         session = ToolRouterSession(
-            client=client,
+            client=client,  # ty: ignore[invalid-argument-type]
             provider=provider,
             dangerously_allow_auto_upload_download_files=False,
             session_id="session",
             mcp=None,
-            experimental={},
+            experimental={},  # ty: ignore[invalid-argument-type]
         )
         if target == "session":
             results = provider.handle_tool_calls(session=session, response=message)
@@ -186,12 +186,12 @@ def test_tool_call_does_not_turn_auth_failure_into_tool_failure():
         http_client=httpx.Client(transport=httpx.MockTransport(respond)),
     ) as client:
         session = ToolRouterSession(
-            client=client,
+            client=client,  # ty: ignore[invalid-argument-type]
             provider=provider,
             dangerously_allow_auto_upload_download_files=False,
             session_id="session",
             mcp=None,
-            experimental={},
+            experimental={},  # ty: ignore[invalid-argument-type]
         )
         with pytest.raises(AuthenticationError):
             provider.execute_tool_call(

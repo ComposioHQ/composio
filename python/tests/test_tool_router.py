@@ -2191,9 +2191,9 @@ class TestToolRouterTypes:
 
         assert state.slug == "github"
         assert state.name == "GitHub"
-        assert state.connection.is_active is True
-        assert state.connection.auth_config is not None
-        assert state.connection.auth_config.id == "ac_123"
+        assert state.connection.is_active is True  # ty: ignore[missing-union-attribute]
+        assert state.connection.auth_config is not None  # ty: ignore[missing-union-attribute]
+        assert state.connection.auth_config.id == "ac_123"  # ty: ignore[missing-union-attribute]
 
 
 class TestToolRouterExecution:
@@ -2344,7 +2344,7 @@ class TestToolRouterExecution:
         )
         execute_fn = real_tools._wrap_execute_tool_for_tool_router(
             session_id="session_123",
-            inline_custom_tools_payload=inline_payload,
+            inline_custom_tools_payload=inline_payload,  # ty: ignore[invalid-argument-type]
         )
 
         execute_fn("GMAIL_SEND_EMAIL", {"to": "test@example.com"})

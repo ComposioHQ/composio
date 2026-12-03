@@ -86,6 +86,29 @@ describe('oracle dialect table', () => {
       expect(accepts(document(extra), -1)).toBe(false);
   });
 
+  it('skips inactive draft-07 reference siblings while checking definitions', () => {
+    const legacy = { $schema: 'http://json-schema.org/draft-04/schema#' };
+    const source = {
+      $ref: '#/definitions/Name',
+      definitions: { Name: { type: 'string' } },
+      properties: { ignored: legacy },
+    };
+    const grade = createOracle({ ...source, $schema: DRAFT_07 });
+    expect(grade('text').accepted).toBe(true);
+    expect(grade(10).accepted).toBe(false);
+    expect(() => createOracle(source)).toThrow(UnsupportedDialectError);
+    expect(() => createOracle({ ...source, $schema: DRAFT_2020_12 })).toThrow(
+      UnsupportedDialectError
+    );
+    expect(() =>
+      createOracle({
+        ...source,
+        $schema: DRAFT_07,
+        definitions: { ...source.definitions, Legacy: legacy },
+      })
+    ).toThrow(UnsupportedDialectError);
+  });
+
   it('treats keywords from the other dialect as inactive', () => {
     const tuple = (extra: Json) =>
       property({ type: 'array', prefixItems: [{ type: 'string' }] }, extra);
@@ -132,6 +155,22 @@ describe('oracle grading', () => {
     expect(accepts(property({ enum: [] }), 'anything')).toBe(false);
   });
 
+  it('preserves reference targets inside a schema with an empty enum', () => {
+    const original = {
+      type: 'object',
+      properties: {
+        disabled: { enum: [], allOf: [{ type: 'string' }] },
+        name: { $ref: '#/properties/disabled/allOf/0' },
+      },
+    };
+    for (const $schema of [DRAFT_07, DRAFT_2020_12]) {
+      const grade = createOracle({ ...original, $schema });
+      expect(grade({ name: 'text' }).accepted).toBe(true);
+      expect(grade({ name: 5 }).accepted).toBe(false);
+      expect(grade({ name: 'text', disabled: 'text' }).accepted).toBe(false);
+    }
+  });
+
   it('lets a declared draft-07 reference ignore an empty enum beside it', () => {
     const document = (extra: Json) =>
       property(
@@ -160,6 +199,8 @@ describe('oracle grading', () => {
 
   it('keeps unknown formats as annotations and applies known formats only to strings', () => {
     expect(accepts(property({ format: 'composio-custom' }), 'anything')).toBe(true);
+    expect(accepts(property({ type: 'string', format: 'regex' }), '[')).toBe(true);
+    expect(accepts(property({ type: 'string', format: 'json-pointer' }), 'text')).toBe(true);
     expect(accepts(property({ format: 'email' }), 3)).toBe(true);
     expect(accepts(property({ format: 'email' }), 'not-an-email')).toBe(false);
     expect(formatAnnotations(property({ type: 'string', format: 'uuid' }))).toEqual({
@@ -168,6 +209,17 @@ describe('oracle grading', () => {
     expect(
       formatAnnotations(property({ type: 'string', format: 'email' }, { const: { format: 'uri' } }))
     ).toEqual({ '/properties/value': { format: 'email', type: 'string' } });
+  });
+
+  it('collects formats at active schema positions with escaped pointers', () => {
+    const schema = {
+      $schema: DRAFT_07,
+      dependencies: { 'a/b~': { format: 'email' }, requires: ['other'] },
+      prefixItems: [{ format: 'uuid' }],
+    };
+    expect(formatAnnotations(schema)).toEqual({
+      '/dependencies/a~1b~0': { format: 'email' },
+    });
   });
 
   it('asserts the ip format without zone identifiers', () => {

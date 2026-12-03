@@ -319,7 +319,7 @@ def safe_request(
     )
 
 
-class _PinnedAddressAdapter(requests.adapters.HTTPAdapter):
+class _PinnedAddressAdapter(requests.adapters.HTTPAdapter):  # ty: ignore[possibly-missing-submodule]
     """Transport adapter that connects to a pre-validated address.
 
     The hostname is left untouched on the connection, so the ``Host`` header
@@ -469,5 +469,5 @@ def _pinned_request(method: str, url: str, **kwargs: t.Any) -> requests.Response
     response = session.request(method, url, allow_redirects=False, **kwargs)
     # The response may still be streaming, and closing the session would close
     # the pool holding its connection, so tie the session's lifetime to it.
-    response._composio_session = session  # type: ignore[attr-defined]
+    response._composio_session = session  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
     return response

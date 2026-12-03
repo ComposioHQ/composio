@@ -36,7 +36,7 @@ class OpenAIProvider(
                 parameters=t.cast(
                     FunctionParameters,
                     prepare_json_schema_object_policy(tool.input_parameters or {}),
-                ),
+                ),  # ty: ignore[redundant-cast]
                 strict=None,
             ),
             type="function",

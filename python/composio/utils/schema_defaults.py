@@ -135,6 +135,8 @@ class DefaultPlan:
         assignments: t.Dict[t.Tuple[t.Any, ...], t.Any],
         seen: t.FrozenSet[int] = frozenset(),
         path: t.Tuple[t.Any, ...] = (),
+        *,
+        default_overridden: bool = False,
     ) -> None:
         if not isinstance(node, dict) or id(node) in seen:
             return
@@ -142,31 +144,36 @@ class DefaultPlan:
         seen = seen | {id(node)}
         target = self._reference(node)
         if target is not None:
-            self._check_conjunction(target, assignments, seen, path)
+            self._check_conjunction(
+                target,
+                assignments,
+                seen,
+                path,
+                default_overridden=default_overridden
+                or ("default" in node and not self.old_refs),
+            )
             if self.old_refs:
                 return
+        if "default" in node and not default_overridden:
+            value = node["default"]
+            if path in assignments and not json_values_equal(assignments[path], value):
+                raise InvalidSchemaError(
+                    "Conflicting JSON Schema defaults at the same location"
+                )
+            if any(part[0] == "item" for part in path):
+                for other, previous in assignments.items():
+                    self._spend(self.preflight_budget, len(path))
+                    if _locations_overlap(path, other) and not json_values_equal(
+                        previous, value
+                    ):
+                        raise InvalidSchemaError(
+                            "Conflicting JSON Schema defaults at overlapping array positions"
+                        )
+            assignments[path] = value
         for key, child in node.get("properties", {}).items():
-            location = (*path, ("property", key))
-            default = self._default(child)
-            if default is not None:
-                value, _ = default
-                if location in assignments and not json_values_equal(
-                    assignments[location], value
-                ):
-                    raise InvalidSchemaError(
-                        f"Conflicting JSON Schema defaults for property {key!r}"
-                    )
-                if any(part[0] == "item" for part in location):
-                    for other, previous in assignments.items():
-                        self._spend(self.preflight_budget, len(path))
-                        if _locations_overlap(
-                            location, other
-                        ) and not json_values_equal(previous, value):
-                            raise InvalidSchemaError(
-                                f"Conflicting JSON Schema defaults for array property {key!r}"
-                            )
-                assignments[location] = value
-            self._check_conjunction(child, assignments, seen, location)
+            self._check_conjunction(
+                child, assignments, seen, (*path, ("property", key))
+            )
         prefix = (
             node.get("prefixItems")
             if keyword_is_active("prefixItems", self.draft)

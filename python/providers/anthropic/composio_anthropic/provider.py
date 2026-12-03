@@ -204,12 +204,12 @@ class AnthropicProvider(
                 result = (
                     self.execute_tool_call(
                         session=session,
-                        tool_call=content,
+                        tool_call=content,  # ty: ignore[invalid-argument-type]
                     )
                     if session is not None
                     else self.execute_tool_call(
                         user_id=t.cast(str, user_id),
-                        tool_call=content,
+                        tool_call=content,  # ty: ignore[invalid-argument-type]
                         modifiers=modifiers,
                     )
                 )

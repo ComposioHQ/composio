@@ -13,19 +13,19 @@ const coreVersion = corePkg.version;
 
 // Every published package that peers on core: the providers, plus
 // `@composio/experimental`, which a core major would otherwise strand.
-const packageDirs = [
+const packageManifests = [
   ...fs
-    .readdirSync(providersDir)
-    .map(name => path.resolve(providersDir, name))
-    .filter(fullPath => fs.existsSync(path.join(fullPath, 'package.json'))),
-  path.resolve(__dirname, '../packages/experimental'),
+    .readdirSync(providersDir, { withFileTypes: true })
+    .filter(entry => entry.isDirectory())
+    .map(entry => path.join(providersDir, entry.name, 'package.json'))
+    .filter(manifest => fs.lstatSync(manifest, { throwIfNoEntry: false })?.isFile()),
+  path.resolve(__dirname, '../packages/experimental/package.json'),
 ];
 
 let hasError = false;
 
-for (const packageDir of packageDirs) {
-  const dir = path.basename(packageDir);
-  const pkgPath = path.join(packageDir, 'package.json');
+for (const pkgPath of packageManifests) {
+  const dir = path.basename(path.dirname(pkgPath));
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
 
   const peerDeps = pkg.peerDependencies || {};

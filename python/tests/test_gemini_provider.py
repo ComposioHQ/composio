@@ -9,6 +9,7 @@ Verifies:
 - _process_execution_result helper
 """
 
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, Mock, PropertyMock, patch
 
 import pytest
@@ -24,13 +25,18 @@ try:
 except ImportError:
     HAS_COMPOSIO_GEMINI = False
 
-try:
+if TYPE_CHECKING:
     from google.genai import types as genai_types
 
     HAS_GENAI = True
-except ImportError:
-    genai_types = None  # type: ignore[assignment]
-    HAS_GENAI = False
+else:
+    try:
+        from google.genai import types as genai_types
+
+        HAS_GENAI = True
+    except ImportError:
+        genai_types = None
+        HAS_GENAI = False
 
 pytestmark = [
     pytest.mark.gemini,

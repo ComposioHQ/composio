@@ -13,6 +13,7 @@ import {
   ToolKitListResponse,
   ToolKitListResponseSchema,
   ToolkitAuthField,
+  ToolkitAuthConfigDetailsSchema,
   ToolkitRetrieveResponse,
   ToolkitRetrieveResponseSchema,
   ToolkitRetrieveCategoriesResponse,
@@ -28,9 +29,11 @@ import {
 } from '../../types/toolkit.types';
 import { transform } from '../transform';
 
-type RawToolkitAuthConfigDetailFields = NonNullable<
+type RawToolkitAuthConfigDetail = NonNullable<
   RawToolkitRetrieveResponse['auth_config_details']
->[number]['fields'];
+>[number] & { is_connection_revoke_supported?: boolean };
+
+type RawToolkitAuthConfigDetailFields = RawToolkitAuthConfigDetail['fields'];
 
 /**
  * A single auth form field as the API ships it, across all four groups. The
@@ -163,27 +166,39 @@ export const transformToolkitRetrieveResponse = (
         scopes: app.scopes,
         ...(app.user_scopes != null && { userScopes: app.user_scopes }),
       })),
-      authConfigDetails: response.auth_config_details?.map(authConfig => ({
-        name: authConfig.name,
-        mode: authConfig.mode,
-        ...(authConfig.auth_hint_url !== undefined && {
-          authHintUrl: authConfig.auth_hint_url,
-        }),
-        ...(authConfig.required_scopes !== undefined && {
-          requiredScopes: authConfig.required_scopes,
-        }),
-        fields: {
-          authConfigCreation: transformToolkitAuthFieldGroup(
-            authConfig.fields?.auth_config_creation
-          ),
-          connectedAccountInitiation: transformToolkitAuthFieldGroup(
-            authConfig.fields?.connected_account_initiation
-          ),
-        },
-        proxy: {
-          baseUrl: authConfig.proxy?.base_url,
-        },
-      })),
+      authConfigDetails: response.auth_config_details?.map(
+        (authConfig: RawToolkitAuthConfigDetail) => {
+          const revokeSupport =
+            ToolkitAuthConfigDetailsSchema.shape.isConnectionRevokeSupported.safeParse(
+              authConfig.is_connection_revoke_supported
+            );
+          return {
+            name: authConfig.name,
+            mode: authConfig.mode,
+            ...(authConfig.auth_hint_url !== undefined && {
+              authHintUrl: authConfig.auth_hint_url,
+            }),
+            ...(authConfig.required_scopes !== undefined && {
+              requiredScopes: authConfig.required_scopes,
+            }),
+            ...(revokeSupport.success &&
+              revokeSupport.data !== undefined && {
+                isConnectionRevokeSupported: revokeSupport.data,
+              }),
+            fields: {
+              authConfigCreation: transformToolkitAuthFieldGroup(
+                authConfig.fields?.auth_config_creation
+              ),
+              connectedAccountInitiation: transformToolkitAuthFieldGroup(
+                authConfig.fields?.connected_account_initiation
+              ),
+            },
+            proxy: {
+              baseUrl: authConfig.proxy?.base_url,
+            },
+          };
+        }
+      ),
       baseUrl: response.base_url,
       getCurrentUserEndpoint: response.get_current_user_endpoint,
       getCurrentUserEndpointMethod: response.get_current_user_endpoint_method,

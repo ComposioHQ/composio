@@ -290,20 +290,6 @@ def _is_url(value: str) -> bool:
         return False
 
 
-def _get_extension_from_mimetype(mimetype: str) -> str:
-    """Return the dotted extension for a known content type, or ``""``.
-
-    Looks the type up in the table shared with ``get_extension_from_mime_type``
-    but skips that helper's subtype fallback: an unknown or generic binary type
-    leaves the generated name extensionless instead of inventing an extension.
-    """
-    clean = mimetype.lower()
-    if clean == "application/octet-stream":
-        return ""
-    extension = mimetypes._MIME_TO_EXT.get(clean)
-    return f".{extension}" if extension else ""
-
-
 def _generate_timestamped_filename(extension: str) -> str:
     """Generate a unique filename with timestamp."""
     timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -459,12 +445,12 @@ def _fetch_file_from_url(
 
     # If no filename from URL or no extension, generate one
     if not filename:
-        extension = _get_extension_from_mimetype(mimetype)
+        extension = f".{mimetypes.get_extension_from_mime_type(mimetype)}"
         filename = _generate_timestamped_filename(extension)
     else:
         # If filename has no extension, try to add one from mimetype
         if "." not in filename:
-            extension = _get_extension_from_mimetype(mimetype)
+            extension = f".{mimetypes.get_extension_from_mime_type(mimetype)}"
             filename = _generate_timestamped_filename(extension)
 
         # Truncate long filenames (common with public bucket URLs containing hashes)

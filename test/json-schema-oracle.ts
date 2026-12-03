@@ -8,6 +8,7 @@ import { isIP } from 'node:net';
 import Ajv, { type ErrorObject, type Options, type ValidateFunction } from 'ajv';
 import Ajv2020 from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
+import { formatNames } from 'ajv-formats/dist/formats.js';
 import contract from './fixtures/json-schema/contract.json' with { type: 'json' };
 
 type Json = Record<string, unknown>;
@@ -27,9 +28,18 @@ const schemaValues = new Set([
   ...contract.keywords.schemaOrSchemaArray,
 ]);
 const supportedDialects = contract.dialects.supported.map(dialect => ({
-  id: dialect.id,
+  profile: {
+    dialect: dialect.id as OracleDialect,
+    referenceSiblings: dialect.referenceSiblings as OracleProfile['referenceSiblings'],
+  },
   uris: new Set(dialect.uris),
 }));
+
+const defaultProfile: OracleProfile = {
+  dialect: contract.dialects.default as OracleDialect,
+  referenceSiblings: contract.dialects.unversioned
+    .referenceSiblings as OracleProfile['referenceSiblings'],
+};
 
 const isObject = (value: unknown): value is Json =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -50,14 +60,14 @@ export class UnsupportedDialectError extends Error {
   }
 }
 
-/** The supported dialect a `$schema` value names, by exact URI match. */
-export const declaredDialect = (declared: unknown): OracleDialect => {
+/** The profile a `$schema` value names, by exact URI match. */
+const declaredProfile = (declared: unknown): OracleProfile => {
   const match =
     typeof declared === 'string'
       ? supportedDialects.find(dialect => dialect.uris.has(declared))
       : undefined;
   if (!match) throw new UnsupportedDialectError(declared);
-  return match.id as OracleDialect;
+  return match.profile;
 };
 
 const inactiveKeywords: Record<OracleDialect, ReadonlySet<string>> = {
@@ -69,7 +79,12 @@ const schemaOrStringArrayMaps = new Set(contract.keywords.schemaOrStringArrayMap
 
 const escapePointer = (token: string) => token.replaceAll('~', '~0').replaceAll('/', '~1');
 
-export type SchemaVisit = { node: Json; pointer: string; dialect: OracleDialect };
+export type SchemaVisit = {
+  node: Json;
+  pointer: string;
+  dialect: OracleDialect;
+  referenceOnly: boolean;
+};
 
 /**
  * Visit every object at an active schema position, using the contract's
@@ -81,14 +96,18 @@ export const forEachSchema = (
   schema: unknown,
   visit: (entry: SchemaVisit) => void,
   pointer = '',
-  inherited: OracleDialect = contract.dialects.unversioned.vocabulary as OracleDialect
+  inherited: OracleProfile = defaultProfile
 ): void => {
   if (!isObject(schema)) return;
-  const dialect = '$schema' in schema ? declaredDialect(schema.$schema) : inherited;
-  visit({ node: schema, pointer, dialect });
-  const child = (value: unknown, path: string) => forEachSchema(value, visit, path, dialect);
+  const profile = '$schema' in schema ? declaredProfile(schema.$schema) : inherited;
+  const { dialect, referenceSiblings } = profile;
+  const referenceOnly = referenceSiblings === 'ignored' && typeof schema.$ref === 'string';
+  visit({ node: schema, pointer, dialect, referenceOnly });
+  const child = (value: unknown, path: string) => forEachSchema(value, visit, path, profile);
   for (const [key, value] of Object.entries(schema)) {
     if (literalData.has(key) || inactiveKeywords[dialect].has(key)) continue;
+    // Definition maps remain available to references anywhere in the document.
+    if (referenceOnly && key !== 'definitions' && key !== '$defs') continue;
     const path = `${pointer}/${escapePointer(key)}`;
     const entry = (name: string) => `${path}/${escapePointer(name)}`;
     // `dependencies` values that are string arrays are data; `child` skips them.
@@ -108,15 +127,9 @@ export const forEachSchema = (
  */
 export const oracleProfile = (schema: unknown): OracleProfile => {
   forEachSchema(schema, () => undefined);
-  if (!isObject(schema) || !('$schema' in schema)) {
-    return {
-      dialect: contract.dialects.default as OracleDialect,
-      referenceSiblings: contract.dialects.unversioned.referenceSiblings as 'conjunctive',
-    };
-  }
-  const dialect = declaredDialect(schema.$schema);
-  const { referenceSiblings } = contract.dialects.supported.find(item => item.id === dialect)!;
-  return { dialect, referenceSiblings: referenceSiblings as OracleProfile['referenceSiblings'] };
+  const profile =
+    isObject(schema) && '$schema' in schema ? declaredProfile(schema.$schema) : defaultProfile;
+  return { ...profile };
 };
 
 /**
@@ -146,13 +159,14 @@ const oracleDocument = (schema: unknown, referenceOnly: boolean): unknown => {
   // Siblings of a reference are ignored in this dialect, so an empty `enum`
   // beside `$ref` must not reject everything the reference accepts.
   const siblingsIgnored = referenceOnly && typeof schema.$ref === 'string';
-  if (Array.isArray(schema.enum) && schema.enum.length === 0 && !siblingsIgnored) return false;
+  const emptyEnum = Array.isArray(schema.enum) && schema.enum.length === 0 && !siblingsIgnored;
   const result: Json = {};
   for (const [key, value] of Object.entries(schema)) {
     // Ajv applies its OpenAPI nullable/type precheck before the reference-only
     // rule, so drop those ignored siblings from the oracle's view.
     if (siblingsIgnored && (key === 'nullable' || key === 'type')) continue;
-    if (schemaMaps.has(key) && isObject(value)) {
+    if (emptyEnum && key === 'enum') continue;
+    if ((schemaMaps.has(key) || schemaOrStringArrayMaps.has(key)) && isObject(value)) {
       result[key] = Object.fromEntries(
         Object.entries(value).map(([name, child]) => [name, oracleDocument(child, referenceOnly)])
       );
@@ -166,35 +180,21 @@ const oracleDocument = (schema: unknown, referenceOnly: boolean): unknown => {
       result[key] = value;
     }
   }
+  // Appending an unsatisfiable branch preserves the node and its existing pointers.
+  if (emptyEnum) result.allOf = [...(Array.isArray(result.allOf) ? result.allOf : []), false];
   return result;
 };
 
 /** Every `format` annotation at a schema position, keyed by schema pointer. */
-export const formatAnnotations = (schema: unknown, prefix = ''): Record<string, unknown> => {
-  if (!isObject(schema)) return {};
+export const formatAnnotations = (schema: unknown): Record<string, unknown> => {
   const found: Record<string, unknown> = {};
-  if (typeof schema.format === 'string') {
-    found[prefix] = {
-      format: schema.format,
-      ...(schema.type === undefined ? {} : { type: schema.type }),
+  forEachSchema(schema, ({ node, pointer, referenceOnly }) => {
+    if (referenceOnly || typeof node.format !== 'string') return;
+    found[pointer] = {
+      format: node.format,
+      ...(node.type === undefined ? {} : { type: node.type }),
     };
-  }
-  for (const [key, value] of Object.entries(schema)) {
-    if (schemaMaps.has(key) && isObject(value)) {
-      for (const [name, child] of Object.entries(value))
-        Object.assign(found, formatAnnotations(child, `${prefix}/${key}/${name}`));
-    } else if (schemaLists.has(key) && Array.isArray(value)) {
-      value.forEach((child, index) =>
-        Object.assign(found, formatAnnotations(child, `${prefix}/${key}/${index}`))
-      );
-    } else if (schemaValues.has(key)) {
-      if (Array.isArray(value))
-        value.forEach((child, index) =>
-          Object.assign(found, formatAnnotations(child, `${prefix}/${key}/${index}`))
-        );
-      else Object.assign(found, formatAnnotations(value, `${prefix}/${key}`));
-    }
-  }
+  });
   return found;
 };
 
@@ -230,11 +230,13 @@ const compile = (schema: Json | boolean): ValidateFunction => {
   const oracle = profile.dialect === '2020-12' ? new Ajv2020(options) : new Ajv(options);
   // Full mode: RFC 3339 `time` and `date-time` require a zone and accept
   // leap seconds only at 23:59:60 UTC.
-  addFormats(oracle, { mode: 'full' });
-  oracle.addFormat('ip', {
-    type: 'string',
-    validate: value => !value.includes('%') && isIP(value) !== 0,
-  });
+  const asserted = new Set(contract.formats.asserted);
+  addFormats(oracle, { mode: 'full', formats: formatNames.filter(name => asserted.has(name)) });
+  if (asserted.has('ip'))
+    oracle.addFormat('ip', {
+      type: 'string',
+      validate: value => !value.includes('%') && isIP(value) !== 0,
+    });
   oracle.removeKeyword('multipleOf');
   oracle.addKeyword({
     keyword: 'multipleOf',
