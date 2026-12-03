@@ -19,3 +19,10 @@ def test_numeric_schemas_reject_nonfinite_runtime_values(schema, value):
     supplied = {"value": value} if schema.get("type") == "object" else value
     with pytest.raises(ValidationError):
         adapter.validate_python(supplied)
+
+
+def test_integral_float_materializes_as_an_integer():
+    annotation = json_schema_to_pydantic_type({"type": "integer"})
+    value = TypeAdapter(annotation).validate_python(3.0)
+    assert type(value) is int
+    assert value == 3

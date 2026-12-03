@@ -924,7 +924,7 @@ def json_schema_to_model(
         if not pydantic_field.is_required():
             # Keep the public field helper's native default, while owned
             # models let the source plan insert defaults before parsing.
-            pydantic_field = FieldInfo.merge_field_infos(pydantic_field, default=None)
+            pydantic_field = FieldInfo.merge_field_infos(pydantic_field, default=None)  # ty: ignore[deprecated]
         field_definitions[updated_name] = (pydantic_type, pydantic_field)
     # The dynamic-key policy is shared with `json_schema_to_pydantic_type` so the
     # two entry points cannot disagree about which arguments survive conversion.

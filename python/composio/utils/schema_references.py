@@ -33,11 +33,11 @@ class SchemaReferenceResolver:
     """
 
     def __init__(self, root: t.Any):
-        resources: dict[str, Resource[t.Any]] = {}
-        anchors: dict[tuple[str, str], Anchor[t.Any]] = {}
+        resources: dict[str, Resource] = {}
+        anchors: dict[tuple[str, str], Anchor] = {}
         ambiguous_resources: set[str] = set()
         ambiguous_anchors: set[tuple[str, str]] = set()
-        make_anchor = t.cast(t.Callable[..., Anchor[t.Any]], Anchor)
+        make_anchor = t.cast(t.Callable[..., Anchor], Anchor)
         bases: dict[int, str] = {}
         seen: set[int] = set()
         visits = 0
@@ -113,11 +113,11 @@ class SchemaReferenceResolver:
         self._ambiguous_anchors = ambiguous_anchors
         self._bases = bases
         self._root_base = bases.get(id(root), "")
-        resource_map: HashTrieMap[str, Resource[t.Any]] = HashTrieMap(resources)
-        anchor_map: HashTrieMap[tuple[str, str], Anchor[t.Any]] = HashTrieMap(anchors)
+        resource_map: HashTrieMap[str, Resource] = HashTrieMap(resources)
+        anchor_map: HashTrieMap[tuple[str, str], Anchor] = HashTrieMap(anchors)
         # Referencing exposes attrs-generated constructors whose signatures
-        # are not inferred by every supported mypy/attrs combination.
-        make_registry = t.cast(t.Callable[..., Registry[t.Any]], Registry)
+        # are not exposed to the type checker.
+        make_registry = t.cast(t.Callable[..., Registry], Registry)
         self.registry = make_registry(resources=resource_map, anchors=anchor_map)
         self._default = self.registry.resolver(self._root_base)
         self._contexts = {

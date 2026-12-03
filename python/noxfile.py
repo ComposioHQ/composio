@@ -106,7 +106,7 @@ TST_MATRIX_PROVIDERS = (
 @nox.session
 def tst(session: Session):
     """Run the Python unit test suite."""
-    session.install(".", "--group", "dev")
+    session.install(".", "--group", "dev", "--group", "docs-reference")
     session.install("./providers/crewai")
     session.install("./providers/langchain")
     session.install("./providers/langgraph")

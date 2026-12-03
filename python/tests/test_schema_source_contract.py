@@ -184,7 +184,7 @@ def test_derived_model_export_rejects_structural_edits_precisely():
         {"type": "object", "properties": {"value": {"type": "string"}}}
     )
 
-    class Derived(generated):
+    class Derived(generated):  # ty: ignore[unsupported-base]
         extra: int
 
     with pytest.raises(InvalidSchemaError, match="edit the JSON Schema and reconvert"):

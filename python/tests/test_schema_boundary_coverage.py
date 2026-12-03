@@ -143,6 +143,13 @@ def test_object_policy_reports_dependency_recursion_exhaustion_as_a_bounded_sche
     assert isinstance(error.value.__cause__, RecursionError)
 
 
+def test_reference_rebasing_rejects_a_target_without_an_absolute_location():
+    with pytest.raises(InvalidSchemaError, match="Unresolved JSON Schema reference"):
+        schema_policy._relative_reference(
+            "item.json#value", "https://example.test/root.json"
+        )
+
+
 def test_composed_boolean_reference_targets_remain_boolean_assertions():
     source = {"allOf": [{"$ref": "#/$defs/Allowed"}], "$defs": {"Allowed": True}}
     before = copy.deepcopy(source)
