@@ -10,6 +10,7 @@ export const GitHubReleaseAsset = Schema.Struct({
   // Present on every real GitHub asset; optional so a release payload that omits
   // it still decodes and the download simply reports progress without a total.
   size: Schema.optional(Schema.Number),
+  digest: Schema.optional(Schema.NullOr(Schema.String)),
 });
 export type GitHubReleaseAsset = typeof GitHubReleaseAsset.Type;
 export const GitHubReleaseAssets = Schema.Array(GitHubReleaseAsset);

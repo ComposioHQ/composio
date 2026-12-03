@@ -3,7 +3,7 @@
 /**
  * Check that a published CLI release can upgrade itself to a candidate archive.
  *
- * Usage: `bun scripts/upgrade-from-release.ts --archive dist/binaries/<artifact>.zip [--from <tag>] [--to <tag>]`
+ * Usage: `bun scripts/upgrade-from-release.ts --archive dist/binaries/<artifact>.zip [--tar-xz <archive>] [--from <tag>] [--to <tag>]`
  *
  * Installs the `--from` release (default: the latest stable one) for the
  * archive's platform into a scratch directory, serves the candidate archive
@@ -106,24 +106,24 @@ const download = (url: string) =>
 const serveCandidate = (options: {
   readonly releasesPath: string;
   readonly tag: string;
-  readonly artifact: string;
-  readonly candidate: Uint8Array;
+  readonly archives: ReadonlyMap<string, Uint8Array>;
   readonly checksums: string;
 }) =>
   Effect.gen(function* () {
     const base = HttpServer.formatAddress((yield* HttpServer.HttpServer).address);
-    const { releasesPath, tag, artifact, candidate, checksums } = options;
+    const { releasesPath, tag, archives, checksums } = options;
+    const downloads = new Set<string>();
     const release = {
       tag_name: tag,
       name: tag,
       prerelease: tag.includes('-'),
       draft: false,
       assets: [
-        {
-          name: `${artifact}.zip`,
-          browser_download_url: `${base}/assets/${artifact}.zip`,
-          size: candidate.byteLength,
-        },
+        ...Array.from(archives, ([name, bytes]) => ({
+          name,
+          browser_download_url: `${base}/assets/${name}`,
+          size: bytes.byteLength,
+        })),
         {
           name: 'checksums.txt',
           browser_download_url: `${base}/assets/checksums.txt`,
@@ -141,13 +141,18 @@ const serveCandidate = (options: {
           const requested = decodeURIComponent(pathname.slice(`${releasesPath}/tags/`.length));
           return requested === tag ? HttpServerResponse.jsonUnsafe(release) : notFound;
         }
-        if (pathname === `/assets/${artifact}.zip`) return HttpServerResponse.uint8Array(candidate);
+        const archiveName = pathname.slice('/assets/'.length);
+        const archive = pathname.startsWith('/assets/') ? archives.get(archiveName) : undefined;
+        if (archive) {
+          downloads.add(archiveName);
+          return HttpServerResponse.uint8Array(archive);
+        }
         if (pathname === '/assets/checksums.txt') return HttpServerResponse.text(checksums);
         yield* Console.error(`stand-in GitHub API: no route for ${request.method} ${pathname}`);
         return notFound;
       })
     );
-    return base;
+    return { base, downloads };
   });
 
 /** Downloads `release`'s `artifact` archive, verifies it against its `checksums.txt`, and unpacks it into `installDir`. */
@@ -183,6 +188,7 @@ const installRelease = (
 
 const upgradeFromRelease = (options: {
   readonly archive: string;
+  readonly tarXz: Option.Option<string>;
   readonly from: Option.Option<string>;
   readonly to: string;
 }) =>
@@ -194,13 +200,21 @@ const upgradeFromRelease = (options: {
     const artifact = path.basename(archivePath, '.zip');
     const toVersion = options.to.slice(CLI_RELEASE_TAG_PREFIX.length);
 
-    const candidate = yield* fs.readFile(archivePath);
-    const apiBaseUrl = yield* serveCandidate({
+    const zipName = `${artifact}.zip`;
+    const tarName = `${artifact}.tar.xz`;
+    const archives = new Map([[zipName, yield* fs.readFile(archivePath)]]);
+    const tarXz = Option.getOrUndefined(options.tarXz);
+    if (tarXz) {
+      archives.set(tarName, yield* fs.readFile(path.resolve(tarXz)));
+    }
+    const checksums = yield* Effect.forEach(Array.from(archives), ([name, bytes]) =>
+      Effect.map(sha256(bytes), hash => `${hash}  ${name}\n`)
+    );
+    const { base: apiBaseUrl, downloads } = yield* serveCandidate({
       releasesPath: `/repos/${source.owner}/${source.repo}/releases`,
       tag: options.to,
-      artifact,
-      candidate,
-      checksums: `${yield* sha256(candidate)}  ${artifact}.zip\n`,
+      archives,
+      checksums: checksums.join(''),
     });
 
     const workDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-upgrade-' });
@@ -247,6 +261,19 @@ const upgradeFromRelease = (options: {
     if (upgradeOutput !== '') yield* Console.error(upgradeOutput);
     if (upgrade.exitCode !== 0) return yield* fail(`composio upgrade exited ${upgrade.exitCode}`);
 
+    if (tarXz) {
+      // Reinstall with the candidate itself to prove it selects and extracts
+      // the pilot asset. The prior release may only understand ZIP.
+      downloads.clear();
+      const reinstall = yield* exec(binary, ['upgrade', toVersion], env);
+      if (reinstall.exitCode !== 0 || !downloads.has(tarName) || downloads.has(zipName)) {
+        return yield* fail(
+          `Expected the candidate to upgrade from ${tarName}: ${reinstall.stderr}`
+        );
+      }
+      yield* Console.error(`Candidate upgraded from ${tarName}.`);
+    }
+
     const version = (yield* exec(binary, ['--version'], env)).stdout.trim();
     if (version !== toVersion) {
       return yield* fail(`upgraded binary reports ${version}, expected ${toVersion}`);
@@ -268,6 +295,10 @@ const command = Command.make(
   {
     archive: Flag.File('archive', { mustExist: true }).pipe(
       Flag.withDescription('The candidate release archive, a .zip from dist/binaries.')
+    ),
+    tarXz: Flag.File('tar-xz', { mustExist: true }).pipe(
+      Flag.withDescription('Also verify the candidate upgrades from this tar.xz archive.'),
+      Flag.optional
     ),
     from: Flag.String('from').pipe(
       Flag.withDescription('The release tag to upgrade from. Default: the latest stable release.'),
