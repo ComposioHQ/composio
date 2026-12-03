@@ -104,6 +104,8 @@ class DefaultPlan:
                             f"Invalid JSON Schema default: {error}"
                         ) from error
             for key, child in node.items():
+                if position == "schema" and key in ("$defs", "definitions"):
+                    continue
                 visit(child, dialect_child_position(position, key, child, self.draft))
 
         visit(schema)

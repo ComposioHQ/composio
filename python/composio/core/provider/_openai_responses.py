@@ -52,7 +52,7 @@ class _LegacySelection(Enum):
     AMBIGUOUS = "ambiguous"
 
 
-class _StrictDeclaration(dict[str, t.Any]):
+class _ResponsesDeclaration(dict[str, t.Any]):
     """Keep execution metadata separate from the JSON declaration."""
 
     __slots__ = ("_slug", "_owner", "_arguments")
@@ -62,12 +62,11 @@ class _StrictDeclaration(dict[str, t.Any]):
         declaration: ResponsesTool,
         slug: str,
         owner: object,
-        arguments: _StrictArguments,
     ) -> None:
         super().__init__(declaration)
         self._slug = slug
         self._owner = owner
-        self._arguments = arguments
+        self._arguments: _StrictArguments | None = None
 
 
 class OpenAIResponsesProvider(
@@ -123,15 +122,13 @@ class OpenAIResponsesProvider(
                     f"tools= must contain exactly one declaration for {slug!r}."
                 )
             declaration = matches[0]
-            if declaration.get("strict") is not True:
-                return None
             if (
-                not isinstance(declaration, _StrictDeclaration)
+                not isinstance(declaration, _ResponsesDeclaration)
                 or declaration._owner is not self._declaration_owner
                 or declaration._slug != slug
             ):
                 raise ValueError(
-                    f"Pass the original strict declaration for {slug!r} in tools=."
+                    f"Pass the original tool declaration for {slug!r} in tools=."
                 )
             return declaration._arguments
 
@@ -149,13 +146,17 @@ class OpenAIResponsesProvider(
         parameters: t.Any = prepare_json_schema_object_policy(
             tool.input_parameters if tool.input_parameters is not None else {}
         )
-        wrapped: ResponsesTool = {
-            "type": "function",
-            "name": tool.slug,
-            "description": tool.description,
-            "parameters": parameters,
-            "strict": self.strict,
-        }
+        wrapped = _ResponsesDeclaration(
+            {
+                "type": "function",
+                "name": tool.slug,
+                "description": tool.description,
+                "parameters": parameters,
+                "strict": self.strict,
+            },
+            tool.slug,
+            self._declaration_owner,
+        )
         if not self.strict:
             self._remember_arguments(tool.slug, None)
             return wrapped
@@ -204,7 +205,8 @@ class OpenAIResponsesProvider(
         self._remember_arguments(tool.slug, binding)
         wrapped["parameters"] = strict.schema
         wrapped["strict"] = True
-        return _StrictDeclaration(wrapped, tool.slug, self._declaration_owner, binding)
+        wrapped._arguments = binding
+        return wrapped
 
     def wrap_tools(self, tools: t.Sequence[Tool]) -> ResponsesToolCollection:
         """Wrap multiple tools for the Responses API format."""
