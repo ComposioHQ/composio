@@ -103,7 +103,13 @@ Hooks don't run on Composio's meta tools themselves. For example, a hook can't s
 
 ## Latency
 
-Hooks add a small amount of time to each tool call they run on. Prompt injection detection typically adds around 100ms to a tool call, and about 150ms for the slowest 5% of calls. These figures are approximate. Latency varies with the size of the tool payload being analyzed, so smaller payloads can be faster. This is small next to the time a typical tool call and LLM round trip take, so turning hooks on shouldn't noticeably slow your agent down.
+Hooks add a small amount of time to each tool call they run on. For prompt injection detection, the added latency is approximately:
+
+| p75 | p90 | p95 |
+| --- | --- | --- |
+| ~100ms | ~120ms | ~150ms |
+
+These figures are approximate. Latency varies with the size of the tool payload being analyzed, so smaller payloads can be faster. This is small next to the time a typical tool call and LLM round trip take, so turning hooks on shouldn't noticeably slow your agent down.
 
 ## Files aren't checked yet
 
