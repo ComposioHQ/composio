@@ -120,3 +120,32 @@ export const sessionFixture = (sessionId: string) => ({
   config: {},
   config_version: 1,
 });
+
+export const activeTriggerFixture = (id: string, userId: string) => ({
+  id,
+  connected_account_id: 'ca_1',
+  trigger_name: 'GMAIL_NEW_MESSAGE',
+  connected_account_uuid: 'uuid',
+  user_id: userId,
+  version: '1',
+  trigger_config: { labelIds: ['INBOX'] },
+  type: 'poll',
+  fallback_reason: null,
+  polling_interval: 60,
+  egress_url: null,
+  state: null,
+  updated_at: '2026-12-01T00:00:00Z',
+  disabled_at: null,
+  disabledAt: null,
+  connectedAccountId: 'ca_1',
+  triggerName: 'GMAIL_NEW_MESSAGE',
+  updatedAt: '2026-12-01T00:00:00Z',
+  triggerConfig: {},
+});
+
+export const activeTriggerPage = (items: unknown[]) => ({
+  items,
+  total_pages: 1,
+  current_page: 1,
+  total_items: items.length,
+});

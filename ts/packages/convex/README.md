@@ -189,7 +189,9 @@ const result = await composio.executeTool(ctx, {
 });
 ```
 
-`listTools`, `getTool`, `listTriggerTypes`, `createTrigger`, `listActiveTriggers`, `enableTrigger`, `disableTrigger`, and `deleteTrigger` are available the same way.
+A `connectedAccountId` requires the `userId` that owns it; the component rejects another user's account before running the tool.
+
+`listTools`, `getTool`, `listTriggerTypes`, `createTrigger`, `listActiveTriggers`, `enableTrigger`, `disableTrigger`, and `deleteTrigger` are available the same way. `createTrigger`, `enableTrigger`, `disableTrigger`, and `deleteTrigger` take a `userId` and reject triggers or connected accounts that belong to another user.
 
 ## Receive trigger webhooks (optional)
 

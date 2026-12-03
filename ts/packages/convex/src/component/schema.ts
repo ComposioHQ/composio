@@ -31,8 +31,12 @@ export default defineSchema({
     redirectUrl: v.optional(v.string()),
     /** Latest Composio webhook event timestamp applied to this row, separate from local writes. */
     lastWebhookEventAt: v.optional(v.number()),
-    /** Update time to compare against API snapshots while the cron's expiry is in effect. */
-    updatedAtBeforeLocalExpiry: v.optional(v.number()),
+    /**
+     * When the stored status was last known true: the start of the API fetch
+     * that produced it, or the write time of a webhook or disconnect. Local
+     * expiry leaves it unchanged, so a later API snapshot still wins.
+     */
+    stateAsOf: v.number(),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -40,6 +44,18 @@ export default defineSchema({
     .index('by_user_toolkit', ['userId', 'toolkitSlug'])
     .index('by_connected_account_id', ['connectedAccountId'])
     .index('by_status_created_at', ['status', 'createdAt']),
+
+  /**
+   * Connected accounts removed locally, kept for a day so an API snapshot or
+   * webhook that started before the removal cannot recreate the row.
+   */
+  removedConnectedAccounts: defineTable({
+    connectedAccountId: v.string(),
+    userId: v.string(),
+    removedAt: v.number(),
+  })
+    .index('by_connected_account_id', ['connectedAccountId'])
+    .index('by_removed_at', ['removedAt']),
 
   /** Verified inbound V3 webhook events, deduplicated by `webhook-id`. */
   triggerEvents: defineTable({

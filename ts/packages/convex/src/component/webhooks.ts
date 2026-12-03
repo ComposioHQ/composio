@@ -133,13 +133,18 @@ export const completeWebhookEvent = mutation({
   },
 });
 
-export const forgetWebhookEvent = mutation({
+/**
+ * Releases a failed attempt's claim. The record stays, so the retry reclaims
+ * it and reruns the handlers without reapplying its account status, even
+ * after a newer account event has arrived.
+ */
+export const releaseWebhookEvent = mutation({
   args: webhookClaim,
   returns: v.null(),
   handler: async (ctx, args) => {
     const existing = await ctx.db.get(args.eventId);
     if (existing?.claimedAt === args.claimedAt && existing.completedAt === undefined) {
-      await ctx.db.delete(args.eventId);
+      await ctx.db.patch(args.eventId, { claimedAt: undefined });
     }
     return null;
   },
