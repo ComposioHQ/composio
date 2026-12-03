@@ -215,6 +215,7 @@ const commands: SkillCommand[] = [
       'For programmatic calls, loops, output plumbing, or anything beyond a single tool call, prefer `composio run`.',
     intro: [
       '`composio run` executes an inline ESM JavaScript/TypeScript snippet with authenticated `execute()`, `search()`, and `proxy()` pre-injected. No SDK setup required.',
+      'Use `fetch()` and the injected helpers for network access. Runtime imports are limited to the `zod` and `process` shims. File I/O and Bun APIs are unavailable inside scripts.',
     ],
     examples: [
       {

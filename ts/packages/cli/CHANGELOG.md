@@ -5,6 +5,8 @@
 - `composio upgrade` on macOS and Linux prefers checksummed `.tar.xz` release archives when available. ZIP remains available for Windows, existing installers, and older releases. The CLI verifies a SHA-256 checksum for every remote upgrade.
 - Update @composio/client to 2.2.0 to include the latest API changes.
 
+- **Breaking:** `composio run` executes inline and file scripts in a JavaScript interpreter inside the CLI. Existing workflows using the injected helpers, async JavaScript, and TypeScript annotations still work. Runtime imports are limited to the built-in `zod` and `process` shims. Scripts that use Bun APIs, local modules, or general Node.js APIs need changes. Interrupting a run aborts in-flight helper and `fetch()` requests. The CLI install no longer needs the TypeScript compiler or executable companion modules.
+
 ## 0.6.5
 
 - Windows ARM64 has a native CLI build, installed through the existing PowerShell installer. Windows support remains experimental. Each Windows architecture ships only when its native installation, execution, credential storage, upgrade and repair checks pass.

@@ -96,6 +96,14 @@ Run a checked-in script:
 composio run --file ./workflow.ts -- --repo composiohq/composio
 ```
 
+### Script compatibility
+
+`composio run` strips TypeScript syntax without type-checking. Inline scripts and `.ts` files accept type annotations, interfaces, type aliases, generic declarations and calls, type-only imports, `as` assertions, and `satisfies`. They also support enums and constructor parameter properties. Scripts can use top-level `await`, `Promise.all()`, destructuring, ordinary classes, and generators.
+
+Use `execute()`, `search()`, `proxy()`, and `fetch()` for tool calls and HTTP requests. The runtime provides `console`, timers, `File`, `Blob`, and a subset of `process` that includes `argv`, `env`, `cwd()`, and `exit()`. The `zod`, `zod/v4`, `process`, and `node:process` imports bind to built-in shims. Zod schemas support `parse()` and `safeParse()`. Methods that take JavaScript callbacks, such as `refine()` and `transform()`, are unsupported.
+
+Earlier versions ran scripts in Bun with access to its JavaScript, Node.js, and Bun APIs. The current script runtime rejects local files and npm packages as runtime imports, and limits Node.js imports to the `process` shim. It cannot read stdin, spawn processes, or handle signals from a script. JSX, decorators, private class members, `Intl`, `AbortController`, `eval()`, and direct `Symbol()` calls are unsupported.
+
 ## Listen to trigger events
 
 Use trigger listening when the agent needs to wait for new events, inspect incoming payloads, or forward events while debugging. Event streaming lives in the developer namespace:
