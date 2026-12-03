@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Patch Changes
+
+- Update @composio/client to 2.2.0 to include the latest API changes.
+
 ## 0.6.5
 
 - Windows ARM64 has a native CLI build, installed through the existing PowerShell installer. Windows support remains experimental. Each Windows architecture ships only when its native installation, execution, credential storage, upgrade and repair checks pass.
