@@ -111,7 +111,7 @@
     "@types/node": "^26.5.0",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
-    "@typesafe-ai/sdk": "0.6.0",
+    "@typesafe-ai/sdk": "0.7.0",
     "ai": "7.0.187",
     "ajv": "^8.20.0",
     "effect": "4.1.7",
