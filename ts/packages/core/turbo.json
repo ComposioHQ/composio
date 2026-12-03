@@ -7,9 +7,11 @@
         "$TURBO_ROOT$/docs/content/reference/sdk-reference/typescript/**"
       ]
     },
+    "test:convex": {
+      "dependsOn": ["build"]
+    },
     "test": {
-      // test/platform/convex.test.ts bundles this package's own dist/
-      "dependsOn": ["^build", "build"],
+      "dependsOn": ["^build", "test:convex"],
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/scripts/docs-reference-check/**",

@@ -1,57 +1,49 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod';
+import { ssrfSafeFetchWhereSupported } from '../../src/utils/ssrfGuard.convex';
 
-/**
- * Convex bundles actions with esbuild. V8 isolate actions resolve with
- * `["convex", "browser", "default"]` and `"use node"` actions with
- * `["convex", "node", "default"]`, so `"convex"` must sit after `"node"` and
- * before `"default"`: earlier, it would hand `"use node"` actions the workerd
- * builds and drop file uploads and the SSRF guard; absent, V8 actions would
- * fall through to the Node builds and fail to bundle.
- */
 const PACKAGE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const CONDITION_ORDER = ['workerd', 'edge-light', 'node', 'convex', 'default'];
 
 const TARGETS = [
   {
     specifier: '#platform',
-    workerd: 'dist/platform/workerd.mjs',
+    convex: 'dist/platform/workerd.mjs',
     node: 'dist/platform/node.mjs',
   },
   {
     specifier: '#files',
-    workerd: 'dist/models/Files.workerd.mjs',
+    convex: 'dist/models/Files.workerd.mjs',
     node: 'dist/models/Files.node.mjs',
   },
   {
     specifier: '#file_tool_modifier',
-    workerd: 'dist/utils/modifiers/FileToolModifier.workerd.mjs',
+    convex: 'dist/utils/modifiers/FileToolModifier.workerd.mjs',
     node: 'dist/utils/modifiers/FileToolModifier.node.mjs',
   },
   {
     specifier: '#config_defaults',
-    workerd: 'dist/utils/config-defaults/ConfigDefaults.workerd.mjs',
+    convex: 'dist/utils/config-defaults/ConfigDefaults.workerd.mjs',
     node: 'dist/utils/config-defaults/ConfigDefaults.node.mjs',
   },
   {
     specifier: '#ssrf_guard',
-    workerd: 'dist/utils/ssrfGuard.workerd.mjs',
+    convex: 'dist/utils/ssrfGuard.convex.mjs',
     node: 'dist/utils/ssrfGuard.node.mjs',
   },
   {
     specifier: '@composio/core/platform',
-    workerd: 'dist/platform/workerd.mjs',
+    convex: 'dist/platform/workerd.mjs',
     node: 'dist/platform/node.mjs',
   },
   {
     specifier: '@composio/core/utils/ssrf-guard',
-    workerd: 'dist/utils/ssrfGuard.workerd.mjs',
+    convex: 'dist/utils/ssrfGuard.convex.mjs',
     node: 'dist/utils/ssrfGuard.node.mjs',
   },
 ];
@@ -72,20 +64,24 @@ const manifest = ManifestSchema.parse(
 
 describe('package.json "convex" condition', () => {
   it.each(TARGETS.filter(target => target.specifier.startsWith('#')))(
-    'maps $specifier to the workerd build between "node" and "default"',
-    ({ specifier, workerd }) => {
+    'maps $specifier to the Convex build between "node" and "default"',
+    ({ specifier, convex }) => {
       const conditions = ImportConditionsSchema.parse(manifest.imports[specifier]);
       expect(Object.keys(conditions)).toEqual(CONDITION_ORDER);
-      expect(conditions.convex).toBe(`./${workerd}`);
+      expect(conditions.convex).toBe(`./${convex}`);
     }
   );
 
-  it.each(['./platform', './utils/ssrf-guard'])(
-    'maps the %s export to the workerd build between "node" and "default"',
-    subpath => {
+  it.each(TARGETS.filter(target => !target.specifier.startsWith('#')))(
+    'maps $specifier to the Convex build between "node" and "default"',
+    ({ specifier, convex }) => {
+      const subpath = specifier.replace('@composio/core', '.');
       const conditions = ExportConditionsSchema.parse(manifest.exports[subpath]);
       expect(Object.keys(conditions)).toEqual(CONDITION_ORDER);
-      expect(conditions.convex).toEqual(conditions.workerd);
+      expect(conditions.convex).toEqual({
+        types: `./${convex.replace(/\.mjs$/, '.d.mts')}`,
+        default: `./${convex}`,
+      });
     }
   );
 });
@@ -152,21 +148,12 @@ const bundleBuiltPackage = async (options: {
 type Bundle = Awaited<ReturnType<typeof bundleBuiltPackage>>;
 
 describe('bundling the built package under Convex conditions', () => {
-  beforeAll(() => {
-    if (!existsSync(path.join(PACKAGE_ROOT, 'dist/index.mjs'))) {
-      execFileSync(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', ['run', 'build'], {
-        cwd: PACKAGE_ROOT,
-        stdio: 'pipe',
-      });
-    }
-  }, 60_000);
-
   describe('V8 isolate actions', () => {
     let bundle: Bundle;
     beforeAll(async () => {
       bundle = await bundleBuiltPackage({
         platform: 'browser',
-        conditions: ['convex', 'browser', 'default'],
+        conditions: ['convex', 'module'],
       });
     });
 
@@ -174,8 +161,8 @@ describe('bundling the built package under Convex conditions', () => {
       expect([...bundle.unresolvedBuiltins]).toEqual([]);
     });
 
-    it.each(TARGETS)('resolves $specifier to $workerd', ({ specifier, workerd }) => {
-      expect([...(bundle.resolved.get(specifier) ?? [])]).toEqual([workerd]);
+    it.each(TARGETS)('resolves $specifier to $convex', ({ specifier, convex }) => {
+      expect([...(bundle.resolved.get(specifier) ?? [])]).toEqual([convex]);
     });
 
     it('bundles none of the node builds', () => {
@@ -189,7 +176,7 @@ describe('bundling the built package under Convex conditions', () => {
     beforeAll(async () => {
       bundle = await bundleBuiltPackage({
         platform: 'node',
-        conditions: ['convex', 'node', 'default'],
+        conditions: ['convex', 'module'],
       });
     });
 
@@ -197,9 +184,22 @@ describe('bundling the built package under Convex conditions', () => {
       expect([...(bundle.resolved.get(specifier) ?? [])]).toEqual([node]);
     });
 
-    it('bundles none of the workerd builds', () => {
-      const workerdBuilds = TARGETS.map(target => target.workerd);
-      expect(bundle.inputs.filter(input => workerdBuilds.includes(input))).toEqual([]);
+    it('bundles none of the Convex builds', () => {
+      const convexBuilds = TARGETS.map(target => target.convex);
+      expect(bundle.inputs.filter(input => convexBuilds.includes(input))).toEqual([]);
     });
   });
+});
+
+it('rejects file transfers in the default Convex runtime before fetching', async () => {
+  const fetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected fetch'));
+  try {
+    await expect(ssrfSafeFetchWhereSupported('https://example.com/file')).rejects.toMatchObject({
+      code: 'TS-SDK::BLOCKED_INTERNAL_URL',
+      possibleFixes: ['Run the file transfer in a Convex action with "use node"'],
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  } finally {
+    fetch.mockRestore();
+  }
 });

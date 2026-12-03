@@ -3,4 +3,4 @@
 '@composio/slim': patch
 ---
 
-`@composio/core` and `@composio/slim` now declare a `convex` export condition, so Convex actions running in the default V8 runtime bundle the edge builds of `#platform`, file handling, config defaults and the SSRF guard instead of failing on Node built-ins. `"use node"` actions still resolve the Node builds.
+`@composio/core` and `@composio/slim` now load V8-compatible builds in default Convex actions. Use a `"use node"` action for SDK-managed file transfers so the SDK can validate the destination before fetching.

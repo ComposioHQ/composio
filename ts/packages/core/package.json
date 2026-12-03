@@ -45,7 +45,7 @@
       "workerd": "./dist/utils/ssrfGuard.workerd.mjs",
       "edge-light": "./dist/utils/ssrfGuard.workerd.mjs",
       "node": "./dist/utils/ssrfGuard.node.mjs",
-      "convex": "./dist/utils/ssrfGuard.workerd.mjs",
+      "convex": "./dist/utils/ssrfGuard.convex.mjs",
       "default": "./dist/utils/ssrfGuard.node.mjs"
     },
     "#client_identity": "./package.json"
@@ -99,8 +99,8 @@
         "default": "./dist/utils/ssrfGuard.node.mjs"
       },
       "convex": {
-        "types": "./dist/utils/ssrfGuard.workerd.d.mts",
-        "default": "./dist/utils/ssrfGuard.workerd.mjs"
+        "types": "./dist/utils/ssrfGuard.convex.d.mts",
+        "default": "./dist/utils/ssrfGuard.convex.mjs"
       },
       "default": {
         "types": "./dist/utils/ssrfGuard.node.d.mts",
@@ -122,7 +122,8 @@
   "scripts": {
     "clean": "git clean -xdf node_modules",
     "build": "pnpm exec tsdown",
-    "test": "vitest run",
+    "test": "vitest run --exclude test/platform/convex.test.ts",
+    "test:convex": "vitest run test/platform/convex.test.ts",
     "typecheck": "tsc --noEmit --skipLibCheck && tsc --noEmit --skipLibCheck -p tsconfig.type-tests.json",
     "generate:docs": "tsx scripts/generate-docs.ts"
   },
