@@ -51,7 +51,7 @@ import {
   registryDeadline,
   type RegistryDeadline,
 } from './registry-wait';
-import { discoverPythonPackages } from './python-metadata';
+import { publishedPythonPackages, pythonDistributionNames } from './python-metadata';
 import {
   CommandError,
   ReleaseError,
@@ -65,6 +65,7 @@ import {
   sha256Hex,
   withoutReleaseTokens,
 } from './runtime';
+import type { SdkReleasePlan } from './plan';
 import { BATCH_PATH, ReleaseBatch, batchLanguages, releaseTag } from './source';
 import {
   NPM_TRUSTED_PUBLISHING_RUNBOOK,
@@ -174,14 +175,10 @@ const NpmVersion = Schema.Struct({
 const NpmTagged = Schema.Struct({ version: Schema.String });
 const PackageIdentity = Schema.Struct({ name: Schema.String, version: Schema.String });
 
-const pythonDistributionNames = (name: string, version: string) => {
-  const prefix = `${name.replaceAll('-', '_')}-${version}`;
-  return [`${prefix}-py3-none-any.whl`, `${prefix}.tar.gz`];
-};
-
-interface LoadedCandidate {
+/** Checked candidate files, and the plan they were built from. */
+export interface LoadedCandidate {
   readonly cwd: string;
-  readonly batch: ReleaseBatch;
+  readonly plan: SdkReleasePlan;
   readonly directory: string;
   readonly manifest: CandidateManifest;
   readonly bytes: ReadonlyMap<string, Uint8Array>;
@@ -244,9 +241,7 @@ const npmAdapter = {
   candidateDistributions: (candidate: LoadedCandidate) =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
-      const releases = candidate.batch.plan.releases.filter(
-        release => release.language === 'typescript'
-      );
+      const releases = candidate.plan.releases.filter(release => release.language === 'typescript');
       const files: Distribution[] = [];
       for (const entry of candidate.manifest.files) {
         const manifest = yield* parseJson(
@@ -273,7 +268,7 @@ const npmAdapter = {
     }),
 };
 
-/** PyPI: a wheel and sdist for every package of the synchronized Python train. */
+/** PyPI: a wheel and sdist for every Python package the channel publishes. */
 const pythonAdapter = {
   reconcileGroup: (group: ReadonlyArray<Distribution>, _channel: Channel) =>
     Effect.gen(function* () {
@@ -307,10 +302,11 @@ const pythonAdapter = {
     }),
   candidateDistributions: (candidate: LoadedCandidate) =>
     Effect.gen(function* () {
-      const release = candidate.batch.plan.releases.find(entry => entry.language === 'python');
+      const release = candidate.plan.releases.find(entry => entry.language === 'python');
       const version = REGISTRY_VERSION.python(release?.newVersion ?? '');
       const files: Distribution[] = [];
-      for (const pkg of yield* discoverPythonPackages(candidate.cwd))
+      const scope = CHANNELS[candidate.plan.choices.channel].python;
+      for (const pkg of yield* publishedPythonPackages(candidate.cwd, scope))
         for (const name of pythonDistributionNames(pkg.name, version)) {
           const entry = candidate.manifest.files.find(file => file.name === name);
           if (!entry) return yield* fail(`Original Python distribution missing: ${name}`);
@@ -325,6 +321,10 @@ const pythonAdapter = {
 };
 
 const REGISTRY_ADAPTERS = { typescript: npmAdapter, python: pythonAdapter } as const;
+
+/** The distributions of a checked candidate, each matched to a planned package version. */
+export const candidateDistributions = (candidate: LoadedCandidate) =>
+  REGISTRY_ADAPTERS[candidate.manifest.language].candidateDistributions(candidate);
 
 /** Splits reviewed files into those the registry already serves and those still missing. */
 export const reconcileRegistry = (
@@ -430,13 +430,7 @@ export const loadOriginalDistributions = (
     );
     const bytes = yield* readCandidateFiles(directory);
     yield* verifyCandidateFiles(bytes, manifest.files);
-    return yield* REGISTRY_ADAPTERS[language].candidateDistributions({
-      cwd,
-      batch,
-      directory,
-      manifest,
-      bytes,
-    });
+    return yield* candidateDistributions({ cwd, plan: batch.plan, directory, manifest, bytes });
   });
 
 /** The npm CLI, which publishes through trusted publishing and moves dist-tags. */
@@ -548,7 +542,7 @@ export const npmDistTags = (name: string) =>
   registryJson(
     `${NPM_REGISTRY}/-/package/${encodeURIComponent(name)}/dist-tags`,
     Schema.Record(Schema.String, Schema.String)
-  ).pipe(Effect.map(tags => Option.getOrElse(tags, () => ({}))));
+  ).pipe(Effect.map(tags => Option.getOrElse(tags, (): Readonly<Record<string, string>> => ({}))));
 
 /** The `name@version` specs of the published tarballs, for a fresh install. */
 export const npmSpecs = (files: ReadonlyArray<Distribution>) =>
@@ -581,7 +575,11 @@ export const verifyPypiFiles = (
   });
 
 /** Stages only the missing Python files for the trusted-publisher upload step. */
-const stageMissingPython = (cwd: string, files: ReadonlyArray<Distribution>, output: string) =>
+export const stageMissingPython = (
+  cwd: string,
+  files: ReadonlyArray<Distribution>,
+  output: string
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;

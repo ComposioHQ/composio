@@ -97,6 +97,18 @@ export const discoverPythonPackages = (cwd: string) =>
     return packages;
   });
 
+/** The Python packages a channel publishes: the synchronized train, or only the core. */
+export const publishedPythonPackages = (cwd: string, scope: 'train' | 'core') =>
+  Effect.map(discoverPythonPackages(cwd), packages =>
+    scope === 'train' ? packages : packages.filter(pkg => pkg.directory === CORE_DIRECTORY)
+  );
+
+/** The wheel and sdist the build makes for one package version, named as PyPI serves them. */
+export const pythonDistributionNames = (name: string, version: string) => {
+  const prefix = `${name.replaceAll('-', '_')}-${version}`;
+  return [`${prefix}-py3-none-any.whl`, `${prefix}.tar.gz`];
+};
+
 interface Edit {
   readonly path: string;
   readonly contents: string;

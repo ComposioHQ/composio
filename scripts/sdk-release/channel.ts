@@ -34,6 +34,8 @@ export const CHANNELS = {
     prerelease: undefined,
     /** The workflow that publishes the channel, as provenance and attestations must name it. */
     publisher: 'release',
+    /** The Python packages it publishes: the synchronized train, or only the `composio` core. */
+    python: 'train',
     /**
      * Whether the release PR commits versions, changelogs and references to `next`. A beta PR
      * commits only its plan, so `next` stays stable and every changeset stays pending.
@@ -52,6 +54,7 @@ export const CHANNELS = {
     npmTag: 'beta',
     prerelease: { tag: 'beta', pep440: 'b', everyLanguage: false },
     publisher: 'release',
+    python: 'train',
     commitsVersions: false,
     // A beta PR does not touch the docs, so no docs check runs on it. The core tarball still
     // ships the TypeScript reference under dist/docs, so that check runs on every channel.
@@ -62,6 +65,8 @@ export const CHANNELS = {
     npmTag: 'canary',
     prerelease: { tag: 'canary', pep440: '.dev', everyLanguage: true },
     publisher: 'canary',
+    // Python providers accept any `composio`, so a dev core installs beside stable providers.
+    python: 'core',
     // A canary has no release PR, so it commits nothing and no gate reads its checks.
     commitsVersions: false,
     extraChecks: [],
@@ -79,6 +84,7 @@ export const CHANNELS = {
         }
       | undefined;
     readonly publisher: 'release' | 'canary';
+    readonly python: 'train' | 'core';
     readonly commitsVersions: boolean;
     readonly extraChecks: ReadonlyArray<string>;
     readonly pinsDocs: boolean;
