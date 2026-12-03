@@ -4,6 +4,7 @@ on:
   push:
     branches: [master, next, main]
     paths:
+      - 'test/fixtures/json-schema/**'
       - '.changeset/**'
       - 'ts/**'
       - '.github/actions/setup-node-pnpm-bun/action.yml'
@@ -15,11 +16,14 @@ on:
       - 'pnpm-lock.yaml'
       - 'test/release-workflow.test.ts'
       - 'test/provider-compatibility.test.ts'
+      - 'test/json-schema-*.ts'
+      - 'tsconfig.json-schema.json'
       - 'test/fixtures/mime/**'
       - 'turbo.jsonc'
   pull_request:
     branches: [master, next, main]
     paths:
+      - 'test/fixtures/json-schema/**'
       - '.changeset/**'
       - 'ts/**'
       - '.github/actions/setup-node-pnpm-bun/action.yml'
@@ -31,6 +35,8 @@ on:
       - 'pnpm-lock.yaml'
       - 'test/release-workflow.test.ts'
       - 'test/provider-compatibility.test.ts'
+      - 'test/json-schema-*.ts'
+      - 'tsconfig.json-schema.json'
       - 'test/fixtures/mime/**'
       - 'turbo.jsonc'
 
@@ -72,6 +78,8 @@ jobs:
           && pnpm run test:release-workflow
           && pnpm run test:issue-triage
           && pnpm run test:provider-compatibility
+          && pnpm run typecheck:json-schema
+          && pnpm run test:schema:corpus
           && pnpm run test:context7
           && pnpm exec turbo run test --filter='./ts/packages/**' --filter='!@e2e-tests/*' --filter='!@composio/cli'
           && pnpm run test:examples

@@ -4,6 +4,7 @@ on:
   push:
     branches: [master, next, main]
     paths:
+      - 'test/fixtures/json-schema/**'
       - 'python/**/*.py'
       - 'python/**/*.json'
       - '.github/workflows/py.test.yml'
@@ -21,6 +22,7 @@ on:
   pull_request:
     branches: [master, next, main]
     paths:
+      - 'test/fixtures/json-schema/**'
       - 'python/**/*.py'
       - 'python/**/*.json'
       - '.github/workflows/py.test.yml'

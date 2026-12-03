@@ -1,0 +1,184 @@
+{
+  "contractVersion": 1,
+  "document": "test/fixtures/json-schema/CONTRACT.md",
+  "dialects": {
+    "default": "draft-07",
+    "supported": [
+      {
+        "id": "draft-07",
+        "uris": [
+          "http://json-schema.org/draft-07/schema#",
+          "http://json-schema.org/draft-07/schema",
+          "https://json-schema.org/draft-07/schema#",
+          "https://json-schema.org/draft-07/schema"
+        ],
+        "vocabulary": "draft-07",
+        "referenceSiblings": "ignored"
+      },
+      {
+        "id": "2020-12",
+        "uris": [
+          "https://json-schema.org/draft/2020-12/schema",
+          "https://json-schema.org/draft/2020-12/schema#"
+        ],
+        "vocabulary": "2020-12",
+        "referenceSiblings": "conjunctive"
+      }
+    ],
+    "unversioned": {
+      "vocabulary": "draft-07",
+      "referenceSiblings": "conjunctive"
+    },
+    "rejected": [
+      {
+        "id": "draft-03",
+        "uris": [
+          "http://json-schema.org/draft-03/schema#",
+          "http://json-schema.org/draft-03/schema"
+        ]
+      },
+      {
+        "id": "draft-04",
+        "uris": [
+          "http://json-schema.org/draft-04/schema#",
+          "http://json-schema.org/draft-04/schema"
+        ]
+      },
+      {
+        "id": "draft-06",
+        "uris": [
+          "http://json-schema.org/draft-06/schema#",
+          "http://json-schema.org/draft-06/schema"
+        ]
+      },
+      {
+        "id": "2019-09",
+        "uris": [
+          "https://json-schema.org/draft/2019-09/schema",
+          "https://json-schema.org/draft/2019-09/schema#"
+        ]
+      }
+    ],
+    "unknown": "reject",
+    "rejectionError": "unsupported-dialect",
+    "rejectionMessageIncludes": [
+      "$schema",
+      "http://json-schema.org/draft-07/schema#",
+      "https://json-schema.org/draft/2020-12/schema"
+    ]
+  },
+  "keywords": {
+    "schemaMap": ["properties", "patternProperties", "$defs", "definitions", "dependentSchemas"],
+    "schemaArray": ["allOf", "anyOf", "oneOf", "prefixItems"],
+    "schemaValue": [
+      "additionalItems",
+      "additionalProperties",
+      "contains",
+      "else",
+      "if",
+      "not",
+      "propertyNames",
+      "then",
+      "unevaluatedItems",
+      "unevaluatedProperties"
+    ],
+    "schemaOrSchemaArray": ["items"],
+    "schemaOrStringArrayMap": ["dependencies"],
+    "annotation": [
+      "$comment",
+      "contentSchema",
+      "default",
+      "deprecated",
+      "description",
+      "examples",
+      "readOnly",
+      "title",
+      "writeOnly"
+    ],
+    "literalData": ["const", "default", "enum", "example", "examples"],
+    "unsupported": ["$dynamicRef", "$dynamicAnchor"],
+    "inactive": {
+      "draft-07": [
+        "$recursiveAnchor",
+        "$recursiveRef",
+        "dependentRequired",
+        "dependentSchemas",
+        "maxContains",
+        "minContains",
+        "prefixItems",
+        "unevaluatedItems",
+        "unevaluatedProperties"
+      ],
+      "2020-12": ["$recursiveAnchor", "$recursiveRef", "additionalItems"]
+    }
+  },
+  "objects": {
+    "namedPropertiesClosedByDefault": true,
+    "explicitOpenObjectsStayOpen": true
+  },
+  "primitives": {
+    "booleanIsInteger": false,
+    "stringCoercesToNumber": false,
+    "integralNumberIsInteger": true,
+    "nonfiniteNumbersRejected": true
+  },
+  "formats": {
+    "asserted": [
+      "date",
+      "date-time",
+      "duration",
+      "email",
+      "hostname",
+      "ip",
+      "ipv4",
+      "ipv6",
+      "time",
+      "uri",
+      "uuid"
+    ],
+    "assertedContentEncodings": ["base64"],
+    "unknownFormats": "annotation",
+    "timeRequiresZone": true,
+    "leapSecondsAllowed": true
+  },
+  "extensions": [
+    { "keyword": "nullable", "meaning": "OpenAPI 3.0: true also accepts null" },
+    { "keyword": "min", "meaning": "alias for the lower bound matching the declared type" },
+    { "keyword": "max", "meaning": "alias for the upper bound matching the declared type" },
+    {
+      "keyword": "exclusiveMinimum",
+      "meaning": "OpenAPI 3.0: boolean true makes minimum exclusive"
+    },
+    {
+      "keyword": "exclusiveMaximum",
+      "meaning": "OpenAPI 3.0: boolean true makes maximum exclusive"
+    },
+    { "keyword": "format", "meaning": "int64 on a number type asserts an integer" },
+    { "keyword": "contentEncoding", "meaning": "base64 asserts base64 text" }
+  ],
+  "limits": {
+    "maxRefChainDepth": 100,
+    "maxNodeDepth": 512,
+    "maxDereferencedNodes": 100000,
+    "maxNullCheckDepth": 64,
+    "maxNullCheckNodes": 2000
+  },
+  "patterns": {
+    "maxPatternLength": 1024,
+    "fallbackMaxInputLength": 1000,
+    "largeQuantifierSpan": 16,
+    "maxFallbackDegree": 2,
+    "maxFallbackChoices": 64,
+    "maxFallbackRepeatCount": 64
+  },
+  "errors": {
+    "unsupported-dialect": "$schema names a dialect outside the supported list, or is not a string.",
+    "unsupported-vocabulary": "An active keyword or dialect combination the SDK does not implement.",
+    "unsupported-pattern": "A pattern the SDK cannot evaluate in linear time or within the fallback bound.",
+    "nonproductive-reference-cycle": "A reference cycle that revisits an input location without consuming input.",
+    "unresolved-reference": "A local reference with no target, or any remote reference.",
+    "ambiguous-reference": "Two resources or anchors claim the same identifier.",
+    "invalid-composition": "allOf, anyOf, or oneOf is not a nonempty array.",
+    "invalid-default": "A default that cannot be applied: it fails its own schema, conflicts with another default, or expands without end."
+  }
+}
