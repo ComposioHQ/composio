@@ -31,14 +31,23 @@ describe('question corpus', () => {
 });
 
 describe('wrapTools', () => {
-  it.each(['allOf', 'anyOf', 'oneOf', 'not', 'if', 'dependentSchemas'])(
+  const requiresTitle = { properties: { title: { type: 'string' } }, required: ['title'] };
+
+  it.each([
+    ['allOf', [requiresTitle]],
+    ['anyOf', [requiresTitle]],
+    ['oneOf', [requiresTitle]],
+    ['not', requiresTitle],
+    ['if', requiresTitle],
+    ['dependentSchemas', { enabled: requiresTitle }],
+  ] as const)(
     'rejects root %s instead of silently dropping required arguments',
-    keyword => {
+    (keyword, value) => {
       const tool = makeTool('COMPOSED', {}, [], {
         inputParameters: {
           $schema: 'https://json-schema.org/draft/2020-12/schema',
           type: 'object',
-          [keyword]: [{ properties: { title: { type: 'string' } }, required: ['title'] }],
+          [keyword]: value,
         },
       });
       expect(() => provider.wrapTools([tool])).toThrow(TypesafeInvalidOptionsError);
