@@ -245,7 +245,7 @@ describe('sessions', () => {
 });
 
 describe('connections', () => {
-  test('createConnectLink with an auth config records an INITIATED row', async () => {
+  test('createConnectLink with an auth config saves the status retrieved from Composio', async () => {
     const calls = mockComposio({
       'POST /api/v3.1/connected_accounts/link': () => ({
         status: 201,
@@ -257,7 +257,7 @@ describe('connections', () => {
         },
       }),
       'GET /api/v3.1/connected_accounts/ca_1': () => ({
-        body: connectedAccountFixture('ca_1', 'u1', { status: 'INITIATED', toolkit: 'gmail' }),
+        body: connectedAccountFixture('ca_1', 'u1', { status: 'ACTIVE', toolkit: 'gmail' }),
       }),
     });
     const t = setup();
@@ -270,7 +270,7 @@ describe('connections', () => {
     expect(link).toEqual({
       connectedAccountId: 'ca_1',
       redirectUrl: 'https://connect.example/ca_1',
-      status: 'INITIATED',
+      status: 'ACTIVE',
     });
     expect(calls[0]?.body).toEqual({
       auth_config_id: 'ac_1',
@@ -282,7 +282,7 @@ describe('connections', () => {
         connectedAccountId: 'ca_1',
         toolkitSlug: 'gmail',
         authConfigId: 'ac_1',
-        status: 'INITIATED',
+        status: 'ACTIVE',
       },
     ]);
   });
@@ -472,7 +472,7 @@ describe('connection sync and lifecycle', () => {
     ]);
   });
 
-  test('creating a link preserves an activation recorded while the link was fetched', async () => {
+  test('creating a link returns the status recorded by a newer activation', async () => {
     const t = setup();
     mockComposio({
       'POST /api/v3.1/connected_accounts/link': () => ({
@@ -497,11 +497,12 @@ describe('connection sync and lifecycle', () => {
       },
     });
 
-    await t.action(api.connections.createConnectLink, {
+    const link = await t.action(api.connections.createConnectLink, {
       ...credentials,
       userId: 'u1',
       target: { kind: 'authConfig', authConfigId: 'ac_1' },
     });
+    expect(link.status).toBe('ACTIVE');
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toMatchObject([
       { connectedAccountId: 'ca_1', status: 'ACTIVE' },
     ]);
@@ -591,6 +592,56 @@ describe('connection sync and lifecycle', () => {
     });
   });
 });
+
+test.each([
+  { source: 'the local sweep', withWebhook: false, expected: 'ACTIVE' },
+  { source: 'a newer webhook', withWebhook: true, expected: 'EXPIRED' },
+])(
+  'syncConnection returns $expected after expiry by $source during the fetch',
+  async ({ withWebhook, expected }) => {
+    const t = setup();
+    const connectedAccountId = 'ca_raced';
+    const userId = 'u1';
+    const createdAt = Date.now() - 15 * 60_000;
+    await t.run(ctx =>
+      ctx.db.insert('connectedAccounts', {
+        userId,
+        connectedAccountId,
+        toolkitSlug: 'gmail',
+        status: 'INITIATED',
+        createdAt,
+        updatedAt: createdAt,
+      })
+    );
+    mockComposio({
+      'GET /api/v3.1/connected_accounts/ca_raced': async () => {
+        vi.setSystemTime(Date.now() + 1000);
+        expect(await t.mutation(api.connections.expireStaleConnections, {})).toMatchObject({
+          expiredCount: 1,
+        });
+        if (withWebhook) {
+          await t.mutation(api.webhooks.recordWebhookEvent, {
+            webhookId: 'msg_expired',
+            eventType: 'composio.connected_account.expired',
+            connectedAccountId,
+            payloadJson: '{}',
+            eventTimestampMs: Date.now(),
+          });
+        }
+        return { body: connectedAccountFixture(connectedAccountId, userId, { status: 'ACTIVE' }) };
+      },
+    });
+    const result = await t.action(api.connections.syncConnection, {
+      ...credentials,
+      userId,
+      connectedAccountId,
+    });
+    expect(result.status).toBe(expected);
+    expect(await t.query(api.connections.listConnections, { userId })).toMatchObject([
+      { connectedAccountId, status: expected },
+    ]);
+  }
+);
 
 describe('direct tools', () => {
   test('listTools, getTool, and executeTool', async () => {

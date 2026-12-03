@@ -82,32 +82,53 @@ describe('api() derives the user on the server', () => {
     ).toMatchObject({ userId: 'u1', status: 'ACTIVE' });
   });
 
-  test('createConnectLink links for the signed-in user', async () => {
-    const calls = mockComposio({
-      'POST /api/v3.1/tool_router/session': () => ({ status: 201, body: sessionFixture('trs_1') }),
-      'POST /api/v3.1/tool_router/session/trs_1/link': () => ({
-        status: 201,
-        body: { link_token: 'lt', redirect_url: 'https://c.example', connected_account_id: 'ca_9' },
-      }),
-      'GET /api/v3.1/connected_accounts/ca_9': () => ({
-        body: connectedAccountFixture('ca_9', 'u1', { status: 'INITIATED', toolkit: 'gmail' }),
-      }),
-    });
-    const asU1 = setup().withIdentity({ subject: 'u1' });
-    expect(
-      await asU1.action(api.composio.createConnectLink, {
-        target: { kind: 'toolkit', toolkit: 'gmail' },
-      })
-    ).toEqual({
-      connectedAccountId: 'ca_9',
-      redirectUrl: 'https://c.example',
-      status: 'INITIATED',
-    });
-    expect(calls[0]?.body).toMatchObject({ user_id: 'u1' });
-    expect(await asU1.query(api.composio.listConnections, {})).toMatchObject([
-      { connectedAccountId: 'ca_9', status: 'INITIATED' },
-    ]);
-  });
+  test.each([
+    {
+      action: api.composio.createConnectLink,
+      callback: { callbackUrl: 'https://app.example.com/connected' },
+    },
+    { action: api.composio.createConnectLinkWithoutAllowlist, callback: {} },
+  ])(
+    'createConnectLink links for the signed-in user (callback $callback)',
+    async ({ action, callback }) => {
+      const calls = mockComposio({
+        'POST /api/v3.1/tool_router/session': () => ({
+          status: 201,
+          body: sessionFixture('trs_1'),
+        }),
+        'POST /api/v3.1/tool_router/session/trs_1/link': () => ({
+          status: 201,
+          body: {
+            link_token: 'lt',
+            redirect_url: 'https://c.example',
+            connected_account_id: 'ca_9',
+          },
+        }),
+        'GET /api/v3.1/connected_accounts/ca_9': () => ({
+          body: connectedAccountFixture('ca_9', 'u1', { status: 'ACTIVE', toolkit: 'gmail' }),
+        }),
+      });
+      const asU1 = setup().withIdentity({ subject: 'u1' });
+      expect(
+        await asU1.action(action, {
+          target: { kind: 'toolkit', toolkit: 'gmail' },
+          ...callback,
+        })
+      ).toEqual({
+        connectedAccountId: 'ca_9',
+        redirectUrl: 'https://c.example',
+        status: 'ACTIVE',
+      });
+      expect(calls[0]?.body).toMatchObject({ user_id: 'u1' });
+      expect(calls[1]?.body).toEqual({
+        toolkit: 'gmail',
+        ...(callback.callbackUrl !== undefined && { callback_url: callback.callbackUrl }),
+      });
+      expect(await asU1.query(api.composio.listConnections, {})).toMatchObject([
+        { connectedAccountId: 'ca_9', status: 'ACTIVE' },
+      ]);
+    }
+  );
 
   test('createConnectLink rejects disallowed or non-HTTP(S) callbackUrl', async () => {
     const asU1 = setup().withIdentity({ subject: 'u1' });
@@ -123,6 +144,18 @@ describe('api() derives the user on the server', () => {
         callbackUrl: 'https://evil.example/steal',
       })
     ).rejects.toThrow(/allowedCallbackOrigins/);
+  });
+
+  test('createConnectLink requires an allowlist for a browser callbackUrl', async () => {
+    const calls = mockComposio({});
+    const asU1 = setup().withIdentity({ subject: 'u1' });
+    await expect(
+      asU1.action(api.composio.createConnectLinkWithoutAllowlist, {
+        target: { kind: 'toolkit', toolkit: 'gmail' },
+        callbackUrl: 'https://app.example.com/connected',
+      })
+    ).rejects.toThrow(/allowedCallbackOrigins/);
+    expect(calls).toHaveLength(0);
   });
 });
 

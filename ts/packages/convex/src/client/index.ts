@@ -12,6 +12,7 @@ import {
 import { ConvexError, v } from 'convex/values';
 import type { ComponentApi } from '../component/_generated/component.js';
 import {
+  connectLink,
   connection,
   connectionStatus,
   triggerEvent,
@@ -80,9 +81,9 @@ export type ComposioConvexOptions = {
   /** Default cap for tool results, in characters. Defaults to 200,000. */
   maxToolOutputChars?: number;
   /**
-   * Optional allowlist of origins (e.g. `['https://app.example.com']`) accepted
-   * for `callbackUrl` in the browser-callable `api().createConnectLink`.
-   * Non-HTTP(S) URLs are always rejected.
+   * HTTP(S) origins (e.g. `['https://app.example.com']`) accepted for
+   * `callbackUrl` in the browser-callable `api().createConnectLink`.
+   * Leave unset to require browser callers to omit `callbackUrl`.
    */
   allowedCallbackOrigins?: readonly string[];
 };
@@ -194,8 +195,11 @@ export class Composio {
         message: '@composio/convex: callbackUrl must use http: or https:',
       });
     }
-    const allowed = this.options.allowedCallbackOrigins;
-    if (allowed !== undefined && !allowed.includes(parsed.origin)) {
+    const { origin } = parsed;
+    const allowed = this.options.allowedCallbackOrigins?.some(
+      entry => entry === origin || entry === `${origin}/`
+    );
+    if (!allowed) {
       throw new ConvexError({
         code: 'INVALID_ARGUMENT',
         message: '@composio/convex: callbackUrl origin is not in allowedCallbackOrigins',
@@ -205,7 +209,7 @@ export class Composio {
 
   // Connections
 
-  /** Starts a connect flow for `userId` and records an `INITIATED` connection. */
+  /** Starts a connect flow for `userId` and returns the saved account status. */
   async createConnectLink(ctx: RunActionCtx, args: CreateConnectLinkArgs) {
     const target =
       args.authConfigId !== undefined
@@ -467,11 +471,7 @@ export class Composio {
           callbackUrl: v.optional(v.string()),
           alias: v.optional(v.string()),
         },
-        returns: v.object({
-          connectedAccountId: v.string(),
-          redirectUrl: v.string(),
-          status: v.literal('INITIATED'),
-        }),
+        returns: connectLink,
         handler: async (ctx, args) => {
           const userId = await this.requireUser(ctx);
           if (args.callbackUrl !== undefined) {

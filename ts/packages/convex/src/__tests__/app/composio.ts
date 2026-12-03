@@ -1,21 +1,32 @@
 import { jsonSchema } from 'ai';
 import { internalActionGeneric, internalMutationGeneric } from 'convex/server';
 import { v } from 'convex/values';
-import { Composio, type PendingSessionToolCall } from '../../client/index.js';
+import {
+  Composio,
+  type ComposioConvexOptions,
+  type PendingSessionToolCall,
+} from '../../client/index.js';
 import { sessionConfig } from '../../component/validators.js';
 import { components } from './_generated/api.js';
 
 export const WEBHOOK_SECRET = 'whsec_test_secret';
 
-export const composio = new Composio(components.composio, {
+const options = {
   apiKey: 'test_api_key',
   webhookSecret: WEBHOOK_SECRET,
-  allowedCallbackOrigins: ['https://app.example.com'],
   identify: async ctx => {
     const identity = await ctx.auth.getUserIdentity();
     return identity ? { userId: identity.subject } : null;
   },
+} satisfies ComposioConvexOptions;
+
+export const composio = new Composio(components.composio, {
+  ...options,
+  allowedCallbackOrigins: ['https://app.example.com/'],
 });
+
+export const createConnectLinkWithoutAllowlist = new Composio(components.composio, options).api()
+  .createConnectLink;
 
 export const {
   createConnectLink,

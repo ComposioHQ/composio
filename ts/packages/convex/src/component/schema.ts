@@ -31,6 +31,8 @@ export default defineSchema({
     redirectUrl: v.optional(v.string()),
     /** Latest Composio webhook event timestamp applied to this row, separate from local writes. */
     lastWebhookEventAt: v.optional(v.number()),
+    /** Update time to compare against API snapshots while the cron's expiry is in effect. */
+    updatedAtBeforeLocalExpiry: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })

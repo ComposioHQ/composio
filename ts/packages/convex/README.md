@@ -131,7 +131,9 @@ Do not call `waitForConnections`, or turn on `manageConnections.waitForConnectio
 
 ## Connect accounts
 
-`createConnectLink` starts an OAuth flow and records an `INITIATED` connection. Pass `{ kind: 'toolkit', toolkit }` to let Composio pick the auth config, or `{ kind: 'authConfig', authConfigId }` to use a specific one. Pass `allowedCallbackOrigins` to `new Composio()` to restrict which origins browser callers may supply in `callbackUrl`:
+`createConnectLink` starts an OAuth flow and returns the saved account status. Pass `{ kind: 'toolkit', toolkit }` to let Composio pick the auth config, or `{ kind: 'authConfig', authConfigId }` to use a specific one. Share the connect link only with the user who requested it.
+
+To pass a `callbackUrl` from the browser, set `allowedCallbackOrigins: ['https://your.app']` in `new Composio()`. Without an allowlist, omit `callbackUrl` to use Composio's default redirect.
 
 ```tsx
 const createConnectLink = useAction(api.composio.createConnectLink);

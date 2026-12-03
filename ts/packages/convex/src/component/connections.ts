@@ -19,6 +19,7 @@ import {
   type ComposioApi,
 } from './shared.js';
 import {
+  connectLink,
   connection,
   connectionStatus,
   credentials,
@@ -87,13 +88,15 @@ export const upsertConnectionRow = async (
         message: 'Connected account belongs to a different user',
       });
     }
-    if (snapshotStartedAt !== undefined && existing.updatedAt >= snapshotStartedAt) {
+    const lastAccountUpdateAt = existing.updatedAtBeforeLocalExpiry ?? existing.updatedAt;
+    if (snapshotStartedAt !== undefined && lastAccountUpdateAt >= snapshotStartedAt) {
       return toConnection(existing);
     }
     await ctx.db.patch(existing._id, {
       toolkitSlug: fields.toolkitSlug,
       status: fields.status,
       updatedAt,
+      updatedAtBeforeLocalExpiry: undefined,
       ...(fields.authConfigId !== undefined && { authConfigId: fields.authConfigId }),
       ...(fields.redirectUrl !== undefined && { redirectUrl: fields.redirectUrl }),
       ...(fields.lastWebhookEventAt !== undefined && {
@@ -164,7 +167,7 @@ export const retrieveOwnedAccount = async (
 };
 
 /**
- * Starts a Composio connect flow and records an `INITIATED` row.
+ * Starts a Composio connect flow and returns the saved account status.
  *
  * `kind: 'authConfig'` links against a specific auth config. `kind: 'toolkit'`
  * links through a Tool Router session (the given `sessionId`, or the user's
@@ -186,11 +189,7 @@ export const createConnectLink = action({
       })
     ),
   },
-  returns: v.object({
-    connectedAccountId: v.string(),
-    redirectUrl: v.string(),
-    status: v.literal('INITIATED'),
-  }),
+  returns: connectLink,
   handler: async (ctx, args) => {
     const snapshotStartedAt = Date.now();
     const client = createComposioClient(args);
@@ -199,28 +198,16 @@ export const createConnectLink = action({
       ...(args.callbackUrl !== undefined && { callback_url: args.callbackUrl }),
     };
     const target = args.target;
-    let link: { connectedAccountId: string; redirectUrl: string; toolkitSlug: string };
-    let authConfigId: string | undefined;
+    let link: { connected_account_id: string; redirect_url: string };
     switch (target.kind) {
       case 'authConfig': {
-        const created = await composioCall('link.create', () =>
+        link = await composioCall('link.create', () =>
           client.link.create({
             auth_config_id: target.authConfigId,
             user_id: args.userId,
             ...optional,
           })
         );
-        const account = await retrieveOwnedAccount(
-          client,
-          args.userId,
-          created.connected_account_id
-        );
-        link = {
-          connectedAccountId: created.connected_account_id,
-          redirectUrl: created.redirect_url,
-          toolkitSlug: account.toolkit.slug,
-        };
-        authConfigId = target.authConfigId;
         break;
       }
       case 'toolkit': {
@@ -233,20 +220,9 @@ export const createConnectLink = action({
             await ensureSession(ctx, client, { userId: args.userId, config: target.config })
           ).sessionId;
         }
-        const created = await composioCall('toolRouter.session.link', () =>
+        link = await composioCall('toolRouter.session.link', () =>
           client.toolRouter.session.link(sessionId, { toolkit: target.toolkit, ...optional })
         );
-        const account = await retrieveOwnedAccount(
-          client,
-          args.userId,
-          created.connected_account_id
-        );
-        link = {
-          connectedAccountId: created.connected_account_id,
-          redirectUrl: created.redirect_url,
-          toolkitSlug: account.toolkit.slug,
-        };
-        authConfigId = account.auth_config.id;
         break;
       }
       default: {
@@ -254,19 +230,16 @@ export const createConnectLink = action({
         throw new Error(`Unexpected connect target: ${JSON.stringify(unexpected)}`);
       }
     }
-    await ctx.runMutation(internal.connections.upsertConnection, {
+    const account = await retrieveOwnedAccount(client, args.userId, link.connected_account_id);
+    const saved: Connection = await ctx.runMutation(internal.connections.upsertConnection, {
       snapshotStartedAt,
-      userId: args.userId,
-      connectedAccountId: link.connectedAccountId,
-      toolkitSlug: link.toolkitSlug,
-      ...(authConfigId !== undefined && { authConfigId }),
-      status: 'INITIATED',
-      redirectUrl: link.redirectUrl,
+      ...remoteFields(account),
+      redirectUrl: link.redirect_url,
     });
     return {
-      connectedAccountId: link.connectedAccountId,
-      redirectUrl: link.redirectUrl,
-      status: 'INITIATED' as const,
+      connectedAccountId: saved.connectedAccountId,
+      redirectUrl: link.redirect_url,
+      status: saved.status,
     };
   },
 });
@@ -411,7 +384,11 @@ export const finishDisconnect = internalMutation({
     if (args.deleteLocal) {
       await ctx.db.delete(row._id);
     } else {
-      await ctx.db.patch(row._id, { status: 'REVOKED', updatedAt: Date.now() });
+      await ctx.db.patch(row._id, {
+        status: 'REVOKED',
+        updatedAt: Date.now(),
+        updatedAtBeforeLocalExpiry: undefined,
+      });
     }
     return null;
   },
@@ -483,7 +460,11 @@ export const expireStaleConnections = mutation({
         .take(batchSize + 1);
       if (rows.length > batchSize) hasMore = true;
       for (const row of rows.slice(0, batchSize)) {
-        await ctx.db.patch(row._id, { status: 'EXPIRED', updatedAt: now });
+        await ctx.db.patch(row._id, {
+          status: 'EXPIRED',
+          updatedAt: now,
+          updatedAtBeforeLocalExpiry: row.updatedAt,
+        });
         expiredCount++;
       }
     }

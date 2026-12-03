@@ -39,6 +39,12 @@ export const connection = v.object({
 });
 export type Connection = Infer<typeof connection>;
 
+export const connectLink = v.object({
+  connectedAccountId: connection.fields.connectedAccountId,
+  redirectUrl: v.string(),
+  status: connection.fields.status,
+});
+
 const toolTag = v.union(
   v.literal('readOnlyHint'),
   v.literal('createHint'),

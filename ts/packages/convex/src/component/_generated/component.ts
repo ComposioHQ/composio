@@ -81,11 +81,7 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
               };
           userId: string;
         },
-        {
-          connectedAccountId: string;
-          redirectUrl: string;
-          status: "INITIATED";
-        },
+        { connectedAccountId: string; redirectUrl: string; status: string },
         Name
       >;
       disconnectAccount: FunctionReference<
