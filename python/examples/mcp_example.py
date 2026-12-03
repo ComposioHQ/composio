@@ -3,7 +3,7 @@ import os
 
 from composio import SESSION_PRESET_DIRECT_TOOLS, Composio
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langgraph.prebuilt import create_react_agent
+from langgraph.prebuilt import create_react_agent  # ty: ignore[deprecated]
 
 composio = Composio()
 
@@ -38,7 +38,7 @@ async def langchain_mcp(message: str):
             }
         )
         tools = await client.get_tools()
-        agent = create_react_agent("openai:gpt-4.1", tools)
+        agent = create_react_agent("openai:gpt-4.1", tools)  # ty: ignore[deprecated]
         return await agent.ainvoke({"messages": message})
     finally:
         session.delete()

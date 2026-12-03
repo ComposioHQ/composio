@@ -115,6 +115,16 @@ describe('Logs', () => {
       expect(mockClient.logs.createToolExecution).not.toHaveBeenCalled();
     });
 
+    it.each(['contains', 'not_contains'] as const)(
+      'rejects the removed %s operator before sending a request',
+      async operator => {
+        await expect(
+          logs.search({ filters: [{ field: 'toolkit_slug', operator, value: 'github' }] })
+        ).rejects.toThrow(ValidationError);
+        expect(mockClient.logs.createToolExecution).not.toHaveBeenCalled();
+      }
+    );
+
     it('rejects a non-string Instant charge in log metadata', async () => {
       mockClient.logs.createToolExecution.mockResolvedValue({
         logs: [{ ...rawLog, metadata: { instant_charge: 0.012 } }],

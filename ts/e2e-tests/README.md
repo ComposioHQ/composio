@@ -29,9 +29,12 @@ ts/e2e-tests/
     │   ├── claude-agent-sdk/                # @composio/claude-agent-sdk + Claude Agent SDK MCP tests
     │   ├── custom-tools/                    # Custom local tools execution (session.execute, proxyExecute, Zod validation)
     │   ├── esm-basic/                       # ESM compatibility tests
+    │   ├── eve/                             # @composio/eve in a built eve server: restart and steering (no API keys)
+    │   ├── eve-live/                        # @composio/eve in a built eve server against the live API and Claude
+    │   ├── google-adk/                      # @composio/google-adk agent in @google/adk against the live API and Gemini
+    │   ├── google-genai/                    # @composio/google tool loop with @google/genai against the live API and Gemini
     │   ├── json-schema-to-zod-v3/           # @composio/json-schema-to-zod + Zod v3 tests
     │   ├── json-schema-to-zod-v4/           # @composio/json-schema-to-zod + Zod v4 tests
-    │   ├── mastra-tool-router-zod-v3/       # @composio/mastra Tool Router + Zod v3 tests
     │   ├── mastra-tool-router-zod-v4/       # @composio/mastra Tool Router + Zod v4 tests
     │   ├── openai-zod4-compat/              # OpenAI + Zod v4 compatibility tests
     │   ├── tool-router-files/              # Tool Router session files (list, upload, download, delete)

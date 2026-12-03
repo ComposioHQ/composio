@@ -24,7 +24,7 @@ if not API_KEY:
 @pytest.fixture(scope="session", autouse=True)
 def setup_environment():
     """Set up the test environment for all tests."""
-    os.environ["COMPOSIO_API_KEY"] = API_KEY
+    os.environ["COMPOSIO_API_KEY"] = API_KEY  # ty: ignore[invalid-assignment]
     yield
 
 

@@ -1,14 +1,14 @@
+import { backend, type ZodType } from '../backend/zod';
 import { isAssertedStringFormat } from '../annotations';
 import type { ParseContext } from '../context';
 import type { JsonSchemaObject } from '../types';
 import { compilePattern } from '../utils/compile-pattern';
 import { extendSchemaWithMessage } from '../utils/extend-schema';
 
-export const parseString = <S>(
+export const parseString = (
   jsonSchema: JsonSchemaObject & { type: 'string' },
-  ctx: Pick<ParseContext<S>, 'path' | 'backend'>
-): S => {
-  const { backend } = ctx;
+  ctx: Pick<ParseContext, 'path'>
+): ZodType => {
   let zodSchema = backend.string();
 
   zodSchema = extendSchemaWithMessage(zodSchema, jsonSchema, 'format', (zs, format, errorMsg) =>
@@ -26,25 +26,19 @@ export const parseString = <S>(
     (zs, encoding, errorMsg) => (isBase64Encoding(encoding) ? backend.base64(zs, errorMsg) : zs)
   );
   zodSchema = extendSchemaWithMessage(zodSchema, jsonSchema, 'pattern', (zs, pattern, errorMsg) =>
-    backend.regex(zs, compilePattern('pattern', pattern, ctx), errorMsg)
+    backend.regex(
+      zs,
+      compilePattern('pattern', pattern, { ...ctx, maxLength: jsonSchema.maxLength }),
+      errorMsg
+    )
   );
   // JSON Schema length constraints count Unicode code points, while Zod's
   // built-in `.min()`/`.max()` count UTF-16 code units and overcount astral
   // glyphs, so both bounds are applied as code-point refinements.
   const errorMessages = (jsonSchema as { errorMessage?: Record<string, string> }).errorMessage;
   // 'min'/'max' are generic aliases for 'minLength'/'maxLength'
-  const minLength =
-    typeof jsonSchema.minLength === 'number'
-      ? jsonSchema.minLength
-      : typeof jsonSchema.min === 'number'
-        ? jsonSchema.min
-        : undefined;
-  const maxLength =
-    typeof jsonSchema.maxLength === 'number'
-      ? jsonSchema.maxLength
-      : typeof jsonSchema.max === 'number'
-        ? jsonSchema.max
-        : undefined;
+  const minLength = jsonSchema.minLength;
+  const maxLength = jsonSchema.maxLength;
 
   let result = zodSchema;
   if (minLength !== undefined) {

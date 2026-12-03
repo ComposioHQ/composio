@@ -28,11 +28,13 @@ setup(
         "pysher==1.0.8",
         "websocket-client<2",
         "pydantic>=2.11.9,<3",
-        "composio-client==2.1.36",
+        "composio-client==2.2.0",
         "typing-extensions>=4.16.0,<5",
         "openai>=2.48.0,<4",
         "json-schema-to-pydantic>=0.4.11,<1",
         "jsonschema>=4.23.0,<5",
+        "rfc3986-validator>=0.1.1,<1",
+        "rpds-py>=0.7.1,<2027",
         # `get_connection_with_tls_context` (the pinning adapter's mount
         # point) is only called by `HTTPAdapter.send` on requests >= 2.32.2.
         # 2.32.4 fixes GHSA-9hjg-9r4m-mvj7 (.netrc credentials leak).

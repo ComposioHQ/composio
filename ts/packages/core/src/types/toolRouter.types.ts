@@ -1123,9 +1123,10 @@ export const ToolRouterUpdateManageConnectionsSchema = z
   .object({
     enable: z
       .boolean()
+      .nullable()
       .optional()
       .describe(
-        'Whether to use tools to manage connections in the tool router session. Defaults to true, if set to false, you need to manage connections manually'
+        'Whether to expose connection management tools in the session. Pass null to restore the default (true).'
       ),
     callbackUrl: z
       .string()

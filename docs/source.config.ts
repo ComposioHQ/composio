@@ -92,22 +92,6 @@ const docsSchema = frontmatterSchema.extend({
     .optional(),
 });
 
-const knowledgeBaseSchema = docsSchema.extend({
-  sources: z
-    .array(
-      z.object({
-        sourcePath: z.string(),
-        sourceHeading: z.string().nullable(),
-      }),
-    )
-    .optional(),
-  lastVerifiedAt: z.string().optional(),
-  reviewAfter: z.string().optional(),
-  freshness: z.enum(['evergreen', 'time-sensitive']).optional(),
-  topics: z.array(z.string()).optional(),
-  aliases: z.array(z.string()).optional(),
-});
-
 export const docs = defineDocs({
   dir: 'content/docs',
   docs: {
@@ -176,19 +160,6 @@ export const toolkits = defineDocs({
   },
 });
 
-export const knowledgeBase = defineDocs({
-  dir: 'content/kb',
-  docs: {
-    schema: knowledgeBaseSchema,
-    postprocess: {
-      includeProcessedMarkdown: true,
-    },
-  },
-  meta: {
-    schema: metaSchema,
-  },
-});
-
 export const changelog = defineCollections({
   type: 'doc',
   dir: 'content/changelog',
@@ -199,6 +170,7 @@ export const changelog = defineCollections({
   schema: frontmatterSchema.extend({
     sdkRelease: z.string().optional(),
     sdkReleaseTargets: z.record(z.string(), z.string()).optional(),
+    cliRelease: z.string().optional(),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, {
       message: 'Date must be in YYYY-MM-DD format (e.g., "2025-12-29")',
     }),

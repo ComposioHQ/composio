@@ -188,8 +188,8 @@ class ToolRouterSessionExecuteResponse(SessionExecuteResponse):
     """
 
     # The SDK normalizes the client's separate blocked variant into this model.
-    result_type: t.Optional[t.Literal["completed", "failed", "blocked"]] = None  # type: ignore[assignment]
-    hook_results: t.Optional[t.List[ToolRouterHookResult]] = None  # type: ignore[assignment]
+    result_type: t.Optional[t.Literal["completed", "failed", "blocked"]] = None  # type: ignore[assignment]  # ty: ignore[incompatible-attribute-override]
+    hook_results: t.Optional[t.List[ToolRouterHookResult]] = None  # type: ignore[assignment]  # ty: ignore[incompatible-attribute-override]
 
 
 def _session_execute_result(
@@ -212,7 +212,7 @@ def hook_results_of(
     if hook_results is None:
         return None
     return [
-        t.cast(ToolRouterHookResult, hook_result.model_dump())
+        t.cast(ToolRouterHookResult, hook_result.model_dump(exclude_unset=True))
         for hook_result in hook_results
     ]
 
@@ -333,6 +333,28 @@ def tool_execution_response_from_session(
     if isinstance(instant_charge, PydanticBaseModel):
         result["instant_charge"] = t.cast(InstantCharge, instant_charge.model_dump())
     return result
+
+
+def _prepare_tool_schemas(
+    raw_tools: list[Tool],
+    cache: dict[str, Tool],
+    modifiers: Modifiers | None,
+) -> list[Tool]:
+    """Cache pristine execution schemas and apply discovery modifiers to independent copies."""
+    cache.update({tool.slug: tool.model_copy(deep=True) for tool in raw_tools})
+    tools = [tool.model_copy(deep=True) for tool in raw_tools]
+    if modifiers is None:
+        return tools
+    return [
+        apply_modifier_by_type(
+            modifiers=modifiers,
+            toolkit=_toolkit_slug(tool, "unknown"),
+            tool=tool.slug,
+            type="schema",
+            schema=tool,
+        )
+        for tool in tools
+    ]
 
 
 class Tools(Resource, t.Generic[TTool, TToolCollection]):
@@ -536,31 +558,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             if not cursor:
                 break
 
-        self._tool_schemas.update(
-            {tool.slug: tool.model_copy(deep=True) for tool in tools_list}
-        )
-
-        tools_list = [tool.model_copy(deep=True) for tool in tools_list]
-
-        # Apply schema modifiers if provided
-        if modifiers is not None:
-            from composio.core.models._modifiers import apply_modifier_by_type
-
-            tools_list = [
-                t.cast(
-                    Tool,
-                    apply_modifier_by_type(
-                        modifiers=modifiers,
-                        toolkit=_toolkit_slug(tool, "unknown"),
-                        tool=tool.slug,
-                        type="schema",
-                        schema=tool,
-                    ),
-                )
-                for tool in tools_list
-            ]
-
-        return tools_list
+        return _prepare_tool_schemas(tools_list, self._tool_schemas, modifiers)
 
     def _get(
         self,
@@ -580,25 +578,8 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             scopes=scopes,
             limit=limit,
         )
-        self._tool_schemas.update(
-            {tool.slug: tool.model_copy(deep=True) for tool in raw_tools}
-        )
+        tools_list = _prepare_tool_schemas(raw_tools, self._tool_schemas, modifiers)
 
-        tools_list = [tool.model_copy(deep=True) for tool in raw_tools]
-        if modifiers is not None:
-            tools_list = [
-                apply_modifier_by_type(
-                    modifiers=modifiers,
-                    toolkit=_toolkit_slug(tool, "unknown"),
-                    tool=tool.slug,
-                    type="schema",
-                    schema=tool,
-                )
-                for tool in tools_list
-            ]
-
-        # Always enhance schema descriptions (type hints and required notes)
-        # regardless of dangerously_allow_auto_upload_download_files
         for tool in tools_list:
             tool.input_parameters = self._file_helper.enhance_schema_descriptions(
                 schema=tool.input_parameters,
@@ -620,7 +601,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                 t.cast(
                     NonAgenticProvider[TTool, TToolCollection], self.provider
                 ).wrap_tools(tools=tools_list),
-            )
+            )  # ty: ignore[redundant-cast]
 
         return t.cast(
             TToolCollection,
@@ -631,7 +612,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                     modifiers=modifiers,
                 ),
             ),
-        )
+        )  # ty: ignore[redundant-cast]
 
     def get(
         self,

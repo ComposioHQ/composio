@@ -17,6 +17,10 @@ export const LogSearchFilterFieldSchema = z.enum([
 ]);
 export type LogSearchFilterField = z.infer<typeof LogSearchFilterFieldSchema>;
 
+/**
+ * The legacy substring operators remain in the input type for source compatibility.
+ * Tool-log search rejects them because the API now supports only equality and inequality.
+ */
 export const LogSearchFilterOperatorSchema = z.enum(['==', '!=', 'contains', 'not_contains']);
 export type LogSearchFilterOperator = z.infer<typeof LogSearchFilterOperatorSchema>;
 

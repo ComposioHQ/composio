@@ -1,13 +1,13 @@
 /**
- * Regression test: `LangchainProvider.wrapTool` must dereference internal
- * `$ref`/`$defs` before handing the schema to `jsonSchemaToZodSchema`.
- * Without dereferencing, a `$ref`-typed property degrades to `z.any()` and
- * silently accepts any value.
+ * Regression test: `LangchainProvider.wrapTool` must retain internal
+ * `$ref`/`$defs` through native declaration conversion and validate the referenced input contract
+ * before execution.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Tool } from '@composio/core';
 import { LangchainProvider } from '../src';
+import { convertToOpenAITool } from '@langchain/core/utils/function_calling';
 
 const refTool: Tool = {
   slug: 'TEST_REF_TOOL',
@@ -82,17 +82,21 @@ describe('LangchainProvider regression: $ref in JSON Schema', () => {
     executeToolFn = vi.fn().mockResolvedValue({ data: {}, error: null, successful: true });
   });
 
-  it('produces a Zod schema that validates the $defs-described shape', () => {
+  it('retains the declaration and validates referenced arguments before execution', async () => {
     const wrapped = provider.wrapTool(refTool, executeToolFn);
-    const schema = wrapped.schema as { safeParse: (value: unknown) => { success: boolean } };
-
-    expect(schema.safeParse({ message: { subject: 's', body: 'b' } }).success).toBe(true);
-    // Before the fix, $ref degraded to z.any() and this would have passed.
-    expect(schema.safeParse({ message: 42 }).success).toBe(false);
+    expect(convertToOpenAITool(wrapped).function.parameters).toMatchObject({
+      properties: { message: { $ref: '#/$defs/Message' } },
+    });
+    await wrapped.invoke({ message: { subject: 's', body: 'b' } });
+    expect(executeToolFn).toHaveBeenCalledTimes(1);
+    await expect(wrapped.invoke({ message: 42 })).rejects.toThrow();
+    expect(executeToolFn).toHaveBeenCalledTimes(1);
   });
 
-  it('does not throw when $ref points into an undeclared $defs block', () => {
-    expect(() => provider.wrapTool(danglingRefTool, executeToolFn)).not.toThrow();
+  it('rejects an unresolved reference during construction', () => {
+    expect(() => provider.wrapTool(danglingRefTool, executeToolFn)).toThrow(
+      /unresolved.*reference/i
+    );
   });
 
   it('does not throw on a self-referential $defs schema', () => {

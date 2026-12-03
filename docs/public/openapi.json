@@ -1420,33 +1420,68 @@
                                 "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                               },
                               "handler": {
-                                "type": "object",
-                                "properties": {
-                                  "type": {
-                                    "type": "string",
-                                    "enum": [
-                                      "condition_check"
-                                    ]
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "condition_check"
+                                        ]
+                                      },
+                                      "condition": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 2000,
+                                        "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                      },
+                                      "action": {
+                                        "type": "string",
+                                        "enum": [
+                                          "block"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "condition",
+                                      "action"
+                                    ],
+                                    "additionalProperties": false
                                   },
-                                  "condition": {
-                                    "type": "string",
-                                    "minLength": 1,
-                                    "maxLength": 2000,
-                                    "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                  },
-                                  "action": {
-                                    "type": "string",
-                                    "enum": [
-                                      "block"
-                                    ]
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "webhook"
+                                        ]
+                                      },
+                                      "timeout_ms": {
+                                        "type": "integer",
+                                        "minimum": 100,
+                                        "maximum": 5000,
+                                        "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                      },
+                                      "fallback_action": {
+                                        "type": "string",
+                                        "enum": [
+                                          "block",
+                                          "continue"
+                                        ],
+                                        "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "fallback_action"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                   }
-                                },
-                                "required": [
-                                  "type",
-                                  "condition",
-                                  "action"
-                                ],
-                                "additionalProperties": false
+                                ]
                               }
                             },
                             "required": [
@@ -1559,6 +1594,37 @@
                                     ],
                                     "additionalProperties": false,
                                     "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "type": {
+                                        "type": "string",
+                                        "enum": [
+                                          "webhook"
+                                        ]
+                                      },
+                                      "timeout_ms": {
+                                        "type": "integer",
+                                        "minimum": 100,
+                                        "maximum": 5000,
+                                        "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                      },
+                                      "fallback_action": {
+                                        "type": "string",
+                                        "enum": [
+                                          "block",
+                                          "continue"
+                                        ],
+                                        "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                      }
+                                    },
+                                    "required": [
+                                      "type",
+                                      "fallback_action"
+                                    ],
+                                    "additionalProperties": false,
+                                    "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                   }
                                 ]
                               }
@@ -1722,6 +1788,10 @@
                   "unavailable"
                 ],
                 "description": "The hook could not be evaluated"
+              },
+              "detail": {
+                "type": "string",
+                "description": "The reason the hook is unavailable, for example `The webhook endpoint timed out`."
               }
             },
             "required": [
@@ -1796,7 +1866,7 @@
             "items": {
               "$ref": "#/components/schemas/HookResult"
             },
-            "description": "Every session hook that applied to this call. Omitted when none applied."
+            "description": "The session hooks that ran on this call, each with its result. Omitted when none applied."
           }
         },
         "required": [
@@ -1871,7 +1941,7 @@
             "items": {
               "$ref": "#/components/schemas/HookResult"
             },
-            "description": "Every session hook that applied to this call. Omitted when none applied."
+            "description": "The session hooks that ran on this call, each with its result. Omitted when none applied."
           }
         },
         "required": [
@@ -1980,7 +2050,7 @@
             "items": {
               "$ref": "#/components/schemas/HookResult"
             },
-            "description": "Every session hook that applied to this call. Omitted when none applied."
+            "description": "The session hooks that ran on this call, each with its result. Omitted when none applied."
           }
         },
         "required": [
@@ -2774,7 +2844,7 @@
             "items": {
               "$ref": "#/components/schemas/HookResult"
             },
-            "description": "Every session hook that applied to this request. Omitted when none applied."
+            "description": "The session hooks that ran on this request, each with its result. Omitted when none applied."
           }
         },
         "required": [
@@ -2805,7 +2875,7 @@
             "items": {
               "$ref": "#/components/schemas/HookResult"
             },
-            "description": "Every session hook that applied to this call. Omitted when none applied."
+            "description": "The session hooks that ran on this call, each with its result. Omitted when none applied."
           }
         },
         "required": [
@@ -3888,9 +3958,7 @@
                           "type": "string",
                           "enum": [
                             "==",
-                            "!=",
-                            "contains",
-                            "not_contains"
+                            "!="
                           ]
                         },
                         "value": {
@@ -4483,7 +4551,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Cursor for pagination. The cursor is a base64 encoded string of the page and limit. The page is the page number and the limit is the number of items per page. The cursor is used to paginate through the items. The cursor is not required for the first page.",
+            "description": "Opaque cursor for the next page: pass back the `next_cursor` of the previous response. Omit it for the first page.",
             "name": "cursor",
             "in": "query"
           }
@@ -8821,33 +8889,68 @@
                               "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                             },
                             "handler": {
-                              "type": "object",
-                              "properties": {
-                                "type": {
-                                  "type": "string",
-                                  "enum": [
-                                    "condition_check"
-                                  ]
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "condition_check"
+                                      ]
+                                    },
+                                    "condition": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 2000,
+                                      "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                    },
+                                    "action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "condition",
+                                    "action"
+                                  ],
+                                  "additionalProperties": false
                                 },
-                                "condition": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 2000,
-                                  "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                },
-                                "action": {
-                                  "type": "string",
-                                  "enum": [
-                                    "block"
-                                  ]
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "webhook"
+                                      ]
+                                    },
+                                    "timeout_ms": {
+                                      "type": "integer",
+                                      "minimum": 100,
+                                      "maximum": 5000,
+                                      "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                    },
+                                    "fallback_action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block",
+                                        "continue"
+                                      ],
+                                      "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "fallback_action"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                 }
-                              },
-                              "required": [
-                                "type",
-                                "condition",
-                                "action"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
                           },
                           "required": [
@@ -8960,6 +9063,37 @@
                                   ],
                                   "additionalProperties": false,
                                   "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "webhook"
+                                      ]
+                                    },
+                                    "timeout_ms": {
+                                      "type": "integer",
+                                      "minimum": 100,
+                                      "maximum": 5000,
+                                      "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                    },
+                                    "fallback_action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block",
+                                        "continue"
+                                      ],
+                                      "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "fallback_action"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                 }
                               ]
                             }
@@ -9767,33 +9901,68 @@
                                     "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                                   },
                                   "handler": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
-                                          "condition_check"
-                                        ]
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "condition_check"
+                                            ]
+                                          },
+                                          "condition": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 2000,
+                                            "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "condition",
+                                          "action"
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "condition": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 2000,
-                                        "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                      },
-                                      "action": {
-                                        "type": "string",
-                                        "enum": [
-                                          "block"
-                                        ]
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "condition",
-                                      "action"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -9906,6 +10075,37 @@
                                         ],
                                         "additionalProperties": false,
                                         "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
                                     ]
                                   }
@@ -10874,33 +11074,68 @@
                                     "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                                   },
                                   "handler": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
-                                          "condition_check"
-                                        ]
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "condition_check"
+                                            ]
+                                          },
+                                          "condition": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 2000,
+                                            "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "condition",
+                                          "action"
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "condition": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 2000,
-                                        "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                      },
-                                      "action": {
-                                        "type": "string",
-                                        "enum": [
-                                          "block"
-                                        ]
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "condition",
-                                      "action"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -11013,6 +11248,37 @@
                                         ],
                                         "additionalProperties": false,
                                         "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
                                     ]
                                   }
@@ -11356,7 +11622,7 @@
       },
       "patch": {
         "summary": "Patch a tool router session config (v3.1)",
-        "description": "Partially updates an existing tool router session. Inline fields update only the supplied settings. Alternatively, experimental.session_config_id applies the latest active saved config from this project, replacing toolkit, tool, and tag access while preserving other settings. Later saved-config edits do not sync automatically. Uses optimistic concurrency control and retains the previous policy in config history.",
+        "description": "Partially updates an existing tool router session. Inline fields update only the supplied settings. Send null for any nullable setting to remove its override and restore its default. Alternatively, experimental.session_config_id applies the latest active saved config from this project, replacing toolkit, tool, and tag access while preserving other settings. Later saved-config edits do not sync automatically. Uses optimistic concurrency control and retains the previous policy in config history.",
         "tags": [
           "Tool Router"
         ],
@@ -11475,12 +11741,17 @@
                           "require_approval"
                         ],
                         "additionalProperties": false
+                      },
+                      {
+                        "nullable": true,
+                        "type": "object"
                       }
                     ],
                     "description": "Toolkit configuration - specify either enable toolkits (allowlist) or disable toolkits (denylist). Mutually exclusive. Experimentally, it can also list toolkits whose tools need approval, with or without a filter."
                   },
                   "auth_configs": {
                     "type": "object",
+                    "nullable": true,
                     "additionalProperties": {
                       "type": "string",
                       "format": "authConfigId"
@@ -11632,13 +11903,14 @@
                       "enable": {
                         "type": "boolean",
                         "nullable": true,
-                        "description": "Whether to enable the connection manager for automatic connection handling. If true, we will provide a tool your agent can use to initiate connections to toolkits if it doesnt exist. If set to false, then you have to manage connections manually.",
+                        "description": "Whether to enable the connection manager for automatic connection handling. If true, we will provide a tool your agent can use to initiate connections to toolkits if it doesnt exist. If set to false, then you have to manage connections manually. Send null to restore the default (true).",
                         "example": true
                       },
                       "callback_url": {
                         "type": "string",
+                        "nullable": true,
                         "format": "uri",
-                        "description": "The URL to redirect to after a user completes authentication for a connected account. This allows you to handle the auth callback in your own application.",
+                        "description": "The URL to redirect to after a user completes authentication for a connected account. This allows you to handle the auth callback in your own application. Send null to remove it.",
                         "example": "https://your-app.com/auth/callback"
                       },
                       "enable_wait_for_connections": {
@@ -11650,13 +11922,14 @@
                       "enable_connection_removal": {
                         "type": "boolean",
                         "nullable": true,
-                        "description": "Enable the \"remove\" action in COMPOSIO_MANAGE_CONNECTIONS to allow deleting connected accounts. Default true."
+                        "description": "Enable the \"remove\" action in COMPOSIO_MANAGE_CONNECTIONS to allow deleting connected accounts. Defaults to true. Send null to restore the default."
                       }
                     },
                     "additionalProperties": false
                   },
                   "tools": {
                     "type": "object",
+                    "nullable": true,
                     "additionalProperties": {
                       "anyOf": [
                         {
@@ -11911,6 +12184,10 @@
                             ]
                           }
                         }
+                      },
+                      {
+                        "nullable": true,
+                        "type": "object"
                       }
                     ],
                     "description": "Session-wide tags for filtering tools. Array format is treated as an enabled list. Object format supports `enable` (a tool must have at least one) and `disable` (a tool must have none), and experimentally the tags whose tools need approval. If a toolkit sets `tools.<toolkit>.tags`, its tools use that object instead of this one.",
@@ -11973,9 +12250,10 @@
                       },
                       "max_accounts_per_toolkit": {
                         "type": "integer",
+                        "nullable": true,
                         "minimum": 2,
                         "maximum": 10,
-                        "description": "Maximum number of connected accounts allowed per toolkit. Must be between 2 and 10.",
+                        "description": "Maximum number of connected accounts allowed per toolkit. Must be between 2 and 10. Send null to restore the default of five.",
                         "example": 5
                       },
                       "require_explicit_selection": {
@@ -12003,6 +12281,7 @@
                   },
                   "preload": {
                     "type": "object",
+                    "nullable": true,
                     "properties": {
                       "tools": {
                         "anyOf": [
@@ -12025,6 +12304,7 @@
                   },
                   "search": {
                     "type": "object",
+                    "nullable": true,
                     "properties": {
                       "enable": {
                         "type": "boolean",
@@ -12035,6 +12315,7 @@
                   },
                   "execute": {
                     "type": "object",
+                    "nullable": true,
                     "properties": {
                       "enable_multi_execute": {
                         "type": "boolean",
@@ -12098,33 +12379,68 @@
                               "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                             },
                             "handler": {
-                              "type": "object",
-                              "properties": {
-                                "type": {
-                                  "type": "string",
-                                  "enum": [
-                                    "condition_check"
-                                  ]
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "condition_check"
+                                      ]
+                                    },
+                                    "condition": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 2000,
+                                      "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                    },
+                                    "action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "condition",
+                                    "action"
+                                  ],
+                                  "additionalProperties": false
                                 },
-                                "condition": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 2000,
-                                  "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                },
-                                "action": {
-                                  "type": "string",
-                                  "enum": [
-                                    "block"
-                                  ]
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "webhook"
+                                      ]
+                                    },
+                                    "timeout_ms": {
+                                      "type": "integer",
+                                      "minimum": 100,
+                                      "maximum": 5000,
+                                      "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                    },
+                                    "fallback_action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block",
+                                        "continue"
+                                      ],
+                                      "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "fallback_action"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                 }
-                              },
-                              "required": [
-                                "type",
-                                "condition",
-                                "action"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
                           },
                           "required": [
@@ -12237,6 +12553,37 @@
                                   ],
                                   "additionalProperties": false,
                                   "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "webhook"
+                                      ]
+                                    },
+                                    "timeout_ms": {
+                                      "type": "integer",
+                                      "minimum": 100,
+                                      "maximum": 5000,
+                                      "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                    },
+                                    "fallback_action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block",
+                                        "continue"
+                                      ],
+                                      "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "fallback_action"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                 }
                               ]
                             }
@@ -12260,6 +12607,7 @@
                     "properties": {
                       "permissions": {
                         "type": "object",
+                        "nullable": true,
                         "properties": {
                           "default": {
                             "type": "string",
@@ -12287,26 +12635,30 @@
                         "required": [
                           "default"
                         ],
-                        "description": "Per-tool elicitation permission config. Replaces the stored block when provided."
+                        "description": "Per-tool elicitation permission config. Replaces the stored block when provided. Send null to remove it."
                       },
                       "link_url_overwrite": {
                         "type": "string",
+                        "nullable": true,
                         "format": "uri",
-                        "description": "Experimental base URL override for connection link redirects created from this tool-router session. When set, link creation returns `${link_url_overwrite}/link/{link_token}` instead of the default Composio Connect base URL. Use only when your integration needs links to open through a custom Connect host.",
+                        "description": "Experimental base URL override for connection link redirects created from this tool-router session. When set, link creation returns `${link_url_overwrite}/link/{link_token}` instead of the default Composio Connect base URL. Use only when your integration needs links to open through a custom Connect host. Send null to remove it.",
                         "x-experimental": true
                       },
                       "fast_mode": {
                         "type": "boolean",
-                        "description": "Fast mode reduces search latency. It is experimental, so tool search quality may be affected.",
+                        "nullable": true,
+                        "description": "Fast mode reduces search latency. It is experimental, so tool search quality may be affected. Send null to remove the override.",
                         "x-experimental": true
                       },
                       "disable_plan_search": {
                         "type": "boolean",
-                        "description": "Set to true to stop tool search from returning cached plans (recommended_plan_steps, known_pitfalls, reference_workbench_snippets) in this session, false to return them again. Unlike fast_mode, tool search quality is unaffected.",
+                        "nullable": true,
+                        "description": "Set to true to stop tool search from returning cached plans (recommended_plan_steps, known_pitfalls, reference_workbench_snippets) in this session, false to return them again, or null to remove the override. Unlike fast_mode, tool search quality is unaffected.",
                         "x-experimental": true
                       },
                       "submit_feedback": {
                         "type": "object",
+                        "nullable": true,
                         "properties": {
                           "enable": {
                             "type": "boolean",
@@ -12317,7 +12669,7 @@
                           "enable"
                         ],
                         "additionalProperties": false,
-                        "description": "Exposes the COMPOSIO_SUBMIT_FEEDBACK helper tool in this session so the agent can report tool executions with empty, incorrect, or failed results. Replaces the stored block when provided; `enable` is required when the block is sent.",
+                        "description": "Exposes the COMPOSIO_SUBMIT_FEEDBACK helper tool in this session so the agent can report tool executions with empty, incorrect, or failed results. Replaces the stored block when provided; `enable` is required when the block is sent. Send null to remove the block.",
                         "x-experimental": true
                       },
                       "no_elicitation_support_fallback": {
@@ -12338,6 +12690,12 @@
                     },
                     "additionalProperties": false,
                     "x-experimental": true
+                  },
+                  "expected_config_version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Apply the patch only if the session's current config_version equals this value. If the session changed since you read it, the request fails with 409 and nothing is written. Re-fetch the session and retry. Omit to apply the patch to the latest config.",
+                    "example": 3
                   }
                 },
                 "additionalProperties": false
@@ -12914,33 +13272,68 @@
                                     "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                                   },
                                   "handler": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
-                                          "condition_check"
-                                        ]
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "condition_check"
+                                            ]
+                                          },
+                                          "condition": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 2000,
+                                            "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "condition",
+                                          "action"
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "condition": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 2000,
-                                        "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                      },
-                                      "action": {
-                                        "type": "string",
-                                        "enum": [
-                                          "block"
-                                        ]
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "condition",
-                                      "action"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -13053,6 +13446,37 @@
                                         ],
                                         "additionalProperties": false,
                                         "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
                                     ]
                                   }
@@ -14319,33 +14743,68 @@
                                     "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                                   },
                                   "handler": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
-                                          "condition_check"
-                                        ]
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "condition_check"
+                                            ]
+                                          },
+                                          "condition": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 2000,
+                                            "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "condition",
+                                          "action"
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "condition": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 2000,
-                                        "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                      },
-                                      "action": {
-                                        "type": "string",
-                                        "enum": [
-                                          "block"
-                                        ]
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "condition",
-                                      "action"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -14458,6 +14917,37 @@
                                         ],
                                         "additionalProperties": false,
                                         "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
                                     ]
                                   }
@@ -15834,7 +16324,7 @@
                   },
                   "account": {
                     "type": "string",
-                    "description": "Account identifier to specify which connected account to use for direct tool execution. Use the account ID (e.g. \"coup_hurricane_dal_analytical\") or an alias. When omitted with a single account, the default is used. When omitted with multiple accounts, an error lists available accounts. Meta/helper tools either ignore this top-level field or define their own account-selection fields, for example COMPOSIO_MULTI_EXECUTE_TOOL.tools[].account.",
+                    "description": "Account identifier to specify which connected account to use for direct tool execution. Use the account ID (e.g. \"coup_hurricane_dal_analytical\") or an alias. When omitted with a single account, the default is used. When omitted with multiple accounts, an error lists available accounts. Pass `instant_account` to run the tool on the Composio instant account for its toolkit, even when the user has connected the toolkit themselves and whether or not multi-account is enabled; the request fails rather than falling back to another credential. Meta/helper tools either ignore this top-level field or define their own account-selection fields, for example COMPOSIO_MULTI_EXECUTE_TOOL.tools[].account.",
                     "example": "coup_hurricane_dal_analytical"
                   },
                   "enable_auto_workbench_offload": {
@@ -22330,9 +22820,6 @@
                         "maxLength": 75,
                         "description": "App name shown to end users on the hosted Connect Link page, up to 75 characters. The page shows Composio when omitted.",
                         "example": "Acme Assistant"
-                      },
-                      "mask_secret_keys_in_connected_account": {
-                        "type": "boolean"
                       },
                       "log_visibility_setting": {
                         "type": "string",

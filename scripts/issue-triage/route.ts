@@ -20,10 +20,10 @@ export const LABEL_METADATA: Readonly<Record<string, { readonly color: string; r
   [FORWARD_FAILED]: { color: 'd93f0b', description: 'Forwarding to Plain failed; retry via dispatch or triage label' },
 };
 export const ASSIGNEES: Readonly<Record<SdkArea, readonly string[]>> = {
-  docs: ['shawnesquivel', 'Sushmithamallesh'],
+  docs: ['Sushmithamallesh'],
   py: ['jkomyno'],
   ts: ['jkomyno'],
-  cli: ['CryogenicPlanet'],
+  cli: [],
 };
 
 export const DASHBOARD_SUPPORT_URL = 'https://dashboard.composio.dev/~/org/support';
@@ -47,8 +47,8 @@ export const TOOL_REQUEST_COMMENT = [
 export const MISSING_DETAILS_COMMENT =
   '🤖 Automated triage note: this issue is missing details needed to investigate it. Please add the steps to reproduce, the expected and actual behavior, your environment (package or CLI version, runtime, OS), and any relevant logs or screenshots. This automated note cannot reply in a conversation.';
 
-// Calibrated on 2026-04+ labeled issues via calibrate.ts. Previously reported (not re-measured): recall 0.955,
-// precision against SDK-labeled negatives 0.922, 0 false redirects. SDK labels do not establish every negative.
+// Historical calibration reported recall 0.955, precision against SDK-labeled negatives 0.922, and 0 false redirects.
+// Re-score the cohort with title and body only before comparing with these figures.
 // Every boundary uses >= so a score equal to a threshold activates that branch.
 export const THRESHOLDS = {
   // Catches account-only login/org issues (#3321 at 0.80, #5173 at 0.78) above the highest hosted issue (#3930 at 0.76).
@@ -174,7 +174,8 @@ function issueTriage(
     !isSupport && !toolRequest && canClose && answers.missing_details >= thresholds.missingDetails;
   return [
     ...(isBug ? addMissing(labels, 'bug') : []),
-    ...(area ? [...addMissing(labels, area), { type: 'add-assignees' as const, assignees: ASSIGNEES[area] }] : []),
+    ...(area ? addMissing(labels, area) : []),
+    ...(area && ASSIGNEES[area].length > 0 ? [{ type: 'add-assignees' as const, assignees: ASSIGNEES[area] }] : []),
     ...(toolRequest ? addMissing(labels, 'tool-request') : []),
     ...(toolRequest && canClose
       ? [{ type: 'comment' as const, body: TOOL_REQUEST_COMMENT }, { type: 'close' as const, reason: 'not_planned' as const }]

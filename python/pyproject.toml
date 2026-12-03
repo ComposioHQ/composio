@@ -1,6 +1,6 @@
 [project]
 name = "composio"
-version = "0.35.0"
+version = "0.35.1"
 description = "SDK for integrating Composio with your applications."
 readme = "README.md"
 requires-python = ">=3.11,<3.16"
@@ -14,7 +14,7 @@ dependencies = [
     "pysher==1.0.8",
     "websocket-client<2",
     "pydantic>=2.11.9,<3",
-    "composio-client==2.1.36",
+    "composio-client==2.2.0",
     "typing-extensions>=4.16.0,<5",
     "openai>=2.48.0,<4",
     "json-schema-to-pydantic>=0.4.11,<1",
@@ -38,6 +38,8 @@ dependencies = [
     # No upper bound: certifi is a CA bundle on calendar versions, and a cap
     # would block future root removals.
     "certifi>=2026.10.19",
+    "rfc3986-validator>=0.1.1,<1",
+    "rpds-py>=0.7.1,<2027",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -60,12 +62,12 @@ dev = [
     "fastapi>=0.140.0",
     "twine>=6.2.0",
     "click>=8.4.2",
-    "semver>=3.0.4",
+    "semver>=3.1.3",
     # CrewAI 1.x currently constrains Tomli to the 2.0 line.
     "tomli>=2.0.2,<2.1",
+    "pytest-cov>=7,<8",
 ]
-# Docs examples use this locked group instead of an unlocked `uv run --with`
-# overlay. Keep the mypy version in sync with noxfile.py.
+# The docs snippet analyzer uses mypy's semantic analysis API.
 docs-snippets = [
     "mypy==2.3.1",
 ]

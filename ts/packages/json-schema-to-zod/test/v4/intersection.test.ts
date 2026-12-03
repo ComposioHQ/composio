@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as z4 from 'zod/v4';
 
-import { jsonSchemaToZod as toV3 } from '../../src/index';
-import { jsonSchemaToZod as toV4 } from '../../src/v4';
+import { jsonSchemaToZod } from '../../src/index';
 import type { JsonSchema } from '../../src/types';
 
 describe('v4 intersections', () => {
@@ -13,18 +12,21 @@ describe('v4 intersections', () => {
     ],
   };
 
-  it('reports a failure instead of throwing when the branches cannot merge', () => {
+  it('rejects conflicting default materialization at construction', () => {
     expect(() =>
       z4.intersection(z4.any().prefault('left'), z4.any().prefault('right')).safeParse(undefined)
     ).toThrow('Unmergable intersection');
-    expect(toV3(conflicting).safeParse({}).success).toBe(false);
-    const result = toV4(conflicting).safeParse({});
-    expect(result.success).toBe(false);
-    expect(result.success ? [] : result.error.issues.map(issue => issue.code)).toEqual(['custom']);
+    expect(() => jsonSchemaToZod(conflicting)).toThrow(
+      'Unsupported conflicting JSON Schema defaults'
+    );
   });
 
-  it('keeps the failure through a described clone', () => {
-    expect(toV4(conflicting).describe('conflict').safeParse({}).success).toBe(false);
-    expect(toV4(conflicting).describe('conflict').safeParse({ a: 'same' }).success).toBe(true);
+  it('suppresses conflicting annotations while preserving source-valid arguments', () => {
+    for (const convert of [jsonSchemaToZod]) {
+      const model = convert(conflicting, { withoutDefaults: true }).describe('conflict');
+      expect(model.parse({})).toEqual({});
+      expect(model.parse({ a: 'same' })).toEqual({ a: 'same' });
+      expect(model.safeParse({ a: 1 }).success).toBe(false);
+    }
   });
 });

@@ -1,6 +1,6 @@
 {
   "name": "@composio/experimental",
-  "version": "0.2.10",
+  "version": "0.3.0",
   "description": "Experimental Composio integrations and helpers",
   "main": "src/index.ts",
   "type": "module",
@@ -33,10 +33,6 @@
     "./workbench": {
       "types": "./dist/workbench/index.d.mts",
       "default": "./dist/workbench/index.mjs"
-    },
-    "./eve": {
-      "types": "./dist/eve/index.d.mts",
-      "default": "./dist/eve/index.mjs"
     }
   },
   "files": [
@@ -56,33 +52,27 @@
     "experimental",
     "pi",
     "coding-agent",
-    "eve",
     "tools",
     "agent"
   ],
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "safe-stable-stringify": "^3.0.0",
-    "typebox": "1.4.6"
+    "safe-stable-stringify": "^3.0.1",
+    "typebox": "1.4.7"
   },
   "peerDependencies": {
-    "@composio/core": ">=0.10.0 <1.0.0",
-    "@earendil-works/pi-coding-agent": ">=0.79.0 <2.0.0",
-    "eve": ">=1.4.0 <2.0.0"
+    "@composio/core": "workspace:^",
+    "@earendil-works/pi-coding-agent": ">=0.79.0 <2.0.0"
   },
   "peerDependenciesMeta": {
     "@earendil-works/pi-coding-agent": {
-      "optional": true
-    },
-    "eve": {
       "optional": true
     }
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
-    "@earendil-works/pi-coding-agent": "^1.5.2",
-    "eve": "^1.5.0",
+    "@earendil-works/pi-coding-agent": "^1.6.1",
     "tsdown": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",

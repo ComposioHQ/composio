@@ -17,12 +17,16 @@ import {
   InternalServerError,
   NotFoundError,
 } from '@composio/client';
-import { ConnectedAccountStatuses } from '../../src/types/connectedAccounts.types';
+import {
+  ConnectedAccountStatuses,
+  UpdateConnectedAccountParamsSchema,
+} from '../../src/types/connectedAccounts.types';
 import { ComposioMultipleConnectedAccountsError } from '../../src/errors';
 import { AuthSchemeTypes } from '../../src/types/authConfigs.types';
 import { AuthScheme } from '../../src/models/AuthScheme';
 import { ConnectionStatuses } from '../../src/types/connectedAccountAuthStates.types';
 import logger from '../../src/utils/logger';
+import { ValidationError } from '../../src/errors/ValidationErrors';
 
 // Extend the mock client object for ConnectedAccounts testing
 const extendedMockClient = Object.assign({}, mockClient, {
@@ -1129,46 +1133,115 @@ describe('ConnectedAccounts', () => {
   });
 
   describe('update', () => {
-    it('should enable a connected account', async () => {
-      const nanoid = 'conn_abc123';
-      const mockResponse = { success: true, id: nanoid, status: 'ACTIVE' };
+    const nanoid = 'ca_abc123';
+    const patchResponse = { success: true, id: nanoid, status: 'ACTIVE' };
 
-      extendedMockClient.connectedAccounts.updateStatus.mockResolvedValueOnce(mockResponse);
-
-      const result = await connectedAccounts.update(nanoid, { enabled: true });
-
-      expect(extendedMockClient.connectedAccounts.updateStatus).toHaveBeenCalledWith(
-        nanoid,
-        {
-          enabled: true,
-        },
-        undefined
-      );
-      expect(result).toEqual({ success: true, id: nanoid, status: 'ACTIVE' });
+    it('preserves the exported status schema and its handling of extra fields', () => {
+      expect(UpdateConnectedAccountParamsSchema.parse({ enabled: false, id: nanoid })).toEqual({
+        enabled: false,
+      });
     });
 
-    it('should disable a connected account', async () => {
-      const nanoid = 'conn_abc123';
-      const mockResponse = { success: true };
+    it('sends an alias through the PATCH endpoint', async () => {
+      extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce(patchResponse);
 
-      extendedMockClient.connectedAccounts.updateStatus.mockResolvedValueOnce(mockResponse);
+      const result = await connectedAccounts.update(nanoid, { alias: 'work-gmail' });
+
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledTimes(1);
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledWith(
+        nanoid,
+        { alias: 'work-gmail' },
+        undefined
+      );
+      expect(extendedMockClient.connectedAccounts.updateStatus).not.toHaveBeenCalled();
+      expect(result).toEqual(patchResponse);
+    });
+
+    it('sends an empty alias to clear it', async () => {
+      extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce(patchResponse);
+
+      await connectedAccounts.update(nanoid, { alias: '' });
+
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledWith(
+        nanoid,
+        { alias: '' },
+        undefined
+      );
+    });
+
+    it('sends a credential update through the PATCH endpoint', async () => {
+      const connection = {
+        state: { authScheme: 'BEARER_TOKEN' as const, val: { token: 'new-access-token' } },
+      };
+      extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce(patchResponse);
+
+      const result = await connectedAccounts.update(nanoid, { connection });
+
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledWith(
+        nanoid,
+        { connection },
+        undefined
+      );
+      expect(result).toEqual(patchResponse);
+    });
+
+    it('sends an alias and a credential update in one request', async () => {
+      const connection = {
+        state: { authScheme: 'API_KEY' as const, val: { generic_api_key: 'key', api_key: null } },
+      };
+      const requestOptions = { signal: new AbortController().signal };
+      extendedMockClient.connectedAccounts.patch.mockResolvedValueOnce(patchResponse);
+
+      await connectedAccounts.update(nanoid, { alias: 'work', connection }, requestOptions);
+
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledTimes(1);
+      expect(extendedMockClient.connectedAccounts.patch).toHaveBeenCalledWith(
+        nanoid,
+        { alias: 'work', connection },
+        requestOptions
+      );
+    });
+
+    it('still accepts { enabled } through the status endpoint and warns', async () => {
+      const warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+      extendedMockClient.connectedAccounts.updateStatus.mockResolvedValueOnce({ success: true });
 
       const result = await connectedAccounts.update(nanoid, { enabled: false });
 
       expect(extendedMockClient.connectedAccounts.updateStatus).toHaveBeenCalledWith(
         nanoid,
-        {
-          enabled: false,
-        },
+        { enabled: false },
         undefined
       );
+      expect(extendedMockClient.connectedAccounts.patch).not.toHaveBeenCalled();
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('deprecated'));
       expect(result).toEqual({ success: true });
+      warnSpy.mockRestore();
     });
 
-    it('should throw ValidationError for invalid params', async () => {
+    it.each([
+      ['an empty object', {}],
+      ['enabled mixed with an alias', { enabled: true, alias: 'work' }],
+      [
+        'enabled mixed with a connection',
+        { enabled: true, connection: { state: { authScheme: 'API_KEY', val: { api_key: 'k' } } } },
+      ],
+      ['a non-boolean enabled', { enabled: 'yes' }],
+      ['an extra field on a status update', { enabled: false, id: nanoid }],
+      ['a non-string alias', { alias: 42 }],
+      ['the experimental block', { experimental: { acl_config_for_shared: {} } }],
+      ['an unknown auth scheme', { connection: { state: { authScheme: 'OAUTH2', val: {} } } }],
+      [
+        'an unknown credential field',
+        { connection: { state: { authScheme: 'API_KEY', val: { access_token: 'x' } } } },
+      ],
+    ])('rejects %s without sending a request', async (_label, params) => {
       await expect(
-        connectedAccounts.update('conn_abc123', { enabled: 'yes' } as unknown)
-      ).rejects.toThrow('Failed to parse connected account update params');
+        connectedAccounts.update(nanoid, params as unknown as { alias: string })
+      ).rejects.toBeInstanceOf(ValidationError);
+
+      expect(extendedMockClient.connectedAccounts.patch).not.toHaveBeenCalled();
+      expect(extendedMockClient.connectedAccounts.updateStatus).not.toHaveBeenCalled();
     });
   });
 

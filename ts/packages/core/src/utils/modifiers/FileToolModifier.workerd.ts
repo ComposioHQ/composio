@@ -1,6 +1,7 @@
 import { Tool, ToolExecuteParams, ToolExecuteResponse } from '../../types/tool.types';
 import ComposioClient from '@composio/client';
 import { transformProperties } from './FileToolModifier.utils.neutral';
+import { jsonSchemaDraft } from '@composio/json-schema-to-zod/schema-policy';
 
 const UNSUPPORTED_MESSAGE =
   'File upload/download modifiers are not available on edge runtimes yet. ' +
@@ -14,7 +15,10 @@ export class FileToolModifier {
       return schema;
     }
 
-    const properties = transformProperties(schema.inputParameters.properties);
+    const properties = transformProperties(
+      schema.inputParameters.properties,
+      jsonSchemaDraft(schema.inputParameters)
+    );
 
     return {
       ...schema,

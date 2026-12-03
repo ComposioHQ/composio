@@ -46,9 +46,7 @@ class SourceData(te.TypedDict):
     platform: te.NotRequired[str]
     "The platform of the source"
 
-    environment: te.NotRequired[
-        te.Literal["development", "production", "ci", "staging", "test"]
-    ]
+    environment: te.NotRequired[str]
     "The environment of the source, eg: development, production, ci etc"
 
 
