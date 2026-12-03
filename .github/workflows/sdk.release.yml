@@ -25,7 +25,7 @@ on:
         options: [request, regate]
         default: request
       channel:
-        description: stable consumes the changesets; beta publishes a preview to npm next
+        description: stable consumes the changesets; beta publishes a preview to npm beta
         type: choice
         options: [stable, beta]
         default: stable

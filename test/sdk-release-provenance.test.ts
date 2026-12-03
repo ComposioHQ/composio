@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { verifyPypiProvenance } from '../scripts/sdk-release/provenance';
+import { publisherOf, verifyPypiProvenance } from '../scripts/sdk-release/provenance';
 import { verifyPypiFiles, type Distribution } from '../scripts/sdk-release/registry';
+import { batch } from './sdk-release-controller-fixture';
 import { fetchInputUrl, runOnTestClock, type Fetch } from './sdk-release-harness';
 
 const wheel: Distribution = {
@@ -18,6 +19,13 @@ const releasePublisher = {
   workflow: 'sdk.release.yml',
   environment: 'pypi-release',
 };
+const canaryPublisher = {
+  ...releasePublisher,
+  workflow: 'sdk.release.canary.yml',
+  environment: 'pypi-canary',
+};
+const release = publisherOf(batch);
+const canary = publisherOf({ id: '412', plan: { choices: { channel: 'canary' } } });
 
 /**
  * PyPI's integrity and version metadata endpoints for one wheel, with `publisher` attesting it.
@@ -46,14 +54,14 @@ const pypi =
 
 describe('PyPI attestations', () => {
   test('a file attested by the release workflow in pypi-release is accepted', async () => {
-    await runOnTestClock(verifyPypiProvenance(wheel), pypi(releasePublisher));
+    await runOnTestClock(verifyPypiProvenance(wheel, release), pypi(releasePublisher));
   });
 
   test.each([
     ['404 for 10 polls', Array.from({ length: 10 }, () => 404)],
     ['429', [429]],
   ])('provenance that answers %s and is then present is accepted', async (_name, before) => {
-    await runOnTestClock(verifyPypiProvenance(wheel), pypi(releasePublisher, before));
+    await runOnTestClock(verifyPypiProvenance(wheel, release), pypi(releasePublisher, before));
   });
 
   test('a provenance lookup that stalls is retried, then accepted', async () => {
@@ -68,7 +76,7 @@ describe('PyPI attestations', () => {
         return served(input, init);
       };
     };
-    await runOnTestClock(verifyPypiProvenance(wheel), stallOnce);
+    await runOnTestClock(verifyPypiProvenance(wheel, release), stallOnce);
     expect(stalled).toBe(true);
   });
 
@@ -78,19 +86,34 @@ describe('PyPI attestations', () => {
     ['another environment', { environment: 'pypi' }],
   ])('a file attested by %s is refused', async (_name, change) => {
     await expect(
-      runOnTestClock(verifyPypiProvenance(wheel), pypi({ ...releasePublisher, ...change }))
+      runOnTestClock(verifyPypiProvenance(wheel, release), pypi({ ...releasePublisher, ...change }))
     ).rejects.toThrow('is not attested by ComposioHQ/composio sdk.release.yml in pypi-release');
   });
 
-  test('a file without provenance is refused once the wait runs out', async () => {
-    await expect(runOnTestClock(verifyPypiProvenance(wheel), pypi(undefined))).rejects.toThrow(
-      'No provenance is published at https://pypi.org/integrity/composio'
+  test('the canary check accepts a file attested by sdk.release.canary.yml in pypi-canary', async () => {
+    await runOnTestClock(verifyPypiProvenance(wheel, canary), pypi(canaryPublisher));
+  });
+
+  test.each([
+    ['the release check refuses a canary attestation', release, canaryPublisher],
+    ['the canary check refuses a release attestation', canary, releasePublisher],
+  ])('%s', async (_name, publisher, attested) => {
+    await expect(
+      runOnTestClock(verifyPypiProvenance(wheel, publisher), pypi(attested))
+    ).rejects.toThrow(
+      `is not attested by ComposioHQ/composio ${publisher.workflow} in ${publisher.pypiEnvironment}`
     );
   });
 
+  test('a file without provenance is refused once the wait runs out', async () => {
+    await expect(
+      runOnTestClock(verifyPypiProvenance(wheel, release), pypi(undefined))
+    ).rejects.toThrow('No provenance is published at https://pypi.org/integrity/composio');
+  });
+
   test('verified files return the URLs PyPI serves, for the signature check', async () => {
-    expect(await runOnTestClock(verifyPypiFiles([wheel]), pypi(releasePublisher))).toEqual([
-      fileUrl,
-    ]);
+    expect(await runOnTestClock(verifyPypiFiles([wheel], release), pypi(releasePublisher))).toEqual(
+      [fileUrl]
+    );
   });
 });
