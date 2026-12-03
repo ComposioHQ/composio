@@ -21,6 +21,10 @@ on:
       # The python-async entry point runs the checkout, so a source change can change a replay.
       - 'python/composio/**'
       - 'python/pyproject.toml'
+      # It runs through `uv run --frozen`, which resolves from the root uv workspace: a
+      # changed lockfile changes the replayed environment.
+      - 'pyproject.toml'
+      - 'uv.lock'
       # Read by `examples check`: a changed, moved or deleted published code block fails
       # until the lock is updated in the same pull request.
       - 'docs/content/**'
@@ -38,6 +42,8 @@ on:
       - '.github/actions/setup-node-pnpm-bun/action.yml'
       - '.github/actions/setup-python-uv/action.yml'
       - '.github/workflows/e2e.first-task.replay.yml'
+      # test/workflows.test.ts runs the batch gate and the plan step of the live workflow.
+      - '.github/workflows/e2e.first-task.live.yml'
   pull_request:
     paths:
       - 'ts/e2e-tests/first-task/**'
@@ -45,6 +51,10 @@ on:
       # The python-async entry point runs the checkout, so a source change can change a replay.
       - 'python/composio/**'
       - 'python/pyproject.toml'
+      # It runs through `uv run --frozen`, which resolves from the root uv workspace: a
+      # changed lockfile changes the replayed environment.
+      - 'pyproject.toml'
+      - 'uv.lock'
       # Read by `examples check`: a changed, moved or deleted published code block fails
       # until the lock is updated in the same pull request.
       - 'docs/content/**'
@@ -62,6 +72,8 @@ on:
       - '.github/actions/setup-node-pnpm-bun/action.yml'
       - '.github/actions/setup-python-uv/action.yml'
       - '.github/workflows/e2e.first-task.replay.yml'
+      # test/workflows.test.ts runs the batch gate and the plan step of the live workflow.
+      - '.github/workflows/e2e.first-task.live.yml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}

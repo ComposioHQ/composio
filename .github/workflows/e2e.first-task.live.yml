@@ -11,8 +11,9 @@ name: First Task E2E (live, staging)
 #               or failed, also leaves a replay bundle, promoted only after it replays to
 #               the same verdict without keys.
 #   hosts       host CLI real (claude, codex, agy, pi at the versions the config pins),
-#               model real, backend real through the Composio CLI, judge real. The
-#               cli-direct control rows run here too: the Composio CLI with no model.
+#               model real, backend real through the Composio CLI, judge real. Host cells
+#               are opt-in: see the security note on the job. The cli-direct control rows
+#               run here whether or not they are enabled: the Composio CLI with no model.
 #   examples    published examples run as written: backend real, model real for the
 #               examples that call one.
 #   report      nothing: it merges the batches the other jobs wrote into one matrix, with
@@ -100,6 +101,10 @@ on:
         description: 'Also run the published examples'
         type: boolean
         default: true
+      host_cells:
+        description: 'Also run the host cells: coding agents with a shell, an open network and live keys. Read "Security of host cells" in the README first'
+        type: boolean
+        default: false
       publish_fixtures:
         description: 'Open a pull request with the recorded bundles (record mode, next only)'
         type: boolean
@@ -127,6 +132,40 @@ env:
       assertClean({ tree: process.argv[1] }).pipe(Effect.provide(BunServices.layer))
     );
 
+  # Why a finished batch cannot be trusted, one line per reason, and nothing for a sound one.
+  # A jq filter, run as: jq -rn --arg batch <id> --argjson code <exit status of run>
+  #   --slurpfile summary <stdout of run> --slurpfile plan <stdout of plan --json>
+  #   --slurpfile rows <rows.jsonl> "$BATCH_FAULTS"
+  # `run` exits 1 for two different things. One is a result: a row failed, went stale or was
+  # not started, and the summary it prints at the end says so in `problems`. The other is a
+  # run that did not finish: it prints no summary and leaves rows.jsonl short. Only the first
+  # may pass. A batch in which no row ran to a verdict proves nothing and does not pass either.
+  BATCH_FAULTS: |
+    ($summary | if length == 1 and (.[0] | type) == "object" then .[0] else null end) as $final
+    | ($plan[0].cells | map(.rowId) | unique) as $planned
+    | ($rows | map(.rowId) | unique) as $written
+    | ($planned - $written) as $missing
+    | ($written - $planned) as $unplanned
+    | (
+        if $code != 0 and $code != 1 then "the runner exited \($code)" else empty end,
+        if $final == null or $final.batchId != $batch or ($final.problems | type) != "array" then
+          "the runner printed no final summary for \($batch)"
+        elif $final.report == null then
+          "the runner could not write matrix.md"
+        elif $code == 1 and ($final.problems | length) == 0 then
+          "the runner exited 1 and its summary lists no problem"
+        else empty end,
+        if ($missing | length) > 0 then
+          "\($missing | length) planned cell(s) have no row, the first being \($missing[0])"
+        else empty end,
+        if ($unplanned | length) > 0 then
+          "\($unplanned | length) row(s) are not in the plan, the first being \($unplanned[0])"
+        else empty end,
+        if any($rows[]; .status == "passed" or .status == "failed") then empty else
+          "no row ran to a verdict: every cell is blocked, excluded or not run"
+        end
+      )
+
 defaults:
   run:
     working-directory: ts/e2e-tests/first-task
@@ -143,6 +182,9 @@ jobs:
       host-cells: ${{ steps.flags.outputs.host-cells }}
       sdk-max-cost: ${{ steps.flags.outputs.sdk-max-cost }}
       host-max-cost: ${{ steps.flags.outputs.host-max-cost }}
+      host-agents: ${{ steps.flags.outputs.host-agents }}
+      host-cells-not-enabled: ${{ steps.flags.outputs.host-cells-not-enabled }}
+      probe-models: ${{ steps.flags.outputs.probe-models }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -186,6 +228,10 @@ jobs:
           INPUT_CONDITION: ${{ inputs.condition }}
           INPUT_TRIALS: ${{ inputs.trials }}
           INPUT_MAX_COST: ${{ inputs.max_cost }}
+          INPUT_HOST_CELLS: ${{ inputs.host_cells }}
+          # Set to 'enabled' by a repository owner who has read "Security of host cells" in
+          # the README. Unset, a scheduled run starts no host.
+          HOST_CELLS_VAR: ${{ vars.FIRST_TASK_HOST_CELLS }}
         run: |
           set -euo pipefail
           for name in INPUT_CASE INPUT_MODEL INPUT_SURFACE INPUT_ENTRY_POINT INPUT_HOST INPUT_CONDITION; do
@@ -220,6 +266,25 @@ jobs:
           sdk_cells="$(jq '.totals.sdk' "$RUNNER_TEMP/plan.json")"
           host_cells="$(jq '.totals.host + .totals.other' "$RUNNER_TEMP/plan.json")"
 
+          # Host cells are opt-in, because a host cell hands live keys to a coding agent that
+          # reads public web pages (see the hosts job). They run when the repository variable
+          # FIRST_TASK_HOST_CELLS is 'enabled' or the dispatch asks for them. Otherwise the
+          # host job gets only the cli-direct control rows, which start no agent and call no
+          # model, and the host cells left out are counted for the summaries.
+          host_agents=false
+          if [ "$HOST_CELLS_VAR" = "enabled" ] || [ "$INPUT_HOST_CELLS" = "true" ]; then
+            host_agents=true
+          fi
+          host_cells_not_enabled=0
+          if [ "$host_agents" != "true" ]; then
+            host_cells_not_enabled="$(jq '.totals.host' "$RUNNER_TEMP/plan.json")"
+            host_cells="$(jq '.totals.other' "$RUNNER_TEMP/plan.json")"
+          fi
+          if [ "$sdk_cells" = "0" ] && [ "$host_cells" = "0" ] && [ "$host_cells_not_enabled" != "0" ]; then
+            echo "::error::Every selected cell is a host cell, and host cells are not enabled. Dispatch with host_cells, or set the repository variable FIRST_TASK_HOST_CELLS to 'enabled'."
+            exit 1
+          fi
+
           # Each paid job gets the filters of its own surface kind. A job whose kind has no
           # cell under the full filter set is skipped, so these never widen the selection.
           sdk_surface=sdk
@@ -228,6 +293,16 @@ jobs:
             sdk_surface="$(tr ',' '\n' <<< "$INPUT_SURFACE" | grep -E '^sdk(-|$)' | paste -sd, - || true)"
             host_surface="$(tr ',' '\n' <<< "$INPUT_SURFACE" | grep -E '^(host(-|$)|cli-direct$)' | paste -sd, - || true)"
           fi
+          if [ "$host_agents" != "true" ]; then
+            host_surface="$(tr ',' '\n' <<< "$host_surface" | grep -E '^cli-direct$' | paste -sd, - || true)"
+          fi
+
+          # The standalone preflight probes every configured model, which is the selection
+          # only when no filter narrows it.
+          probe_models=true
+          for name in INPUT_CASE INPUT_MODEL INPUT_SURFACE INPUT_ENTRY_POINT INPUT_HOST INPUT_CONDITION; do
+            if [ -n "${!name}" ]; then probe_models=false; fi
+          done
           sdk=(--surface "$sdk_surface" "${common[@]}")
           if [ -n "$INPUT_ENTRY_POINT" ]; then sdk+=(--entry-point "$INPUT_ENTRY_POINT"); fi
           host=(--surface "$host_surface" "${common[@]}")
@@ -238,6 +313,9 @@ jobs:
             echo "sdk-cells=$sdk_cells"
             echo "host-args=${host[*]}"
             echo "host-cells=$host_cells"
+            echo "host-agents=$host_agents"
+            echo "host-cells-not-enabled=$host_cells_not_enabled"
+            echo "probe-models=$probe_models"
           } >> "$GITHUB_OUTPUT"
 
           total=0
@@ -266,6 +344,10 @@ jobs:
               bun run src/bin.ts plan "${host[@]}" 2> /dev/null
               printf '```\n'
             fi
+            if [ "$host_cells_not_enabled" != "0" ]; then
+              echo
+              echo "**$host_cells_not_enabled planned host cell(s) will not run.** Host cells are opt-in: they run when the repository variable \`FIRST_TASK_HOST_CELLS\` is \`enabled\` or a dispatch sets \`host_cells\`. Neither is the case, so the host job runs at most the \`cli-direct\` control rows. See \"Security of host cells\" in \`ts/e2e-tests/first-task/README.md\`."
+            fi
             echo
             echo "Estimated total: USD $total, before the published examples (single-tool-call model runs). Host cells are a lower bound."
             echo "The SDK cells and the host cells are one batch each, and the suite stops starting cells in a batch that has spent USD $cap (\`budget.maxBatchCost\`). Cells that use no model run first and are never held back."
@@ -274,7 +356,8 @@ jobs:
           # max_cost does two things. It refuses the run here, before any paid job starts,
           # when the estimate exceeds it. Otherwise it is divided between the two batches in
           # proportion to their estimates and handed to each as `run --max-cost`, which
-          # lowers budget.maxBatchCost for that batch and can never raise it.
+          # lowers budget.maxBatchCost for that batch and can never raise it. The examples
+          # job runs after both and may spend what they left of it.
           sdk_max=''
           host_max=''
           if [ -n "$INPUT_MAX_COST" ]; then
@@ -285,7 +368,7 @@ jobs:
             if jq -en --argjson total "$total" '$total > 0' > /dev/null; then
               sdk_max="$(jq -n --argjson limit "$INPUT_MAX_COST" --argjson part "$sdk_total" --argjson total "$total" '$limit * $part / $total * 10000 | floor / 10000')"
               host_max="$(jq -n --argjson limit "$INPUT_MAX_COST" --argjson part "$host_total" --argjson total "$total" '$limit * $part / $total * 10000 | floor / 10000')"
-              echo "With max_cost USD $INPUT_MAX_COST, the SDK batch may spend USD $sdk_max and the host batch USD $host_max." >> "$GITHUB_STEP_SUMMARY"
+              echo "With max_cost USD $INPUT_MAX_COST, the SDK batch may spend USD $sdk_max and the host batch USD $host_max. The published examples may spend what the two batches leave of it." >> "$GITHUB_STEP_SUMMARY"
             fi
           fi
           {
@@ -296,8 +379,8 @@ jobs:
   preflight:
     name: Preflight
     needs: plan
-    # Only after the plan passed. This job holds every key and probes the backend the
-    # config names, so it does not start when the plan's staging check has not passed.
+    # Only after the plan passed. This job holds keys and probes the backend the config
+    # names, so it does not start when the plan's staging check has not passed.
     if: ${{ needs.plan.result == 'success' }}
     environment: staging
     runs-on: ubuntu-latest
@@ -305,12 +388,18 @@ jobs:
     env:
       COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
       COMPOSIO_USER_API_KEY: ${{ secrets.COMPOSIO_USER_API_KEY }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # Preflight sends one small paid request to every configured model it holds a key
+      # for. That is right when the run selects the whole matrix. A dispatch that narrows
+      # the selection gets no provider key here, so this job probes no model: each batch
+      # runs its own preflight over the cells it planned and probes only their models.
+      ANTHROPIC_API_KEY: ${{ needs.plan.outputs.probe-models == 'true' && secrets.ANTHROPIC_API_KEY || '' }}
+      OPENAI_API_KEY: ${{ needs.plan.outputs.probe-models == 'true' && secrets.OPENAI_API_KEY || '' }}
+      GEMINI_API_KEY: ${{ needs.plan.outputs.probe-models == 'true' && secrets.GEMINI_API_KEY || '' }}
       # Not configured in this repository yet. Until it is, the value is empty, preflight
       # lists the name as absent, and the OpenRouter models are blocked (missing-credential).
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      OPENROUTER_API_KEY: ${{ needs.plan.outputs.probe-models == 'true' && secrets.OPENROUTER_API_KEY || '' }}
+      PROBE_MODELS: ${{ needs.plan.outputs.probe-models }}
+      HOST_AGENTS: ${{ needs.plan.outputs.host-agents }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -331,8 +420,11 @@ jobs:
       - name: Run preflight
         run: |
           set -uo pipefail
+          # No host is installed or examined in a run that starts no host.
+          flags=()
+          if [ "$HOST_AGENTS" != "true" ]; then flags+=(--skip-hosts); fi
           code=0
-          bun run src/bin.ts preflight --batch "preflight-$RUN" > /dev/null 2> "$RUNNER_TEMP/preflight.log" || code=$?
+          bun run src/bin.ts preflight --batch "preflight-$RUN" "${flags[@]}" > /dev/null 2> "$RUNNER_TEMP/preflight.log" || code=$?
           cat "$RUNNER_TEMP/preflight.log"
           if [ ! -s "results/preflight-$RUN/preflight.json" ]; then
             echo "::error::preflight wrote no report (exit $code)."
@@ -344,6 +436,14 @@ jobs:
             echo '```text'
             grep -E '^(ok|failed|skipped) ' "$RUNNER_TEMP/preflight.log" || true
             echo '```'
+            if [ "$PROBE_MODELS" != "true" ]; then
+              echo
+              echo "This dispatch selects part of the matrix, so this job held no provider key and probed no model: the provider keys read as missing above. Each batch probes the models of its own cells and writes \`preflight.json\` next to its rows."
+            fi
+            if [ "$HOST_AGENTS" != "true" ]; then
+              echo
+              echo "Host cells are not enabled for this run, so no host CLI was installed or examined."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Scan the report before it is uploaded
@@ -364,6 +464,8 @@ jobs:
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 240
+    outputs:
+      spent: ${{ steps.run.outputs.spent }}
     env:
       COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -389,31 +491,55 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      # Exit 1 means some row failed, went stale or was not started, which is what the
-      # batch exists to measure. The step fails only when the batch produced no rows. A
-      # cell whose provider key is missing or whose model is gone is a blocked row. In
-      # record mode a row that failed live is promoted too, with its failed verdict, when
-      # its recording replays to the same failure.
+      # Exit 1 with a final summary means some row failed, went stale or was not started,
+      # which is what the batch exists to measure, and the step passes. It fails when the
+      # runner did not finish (no summary, or a planned cell without a row) and when no row
+      # ran to a verdict: see BATCH_FAULTS at the top of this file. A cell whose provider
+      # key is missing or whose model is gone is a blocked row. In record mode a row that
+      # failed live is promoted too, with its failed verdict, when its recording replays to
+      # the same failure.
       - name: Run the SDK cells
+        id: run
         # Shorter than the job, so a batch that runs out of time still uploads its rows.
         timeout-minutes: 210
         run: |
           set -uo pipefail
           read -r -a args <<< "$SDK_ARGS"
+          # The planned row IDs, from the same filters, before anything is spent.
+          if ! bun run src/bin.ts plan "${args[@]}" --json > "$RUNNER_TEMP/planned.json"; then
+            echo "::error::the planner failed for: $SDK_ARGS"
+            exit 1
+          fi
           if [ -n "$SDK_MAX_COST" ]; then args+=(--max-cost "$SDK_MAX_COST"); fi
           code=0
           bun run src/bin.ts run --mode "$MODE" --batch "sdk-$RUN" "${args[@]}" > "$RUNNER_TEMP/run.json" || code=$?
-          if [ ! -s "results/sdk-$RUN/rows.jsonl" ]; then
+          rows="results/sdk-$RUN/rows.jsonl"
+          if [ ! -s "$rows" ]; then
             echo "::error::the batch wrote no rows (exit $code)."
             exit 1
           fi
+          if ! faults="$(jq -rn --arg batch "sdk-$RUN" --argjson code "$code" --slurpfile summary "$RUNNER_TEMP/run.json" --slurpfile plan "$RUNNER_TEMP/planned.json" --slurpfile rows "$rows" "$BATCH_FAULTS")"; then
+            faults="the runner's summary or rows.jsonl is not valid JSON (exit $code)"
+          fi
+          # What the batch spent, for the examples job. Empty when the summary does not say.
+          echo "spent=$(jq -r '.spent.amount // empty' "$RUNNER_TEMP/run.json" 2> /dev/null || true)" >> "$GITHUB_OUTPUT"
           {
             echo "## SDK cells (\`$MODE\`)"
             echo
+            if [ -n "$faults" ]; then
+              echo "The batch did not finish as a batch must, and the step failed:"
+              echo
+              while IFS= read -r fault; do echo "- $fault"; done <<< "$faults"
+              echo
+            fi
             echo '```json'
-            jq '{counts, spent, notStartedForBudget}' "$RUNNER_TEMP/run.json"
+            jq '{counts, spent, notStartedForBudget, problems}' "$RUNNER_TEMP/run.json" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$faults" ]; then
+            while IFS= read -r fault; do echo "::error::$fault"; done <<< "$faults"
+            exit 1
+          fi
 
       # Cells promote their bundles concurrently and each rewrites fixtures/index.json
       # from what is on disk at that moment, so the index is rebuilt once at the end.
@@ -461,24 +587,34 @@ jobs:
     # model, and a host that follows them can send out any secret this job holds: each host
     # is handed its provider key and COMPOSIO_USER_API_KEY, and as the same user it can read
     # the rest of `env` below from the process that started it. Nothing here restricts
-    # egress. Every secret of this job must therefore be dedicated to this suite and belong
-    # to staging only, and every provider key must carry a spend cap. Rotate them all after
-    # a run whose traces look suspicious. See "Security of host cells" in
+    # egress.
+    #
+    # Host cells are therefore opt-in. The plan job leaves them out unless the repository
+    # variable FIRST_TASK_HOST_CELLS is 'enabled' or a dispatch sets host_cells. Left out,
+    # this job runs only the cli-direct control rows: the Composio CLI driven by the suite,
+    # with no agent, no model and no provider key. Whoever enables host cells accepts that
+    # every secret of this job can leave it. Each must be dedicated to this suite and
+    # belong to staging only, and every provider key must carry a spend cap. Rotate them all
+    # after a run whose traces look suspicious. See "Security of host cells" in
     # ts/e2e-tests/first-task/README.md.
-    name: Host cells
+    name: Host cells and CLI control rows
     needs: plan
     if: ${{ needs.plan.result == 'success' && needs.plan.outputs.host-cells != '0' }}
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 180
+    outputs:
+      spent: ${{ steps.run.outputs.spent }}
     env:
       COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
       COMPOSIO_USER_API_KEY: ${{ secrets.COMPOSIO_USER_API_KEY }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # The provider keys are for the hosts and the judge of their cells. A run without host
+      # cells calls no model, so it holds none of them.
+      ANTHROPIC_API_KEY: ${{ needs.plan.outputs.host-agents == 'true' && secrets.ANTHROPIC_API_KEY || '' }}
+      OPENAI_API_KEY: ${{ needs.plan.outputs.host-agents == 'true' && secrets.OPENAI_API_KEY || '' }}
+      GEMINI_API_KEY: ${{ needs.plan.outputs.host-agents == 'true' && secrets.GEMINI_API_KEY || '' }}
       # Not configured in this repository yet; see the preflight job. Pi is the host it blocks.
-      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      OPENROUTER_API_KEY: ${{ needs.plan.outputs.host-agents == 'true' && secrets.OPENROUTER_API_KEY || '' }}
       HOST_ARGS: ${{ needs.plan.outputs.host-args }}
       HOST_MAX_COST: ${{ needs.plan.outputs.host-max-cost }}
     steps:
@@ -512,6 +648,7 @@ jobs:
       # A failure of Composio's own installer, CLI or plugin setup inside a cell is a failed
       # row at the setup step, not a blocked one.
       - name: Install the pinned host CLIs
+        if: ${{ needs.plan.outputs.host-agents == 'true' }}
         env:
           MISE_GITHUB_TOKEN: ${{ github.token }}
           # The repository's mise.lock does not list the hosts.
@@ -546,27 +683,56 @@ jobs:
           done < "$RUNNER_TEMP/hosts.txt"
 
       # Host cells are never recorded, so record mode runs them exactly as live does. The
-      # batch also holds the cli-direct control rows, which run before the model cells.
-      - name: Run the host cells
+      # batch also holds the cli-direct control rows, which run before the model cells, and
+      # holds nothing else when host cells are not enabled. The step passes and fails as the
+      # SDK step does: see BATCH_FAULTS at the top of this file.
+      - name: Run the host cells and the CLI control rows
+        id: run
         # Shorter than the job, so a batch that runs out of time still uploads its rows.
         timeout-minutes: 150
         run: |
           set -uo pipefail
           read -r -a args <<< "$HOST_ARGS"
+          # The planned row IDs, from the same filters, before anything is spent.
+          if ! bun run src/bin.ts plan "${args[@]}" --json > "$RUNNER_TEMP/planned.json"; then
+            echo "::error::the planner failed for: $HOST_ARGS"
+            exit 1
+          fi
           if [ -n "$HOST_MAX_COST" ]; then args+=(--max-cost "$HOST_MAX_COST"); fi
           code=0
           bun run src/bin.ts run --mode "$MODE" --batch "hosts-$RUN" "${args[@]}" > "$RUNNER_TEMP/run.json" || code=$?
-          if [ ! -s "results/hosts-$RUN/rows.jsonl" ]; then
+          rows="results/hosts-$RUN/rows.jsonl"
+          if [ ! -s "$rows" ]; then
             echo "::error::the batch wrote no rows (exit $code)."
             exit 1
           fi
+          if ! faults="$(jq -rn --arg batch "hosts-$RUN" --argjson code "$code" --slurpfile summary "$RUNNER_TEMP/run.json" --slurpfile plan "$RUNNER_TEMP/planned.json" --slurpfile rows "$rows" "$BATCH_FAULTS")"; then
+            faults="the runner's summary or rows.jsonl is not valid JSON (exit $code)"
+          fi
+          # Without a Composio user key every CLI row is a blocked row that names the key. That
+          # is a result the report shows, not a batch that failed to run.
+          if [ -z "${COMPOSIO_USER_API_KEY:-}" ]; then
+            faults="$(grep -v '^no row ran to a verdict' <<< "$faults" || true)"
+          fi
+          # What the batch spent, for the examples job. Empty when the summary does not say.
+          echo "spent=$(jq -r '.spent.amount // empty' "$RUNNER_TEMP/run.json" 2> /dev/null || true)" >> "$GITHUB_OUTPUT"
           {
-            echo "## Host cells (\`$MODE\`)"
+            echo "## Host cells and CLI control rows (\`$MODE\`)"
             echo
+            if [ -n "$faults" ]; then
+              echo "The batch did not finish as a batch must, and the step failed:"
+              echo
+              while IFS= read -r fault; do echo "- $fault"; done <<< "$faults"
+              echo
+            fi
             echo '```json'
-            jq '{counts, spent, notStartedForBudget}' "$RUNNER_TEMP/run.json"
+            jq '{counts, spent, notStartedForBudget, problems}' "$RUNNER_TEMP/run.json" || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$faults" ]; then
+            while IFS= read -r fault; do echo "::error::$fault"; done <<< "$faults"
+            exit 1
+          fi
 
       - name: Scan rows and traces before they are uploaded
         id: scan
@@ -584,15 +750,16 @@ jobs:
 
   examples:
     name: Published examples
-    needs: plan
-    if: ${{ needs.plan.result == 'success' && (github.event_name == 'schedule' || inputs.examples) }}
+    # After the two batches, whatever became of them, so that a dispatch limit can be
+    # settled against what they spent.
+    needs: [plan, sdk-matrix, hosts]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (github.event_name == 'schedule' || inputs.examples) }}
     environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    env:
-      COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+    # No key is in the job's environment. The two steps that need the keys name them: the
+    # run, and the scan that compares the files with their values. The installs, the CLI
+    # installer among them, run without any.
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -615,14 +782,15 @@ jobs:
         run: bun install --frozen-lockfile --ignore-scripts
 
       # The published CLI blocks run against an installed binary, found where the installer
-      # puts it. Without one the suite runs the other examples and writes no row for a
-      # CLI block, so a failed install is a warning here, not a stop.
+      # puts it. The installer is install.sh of this checkout, not a download: the bytes that
+      # run are the reviewed ones of this commit, not whatever a URL answers with today, and
+      # the step holds no key. Without a binary the suite runs the other examples and writes
+      # no row for a CLI block, so a failed install is a warning here, not a stop.
       - name: Install the Composio CLI release the config pins
         run: |
           set -uo pipefail
-          read -r installer tag opt_out < <(bun -e "import config from './first-task.config.ts'; console.log(config.cli.installer, config.cli.releaseTag, config.cli.pluginOptOutEnv)")
-          if curl -fsSL --retry 3 -o "$RUNNER_TEMP/composio-install.sh" "$installer" \
-            && env "$opt_out=0" sh "$RUNNER_TEMP/composio-install.sh" "$tag" \
+          read -r tag opt_out < <(bun -e "import config from './first-task.config.ts'; console.log(config.cli.releaseTag, config.cli.pluginOptOutEnv)")
+          if env "$opt_out=0" sh "$GITHUB_WORKSPACE/install.sh" "$tag" \
             && reported="$("$HOME/.composio/composio" --version)" \
             && [[ "$tag" == *"@$reported" ]]; then
             echo "Installed $tag."
@@ -631,14 +799,58 @@ jobs:
             rm -rf "$HOME/.composio"
           fi
 
+      # A dispatch limit covers the examples too: they may spend what the two batches left of
+      # it. A batch that was skipped spent nothing. A batch that ran and did not report its
+      # spend is counted at its whole share of the limit.
+      - name: Work out what the dispatch limit leaves for the examples
+        env:
+          LIMIT: ${{ inputs.max_cost }}
+          SDK_RESULT: ${{ needs.sdk-matrix.result }}
+          SDK_SPENT: ${{ needs.sdk-matrix.outputs.spent }}
+          SDK_SHARE: ${{ needs.plan.outputs.sdk-max-cost }}
+          HOST_RESULT: ${{ needs.hosts.result }}
+          HOST_SPENT: ${{ needs.hosts.outputs.spent }}
+          HOST_SHARE: ${{ needs.plan.outputs.host-max-cost }}
+        run: |
+          set -euo pipefail
+          # Without a limit, budget.maxBatchCost of the config bounds the examples.
+          if [ -z "$LIMIT" ]; then exit 0; fi
+          used() {
+            local result="$1" spent="$2" share="$3"
+            if [ "$result" = "skipped" ]; then
+              echo 0
+            elif [[ "$spent" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+              echo "$spent"
+            elif [ -n "$share" ]; then
+              echo "$share"
+            else
+              echo "$LIMIT"
+            fi
+          }
+          sdk="$(used "$SDK_RESULT" "$SDK_SPENT" "$SDK_SHARE")"
+          host="$(used "$HOST_RESULT" "$HOST_SPENT" "$HOST_SHARE")"
+          left="$(jq -n --argjson limit "$LIMIT" --argjson sdk "$sdk" --argjson host "$host" '[$limit - $sdk - $host, 0] | max | . * 10000 | floor / 10000')"
+          echo "EXAMPLES_MAX_COST=$left" >> "$GITHUB_ENV"
+          echo "With max_cost USD $LIMIT, the SDK batch counted at USD $sdk and the host batch at USD $host, the published examples may spend USD $left on model calls." >> "$GITHUB_STEP_SUMMARY"
+
       # A failed example fails the job: published examples are contracts, unlike a model
       # that gives a wrong answer in the matrix. A snippet that fails the published-dependency
       # type-check is a result, not a failed run: --static-report-only keeps those failures
       # in coverage.md and run-summary.json and out of the exit code.
       - name: Run the published examples
+        env:
+          COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Not configured in this repository yet; see the preflight job. Until it is, the
+          # OpenRouter variants are blocked rows (missing-credential).
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           set -o pipefail
-          bun run src/bin.ts examples run --static-report-only | tee "$RUNNER_TEMP/examples.log"
+          args=(--static-report-only)
+          if [ -n "${EXAMPLES_MAX_COST:-}" ]; then args+=(--max-cost "$EXAMPLES_MAX_COST"); fi
+          bun run src/bin.ts examples run "${args[@]}" | tee "$RUNNER_TEMP/examples.log"
 
       - name: Append the coverage counts to the job summary
         if: ${{ always() }}
@@ -659,6 +871,13 @@ jobs:
       - name: Scan the files to upload
         id: guard
         if: ${{ always() }}
+        env:
+          # The same keys as the run, so the scan knows every value the run held.
+          COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           set -euo pipefail
           if [ -d results ]; then bun -e "$SCAN_TREE" results; fi
@@ -740,6 +959,8 @@ jobs:
       # The three commands exit 1 on a failed row, a reproduced finding or a listed defect.
       # Those are results; the step fails only when the matrix could not be written.
       - name: Render the merged matrix, the findings and the defects
+        env:
+          HOST_CELLS_NOT_ENABLED: ${{ needs.plan.outputs.host-cells-not-enabled }}
         run: |
           set -uo pipefail
           merged="results/merged-$RUN"
@@ -750,7 +971,19 @@ jobs:
           fi
           bun run src/bin.ts findings --batch "$BATCHES" > "$merged/findings.txt" || true
           bun run src/bin.ts defects --batch "$BATCHES" > "$merged/defects.txt" || true
+          # Host cells that were planned and left out have no row, so the matrix cannot show
+          # them. The summary and a file next to the matrix say how many, and why.
+          not_enabled=''
+          if [ "${HOST_CELLS_NOT_ENABLED:-0}" != "0" ]; then
+            not_enabled="$HOST_CELLS_NOT_ENABLED planned host cell(s) did not run and have no row in this matrix. Host cells are opt-in, and this run had neither the repository variable FIRST_TASK_HOST_CELLS set to 'enabled' nor the host_cells dispatch input. See \"Security of host cells\" in ts/e2e-tests/first-task/README.md."
+            echo "$not_enabled" > "$merged/host-cells-not-run.txt"
+            echo "::notice::$not_enabled"
+          fi
           {
+            if [ -n "$not_enabled" ]; then
+              echo "> $not_enabled"
+              echo
+            fi
             # The per-row appendix starts at "## Rows"; it is in the artifact. What comes
             # before it includes the defect list ("## Defects") and the observed rows.
             sed '/^## Rows$/,$d' "$merged/matrix.md"
