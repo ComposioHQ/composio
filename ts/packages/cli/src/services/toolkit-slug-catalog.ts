@@ -93,7 +93,7 @@ export interface LocalToolkitSlugs {
 /**
  * Owns the local half of toolkit resolution, resolved once per process.
  *
- * Reading it costs a file read, a JSON parse, a schema decode, and a prefix trie
+ * Reading it costs a file read, a JSON parse, a schema decode, and a prefix lookup
  * over a thousand-odd slugs — cheap next to the catalog fetch it replaces, but
  * a single `composio execute` resolves a toolkit four times over (bootstrap
  * telemetry, the execute context, the connection check, the execution itself),

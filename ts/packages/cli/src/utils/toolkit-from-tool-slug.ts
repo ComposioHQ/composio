@@ -1,5 +1,9 @@
 import { uncompressedSegmentedTrie } from 'knotkit/trie';
 
+// Catalog measurements put trie construction at roughly 1,500 lookups' worth
+// of savings. Wait for sustained use before paying that cost.
+const TRIE_LOOKUP_THRESHOLD = 2_048;
+
 /**
  * Last-resort guess: the text before the first underscore. Multi-word toolkit
  * slugs (e.g. `google_analytics` in `GOOGLE_ANALYTICS_RUN_REPORT`) cannot be
@@ -29,24 +33,32 @@ export const longestPrefix = (
 ): string | undefined => makeLongestPrefixMatcher(knownToolkitSlugs)(toolSlug);
 
 /**
- * {@link longestPrefix} against a list that does not change, with a trie of
- * the known slugs' underscore segments built once and closed over. The known
- * list runs to a thousand-odd slugs and a single command resolves several tool
- * slugs against it, so callers that hold onto the returned function pay for
- * the trie once, and each lookup is one walk down the tool slug's segments.
+ * Reuses one lookup for a stable catalog. A short-lived command only builds
+ * a Set. Repeated lookups eventually promote it to a segment trie.
  */
 export const makeLongestPrefixMatcher = (
   knownToolkitSlugs: ReadonlyArray<string>
 ): ((toolSlug: string) => string | undefined) => {
-  const known = uncompressedSegmentedTrie(
-    knownToolkitSlugs.map(slug => {
-      const value = slug.toLowerCase();
-      return { segments: value.split('_'), value };
-    })
-  );
-
-  // The last segment names the action, so a toolkit is a proper prefix of the tool slug.
-  return toolSlug => known.longestPrefix(toolSlug.toLowerCase().split('_').slice(0, -1))?.value;
+  const known = new Set(knownToolkitSlugs.map(slug => slug.toLowerCase()));
+  let lookups = 0;
+  let match = (toolSlug: string): string | undefined => {
+    if (++lookups === TRIE_LOOKUP_THRESHOLD) {
+      const trie = uncompressedSegmentedTrie(
+        Array.from(known, value => ({ segments: value.split('_'), value }))
+      );
+      known.clear();
+      // The last segment names the action, so only consider proper prefixes.
+      match = slug => trie.longestPrefix(slug.toLowerCase().split('_').slice(0, -1))?.value;
+      return match(toolSlug);
+    }
+    const segments = toolSlug.toLowerCase().split('_');
+    for (let end = segments.length - 1; end >= 1; end -= 1) {
+      const candidate = segments.slice(0, end).join('_');
+      if (known.has(candidate)) return candidate;
+    }
+    return undefined;
+  };
+  return toolSlug => match(toolSlug);
 };
 
 /**
