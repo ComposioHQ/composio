@@ -1,11 +1,12 @@
+from pathlib import Path
+
 import nox
 
 from nox.sessions import Session
 
 nox.options.default_venv_backend = "uv"
 
-# Modules for both ruff and mypy
-modules_for_mypy = [
+modules_for_ty = [
     "composio/",
     "providers/",
     "tests/",
@@ -21,7 +22,7 @@ modules_for_ruff = [
     "scripts/",
 ]
 
-# Type stubs and provider libraries installed solely so mypy can resolve
+# Type stubs and provider libraries installed solely so ty can resolve
 # imports across `providers/` and `tests/`. These can't live in the locked
 # `dev` dependency group: the provider libraries (crewai, langchain,
 # llama-index, ...) would drag conflicting transitive deps into the root
@@ -44,8 +45,6 @@ type_stubs = [
     "typesafe-sdk==0.6.0",
 ]
 
-mypy = "mypy==2.3.1"
-
 ruff = [
     "ruff",
     "--config",
@@ -64,10 +63,9 @@ def fmt(session: Session):
 @nox.session
 def chk(session: Session):
     """Check for linter and type issues"""
-    session.install(".", "--group", "dev", mypy, *type_stubs)
+    session.install(".", "--group", "dev", *type_stubs)
     session.run(*ruff, "check", *modules_for_ruff)
-    for module in modules_for_mypy:
-        session.run("mypy", "--config-file", "config/mypy.ini", module)
+    session.run("ty", "check", *modules_for_ty, external=True)
 
 
 @nox.session
@@ -79,27 +77,14 @@ def fix(session: Session):
 
 @nox.session
 def chk_examples(session: Session):
-    """Type-check example scripts against the SDK surface.
-
-    Examples run one mypy invocation per file: duplicate basenames
-    (examples/tools.py, examples/tool_router/tools.py) collide as module
-    names inside a single run. Third-party agent frameworks stay
-    unresolved on purpose; the check targets composio API usage.
-    """
-    from pathlib import Path
-
-    session.install(".", "--group", "dev", mypy, *type_stubs)
-    for path in sorted(Path("examples").rglob("*.py")):
-        session.run(
-            "mypy",
-            "--config-file",
-            "config/mypy.ini",
-            "--ignore-missing-imports",
-            # Examples wrap their bodies in unannotated main()s; without this
-            # mypy skips those bodies entirely and the gate checks almost nothing.
-            "--check-untyped-defs",
-            str(path),
-        )
+    """Type-check example scripts against the SDK surface."""
+    session.install(".", "--group", "dev", *type_stubs)
+    session.run(
+        "ty",
+        "check",
+        *sorted(Path("examples").rglob("*.py")),
+        external=True,
+    )
 
 
 # Providers the `tst` environment installs that the free-form argument matrix
@@ -187,14 +172,13 @@ def snt(session: Session):
 def type_inference(session: Session):
     """Type check provider return type inference tests.
 
-    This session verifies that mypy correctly infers provider-specific return
+    This session verifies that ty correctly infers provider-specific return
     types from `Composio.tools.get()` when using @overload signatures.
 
-    Unlike the `chk` session, this installs all provider packages so mypy can
+    Unlike the `chk` session, this installs all provider packages so ty can
     resolve the provider types and verify the type inference works correctly.
     """
-    # Install core SDK, shared dev tooling, and mypy
-    session.install(".", "--group", "dev", mypy, *type_stubs)
+    session.install(".", "--group", "dev", *type_stubs)
 
     # Install all provider packages for type resolution
     session.install(
@@ -213,12 +197,11 @@ def type_inference(session: Session):
         "./providers/typesafe",
     )
 
-    # Run mypy on type inference test files
-    # Note: explicitly listed files are checked even if they match the exclude pattern in `mypy.ini`
     session.run(
-        "mypy",
-        "--config-file",
-        "config/mypy.ini",
+        "ty",
+        "check",
+        "--config",
+        "analysis.allowed-unresolved-imports=[]",
         "tests/test_type_inference.py",
         "tests/test_type_inference_anthropic.py",
         "tests/test_type_inference_autogen.py",
@@ -232,6 +215,7 @@ def type_inference(session: Session):
         "tests/test_type_inference_llamaindex.py",
         "tests/test_type_inference_openai_agents.py",
         "tests/test_type_inference_typesafe.py",
+        external=True,
     )
 
 

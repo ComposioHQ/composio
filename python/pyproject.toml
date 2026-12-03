@@ -64,8 +64,7 @@ dev = [
     # CrewAI 1.x currently constrains Tomli to the 2.0 line.
     "tomli>=2.0.2,<2.1",
 ]
-# Docs examples use this locked group instead of an unlocked `uv run --with`
-# overlay. Keep the mypy version in sync with noxfile.py.
+# The docs snippet analyzer uses mypy's semantic analysis API.
 docs-snippets = [
     "mypy==2.3.1",
 ]

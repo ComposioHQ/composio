@@ -1,0 +1,63 @@
+baseline = "ty-baseline.json"
+
+[environment]
+python-platform = "all"
+# Standalone scripts also resolve the local SDK source.
+extra-paths = ["."]
+
+[src]
+exclude = [
+    "apps/composio/",
+    "utils/",
+    "**/setup.py",
+    "**/build/",
+    "examples/",
+    "**/*demo*",
+    "tests/test_type_inference_*.py",
+    "!tests/test_type_inference_custom_provider.py",
+]
+
+[analysis]
+allowed-unresolved-imports = [
+    "pysher.**",
+    "crewai.**",
+    "vertexai.**",
+    "google.adk.**",
+    "google.genai.**",
+    "proto.marshal.collections.maps",
+    "autogen.**",
+    "autogen_core.**",
+    "claude_agent_sdk.**",
+    "mcp.**",
+    "llama_index.**",
+    "agents.**",
+    "composio_anthropic.**",
+    "composio_autogen.**",
+    "composio_claude_agent_sdk.**",
+    "composio_crewai.**",
+    "composio_gemini.**",
+    "composio_google.**",
+    "composio_google_adk.**",
+    "composio_langchain.**",
+    "composio_langgraph.**",
+    "composio_llamaindex.**",
+    "composio_openai_agents.**",
+    "composio_typesafe.**",
+    "json_schema_to_pydantic.**",
+]
+
+[[overrides]]
+include = [
+    "tests/session_webhook_types.py",
+    "tests/test_type_inference.py",
+    "tests/test_type_inference_typesafe.py",
+]
+
+[overrides.rules]
+unused-ignore-comment = "error"
+
+[[overrides]]
+include = ["examples/**"]
+
+[overrides.analysis]
+allowed-unresolved-imports = ["**", "!composio.**"]
