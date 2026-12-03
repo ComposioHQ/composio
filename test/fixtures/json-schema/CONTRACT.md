@@ -147,8 +147,10 @@ Construction errors carry one of these codes:
 | `unresolved-reference`          | A missing local target or any remote reference            |
 | `ambiguous-reference`           | Duplicate resource or anchor identifiers                  |
 | `invalid-composition`           | `allOf`, `anyOf`, or `oneOf` that is not a nonempty array |
-| `invalid-schema-map`            | `properties` or `patternProperties` that is not an object |
+| `invalid-schema-map`            | An active schema map with a non-object value              |
 | `invalid-default`               | A default that fails its schema, conflicts, or never ends |
+
+The `invalid-schema-map` check applies to active `properties`, `patternProperties`, `dependencies`, and `dependentSchemas` keywords.
 
 ## 14. Verification
 

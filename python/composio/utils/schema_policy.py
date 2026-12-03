@@ -94,7 +94,7 @@ def _reject_nonproductive_reference_cycles(
             raise InvalidSchemaError(
                 "Unsupported JSON Schema keyword '$schema': mixed resource dialects are not supported."
             )
-        check_supported_schema_keywords(node)
+        check_supported_schema_keywords(node, draft)
         assert_schema_patterns(node)
         identity = id(node)
         if identity in active:
@@ -229,7 +229,7 @@ def prepare_json_schema_object_policy(
                 if "$schema" in value:
                     declared_dialect(value["$schema"])
                 draft = json_schema_draft(value, draft)
-                check_supported_schema_keywords(value)
+                check_supported_schema_keywords(value, draft)
                 assert_schema_patterns(value)
             for key, child in value.items():
                 declarations(
@@ -377,7 +377,7 @@ def prepare_json_schema_object_policy(
             return value
         if position == "schema":
             state = state._replace(draft=json_schema_draft(value, state.draft))
-            check_supported_schema_keywords(value)
+            check_supported_schema_keywords(value, state.draft)
             assert_schema_patterns(value)
 
         reference = value.get("$ref") if position == "schema" else None

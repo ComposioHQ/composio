@@ -367,6 +367,27 @@
       "keyword": "patternProperties"
     },
     {
+      "id": "invalid-dependencies-beside-default",
+      "schema": {
+        "type": "object",
+        "dependencies": true,
+        "default": {}
+      },
+      "error": "invalid-schema-map",
+      "keyword": "dependencies"
+    },
+    {
+      "id": "invalid-dependentSchemas-beside-default",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "dependentSchemas": [],
+        "default": {}
+      },
+      "error": "invalid-schema-map",
+      "keyword": "dependentSchemas"
+    },
+    {
       "id": "invalid-nested-properties-beside-default",
       "schema": {
         "type": "object",

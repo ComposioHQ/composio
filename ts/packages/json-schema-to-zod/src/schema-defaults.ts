@@ -1,4 +1,5 @@
 import { dequal } from 'dequal/lite';
+import { MAX_DEREFERENCED_NODES } from './contract-constants';
 import type { JsonSchema } from './types';
 import {
   createJsonSchemaReferenceResolver,
@@ -178,11 +179,18 @@ export const assertJsonSchemaDefaults = (
         typeof step === 'string' ? step : `${step.start}${step.end === undefined ? '..' : ''}`
       )
       .join('.') || '<root>';
+  // All conjunction checks share one budget, including comparisons between defaults.
+  let remainingChecks = MAX_DEREFERENCED_NODES;
+  const spendDefaultCheck = (): void => {
+    if (--remainingChecks < 0)
+      throw new RangeError('JSON Schema default checking exceeds the supported work budget.');
+  };
   const conflicts = (root: Node): void => {
     // Only paths with the same property names can overlap, so group by that shape.
     const assignments = new Map<string, Array<[Step[], unknown]>>();
     const collect = (value: unknown, path: Step[], active: Set<object>): void => {
       if (!object(value) || active.has(value)) return;
+      spendDefaultCheck();
       const next = new Set(active).add(value);
       if (oldRefs && typeof value.$ref === 'string')
         return collect(resolver.resolve(value, value.$ref), path, next);
@@ -190,9 +198,11 @@ export const assertJsonSchemaDefaults = (
         const shape = JSON.stringify(path.map(step => (typeof step === 'string' ? step : null)));
         const group = assignments.get(shape) ?? [];
         assignments.set(shape, group);
-        for (const [other, previous] of group)
+        for (const [other, previous] of group) {
+          spendDefaultCheck();
           if (overlaps(path, other) && !dequal(previous, value.default))
             throw new Error(`Unsupported conflicting JSON Schema defaults at ${label(path)}.`);
+        }
         group.push([path, value.default]);
       }
       if (typeof value.$ref === 'string') collect(resolver.resolve(value, value.$ref), path, next);

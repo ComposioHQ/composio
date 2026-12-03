@@ -24,6 +24,29 @@ describe('registered reference resolution', () => {
     expect(resolver.reference(leaf, '#leaf')).toBe('https://example.com/leaf.json#leaf');
     expect(resolver.resolve(source, '')).toBe(source);
   });
+  it.each([
+    ['http://json-schema.org/draft-07/schema#', { prefixItems: [{ $id: 'leaf.json' }] }],
+    ['https://json-schema.org/draft/2020-12/schema', { additionalItems: { $id: 'leaf.json' } }],
+  ])('skips resource identifiers in inactive vocabulary under %s', ($schema, inactive) => {
+    const leaf = { $id: 'leaf.json', type: 'string' as const };
+    const source = {
+      $schema,
+      $id: 'https://example.com/root.json',
+      $defs: { leaf },
+      ...inactive,
+    };
+    expect(createJsonSchemaReferenceResolver(source).resolve(source, 'leaf.json')).toBe(leaf);
+  });
+
+  it('ignores a malformed dependency annotation in Draft 7', () => {
+    const source = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      type: 'object',
+      dependentSchemas: 'annotation',
+    } as unknown as JsonSchema;
+    expect(jsonSchemaToZod(source).safeParse({}).success).toBe(true);
+  });
+
   it('preserves encoded pointer and anchor names', () => {
     const target = { $anchor: 'λ', type: 'string' };
     const source = { $defs: { 'a/~': target } };
