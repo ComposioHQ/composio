@@ -179,10 +179,11 @@ describe('tools.execute schema cache', () => {
 
     await Promise.all(versions.flatMap(version => [run(tools, version), run(tools, version)]));
 
-    const requestedVersions = retrieve.mock.calls
-      .map(([request]) => new URL(request.url).searchParams.get('version'))
-      .sort();
-    expect(requestedVersions).toEqual(versions);
+    const requestedVersions = retrieve.mock.calls.map(([request]) =>
+      new URL(request.url).searchParams.get('version')
+    );
+    expect(retrieve).toHaveBeenCalledTimes(2);
+    expect(new Set(requestedVersions)).toEqual(new Set(versions));
     expect(execute).toHaveBeenCalledTimes(4);
   });
 
