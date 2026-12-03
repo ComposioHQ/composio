@@ -1,5 +1,6 @@
 import {
   Array as Arr,
+  Clock,
   Data,
   Deferred,
   Effect,
@@ -92,6 +93,8 @@ export const resolvePusherConstructor = (
   );
 };
 
+const CHUNK_TTL_MS = 60_000;
+
 /**
  * Reassembles `chunked-trigger_to_client` events. Pusher has a 10 KB per-message limit, so the
  * Composio backend splits a larger trigger payload into numbered chunks sent as separate events.
@@ -106,9 +109,11 @@ export const resolvePusherConstructor = (
  *  - Cap the in-flight reassemblies at MAX_PENDING_CHUNKS, evicting the least recently used, so
  *    memory stays bounded over long-running sessions even under pathological input.
  */
-export const makeChunkedEventAssembler = (onEvent: (data: RawRealtimeEvent) => void) => {
+export const makeChunkedEventAssembler = (
+  onEvent: (data: RawRealtimeEvent) => void,
+  clock: () => number
+) => {
   const MAX_CHUNK_INDEX = 1_000;
-  const CHUNK_TTL_MS = 60_000;
   const MAX_PENDING_CHUNKS = 100;
 
   type PendingChunkedEvent = {
@@ -120,7 +125,7 @@ export const makeChunkedEventAssembler = (onEvent: (data: RawRealtimeEvent) => v
   const chunkedEvents = leastRecentlyUsedCache<string, PendingChunkedEvent>({
     capacity: MAX_PENDING_CHUNKS,
     timeToLive: CHUNK_TTL_MS,
-    clock: () => Date.now(),
+    clock,
   });
 
   const receive = (data: unknown): void => {
@@ -163,7 +168,7 @@ export const makeChunkedEventAssembler = (onEvent: (data: RawRealtimeEvent) => v
     }
   };
 
-  return receive;
+  return { receive, deleteExpired: chunkedEvents.deleteExpired };
 };
 
 /**
@@ -259,10 +264,15 @@ const makeTriggersRealtime = Effect.gen(function* () {
           params.onEvent(Option.getOrElse(decodeRawRealtimeEvent(eventData), () => ({})));
         });
 
-        channel.bind('chunked-trigger_to_client', makeChunkedEventAssembler(params.onEvent));
+        const clock = yield* Clock.Clock;
+        const chunkedEvents = makeChunkedEventAssembler(params.onEvent, () =>
+          clock.currentTimeMillisUnsafe()
+        );
+        channel.bind('chunked-trigger_to_client', chunkedEvents.receive);
 
         return {
           subscribed: Deferred.await(subscribed),
+          deleteExpiredChunks: chunkedEvents.deleteExpired,
           shutdown: async () => {
             channel.unbind_all?.();
             pusher.unsubscribe(channelName);
@@ -271,11 +281,17 @@ const makeTriggersRealtime = Effect.gen(function* () {
         };
       }),
       resource =>
-        resource.subscribed.pipe(
-          Effect.andThen(params.options?.onSubscribed ?? Effect.void),
-          Effect.andThen(Effect.never),
-          Effect.scoped
-        ),
+        Effect.gen(function* () {
+          // Cache reads expire entries lazily. Sweep during idle periods too.
+          yield* Effect.forkScoped(
+            Effect.sleep(CHUNK_TTL_MS).pipe(
+              Effect.andThen(Effect.sync(resource.deleteExpiredChunks)),
+              Effect.forever
+            )
+          );
+          yield* Effect.andThen(resource.subscribed, params.options?.onSubscribed ?? Effect.void);
+          return yield* Effect.never;
+        }).pipe(Effect.scoped),
       resource =>
         Effect.tryPromise({
           try: () => resource.shutdown(),

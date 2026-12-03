@@ -75,7 +75,7 @@ describe('makeChunkedEventAssembler', () => {
 
   const setup = () => {
     const events: Array<unknown> = [];
-    const receive = makeChunkedEventAssembler(event => events.push(event));
+    const { receive } = makeChunkedEventAssembler(event => events.push(event), Date.now);
     const chunk = (id: string, index: number, value: string, final = false) =>
       receive({ id, index, chunk: value, final });
     return { events, chunk };

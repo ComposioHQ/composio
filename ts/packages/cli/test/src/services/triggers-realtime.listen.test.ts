@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { ConfigProvider, Deferred, Effect, Exit, Fiber, Layer } from 'effect';
+import { TestClock } from 'effect/testing';
 import * as tempy from 'tempy';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { TriggerRealtimeSubscriptionError, TriggersRealtime } from 'src/services/triggers-realtime';
@@ -219,6 +220,44 @@ describe('TriggersRealtime.listenInProject', () => {
           })
         )
       );
+    }).pipe(Effect.provide(realtimeLayer()));
+  });
+
+  it.effect('sweeps expired chunks while no events arrive', () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+      Response.json(realtimeResponses[new URL(new Request(input).url).pathname])
+    );
+
+    return Effect.gen(function* () {
+      const realtime = yield* TriggersRealtime;
+      const onSubscribed = yield* Deferred.make<void>();
+      const received: Array<unknown> = [];
+      const listening = yield* Effect.forkChild(
+        realtime.listenInProject(
+          { orgId: 'org_test', projectId: 'pr_test' },
+          event => received.push(event),
+          { onSubscribed: Deferred.succeed(onSubscribed, undefined) }
+        )
+      );
+      yield* Effect.promise(() => pusher.constructed);
+      yield* Effect.yieldNow;
+      pusher.emit('pusher:subscription_succeeded');
+      yield* Deferred.await(onSubscribed);
+
+      const chunk = (id: string, index: number, value: string, final = false) =>
+        pusher.emit('chunked-trigger_to_client', { id, index, chunk: value, final });
+      chunk('expires-first', 0, '{"id":');
+      yield* TestClock.adjust('30 seconds');
+      Array.from({ length: 99 }, (_, index) => chunk(`live-${index}`, 0, '{"id":'));
+      // The first entry expires first, even though it was touched most recently.
+      chunk('expires-first', 0, '{"id":');
+      yield* TestClock.adjust('31 seconds');
+
+      // The expired entry should have freed its slot before this insertion.
+      chunk('new', 0, '{"id":');
+      chunk('live-0', 1, '0}', true);
+      expect(received).toEqual([{ id: 0 }]);
+      yield* Fiber.interrupt(listening);
     }).pipe(Effect.provide(realtimeLayer()));
   });
 
