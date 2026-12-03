@@ -3,7 +3,7 @@
   "rowId": "unnamed-capability-lei__staging__sdk-typescript__opus-5.5__t1",
   "case": {
     "id": "unnamed-capability-lei",
-    "sourceHash": "1344778605417fd5"
+    "sourceHash": "88a3ff8b25baee7d"
   },
   "model": {
     "label": "opus-5.5",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -114,8 +114,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "636c1158a368a75806136c7c78373f4c70386a2f36d5aff3c01752aa408060e5",
-      "bytes": 2366
+      "sha256": "6afe4a301b7a1ea55aaee4e692cf92db3a642406c3041d5cd5c967582031d3cd",
+      "bytes": 2396
     }
   ]
 }

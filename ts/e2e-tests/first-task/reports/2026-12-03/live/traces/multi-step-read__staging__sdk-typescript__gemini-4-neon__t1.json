@@ -6,7 +6,7 @@
   "case": {
     "id": "multi-step-read",
     "title": "A two-step read that has to reach the final record",
-    "sourceHash": "d167f980bf1a5eb9",
+    "sourceHash": "d5fb8b08baece0d6",
     "session": {
       "toolkits": [
         "hackernews"
@@ -348,7 +348,7 @@
           {
             "id": "answer-agrees-with-payload",
             "passed": true,
-            "evidence": "payload says the reply is by BrandonM; the answer names that author"
+            "evidence": "payload says the reply is by BrandonM: \"I have a few qualms with this app: 1. For a Linux user, you can already build s…\"; the answer names that author and reports what it says"
           }
         ],
         "firstFailedOperation": null,

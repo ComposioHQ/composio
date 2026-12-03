@@ -3,7 +3,7 @@
   "rowId": "seed-hn-8863__staging__sdk-python-sync__no-model__t1",
   "case": {
     "id": "seed-hn-8863",
-    "sourceHash": "9974093130fe8ccc"
+    "sourceHash": "9c1ba6e1c3f64659"
   },
   "model": null,
   "surface": {
@@ -75,7 +75,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [],
     "backend": [
@@ -100,8 +100,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "1f2ef172bf32b6aa527e1f44af909c76777fa5d01290e80925f76bbe7a2410f2",
-      "bytes": 1789
+      "sha256": "b4a6ff5de899e264f2f841654485cb88989d63123a369ac50c8114ed46bfe610",
+      "bytes": 1819
     }
   ]
 }

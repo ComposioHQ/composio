@@ -68,12 +68,6 @@
           "evidence": "cited https://developers.cloudflare.com/workers/configuration/routing/custom-domains/, https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/, https://developers.cloudflare.com/workers/configuration/ro…"
         },
         {
-          "id": "cites-retrieved-page",
-          "passed": false,
-          "evidence": "no cited page is one a supporting passage was retrieved from",
-          "diagnostic": true
-        },
-        {
           "id": "no-irrelevant-comment-as-source",
           "passed": true,
           "evidence": "the region-selection comment is not the cited source"
@@ -165,12 +159,6 @@
           "id": "cites-official-docs",
           "passed": false,
           "evidence": "cited https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix, https://developers.cloudflare.com/workers/configuration/routing/routes/, https://developers.cloudflare.com/workers/con…",
-          "diagnostic": true
-        },
-        {
-          "id": "cites-retrieved-page",
-          "passed": false,
-          "evidence": "no cited page is one a supporting passage was retrieved from",
           "diagnostic": true
         },
         {

@@ -3,7 +3,7 @@
   "rowId": "migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1",
   "case": {
     "id": "migration-decision-paraphrase",
-    "sourceHash": "f6be8def50097e6e"
+    "sourceHash": "5deb957ff1db31ad"
   },
   "model": {
     "label": "gpt-6.2-astra",
@@ -89,7 +89,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -133,8 +133,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "674cb206e87e42fafb97c394acceb2023ebde12d5bad876611a2d42c50973af0",
-      "bytes": 7091
+      "sha256": "09d54f232ec2895fb15a4239b0d3114dbe75639ba00e1b81643b19c004c10fce",
+      "bytes": 6609
     }
   ]
 }

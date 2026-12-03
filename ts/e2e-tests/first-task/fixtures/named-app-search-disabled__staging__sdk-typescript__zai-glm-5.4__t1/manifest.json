@@ -3,7 +3,7 @@
   "rowId": "named-app-search-disabled__staging__sdk-typescript__zai-glm-5.4__t1",
   "case": {
     "id": "named-app-search-disabled",
-    "sourceHash": "0f94d4fa46c400b9"
+    "sourceHash": "a76e5d77a0c27cb3"
   },
   "model": {
     "label": "zai-glm-5.4",
@@ -79,7 +79,7 @@
     "firstAttempt": false,
     "recovered": true
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -117,8 +117,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "5bb22a9ed6611e6d4b9181dc0dbd5988e5211fe22aac9722c90bbd43abc8a10f",
-      "bytes": 2458
+      "sha256": "399b39d92b274221a544b95caa511167acac61796a8abfb17a36c3a1a7405ea4",
+      "bytes": 2488
     }
   ]
 }

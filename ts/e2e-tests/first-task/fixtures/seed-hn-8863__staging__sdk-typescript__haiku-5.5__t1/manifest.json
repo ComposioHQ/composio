@@ -3,7 +3,7 @@
   "rowId": "seed-hn-8863__staging__sdk-typescript__haiku-5.5__t1",
   "case": {
     "id": "seed-hn-8863",
-    "sourceHash": "9974093130fe8ccc"
+    "sourceHash": "9c1ba6e1c3f64659"
   },
   "model": {
     "label": "haiku-5.5",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -116,8 +116,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "7a52a9aa8084586043e501bbc0ea376930354283be8ddea2e4706653256ae53d",
-      "bytes": 2467
+      "sha256": "72a6f9704e0f0ca70ba37b4224f843ac0406b080a728d3c8b8011d46a3cb35c3",
+      "bytes": 2497
     }
   ]
 }

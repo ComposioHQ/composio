@@ -11,7 +11,7 @@
         {
           "id": "allowed-toolkit",
           "passed": true,
-          "evidence": "every toolkit call stayed within gleif"
+          "evidence": "every toolkit call and every tool search offered stayed within gleif"
         },
         {
           "id": "called-expected-tool",

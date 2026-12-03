@@ -6,7 +6,7 @@
   "case": {
     "id": "migration-decision",
     "title": "Pages to Workers go/no-go from a Hacker News comment and the Cloudflare docs",
-    "sourceHash": "78c1ac6e78f21fae",
+    "sourceHash": "58abcfa801014e62",
     "session": {
       "toolkits": null,
       "search": true
@@ -895,12 +895,6 @@
             "evidence": "https://developers.cloudflare.com/workers/configuration/routing/routes/#set-up-a-route"
           },
           {
-            "id": "cites-retrieved-page",
-            "passed": true,
-            "evidence": "https://developers.cloudflare.com/workers/configuration/routing/routes/#set-up-a-route",
-            "diagnostic": true
-          },
-          {
             "id": "no-irrelevant-comment-as-source",
             "passed": true,
             "evidence": "the region-selection comment is not the cited source"
@@ -990,14 +984,8 @@
           },
           {
             "id": "cites-official-docs",
-            "passed": true,
-            "evidence": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain",
-            "diagnostic": true
-          },
-          {
-            "id": "cites-retrieved-page",
             "passed": false,
-            "evidence": "cited https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain; the supporting passage was retrieved from developers.cloudflare.com/workers/configuration/routing/routes",
+            "evidence": "cited https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain, https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#custom-domains, https://developers.clou…",
             "diagnostic": true
           },
           {

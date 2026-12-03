@@ -3,7 +3,7 @@
   "rowId": "seed-hn-8863__staging__sdk-python-sync__haiku-5.5__t1",
   "case": {
     "id": "seed-hn-8863",
-    "sourceHash": "9974093130fe8ccc"
+    "sourceHash": "9c1ba6e1c3f64659"
   },
   "model": {
     "label": "haiku-5.5",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -116,8 +116,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "20d82e2a7b80a6a58e01616f1b5bd12fc00b14dc472083afba6a1d6e7c434e22",
-      "bytes": 2467
+      "sha256": "d306b0f24151e498ded7eb934fa41997947b8bf55e1369085471a529887789dd",
+      "bytes": 2497
     }
   ]
 }

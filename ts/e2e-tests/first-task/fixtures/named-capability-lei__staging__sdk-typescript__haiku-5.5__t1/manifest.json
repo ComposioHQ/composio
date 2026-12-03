@@ -3,7 +3,7 @@
   "rowId": "named-capability-lei__staging__sdk-typescript__haiku-5.5__t1",
   "case": {
     "id": "named-capability-lei",
-    "sourceHash": "01d181dea9635e02"
+    "sourceHash": "f97f40a8a46e5dd0"
   },
   "model": {
     "label": "haiku-5.5",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -114,8 +114,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "5ede46f4c52a1f5e978e7a826c9614c255bcb9a19b499276016e525e7707dcb7",
-      "bytes": 2366
+      "sha256": "25a8d64416cbc106ca1bce091ef3d3d3553dc7adeab2c26e2de581126072a5a3",
+      "bytes": 2396
     }
   ]
 }

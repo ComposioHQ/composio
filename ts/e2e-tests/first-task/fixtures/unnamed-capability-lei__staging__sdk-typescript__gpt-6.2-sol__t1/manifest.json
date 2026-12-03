@@ -3,7 +3,7 @@
   "rowId": "unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1",
   "case": {
     "id": "unnamed-capability-lei",
-    "sourceHash": "1344778605417fd5"
+    "sourceHash": "88a3ff8b25baee7d"
   },
   "model": {
     "label": "gpt-6.2-sol",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -114,8 +114,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "f5482777f71fb5e263c5f0bfc582dd4a9116554fed3342ef6d5ad44063a10a54",
-      "bytes": 2366
+      "sha256": "502b693f580d74ca128ad392ccacb59087f1820aedf79cb2f53e2cdb46c4c9b6",
+      "bytes": 2396
     }
   ]
 }

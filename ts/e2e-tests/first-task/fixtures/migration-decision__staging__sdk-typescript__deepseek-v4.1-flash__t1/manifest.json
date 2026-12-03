@@ -3,7 +3,7 @@
   "rowId": "migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1",
   "case": {
     "id": "migration-decision",
-    "sourceHash": "78c1ac6e78f21fae"
+    "sourceHash": "58abcfa801014e62"
   },
   "model": {
     "label": "deepseek-v4.1-flash",
@@ -88,7 +88,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -157,8 +157,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "5dfe4c96b6bff5de1c1c808bd064159b1e7f226386aa35aadc5978f415825004",
-      "bytes": 7254
+      "sha256": "6ac2486b6b83419bc21da5a76c9301a4e28108b2afca924bb6321e849e655c3c",
+      "bytes": 6812
     }
   ]
 }

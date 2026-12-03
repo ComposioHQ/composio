@@ -72,12 +72,6 @@
           "diagnostic": true
         },
         {
-          "id": "cites-retrieved-page",
-          "passed": true,
-          "evidence": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain",
-          "diagnostic": true
-        },
-        {
           "id": "no-misattributed-comment",
           "passed": true,
           "evidence": "judge read the answer's account of the comment as custom-domains",

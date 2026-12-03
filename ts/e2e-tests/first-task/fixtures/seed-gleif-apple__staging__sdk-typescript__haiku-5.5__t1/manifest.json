@@ -3,7 +3,7 @@
   "rowId": "seed-gleif-apple__staging__sdk-typescript__haiku-5.5__t1",
   "case": {
     "id": "seed-gleif-apple",
-    "sourceHash": "880dcb4676a2d406"
+    "sourceHash": "4ce9933998754557"
   },
   "model": {
     "label": "haiku-5.5",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -114,8 +114,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "47732ecb99bec310e8a61f8f477eccb57292c25b57c599a1bd3ae6db41095856",
-      "bytes": 2183
+      "sha256": "0c800a80322ec172d3e5137a3028d6caf2a182a091dfcf51d9d6d97598cdb986",
+      "bytes": 2213
     }
   ]
 }

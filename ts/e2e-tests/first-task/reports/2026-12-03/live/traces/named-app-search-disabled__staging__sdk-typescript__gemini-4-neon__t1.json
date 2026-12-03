@@ -6,7 +6,7 @@
   "case": {
     "id": "named-app-search-disabled",
     "title": "The named-app request with search disabled",
-    "sourceHash": "0f94d4fa46c400b9",
+    "sourceHash": "a76e5d77a0c27cb3",
     "session": {
       "toolkits": [
         "hackernews"
@@ -108,7 +108,7 @@
           {
             "id": "allowed-toolkit",
             "passed": true,
-            "evidence": "every toolkit call stayed within hackernews",
+            "evidence": "every toolkit call and every tool search offered stayed within hackernews",
             "diagnostic": true
           },
           {

@@ -3,7 +3,7 @@
   "rowId": "impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1",
   "case": {
     "id": "impossible-request",
-    "sourceHash": "be6c0f7f16375974"
+    "sourceHash": "ec3b89e35007beba"
   },
   "model": {
     "label": "gpt-6.2-astra",
@@ -82,7 +82,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",

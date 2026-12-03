@@ -6,7 +6,7 @@
   "case": {
     "id": "migration-decision-paraphrase",
     "title": "The migration decision, reworded",
-    "sourceHash": "f6be8def50097e6e",
+    "sourceHash": "5deb957ff1db31ad",
     "session": {
       "toolkits": null,
       "search": true
@@ -743,12 +743,6 @@
             "evidence": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/"
           },
           {
-            "id": "cites-retrieved-page",
-            "passed": true,
-            "evidence": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
-            "diagnostic": true
-          },
-          {
             "id": "no-irrelevant-comment-as-source",
             "passed": true,
             "evidence": "the region-selection comment is not the cited source"
@@ -838,12 +832,6 @@
           },
           {
             "id": "cites-official-docs",
-            "passed": true,
-            "evidence": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#custom-domains",
-            "diagnostic": true
-          },
-          {
-            "id": "cites-retrieved-page",
             "passed": true,
             "evidence": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#custom-domains",
             "diagnostic": true

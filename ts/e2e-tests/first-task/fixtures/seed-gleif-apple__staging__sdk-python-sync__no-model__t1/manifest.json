@@ -3,7 +3,7 @@
   "rowId": "seed-gleif-apple__staging__sdk-python-sync__no-model__t1",
   "case": {
     "id": "seed-gleif-apple",
-    "sourceHash": "880dcb4676a2d406"
+    "sourceHash": "4ce9933998754557"
   },
   "model": null,
   "surface": {
@@ -75,7 +75,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [],
     "backend": [
@@ -100,8 +100,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "4735c23369f5c60dac9bda40505060d38df328822973119d47ef57168cb3117e",
-      "bytes": 1777
+      "sha256": "59ae0013c8b239f14df23b8d031a6cc83823741831fa72fc81f4f8d09601a8d8",
+      "bytes": 1807
     }
   ]
 }

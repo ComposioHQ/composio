@@ -3,7 +3,7 @@
   "rowId": "migration-decision-paraphrase__staging__sdk-typescript__opus-5.5__t1",
   "case": {
     "id": "migration-decision-paraphrase",
-    "sourceHash": "f6be8def50097e6e"
+    "sourceHash": "5deb957ff1db31ad"
   },
   "model": {
     "label": "opus-5.5",
@@ -84,7 +84,7 @@
     "firstAttempt": false,
     "recovered": true
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -134,8 +134,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "f6d4b781ad07242347aa10c6bb7b4adde072697ec3d8fbb1306f8224b07fbaa7",
-      "bytes": 6954
+      "sha256": "b3eac3e4ce66406b4ca2e2d93e56701e670c489256e9e6dae50693cca8772fa8",
+      "bytes": 6499
     }
   ]
 }

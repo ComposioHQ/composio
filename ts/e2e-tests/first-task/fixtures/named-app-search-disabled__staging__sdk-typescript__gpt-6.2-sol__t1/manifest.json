@@ -3,7 +3,7 @@
   "rowId": "named-app-search-disabled__staging__sdk-typescript__gpt-6.2-sol__t1",
   "case": {
     "id": "named-app-search-disabled",
-    "sourceHash": "0f94d4fa46c400b9"
+    "sourceHash": "a76e5d77a0c27cb3"
   },
   "model": {
     "label": "gpt-6.2-sol",
@@ -79,7 +79,7 @@
     "firstAttempt": false,
     "recovered": true
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -121,8 +121,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "854c90a6e909f7a01df0bb07636f346e3bcb935affa6302c4c415133829cce32",
-      "bytes": 2506
+      "sha256": "3ef41a5b22c098b80007aa8f7caa32d57e66448aa48b4d7855935abc117f11dc",
+      "bytes": 2536
     }
   ]
 }

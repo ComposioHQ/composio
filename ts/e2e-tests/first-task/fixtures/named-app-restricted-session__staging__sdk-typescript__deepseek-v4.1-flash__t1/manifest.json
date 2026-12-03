@@ -3,7 +3,7 @@
   "rowId": "named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1",
   "case": {
     "id": "named-app-restricted-session",
-    "sourceHash": "e358a2a5efeee3a7"
+    "sourceHash": "21ee53189db79fd8"
   },
   "model": {
     "label": "deepseek-v4.1-flash",
@@ -79,7 +79,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -116,8 +116,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "345e6fb7fbda9b1a0dd69e02d6e0be6c88e6585e9e0e3afcf7d446f7cf0e7078",
-      "bytes": 2617
+      "sha256": "bcedebd6e0f124f39265af645a8240381f2b3acb6295f511e829bd42394f3078",
+      "bytes": 2647
     }
   ]
 }

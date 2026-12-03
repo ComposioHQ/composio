@@ -3,7 +3,7 @@
   "rowId": "migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1",
   "case": {
     "id": "migration-decision",
-    "sourceHash": "78c1ac6e78f21fae"
+    "sourceHash": "58abcfa801014e62"
   },
   "model": {
     "label": "gpt-6.2-sol",
@@ -84,7 +84,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -138,8 +138,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "1a31d3454b3883efa75e99ea9cff3c4df67d512c3c477628f3103b338bb9435c",
-      "bytes": 7030
+      "sha256": "ae2c8b27c5075484c901087452ff535b011781ca82213fffc6b0eec88256fdf7",
+      "bytes": 6548
     }
   ]
 }

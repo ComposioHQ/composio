@@ -6,7 +6,7 @@
   "case": {
     "id": "migration-decision-registrar-only",
     "title": "The same request with only the registrar disclosed",
-    "sourceHash": "061257d2bff5ae3e",
+    "sourceHash": "c74777ce1879e279",
     "session": {
       "toolkits": null,
       "search": true
@@ -924,12 +924,6 @@
           },
           {
             "id": "cites-official-docs",
-            "passed": true,
-            "evidence": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix",
-            "diagnostic": true
-          },
-          {
-            "id": "cites-retrieved-page",
             "passed": true,
             "evidence": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix",
             "diagnostic": true

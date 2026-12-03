@@ -3,7 +3,7 @@
   "rowId": "migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1",
   "case": {
     "id": "migration-decision",
-    "sourceHash": "78c1ac6e78f21fae"
+    "sourceHash": "58abcfa801014e62"
   },
   "model": {
     "label": "gpt-6.2-astra",
@@ -84,7 +84,7 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:47:23.265Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -140,8 +140,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "0164bb829a69df5117077af6e0ebd8eecdd67413740d4294d07beac962a06717",
-      "bytes": 7018
+      "sha256": "6f20c93ef4174c93b5b1c568117748abf02e19c3931a829e5fa438855cb16ca6",
+      "bytes": 6536
     }
   ]
 }

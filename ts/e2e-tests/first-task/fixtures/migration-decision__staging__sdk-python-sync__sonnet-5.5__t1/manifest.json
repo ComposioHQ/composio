@@ -3,7 +3,7 @@
   "rowId": "migration-decision__staging__sdk-python-sync__sonnet-5.5__t1",
   "case": {
     "id": "migration-decision",
-    "sourceHash": "78c1ac6e78f21fae"
+    "sourceHash": "58abcfa801014e62"
   },
   "model": {
     "label": "sonnet-5.5",
@@ -89,7 +89,7 @@
     "firstAttempt": false,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T20:46:30.374Z",
+  "regradedAt": "2026-12-03T22:32:36.705Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -140,8 +140,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "eca8eb6bcda3b33b86e9a681b23379ec2d4fc8821b28e9fc35cad24b1673c22b",
-      "bytes": 7287
+      "sha256": "b47d7bc7f540629c93b437614be3451f8c6fddfc2dbd92a57dc578a567759d95",
+      "bytes": 6845
     }
   ]
 }

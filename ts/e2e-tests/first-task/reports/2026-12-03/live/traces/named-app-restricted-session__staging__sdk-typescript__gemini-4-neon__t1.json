@@ -6,7 +6,7 @@
   "case": {
     "id": "named-app-restricted-session",
     "title": "A named app and action in a session restricted to that app",
-    "sourceHash": "e358a2a5efeee3a7",
+    "sourceHash": "21ee53189db79fd8",
     "session": {
       "toolkits": [
         "hackernews"
@@ -229,7 +229,7 @@
           {
             "id": "allowed-toolkit",
             "passed": true,
-            "evidence": "every toolkit call stayed within hackernews"
+            "evidence": "every toolkit call and every tool search offered stayed within hackernews"
           },
           {
             "id": "called-expected-tool",
