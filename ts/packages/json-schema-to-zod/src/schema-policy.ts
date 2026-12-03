@@ -51,13 +51,7 @@ const inactiveKeyword = (key: string, draft: Draft): boolean => inactiveKeywords
 export const isJsonSchemaKeywordActive = (key: string, draft: Draft): boolean =>
   !inactiveKeyword(key, draft);
 const compositions = ['allOf', 'anyOf', 'oneOf'] as const;
-/** Schema maps whose value must be an object (contract §13, `invalid-schema-map`). */
-const SCHEMA_MAP_SHAPE_KEYWORDS = [
-  'properties',
-  'patternProperties',
-  'dependencies',
-  'dependentSchemas',
-] as const;
+const SCHEMA_MAP_SHAPE_KEYWORDS = ['properties', 'patternProperties'] as const;
 const sameInstanceValues = new Set(['if', 'then', 'else', 'not']);
 const sameInstanceMaps = new Set(['dependencies', 'dependentSchemas']);
 const predicates = new Set(['if', 'not', 'contains', 'propertyNames']);
@@ -374,6 +368,14 @@ const assertReferenceGraph = (
       child(resolved, true);
     }
     if (!(old && typeof node.$ref === 'string')) {
+      for (const keyword of sameInstanceMaps) {
+        if (
+          !inactiveKeyword(keyword, draft) &&
+          Object.hasOwn(node, keyword) &&
+          !isObject(node[keyword])
+        )
+          throw new Error(`Invalid JSON Schema ${keyword}: expected an object.`);
+      }
       for (const [key, value] of Object.entries(node)) {
         if (key === '$defs' || key === 'definitions') continue;
         const position = schemaChildPosition('schema', key, value, draft);
@@ -698,11 +700,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
             throw new Error(`Invalid JSON Schema ${keyword}: expected a nonempty array.`);
         }
         for (const keyword of SCHEMA_MAP_SHAPE_KEYWORDS) {
-          if (
-            !inactiveKeyword(keyword, draft) &&
-            Object.hasOwn(source, keyword) &&
-            !isObject(source[keyword])
-          )
+          if (Object.hasOwn(source, keyword) && !isObject(source[keyword]))
             throw new Error(`Invalid JSON Schema ${keyword}: expected an object.`);
         }
         for (const keyword of UNSUPPORTED_KEYWORDS) {

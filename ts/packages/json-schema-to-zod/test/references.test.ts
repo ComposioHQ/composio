@@ -91,6 +91,19 @@ describe('reference graph contracts', () => {
     expect(() => assertFiniteJsonSchemaReferences(schema)).not.toThrow();
   });
   it.each([
+    ['http://json-schema.org/draft-07/schema#', 'https://json-schema.org/draft/2020-12/schema'],
+    ['https://json-schema.org/draft/2020-12/schema', 'http://json-schema.org/draft-07/schema#'],
+  ])('keeps dependency maps in unused definitions inert under %s', ($schema, nestedDialect) => {
+    const schema = {
+      $schema,
+      type: 'string',
+      $defs: { unused: { $schema: nestedDialect, dependentSchemas: [], default: {} } },
+    } as unknown as JsonSchema;
+    const model = jsonSchemaToZod(schema);
+    expect(model.safeParse('value').success).toBe(true);
+    expect(model.safeParse(1).success).toBe(false);
+  });
+  it.each([
     { $ref: '#' },
     {
       $defs: { cycle: { anyOf: [{ $ref: '#/$defs/cycle' }, { type: 'string' }] } },
