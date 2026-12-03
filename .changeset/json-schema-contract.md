@@ -1,5 +1,6 @@
 ---
 '@composio/core': major
+'@composio/slim': major
 '@composio/json-schema-to-zod': major
 '@composio/anthropic': minor
 '@composio/claude-agent-sdk': minor
@@ -26,7 +27,7 @@ Construction also rejects unresolved or remote references, reference cycles that
 
 Validation follows JSON types: booleans are not integers and strings are not coerced into numbers, so Python no longer applies Pydantic coercions. RFC 3339 `time` and `date-time` values require a zone. In preservation mode, invalid, conflicting, or nonterminating defaults fail at construction; suppression mode removes default annotations without changing which fields are required. Exporting a converted model returns the source schema; a structural edit to a converted model fails, so edit the JSON Schema and convert again.
 
-TypeScript supports Zod 4 only. `@composio/json-schema-to-zod` returns Zod 4 schemas from its main entry, keeps `/v4` as a deprecated alias, and drops the Zod 3 backend. Custom tools whose `inputParams` or `outputParams` are Zod 3 schemas throw `Custom tool schemas must use Zod 4`; rebuild them with Zod 4.1.13 or later, or pass a JSON Schema document. The Zod peer range is now `>=4.1.13 <5`, and `@composio/core` no longer depends on `zod-to-json-schema`.
+TypeScript supports Zod 4 only. `@composio/json-schema-to-zod` returns Zod 4 schemas from its main entry, keeps `/v4` as a deprecated alias, and drops the Zod 3 backend. Custom tools whose `inputParams` or `outputParams` are Zod 3 schemas throw `Custom tool schemas must use Zod 4`; rebuild them with Zod 4.1.13 or later, or pass a JSON Schema document. The Zod peer range for core, slim, and the converter is now `>=4.1.13 <5`, and `@composio/core` no longer depends on `zod-to-json-schema`.
 
 The TypeScript converter prepares a shared reference index for nested validators, so each nested validator can use the index without cloning the enclosing schema.
 

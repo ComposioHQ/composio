@@ -979,9 +979,9 @@ importers:
       dotenv:
         specifier: 'catalog:'
         version: 18.0.10
-      zod-to-json-schema:
+      zod:
         specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
+        version: 4.6.7
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
@@ -1319,9 +1319,6 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'

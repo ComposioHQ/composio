@@ -32,7 +32,9 @@ class OpenAIProvider(
             function=FunctionDefinition(
                 name=tool.slug,
                 description=tool.description,
-                parameters=prepare_json_schema_object_policy(tool.input_parameters or {}),
+                parameters=prepare_json_schema_object_policy(
+                    tool.input_parameters or {}
+                ),
                 strict=None,
             ),
             type="function",
