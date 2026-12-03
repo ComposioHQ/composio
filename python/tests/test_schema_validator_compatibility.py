@@ -57,7 +57,7 @@ def test_dynamic_policy_public_wrapper_rejects_extras_and_validates_patterns():
     closed = schema_converter.apply_object_policy(
         {"properties": {"fixed": {}}, "additionalProperties": False}, Native
     )
-    assert closed.model_validate({}).fixed == "default"
+    assert closed.model_validate({}).model_dump()["fixed"] == "default"
     with pytest.raises(ValidationError, match="Unrecognized key"):
         closed.model_validate({"extra": 2})
     with pytest.raises(ValidationError):

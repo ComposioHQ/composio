@@ -115,6 +115,7 @@ def test_legacy_param_model_requires_title_and_preserves_reserved_field_names():
             "required": ["validate"],
         }
     )
+    assert issubclass(model, BaseModel)
     assert (
         model.model_validate({"validate": "a"}).model_dump(by_alias=True)["validate"]
         == "a"

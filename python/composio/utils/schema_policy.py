@@ -451,11 +451,15 @@ def prepare_json_schema_object_policy(
                 and not open_scope
                 and "additionalProperties" not in value
             ):
-                properties = result.setdefault("properties", {})
+                properties = t.cast(
+                    dict[str, t.Any], result.setdefault("properties", {})
+                )
                 for name in names:
                     properties.setdefault(name, True)
                 if patterns:
-                    declared_patterns = result.setdefault("patternProperties", {})
+                    declared_patterns = t.cast(
+                        dict[str, t.Any], result.setdefault("patternProperties", {})
+                    )
                     for pattern in patterns:
                         declared_patterns.setdefault(pattern, True)
                 result["additionalProperties"] = False

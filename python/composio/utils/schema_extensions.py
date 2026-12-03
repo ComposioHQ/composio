@@ -182,8 +182,9 @@ def normalize_schema_extensions(
             result = {**outer, "anyOf": [result, {"type": "null"}]}
             wrapped.add(path)
         origins[id(result)] = path
-        if isinstance(result.get("$id"), str):
-            resource_ids[path] = result["$id"]
+        identifier = result.get("$id")
+        if isinstance(identifier, str):
+            resource_ids[path] = identifier
         return result
 
     effective = walk(schema, "schema", (), inherited_draft)

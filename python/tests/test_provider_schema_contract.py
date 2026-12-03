@@ -113,14 +113,17 @@ def _declaration(name, wrapped):
         return convert_to_openai_tool(wrapped)["function"]["parameters"]
     if name == "crewai":
         return wrapped.args_schema.model_json_schema()
+    from google import genai
     from google.genai import _transformers, types
 
     native = types.GenerateContentConfig(tools=[wrapped])
-    return (
-        _transformers.t_tools(None, native.tools)[0]
-        .function_declarations[0]
-        .parameters_json_schema
-    )
+    assert native.tools
+    with genai.Client(api_key="test") as client:
+        transformed = _transformers.t_tools(client._api_client, native.tools)
+    assert transformed
+    declarations = transformed[0].function_declarations
+    assert declarations
+    return declarations[0].parameters_json_schema
 
 
 @pytest.mark.parametrize(("name", "row"), INVOCATIONS)

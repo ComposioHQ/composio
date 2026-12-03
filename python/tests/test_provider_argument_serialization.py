@@ -659,7 +659,7 @@ def _matrix_invoke(row: str, provider, wrapped, arguments):
         from langgraph.graph import MessagesState, StateGraph
         from langgraph.prebuilt import ToolNode
 
-        graph = StateGraph(MessagesState)
+        graph = StateGraph(MessagesState)  # ty: ignore[invalid-argument-type]
         graph.add_node("tools", ToolNode([wrapped]))
         graph.set_entry_point("tools")
         graph.set_finish_point("tools")
