@@ -1,5 +1,3 @@
-baseline = "ty-baseline.json"
-
 [environment]
 python-platform = "all"
 # Standalone scripts also resolve the local SDK source.

@@ -38,8 +38,8 @@ Current sessions include:
 
 When adding or renaming provider packages, inspect the explicit provider install lists in the `tst` and `type_inference` sessions (and `.github/workflows/py.test.yml`), and the `type_inference` checked test-file list.
 
-Both source and example checks use `python/ty-baseline.json` for existing
-diagnostics. ty fails on new diagnostics.
+Use rule-specific `# ty: ignore[rule]` comments to suppress known diagnostics
+on the affected lines.
 
 ## Test Placement
 

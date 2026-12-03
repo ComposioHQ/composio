@@ -188,8 +188,8 @@ class ToolRouterSessionExecuteResponse(SessionExecuteResponse):
     """
 
     # The SDK normalizes the client's separate blocked variant into this model.
-    result_type: t.Optional[t.Literal["completed", "failed", "blocked"]] = None  # type: ignore[assignment]
-    hook_results: t.Optional[t.List[ToolRouterHookResult]] = None  # type: ignore[assignment]
+    result_type: t.Optional[t.Literal["completed", "failed", "blocked"]] = None  # type: ignore[assignment]  # ty: ignore[incompatible-attribute-override]
+    hook_results: t.Optional[t.List[ToolRouterHookResult]] = None  # type: ignore[assignment]  # ty: ignore[incompatible-attribute-override]
 
 
 def _session_execute_result(
@@ -556,7 +556,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                         type="schema",
                         schema=tool,
                     ),
-                )
+                )  # ty: ignore[redundant-cast]
                 for tool in tools_list
             ]
 
@@ -620,7 +620,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                 t.cast(
                     NonAgenticProvider[TTool, TToolCollection], self.provider
                 ).wrap_tools(tools=tools_list),
-            )
+            )  # ty: ignore[redundant-cast]
 
         return t.cast(
             TToolCollection,
@@ -631,7 +631,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                     modifiers=modifiers,
                 ),
             ),
-        )
+        )  # ty: ignore[redundant-cast]
 
     def get(
         self,

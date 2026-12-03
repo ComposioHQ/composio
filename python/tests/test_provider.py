@@ -466,7 +466,7 @@ class TestNonAgenticProviderHelperMethods:
             ],
         )
 
-        results = provider.handle_tool_calls(response=completion, session=session)
+        results = provider.handle_tool_calls(response=completion, session=session)  # ty: ignore[invalid-argument-type]
 
         session.execute.assert_called_once_with(
             tool_slug="COMPOSIO_SEARCH_TOOLS",

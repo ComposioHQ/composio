@@ -469,8 +469,8 @@ class TestWrapTool:
         assert "for_rs" in sig2.parameters
 
         # Original tool schema must be unchanged
-        assert "for" in tool.input_parameters["properties"]
-        assert "for_rs" not in tool.input_parameters["properties"]
+        assert "for" in tool.input_parameters["properties"]  # ty: ignore[unsupported-operator]
+        assert "for_rs" not in tool.input_parameters["properties"]  # ty: ignore[unsupported-operator]
 
     def test_reserved_keyword_stays_required(self):
         """A reserved keyword listed in 'required' must remain required after renaming."""
@@ -552,7 +552,7 @@ def _declare_like_the_sdk(func):
 
     client = genai.Client(api_key="test")._api_client
     tool = _transformers.t_tool(client, func)
-    return tool.function_declarations[0].parameters_json_schema
+    return tool.function_declarations[0].parameters_json_schema  # ty: ignore[missing-union-attribute, not-subscriptable]
 
 
 @pytest.mark.skipif(not HAS_GENAI, reason="google-genai package not installed")
@@ -828,7 +828,7 @@ class TestAFCCompatibility:
         func = self._wrap_one_tool()
         # The SDK checks: isinstance(tool, types.Tool) and tool.function_declarations
         # A callable is not a types.Tool, so it should not be flagged.
-        assert not isinstance(func, genai_types.Tool)
+        assert not isinstance(func, genai_types.Tool)  # ty: ignore[missing-union-attribute]
 
     def test_callable_enters_function_map(self):
         """The callable should appear in the function map built by the SDK."""
@@ -869,7 +869,7 @@ class TestAFCCompatibility:
 
         func, _ = _wrap_afc_tool(properties, required)
 
-        declaration = genai_types.FunctionDeclaration.from_callable(
+        declaration = genai_types.FunctionDeclaration.from_callable(  # ty: ignore[missing-union-attribute]
             client=genai.Client(api_key="test")._api_client, callable=func
         )
 
@@ -921,7 +921,7 @@ class TestAFCCompatibility:
         wrapped = provider.wrap_tools(tools, create_mock_execute_tool())
 
         # This should not raise
-        config = genai_types.GenerateContentConfig(tools=wrapped)
+        config = genai_types.GenerateContentConfig(tools=wrapped)  # ty: ignore[missing-union-attribute]
         assert config.tools is not None
         assert len(config.tools) == 1
 
@@ -1118,14 +1118,14 @@ class TestHandleResponseUser:
 
     @staticmethod
     def _response(*slugs: str):
-        return genai_types.GenerateContentResponse(
+        return genai_types.GenerateContentResponse(  # ty: ignore[missing-union-attribute]
             candidates=[
-                genai_types.Candidate(
-                    content=genai_types.Content(
+                genai_types.Candidate(  # ty: ignore[missing-union-attribute]
+                    content=genai_types.Content(  # ty: ignore[missing-union-attribute]
                         role="model",
                         parts=[
-                            genai_types.Part(
-                                function_call=genai_types.FunctionCall(
+                            genai_types.Part(  # ty: ignore[missing-union-attribute]
+                                function_call=genai_types.FunctionCall(  # ty: ignore[missing-union-attribute]
                                     name=slug, args={"query": "is:unread"}
                                 )
                             )

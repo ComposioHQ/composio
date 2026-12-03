@@ -212,9 +212,9 @@ class TestJsonSchemaToModel:
         model_class = json_schema_to_model(json_schema)
 
         # Test model creation
-        instance = model_class(name="test")
-        assert instance.name == "test"
-        assert instance.age is None
+        instance = model_class(name="test")  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance.name == "test"  # ty: ignore[missing-attribute]
+        assert instance.age is None  # ty: ignore[missing-attribute]
 
         # Test validation
         with pytest.raises(Exception):  # Should fail without required field
@@ -242,15 +242,15 @@ class TestJsonSchemaToModel:
         model_class = json_schema_to_model(json_schema)
 
         # Test that nested_object is optional (not required)
-        instance = model_class(basic_field="test")
-        assert instance.basic_field == "test"
-        assert instance.nested_object is None
+        instance = model_class(basic_field="test")  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance.basic_field == "test"  # ty: ignore[missing-attribute]
+        assert instance.nested_object is None  # ty: ignore[missing-attribute]
 
         # Test that nested object validation works when provided
         instance_with_nested = model_class(
             basic_field="test", nested_object={"inner_field": "nested_value"}
-        )
-        assert instance_with_nested.nested_object.inner_field == "nested_value"
+        )  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance_with_nested.nested_object.inner_field == "nested_value"  # ty: ignore[missing-attribute]
 
     @pytest.mark.unit
     @pytest.mark.schema
@@ -293,9 +293,9 @@ class TestJsonSchemaToModel:
         model_class = json_schema_to_model(json_schema)
 
         # Test that workingLocationProperties is NOT required
-        instance = model_class(start_datetime="2025-01-01T10:00:00")
-        assert instance.start_datetime == "2025-01-01T10:00:00"
-        assert instance.workingLocationProperties is None
+        instance = model_class(start_datetime="2025-01-01T10:00:00")  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance.start_datetime == "2025-01-01T10:00:00"  # ty: ignore[missing-attribute]
+        assert instance.workingLocationProperties is None  # ty: ignore[missing-attribute]
 
         # Test that nested validation works when provided
         instance_with_working_location = model_class(
@@ -304,9 +304,9 @@ class TestJsonSchemaToModel:
                 "type": "customLocation",
                 "customLocation": {"label": "Client Office"},
             },
-        )
+        )  # ty: ignore[pydantic-discarded-extra-argument]
         assert (
-            instance_with_working_location.workingLocationProperties.type
+            instance_with_working_location.workingLocationProperties.type  # ty: ignore[missing-attribute]
             == "customLocation"
         )
 
@@ -321,8 +321,8 @@ class TestJsonSchemaToModel:
         }
 
         model_class = json_schema_to_model(json_schema)
-        instance = model_class(tags=["tag1", "tag2"])
-        assert instance.tags == ["tag1", "tag2"]
+        instance = model_class(tags=["tag1", "tag2"])  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance.tags == ["tag1", "tag2"]  # ty: ignore[missing-attribute]
 
     @pytest.mark.parametrize(
         ("title", "expected_model_name"),
@@ -346,9 +346,9 @@ class TestJsonSchemaToModel:
 
         model_class = json_schema_to_model(json_schema)
         assert model_class.__name__ == expected_model_name
-        instance = model_class(name="test", value=42)
-        assert instance.name == "test"
-        assert instance.value == 42
+        instance = model_class(name="test", value=42)  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance.name == "test"  # ty: ignore[missing-attribute]
+        assert instance.value == 42  # ty: ignore[missing-attribute]
 
         with pytest.raises(ValidationError):
             model_class()
@@ -604,19 +604,19 @@ class TestJsonSchemaToPydanticType:
         model_class = json_schema_to_model(json_schema)
 
         # Test with different oneOf values
-        instance1 = model_class(flexible_field="hello", normal_field="world")
-        instance3 = model_class(flexible_field=True, normal_field="world")
-        instance4 = model_class(flexible_field=3.14, normal_field="world")
+        instance1 = model_class(flexible_field="hello", normal_field="world")  # ty: ignore[pydantic-discarded-extra-argument]
+        instance3 = model_class(flexible_field=True, normal_field="world")  # ty: ignore[pydantic-discarded-extra-argument]
+        instance4 = model_class(flexible_field=3.14, normal_field="world")  # ty: ignore[pydantic-discarded-extra-argument]
 
-        assert instance1.flexible_field == "hello"
-        assert instance3.flexible_field is True
-        assert instance4.flexible_field == 3.14
+        assert instance1.flexible_field == "hello"  # ty: ignore[missing-attribute]
+        assert instance3.flexible_field is True  # ty: ignore[missing-attribute]
+        assert instance4.flexible_field == 3.14  # ty: ignore[missing-attribute]
 
         # Draft 7 `oneOf` requires exactly one branch to match. An integer
         # satisfies both {"type": "integer"} and {"type": "number"}, so it is
         # rejected — the Zod and Effect converters agree.
         with pytest.raises(ValidationError):
-            model_class(flexible_field=42, normal_field="world")
+            model_class(flexible_field=42, normal_field="world")  # ty: ignore[pydantic-discarded-extra-argument]
 
     def test_empty_schema_accepts_any_value(self):
         """An empty JSON Schema accepts every value."""
@@ -793,7 +793,7 @@ class TestRegressionScenarios:
 
         # Should be able to create instance without level1
         instance = model_class()
-        assert instance.level1 is None
+        assert instance.level1 is None  # ty: ignore[missing-attribute]
 
     def test_multiple_nested_objects_same_level(self):
         """Test multiple nested objects at same level with different required fields."""
@@ -821,10 +821,10 @@ class TestRegressionScenarios:
         model_class = json_schema_to_model(json_schema)
 
         # Should work with just required_field
-        instance = model_class(required_field="test")
-        assert instance.required_field == "test"
-        assert instance.config1 is None
-        assert instance.config2 is None
+        instance = model_class(required_field="test")  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance.required_field == "test"  # ty: ignore[missing-attribute]
+        assert instance.config1 is None  # ty: ignore[missing-attribute]
+        assert instance.config2 is None  # ty: ignore[missing-attribute]
 
     def test_empty_required_array_handling(self):
         """Test handling of empty required arrays."""
@@ -842,8 +842,8 @@ class TestRegressionScenarios:
 
         # Should work with no fields
         instance = model_class()
-        assert instance.optional1 is None
-        assert instance.optional2 is None
+        assert instance.optional1 is None  # ty: ignore[missing-attribute]
+        assert instance.optional2 is None  # ty: ignore[missing-attribute]
 
     def test_missing_required_array_handling(self):
         """Test handling when required array is missing entirely."""
@@ -861,8 +861,8 @@ class TestRegressionScenarios:
 
         # Should work with no fields (all optional)
         instance = model_class()
-        assert instance.field1 is None
-        assert instance.field2 is None
+        assert instance.field1 is None  # ty: ignore[missing-attribute]
+        assert instance.field2 is None  # ty: ignore[missing-attribute]
 
 
 class TestEdgeCases:
@@ -871,7 +871,7 @@ class TestEdgeCases:
     def test_none_schema_handling(self):
         """Test handling of None or empty schemas."""
         with pytest.raises((TypeError, AttributeError, KeyError)):
-            json_schema_to_model(None)
+            json_schema_to_model(None)  # ty: ignore[invalid-argument-type]
 
     def test_malformed_schema_handling(self):
         """Test handling of malformed schemas."""
@@ -911,8 +911,8 @@ class TestEdgeCases:
         try:
             model_class = json_schema_to_model(json_schema)
             # If successful, test basic functionality
-            instance = model_class(name="test")
-            assert instance.name == "test"
+            instance = model_class(name="test")  # ty: ignore[pydantic-discarded-extra-argument]
+            assert instance.name == "test"  # ty: ignore[missing-attribute]
         except (RecursionError, ValueError):
             # Acceptable for now - circular references are complex
             pass
@@ -956,16 +956,16 @@ class TestCrewAICustomFieldsBug:
             Company="Test Corp",
             LastName="Smith",
             CustomFields={"Custom_Field__c": "Value"},
-        )
-        assert instance.CustomFields == {"Custom_Field__c": "Value"}
+        )  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance.CustomFields == {"Custom_Field__c": "Value"}  # ty: ignore[missing-attribute]
 
         # The model should also accept None
         instance_none = model_class(
             Company="Test Corp",
             LastName="Smith",
             CustomFields=None,
-        )
-        assert instance_none.CustomFields is None
+        )  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance_none.CustomFields is None  # ty: ignore[missing-attribute]
 
     @pytest.mark.unit
     @pytest.mark.schema
@@ -1036,12 +1036,12 @@ class TestCrewAICustomFieldsBug:
         # Test with CustomFields as dict
         instance = model_class(
             leadData={"Name": "John", "CustomFields": {"Industry__c": "Tech"}}
-        )
-        assert instance.leadData.CustomFields == {"Industry__c": "Tech"}
+        )  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance.leadData.CustomFields == {"Industry__c": "Tech"}  # ty: ignore[missing-attribute]
 
         # Test with CustomFields as None
-        instance_none = model_class(leadData={"Name": "John", "CustomFields": None})
-        assert instance_none.leadData.CustomFields is None
+        instance_none = model_class(leadData={"Name": "John", "CustomFields": None})  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance_none.leadData.CustomFields is None  # ty: ignore[missing-attribute]
 
 
 class TestBooleanSchemas:
@@ -1195,11 +1195,11 @@ class TestBooleanDefaultCoercion:
         model_class = json_schema_to_model(json_schema)
 
         # Verify the model accepts boolean values
-        instance = model_class(supportsAllDrives=True)
-        assert instance.supportsAllDrives is True
+        instance = model_class(supportsAllDrives=True)  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance.supportsAllDrives is True  # ty: ignore[missing-attribute]
 
-        instance_false = model_class(supportsAllDrives=False)
-        assert instance_false.supportsAllDrives is False
+        instance_false = model_class(supportsAllDrives=False)  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance_false.supportsAllDrives is False  # ty: ignore[missing-attribute]
 
         # Verify the generated JSON schema preserves boolean type
         generated_schema = model_class.model_json_schema()
@@ -1234,8 +1234,8 @@ class TestBooleanDefaultCoercion:
         model_class = json_schema_to_model(json_schema)
 
         # Verify the model accepts boolean values
-        instance = model_class(supportsAllDrives=True)
-        assert instance.supportsAllDrives is True
+        instance = model_class(supportsAllDrives=True)  # ty: ignore[pydantic-discarded-extra-argument]
+        assert instance.supportsAllDrives is True  # ty: ignore[missing-attribute]
 
         # Verify the generated JSON schema has coerced default
         generated_schema = model_class.model_json_schema()
