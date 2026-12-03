@@ -1,0 +1,2 @@
+# Convex codegen output; regenerate with `pnpm --filter @composio/convex codegen`.
+ts/packages/convex/src/component/_generated/**
