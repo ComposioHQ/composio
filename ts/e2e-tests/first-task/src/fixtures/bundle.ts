@@ -3,6 +3,9 @@
  *
  *   <fixtures>/<rowId>/manifest.json           what it was recorded from, and file digests
  *   <fixtures>/<rowId>/llm/*.json              AIMock fixture files for the subject's model
+ *   <fixtures>/<rowId>/llm.wire.json           the provider's own response bodies, on a wire
+ *                                              AIMock's fixtures do not keep whole (also
+ *                                              judge.wire.json); absent on every other wire
  *   <fixtures>/<rowId>/backend.cassette.json   the Composio backend exchanges
  *   <fixtures>/<rowId>/judge/*.json            AIMock fixture files for the judge
  *   <fixtures>/<rowId>/trace.json              the sanitized live trace
@@ -23,6 +26,7 @@ import { firstTaskConfig } from '../config';
 import { Trace, type Funnel, type TurnVerdict } from '../domain';
 import { surfaceKey } from '../plan';
 import { assertClean, scrubJson, type ScanOptions, type UncleanError } from '../scan/index';
+import { WireCapture, wireCaptureBundleFile } from '../llm/wire-capture';
 import { sha256 } from './digest';
 import { failedCheckIds, LiveVerdict, Manifest, type FileDigest } from './manifest';
 import type { ReplayChannel } from './replay';
@@ -39,6 +43,11 @@ export interface BackendCassette {
   readonly [key: string]: unknown;
 }
 
+/** The wire capture of each model channel that has one. */
+export type WireCaptures = Readonly<Partial<Record<'llm' | 'judge', WireCapture>>>;
+
+const AIMOCK_CHANNELS = ['llm', 'judge'] as const;
+
 const AimockFixtureFileView = Schema.Struct({ fixtures: Schema.Array(Schema.Unknown) });
 const BackendCassetteView = Schema.Struct({
   interactions: Schema.Array(Schema.Struct({ id: Schema.String })),
@@ -53,6 +62,8 @@ export interface Recording {
   readonly llm: Readonly<Record<string, AimockFixtureFile>>;
   readonly backend: BackendCassette;
   readonly judge: Readonly<Record<string, AimockFixtureFile>>;
+  /** What the recorders captured of the provider's bodies. Absent when they captured none. */
+  readonly wireCapture?: WireCaptures;
   readonly trace: Trace;
   readonly verdict: {
     readonly turns: ReadonlyArray<TurnVerdict>;
@@ -69,6 +80,8 @@ export interface Bundle {
   readonly llm: Readonly<Record<string, AimockFixtureFile>>;
   readonly backend: BackendCassette;
   readonly judge: Readonly<Record<string, AimockFixtureFile>>;
+  /** The wire captures the manifest lists. Empty for a bundle recorded without one. */
+  readonly wireCapture: WireCaptures;
   readonly trace: Trace;
   readonly verdict: LiveVerdict;
   /** The turn IDs the files hold, to compare with `manifest.turns`. */
@@ -191,6 +204,7 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
         llm: recording.llm,
         backend: recording.backend,
         judge: recording.judge,
+        wireCapture: recording.wireCapture ?? {},
         trace: recording.trace,
         verdict: recording.verdict,
       },
@@ -234,6 +248,12 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
         path: 'judge/' + name,
         text: toJsonText(clean.judge[name]),
       })),
+      ...AIMOCK_CHANNELS.flatMap(channel => {
+        const capture = clean.wireCapture[channel];
+        return capture === undefined
+          ? []
+          : [{ path: wireCaptureBundleFile(channel), text: toJsonText(capture) }];
+      }),
       { path: 'backend.cassette.json', text: toJsonText(clean.backend) },
       { path: 'trace.json', text: toJsonText(trace) },
       { path: VERDICT_FILE, text: toJsonText(verdict) },
@@ -532,6 +552,14 @@ const readRecording = (
 
     const llm = yield* readAimock('llm');
     const judge = yield* readAimock('judge');
+    // A capture the manifest lists is read like every listed file: absent or edited, it fails.
+    const captures = yield* Effect.forEach(AIMOCK_CHANNELS, channel => {
+      const file = wireCaptureBundleFile(channel);
+      return digests.has(file)
+        ? Effect.map(readListed(file, WireCapture), read => [[channel, read.value] as const])
+        : Effect.succeed([]);
+    });
+    const wireCapture: WireCaptures = Object.fromEntries(captures.flat());
     const cassette = yield* readListed('backend.cassette.json', BackendCassetteView);
     const backend = (yield* parse('backend.cassette.json', cassette.text)) as BackendCassette;
     const trace = (yield* readListed('trace.json', Trace)).value;
@@ -555,6 +583,7 @@ const readRecording = (
       llm,
       backend,
       judge,
+      wireCapture,
       trace,
       verdict,
       present: {

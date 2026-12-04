@@ -375,7 +375,8 @@ const gradeOffline = (
   rowId: string,
   kase: FirstTaskCase,
   trace: Trace,
-  judgeFiles: Bundle['judge']
+  judgeFiles: Bundle['judge'],
+  judgeCapture: Bundle['wireCapture']['judge']
 ): Effect.Effect<
   { readonly graded: Result.Result<CaseVerdict, string>; readonly judge: AimockReplayReport },
   RegradeError,
@@ -383,7 +384,9 @@ const gradeOffline = (
 > =>
   Effect.gen(function* () {
     const http = yield* HttpClient.HttpClient;
-    const replay = yield* startJudgeReplay(yield* stageFixtureFiles('judge', judgeFiles));
+    const replay = yield* startJudgeReplay(
+      yield* stageFixtureFiles('judge', judgeFiles, judgeCapture)
+    );
     const { judge } = meteredJudge(http, replay.endpoints, { ...policyFromConfig(), retries: 0 });
     const graded = yield* kase.grade(trace).pipe(
       Effect.provideService(Judge, judge),
@@ -517,7 +520,8 @@ const regradeRow = (
       rowId,
       kase,
       trace,
-      recording.kind === 'none' ? {} : recording.bundle.judge
+      recording.kind === 'none' ? {} : recording.bundle.judge,
+      recording.kind === 'none' ? undefined : recording.bundle.wireCapture.judge
     );
     const problem = judgeProblem(recording, graded, judge);
     if (problem !== null || Result.isFailure(graded)) return rerun(problem ?? 'not graded');

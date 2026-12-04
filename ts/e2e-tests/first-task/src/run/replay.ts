@@ -25,7 +25,17 @@ import { checkBundle, failedCheckIds } from '../fixtures/manifest';
 import { referenceArtifacts, restsOnReference } from '../fixtures/reference';
 import { replayIssues, verdictDifferences } from '../fixtures/replay';
 import { aimockChannelReport, backendChannelReport, cassetteFromBundle } from '../fixtures/reports';
-import { replaySupport, unsupportedReplayWires } from '../llm/aimock';
+import {
+  replaySupport,
+  unsupportedReplayWires,
+  type ReplayReport as AimockReplayReport,
+} from '../llm/aimock';
+import {
+  isCapturedWire,
+  WIRE_CAPTURE_FILE,
+  wireCaptureBundleFile,
+  type WireCapture,
+} from '../llm/wire-capture';
 import type { PlannedCell } from '../plan';
 import { blockedRow, staleRow } from '../rows';
 import { describeArtifact } from '../sdk/driver';
@@ -61,11 +71,14 @@ export const sdkVersionOf = (cell: PlannedCell): Effect.Effect<string | null> =>
  * only what was read and checked against the manifest. A channel with no recorded turn still
  * gets its (empty) directory and its replayer, so that a request on it is refused and reported.
  * Every name must be a plain fixture file name: one with a directory part would be written
- * outside the scratch directory, so nothing is staged when any name is not.
+ * outside the scratch directory, so nothing is staged when any name is not. The channel's
+ * wire capture, when the bundle has one, is staged under the name the replayer reads it by,
+ * which no fixture file may have.
  */
 export const stageFixtureFiles = (
   channel: 'llm' | 'judge',
-  files: Readonly<Record<string, AimockFixtureFile>>
+  files: Readonly<Record<string, AimockFixtureFile>>,
+  wireCapture?: WireCapture
 ): Effect.Effect<
   string,
   PlatformError | BundleError,
@@ -74,7 +87,9 @@ export const stageFixtureFiles = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const invalid = Object.keys(files).find(name => !isFixtureFileName(name));
+    const invalid = Object.keys(files).find(
+      name => !isFixtureFileName(name) || name === WIRE_CAPTURE_FILE
+    );
     if (invalid !== undefined) {
       return yield* new BundleError({
         kind: 'invalid-name',
@@ -91,6 +106,12 @@ export const stageFixtureFiles = (
       ([name, content]) => fs.writeFileString(path.join(directory, name), JSON.stringify(content)),
       { discard: true }
     );
+    if (wireCapture !== undefined) {
+      yield* fs.writeFileString(
+        path.join(directory, WIRE_CAPTURE_FILE),
+        JSON.stringify(wireCapture)
+      );
+    }
     return directory;
   });
 
@@ -104,6 +125,27 @@ export interface ReplayInput {
   /** The moment bundles are aged against. */
   readonly now: Date;
 }
+
+/**
+ * The row artifact of a replay whose model responses were the provider's recorded bodies
+ * and not the ones AIMock rebuilds: which file they came from, and what they restore.
+ */
+export const WIRE_CAPTURE_ARTIFACT = 'replayWireCapture';
+
+const wireCaptureArtifact = (
+  reports: Readonly<Record<'llm' | 'judge', AimockReplayReport>>
+): Readonly<Record<string, string>> => {
+  const lines = (['llm', 'judge'] as const).flatMap(channel => {
+    const used = reports[channel].wireCapture;
+    if (used === null) return [];
+    const lost = isCapturedWire(used.wire) ? replaySupport[used.wire].lost : [];
+    return [
+      `${wireCaptureBundleFile(channel)} v${used.version}: ${used.served.length} ${used.wire} response(s) served as the provider sent them when recorded, not as AIMock rebuilds them` +
+        (lost.length === 0 ? '' : `; from the recording, not from AIMock: ${lost.join('; ')}`),
+    ];
+  });
+  return lines.length === 0 ? {} : { [WIRE_CAPTURE_ARTIFACT]: lines.join(' | ') };
+};
 
 /** The row artifact that says whether a replay arrived at the last live verdict. */
 export const REPRODUCED_ARTIFACT = 'replayedVerdictEqualsLastLive';
@@ -162,6 +204,18 @@ export const replayCell = (
     }
     const bundle = read.success;
     const { manifest } = bundle;
+    // AIMock's fixtures alone do not replay this wire faithfully: without the provider's
+    // bodies the row would report rebuilt responses as if they were the recorded ones.
+    if (
+      wire !== null &&
+      isCapturedWire(wire) &&
+      bundle.present.llm.length > 0 &&
+      bundle.wireCapture.llm === undefined
+    ) {
+      return staleRow(cell, rowContext, [
+        `the bundle has no ${wireCaptureBundleFile('llm')}: a recording on the ${wire} wire replays only with the provider's own response bodies (AIMock loses: ${replaySupport[wire].lost.join('; ')}); record the row again`,
+      ]);
+    }
 
     const freshness = checkBundle(manifest, {
       now: input.now,
@@ -197,8 +251,12 @@ export const replayCell = (
         Effect.provide(
           Layer.merge(
             endpointsReplay({
-              llmDirectory: yield* stageFixtureFiles('llm', bundle.llm),
-              judgeDirectory: yield* stageFixtureFiles('judge', bundle.judge),
+              llmDirectory: yield* stageFixtureFiles('llm', bundle.llm, bundle.wireCapture.llm),
+              judgeDirectory: yield* stageFixtureFiles(
+                'judge',
+                bundle.judge,
+                bundle.wireCapture.judge
+              ),
               cassette,
             }),
             LoopbackOnlyHttpClient
@@ -322,6 +380,7 @@ export const replayCell = (
         ...recordingFacts,
         [REPRODUCED_ARTIFACT]: String(equalsLive),
         replayIssues: String(issues.length),
+        ...wireCaptureArtifact(executed.captured),
         ...(Result.isFailure(traceRef) && input.writeTrace ? { traceNote: traceRef.failure } : {}),
       },
     });
