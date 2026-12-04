@@ -15,6 +15,10 @@ export const parseChecksumsText = (text: string): Map<string, string> => {
   return checksums;
 };
 
+/** `value` lowercased when it is a hex SHA-256 digest, else undefined. */
+export const readSha256 = (value: string | null | undefined): string | undefined =>
+  /^[a-f0-9]{64}$/iu.test(value ?? '') ? value?.toLowerCase() : undefined;
+
 /**
  * SHA-256 digest of `data` as a lowercase hex string. Copies into a fresh
  * ArrayBuffer so views over a SharedArrayBuffer are accepted too.
