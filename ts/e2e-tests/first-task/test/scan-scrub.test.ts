@@ -465,3 +465,74 @@ describe('scrub reaches a fixed point', () => {
     expect(leaked.slice(0, 3)).toEqual([]);
   });
 });
+
+describe('secret fields', () => {
+  /** Built at runtime: a value of the UUID shape the backend gives a webhook secret. */
+  const SECRET = ['fedcba98', '7654', '4321', '8fed', 'cba987654321'].join('-');
+
+  test('the value of webhook_secret and similar fields is a finding and is replaced', () => {
+    for (const key of [
+      'webhook_secret',
+      'client_secret',
+      'signing-secret',
+      'secret',
+      'signingSecret',
+    ]) {
+      const text = '{"' + key + '": "' + SECRET + '"}';
+      expect({ key, rules: rulesOf(text) }).toEqual({ key, rules: ['secret-field'] });
+      expect(scrub(text, BARE)).toBe('{"' + key + '": "<redacted:secret>"}');
+      expect(scrubJson({ [key]: SECRET }, BARE)).toEqual({ [key]: '<redacted:secret>' });
+    }
+  });
+
+  test('inside JSON carried in a string too', () => {
+    const value = { result: JSON.stringify({ project: { webhook_secret: SECRET } }) };
+    expect(rulesOf(JSON.stringify(value))).toEqual(['secret-field']);
+    const scrubbed = JSON.stringify(scrubJson(value, BARE));
+    expect(scrubbed).not.toContain(SECRET);
+    expect(rulesOf(scrubbed)).toEqual([]);
+  });
+
+  test('a flag, an empty value and a schema object are not secrets', () => {
+    for (const text of [
+      '{"secret": true}',
+      '{"webhook_secret": ""}',
+      '{"webhook_secret": null}',
+      '{"client_secret": {"type": "string"}}',
+      '{"secretary": "Ada"}',
+    ]) {
+      expect({ text, rules: rulesOf(text) }).toEqual({ text, rules: [] });
+    }
+    expect(scrubJson({ client_secret: { type: 'string' } }, BARE)).toEqual({
+      client_secret: { type: 'string' },
+    });
+  });
+});
+
+describe('a header dump that holds written line breaks', () => {
+  test('is clean once its JSON value is scrubbed and serialized', () => {
+    // What `grep` over a bundled CLI prints: a JS string literal whose line breaks are the
+    // two characters \ and n, holding a request as a trace-level log shows it.
+    const key = 'ua' + 'k_' + body(20);
+    const dump =
+      "  '> GET /api/v3.1/org/list HTTP/1.1\\n> x-api-key: " +
+      key +
+      '\\n< set-cookie: session=' +
+      body(24) +
+      "\\n< date: Fri, 04 Dec 2026 18:40:00 GMT'";
+    const text = JSON.stringify(scrubJson({ result: dump }, BARE), null, 2);
+    expect(text).not.toContain(key);
+    expect(text).toContain('> x-api-key: <redacted:header>\\\\n< set-cookie: <redacted:header>');
+    expect(text).toContain('< date: Fri, 04 Dec 2026');
+    expect(findings(text, BARE)).toEqual([]);
+  });
+
+  test('a value glued to a written line break is still a finding up to the break', () => {
+    const key = body(24);
+    const text = JSON.stringify({ result: 'GET /\n> x-api-key: ' + key + '\\n> accept: */*' });
+    expect(rulesOf(text)).toEqual(['sensitive-header']);
+    expect(scrub(text, BARE)).toBe(
+      JSON.stringify({ result: 'GET /\n> x-api-key: <redacted:header>\\n> accept: */*' })
+    );
+  });
+});

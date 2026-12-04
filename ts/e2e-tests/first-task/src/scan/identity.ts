@@ -5,7 +5,7 @@
  */
 import { isPrivateIdentity, ORG_ID, type Identity, type IdentityKind } from './rules';
 
-/** Keys whose string value is the account's org ID. */
+/** Keys whose string value is the account's org ID: its `ok_` ID, or the UUID it also goes by. */
 const ORG_ID_KEY = /^(?:org_?id|orgId|organization_?id|organizationId|current_org_id)$/;
 
 /** Keys whose string value is the account's org name (`whoami` prints `current_org_name`). */

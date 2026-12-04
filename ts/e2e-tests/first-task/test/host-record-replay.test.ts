@@ -52,7 +52,8 @@ import { readJson, reseal } from './run-support';
 
 const USER_KEY = 'uak_hostRecordTest0123456789';
 const PROVIDER_KEY = 'test-provider-key-hostRecord0123456789';
-const ORG_ID = 'org_firsttaskstandin';
+/** Shaped like a real org ID, so the scanner learns it and the CLI is handed its placeholder. */
+const ORG_ID = 'ok_firsttaskstandin1';
 const ITEM = { id: 8863, by: 'dhouston', title: 'My YC app: Dropbox - Throw away your USB drive' };
 const ANSWER = `Item ${ITEM.id} is "${ITEM.title}", posted by ${ITEM.by}.`;
 const { composioBaseUrl, composioWebUrl } = firstTaskConfig.environment;
@@ -100,6 +101,14 @@ const serveStaging = (request: Request): Response => {
   });
   if (origin === 'backend' && path === '/api/v3/org/list') {
     return Response.json({ items: [{ id: ORG_ID, name: 'First task' }] });
+  }
+  // As staging does: a request scoped to an org it does not know is answered as a bad key.
+  const org = request.headers.get('x-org-id');
+  if (org !== null && org !== ORG_ID) {
+    return Response.json(
+      { error: { code: 902, message: 'Invalid user API key' } },
+      { status: 401 }
+    );
   }
   if (origin === 'backend' && path === '/api/v3/tools/HACKERNEWS_GET_ITEM') {
     return Response.json({ slug: 'HACKERNEWS_GET_ITEM', toolkit: { slug: 'hackernews' } });

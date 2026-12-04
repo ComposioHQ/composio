@@ -36,6 +36,7 @@ import {
   Option,
   Path,
   Predicate,
+  Result,
   Schema,
   type Scope,
 } from 'effect';
@@ -150,8 +151,10 @@ export interface BodySanitizer {
   /**
    * Record: the real values back in place of the placeholders `json` and `text` put in a
    * response. A subject answered with a sanitized body sends those placeholders back (an org
-   * ID inside a user ID); the request goes upstream with the real values and is kept as the
-   * subject sent it, which is what a replay of the cassette will be sent.
+   * ID inside a user ID, in the `x-org-id` header, in a path segment); the request goes
+   * upstream with the real values in its path, query, headers and body, and is kept as the
+   * subject sent it, which is what a replay of the cassette will be sent. A cassette holds no
+   * request headers, so a restored header value is never written.
    */
   readonly restore?: (text: string) => string;
 }
@@ -363,6 +366,23 @@ const restoreStrings = (value: unknown, restore: (text: string) => string): unkn
   }
   return value;
 };
+
+/**
+ * The path a recording forwards, with `restore` applied to each decoded segment. A segment
+ * `restore` leaves alone is forwarded exactly as it was sent.
+ */
+const upstreamPath = (pathname: string, restore: ((text: string) => string) | undefined): string =>
+  restore === undefined
+    ? pathname
+    : pathname
+        .split('/')
+        .map(segment => {
+          const decoded = Result.try(() => decodeURIComponent(segment));
+          if (Result.isFailure(decoded)) return segment;
+          const restored = restore(decoded.success);
+          return restored === decoded.success ? segment : encodeURIComponent(restored);
+        })
+        .join('/');
 
 /** The search part of the URL a recording forwards, with `restore` applied to each value. */
 const upstreamSearch = (url: URL, restore: ((text: string) => string) | undefined): string => {
@@ -630,11 +650,12 @@ export const recordBackend = (
     yield* server.serve(
       Effect.gen(function* () {
         const { request, url, bytes, recorded } = yield* readRequest(literals, options.sanitize);
+        const restore = options.sanitize?.restore;
         const headers = {
           ...Object.fromEntries(
-            Object.entries(request.headers).filter(
-              ([name]) => !REQUEST_HEADERS_DROPPED.has(name.toLowerCase())
-            )
+            Object.entries(request.headers)
+              .filter(([name]) => !REQUEST_HEADERS_DROPPED.has(name.toLowerCase()))
+              .map(([name, value]) => [name, restore === undefined ? value : restore(value)])
           ),
           ...(options.upstreamApiKey === undefined ? {} : { 'x-api-key': options.upstreamApiKey }),
         };
@@ -642,10 +663,9 @@ export const recordBackend = (
           return respond(405, {}, null);
         }
         const slot = slots.push(null) - 1;
-        const restore = options.sanitize?.restore;
         const forwarded = upstreamBytes(bytes, request.headers['content-type'] ?? '', restore);
         const upstream = HttpClientRequest.make(request.method)(
-          `${origin}${url.pathname}${upstreamSearch(url, restore)}`,
+          `${origin}${upstreamPath(url.pathname, restore)}${upstreamSearch(url, restore)}`,
           {
             headers,
             ...(forwarded.byteLength === 0
