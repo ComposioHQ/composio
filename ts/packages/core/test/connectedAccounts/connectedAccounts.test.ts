@@ -643,6 +643,10 @@ describe('ConnectedAccounts', () => {
         id: 'nanoid',
         status: 'ACTIVE',
         auth_scopes: ['read:user', 'write:user'],
+        experimental: {
+          account_type: 'SHARED',
+          acl_config_for_shared: { allow_all_users: false },
+        },
         auth_config: {
           id: 'test-auth-config',
           is_composio_managed: true,
@@ -676,6 +680,10 @@ describe('ConnectedAccounts', () => {
       expect(result).toEqual({
         id: 'nanoid',
         status: 'ACTIVE',
+        experimental: {
+          accountType: 'SHARED',
+          aclConfigForShared: { allowAllUsers: false },
+        },
         authConfig: {
           id: 'test-auth-config',
           isComposioManaged: true,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Patch Changes
+
+- Update @composio/client to 2.4.0. Connected-account commands can display accounts whose response omits the user ID.
+
 - `composio upgrade` on macOS and Linux prefers checksummed `.tar.xz` release archives when available. ZIP remains available for Windows, existing installers, and older releases. The CLI verifies a SHA-256 checksum for every remote upgrade.
 - Update @composio/client to 2.2.0 to include the latest API changes.
 

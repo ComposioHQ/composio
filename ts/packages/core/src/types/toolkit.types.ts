@@ -108,6 +108,8 @@ export const ToolkitAuthConfigDetailsSchema = z.object({
    * scopes. Mapped from `required_scopes`; absent when the API omits it.
    */
   requiredScopes: z.array(z.string()).optional(),
+  /** All scopes in this scheme's catalog. Null when no catalog is available. */
+  allScopes: z.array(z.string()).nullish(),
   isConnectionRevokeSupported: z.boolean().optional(),
   fields: z.object({
     authConfigCreation: z.object({

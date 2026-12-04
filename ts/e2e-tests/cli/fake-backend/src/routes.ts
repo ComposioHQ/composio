@@ -126,6 +126,7 @@ const toolkitDetails = (toolkit: SeededToolkit, world: World) => ({
         {
           mode: 'OAUTH2',
           name: 'OAuth 2.0',
+          all_scopes: [],
           is_connection_revoke_supported: false,
           required_scopes: [],
           fields: {
