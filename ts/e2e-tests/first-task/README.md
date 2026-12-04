@@ -363,9 +363,11 @@ Replay, `regrade`, `plan`, `examples check`, `examples update`, and `bun test` n
 ### Security of host cells
 
 A host cell runs a real coding agent with a shell and an open network. Claude Code runs with
-`--permission-mode dontAsk --allowedTools=Bash`, Codex with `sandbox_mode="danger-full-access"`,
-Antigravity CLI with `--dangerously-skip-permissions`, and Pi has no sandbox. The suite does
-not restrict which servers a host connects to.
+`--permission-mode dontAsk --allowedTools=Bash,WebSearch,WebFetch`, Codex with
+`sandbox_mode="danger-full-access"`, Antigravity CLI with `--dangerously-skip-permissions`, and
+Pi has no sandbox. No host has its web tools turned off (Claude Code's WebSearch and WebFetch,
+Codex's web search, Antigravity CLI's `search_web`), and every host's shell reaches the web, so
+all four have the same web policy. The suite does not restrict which servers a host connects to.
 
 In live mode, host cells reach the real endpoints, and a host holds real keys. In record mode,
 a recorder stands between the host and its model provider and holds the provider key, while

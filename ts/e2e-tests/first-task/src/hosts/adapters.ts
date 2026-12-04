@@ -125,9 +125,16 @@ const countLines = (marks: (line: string) => boolean) => () => {
 const noRecordedModel = (): Effect.Effect<string | null> => Effect.succeed(null);
 const noPluginProbe = (): Effect.Effect<Readonly<Record<string, string>>> => Effect.succeed({});
 
+/**
+ * The tools Claude Code runs without asking. Its web tools are allowed so it has the same web
+ * policy as Codex, Antigravity CLI and Pi: a denied web tool reads to the model like a rule the
+ * user set, and the graders already measure whether a host chose Composio over the web.
+ */
+const CLAUDE_ALLOWED_TOOLS = 'Bash,WebSearch,WebFetch';
+
 const claude: HostAdapter = {
   id: 'claude',
-  permissionMode: 'dontAsk + allowedTools=Bash',
+  permissionMode: `dontAsk + allowedTools=${CLAUDE_ALLOWED_TOOLS}`,
   modelCallGranularity: 'call',
   perCallTiming: 'tool-calls-only',
   credentialVariable: host => host.credentialEnv,
@@ -169,7 +176,7 @@ const claude: HostAdapter = {
       '--include-hook-events',
       '--permission-mode',
       'dontAsk',
-      '--allowedTools=Bash',
+      `--allowedTools=${CLAUDE_ALLOWED_TOOLS}`,
       '--max-budget-usd',
       request.remainingBudget.toFixed(2),
       ...(request.sessionId === null ? [] : ['--resume', request.sessionId]),
