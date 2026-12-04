@@ -13,6 +13,7 @@ import {
   Cassette,
   REPLAY_MISS_STATUS,
   recordBackend,
+  collapseRepeatedReads,
   replayBackend,
   scrubSecrets,
   stableStringify,
@@ -194,6 +195,79 @@ describe('replay', () => {
     );
     expect(error._tag).toBe('first-task/BackendRecorderError');
     expect(error.operation).toBe('load-cassette');
+  });
+});
+
+describe('repeatable reads', () => {
+  const exchange = (method: string, path: string, query: string, body: unknown) => ({
+    method,
+    path,
+    query,
+    requestBody: method === 'GET' ? null : { json: {} },
+    status: 200,
+    responseHeaders: { 'content-type': 'application/json' },
+    responseBody: { json: body },
+  });
+  const cassette = {
+    format: CASSETTE_FORMAT,
+    origin: 'https://staging-backend.composio.dev',
+    recordedAt: '2026-12-04T00:00:00.000Z',
+    meta: {},
+    exchanges: [
+      exchange('GET', '/api/v3.1/toolkits', 'limit=1000', { items: ['a'] }),
+      exchange('GET', '/api/v3.1/toolkits', 'limit=1000', { items: ['a'] }),
+      exchange('GET', '/api/v3.1/toolkits', 'limit=1000', { items: ['a'] }),
+      exchange('POST', '/api/v3.1/tools/execute', '', { ok: 1 }),
+      exchange('POST', '/api/v3.1/tools/execute', '', { ok: 1 }),
+      exchange('GET', '/api/v3.1/toolkits', 'limit=1000', { items: ['b'] }),
+    ],
+  };
+
+  test('collapsing keeps one copy of a GET answered the same way, and every other exchange', () => {
+    const collapsed = collapseRepeatedReads(cassette);
+    expect(
+      collapsed.exchanges.map(each => `${each.method} ${JSON.stringify(each.responseBody)}`)
+    ).toEqual([
+      'GET {"json":{"items":["a"]}}',
+      'POST {"json":{"ok":1}}',
+      'POST {"json":{"ok":1}}',
+      'GET {"json":{"items":["b"]}}',
+    ]);
+  });
+
+  test('a GET is answered again from the last one served, and a recorded repeat left over is not unused', async () => {
+    const report = await run(
+      Effect.gen(function* () {
+        const recorder = yield* replayBackend({ mode: 'replay', cassette, repeatableReads: true });
+        const url = `${recorder.baseUrl}/api/v3.1/toolkits?limit=1000`;
+        const first = yield* send('GET', url);
+        const second = yield* send('GET', url);
+        expect([first.json, second.json]).toEqual([{ items: ['a'] }, { items: ['a'] }]);
+        yield* send('POST', `${recorder.baseUrl}/api/v3.1/tools/execute`, { json: {} });
+        return yield* recorder.finish();
+      })
+    );
+    expect(report.unmatched).toEqual([]);
+    // The second POST was recorded and never asked for: only reads are repeatable.
+    expect(report.unused.map(each => `${each.index} ${each.method}`)).toEqual(['4 POST']);
+  });
+
+  test('without the option, a GET beyond the recorded ones is unmatched as before', async () => {
+    const report = await run(
+      Effect.gen(function* () {
+        const recorder = yield* replayBackend({
+          mode: 'replay',
+          cassette: collapseRepeatedReads(cassette),
+        });
+        const url = `${recorder.baseUrl}/api/v3.1/toolkits?limit=1000`;
+        yield* send('GET', url);
+        yield* send('GET', url);
+        const third = yield* send('GET', url);
+        expect(third.status).toBe(599);
+        return yield* recorder.finish();
+      })
+    );
+    expect(report.unmatched).toHaveLength(1);
   });
 });
 

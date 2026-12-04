@@ -3,9 +3,10 @@
  *
  * SDK entry points are pointed at the proxy's loopback origin instead of the backend.
  *
- * - **Record** forwards every request to the configured staging origin (and to no other),
- *   answers with the upstream response, and keeps the exchange. `finish()` scrubs the
- *   exchanges and writes them to a cassette.
+ * - **Record** forwards every request to one configured staging origin (and to no other):
+ *   the backend, or for the CLI also the dashboard, one recorder each. It answers with the
+ *   upstream response and keeps the exchange. `finish()` scrubs the exchanges and writes them
+ *   to a cassette.
  * - **Replay** answers from a cassette and never opens an upstream connection. A request is
  *   matched on method, path, canonical query and canonical JSON body (key order does not
  *   matter); exchanges that share a key are served in the order they were recorded. A request
@@ -151,6 +152,11 @@ export interface BodySanitizer {
 export interface RecordOptions {
   readonly mode: 'record';
   readonly cassettePath: string;
+  /**
+   * The origin to forward to: the configured staging backend (the default) or the configured
+   * staging dashboard, which `composio execute` goes through. No other origin is accepted.
+   */
+  readonly origin?: string;
   readonly sanitize?: BodySanitizer;
   /**
    * The real project key. When given, the recorder puts it on every upstream request in place
@@ -168,6 +174,13 @@ export interface ReplayOptions {
   readonly cassette: string | Cassette;
   /** The sanitizer the cassette was recorded with, applied to a request before it is matched. */
   readonly sanitize?: BodySanitizer;
+  /**
+   * Serve a GET whose recorded exchanges are used up again from the last one served, and do
+   * not report a recorded GET as unused when an earlier exchange with the same request was
+   * served. For a subject that reads the same catalog page a number of times that depends on
+   * its own cache timers, as the CLI does; every other request still matches exactly once.
+   */
+  readonly repeatableReads?: boolean;
 }
 
 export type BackendRecorderOptions = RecordOptions | ReplayOptions;
@@ -393,6 +406,29 @@ const loadCassette = (source: string | Cassette) =>
     )
   );
 
+/**
+ * Drops each recorded GET that repeats an earlier one: the same request answered with the same
+ * status and body. Replayed with `repeatableReads`, the remaining exchange answers every repeat.
+ * A repeat answered differently is kept, and is served in its recorded order.
+ */
+export const collapseRepeatedReads = (cassette: Cassette): Cassette => {
+  const seen = new Set<string>();
+  return {
+    ...cassette,
+    exchanges: cassette.exchanges.filter(exchange => {
+      if (exchange.method.toUpperCase() !== 'GET') return true;
+      const answer = [
+        matchKey(exchange),
+        exchange.status,
+        stableStringify(exchange.responseBody),
+      ].join('\n');
+      if (seen.has(answer)) return false;
+      seen.add(answer);
+      return true;
+    }),
+  };
+};
+
 /** Serves a cassette. Nothing here can reach the network. */
 export const replayBackend = (
   options: ReplayOptions
@@ -411,12 +447,19 @@ export const replayBackend = (
     }
     const served = new Set<number>();
     const unmatched: Array<UnmatchedRequest> = [];
+    /** For `repeatableReads`: the last exchange served for each GET request. */
+    const lastRead = new Map<string, number>();
+    const repeatable = (method: string): boolean =>
+      options.repeatableReads === true && method.toUpperCase() === 'GET';
 
     const { server, baseUrl } = yield* listen;
     yield* server.serve(
       readRequest([], options.sanitize).pipe(
         Effect.map(({ recorded }) => {
-          const index = queues.get(matchKey(recorded))?.shift();
+          const key = matchKey(recorded);
+          const index =
+            queues.get(key)?.shift() ??
+            (repeatable(recorded.method) ? lastRead.get(key) : undefined);
           const exchange = index === undefined ? undefined : cassette.exchanges[index];
           if (index === undefined || exchange === undefined) {
             const sameRoute = routes.get(`${recorded.method} ${recorded.path}`) ?? 0;
@@ -440,6 +483,7 @@ export const replayBackend = (
             );
           }
           served.add(index);
+          if (repeatable(recorded.method)) lastRead.set(key, index);
           return respond(exchange.status, exchange.responseHeaders, exchange.responseBody);
         }),
         Effect.catch(cause =>
@@ -462,7 +506,7 @@ export const replayBackend = (
           exchanges: served.size,
           unmatched: [...unmatched],
           unused: cassette.exchanges.flatMap((exchange, index) =>
-            served.has(index)
+            served.has(index) || (repeatable(exchange.method) && lastRead.has(matchKey(exchange)))
               ? []
               : [
                   {
@@ -478,20 +522,32 @@ export const replayBackend = (
     };
   });
 
-/** The only origin a recording may be taken from: the configured staging backend, over https. */
-const recordingOrigin = Effect.gen(function* () {
-  const url = new URL(firstTaskConfig.environment.composioBaseUrl);
-  if (url.protocol !== 'https:') {
-    return yield* new BackendRecorderError({
-      operation: 'start',
-      message: `refusing to record from ${url.origin}: the backend origin must be https`,
-    });
-  }
-  return url.origin;
-});
+/**
+ * The origins a recording may be taken from: the configured staging backend and dashboard,
+ * over https. The backend is the default.
+ */
+const recordingOrigin = (requested: string | undefined) =>
+  Effect.gen(function* () {
+    const { composioBaseUrl, composioWebUrl } = firstTaskConfig.environment;
+    const allowed = [composioBaseUrl, composioWebUrl].map(each => new URL(each).origin);
+    const url = new URL(requested ?? composioBaseUrl);
+    if (!allowed.includes(url.origin)) {
+      return yield* new BackendRecorderError({
+        operation: 'start',
+        message: `refusing to record from ${url.origin}: only the configured backend and dashboard origins are recorded`,
+      });
+    }
+    if (url.protocol !== 'https:') {
+      return yield* new BackendRecorderError({
+        operation: 'start',
+        message: `refusing to record from ${url.origin}: the origin must be https`,
+      });
+    }
+    return url.origin;
+  });
 
 /**
- * Forwards to the configured staging origin and keeps what passes. The upstream request goes
+ * Forwards to one configured staging origin and keeps what passes. The upstream request goes
  * through the `HttpClient` in context; `startBackendRecorder` supplies the real one.
  */
 export const recordBackend = (
@@ -502,7 +558,7 @@ export const recordBackend = (
   Scope.Scope | FileSystem.FileSystem | Path.Path | HttpClient.HttpClient
 > =>
   Effect.gen(function* () {
-    const origin = yield* recordingOrigin;
+    const origin = yield* recordingOrigin(options.origin);
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const client = yield* HttpClient.HttpClient;

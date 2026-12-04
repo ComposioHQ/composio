@@ -159,12 +159,43 @@ export const settleRecording = (params: {
   readonly recording: Recording;
   /** The status of the live row: only `passed` and `failed` are verdicts a replay can reproduce. */
   readonly status: Row['status'];
-}): Effect.Effect<Settled, never, FileSystem.FileSystem | Path.Path> =>
+}): Effect.Effect<Settled, never, FileSystem.FileSystem | Path.Path> => {
+  const { input, kase, recording } = params;
+  return settleRecordingWith({
+    context: input.context,
+    recording,
+    status: params.status,
+    refused: unacceptable(params.executed),
+    replay: context =>
+      replayCell({
+        cell: input.cell,
+        kase,
+        context,
+        caseSourceHash: input.caseSourceHash,
+        writeTrace: false,
+        now: new Date(recording.meta.recordedAt),
+      }),
+  });
+};
+
+/**
+ * What `settleRecording` does for any surface: the surface says why its recorders' output
+ * cannot be accepted (`refused`), and how a fresh recording is replayed (`replay`, handed a
+ * replay context whose fixtures directory holds only the candidate).
+ */
+export const settleRecordingWith = <R>(params: {
+  readonly context: BatchContext;
+  readonly recording: Recording;
+  /** The status of the live row: only `passed` and `failed` are verdicts a replay can reproduce. */
+  readonly status: Row['status'];
+  /** Why the recording cannot be accepted whatever its replay does, or null. */
+  readonly refused: string | null;
+  readonly replay: (context: BatchContext) => Effect.Effect<Row, never, R>;
+}): Effect.Effect<Settled, never, FileSystem.FileSystem | Path.Path | R> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const { input, kase, executed, recording } = params;
-    const context: BatchContext = input.context;
+    const { context, recording } = params;
     const relative = (target: string) => path.relative(context.packageRoot, target);
 
     const keepAsEvidence = (why: string) =>
@@ -186,7 +217,7 @@ export const settleRecording = (params: {
     if (recording.verdict.turns.length === 0) {
       return yield* keepAsEvidence('kept as failed evidence: the live run has no graded turn');
     }
-    const refused = unacceptable(executed);
+    const refused = params.refused;
     if (refused !== null) return yield* keepAsEvidence(`not promoted: ${refused}`);
 
     // The candidate is replayed from a scratch fixtures directory, exactly as a pull request
@@ -195,14 +226,7 @@ export const settleRecording = (params: {
       const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-candidate-' });
       // Promoted into the scratch directory, so the candidate is indexed there as it will be.
       yield* promoteRecording(scratch, recording);
-      return yield* replayCell({
-        cell: input.cell,
-        kase,
-        context: { ...context, mode: 'replay', fixturesRoot: scratch },
-        caseSourceHash: input.caseSourceHash,
-        writeTrace: false,
-        now: new Date(recording.meta.recordedAt),
-      });
+      return yield* params.replay({ ...context, mode: 'replay', fixturesRoot: scratch });
     }).pipe(Effect.scoped, Effect.result);
     if (Result.isFailure(verified)) {
       return yield* keepAsEvidence(`not promoted: ${verified.failure.message}`);

@@ -19,6 +19,7 @@ import {
   readBundle,
   readIndex,
   type AimockFixtureFile,
+  type IndexState,
 } from '../fixtures/bundle';
 import { digestOf, toolSchemaDigest } from '../fixtures/digest';
 import { checkBundle, failedCheckIds } from '../fixtures/manifest';
@@ -36,7 +37,7 @@ import {
   wireCaptureBundleFile,
   type WireCapture,
 } from '../llm/wire-capture';
-import type { PlannedCell } from '../plan';
+import type { BlockInfo, PlannedCell } from '../plan';
 import { blockedRow, staleRow } from '../rows';
 import { describeArtifact } from '../sdk/driver';
 import { rowContextOf, type BatchContext } from './context';
@@ -150,6 +151,29 @@ const wireCaptureArtifact = (
 /** The row artifact that says whether a replay arrived at the last live verdict. */
 export const REPRODUCED_ARTIFACT = 'replayedVerdictEqualsLastLive';
 
+/** The block of a replay row that was never recorded. */
+export const noRecordingBlock = (rowId: string): BlockInfo => {
+  const fixtures = firstTaskConfig.recording.fixturesDir;
+  return {
+    reason: 'no-recording',
+    detail: 'no accepted recording exists for this row',
+    evidence: `${fixtures}/${rowId}/manifest.json is absent and ${fixtures}/${INDEX_FILE} does not list the row`,
+  };
+};
+
+/** Why a row whose bundle the index and the disk disagree about is not replayed. */
+export const indexStateProblem = (
+  rowId: string,
+  state: Exclude<IndexState, 'ok' | 'absent'>
+): string => {
+  const fixtures = firstTaskConfig.recording.fixturesDir;
+  return {
+    missing: `${fixtures}/${INDEX_FILE} lists a bundle for this row and ${fixtures}/${rowId}/manifest.json is absent: restore the committed bundle`,
+    unindexed: `${fixtures}/${rowId} is on disk and ${fixtures}/${INDEX_FILE} does not list it: the bundle was added without promoting it`,
+    changed: `${fixtures}/${rowId}/manifest.json is not the manifest ${fixtures}/${INDEX_FILE} lists: the bundle was edited after it was promoted`,
+  }[state];
+};
+
 export const replayCell = (
   input: ReplayInput
 ): Effect.Effect<Row, never, FileSystem.FileSystem | Path.Path> =>
@@ -170,11 +194,7 @@ export const replayCell = (
     // whatever keeps it from replaying is reported as stale or failed.
     if (indexed.success === 'absent') {
       return unsupported === null
-        ? blockedRow(cell, rowContext, {
-            reason: 'no-recording',
-            detail: 'no accepted recording exists for this row',
-            evidence: `${fixtures}/${cell.rowId}/manifest.json is absent and ${fixtures}/${INDEX_FILE} does not list the row`,
-          })
+        ? blockedRow(cell, rowContext, noRecordingBlock(cell.rowId))
         : blockedRow(cell, rowContext, {
             reason: 'replay-transport-unsupported',
             detail: `a recording on the ${unsupported} wire does not replay what a row reports`,
@@ -182,12 +202,7 @@ export const replayCell = (
           });
     }
     if (indexed.success !== 'ok') {
-      const why = {
-        missing: `${fixtures}/${INDEX_FILE} lists a bundle for this row and ${fixtures}/${cell.rowId}/manifest.json is absent: restore the committed bundle`,
-        unindexed: `${fixtures}/${cell.rowId} is on disk and ${fixtures}/${INDEX_FILE} does not list it: the bundle was added without promoting it`,
-        changed: `${fixtures}/${cell.rowId}/manifest.json is not the manifest ${fixtures}/${INDEX_FILE} lists: the bundle was edited after it was promoted`,
-      } as const;
-      return staleRow(cell, rowContext, [why[indexed.success]]);
+      return staleRow(cell, rowContext, [indexStateProblem(cell.rowId, indexed.success)]);
     }
     if (unsupported !== null) {
       return staleRow(cell, rowContext, [

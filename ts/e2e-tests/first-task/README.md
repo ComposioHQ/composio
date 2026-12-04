@@ -315,8 +315,13 @@ The modes differ in three more ways.
 - In replay mode, the HTTP client refuses every host except the loopback interface. A replay
   that needs a request the bundle does not hold fails. It never reaches a real service.
 
-Host cells and `cli-direct` cells cannot be replayed. In replay mode they are `blocked` rows
-with the reason `replay-not-implemented`. Cells of models that use the Gemini wire format are
+Host cells cannot be replayed. In replay mode they are `blocked` rows with the reason
+`replay-not-implemented`. `cli-direct` cells record and replay. In record mode, one recorder
+stands in for the backend and one for the dashboard, which `composio execute` goes through,
+and the CLI logs in with the real user key. In replay mode, the CLI logs in with a placeholder
+key and talks to a replayer for each of the two cassettes. A replay still installs the pinned
+CLI release from GitHub, and the CLI's background update check still asks GitHub for the latest
+release. Neither is recorded, and neither changes what is graded. Cells of models that use the Gemini wire format are
 `blocked` with the reason `replay-transport-unsupported`. In record mode, host cells run
 exactly as they do in live mode and leave no bundle.
 
@@ -459,14 +464,15 @@ A replay bundle is the recorded traffic of one graded live row, passed or failed
 in `fixtures/<rowId>/`, and `fixtures/index.json` lists them with a checksum of each manifest.
 A replay reads only bundles that the index lists.
 
-| File                    | Contents                                                                                                                                                                                                                                                                                              |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `manifest.json`         | The row and case IDs, the case source hash, the model, the SDK, CLI, host, and plugin versions, a digest of the tool definitions, a digest of the judge prompts, the recording time, the batch and commit it came from, the live verdict, the number of recorded turns, and a checksum of every file. |
-| `llm/recording.json`    | The model's requests and responses. Absent for cases that run with no model.                                                                                                                                                                                                                          |
-| `backend.cassette.json` | Every request to the Composio backend with its response.                                                                                                                                                                                                                                              |
-| `judge/recording.json`  | The judge's requests and responses. Absent when no check uses the judge.                                                                                                                                                                                                                              |
-| `trace.json`            | The trace of the live run.                                                                                                                                                                                                                                                                            |
-| `verdict.json`          | The verdict of the live run. A replay must reproduce it.                                                                                                                                                                                                                                              |
+| File                      | Contents                                                                                                                                                                                                                                                                                              |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `manifest.json`           | The row and case IDs, the case source hash, the model, the SDK, CLI, host, and plugin versions, a digest of the tool definitions, a digest of the judge prompts, the recording time, the batch and commit it came from, the live verdict, the number of recorded turns, and a checksum of every file. |
+| `llm/recording.json`      | The model's requests and responses. Absent for cases that run with no model.                                                                                                                                                                                                                          |
+| `backend.cassette.json`   | Every request to the Composio backend with its response.                                                                                                                                                                                                                                              |
+| `dashboard.cassette.json` | Every request to the Composio dashboard with its response. Present only in `cli-direct` bundles.                                                                                                                                                                                                      |
+| `judge/recording.json`    | The judge's requests and responses. Absent when no check uses the judge.                                                                                                                                                                                                                              |
+| `trace.json`              | The trace of the live run.                                                                                                                                                                                                                                                                            |
+| `verdict.json`            | The verdict of the live run. A replay must reproduce it.                                                                                                                                                                                                                                              |
 
 A replay must use every recorded turn exactly once. A missing, unused, unmatched, or duplicated
 turn fails the row. So does a turn or a backend exchange that the manifest does not list. A file
@@ -718,7 +724,7 @@ A `blocked` row always names one of these reasons, with a detail and the evidenc
 | `reference-changed`            | An official page a case is graded against no longer states what the case expects.   |
 | `budget-exhausted`             | The batch budget was spent before the cell started.                                 |
 | `replay-transport-unsupported` | The model uses the Gemini wire format, whose recordings cannot be replayed.         |
-| `replay-not-implemented`       | The cell is a host or `cli-direct` cell, and the suite does not replay those.       |
+| `replay-not-implemented`       | The cell is a host cell, and the suite does not replay those.                       |
 | `no-recording`                 | Replay mode found no bundle for the row.                                            |
 
 A failure of Composio's own published setup on a host is not a block. A failed installer,

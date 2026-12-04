@@ -9,7 +9,7 @@ import type { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
 import { cliOperationOfCase } from '../cases/cli-operations';
 import type { FirstTaskCase } from '../cases/types';
-import { firstTaskConfig } from '../config';
+import { firstTaskConfig, type HostCondition, type HostConfig } from '../config';
 import type { Row, Trace } from '../domain';
 import { publishedSetupFailureOf } from '../hosts/blocked';
 import {
@@ -18,6 +18,7 @@ import {
   type OperationResult,
   runCliDirect,
 } from '../hosts/cli-direct';
+import type { ComposioTarget, HostLayout } from '../hosts/environment';
 import { createLayout, installCli, selectOrg } from '../hosts/home';
 import { SHELL } from '../hosts/trace';
 import type { PlannedCell } from '../plan';
@@ -145,45 +146,66 @@ export interface CliDirectDrive {
   readonly artifacts: Readonly<Record<string, string>>;
 }
 
-type CliDirectServices =
-  | Endpoints
+/** What driving the CLI reaches: the network (the release and installer), files and processes. */
+export type CliDriveServices =
   | HttpClient.HttpClient
   | FileSystem.FileSystem
   | Path.Path
   | ChildProcessSpawner.ChildProcessSpawner;
 
-/** Installs the published CLI into a clean home, logged in, and runs one operation through it. */
-const driveCliDirect = (
+type CliDirectServices = Endpoints | CliDriveServices;
+
+/** Installs the CLI into a clean home and runs one operation through it, against `composio`. */
+export type CliDrive = (
   operation: CliOperationId,
-  userKey: string
-): Effect.Effect<CliDirectDrive, HostError, CliDirectServices> =>
-  Effect.gen(function* () {
-    const endpoints = yield* Endpoints;
-    // The control needs a home laid out for some host; the first configured one is used, without
-    // its plugin, because no host runs here.
-    const host = firstTaskConfig.hosts[0];
-    if (host === undefined) return yield* Effect.die(new Error('the config has no host'));
-    const condition = host.conditions.includes('no-plugin') ? 'no-plugin' : 'default';
-    const composio = {
-      baseUrl: endpoints.composioBaseUrl,
-      webUrl: endpoints.composioWebUrl,
-      userKey: { name: firstTaskConfig.environment.userKeyEnv, value: userKey },
-    };
-    const layout = yield* createLayout(host.id, `cli-direct-${operation}`);
-    const cli = yield* installCli({ layout, host, condition, composio });
-    yield* selectOrg({ layout, host, composio });
-    const report = yield* runCliDirect({ layout, host: host.id, composio, only: [operation] });
-    return {
-      report,
-      artifacts: {
-        cliReleaseTag: cli.releaseTag,
-        cliVersion: cli.version,
-        cliInstallCommand: cli.command,
-        cliBinaryMatchesRelease: String(cli.binaryMatchesRelease),
-        homeLayoutOf: host.id,
-      },
-    };
-  }).pipe(Effect.scoped);
+  composio: ComposioTarget
+) => Effect.Effect<CliDirectDrive, HostError, CliDriveServices>;
+
+/**
+ * Puts a `composio` on the PATH of `layout` and says what it is, as row artifacts. The
+ * published installer, unless a test stands in.
+ */
+export type CliInstaller = (params: {
+  readonly layout: HostLayout;
+  readonly host: HostConfig;
+  readonly condition: HostCondition;
+  readonly composio: ComposioTarget;
+}) => Effect.Effect<Readonly<Record<string, string>>, HostError, CliDriveServices>;
+
+/** The published installer, pinned to the configured release. */
+export const publishedCli: CliInstaller = params =>
+  installCli(params).pipe(
+    Effect.map(cli => ({
+      cliReleaseTag: cli.releaseTag,
+      cliVersion: cli.version,
+      cliInstallCommand: cli.command,
+      cliBinaryMatchesRelease: String(cli.binaryMatchesRelease),
+    }))
+  );
+
+/**
+ * Installs the CLI into a clean home, logged in, and runs one operation through it. Every
+ * command, the installer's included, is pointed at `composio`: staging, or the recorders
+ * and replayers that stand in for it.
+ */
+export const driveCliDirectWith =
+  (install: CliInstaller, options: { readonly cell?: string } = {}): CliDrive =>
+  (operation, composio) =>
+    Effect.gen(function* () {
+      // The control needs a home laid out for some host; the first configured one is used,
+      // without its plugin, because no host runs here.
+      const host = firstTaskConfig.hosts[0];
+      if (host === undefined) return yield* Effect.die(new Error('the config has no host'));
+      const condition = host.conditions.includes('no-plugin') ? 'no-plugin' : 'default';
+      const layout = yield* createLayout(host.id, options.cell ?? `cli-direct-${operation}`);
+      const installed = yield* install({ layout, host, condition, composio });
+      yield* selectOrg({ layout, host, composio });
+      const report = yield* runCliDirect({ layout, host: host.id, composio, only: [operation] });
+      return { report, artifacts: { ...installed, homeLayoutOf: host.id } };
+    }).pipe(Effect.scoped);
+
+/** The published CLI, installed into a clean home and driven for one operation. */
+export const driveCliDirect: CliDrive = driveCliDirectWith(publishedCli);
 
 export interface CliDirectCellInput {
   readonly cell: PlannedCell;
@@ -191,72 +213,140 @@ export interface CliDirectCellInput {
   readonly context: BatchContext;
   readonly caseSourceHash: string;
   /** What installs the CLI and runs the operation. The real one, unless a test stands in. */
-  readonly drive?: (
-    operation: CliOperationId,
-    userKey: string
-  ) => Effect.Effect<CliDirectDrive, HostError, CliDirectServices>;
+  readonly drive?: CliDrive;
 }
 
-export const runCliDirectRow = (
-  input: CliDirectCellInput
-): Effect.Effect<Row, never, CliDirectServices> =>
+/** The operation a cell runs, or the row of a cell that has none. */
+export const cliOperationOfCell = (
+  cell: PlannedCell,
+  rowContext: RowContext
+): Result.Result<CliOperationId, Row> => {
+  const operation = cliOperationOfCase(cell.case.id);
+  return cell.surface.kind !== 'cli-direct' || operation === undefined
+    ? Result.fail({
+        ...notRunRow(cell, rowContext),
+        statusDetail: `case ${cell.case.id} has no CLI control operation`,
+      })
+    : Result.succeed(operation);
+};
+
+/** The user key the CLI logs in with, or the blocked row of a cell that has none. */
+export const cliUserKeyOf = (
+  cell: PlannedCell,
+  rowContext: RowContext,
+  operation: CliOperationId
+): Effect.Effect<Result.Result<string, Row>, never, Endpoints> =>
+  Effect.gen(function* () {
+    const { userKeyEnv, projectKeyEnv } = firstTaskConfig.environment;
+    const userKey = yield* Effect.result((yield* Endpoints).composioUserKey);
+    return Result.isSuccess(userKey)
+      ? Result.succeed(userKey.success)
+      : Result.fail(
+          blockedRow(cell, rowContext, {
+            reason: 'missing-credential',
+            detail: `${userKeyEnv} is not set. The Composio CLI logs in with a user API key only; the project key in ${projectKeyEnv} cannot stand in for it, so the control cannot run ${operation}.`,
+            evidence: `${userKeyEnv}: absent from the environment of this batch`,
+          })
+        );
+  });
+
+/** A graded control run: its row, and the trace it was graded from (null when nothing ran). */
+export interface CliDirectRun {
+  readonly row: Row;
+  readonly trace: Trace | null;
+}
+
+/**
+ * Drives the operation against `composio` and grades it. The trace file is written when
+ * `writeTrace` is set, with `traceArtifacts` beside the installer's.
+ */
+export const runCliDirectOperation = (
+  input: CliDirectCellInput,
+  operation: CliOperationId,
+  composio: ComposioTarget,
+  options: {
+    readonly writeTrace: boolean;
+    readonly traceArtifacts?: Readonly<Record<string, string>>;
+  }
+): Effect.Effect<CliDirectRun, never, CliDriveServices> =>
   Effect.gen(function* () {
     const { cell, kase, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
-    const operation = cliOperationOfCase(cell.case.id);
-    if (cell.surface.kind !== 'cli-direct' || operation === undefined) {
-      return {
-        ...notRunRow(cell, rowContext),
-        statusDetail: `case ${cell.case.id} has no CLI control operation`,
-      };
-    }
-    const { userKeyEnv, projectKeyEnv } = firstTaskConfig.environment;
-    const userKey = yield* Effect.result((yield* Endpoints).composioUserKey);
-    if (Result.isFailure(userKey)) {
-      return blockedRow(cell, rowContext, {
-        reason: 'missing-credential',
-        detail: `${userKeyEnv} is not set. The Composio CLI logs in with a user API key only; the project key in ${projectKeyEnv} cannot stand in for it, so the control cannot run ${operation}.`,
-        evidence: `${userKeyEnv}: absent from the environment of this batch`,
-      });
-    }
     const started = yield* Clock.currentTimeMillis;
-    const ran = yield* Effect.result((input.drive ?? driveCliDirect)(operation, userKey.success));
+    const ran = yield* Effect.result((input.drive ?? driveCliDirect)(operation, composio));
     if (Result.isFailure(ran)) {
       const setup = publishedSetupFailureOf(ran.failure);
       return setup === null
-        ? blockedRow(cell, rowContext, blockFromHostError(ran.failure))
-        : setupFailedRow({
-            cell,
-            rowContext,
-            block: setup,
-            message: ran.failure.message,
-            wallMs: (yield* Clock.currentTimeMillis) - started,
-          });
+        ? { row: blockedRow(cell, rowContext, blockFromHostError(ran.failure)), trace: null }
+        : {
+            row: setupFailedRow({
+              cell,
+              rowContext,
+              block: setup,
+              message: ran.failure.message,
+              wallMs: (yield* Clock.currentTimeMillis) - started,
+            }),
+            // Published setup failed before the operation: there is no command of it to keep.
+            trace: { events: [] },
+          };
     }
     const result = ran.success.report.operations.find(each => each.id === operation);
     if (result === undefined) {
       return {
-        ...notRunRow(cell, rowContext),
-        statusDetail: `the control has no operation ${operation}`,
+        row: {
+          ...notRunRow(cell, rowContext),
+          statusDetail: `the control has no operation ${operation}`,
+        },
+        trace: null,
       };
     }
-    const traceRef = yield* writeTraceFile({
-      cell,
-      kase,
-      context,
-      caseSourceHash: input.caseSourceHash,
-      trace: traceOfCliOperation(result),
-      verdict: null,
-      artifacts: ran.success.artifacts,
-    });
-    return rowOfCliOperation({
+    const trace = traceOfCliOperation(result);
+    const traceRef = options.writeTrace
+      ? yield* writeTraceFile({
+          cell,
+          kase,
+          context,
+          caseSourceHash: input.caseSourceHash,
+          trace,
+          verdict: null,
+          artifacts: { ...ran.success.artifacts, ...options.traceArtifacts },
+        })
+      : Result.fail('not kept: a verification replay');
+    const row = rowOfCliOperation({
       cell,
       rowContext,
       result,
       artifacts: {
         ...ran.success.artifacts,
-        ...(Result.isFailure(traceRef) ? { traceNote: traceRef.failure } : {}),
+        ...(Result.isFailure(traceRef) && options.writeTrace
+          ? { traceNote: traceRef.failure }
+          : {}),
       },
       traceRef: Result.isSuccess(traceRef) ? traceRef.success : null,
     });
+    return { row, trace };
+  });
+
+/** A live control row: the CLI pointed at staging itself. */
+export const runCliDirectRow = (
+  input: CliDirectCellInput
+): Effect.Effect<Row, never, CliDirectServices> =>
+  Effect.gen(function* () {
+    const rowContext = rowContextOf(input.context, input.caseSourceHash);
+    const operation = cliOperationOfCell(input.cell, rowContext);
+    if (Result.isFailure(operation)) return operation.failure;
+    const userKey = yield* cliUserKeyOf(input.cell, rowContext, operation.success);
+    if (Result.isFailure(userKey)) return userKey.failure;
+    const endpoints = yield* Endpoints;
+    const ran = yield* runCliDirectOperation(
+      input,
+      operation.success,
+      {
+        baseUrl: endpoints.composioBaseUrl,
+        webUrl: endpoints.composioWebUrl,
+        userKey: { name: firstTaskConfig.environment.userKeyEnv, value: userKey.success },
+      },
+      { writeTrace: true }
+    );
+    return ran.row;
   });

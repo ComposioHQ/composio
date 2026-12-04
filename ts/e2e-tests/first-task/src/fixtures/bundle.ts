@@ -7,6 +7,9 @@
  *                                              AIMock's fixtures do not keep whole (also
  *                                              judge.wire.json); absent on every other wire
  *   <fixtures>/<rowId>/backend.cassette.json   the Composio backend exchanges
+ *   <fixtures>/<rowId>/dashboard.cassette.json the Composio dashboard exchanges of a CLI
+ *                                              recording (`composio execute` goes through
+ *                                              the dashboard); absent from every other bundle
  *   <fixtures>/<rowId>/judge/*.json            AIMock fixture files for the judge
  *   <fixtures>/<rowId>/trace.json              the sanitized live trace
  *   <fixtures>/<rowId>/verdict.json            the last LIVE verdict
@@ -29,7 +32,7 @@ import { assertClean, scrubJson, type ScanOptions, type UncleanError } from '../
 import { WireCapture, wireCaptureBundleFile } from '../llm/wire-capture';
 import { sha256 } from './digest';
 import { failedCheckIds, LiveVerdict, Manifest, type FileDigest } from './manifest';
-import type { ReplayChannel } from './replay';
+import type { ReplayExpectation } from './replay';
 
 /** An AIMock fixture file. Only the list of fixtures is interpreted here. */
 export interface AimockFixtureFile {
@@ -42,6 +45,9 @@ export interface BackendCassette {
   readonly interactions: ReadonlyArray<{ readonly id: string; readonly [key: string]: unknown }>;
   readonly [key: string]: unknown;
 }
+
+export const BACKEND_CASSETTE_FILE = 'backend.cassette.json';
+export const DASHBOARD_CASSETTE_FILE = 'dashboard.cassette.json';
 
 /** The wire capture of each model channel that has one. */
 export type WireCaptures = Readonly<Partial<Record<'llm' | 'judge', WireCapture>>>;
@@ -61,6 +67,8 @@ export interface Recording {
   /** File name (`turns.json`) to AIMock fixture file. */
   readonly llm: Readonly<Record<string, AimockFixtureFile>>;
   readonly backend: BackendCassette;
+  /** The dashboard cassette of a CLI recording. Absent from every other recording. */
+  readonly dashboard?: BackendCassette;
   readonly judge: Readonly<Record<string, AimockFixtureFile>>;
   /** What the recorders captured of the provider's bodies. Absent when they captured none. */
   readonly wireCapture?: WireCaptures;
@@ -79,13 +87,15 @@ export interface Bundle {
   readonly manifest: Manifest;
   readonly llm: Readonly<Record<string, AimockFixtureFile>>;
   readonly backend: BackendCassette;
+  /** The dashboard cassette the manifest lists; null for a bundle recorded without one. */
+  readonly dashboard: BackendCassette | null;
   readonly judge: Readonly<Record<string, AimockFixtureFile>>;
   /** The wire captures the manifest lists. Empty for a bundle recorded without one. */
   readonly wireCapture: WireCaptures;
   readonly trace: Trace;
   readonly verdict: LiveVerdict;
   /** The turn IDs the files hold, to compare with `manifest.turns`. */
-  readonly present: Readonly<Record<ReplayChannel, ReadonlyArray<string>>>;
+  readonly present: ReplayExpectation['present'];
 }
 
 export class BundleError extends Data.TaggedError('first-task/BundleError')<{
@@ -203,6 +213,7 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
         meta: recording.meta,
         llm: recording.llm,
         backend: recording.backend,
+        dashboard: recording.dashboard ?? null,
         judge: recording.judge,
         wireCapture: recording.wireCapture ?? {},
         trace: recording.trace,
@@ -218,16 +229,17 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
         fail('malformed', 'trace.json', 'trace is not a Trace: ' + cause.message, cause)
       )
     );
-    yield* Schema.decodeUnknownEffect(BackendCassetteView)(clean.backend).pipe(
-      Effect.mapError(cause =>
-        fail(
-          'malformed',
-          'backend.cassette.json',
-          'cassette needs interactions with an id: ' + cause.message,
-          cause
+    for (const [file, cassette] of [
+      [BACKEND_CASSETTE_FILE, clean.backend],
+      [DASHBOARD_CASSETTE_FILE, clean.dashboard],
+    ] as const) {
+      if (cassette === null) continue;
+      yield* Schema.decodeUnknownEffect(BackendCassetteView)(cassette).pipe(
+        Effect.mapError(cause =>
+          fail('malformed', file, 'cassette needs interactions with an id: ' + cause.message, cause)
         )
-      )
-    );
+      );
+    }
     const verdict: LiveVerdict = {
       source: 'live',
       batchId: clean.meta.provenance.batchId,
@@ -254,7 +266,10 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
           ? []
           : [{ path: wireCaptureBundleFile(channel), text: toJsonText(capture) }];
       }),
-      { path: 'backend.cassette.json', text: toJsonText(clean.backend) },
+      { path: BACKEND_CASSETTE_FILE, text: toJsonText(clean.backend) },
+      ...(clean.dashboard === null
+        ? []
+        : [{ path: DASHBOARD_CASSETTE_FILE, text: toJsonText(clean.dashboard) }]),
       { path: 'trace.json', text: toJsonText(trace) },
       { path: VERDICT_FILE, text: toJsonText(verdict) },
     ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -281,6 +296,9 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
         llm: aimockTurnIds('llm', clean.llm),
         backend: clean.backend.interactions.map(interaction => interaction.id),
         judge: aimockTurnIds('judge', clean.judge),
+        ...(clean.dashboard === null
+          ? {}
+          : { dashboard: clean.dashboard.interactions.map(interaction => interaction.id) }),
       },
       files: body.map(file => ({
         path: file.path,
@@ -560,8 +578,15 @@ const readRecording = (
         : Effect.succeed([]);
     });
     const wireCapture: WireCaptures = Object.fromEntries(captures.flat());
-    const cassette = yield* readListed('backend.cassette.json', BackendCassetteView);
-    const backend = (yield* parse('backend.cassette.json', cassette.text)) as BackendCassette;
+    const cassette = yield* readListed(BACKEND_CASSETTE_FILE, BackendCassetteView);
+    const backend = (yield* parse(BACKEND_CASSETTE_FILE, cassette.text)) as BackendCassette;
+    // Only a CLI recording lists a dashboard cassette; listed, it is read like every listed file.
+    const dashboard = digests.has(DASHBOARD_CASSETTE_FILE)
+      ? ((yield* parse(
+          DASHBOARD_CASSETTE_FILE,
+          (yield* readListed(DASHBOARD_CASSETTE_FILE, BackendCassetteView)).text
+        )) as BackendCassette)
+      : null;
     const trace = (yield* readListed('trace.json', Trace)).value;
     const verdict = (yield* readListed(VERDICT_FILE, LiveVerdict)).value;
     const brief = manifest.lastLiveVerdict;
@@ -582,6 +607,7 @@ const readRecording = (
       manifest,
       llm,
       backend,
+      dashboard,
       judge,
       wireCapture,
       trace,
@@ -590,6 +616,9 @@ const readRecording = (
         llm: aimockTurnIds('llm', llm),
         backend: backend.interactions.map(interaction => interaction.id),
         judge: aimockTurnIds('judge', judge),
+        ...(dashboard === null
+          ? {}
+          : { dashboard: dashboard.interactions.map(interaction => interaction.id) }),
       },
     };
   });

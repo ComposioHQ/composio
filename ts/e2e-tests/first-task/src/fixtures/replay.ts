@@ -10,9 +10,9 @@ import type { TurnVerdict } from '../domain';
 import { scrub } from '../scan/index';
 import { failedCheckIds, type LiveVerdict, type Manifest } from './manifest';
 
-export type ReplayChannel = 'llm' | 'backend' | 'judge';
+export type ReplayChannel = 'llm' | 'backend' | 'judge' | 'dashboard';
 
-/** What one replayer saw. The AIMock and backend replayers each report one of these. */
+/** What one replayer saw. The AIMock and cassette replayers each report one of these. */
 export interface ChannelReport {
   /** IDs of the recorded turns that were served, once per time served. */
   readonly served: ReadonlyArray<string>;
@@ -47,11 +47,13 @@ export class ReplayMismatch extends Data.TaggedError('first-task/ReplayMismatch'
 /** The parts of a bundle the check reads. */
 export interface ReplayExpectation {
   readonly manifest: Pick<Manifest, 'rowId' | 'turns'>;
-  /** The turn IDs the bundle's files actually hold. */
-  readonly present: Readonly<Record<ReplayChannel, ReadonlyArray<string>>>;
+  /** The turn IDs the bundle's files actually hold. Only a CLI bundle holds dashboard turns. */
+  readonly present: Readonly<Record<Exclude<ReplayChannel, 'dashboard'>, ReadonlyArray<string>>> & {
+    readonly dashboard?: ReadonlyArray<string>;
+  };
 }
 
-const CHANNELS: ReadonlyArray<ReplayChannel> = ['llm', 'backend', 'judge'];
+const CHANNELS: ReadonlyArray<ReplayChannel> = ['llm', 'backend', 'judge', 'dashboard'];
 
 /** Every way a replay departed from its recording. Empty when it replayed it exactly. */
 export const replayIssues = (
@@ -59,8 +61,9 @@ export const replayIssues = (
   report: ReplayReport
 ): ReadonlyArray<ReplayIssue> =>
   CHANNELS.flatMap(channel => {
-    const expected = bundle.manifest.turns[channel];
-    const present = new Set(bundle.present[channel]);
+    const expected = bundle.manifest.turns[channel] ?? [];
+    const held = bundle.present[channel] ?? [];
+    const present = new Set(held);
     const served = report[channel]?.served ?? [];
     const servedOnce = new Set(served);
     const issue = (kind: ReplayIssue['kind']) => (turn: string) => ({ channel, kind, turn });
@@ -72,7 +75,7 @@ export const replayIssues = (
         .filter(turn => served.indexOf(turn) !== served.lastIndexOf(turn))
         .map(issue('duplicate')),
       ...[...servedOnce].filter(turn => !expected.includes(turn)).map(issue('foreign')),
-      ...[...new Set([...bundle.present[channel], ...(report[channel]?.loaded ?? [])])]
+      ...[...new Set([...held, ...(report[channel]?.loaded ?? [])])]
         .filter(turn => !expected.includes(turn) && !servedOnce.has(turn))
         .map(issue('unlisted')),
     ];

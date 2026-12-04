@@ -8,6 +8,8 @@
 import { describe, expect, test } from 'bun:test';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { Effect } from 'effect';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { firstTaskConfig } from '../src/config';
 import type { Row } from '../src/domain';
@@ -67,21 +69,34 @@ describe('committed replay bundles', () => {
       const live = lastLive(rowId);
       expect({ status: row.status, blocked: row.blocked }).toEqual({ status: live, blocked: null });
       // A passing replay needs no explanation; a failing one says it is the recorded failure.
-      if (live === 'passed') expect(row.statusDetail).toBeUndefined();
+      // A CLI row that passed after recovering says how, as its live row did.
+      if (live === 'passed' && row.surface.kind === 'cli-direct') {
+        expect([undefined, 'the error was actionable and the corrected call succeeded']).toContain(
+          row.statusDetail
+        );
+      } else if (live === 'passed') expect(row.statusDetail).toBeUndefined();
       else expect(row.statusDetail).toContain('reproduces the last live verdict');
       expect(row.mode).toBe('replay');
       expect(row.artifacts.lastLiveVerdict).toBe(live);
       expect(row.artifacts.replayIssues).toBe('0');
       expect(row.artifacts.replayedVerdictEqualsLastLive).toBe('true');
       expect(batchProblems({ mode: 'replay', rows: [row], indexedRowIds: rowIds })).toEqual([]);
-      expect(row.artifacts.connectedAccountsBefore).toBe('0');
+      // A CLI row drives the user's own consumer project; the fresh-user facts are an SDK cell's.
+      if (row.surface.kind === 'sdk') {
+        expect(row.artifacts.connectedAccountsBefore).toBe('0');
+        expect(new URL(row.artifacts.effectiveBaseUrl ?? '').hostname).toBe('127.0.0.1');
+      } else {
+        expect(row.surface.kind).toBe('cli-direct');
+        expect(row.artifacts.cliReplayDependencies).toContain('recorded cassettes');
+      }
       expect(row.dependencies.backend).toBe('recorded');
       expect(row.dependencies.model).toBe(row.model === null ? 'none' : 'replayed');
       expect(row.dependencies.judge).toBe(judgeTurns(rowId).length > 0 ? 'replayed' : 'none');
       // Nothing is spent in a replay: no cost for a model, a known zero without one.
-      expect(row.cost.amount).toBe(row.model === null ? 0 : null);
+      // A CLI cell, live or replayed, spends nothing it meters: it reports no cost basis at all.
+      if (row.surface.kind === 'sdk') expect(row.cost.amount).toBe(row.model === null ? 0 : null);
+      else expect(row.cost).toMatchObject({ amount: null, basis: 'none' });
       expect(row.traceRef).not.toBeNull();
-      expect(new URL(row.artifacts.effectiveBaseUrl ?? '').hostname).toBe('127.0.0.1');
     }, 180_000);
   }
 });
@@ -205,15 +220,14 @@ describe('what keeps a batch from being green', () => {
   });
 
   test('an SDK row that was never recorded is blocked as no-recording', async () => {
+    // Every planned SDK row has a committed bundle, so the row is replayed from a fixtures
+    // directory that holds none.
     const unrecorded = cells.find(
-      cell =>
-        cell.surface.kind === 'sdk' &&
-        cell.blocked === null &&
-        !rowIds.includes(cell.rowId) &&
-        cell.rowId !== sdkCell?.rowId
+      cell => cell.surface.kind === 'sdk' && cell.blocked === null && cell.rowId !== sdkCell?.rowId
     );
     expect(unrecorded).toBeDefined();
-    const row = await replayRow(unrecorded?.rowId ?? '');
+    const empty = mkdtempSync(join(tmpdir(), 'first-task-no-bundles-'));
+    const row = await replayRow(unrecorded?.rowId ?? '', empty);
     expect(row.status).toBe('blocked');
     expect(['no-recording', 'replay-transport-unsupported']).toContain(row.blocked?.reason ?? '');
   });
