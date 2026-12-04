@@ -11,10 +11,12 @@ import { firstTaskConfig } from '../config';
 import { identitiesIn, usernamesFromEnv } from './identity';
 import {
   HEADER_PLACEHOLDER,
-  IDENTITY_PLACEHOLDERS,
+  identityPlaceholder,
   isPrivateIdentity,
+  isSecretField,
   isStandIn,
   RULES,
+  SECRET_PLACEHOLDER,
   SENSITIVE_HEADERS,
   type EnvCredential,
   type Hit,
@@ -26,6 +28,7 @@ import {
 export { identitiesIn, usernamesFromEnv } from './identity';
 export {
   IDENTITY_PLACEHOLDERS,
+  identityPlaceholder,
   RULE_IDS,
   SENSITIVE_HEADERS,
   type EnvCredential,
@@ -137,22 +140,18 @@ export const learnedIdentities = (): ReadonlyArray<Identity> => [...learned.valu
 export const forgetLearnedIdentities = (): void => learned.clear();
 
 /**
- * Puts the learned value back in place of its placeholder, for a request that goes on to the
- * real backend: a subject answered with a sanitized body sends the placeholder back. Only a
- * kind with exactly one learned value is put back; with several, the placeholder cannot say
- * which one it stood for, and the request goes on as it was sent.
+ * Puts each learned value back in place of its placeholder, for a request that goes on to the
+ * real backend: a subject answered with a sanitized body sends the placeholder back. Values
+ * of a kind are numbered in the order they were learned, which is the order the scrub numbers
+ * their placeholders in, so every placeholder is put back as exactly the value it stood for.
  */
 export const restoreIdentities = (text: string): string => {
-  const byKind = new Map<IdentityKind, Set<string>>();
-  for (const { kind, value } of learned.values()) {
-    byKind.set(kind, (byKind.get(kind) ?? new Set()).add(value));
-  }
+  const ordinals = new Map<IdentityKind, number>();
   let restored = text;
-  for (const [kind, values] of byKind) {
-    const [only] = values;
-    if (values.size === 1 && only !== undefined) {
-      restored = restored.split(IDENTITY_PLACEHOLDERS[kind]).join(only);
-    }
+  for (const { kind, value } of learned.values()) {
+    const ordinal = ordinals.get(kind) ?? 0;
+    ordinals.set(kind, ordinal + 1);
+    restored = restored.split(identityPlaceholder(kind, ordinal)).join(value);
   }
   return restored;
 };
@@ -241,19 +240,27 @@ export const scrub = (text: string, options?: ScanOptions): string =>
 
 const sensitiveKeys = new Set(SENSITIVE_HEADERS.flatMap(name => [name, name.replace(/-/g, '_')]));
 
-const scrubValue = (value: unknown, context: ScanContext, underSensitiveKey: boolean): unknown => {
+/** What replaces a string under `key` whole, or null for a key whose value is scrubbed. */
+const wholeValuePlaceholder = (key: string): string | null =>
+  sensitiveKeys.has(key.toLowerCase())
+    ? HEADER_PLACEHOLDER
+    : isSecretField(key)
+      ? SECRET_PLACEHOLDER
+      : null;
+
+const scrubValue = (value: unknown, context: ScanContext, placeholder: string | null): unknown => {
   if (typeof value === 'string') {
-    if (!underSensitiveKey) return scrubWith(value, context);
-    return isStandIn(value, context) ? value : HEADER_PLACEHOLDER;
+    if (placeholder === null) return scrubWith(value, context);
+    return isStandIn(value, context) ? value : placeholder;
   }
   if (Array.isArray(value)) {
-    return value.map(item => scrubValue(item, context, underSensitiveKey));
+    return value.map(item => scrubValue(item, context, placeholder));
   }
   if (typeof value === 'object' && value !== null) {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         scrubWith(key, context),
-        scrubValue(item, context, sensitiveKeys.has(key.toLowerCase())),
+        scrubValue(item, context, wholeValuePlaceholder(key)),
       ])
     );
   }
@@ -262,12 +269,12 @@ const scrubValue = (value: unknown, context: ScanContext, underSensitiveKey: boo
 
 /**
  * `scrub` for a JSON value: every string and key is scrubbed in place, and the value under a
- * credential header name is replaced whole. The result always serializes to valid JSON,
+ * credential header name or a secret field (`webhook_secret`) is replaced whole. The result always serializes to valid JSON,
  * which scrubbing serialized text cannot promise for every input.
  */
 export const scrubJson = <A>(value: A, options?: ScanOptions): A =>
   // Scrubbing replaces strings with strings and keeps every other shape.
-  scrubValue(value, contextOf(options, value), false) as A;
+  scrubValue(value, contextOf(options, value), null) as A;
 
 const position = (text: string, offset: number): { line: number; column: number } => {
   const before = text.slice(0, offset);

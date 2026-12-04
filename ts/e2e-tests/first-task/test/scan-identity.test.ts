@@ -141,15 +141,70 @@ describe('restoreIdentities', () => {
     expect(restoreIdentities('<redacted:org-name>')).toBe(ORG_NAME);
   });
 
-  test('leaves a placeholder that stands for several learned values', () => {
-    scrubJson(
-      {
-        organizations: [...orgList.organizations, { id: 'ok_SecondOrg4567', name: 'second_space' }],
-      },
+  test('gives each of several values of a kind its own placeholder, and puts each back exactly', () => {
+    const second = { id: 'ok_SecondOrg4567', name: 'second_space' };
+    const seen = scrubJson(
+      { organizations: [...orgList.organizations, second] },
       { credentials: [], home: null }
     );
-    expect(restoreIdentities('<redacted:org-name>')).toBe('<redacted:org-name>');
-    expect(restoreIdentities('<redacted:composio-org-id>')).toBe('<redacted:composio-org-id>');
+    expect(seen.organizations.map(org => [org.id, org.name])).toEqual([
+      ['<redacted:composio-org-id>', '<redacted:org-name>'],
+      ['<redacted:composio-org-id:2>', '<redacted:org-name:2>'],
+    ]);
+    expect(restoreIdentities('<redacted:composio-org-id>')).toBe(ORG_ID);
+    expect(restoreIdentities('<redacted:org-name>')).toBe(ORG_NAME);
+    expect(restoreIdentities('x-org-id: <redacted:composio-org-id:2>')).toBe(
+      'x-org-id: ' + second.id
+    );
+    expect(restoreIdentities('<redacted:org-name:2>')).toBe(second.name);
+    // A later text numbers the values the same way, so its placeholders put back the same.
+    expect(
+      scrub('in ' + second.name + ' (' + second.id + ')', { credentials: [], home: null })
+    ).toBe('in <redacted:org-name:2> (<redacted:composio-org-id:2>)');
+  });
+});
+
+describe('the session info a recording reads', () => {
+  /** Synthetic: the shape of GET /api/v3.1/auth/session/info, with made-up values. */
+  const ORG_UUID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const WEBHOOK_SECRET = 'fedcba98-7654-4321-8fed-cba987654321';
+  const sessionInfo = {
+    org_member: { id: '11111111-2222-4333-8444-555555555555', role: 'admin' },
+    project: {
+      org: { id: ORG_ID, name: ORG_NAME, plan: 'HOBBY' },
+      org_id: ORG_UUID,
+      webhook_secret: WEBHOOK_SECRET,
+      webhook_url: null,
+    },
+  };
+
+  test('the UUID under an org ID key is the org too, and the webhook secret is redacted', () => {
+    const options: ScanOptions = { credentials: [], home: null };
+    scrubJson(orgList, options);
+    const scrubbed = scrubJson(sessionInfo, options);
+    expect(scrubbed.project).toEqual({
+      org: { id: '<redacted:composio-org-id>', name: '<redacted:org-name>', plan: 'HOBBY' },
+      org_id: '<redacted:composio-org-id:2>',
+      webhook_secret: '<redacted:secret>',
+      webhook_url: null,
+    });
+    const text = JSON.stringify(scrubbed, null, 2);
+    expect(text).not.toContain(ORG_UUID);
+    expect(text).not.toContain(WEBHOOK_SECRET);
+    expect(findings(text, options)).toEqual([]);
+    expect(restoreIdentities('<redacted:composio-org-id:2>')).toBe(ORG_UUID);
+    expect(restoreIdentities('<redacted:composio-org-id>')).toBe(ORG_ID);
+  });
+
+  test('the check finds both in a body nothing scrubbed', () => {
+    expect(
+      findings(JSON.stringify(sessionInfo, null, 2), BARE).map(finding => finding.rule)
+    ).toEqual(['composio-org-id', 'org-name', 'composio-org-id', 'secret-field']);
+  });
+
+  test('a UUID under another key is not an org', () => {
+    expect(identitiesIn({ id: ORG_UUID, project_id: ORG_UUID })).toEqual([]);
+    expect(identitiesIn({ org_id: ORG_UUID })).toEqual([{ kind: 'org-id', value: ORG_UUID }]);
   });
 });
 

@@ -540,6 +540,87 @@ describe('record through the suite scanner', () => {
     expect(replayed.status).toBe(200);
   });
 
+  test('a placeholder in a request header or path segment goes upstream as its own real value', async () => {
+    // Synthetic values: two orgs, so each placeholder must be put back as exactly its own.
+    const orgs = [
+      { id: 'ok_ExampleOrg123', name: 'example_workspace' },
+      { id: 'ok_SecondOrg4567', name: 'second_space' },
+    ];
+    const realIds = new Set(orgs.map(org => org.id));
+    const sentUpstream: Array<{ readonly path: string; readonly orgHeader: string | null }> = [];
+    forgetLearnedIdentities();
+    const { replies, written } = await run(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-recorder-' });
+        const cassettePath = pathService.join(directory, 'cassette.json');
+        // Staging answers a request scoped to an org it does not know as a bad key.
+        const upstream = HttpClient.make(request => {
+          const path = new URL(request.url).pathname;
+          const orgHeader = request.headers['x-org-id'] ?? null;
+          sentUpstream.push({ path, orgHeader });
+          const pathOrg = /\/org\/([^/]+)\/members$/.exec(path)?.[1];
+          const unknownOrg =
+            (orgHeader !== null && !realIds.has(orgHeader)) ||
+            (pathOrg !== undefined && !realIds.has(pathOrg));
+          const [status, body] = path.endsWith('/org/list')
+            ? [200, { organizations: orgs }]
+            : unknownOrg
+              ? [401, { error: { code: 902, message: 'Invalid user API key' } }]
+              : [200, { ok: true }];
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response(JSON.stringify(body), {
+                status,
+                headers: { 'content-type': 'application/json' },
+              })
+            )
+          );
+        });
+        const recorder = yield* recordBackend({
+          mode: 'record',
+          cassettePath,
+          sanitize: cassetteSanitizer,
+        }).pipe(Effect.provideService(HttpClient.HttpClient, upstream));
+        const list = yield* send('GET', `${recorder.baseUrl}/api/v3.1/org/list`);
+        const [first, second] = (list.json as { organizations: Array<{ id: string }> })
+          .organizations;
+        const info = yield* send('GET', `${recorder.baseUrl}/api/v3.1/auth/session/info`, {
+          headers: { 'x-org-id': String(second?.id) },
+        });
+        const members = yield* send(
+          'GET',
+          `${recorder.baseUrl}/api/v3.1/org/${encodeURIComponent(String(first?.id))}/members`
+        );
+        yield* recorder.finish();
+        return { replies: [list, info, members], written: yield* fs.readFileString(cassettePath) };
+      })
+    );
+    forgetLearnedIdentities();
+    expect(replies[0]?.json).toEqual({
+      organizations: [
+        { id: '<redacted:composio-org-id>', name: '<redacted:org-name>' },
+        { id: '<redacted:composio-org-id:2>', name: '<redacted:org-name:2>' },
+      ],
+    });
+    expect(replies.map(reply => reply.status)).toEqual([200, 200, 200]);
+    expect(sentUpstream.slice(1)).toEqual([
+      { path: '/api/v3.1/auth/session/info', orgHeader: 'ok_SecondOrg4567' },
+      { path: '/api/v3.1/org/ok_ExampleOrg123/members', orgHeader: null },
+    ]);
+    // The cassette keeps the request as the subject sent it, and no request header at all.
+    for (const org of orgs) {
+      expect(written).not.toContain(org.id);
+      expect(written).not.toContain(org.name);
+    }
+    expect(written).not.toContain('x-org-id');
+    expect(written).toContain(
+      `"path": "/api/v3.1/org/${encodeURIComponent('<redacted:composio-org-id>')}/members"`
+    );
+  });
+
   test('a cassette the scanner still has a finding in is not written', async () => {
     // A path is stored as it was sent: no body scrub reaches it.
     const { finished, written } = await run(

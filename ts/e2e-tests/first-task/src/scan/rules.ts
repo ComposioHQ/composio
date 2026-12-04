@@ -52,12 +52,25 @@ export const HEADER_PLACEHOLDER = '<redacted:header>';
 export const HOME_PLACEHOLDER = '<home>';
 export const TEMP_PLACEHOLDER = '<tmp>';
 
-/** What stands in for each kind of identity. One placeholder per kind, so a replay serves one value. */
+/**
+ * What stands in for the first value of each kind of identity. A later value of the same kind
+ * (a second org, or the UUID an org also goes by) gets the same placeholder with its number,
+ * so every placeholder stands for exactly one value: see `identityPlaceholder`.
+ */
 export const IDENTITY_PLACEHOLDERS: Readonly<Record<IdentityKind, string>> = {
   'org-id': '<redacted:composio-org-id>',
   'org-name': '<redacted:org-name>',
   username: '<redacted:username>',
 };
+
+/**
+ * The placeholder of the value of `kind` that was known `ordinal`-th (from 0): the kind's own
+ * placeholder for the first, `<redacted:composio-org-id:2>` and so on for the ones after.
+ */
+export const identityPlaceholder = (kind: IdentityKind, ordinal: number): string =>
+  ordinal === 0
+    ? IDENTITY_PLACEHOLDERS[kind]
+    : IDENTITY_PLACEHOLDERS[kind].replace(/>$/, ':' + (ordinal + 1) + '>');
 
 /** The rule that reports each kind of identity. */
 const IDENTITY_RULE_IDS: Readonly<Record<IdentityKind, string>> = {
@@ -68,6 +81,9 @@ const IDENTITY_RULE_IDS: Readonly<Record<IdentityKind, string>> = {
 
 /** A Composio org ID (`ok_` and a nano ID), whole. */
 export const ORG_ID = /^ok_[A-Za-z0-9_-]{8,}$/;
+
+/** The UUID the backend also identifies an org by (`project.org_id` in the session info). */
+const ORG_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Header names whose value is a credential or a session, whatever it looks like. */
 export const SENSITIVE_HEADERS: ReadonlyArray<string> = [
@@ -82,6 +98,20 @@ export const SENSITIVE_HEADERS: ReadonlyArray<string> = [
   'cookie',
   'set-cookie',
 ];
+
+export const SECRET_PLACEHOLDER = '<redacted:secret>';
+
+/**
+ * A field whose value is a secret whatever it looks like: `secret`, `webhook_secret`,
+ * `client-secret`, `signingSecret`. The backend returns a project's webhook secret in plain
+ * text in the session info.
+ */
+const SECRET_FIELD_NAME = '(?:[A-Za-z0-9]+[-_])*(?:secret|Secret|SECRET)|[a-z][A-Za-z0-9]*Secret';
+
+const SECRET_FIELD = new RegExp('^(?:' + SECRET_FIELD_NAME + ')$');
+
+/** True for a JSON key whose string value is a secret. */
+export const isSecretField = (key: string): boolean => SECRET_FIELD.test(key);
 
 const PLACEHOLDER = /^(?:(?:Bearer|Basic)\s+)?<(?:redacted:[A-Za-z0-9_:.-]+|home|tmp)>$/;
 
@@ -210,17 +240,35 @@ const escapedJsonHeader = pattern(
 /**
  * A header line as HTTP tools print it ("> authorization: …"). A line starts at a real line
  * break or, inside a JSON string, at an escaped one. Escape sequences are taken as units so
- * that the surrounding JSON stays valid.
+ * that the surrounding JSON stays valid. A value ends where a line does: at a line break, at
+ * an escaped one, and at an escaped backslash before `n`, `r` or `t`, which is how a text
+ * that holds a written `\n` (source code, a JS string in a log) reads once it is serialized.
+ * Without that last stop, the scan of a serialized trace would take a value scrubbed in the
+ * text it came from to run on into the next line, and refuse the trace.
  */
 const headerLine = pattern(
   'sensitive-header',
   new RegExp(
     '(?:^|\\\\[nr])[ \\t]*(?:[<>*][ \\t]*)?(?:' +
       headerNames +
-      ')[ \\t]*:[ \\t]*((?:\\\\\\\\|\\\\"|\\\\[^nrt"\\\\]|[^\\r\\n"\\\\])+)',
+      ')[ \\t]*:[ \\t]*((?:\\\\\\\\(?![nrt])|\\\\"|\\\\[^nrt"\\\\]|[^\\r\\n"\\\\])+)',
     'im'
   ),
   { group: 1, replacement: HEADER_PLACEHOLDER }
+);
+
+/** "webhook_secret": "…" in JSON: a secret field with a non-empty string value. */
+const jsonSecretField = pattern(
+  'secret-field',
+  new RegExp('"(?:' + SECRET_FIELD_NAME + ')"\\s*:\\s*"((?:\\\\.|[^"\\\\])+)"'),
+  { group: 1, replacement: SECRET_PLACEHOLDER }
+);
+
+/** The same pair one level down: JSON carried inside a JSON string. */
+const escapedJsonSecretField = pattern(
+  'secret-field',
+  new RegExp('\\\\"(?:' + SECRET_FIELD_NAME + ')\\\\"\\s*:\\s*\\\\"((?:(?!\\\\").)+?)\\\\"'),
+  { group: 1, replacement: SECRET_PLACEHOLDER }
 );
 
 const KEY_BODY = '[A-Za-z0-9_-]';
@@ -372,7 +420,7 @@ export const isPrivateIdentity = (identity: Identity): boolean => {
   if (/[<>]/.test(value) || /[\r\n]/.test(value)) return false;
   switch (kind) {
     case 'org-id':
-      return ORG_ID.test(value);
+      return ORG_ID.test(value) || ORG_UUID.test(value);
     case 'org-name':
       return !NOT_AN_ORG_NAME.has(value.toLowerCase());
     case 'username':
@@ -410,7 +458,12 @@ const breakAfter = (text: string, at: number, word: RegExp): boolean =>
  * Occurrences of `needle` that stand as a whole word: an edge that is a word character must
  * meet a non-word character. One inside a placeholder is not an occurrence.
  */
-const wordLiteral = (kind: IdentityKind, needle: string, text: string): Array<Hit> => {
+const wordLiteral = (
+  kind: IdentityKind,
+  needle: string,
+  replacement: string,
+  text: string
+): Array<Hit> => {
   const word = WORD_CHARS[kind];
   const placeholders = [...text.matchAll(ANY_PLACEHOLDER)].map(match => [
     match.index,
@@ -418,7 +471,7 @@ const wordLiteral = (kind: IdentityKind, needle: string, text: string): Array<Hi
   ]);
   const startsWord = word.test(needle[0] ?? '');
   const endsWord = word.test(needle[needle.length - 1] ?? '');
-  return literal(IDENTITY_RULE_IDS[kind], needle, IDENTITY_PLACEHOLDERS[kind], text).filter(
+  return literal(IDENTITY_RULE_IDS[kind], needle, replacement, text).filter(
     hit =>
       (!startsWord || breakBefore(text, hit.start, word)) &&
       (!endsWord || breakAfter(text, hit.end, word)) &&
@@ -426,30 +479,33 @@ const wordLiteral = (kind: IdentityKind, needle: string, text: string): Array<Hi
   );
 };
 
+/**
+ * Each value of `kind` in the context is replaced by its own placeholder, numbered in the
+ * order the context lists the values, so a placeholder can be put back as exactly one value.
+ */
 const identityRule = (kind: IdentityKind): Rule => ({
   id: IDENTITY_RULE_IDS[kind],
   find: (text, context) =>
     withoutOverlaps(
       [...new Set(context.identities.filter(each => each.kind === kind).map(each => each.value))]
         .filter(value => isPrivateIdentity({ kind, value }))
-        .sort((a, b) => b.length - a.length || a.localeCompare(b))
-        .flatMap(value => encodings(value).flatMap(encoded => wordLiteral(kind, encoded, text)))
+        .map((value, ordinal) => ({ value, replacement: identityPlaceholder(kind, ordinal) }))
+        .sort((a, b) => b.value.length - a.value.length || a.value.localeCompare(b.value))
+        .flatMap(({ value, replacement }) =>
+          encodings(value).flatMap(encoded => wordLiteral(kind, encoded, replacement, text))
+        )
     ),
 });
 
 /**
- * The identities known by value. The org ID shape is matched by `composio-org-id` already;
- * the literal catches an ID the backend issued in another shape.
+ * The identities known by value. The org ID shape is matched by `composio-org-id` too; the
+ * literal gives each known org ID its own placeholder, and catches the UUID an org also goes by.
  */
-const identities: ReadonlyArray<Rule> = [
-  identityRule('org-id'),
-  identityRule('org-name'),
-  identityRule('username'),
-];
+const identities: ReadonlyArray<Rule> = [identityRule('org-name'), identityRule('username')];
 
 /**
- * Applied in this order. Values known exactly come first, then whole header values, then
- * key shapes from the most specific prefix to the least, then personal data.
+ * Applied in this order. Values known exactly come first, then whole header and secret field
+ * values, then key shapes from the most specific prefix to the least, then personal data.
  */
 export const RULES: ReadonlyArray<Rule> = [
   environmentCredentials,
@@ -457,6 +513,10 @@ export const RULES: ReadonlyArray<Rule> = [
   jsonHeaderArrayTail,
   escapedJsonHeader,
   headerLine,
+  jsonSecretField,
+  escapedJsonSecretField,
+  // Before the `ok_` key shape, which would give every org ID the first org's placeholder.
+  identityRule('org-id'),
   ...keyShapes,
   email,
   ...homePaths,
