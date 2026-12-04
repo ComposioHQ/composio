@@ -7,6 +7,13 @@ import semver from 'semver';
 import { bold, cyanBright, dim } from 'src/ui/colors';
 import { GITHUB_CONFIG } from 'src/config';
 import { captureServices } from 'src/effects/capture-services';
+import {
+  CLI_RELEASE_METADATA_URL,
+  isOfficialReleaseSource,
+  parseLatestStableReleaseMetadata,
+  releaseAssetDownloadUrl,
+  type GitHubRepoConfig,
+} from 'src/effects/resolve-cli-release';
 import { APP_VERSION } from '../constants';
 import type { InvocationHookShape } from './invocation-hook';
 import { NodeOs } from './node-os';
@@ -23,9 +30,12 @@ import { TerminalUI } from './terminal-ui';
  *   BackgroundUpdateCheck    — fire-and-forget fetch, no await
  *
  * Strategy:
- *   Uses GitHub's releases API and only considers stable @composio/cli releases
- *   that include the binary asset for the current platform. The result is cached
- *   to ~/.composio/update-check.json and refreshed at most once every 24 hours.
+ *   Only considers stable @composio/cli releases that include the binary asset for the
+ *   current platform. For the official source, reads the latest stable tag from the
+ *   `cli-release-metadata` branch and checks its binary with a HEAD request, neither of which
+ *   spends GitHub's REST API rate limit; otherwise, or when that fails, uses GitHub's releases
+ *   API. The result is cached to ~/.composio/update-check.json and refreshed at most once
+ *   every 24 hours.
  */
 
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -90,7 +100,32 @@ export interface UpdateCheckConfig {
   readonly binaryAssetName: string | undefined;
   readonly accessToken: string | undefined;
   readonly fetchFn: (url: string, init?: RequestInit) => Promise<Response>;
+  /**
+   * Set for the official source: where the latest stable tag is published, and the download
+   * URL of a release asset, tried before `releasesUrl`.
+   */
+  readonly stableReleaseMetadata?:
+    | {
+        readonly latestTagUrl: string;
+        readonly assetUrl: (tag: string, assetName: string) => string;
+      }
+    | undefined;
 }
+
+/**
+ * The metadata branch and download path for the official source, which publishes them; none
+ * for a mirror or custom `COMPOSIO_GITHUB_*` source, which stays on the releases API.
+ */
+export const stableReleaseMetadataFor = (
+  github: GitHubRepoConfig
+): UpdateCheckConfig['stableReleaseMetadata'] =>
+  isOfficialReleaseSource(github)
+    ? {
+        latestTagUrl: CLI_RELEASE_METADATA_URL,
+        assetUrl: (tag, assetName) =>
+          releaseAssetDownloadUrl({ assetName, githubConfig: github, tag }),
+      }
+    : undefined;
 
 const defaultStateFile = Effect.gen(function* () {
   const path = yield* Path.Path;
@@ -111,6 +146,7 @@ const defaultConfig = (stateFile: string) =>
       binaryAssetName: resolveBinaryAssetName({ platform: os.platform, arch: os.arch }),
       accessToken: github.accessToken,
       fetchFn: fetch,
+      stableReleaseMetadata: stableReleaseMetadataFor(github),
     } satisfies UpdateCheckConfig;
   });
 
@@ -261,7 +297,36 @@ export function createUpdateChecker(config: UpdateCheckConfig) {
       headers.Authorization = `Bearer ${config.accessToken}`;
     }
 
-    const fetchLatestVersion = Effect.gen(function* () {
+    /**
+     * The latest stable version from the metadata branch, once a HEAD request finds its
+     * binary for this platform. None when either is unavailable, to fall back to the API.
+     */
+    const fetchLatestVersionFromMetadata = Effect.gen(function* () {
+      const metadata = config.stableReleaseMetadata;
+      const assetName = config.binaryAssetName;
+      if (!metadata || !assetName) return Option.none<string>();
+      const response = yield* Effect.tryPromise(() =>
+        config.fetchFn(metadata.latestTagUrl, {
+          headers: { 'User-Agent': headers['User-Agent'] },
+          signal: AbortSignal.timeout(10_000),
+        })
+      );
+      if (!response.ok) return Option.none<string>();
+      const tag = parseLatestStableReleaseMetadata(yield* Effect.tryPromise(() => response.text()));
+      if (Option.isNone(tag)) return Option.none<string>();
+      const probe = yield* Effect.tryPromise(() =>
+        config.fetchFn(metadata.assetUrl(tag.value, assetName), {
+          method: 'HEAD',
+          headers: { 'User-Agent': headers['User-Agent'] },
+          signal: AbortSignal.timeout(10_000),
+        })
+      );
+      return probe.ok
+        ? Option.fromNullishOr(CLI_RELEASE_TAG_RE.exec(tag.value)?.[1])
+        : Option.none<string>();
+    }).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+
+    const fetchLatestVersionFromApi = Effect.gen(function* () {
       const response = yield* Effect.tryPromise(() =>
         config.fetchFn(config.releasesUrl, { headers, signal: AbortSignal.timeout(10_000) })
       );
@@ -271,6 +336,14 @@ export function createUpdateChecker(config: UpdateCheckConfig) {
       const releases: unknown = yield* Effect.tryPromise(() => response.json());
       return parseLatestVersionFromReleases(releases, config.binaryAssetName);
     });
+
+    const fetchLatestVersion = Effect.flatMap(
+      fetchLatestVersionFromMetadata,
+      Option.match({
+        onSome: version => Effect.succeed<string | undefined>(version),
+        onNone: () => fetchLatestVersionFromApi,
+      })
+    );
 
     const latestVersion = yield* Effect.option(fetchLatestVersion);
     if (Option.isNone(latestVersion)) {

@@ -1,9 +1,13 @@
 import { describe, expect, it } from '@effect/vitest';
-import { Effect } from 'effect';
+import { Effect, Option } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import {
+  CLI_RELEASE_METADATA_URL,
   fetchCliReleaseByTag,
   fetchLatestCliRelease,
+  fetchLatestStableTagFromMetadata,
+  fetchReleaseFromDownloadPath,
+  parseLatestStableReleaseMetadata,
   type GitHubRelease,
 } from 'src/effects/resolve-cli-release';
 
@@ -259,6 +263,127 @@ describe('fetchLatestCliRelease authentication and rate limits', () => {
       expect(failure.message).toBe(
         'GitHub API rate limit exceeded while fetching stable releases. Retry in 60 seconds, or set COMPOSIO_GITHUB_ACCESS_TOKEN to a GitHub token to raise the limit.'
       );
+    })
+  );
+});
+
+describe('parseLatestStableReleaseMetadata', () => {
+  it.each([
+    ['@composio/cli@0.6.5', '@composio/cli@0.6.5'],
+    ['@composio/cli@0.6.5\n', '@composio/cli@0.6.5'],
+    ['@composio/cli@0.6.5\r\n', '@composio/cli@0.6.5'],
+  ])('accepts %j', (body, tag) => {
+    expect(parseLatestStableReleaseMetadata(body)).toEqual(Option.some(tag));
+  });
+
+  it.each([
+    ['a second line', '@composio/cli@0.6.5\n@composio/cli@0.6.4\n'],
+    ['a beta tag', '@composio/cli@0.6.6-beta.1\n'],
+    ['another package', '@composio/core@0.6.5\n'],
+    ['surrounding whitespace', ' @composio/cli@0.6.5\n'],
+    ['an HTML page', '<!DOCTYPE html><html></html>'],
+    ['an empty file', ''],
+  ])('rejects %s', (_label, body) => {
+    expect(parseLatestStableReleaseMetadata(body)).toEqual(Option.none());
+  });
+});
+
+/** Answers each request from `routes` by URL (404 for any other) and records the URLs. */
+const routedHttpClient = (routes: Record<string, { status: number; body: string }>) => {
+  const urls: string[] = [];
+  const httpClient = HttpClient.make(request =>
+    Effect.sync(() => {
+      urls.push(request.url);
+      const route = routes[request.url] ?? { status: 404, body: 'Not Found' };
+      return HttpClientResponse.fromWeb(
+        request,
+        new Response(route.body, { status: route.status })
+      );
+    })
+  );
+  return { httpClient, urls };
+};
+
+describe('fetchLatestStableTagFromMetadata', () => {
+  it.effect('reads the latest stable tag from the metadata branch', () =>
+    Effect.gen(function* () {
+      const { httpClient, urls } = routedHttpClient({
+        [CLI_RELEASE_METADATA_URL]: { status: 200, body: '@composio/cli@0.6.5\n' },
+      });
+
+      expect(yield* fetchLatestStableTagFromMetadata(httpClient)).toEqual(
+        Option.some('@composio/cli@0.6.5')
+      );
+      expect(urls).toEqual([
+        'https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt',
+      ]);
+    })
+  );
+
+  it.effect.each([
+    ['missing', { status: 404, body: 'Not Found' }],
+    ['malformed', { status: 200, body: '<!DOCTYPE html><html></html>' }],
+  ] as const)('returns None when the metadata is %s', ([, route]) =>
+    Effect.gen(function* () {
+      const { httpClient } = routedHttpClient({ [CLI_RELEASE_METADATA_URL]: route });
+
+      expect(yield* fetchLatestStableTagFromMetadata(httpClient)).toEqual(Option.none());
+    })
+  );
+});
+
+describe('fetchReleaseFromDownloadPath', () => {
+  const tag = '@composio/cli@0.6.5';
+  const base = `https://github.com/ComposioHQ/composio/releases/download/${encodeURIComponent(tag)}`;
+
+  it.effect('lists the assets checksums.txt names at their download URLs', () =>
+    Effect.gen(function* () {
+      const { httpClient, urls } = routedHttpClient({
+        [`${base}/checksums.txt`]: {
+          status: 200,
+          body: `${'a'.repeat(64)}  composio-darwin-aarch64.zip\n${'b'.repeat(64)}  composio-skill.zip\n`,
+        },
+      });
+
+      const release = yield* fetchReleaseFromDownloadPath({
+        githubConfig: {
+          apiBaseUrl: 'https://api.github.com',
+          owner: 'ComposioHQ',
+          repo: 'composio',
+        },
+        httpClient,
+        tag,
+      });
+
+      expect(release).toEqual(
+        Option.some({
+          tag_name: tag,
+          prerelease: false,
+          draft: false,
+          assets: ['composio-darwin-aarch64.zip', 'composio-skill.zip', 'checksums.txt'].map(
+            name => ({ name, browser_download_url: `${base}/${name}` })
+          ),
+        })
+      );
+      expect(urls).toEqual([`${base}/checksums.txt`]);
+    })
+  );
+
+  it.effect('returns None when the release has no checksums.txt', () =>
+    Effect.gen(function* () {
+      const { httpClient } = routedHttpClient({});
+
+      const release = yield* fetchReleaseFromDownloadPath({
+        githubConfig: {
+          apiBaseUrl: 'https://api.github.com',
+          owner: 'ComposioHQ',
+          repo: 'composio',
+        },
+        httpClient,
+        tag,
+      });
+
+      expect(release).toEqual(Option.none());
     })
   );
 });

@@ -3,6 +3,7 @@ import { HttpClient, HttpClientResponse } from 'effect/http';
 import { semverComparator } from 'src/effects/compare-semver';
 import { GITHUB_REPO, type CliReleaseChannel } from 'src/constants';
 import type { GitHubConfig } from 'src/config';
+import { parseChecksumsText } from 'src/utils/checksums';
 
 export const GitHubReleaseAsset = Schema.Struct({
   name: Schema.NonEmptyString,
@@ -67,6 +68,98 @@ export const releaseAssetDownloadUrl = ({
   tag: string;
 }): string =>
   `https://github.com/${githubConfig.owner}/${githubConfig.repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(assetName)}`;
+
+/**
+ * The latest stable CLI tag, kept on the `cli-release-metadata` branch by the stable release
+ * workflow (`.github/scripts/cli-release/update-release-metadata.sh`). Beta releases never
+ * move it. Served by raw.githubusercontent.com, outside the REST API's rate limit.
+ */
+export const CLI_RELEASE_METADATA_URL = `https://raw.githubusercontent.com/${GITHUB_REPO.OWNER}/${GITHUB_REPO.REPO}/cli-release-metadata/latest.txt`;
+
+const STABLE_CLI_RELEASE_TAG_PATTERN = /^@composio\/cli@\d+\.\d+\.\d+$/u;
+
+/**
+ * The tag `latest.txt` names, accepted as `install.sh` accepts it: a single line holding a
+ * stable `@composio/cli@X.Y.Z` tag, carriage returns and trailing newlines ignored.
+ */
+export const parseLatestStableReleaseMetadata = (body: string): Option.Option<string> => {
+  const content = body.replaceAll('\r', '').replace(/\n+$/u, '');
+  return !content.includes('\n') && STABLE_CLI_RELEASE_TAG_PATTERN.test(content)
+    ? Option.some(content)
+    : Option.none();
+};
+
+const isSuccessStatus = (status: number) => status >= 200 && status < 300;
+
+/**
+ * The latest stable tag from `latest.txt`, for the official source only (callers check
+ * `isOfficialReleaseSource`). None when the file is unreachable or malformed, so the caller
+ * falls back to the release API.
+ */
+export const fetchLatestStableTagFromMetadata = (
+  httpClient: HttpClient.HttpClient
+): Effect.Effect<Option.Option<string>> =>
+  Effect.gen(function* () {
+    const tag = yield* downloadText(httpClient, CLI_RELEASE_METADATA_URL).pipe(
+      Effect.map(Option.flatMap(parseLatestStableReleaseMetadata))
+    );
+    yield* Option.match(tag, {
+      onNone: () =>
+        Effect.logDebug('CLI release metadata is unavailable; using the GitHub release API'),
+      onSome: value => Effect.logDebug(`CLI release metadata names ${value}`),
+    });
+    return tag;
+  });
+
+/** The body of a 2xx response to a GET of `url`, or None when the request or status failed. */
+const downloadText = (
+  httpClient: HttpClient.HttpClient,
+  url: string
+): Effect.Effect<Option.Option<string>> =>
+  httpClient.get(url).pipe(
+    Effect.flatMap(response =>
+      isSuccessStatus(response.status)
+        ? Effect.map(response.text, Option.some)
+        : Effect.succeed(Option.none<string>())
+    ),
+    Effect.catch(() => Effect.succeed(Option.none<string>()))
+  );
+
+/**
+ * A release read from its download path alone: the assets its `checksums.txt` lists, each at
+ * its deterministic download URL. Official releases list every asset there, so it stands in
+ * for the release API's asset list. None when the manifest is unavailable or lists nothing.
+ */
+export const fetchReleaseFromDownloadPath = ({
+  githubConfig,
+  httpClient,
+  tag,
+}: {
+  githubConfig: GitHubRepoConfig;
+  httpClient: HttpClient.HttpClient;
+  tag: string;
+}): Effect.Effect<Option.Option<GitHubRelease>> =>
+  downloadText(
+    httpClient,
+    releaseAssetDownloadUrl({ assetName: 'checksums.txt', githubConfig, tag })
+  ).pipe(
+    Effect.map(
+      Option.flatMap((text): Option.Option<GitHubRelease> => {
+        const manifest = parseChecksumsText(text);
+        return manifest.size === 0
+          ? Option.none()
+          : Option.some({
+              tag_name: tag,
+              prerelease: tag.includes('-'),
+              draft: false,
+              assets: [...manifest.keys(), 'checksums.txt'].map(assetName => ({
+                name: assetName,
+                browser_download_url: releaseAssetDownloadUrl({ assetName, githubConfig, tag }),
+              })),
+            });
+      })
+    )
+  );
 
 const GITHUB_API_HEADERS = { accept: 'application/vnd.github+json' } as const;
 
@@ -137,7 +230,13 @@ const releaseApiStatusError = ({
 
 export const CLI_RELEASE_TAG_PATTERN = /^@composio\/cli@\d+\.\d+\.\d+.*$/;
 
-const GitHubReleaseByTag = Schema.Struct({ assets: GitHubReleaseAssets });
+// Lenient where a mirror may omit fields: only the assets are required.
+const GitHubReleaseByTag = Schema.Struct({
+  tag_name: Schema.optional(Schema.NonEmptyString),
+  prerelease: Schema.optional(Schema.Boolean),
+  draft: Schema.optional(Schema.Boolean),
+  assets: GitHubReleaseAssets,
+});
 
 export const fetchCliReleaseByTag = ({
   githubConfig,
@@ -174,6 +273,7 @@ export const fetchCliReleaseByTag = ({
     }
 
     return yield* HttpClientResponse.schemaBodyJson(GitHubReleaseByTag)(releaseResponse).pipe(
+      Effect.map((release): GitHubRelease => ({ ...release, tag_name: release.tag_name ?? tag })),
       Effect.mapError(
         cause =>
           new CliReleaseResolutionError({
