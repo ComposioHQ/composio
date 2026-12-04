@@ -14,6 +14,12 @@ The agent searches for relevant tools, authenticates if needed, and executes the
 
 Know the exact tools upfront? The [direct tools preset](/docs/sessions/loading-tools#direct-tools-preset) returns them directly from `session.tools()` with no search step, while keeping session auth, connected accounts, and the workbench.
 
+## Customize tools in the SDK
+
+Pass modifiers to `session.tools()` to change the schemas your agent sees or intercept calls to the loaded tools. In TypeScript, `SessionMetaToolOptions` combines `modifySchema` with the `beforeExecute` and `afterExecute` callbacks from `SessionExecuteMetaModifiers`. Both execution callbacks receive the `sessionId`. In Python, pass a `modifiers` list with functions decorated with `@schema_modifier`, `@before_execute`, or `@after_execute`.
+
+To fetch the session's meta tools and preloaded app tools as raw schemas, pass the session ID to `composio.tools.getRawToolRouterSessionTools()` in TypeScript or `composio.tools.get_raw_tool_router_meta_tools()` in Python. These methods return schemas without provider wrapping and accept optional schema modifiers.
+
 ## Direct tools preset
 
 The direct tools preset preloads every tool allowed by session filters into the session's tool list and disables session meta tools by default. Use it for specialized agents with a narrow tool set that don't need dynamic tool discovery, in-chat auth, or workbench helpers.
