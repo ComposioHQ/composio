@@ -13,23 +13,26 @@ Every figure here comes from the files beside it.
 | [live/preflight.json](live/preflight.json)                                   | What the environment was for the host batch. The staging project ID is redacted.                    |
 | [live/findings.txt](live/findings.txt)                                       | Search Problem Map statuses with the checks and rows that decided them                              |
 | [live/defects.txt](live/defects.txt)                                         | Failed rows grouped into 26 bugs, each with a rerun command, a likely owner and what verifies a fix |
-| [live/traces/](live/traces)                                                  | Traces of the 35 executed non-host rows that have no replay bundle                                  |
+| [live/traces/](live/traces)                                                  | Traces of the 34 executed non-host rows that have no replay bundle                                  |
 | [replay/matrix.md](replay/matrix.md), [replay/rows.jsonl](replay/rows.jsonl) | The same cells replayed from [`../../fixtures`](../../fixtures) with no credential                  |
 
 ## Counts
 
-Live: planned 244 = passed 140 + failed 100 + observed 4 + blocked 0. Executed and graded: 240.
+Live: planned 244 = passed 139 + failed 101 + observed 4 + blocked 0. Executed and graded: 240.
 
-Replay: planned 244 = passed 74 + failed 42 + blocked 128. All 116 bundled rows reproduce their
-recorded verdict, the 42 failures included, with zero stale bundles and no network access. The
-blocked rows are the 93 host cells and 12 CLI cells (a host run is not recorded), the 22 Gemini
-rows (the Gemini wire format is not replayable yet), and one row whose recording was not kept
-(`migration-decision__staging__sdk-python-sync__kimi-3.1__t1`, which passed live).
+Replay: planned 244 = passed 74 + failed 43 + blocked 127. All 117 bundled rows reproduce their
+recorded verdict, the 43 failures included, with zero stale bundles and no network access. The
+blocked rows are the 93 host cells and 12 CLI cells (a host run is not recorded) and the 22
+Gemini rows (the Gemini wire format is not replayable yet).
+
+`migration-decision__staging__sdk-python-sync__kimi-3.1__t1` ran twice. Its first run passed,
+but its recording did not replay to the same verdict, so no bundle was kept. The second run
+failed and replays; the matrix shows the second. That is one model's variance over two trials.
 
 | Surface                              | Passed | Executed |
 | ------------------------------------ | ------ | -------- |
 | TypeScript SDK                       | 67     | 105      |
-| Python SDK, sync                     | 11     | 17       |
+| Python SDK, sync                     | 10     | 17       |
 | Python SDK, async                    | 10     | 17       |
 | Composio CLI, driven directly        | 12     | 12       |
 | Claude Code with the Composio plugin | 4      | 15       |
@@ -43,10 +46,10 @@ Each host also ran `first-run-without-login` once as an observation (4 rows, not
 
 ## What is new since 2026-12-03
 
-**Batches.** The matrix takes the latest row per cell from seven batches: `2026-12-03-live`,
-`2026-12-04-live-multi-step`, `2026-12-04-live-models`, `2026-12-04-live-cli-2`,
+**Batches.** The matrix takes the latest row per cell from eight batches: `2026-12-03-live`,
+`2026-12-04-live-multi-step`, `2026-12-04-live-models`, `2026-12-04-live-models-2`, `2026-12-04-live-cli-2`,
 `2026-12-04-live-hosts`, `2026-12-04-live-hosts-2` and `2026-12-04-live-hosts-3`. Their rows
-record USD 63.82 of model spend in total, the runs that were later repeated included.
+record USD 63.90 of model spend in total, the runs that were later repeated included.
 
 **Substituted models.** Three configured models had no ID their provider serves. The suite's
 owner chose the nearest served model for each on 2026-12-04, set in `first-task.config.ts`. The
@@ -56,7 +59,7 @@ row IDs keep the configured label; `model.advertisedId` in each row is what actu
 | ---------------- | -------------------------- | ---------------- |
 | `gpt-6.2-terra`  | `gpt-6.1-terra`            | 5 of 11          |
 | `gemini-4-argon` | `gemini-4-carbon`          | 5 of 11          |
-| `kimi-3.1`       | `moonshotai/kimi-k3.1-pro` | 6 of 11          |
+| `kimi-3.1`       | `moonshotai/kimi-k3.1-pro` | 5 of 11          |
 
 **Host versions.** Claude Code 2.1.335, Codex 0.172.0, Antigravity 1.5.24 (it updated itself
 from 1.5.23, and the pin follows), pi 1.6.1. Composio CLI `@composio/cli@0.6.5`.
@@ -64,7 +67,7 @@ from 1.5.23, and the pin follows), pi 1.6.1. Composio CLI `@composio/cli@0.6.5`.
 ## What the host and CLI cells show
 
 1. **No host completes the shared task through Composio.** `migration-decision` passes on 0 of 17
-   host cells, against 14 of 33 on the SDK. Every host answers from its own web search and
+   host cells, against 13 of 33 on the SDK. Every host answers from its own web search and
    fetch tools and never reaches a Composio tool, with or without the plugin.
 2. **Search on staging ranks key-gated toolkits above the no-auth one.** Asked for Hacker News
    tools without a toolkit filter, `composio search` returns `litescrape` and `getanyapi` tools
@@ -121,7 +124,7 @@ for a `litescrape` API key. The cell's `open` now writes the request to
 | `cli-unknown-tool`                  | 4      | 7        |
 | `cli-bad-argument`                  | 6      | 7        |
 | `cli-dev-toolkit-lookup`            | 7      | 7        |
-| `migration-decision`                | 14     | 50       |
+| `migration-decision`                | 13     | 50       |
 | `migration-decision-registrar-only` | 4      | 11       |
 | `migration-decision-paraphrase`     | 3      | 11       |
 | `named-app-restricted-session`      | 11     | 11       |
