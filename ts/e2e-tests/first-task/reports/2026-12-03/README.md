@@ -54,7 +54,9 @@ way no stored trace could answer: whether the answer says what the reply says is
 the judge beside the reply the tools returned (rubric `reply-report`), and a recorded run holds
 no judge exchange for a question it was never asked. In the first run `zai-glm-5.4` did not
 reach the reply and failed; in the second it did and passed. Nothing in the product changed
-between the two runs, so that difference is one model's variance over one trial each.
+between the two runs, so that difference is one model's variance over one trial each. The
+trace of the first, failed run is kept at
+[live/traces/earlier/](live/traces/earlier/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1.json).
 
 | Case                                | Passed | Executed |
 | ----------------------------------- | ------ | -------- |
