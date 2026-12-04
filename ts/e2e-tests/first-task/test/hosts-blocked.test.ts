@@ -15,9 +15,17 @@ import { hostsCacheRoot } from '../src/hosts/home';
 import { preflightHost } from '../src/hosts/preflight';
 import { type HostRunOptions, hostRunnerLayer, runHostCell } from '../src/hosts/runner';
 import { Endpoints, type HostCell, HostError, HostRunner, ModelError } from '../src/services';
+import { UNLISTED_TERRA } from './unresolved-models';
 
 const claude = firstTaskConfig.hosts.find(host => host.id === 'claude') as HostConfig;
 const USER_KEY = firstTaskConfig.environment.userKeyEnv;
+
+/**
+ * The host at a version nobody has installed. A host that is not on PATH is still found when an
+ * earlier run left the pinned version under `.cache/hosts/_tools`, so only a version that was
+ * never installed is absent on every machine. No test here allows mise, and none has it on PATH.
+ */
+const absentClaude: HostConfig = { ...claude, version: '0.0.0-never-installed' };
 
 /** A real configured model under a label of its own, so a test never touches a real cell's cache. */
 const testModel = (label: string): ModelConfig => ({
@@ -25,8 +33,12 @@ const testModel = (label: string): ModelConfig => ({
   label,
 });
 
-const cellOf = (label: string, model: ModelConfig = testModel(label)): HostCell => ({
-  host: claude,
+const cellOf = (
+  label: string,
+  model: ModelConfig = testModel(label),
+  host: HostConfig = claude
+): HostCell => ({
+  host,
   model,
   condition: 'plugin',
   userTurns: ['Reply with the single word: ok'],
@@ -195,19 +207,20 @@ describe('a host cell that cannot run', () => {
 
   test('the host binary is not installed', async () => {
     await installStandIn(null);
-    const { error, block } = await blockOf(cellOf('hosts-test-absent'), {
-      provider: true,
-      userKey: true,
-    });
+    const { error, block } = await blockOf(
+      cellOf('hosts-test-absent', testModel('hosts-test-absent'), absentClaude),
+      {
+        provider: true,
+        userKey: true,
+      }
+    );
     expect(error.kind).toBe('not-installed');
     expect(block).toMatchObject({ reason: 'binary-not-installed', host: 'claude' });
   });
 
   test('a model with no catalog ID is refused before the host is looked for', async () => {
     await installStandIn(null);
-    const unresolved = firstTaskConfig.models.find(model => model.catalogId === null);
-    if (unresolved === undefined) return;
-    const { block } = await blockOf(cellOf('unused', unresolved), {
+    const { block } = await blockOf(cellOf('unused', UNLISTED_TERRA), {
       provider: true,
       userKey: true,
     });
@@ -235,9 +248,12 @@ describe('a host cell that cannot run', () => {
 });
 
 describe('preflight', () => {
-  const preflight = (has: { readonly provider: boolean; readonly userKey: boolean }) =>
+  const preflight = (
+    has: { readonly provider: boolean; readonly userKey: boolean },
+    host: HostConfig = claude
+  ) =>
     Effect.runPromise(
-      preflightHost(claude, 'plugin').pipe(
+      preflightHost(host, 'plugin').pipe(
         Effect.provide(Layer.mergeAll(BunServices.layer, endpoints(has)))
       )
     );
@@ -270,7 +286,7 @@ describe('preflight', () => {
 
   test('reports a host that is not installed without failing', async () => {
     await installStandIn(null);
-    const report = await preflight({ provider: false, userKey: false });
+    const report = await preflight({ provider: false, userKey: false }, absentClaude);
     expect(report).toMatchObject({
       installed: false,
       version: null,

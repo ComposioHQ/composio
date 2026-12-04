@@ -81,6 +81,11 @@ const orSetupFailure =
       cause instanceof HostError ? cause : setupFailed(host, step, String(cause))
     );
 
+/** The programs a CLI or an agent starts to show a page: macOS `open`, Linux `xdg-open`. */
+export const BROWSER_OPENERS = ['open', 'xdg-open'] as const;
+/** Where a cell's `open` writes what it was asked to show, one request per line, under the logs. */
+export const BROWSER_LOG = 'browser-open.log';
+
 /**
  * Creates a directory of this run's own under `.cache/hosts/<cell>`, plus a working directory
  * outside the repository. Nothing that exists is reused or removed, so runs that share a cell
@@ -126,6 +131,16 @@ export const createLayout = (
       config,
     ]) {
       yield* fs.makeDirectory(directory, { recursive: true });
+    }
+    // `composio link`, `composio login` and a tool that needs a connection open a browser, and an
+    // agent may do the same. A cell runs as the developer, so that page would open on their
+    // screen and ask them for an account. The cell's `open` records the request and opens nothing.
+    for (const opener of BROWSER_OPENERS) {
+      yield* fs.writeFileString(
+        `${layout.bin}/${opener}`,
+        `#!/bin/sh\nprintf '%s\\n' "$*" >> ${shellQuote(`${layout.logs}/${BROWSER_LOG}`)}\nexit 0\n`
+      );
+      yield* fs.chmod(`${layout.bin}/${opener}`, 0o755);
     }
     return layout;
   }).pipe(orSetupFailure(host, 'clean-home'));
@@ -203,10 +218,16 @@ export const locateHostBinary = (
   options: { readonly allowMise: boolean }
 ): Effect.Effect<LocatedBinary, HostError, Platform> =>
   Effect.gen(function* () {
-    const onPath = onParentPath(host.binary);
-    if (onPath !== null) return { path: onPath, source: 'path' as const };
-    // An earlier run's mise install is reused without starting mise again.
     const fs = yield* FileSystem.FileSystem;
+    const onPath = onParentPath(host.binary);
+    if (onPath !== null) {
+      // A mise shim is mise itself under the tool's name. It runs the tool only where the
+      // developer's mise config activates it, which a cell's clean home never does, so a shim
+      // is not the binary: the pinned version is installed through mise below instead.
+      const real = yield* fs.realPath(onPath).pipe(Effect.orElseSucceed(() => onPath));
+      if (!/(^|\/)mise$/.test(real)) return { path: onPath, source: 'path' as const };
+    }
+    // An earlier run's mise install is reused without starting mise again.
     const installed = `${toolsRoot}/mise-data/installs/${host.binary}/${host.version}`;
     for (const candidate of [`${installed}/${host.binary}`, `${installed}/bin/${host.binary}`]) {
       if (yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false))) {
@@ -421,6 +442,69 @@ export const publishedInstallCommand = (condition: HostCondition): string => {
  * that have no plugin, where setup finds nothing to do), the documented opt-out for
  * `no-plugin`. The installer script is fetched once and piped to `sh`, as the docs show.
  */
+const OrgList = Schema.fromJsonString(
+  Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.optional(Schema.String) }))
+);
+
+/**
+ * Chooses the organisation the CLI works in, which `composio login` asks a person to do in the
+ * browser. A user key in the environment authenticates the CLI and selects no organisation, and
+ * every command that needs a project then stops at "No current org configured". The cell takes
+ * the key's organisation when it has exactly one, with the published `orgs switch`, which
+ * writes the choice into the cell's own home. A logged-out cell is left as it is.
+ */
+export const selectOrg = (params: {
+  readonly layout: HostLayout;
+  readonly host: HostConfig;
+  readonly composio: ComposioTarget;
+}): Effect.Effect<string | null, HostError, Platform> =>
+  Effect.gen(function* () {
+    const { layout, host, composio } = params;
+    if (composio.userKey === null) return null;
+    const env = { ...baseEnvironment(layout, host.id), ...composioEnvironment(composio) };
+    const listed = yield* runStep(host.id, 'composio-orgs-list', {
+      command: 'composio',
+      args: ['orgs', 'list'],
+      env,
+      cwd: layout.work,
+      timeoutSeconds: 60,
+    });
+    const json = listed.stdout.split('\n').find(line => line.trimStart().startsWith('[')) ?? '';
+    const orgs = yield* Effect.option(Schema.decodeUnknownEffect(OrgList)(json));
+    if (listed.exitCode !== 0 || Option.isNone(orgs)) {
+      return yield* setupFailed(
+        host.id,
+        'composio-orgs-list',
+        `\`composio orgs list\` exited ${listed.exitCode} and listed no organisation`,
+        tail(listed.stderr || listed.stdout, 300)
+      );
+    }
+    const [only, ...others] = orgs.value;
+    if (only === undefined || others.length > 0) {
+      return yield* setupFailed(
+        host.id,
+        'composio-orgs-list',
+        `the user key belongs to ${orgs.value.length} organisations; the cell needs exactly one to choose without a person`
+      );
+    }
+    const switched = yield* runStep(host.id, 'composio-orgs-switch', {
+      command: 'composio',
+      args: ['orgs', 'switch', '--org-id', only.id],
+      env,
+      cwd: layout.work,
+      timeoutSeconds: 60,
+    });
+    if (switched.exitCode !== 0) {
+      return yield* setupFailed(
+        host.id,
+        'composio-orgs-switch',
+        `\`composio orgs switch\` exited ${switched.exitCode}`,
+        tail(switched.stderr || switched.stdout, 300)
+      );
+    }
+    return only.id;
+  });
+
 export const installCli = (params: {
   readonly layout: HostLayout;
   readonly host: HostConfig;

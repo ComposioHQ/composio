@@ -18,7 +18,7 @@ import {
   type OperationResult,
   runCliDirect,
 } from '../hosts/cli-direct';
-import { createLayout, installCli } from '../hosts/home';
+import { createLayout, installCli, selectOrg } from '../hosts/home';
 import { SHELL } from '../hosts/trace';
 import type { PlannedCell } from '../plan';
 import { blockedRow, notRunRow, type RowContext } from '../rows';
@@ -171,6 +171,7 @@ const driveCliDirect = (
     };
     const layout = yield* createLayout(host.id, `cli-direct-${operation}`);
     const cli = yield* installCli({ layout, host, condition, composio });
+    yield* selectOrg({ layout, host, composio });
     const report = yield* runCliDirect({ layout, host: host.id, composio, only: [operation] });
     return {
       report,

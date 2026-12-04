@@ -23,7 +23,7 @@ import {
 } from './blocked';
 import { CONDITION_ARTIFACTS, pluginLoadedOf } from './condition';
 import { type ComposioTarget, hostEnvironment, type NamedSecret, scrubber } from './environment';
-import { createLayout, installCli, linkHostBinary, onParentPath } from './home';
+import { createLayout, installCli, linkHostBinary, onParentPath, selectOrg } from './home';
 import {
   conditionDifferences,
   inventoryArtifacts,
@@ -206,6 +206,7 @@ export const runHostCell = (
     };
     const before = yield* takeInventory(layout, host);
     const cli = yield* installCli({ layout, host, condition, composio });
+    yield* selectOrg({ layout, host, composio });
     const after = yield* takeInventory(layout, host);
     // The installer exited 0; whether it left the plugin as published is checked before any model is paid for.
     const fault = pluginSetupFault(condition, host.plugin?.id ?? null, after);
