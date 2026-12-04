@@ -4,6 +4,13 @@ description: Run Anchor Browser through Composio Instant for each of your users,
 keywords: [browser agent, browser automation, instant, anchor browser, live view, profiles, python, typescript]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 Anchor Browser runs one blocking agent task in a browser session and saves sign-ins in a named profile. This page is part of [Run browser agents with Instant](/examples/browser-agents-instant). Before you start, follow [Set up the project](/examples/browser-agents-instant#set-up-the-project) there: turn on Instant, install the SDK, and set `COMPOSIO_API_KEY` and `COMPOSIO_USER_ID`.
 
 The script opens a browser for one user, runs a small task on `https://example.com`, prints the result, and then cleans up everything it created. Every script starts with a `run()` helper that executes one tool on the user's Instant account and raises if the call fails; the API scripts use an equivalent `call` helper and a `trap` that cleans up on exit. If a call fails, read [Errors you may see](/examples/browser-agents-instant#errors-you-may-see).
@@ -23,6 +30,62 @@ The script opens a browser for one user, runs a small task on `https://example.c
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+
+from composio import AsyncComposio
+
+
+async def main() -> None:
+    async with AsyncComposio() as composio:
+        session = await composio.create(
+            user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["anchor_browser"]
+        )
+
+        async def run(slug: str, arguments: dict) -> dict:
+            result = await session.execute(
+                slug, arguments=arguments, account="instant_account"
+            )
+            if result.result_type != "completed":
+                raise RuntimeError(f"{slug} failed: {result.error}")
+            return result.data
+
+        browser = await run("ANCHOR_BROWSER_START_BROWSER_SESSION", {"timeout_minutes": 5})
+        session_id = browser["id"]
+        print("Live view:", browser["live_url"])
+        profile_name = f"{os.environ['COMPOSIO_USER_ID']}-profile"
+        profile_created = False
+        try:
+            # First session for this user: save its browser as their profile.
+            await run(
+                "ANCHOR_BROWSER_CREATE_PROFILE",
+                {"name": profile_name, "session_id": session_id},
+            )
+            profile_created = True
+            task = await run(
+                "ANCHOR_BROWSER_PERFORM_WEB_TASK",
+                {
+                    "prompt": "Open https://example.com and return the page title.",
+                    "sessionId": session_id,
+                    "max_steps": 3,
+                },
+            )
+            print(task["status"], task["result"])
+        finally:
+            try:
+                await run("ANCHOR_BROWSER_END_BROWSER_SESSION", {"session_id": session_id})
+            finally:
+                if profile_created:
+                    await run("ANCHOR_BROWSER_DELETE_PROFILE", {"name": profile_name})
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python title="anchor.py"
 import os
 
@@ -71,6 +134,8 @@ finally:
         if profile_created:
             run("ANCHOR_BROWSER_DELETE_PROFILE", {"name": profile_name})
 ```
+</Tab>
+</Tabs>
 
 </Tab>
 <Tab value="TypeScript">

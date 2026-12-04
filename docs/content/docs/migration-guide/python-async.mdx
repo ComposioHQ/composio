@@ -31,7 +31,7 @@ pip install composio==1.0.0.dev10
 
 This is a prerelease, not the stable minimum version. Install the provider package for your framework too. Async tool execution requires a compatible provider. Use its async runner, such as `await Runner.run(...)` for OpenAI Agents, instead of `Runner.run_sync(...)`.
 
-The Python tab has an **Async** and **Sync** toggle. Async is the default. Your mode choice follows you across converted examples and page reloads. TypeScript and API preferences keep their existing values. Pages without a toggle still show their existing Python examples.
+The Python tab has an **Async** and **Sync** toggle. Async is the default. Your mode choice follows you across examples and page reloads. TypeScript and API preferences keep their existing values.
 
 ## Migrate your calls
 
@@ -39,15 +39,15 @@ The async client uses the same `composio` distribution and follows the same API 
 
 The merged client uses these calls:
 
-| Operation | Sync call | Async call |
+| Operation | Async call | Sync call |
 | --- | --- | --- |
-| Open a client | `Composio(...)` | `async with AsyncComposio(...) as composio:` |
-| Create a session | `composio.create(user_id="user_123")` | `await composio.create(user_id="user_123")` |
-| Attach to a session | `composio.use(session_id)` | `await composio.use(session_id)` |
-| Get framework tools | `session.tools()` | `await session.tools()` |
-| Authorize a toolkit | `session.authorize("gmail")` | `await session.authorize("gmail")` |
-| Wait for authorization | `connection_request.wait_for_connection()` | `await connection_request.wait_for_connection()` |
-| Execute a tool | `session.execute(tool_slug=..., arguments=...)` | `await session.execute(tool_slug=..., arguments=...)` |
+| Open a client | `async with AsyncComposio(...) as composio:` | `Composio(...)` |
+| Create a session | `await composio.create(user_id="user_123")` | `composio.create(user_id="user_123")` |
+| Attach to a session | `await composio.use(session_id)` | `composio.use(session_id)` |
+| Get framework tools | `await session.tools()` | `session.tools()` |
+| Authorize a toolkit | `await session.authorize("gmail")` | `session.authorize("gmail")` |
+| Wait for authorization | `await connection_request.wait_for_connection()` | `connection_request.wait_for_connection()` |
+| Execute a tool | `await session.execute(tool_slug=..., arguments=...)` | `session.execute(tool_slug=..., arguments=...)` |
 
 Client construction stays synchronous. Use `async with` to close the client when its work finishes, or call `await composio.aclose()` during application shutdown. Use one async client per application event loop.
 
@@ -63,3 +63,9 @@ When you migrate a framework integration, use the framework's async execution pa
 4. Verify provider callbacks, authorization, tool results, and error handling before switching the rest of your application.
 
 Follow the [SDK changelog](/reference/changelog) for stable release availability. Start with the **Async** option in the [Quickstart](/docs/quickstart) after installing an async build. The **Sync** option supports existing applications on `composio==0.35.1`.
+
+## Partial examples
+
+Async fragments in the docs use `await` inside an async function. Reuse your open `AsyncComposio` client and session, and keep the client open until provider callbacks and tool execution finish. Use `async with AsyncComposio() as composio` to close it automatically.
+
+Operations that only inspect local data, register tools, or verify webhook signatures remain synchronous with both clients. Their Async and Sync examples may be identical.

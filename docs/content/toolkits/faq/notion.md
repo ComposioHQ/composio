@@ -69,9 +69,32 @@ It depends on the integration type. OAuth apps (public) let users select which p
 
 With Composio-managed Notion credentials, the webhook ingress endpoint is already provisioned, so just create the trigger. If you bring your own Notion OAuth app, the verification flow runs in reverse from Slack's: Notion sends a verification token to the ingress endpoint, and you paste that token back into Notion to finalize.
 
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to remove sync in SDK v1. Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async).
+
 ### Create the endpoint
 
 #### Python
+
+##### Async
+
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        endpoint = await composio.webhooks.endpoints.create(
+            toolkit_slug="notion",
+            client_id="YOUR_NOTION_OAUTH_CLIENT_ID",
+        )
+        print(endpoint.root.id, endpoint.root.webhook_url)
+
+
+asyncio.run(main())
+```
+
+##### Sync
 
 ```python
 from composio import Composio
@@ -83,6 +106,8 @@ endpoint = composio.webhooks.endpoints.create(
 )
 print(endpoint.root.id, endpoint.root.webhook_url)
 ```
+
+<!-- end-python-modes -->
 
 #### TypeScript
 
@@ -114,6 +139,27 @@ Replace `we_123` with the saved endpoint ID and read the token:
 
 #### Python
 
+##### Async
+
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        endpoint = await composio.webhooks.endpoints.get("we_123")
+        token = endpoint.data.get("webhook_signing_secret") if endpoint.data is not None else None
+        if token is None:
+            raise RuntimeError("Notion has not sent a verification token yet")
+        print(token)
+
+
+asyncio.run(main())
+```
+
+##### Sync
+
 ```python
 from composio import Composio
 
@@ -124,6 +170,8 @@ if token is None:
     raise RuntimeError("Notion has not sent a verification token yet")
 print(token)
 ```
+
+<!-- end-python-modes -->
 
 #### TypeScript
 

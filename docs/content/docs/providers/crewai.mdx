@@ -4,6 +4,13 @@ description: Build an agent with CrewAI and enable it to use %TOOLKIT_COUNT% app
 keywords: [crewai]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 {/* code-example: single-language-page reason="CrewAI has no TypeScript SDK; composio_crewai is Python-only" */}
 
 The CrewAI provider turns Composio tools into CrewAI [`BaseTool`](https://docs.crewai.com/concepts/tools) objects that execute themselves. You connect an account, fetch the tools, pass them to an `Agent`, and CrewAI runs the task end to end.
@@ -33,6 +40,44 @@ OPENAI_API_KEY=xxxxxxxxx
 <Step>
 **Create session and run**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from crewai import Agent, Crew, Task
+from composio import AsyncComposio
+from composio_crewai import CrewAIProvider
+
+
+async def main():
+    async with AsyncComposio(provider=CrewAIProvider()) as composio:
+        # Create a session for your user
+        session = await composio.create(user_id="user_123")
+        tools = await session.tools()
+
+        agent = Agent(
+            role="Email Agent",
+            goal="Send emails on behalf of the user",
+            backstory="You are an AI agent that sends emails using Gmail.",
+            tools=tools,
+            llm="gpt-5.2",
+        )
+
+        task = Task(
+            description="Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'",
+            agent=agent,
+            expected_output="Confirmation that the email was sent",
+        )
+
+        crew = Crew(agents=[agent], tasks=[task])
+        result = await asyncio.to_thread(crew.kickoff)
+        print(result)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from crewai import Agent, Crew, Task
 from composio import Composio
@@ -62,6 +107,8 @@ crew = Crew(agents=[agent], tasks=[task])
 result = crew.kickoff()
 print(result)
 ```
+</Tab>
+</Tabs>
 </Step>
 </Steps>
 
@@ -75,9 +122,18 @@ The provider preserves whether an optional argument was omitted or explicitly se
 
 When validation fails, the tool does not raise. It returns a structured result instead:
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 {"successful": False, "error": "<validation message>", "data": None}
 ```
+</Tab>
+<Tab value="Sync">
+```python
+{"successful": False, "error": "<validation message>", "data": None}
+```
+</Tab>
+</Tabs>
 
 Check `successful` in your task output rather than wrapping calls in `try`/`except`.
 

@@ -4,6 +4,13 @@ description: Diagnose user ID, status, and auth config mismatches, then reconnec
 keywords: [user id, user_id, reconnect, connected account not found, NoActiveConnection, is_enabled_for_tool_router, dashboard, playground]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 A session only sees connected accounts that match its project and its `user_id`. An account can show as active in the dashboard and still be invisible to your session if it was created under a different user ID or auth config.
 
 ## How the pieces fit
@@ -21,11 +28,22 @@ Look up the account by its ID (`ca_...`, shown in the dashboard) and read its `u
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+account = await composio.connected_accounts.get("ca_123")
+
+print(account.user_id, account.status, account.auth_config.id)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 account = composio.connected_accounts.get("ca_123")
 
 print(account.user_id, account.status, account.auth_config.id)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -65,12 +83,24 @@ Enable the Tool Router flag on an auth config you created:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+await composio.auth_configs.update(
+    "ac_your_config",
+    options={"type": "custom", "is_enabled_for_tool_router": True},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 composio.auth_configs.update(
     "ac_your_config",
     options={"type": "custom", "is_enabled_for_tool_router": True},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -99,6 +129,26 @@ Create a session for your application's user ID, then authorize the toolkit from
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.create(
+    user_id="user_123",
+    auth_configs={"gmail": "ac_your_config"},
+)
+
+connection_request = await session.authorize("gmail")
+print(connection_request.redirect_url)  # Send the user here
+
+await connection_request.wait_for_connection(60)
+
+# Confirm the session sees the account
+for toolkit in (await session.toolkits(is_connected=True)).items:
+    account = toolkit.connection and toolkit.connection.connected_account
+    print(toolkit.slug, account.id if account else None)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.create(
     user_id="user_123",
@@ -115,6 +165,8 @@ for toolkit in session.toolkits(is_connected=True).items:
     account = toolkit.connection and toolkit.connection.connected_account
     print(toolkit.slug, account.id if account else None)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

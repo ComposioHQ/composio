@@ -4,6 +4,13 @@ description: Check whether Composio provides the OAuth app for a toolkit or you 
 keywords: [managed OAuth, OAuth app, auth config, client credentials, toolkit list]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 Composio can provide the OAuth app that your users authorize when they connect a toolkit. You do not need to register an OAuth app or supply its client ID and client secret.
 
 <Callout type="info">
@@ -69,6 +76,23 @@ Fetch the toolkit and read its managed auth schemes (`composio_managed_auth_sche
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        toolkit = await composio.toolkits.get("gmail")
+        print(toolkit.composio_managed_auth_schemes)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -76,6 +100,8 @@ composio = Composio()
 toolkit = composio.toolkits.get("gmail")
 print(toolkit.composio_managed_auth_schemes)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

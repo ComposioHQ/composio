@@ -3,6 +3,8 @@ title: "MCP"
 description: "MCP (Model Control Protocol) class. Provides enhanced MCP server operations  This matches the TypeScript ExperimentalMCP class functionality."
 ---
 
+Examples prefer `AsyncComposio`. Sync remains supported and is not deprecated today. Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Pass your open client or session to partial example functions. Signatures on this page describe this specific class.
+
 <Callout type="warn" title="Deprecated">
 Use a session's MCP endpoint instead: `composio.create(user_id, mcp=True)` returns a session that exposes `session.mcp.url` / `session.mcp.headers`. MCP is now opt-in per session; this standalone `composio.mcp` server-management API is kept only for backwards compatibility. Prefer the session MCP endpoint; do not generate new code against `composio.mcp`. See https://docs.composio.dev/docs/sessions-via-mcp
 </Callout>
@@ -32,6 +34,49 @@ def create(name: str, toolkits: List[Union[ConfigToolkit, str]], manually_manage
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    # Using toolkit configuration objects with auth
+    server = await composio.mcp.create(
+        'personal-mcp-server',
+        toolkits=[
+            {
+                'toolkit': 'github',
+                'auth_config_id': 'ac_xyz',
+            },
+            {
+                'toolkit': 'slack',
+                'auth_config_id': 'ac_abc',
+            },
+        ],
+        allowed_tools=['GITHUB_CREATE_AN_ISSUE', 'GITHUB_LIST_REPOS', 'SLACK_SEND_MESSAGE'],
+        manually_manage_connections=False
+    )
+
+    # Using simple toolkit names (most common usage)
+    server = await composio.mcp.create(
+        'simple-mcp-server',
+        toolkits=['composio_search', 'text_to_pdf'],
+        allowed_tools=['COMPOSIO_SEARCH_DUCK_DUCK_GO_SEARCH', 'TEXT_TO_PDF_CONVERT_TEXT_TO_PDF']
+    )
+
+    # Using all tools from toolkits (default behavior)
+    server = await composio.mcp.create(
+        'all-tools-server',
+        toolkits=['composio_search', 'text_to_pdf']
+        # allowed_tools=None means all tools from these toolkits
+    )
+
+    # Get server instance for a user
+    mcp = await server.generate('user_12345', None)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Using toolkit configuration objects with auth
 server = composio.mcp.create(
@@ -67,6 +112,8 @@ server = composio.mcp.create(
 # Get server instance for a user
 mcp = server.generate('user_12345', None)
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -96,6 +143,24 @@ def list(page_no: int | None = ..., limit: int | None = ..., toolkits: str | Non
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    # List all servers
+    all_servers = await composio.mcp.list()
+
+    # List with pagination
+    paged_servers = await composio.mcp.list(page_no=2, limit=5)
+
+    # Filter by toolkit
+    github_servers = await composio.mcp.list(toolkits='github', name='personal')
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # List all servers
 all_servers = composio.mcp.list()
@@ -106,6 +171,8 @@ paged_servers = composio.mcp.list(page_no=2, limit=5)
 # Filter by toolkit
 github_servers = composio.mcp.list(toolkits='github', name='personal')
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -125,6 +192,22 @@ def get(server_id: str)
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    server = await composio.mcp.get('mcp_12345')
+
+    print(server['name'])  # "My Personal MCP Server"
+    print(server['allowed_tools'])  # ["GITHUB_CREATE_AN_ISSUE", "SLACK_SEND_MESSAGE"]
+    print(server['toolkits'])  # ["github", "slack"]
+    print(server['server_instance_count'])  # 3
+```
+</Tab>
+<Tab value="Sync">
 ```python
 server = composio.mcp.get('mcp_12345')
 
@@ -133,6 +216,8 @@ print(server['allowed_tools'])  # ["GITHUB_CREATE_AN_ISSUE", "SLACK_SEND_MESSAGE
 print(server['toolkits'])  # ["github", "slack"]
 print(server['server_instance_count'])  # 3
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -156,6 +241,39 @@ def update(server_id: str, name: str | None = ..., toolkits: List[Union[ConfigTo
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    # Update server name only
+    updated_server = await composio.mcp.update(
+        'mcp_12345',
+        name='My Updated MCP Server'
+    )
+
+    # Update toolkits and tools
+    server_with_new_tools = await composio.mcp.update(
+        'mcp_12345',
+        toolkits=['github', 'slack'],
+        allowed_tools=['GITHUB_CREATE_AN_ISSUE', 'SLACK_SEND_MESSAGE']
+    )
+
+    # Update with auth configs
+    server_with_auth = await composio.mcp.update(
+        'mcp_12345',
+        toolkits=[
+            {'toolkit': 'github', 'auth_config_id': 'auth_abc123'},
+            {'toolkit': 'slack', 'auth_config_id': 'auth_def456'}
+        ],
+        allowed_tools=['GITHUB_CREATE_AN_ISSUE', 'SLACK_SEND_MESSAGE'],
+        manually_manage_connections=False
+    )
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Update server name only
 updated_server = composio.mcp.update(
@@ -181,6 +299,8 @@ server_with_auth = composio.mcp.update(
     manually_manage_connections=False
 )
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -204,6 +324,23 @@ def delete(server_id: str) -> Dict[str, Any]
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    # Delete a server
+    result = await composio.mcp.delete('mcp_12345')
+
+    if result['deleted']:
+        print(f"Server {result['id']} has been successfully deleted")
+    else:
+        print(f"Failed to delete server {result['id']}")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Delete a server
 result = composio.mcp.delete('mcp_12345')
@@ -213,6 +350,8 @@ if result['deleted']:
 else:
     print(f"Failed to delete server {result['id']}")
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -238,6 +377,24 @@ def generate(user_id: str, mcp_config_id: str, manually_manage_connections: bool
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    mcp = await composio.mcp.generate(
+        'user_12345',
+        'mcp_67890',
+        manually_manage_connections=False
+    )
+
+    print(mcp['url'])  # Server URL for the user
+    print(mcp['allowed_tools'])  # Available tools
+```
+</Tab>
+<Tab value="Sync">
 ```python
 mcp = composio.mcp.generate(
     'user_12345',
@@ -248,6 +405,8 @@ mcp = composio.mcp.generate(
 print(mcp['url'])  # Server URL for the user
 print(mcp['allowed_tools'])  # Available tools
 ```
+</Tab>
+</Tabs>
 
 ---
 

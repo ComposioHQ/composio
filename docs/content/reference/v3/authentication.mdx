@@ -4,6 +4,13 @@ description: How to authenticate with Composio APIs using project and organizati
 keywords: [API authentication, API key, x-api-key, x-org-api-key, Composio authentication, authorization]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 Every Composio API request authenticates with an API key. Send the key in a request header and Composio resolves it to your project or organization.
 
 ## Project API key
@@ -24,12 +31,30 @@ Include your API key in the request header:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        print(await composio.client.get("/api/v3/tools", cast_to=object))
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
 composio = Composio()
 print(composio.client.get("/api/v3/tools", cast_to=object))
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -49,22 +74,48 @@ curl -X GET https://backend.composio.dev/api/v3/tools \
 
 For organization-level endpoints:
 
-The Python SDK also requires `COMPOSIO_API_KEY` to initialize. These raw calls explicitly send the organization header for the historical v3 route.
+The Python SDK also requires `COMPOSIO_API_KEY` to initialize. For this historical v3 route, select organization authentication through the client options.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+from composio import AsyncComposio
+from composio_client import OrganizationAuth
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        client = composio.client.with_options(auth=OrganizationAuth(os.environ["COMPOSIO_ORG_API_KEY"]))
+        projects = await client.get(
+            "/api/v3/org/owner/project/list",
+            cast_to=object,
+        )
+        print(projects)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import os
 from composio import Composio
+from composio_client import OrganizationAuth
 
 composio = Composio()
-projects = composio.client.get(
+client = composio.client.with_options(auth=OrganizationAuth(os.environ["COMPOSIO_ORG_API_KEY"]))
+projects = client.get(
     "/api/v3/org/owner/project/list",
     cast_to=object,
-    headers={"x-api-key": None, "x-org-api-key": os.environ["COMPOSIO_ORG_API_KEY"]},
 )
 print(projects)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

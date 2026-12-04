@@ -4,6 +4,13 @@ description: Build an agent with Gemini or Google ADK and enable it to use %TOOL
 keywords: [gemini, google generative ai, google genai, google adk, agent development kit]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 The Google provider formats Composio tools for [Gemini](https://ai.google.dev/) and the [Google Agent Development Kit (ADK)](https://google.github.io/adk-docs/). Pick the tab that matches your setup.
 
 <IntegrationTabs tabs={[
@@ -60,6 +67,38 @@ GOOGLE_API_KEY=xxxxxxxxx
 {/* code-example: no-api reason="Gemini function-calling loop with the Composio Google provider" */}
 <Tabs groupId="language" items={["Python", "TypeScript"]} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from composio_gemini import GeminiProvider
+from google import genai
+from google.genai import types
+
+
+async def main():
+    async with AsyncComposio(provider=GeminiProvider()) as composio:
+        client = genai.Client().aio
+
+        # Create a session for your user
+        session = await composio.create(user_id="user_123")
+        tools = await session.tools()
+
+        config = types.GenerateContentConfig(tools=tools)
+        chat = client.chats.create(model="gemini-4-neon", config=config)
+
+        # Automatic Function Calling executes tool calls inside the chat loop
+        response = await chat.send_message(
+            "Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'"
+        )
+        print(response.text)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio_gemini import GeminiProvider
@@ -82,6 +121,8 @@ response = chat.send_message(
 )
 print(response.text)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 {/* TODO: remove the `@errors: 2345` twoslash marker below once docs/package.json resolves @composio/google >= 0.12.0 (session-aware executeToolCall). The pin needs a manual range bump — ^0.11.1 does not admit this minor release. */}
@@ -180,6 +221,58 @@ GOOGLE_API_KEY=xxxxxxxxx
 {/* code-example: no-api reason="Google ADK agent loop with the Composio Google ADK provider" */}
 <Tabs groupId="language" items={["Python", "TypeScript"]} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from composio_google_adk import GoogleAdkProvider
+from google.adk.agents import Agent
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
+from google.genai import types
+
+
+async def main():
+    async with AsyncComposio(provider=GoogleAdkProvider()) as composio:
+        # Create a session for your user
+        session = await composio.create(user_id="user_123")
+        tools = await session.tools()
+
+        agent = Agent(
+            name="email_agent",
+            model="gemini-4-neon",
+            instruction="You are an AI agent that sends emails using Gmail.",
+            tools=tools,
+        )
+
+        session_service = InMemorySessionService()
+        adk_session = await session_service.create_session(
+            app_name="email_agent",
+            user_id="user_123",
+            session_id="session_1",
+        )
+        runner = Runner(
+            agent=agent,
+            app_name="email_agent",
+            session_service=session_service,
+        )
+
+        content = types.Content(
+            role="user",
+            parts=[types.Part(text="Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'")],
+        )
+
+        events = runner.run_async(user_id="user_123", session_id="session_1", new_message=content)
+        async for event in events:
+            if event.is_final_response() and event.content and event.content.parts:
+                print(event.content.parts[0].text)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio_google_adk import GoogleAdkProvider
@@ -223,6 +316,8 @@ for event in events:
     if event.is_final_response() and event.content and event.content.parts:
         print(event.content.parts[0].text)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 {/* TODO: remove the `@errors: 2307` twoslash marker below once docs/package.json pins a published @composio/google-adk. */}

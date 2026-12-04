@@ -9,6 +9,13 @@ related:
     description: "A worked example: clone a PR into a sandbox you own and post one grounded review."
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 A **local sandbox** runs your agent's code in your own infrastructure instead of Composio's hosted [remote sandbox](/docs/sandbox/remote), so code execution never leaves your security boundary.
 
 <LocalSandboxBoundary />
@@ -62,6 +69,8 @@ The API ships under the `experimental_` prefix and the `@composio/experimental/w
 `helperSource` is a Python module your agent imports. It exposes the same helpers the [remote sandbox](/docs/sandbox/remote#built-in-helpers) runs, with the same signatures, so the agent calls tools without knowing that execution is local:
 
 {/* code-example: single-language reason="helperSource is a Python module that runs inside the sandbox; no TypeScript helper exists" */}
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 from composio_helper import run_composio_tool, invoke_llm, web_search
 
@@ -70,6 +79,18 @@ response, error = run_composio_tool(
     {"owner": "composiohq", "repo": "composio", "pull_number": 1},
 )
 ```
+</Tab>
+<Tab value="Sync">
+```python
+from composio_helper import run_composio_tool, invoke_llm, web_search
+
+response, error = run_composio_tool(
+    "GITHUB_GET_A_PULL_REQUEST",
+    {"owner": "composiohq", "repo": "composio", "pull_number": 1},
+)
+```
+</Tab>
+</Tabs>
 
 Every `run_composio_tool` call routes back through the Tool Router under the session's connections, so auth and discovery stay managed.
 

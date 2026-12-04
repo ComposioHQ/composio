@@ -4,6 +4,13 @@ description: List, enable, disable, and delete trigger instances
 keywords: [manage triggers, enable, disable, delete, discover]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 After a trigger is created, you manage it over its lifecycle: list active instances, pause one with `disable()`, bring it back with `enable()`, or remove it for good with `delete()`.
 
 ## Listing active triggers
@@ -12,6 +19,34 @@ List the trigger instances you've created. Results are cursor-paginated.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        active = await composio.triggers.list_active(
+            connected_account_ids=["ca_def456"],
+        )
+
+        for trigger in active.items:
+            print(f"{trigger.id} ({trigger.trigger_name}) - disabled: {trigger.disabled_at is not None}")
+
+        # Paginate with cursor
+        if active.next_cursor:
+            next_page = await composio.triggers.list_active(
+                connected_account_ids=["ca_def456"],
+                cursor=active.next_cursor,
+            )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -31,6 +66,8 @@ if active.next_cursor:
         cursor=active.next_cursor,
     )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -87,6 +124,17 @@ Pause a trigger temporarily without deleting it:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Disable a trigger
+await composio.triggers.disable(trigger_id="ti_abcd123")
+
+# Re-enable when needed
+await composio.triggers.enable(trigger_id="ti_abcd123")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Disable a trigger
 composio.triggers.disable(trigger_id="ti_abcd123")
@@ -94,6 +142,8 @@ composio.triggers.disable(trigger_id="ti_abcd123")
 # Re-enable when needed
 composio.triggers.enable(trigger_id="ti_abcd123")
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -130,9 +180,18 @@ Permanently remove a trigger instance:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+await composio.triggers.delete(trigger_id="ti_abcd123")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 composio.triggers.delete(trigger_id="ti_abcd123")
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript

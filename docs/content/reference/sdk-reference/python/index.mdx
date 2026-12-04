@@ -7,6 +7,8 @@ description: "API reference for the Composio Python SDK"
 
 Complete API reference for the `composio` Python package.
 
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to remove sync in SDK v1. Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async).
+
 ## Installation
 
 <PackageInstall ecosystem="python" packages="composio" />
@@ -48,7 +50,8 @@ Complete API reference for the `composio` Python package.
 
 ## Quick Start
 
-### Async Python
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
 
 ```python
 import asyncio
@@ -71,7 +74,8 @@ async def main():
 asyncio.run(main())
 ```
 
-### Sync Python
+</Tab>
+<Tab value="Sync">
 
 ```python
 from composio import Composio
@@ -87,6 +91,9 @@ result = composio.tools.execute(
     version="20250909_00",
 )
 ```
+
+</Tab>
+</Tabs>
 
 ## Decorators
 

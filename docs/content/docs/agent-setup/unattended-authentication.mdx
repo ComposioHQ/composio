@@ -5,6 +5,13 @@ keywords: [unattended, autonomous coding agent, agent login, API key, headless, 
 llmGuardrails: none
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 Use a credential already available to your workspace to authenticate without a browser. For an SDK integration or a REST API request, use a project API key.
 
 <Callout type="warn" title="Agent signup is unavailable">
@@ -38,6 +45,27 @@ First, verify the project key against a tool that needs no connected account. Th
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        result = await composio.client.post(
+            "/api/v3.1/tools/execute/HACKERNEWS_GET_USER",
+            cast_to=object,
+            body={"arguments": {"username": "pg"}},
+        )
+        print(result)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -49,6 +77,8 @@ result = composio.client.post(
 )
 print(result)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

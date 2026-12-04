@@ -3,6 +3,8 @@ title: "Tools"
 description: "Tools class definition  This class is used to manage tools in the Composio SDK. It provides methods to list, get, and execute tools.  Generic Param..."
 ---
 
+Examples prefer `AsyncComposio`. Sync remains supported and is not deprecated today. Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Pass your open client or session to partial example functions. Signatures on this page describe this specific class.
+
 ## Methods
 
 ### get_raw_composio_tool_by_slug()
@@ -74,6 +76,39 @@ def get_raw_tool_router_meta_tools(session_id: str, modifiers: 'Modifiers' | Non
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+async def main():
+    async with AsyncComposio() as composio:
+        tools_model = composio.tools
+
+        # Get meta tools for a session
+        meta_tools = await tools_model.get_raw_tool_router_meta_tools("session_123")
+        print(meta_tools)
+
+        # Get meta tools with schema modifiers
+        from composio import schema_modifier
+
+        @schema_modifier
+        def modify_schema(tool: str, toolkit: str, schema):
+            # Customize the schema
+            schema.description = f"Modified: {schema.description}"
+            return schema
+
+        meta_tools = await tools_model.get_raw_tool_router_meta_tools(
+            "session_123",
+            modifiers=[modify_schema]
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -98,6 +133,8 @@ meta_tools = tools_model.get_raw_tool_router_meta_tools(
     modifiers=[modify_schema]
 )
 ```
+</Tab>
+</Tabs>
 
 ---
 

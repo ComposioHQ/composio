@@ -4,6 +4,13 @@ description: Control your agent's tool calls before a tool runs and after it ret
 keywords: [hooks, tool execution hooks, session hooks, webhook, session webhook, before_execute, after_execute, fallback_action, guardrails]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 Tool execution hooks let you intercept the tool calls your agent makes and the results it gets back. Hooks run before or after a tool call. You can use them to block unwanted tool calls, or to modify a tool's arguments and results.
 
 <Callout type="info">
@@ -14,6 +21,27 @@ You configure hooks on a session, by passing a `hooks` parameter when you create
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.create(
+    user_id="user_123",
+    hooks=[
+        {
+            "id": "no_pricing_to_customers",
+            "type": "before_execute",
+            "applies_to": {"toolkits": ["gmail"]},
+            "handler": {
+                "type": "condition_check",
+                "condition": "Sharing internal pricing with anyone outside acme.com",
+                "action": "block",
+            },
+        },
+    ],
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.create(
     user_id="user_123",
@@ -31,6 +59,8 @@ session = composio.create(
     ],
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -123,6 +153,25 @@ If you execute the tool yourself with `session.execute()`, the result shows whic
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+result = await session.execute(
+    "GMAIL_SEND_EMAIL",
+    arguments={
+        "recipient_email": "jane@customer.com",
+        "subject": "Pricing",
+        "body": "Our internal floor price is $40 per seat.",
+    },
+)
+
+print(result.result_type)   # 'blocked'
+print(result.error)         # 'Blocked by session policy'
+print(getattr(result, "block_reason", None))  # {'type': 'request_blocked', 'hook_id': 'no_pricing_to_customers'}
+print(getattr(result, "hook_results", None))  # [{'id': 'no_pricing_to_customers', 'status': 'evaluated', 'outcome': 'block'}]
+```
+</Tab>
+<Tab value="Sync">
 ```python
 result = session.execute(
     "GMAIL_SEND_EMAIL",
@@ -138,6 +187,8 @@ print(result.error)         # 'Blocked by session policy'
 print(getattr(result, "block_reason", None))  # {'type': 'request_blocked', 'hook_id': 'no_pricing_to_customers'}
 print(getattr(result, "hook_results", None))  # [{'id': 'no_pricing_to_customers', 'status': 'evaluated', 'outcome': 'block'}]
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -199,9 +250,18 @@ To change a session's hooks, pass a new `hooks` list to `session.update()`. The 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+await session.update(hooks=[...])  # every hook you want to keep
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session.update(hooks=[...])  # every hook you want to keep
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

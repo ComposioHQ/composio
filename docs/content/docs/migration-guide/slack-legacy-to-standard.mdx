@@ -4,6 +4,13 @@ description: Create a Slack auth config on the Standard managed app, reconnect e
 keywords: [migrate, slack, managed app, standard, legacy, managed_app_id, reconnect, slack marketplace, rate limits]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 Slack has two Composio managed apps. Slack has approved Standard, gives it higher rate limits, and shows no Marketplace warning when users connect. Legacy is not approved by Slack and gets lower rate limits, but it receives every Slack trigger. See [Slack managed apps](/toolkits/managed-auth#slack-managed-apps) for the full comparison.
 
 Use this guide to move your users from Legacy to Standard. Legacy connections keep working while you switch, so you can move users on your own schedule.
@@ -113,6 +120,46 @@ A session pointed at Standard asks an existing Legacy user to connect again. To 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        STANDARD_CONFIG = "ac_your_standard_slack_config"
+        LEGACY_CONFIG = "ac_your_legacy_slack_config"
+
+
+        async def has_active_connection(user_id: str, auth_config_id: str) -> bool:
+            accounts = await composio.connected_accounts.list(
+                user_ids=[user_id],
+                auth_config_ids=[auth_config_id],
+                statuses=["ACTIVE"],
+            )
+            return len(accounts.items) > 0
+
+
+        async def slack_auth_config_for(user_id: str) -> str:
+            if await has_active_connection(user_id, STANDARD_CONFIG):
+                return STANDARD_CONFIG
+            if await has_active_connection(user_id, LEGACY_CONFIG):
+                return LEGACY_CONFIG
+            return STANDARD_CONFIG
+
+
+        session = await composio.create(
+            user_id="user_123",
+            auth_configs={"slack": await slack_auth_config_for("user_123")},
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -144,6 +191,8 @@ session = composio.create(
     auth_configs={"slack": slack_auth_config_for("user_123")},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -208,6 +257,26 @@ Ask each existing user to connect again, for example with an in-app banner or at
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        request = await composio.connected_accounts.link(
+            user_id="user_123",
+            auth_config_id="ac_your_standard_slack_config",
+            callback_url="https://your-app.com/connections/callback",
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -218,6 +287,8 @@ request = composio.connected_accounts.link(
     callback_url="https://your-app.com/connections/callback",
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -258,6 +329,50 @@ Triggers stay attached to the Legacy connected account. List them and create eac
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        NOT_ON_STANDARD = {
+            "SLACK_CHANNEL_MESSAGE_RECEIVED",
+            "SLACK_DIRECT_MESSAGE_RECEIVED",
+            "SLACK_RECEIVE_BOT_MESSAGE",
+            "SLACK_RECEIVE_MESSAGE",
+        }
+
+        new_trigger_ids = {}
+        cursor = None
+        while True:
+            page = await composio.triggers.list_active(
+                connected_account_ids=["ca_old_legacy_account"],
+                cursor=cursor,
+            )
+            for trigger in page.items:
+                if trigger.trigger_name in NOT_ON_STANDARD:
+                    continue
+                new_trigger = await composio.triggers.create(
+                    slug=trigger.trigger_name,
+                    connected_account_id="ca_new_standard_account",
+                    trigger_config=trigger.trigger_config,
+                    # A fallback to polling is left for Composio to decide again
+                    type=None if trigger.fallback_reason else trigger.type,
+                    polling_interval=trigger.polling_interval,
+                )
+                new_trigger_ids[trigger.id] = new_trigger.trigger_id
+            cursor = page.next_cursor
+            if not cursor:
+                break
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -293,6 +408,8 @@ while True:
     if not cursor:
         break
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -356,6 +473,24 @@ Expect duplicate events while both triggers are enabled. Once events arrive from
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        # Old trigger IDs from the map you saved above
+        for old_trigger_id in ["ti_old_trigger"]:
+            await composio.triggers.disable(trigger_id=old_trigger_id)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -365,6 +500,8 @@ composio = Composio()
 for old_trigger_id in ["ti_old_trigger"]:
     composio.triggers.disable(trigger_id=old_trigger_id)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

@@ -4,6 +4,13 @@ description: Restrict which tools an agent can run in each session, and see wher
 keywords: [per-action permissions, action-level authorization, least privilege, restrict tools per session, tool allowlist, tool denylist, permissions, governance, authorization]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 A connected account holds a user's credentials for an app. A session decides which actions an agent can take with those credentials. You set the session's policy with toolkit, tool, and [hint](/docs/governance/tool-hints) filters, and the Composio backend checks it on every Composio tool call made through the session. A tool the policy blocks never reaches the app's API. [Local tools](/docs/extending-sessions/local-tools-and-toolkits) run in your own process and need their own checks.
 
 Permissions in Composio sit at four layers. Each one answers a different question:
@@ -23,6 +30,36 @@ This example uses Hacker News, which needs no connected account, so you can run 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from composio_client import BadRequestError
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.create(
+            user_id="user_123",
+            toolkits=["hackernews"],
+            tools={"hackernews": {"enable": ["HACKERNEWS_GET_USER"]}},
+        )
+
+        allowed = await session.execute("HACKERNEWS_GET_USER", arguments={"username": "pg"})
+        print(allowed.result_type)  # completed
+
+        try:
+            await session.execute("HACKERNEWS_GET_LATEST_POSTS", arguments={})
+        except BadRequestError as error:
+            print(error.message)
+            # 400 [Session Restriction] Tool 'HACKERNEWS_GET_LATEST_POSTS' is not enabled for this session. ...
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio_client import BadRequestError
@@ -44,6 +81,8 @@ except BadRequestError as error:
     print(error.message)
     # 400 [Session Restriction] Tool 'HACKERNEWS_GET_LATEST_POSTS' is not enabled for this session. ...
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

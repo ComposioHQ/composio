@@ -4,6 +4,13 @@ description: Build an agent with LangChain or LangGraph and enable it to use %TO
 keywords: [langchain, langgraph]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 The LangChain provider formats Composio tools for [LangChain](https://python.langchain.com/) and [LangGraph](https://langchain-ai.github.io/langgraph/) agents. Pick the tab that matches your setup.
 
 To use LangChain's `MCPAdapter`, follow the [Python MCP research agent example](/examples/python-mcp-agents). It connects to a hosted session endpoint and includes setup, execution, and cleanup.
@@ -50,6 +57,34 @@ OPENAI_API_KEY=xxxxxxxxx
 {/* code-example: no-api reason="LangChain agent integration via the Composio LangChain provider" */}
 <Tabs groupId="language" items={["Python", "TypeScript"]} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from composio_langchain import LangchainProvider
+from langchain.agents import create_agent
+from langchain_openai import ChatOpenAI
+
+
+async def main():
+    async with AsyncComposio(provider=LangchainProvider()) as composio:
+        llm = ChatOpenAI(model="gpt-5.2")
+
+        # Create a session for your user
+        session = await composio.create(user_id="user_123")
+        tools = await session.tools()
+
+        agent = create_agent(tools=tools, model=llm)
+        result = await agent.ainvoke({"messages": [("user", "Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'")]})
+
+        print(result["messages"][-1].content)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio_langchain import LangchainProvider
@@ -68,6 +103,8 @@ result = agent.invoke({"messages": [("user", "Send an email to john@example.com 
 
 print(result["messages"][-1].content)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -155,6 +192,34 @@ OPENAI_API_KEY=xxxxxxxxx
 **Create session and run**
 
 {/* code-example: single-language reason="LangGraph provider (composio_langgraph) is Python-only" */}
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from composio_langgraph import LanggraphProvider
+from langchain.agents import create_agent
+from langchain_openai import ChatOpenAI
+
+
+async def main():
+    async with AsyncComposio(provider=LanggraphProvider()) as composio:
+        llm = ChatOpenAI(model="gpt-5.2")
+
+        # Create a session for your user
+        session = await composio.create(user_id="user_123")
+        tools = await session.tools()
+
+        agent = create_agent(tools=tools, model=llm)
+        result = await agent.ainvoke({"messages": [("user", "Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'")]})
+
+        print(result["messages"][-1].content)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio_langgraph import LanggraphProvider
@@ -173,6 +238,8 @@ result = agent.invoke({"messages": [("user", "Send an email to john@example.com 
 
 print(result["messages"][-1].content)
 ```
+</Tab>
+</Tabs>
 </Step>
 </Steps>
 

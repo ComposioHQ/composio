@@ -4,6 +4,13 @@ description: Activate a trigger for a user so events start flowing
 keywords: [triggers, create trigger, trigger config]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 A trigger watches for one event (like `GITHUB_COMMIT_EVENT`) on one user's connected account. Create one, and events start flowing to your [subscription or webhook URL](/docs/setting-up-triggers/subscribing-to-events). For the bigger picture, see [Triggers](/docs/triggers).
 
 The user needs a [connected account](/docs/authentication) for the toolkit you want to monitor. See [Authentication](/docs/authentication) if you haven't set that up.
@@ -16,6 +23,24 @@ Each trigger type declares the config it needs. Check it before you create, so y
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        trigger_type = await composio.triggers.get_type("GITHUB_COMMIT_EVENT")
+        print(trigger_type.config)
+        # {"properties": {"owner": {...}, "repo": {...}}, "required": ["owner", "repo"]}
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -25,6 +50,8 @@ trigger_type = composio.triggers.get_type("GITHUB_COMMIT_EVENT")
 print(trigger_type.config)
 # {"properties": {"owner": {...}, "repo": {...}}, "required": ["owner", "repo"]}
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -51,6 +78,31 @@ Pass the user, the trigger slug, and the config the type requires.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        user_id = "user-id-123435"
+
+        # The user needs a connected account for this toolkit before this runs.
+        # Set it up first. See /docs/authentication.
+        trigger = await composio.triggers.create(
+            slug="GITHUB_COMMIT_EVENT",
+            user_id=user_id,
+            trigger_config={"owner": "your-repo-owner", "repo": "your-repo-name"},
+        )
+        print(f"Trigger created: {trigger.trigger_id}")
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -66,6 +118,8 @@ trigger = composio.triggers.create(
 )
 print(f"Trigger created: {trigger.trigger_id}")
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -100,6 +154,19 @@ If a user has more than one connected account for the toolkit, Composio uses the
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# The SDK overload omits the supported user_id + connected_account_id combination.
+trigger = await composio.triggers.create(  # type: ignore[call-overload]
+    slug="GITHUB_COMMIT_EVENT",
+    user_id=user_id,
+    connected_account_id="ca_def456",
+    trigger_config={"owner": "your-repo-owner", "repo": "your-repo-name"},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # The SDK overload omits the supported user_id + connected_account_id combination.
 trigger = composio.triggers.create(  # type: ignore[call-overload]
@@ -109,6 +176,8 @@ trigger = composio.triggers.create(  # type: ignore[call-overload]
     trigger_config={"owner": "your-repo-owner", "repo": "your-repo-name"},
 )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -142,6 +211,28 @@ Some trigger types, including the Gmail and Google Calendar triggers, can receiv
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        trigger = await composio.triggers.create(
+            slug="GMAIL_NEW_GMAIL_MESSAGE",
+            user_id="user-id-123435",
+            type="poll",
+            polling_interval=2,
+        )
+        print(trigger.type, trigger.polling_interval, trigger.fallback_reason)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -155,6 +246,8 @@ trigger = composio.triggers.create(
 )
 print(trigger.type, trigger.polling_interval, trigger.fallback_reason)
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript

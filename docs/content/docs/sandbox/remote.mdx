@@ -4,6 +4,13 @@ description: A persistent Python sandbox where your agent writes code, calls too
 keywords: [sandbox, remote sandbox, workbench, remote execution, bulk operations, data processing]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 The **sandbox** is a persistent Python environment where your agent writes and executes code. It has programmatic access to all Composio tools, plus helper functions for calling LLMs, uploading files, and making API requests. State persists across calls within a [session](/docs/sessions). Your agent runs code in it through the `COMPOSIO_REMOTE_WORKBENCH` meta tool, and shell commands through `COMPOSIO_REMOTE_BASH_TOOL`.
 
 <Callout title="Renamed from workbench">
@@ -78,6 +85,22 @@ The files API ships under `session.experimental`, so the surface may change in a
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.create(user_id="user_123")
+
+# Upload a local file; the sandbox sees it at /mnt/files/sales.csv
+uploaded = await session.experimental.files.upload("./sales.csv")
+print(uploaded.sandbox_mount_prefix, uploaded.mount_relative_path)
+# /mnt/files sales.csv
+
+# After the agent writes a result in the sandbox, download it
+report = await session.experimental.files.download("/report.pdf")
+await report.save("./report.pdf")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.create(user_id="user_123")
 
@@ -90,6 +113,8 @@ print(uploaded.sandbox_mount_prefix, uploaded.mount_relative_path)
 report = session.experimental.files.download("/report.pdf")
 report.save("./report.pdf")
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

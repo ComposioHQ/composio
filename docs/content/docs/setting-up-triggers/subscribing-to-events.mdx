@@ -4,6 +4,13 @@ description: Get trigger events locally with an SDK subscription or in productio
 keywords: [webhooks, subscribe, parse, events, webhook payload, realtime, polling]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
+</Callout>
+
+
 Once a trigger is active, its events come to you as the same payload, whether you're testing locally or running in production. Develop against your local handler first, then point Composio at your production URL when you ship.
 
 ## Receive events locally
@@ -21,6 +28,28 @@ Under the hood `subscribe()` opens the WebSocket via [Pusher](https://pusher.com
 {/* code-example: no-api reason="subscribe() opens an SDK-managed realtime WebSocket; there is no REST call to stream events" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        subscription = await composio.triggers.subscribe()
+
+        @subscription.handle(trigger_id="your_trigger_id")
+        def handle_event(data):
+            print(f"Event received: {data}")
+
+        await subscription.wait_forever()
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -34,6 +63,8 @@ def handle_event(data):
 
 subscription.wait_forever()
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -58,6 +89,24 @@ Subscription failures (for example a rejected auth request) do not reject the `s
 {/* code-example: no-api reason="subscription error callbacks are client-side SDK hooks on the realtime WebSocket" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        subscription = await composio.triggers.subscribe(
+            on_subscription_error=lambda error: print("Trigger subscription failed:", error)
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -67,6 +116,8 @@ subscription = composio.triggers.subscribe(
     on_subscription_error=lambda error: print("Trigger subscription failed:", error)
 )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -124,6 +175,26 @@ Register your webhook URL once per project. Composio then `POST`s every trigger 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        subscription = await composio.triggers.set_webhook_subscription(
+            webhook_url="https://your-app.com/webhooks/composio",
+        )
+        print(f"Delivering events to {subscription['webhook_url']}")
+        # Store subscription['secret'] to verify signatures
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -135,6 +206,8 @@ subscription = composio.triggers.set_webhook_subscription(
 print(f"Delivering events to {subscription['webhook_url']}")
 # Store subscription['secret'] to verify signatures
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -179,6 +252,40 @@ In your handler, pass the incoming request to `parse()`. It returns the typed, n
 {/* code-example: no-api reason="parse() runs inside your webhook handler; it verifies and normalizes the incoming request in the SDK" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        @app.post("/webhooks/composio")
+        async def webhook_handler(request: Request):
+            # On async frameworks (FastAPI) read the raw body and pass body=/headers=.
+            # On sync frameworks (Flask, Django) you can pass the request directly.
+            # Use the raw body so the signature verifies. Omit verify_secret to skip it.
+            result = composio.triggers.parse(
+                body=await request.body(),
+                headers=request.headers,
+                verify_secret=os.environ["COMPOSIO_WEBHOOK_SECRET"],
+            )
+
+            if result["raw_payload"].get("type") == "composio.trigger.message":
+                event = result["payload"]
+                if event["trigger_slug"] == "GITHUB_COMMIT_EVENT":
+                    data = event["payload"]
+                    print(f"New commit by {data['author']}: {data['message']}")
+
+            return {"status": "ok"}
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import os
 from composio import Composio
@@ -204,6 +311,8 @@ async def webhook_handler(request: Request):
 
     return {"status": "ok"}
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -248,6 +357,24 @@ Each trigger type declares the shape of the `data` it sends. Inspect it before y
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        trigger_type = await composio.triggers.get_type("GITHUB_COMMIT_EVENT")
+        print(trigger_type.payload)
+        # {"properties": {"author": {...}, "id": {...}, "message": {...}, "timestamp": {...}, "url": {...}}}
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -257,6 +384,8 @@ trigger_type = composio.triggers.get_type("GITHUB_COMMIT_EVENT")
 print(trigger_type.payload)
 # {"properties": {"author": {...}, "id": {...}, "message": {...}, "timestamp": {...}, "url": {...}}}
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -340,6 +469,8 @@ Every request includes `webhook-signature`, `webhook-id`, and `webhook-timestamp
 {/* code-example: no-api reason="signature verification is local HMAC code in your webhook handler, not an API call" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 import hmac
 import hashlib
@@ -364,6 +495,34 @@ def verify_webhook(webhook_id: str, webhook_timestamp: str, body: str, signature
         "data": payload["data"],
     }
 ```
+</Tab>
+<Tab value="Sync">
+```python
+import hmac
+import hashlib
+import base64
+import json
+import os
+
+def verify_webhook(webhook_id: str, webhook_timestamp: str, body: str, signature: str) -> dict:
+    secret = os.getenv("COMPOSIO_WEBHOOK_SECRET", "")
+    signing_string = f"{webhook_id}.{webhook_timestamp}.{body}"
+    expected = base64.b64encode(
+        hmac.new(secret.encode(), signing_string.encode(), hashlib.sha256).digest()
+    ).decode()
+    received = signature.split(",", 1)[1] if "," in signature else signature
+    if not hmac.compare_digest(expected, received):
+        raise ValueError("Invalid webhook signature")
+
+    payload = json.loads(body)
+    # V3 payload
+    return {
+        "trigger_slug": payload["metadata"]["trigger_slug"],
+        "data": payload["data"],
+    }
+```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
