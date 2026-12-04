@@ -3,9 +3,11 @@
 import { useMemo, type ReactNode } from 'react';
 import type { Root } from 'fumadocs-core/page-tree';
 import { DocsLayout } from 'fumadocs-ui/layouts/docs';
+import { usePathname } from 'next/navigation';
 import { decorateSidebarBadges } from '@/lib/decorate-sidebar-badges';
 import { buildSidebarNavIndex } from '@/lib/sidebar-nav-index';
 import type { DocsProduct } from '@/lib/home-navigation';
+import { selectSectionPageTree } from '@/lib/section-page-tree';
 import { SidebarAnalytics } from './sidebar-analytics';
 import { useDocsProduct } from './docs-product-context';
 
@@ -23,13 +25,14 @@ function ProductDocsLayoutInner({
   newUrls,
 }: ProductDocsLayoutProps) {
   const { product } = useDocsProduct();
+  const pathname = usePathname();
   const tree = useMemo(
     () => decorateSidebarBadges(
-      trees[product],
+      selectSectionPageTree(trees[product], pathname),
       new Set(experimentalUrls),
       new Set(newUrls),
     ),
-    [experimentalUrls, newUrls, product, trees],
+    [experimentalUrls, newUrls, product, trees, pathname],
   );
   const navIndex = useMemo(() => buildSidebarNavIndex(tree), [tree]);
 

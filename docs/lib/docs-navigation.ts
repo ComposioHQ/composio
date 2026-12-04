@@ -42,6 +42,7 @@ export const DOCS_NAVIGATION: readonly DocsNavSection[] = [
       { text: 'Python SDK', url: '/reference/sdk-reference/python/composio' },
       { text: 'API reference (v3)', url: '/reference/v3' },
       { text: 'Migration and legacy', url: '/docs/migration-guide' },
+      { text: 'Changelog', url: '/reference/changelog' },
     ],
   },
   {
@@ -50,7 +51,6 @@ export const DOCS_NAVIGATION: readonly DocsNavSection[] = [
     text: 'Resources',
     links: [
       { text: 'Examples', url: '/examples' },
-      { text: 'Changelog', url: '/docs/changelog' },
     ],
     footerLinks: [
       { text: 'GitHub', url: 'https://github.com/composiohq/composio', external: true },
@@ -66,8 +66,7 @@ function within(pathname: string, prefix: string): boolean {
 
 /** More specific guide routes take precedence over their parent capability. */
 export function activeDocsSection(pathname: string): DocsNavId {
-  if (['/examples', '/docs/changelog'].some(prefix => within(pathname, prefix)))
-    return 'resources';
+  if (within(pathname, '/examples')) return 'resources';
   if (
     [
       '/docs/production-readiness',
@@ -82,6 +81,7 @@ export function activeDocsSection(pathname: string): DocsNavId {
   if (
     [
       '/reference',
+      '/docs/changelog',
       '/docs/migration-guide',
       '/docs/tools-direct',
       '/docs/auth-configuration',

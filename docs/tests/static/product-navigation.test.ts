@@ -189,7 +189,7 @@ describe('Docs product navigation', () => {
     );
     expect(securityStart).toBeGreaterThan(-1);
     const shipStart = platformTree.children.findIndex(
-      node => node.type === 'separator' && node.name === 'Ship',
+      node => node.type === 'separator' && node.name === 'Production',
     );
     expect(shipStart).toBeGreaterThan(-1);
     expect(platformTree.children.slice(shipStart + 1, securityStart)).toMatchObject([

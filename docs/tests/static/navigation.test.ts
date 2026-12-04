@@ -117,9 +117,9 @@ describe("Navigation - meta.json validity", () => {
     );
     // Changelog is an app route, rather than a page in an MDX collection.
     expect(
-      await exists(join(import.meta.dir, "../../app/(home)/docs/changelog/page.tsx")),
+      await exists(join(import.meta.dir, "../../app/(home)/reference/(v31)/changelog/page.tsx")),
     ).toBe(true);
-    knownUrls.add("/docs/changelog");
+    knownUrls.add("/reference/changelog");
 
     for (const link of destinations) {
       if (!link.url.startsWith("/")) continue;
@@ -137,7 +137,7 @@ describe("Navigation - meta.json validity", () => {
     expect(activeDocsSection("/docs/security-not-a-section")).toBe("learn");
     expect(activeDocsSection("/reference/v3/api-reference/tools")).toBe("reference");
     expect(activeDocsSection("/docs/tools-direct/executing-tools")).toBe("reference");
-    expect(activeDocsSection("/docs/changelog/2026/11/20")).toBe("resources");
+    expect(activeDocsSection("/docs/changelog/2026/11/20")).toBe("reference");
     expect(activeDocsSection("/examples")).toBe("resources");
     expect(activeDocsSection("/toolkits/gmail")).toBe("learn");
   });

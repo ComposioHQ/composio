@@ -159,7 +159,7 @@ export const DOCS_PRODUCTS = {
         ],
       },
       {
-        label: 'Build',
+        label: 'Core concepts',
         items: [
           { type: 'folder', path: 'sessions' },
           { type: 'page', url: '/docs/sessions-via-mcp' },
@@ -243,7 +243,7 @@ export const DOCS_PRODUCTS = {
         ],
       },
       {
-        label: 'Ship',
+        label: 'Production',
         items: [
           { type: 'page', url: '/docs/production-readiness' },
           { type: 'page', url: '/docs/authentication/white-labeling-authentication' },
