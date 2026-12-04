@@ -32,7 +32,11 @@ from composio.core.models._async_resources import (
     AsyncToolRouterSessionFilesMount,
 )
 from composio.core.models._async_tools import AsyncTools
-from composio.core.models._modifiers import Modifiers, apply_modifier_by_type
+from composio.core.models._modifiers import (
+    Modifiers,
+    apply_after_execute,
+    apply_before_execute,
+)
 from composio.core.models.base import (
     AsyncResource,
 )
@@ -109,7 +113,6 @@ from composio.core.models.tool_router_session_delete import (
     _delete_response,
 )
 from composio.core.models.tools import (
-    ToolExecuteParams,
     ToolExecutionResponse,
     ToolRouterSessionExecuteResponse,
     _serialize_arguments,
@@ -551,45 +554,51 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
     def _create_routing_execute_fn(
         self, tools_model: t.Any, modifiers: t.Optional["Modifiers"]
     ) -> t.Callable[..., t.Any]:
-        """Create an execute function that routes local/remote tools."""
+        """Route provider tool calls and apply execution modifiers."""
         backend_execute = self._tool_router_backend_execute(
             tools_model, modifiers=modifiers
         )
 
         async def routing_execute(slug: str, arguments: t.Dict) -> t.Dict:
             if slug == COMPOSIO_MULTI_EXECUTE_TOOL:
-                processed_arguments = arguments
-                if modifiers is not None:
-                    type_before: t.Literal["before_execute"] = "before_execute"
-                    params: ToolExecuteParams = {"arguments": arguments}
-                    modified = apply_modifier_by_type(
-                        modifiers=modifiers,
-                        toolkit="composio",
-                        tool=slug,
-                        type=type_before,
-                        request=params,
-                    )
-                    processed_arguments = modified.get("arguments", arguments)
                 result = await self._route_multi_execute(
-                    processed_arguments, tools_model
+                    apply_before_execute(
+                        modifiers,
+                        tool=slug,
+                        toolkit="composio",
+                        arguments=arguments,
+                    ),
+                    tools_model,
                 )
-                if modifiers is not None:
-                    type_after: t.Literal["after_execute"] = "after_execute"
-                    result = t.cast(
-                        t.Dict[str, t.Any],
-                        apply_modifier_by_type(
-                            modifiers=modifiers,
-                            toolkit="composio",
-                            tool=slug,
-                            type=type_after,
-                            response=t.cast(ToolExecutionResponse, result),
-                        ),
-                    )
-                return result
+                return t.cast(
+                    t.Dict[str, t.Any],
+                    apply_after_execute(
+                        modifiers,
+                        tool=slug,
+                        toolkit="composio",
+                        response=t.cast(ToolExecutionResponse, result),
+                    ),
+                )
             entry = find_custom_tool(self._custom_tools_map, slug)
             if entry:
+                toolkit = entry.toolkit or "custom"
+                result = await self._run_local(
+                    entry,
+                    apply_before_execute(
+                        modifiers,
+                        tool=entry.final_slug,
+                        toolkit=toolkit,
+                        arguments=arguments,
+                    ),
+                )
                 return t.cast(
-                    t.Dict[str, t.Any], await self._run_local(entry, arguments)
+                    t.Dict[str, t.Any],
+                    apply_after_execute(
+                        modifiers,
+                        tool=entry.final_slug,
+                        toolkit=toolkit,
+                        response=result,
+                    ),
                 )
             assert_unambiguous_custom_tool_slug(self._custom_tools_map, slug)
             return await backend_execute(slug, arguments)
@@ -629,31 +638,31 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
             async with limit:
                 return idx, await self._run_local(entry, parsed[idx]["arguments"])
 
-        async def remote(items: list) -> tuple[dict[str, t.Any] | None, str | None]:
-            if not remote_indices:
-                return None, None
-            async with limit:
-                try:
-                    execute = self._tool_router_backend_execute(tools_model)
-                    payload = {
-                        **input_args,
-                        "tools": [items[i] for i in remote_indices],
-                    }
-                    return await execute(COMPOSIO_MULTI_EXECUTE_TOOL, payload), None
-                except exceptions.ToolInputRequiredError:
-                    raise
-                except Exception as error:
-                    return None, str(error) or "Remote tool execution failed"
+        # A remote input request must reach the caller before any local handler runs.
+        remote_result: dict[str, t.Any] | None = None
+        remote_error_message: str | None = None
+        if remote_indices:
+            try:
+                execute = self._tool_router_backend_execute(tools_model)
+                payload = {
+                    **input_args,
+                    "tools": [tool_items[i] for i in remote_indices],
+                }
+                remote_result = await execute(COMPOSIO_MULTI_EXECUTE_TOOL, payload)
+            except exceptions.ToolInputRequiredError:
+                # An input request is not a per-tool failure: re-raise the original
+                # so the caller gets `input_requests` and `request_state`, and no
+                # local tool ran.
+                raise
+            except Exception as error:
+                remote_error_message = str(error) or "Remote tool execution failed"
 
-        # Let work already dispatched settle before surfacing an approval or failure.
-        # Otherwise an immediate retry could overlap the first batch's local callbacks.
         local_tasks = [
             asyncio.create_task(local(idx, entry)) for idx, entry in local_items
         ]
-        remote_task = asyncio.create_task(remote(tool_items))
-        await asyncio.gather(*local_tasks, remote_task, return_exceptions=True)
+        # Let sibling handlers settle before an input request or other error escapes.
+        await asyncio.gather(*local_tasks, return_exceptions=True)
         local_results = [task.result() for task in local_tasks]
-        remote_result, remote_error_message = remote_task.result()
         return _merge_multi_execute_results(
             parsed, local_results, remote_indices, remote_result, remote_error_message
         )

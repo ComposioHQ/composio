@@ -39,7 +39,12 @@ from composio.client.types import (
     session_config_history_params,
     session_config_history_response,
 )
-from composio.core.models._modifiers import Modifiers, apply_modifier_by_type
+from composio.core.models._modifiers import (
+    Modifiers,
+    apply_after_execute,
+    apply_before_execute,
+    apply_modifier_by_type,
+)
 from composio.core.models.connected_accounts import ConnectionRequest
 from composio.core.models.custom_tool import (
     find_custom_tool_map_entry_by_final_slug,
@@ -70,7 +75,6 @@ from composio.core.models.tool_router_session_delete import (
     delete_tool_router_session,
 )
 from composio.core.models.tools import (
-    ToolExecuteParams,
     ToolExecutionResponse,
     ToolRouterSessionExecuteResponse,
     require_execute_result,
@@ -731,56 +735,51 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
         tools_model: t.Any,
         modifiers: t.Optional["Modifiers"],
     ) -> t.Callable[..., t.Any]:
-        """Create an execute function that routes local/remote tools.
-
-        Applies before_execute/after_execute modifiers around the overall
-        COMPOSIO_MULTI_EXECUTE_TOOL call, consistent with the standard path.
-        """
+        """Route provider tool calls and apply execution modifiers."""
         backend_execute = self._tool_router_backend_execute(
             tools_model, modifiers=modifiers
         )
 
         def routing_execute(slug: str, arguments: t.Dict) -> t.Dict:
             if slug == COMPOSIO_MULTI_EXECUTE_TOOL:
-                # Apply before_execute modifiers
-                processed_arguments = arguments
-                if modifiers is not None:
-                    type_before: t.Literal["before_execute"] = "before_execute"
-                    params: ToolExecuteParams = {"arguments": arguments}
-                    modified = apply_modifier_by_type(
-                        modifiers=modifiers,
-                        toolkit="composio",
+                result = self._route_multi_execute(
+                    apply_before_execute(
+                        modifiers,
                         tool=slug,
-                        type=type_before,
-                        request=params,
-                    )
-                    processed_arguments = modified.get("arguments", arguments)
-
-                result = self._route_multi_execute(processed_arguments, tools_model)
-
-                # Apply after_execute modifiers
-                if modifiers is not None:
-                    type_after: t.Literal["after_execute"] = "after_execute"
-                    result = t.cast(
-                        t.Dict[str, t.Any],
-                        apply_modifier_by_type(
-                            modifiers=modifiers,
-                            toolkit="composio",
-                            tool=slug,
-                            type=type_after,
-                            response=t.cast(ToolExecutionResponse, result),
-                        ),
-                    )
-
-                return result
-            entry = find_custom_tool(self._custom_tools_map, slug)
-            if entry:
+                        toolkit="composio",
+                        arguments=arguments,
+                    ),
+                    tools_model,
+                )
                 return t.cast(
                     t.Dict[str, t.Any],
-                    execute_custom_tool(
-                        entry,
-                        arguments,
-                        t.cast(SessionContextImpl, self._session_context),
+                    apply_after_execute(
+                        modifiers,
+                        tool=slug,
+                        toolkit="composio",
+                        response=t.cast(ToolExecutionResponse, result),
+                    ),
+                )
+            entry = find_custom_tool(self._custom_tools_map, slug)
+            if entry:
+                toolkit = entry.toolkit or "custom"
+                result = execute_custom_tool(
+                    entry,
+                    apply_before_execute(
+                        modifiers,
+                        tool=entry.final_slug,
+                        toolkit=toolkit,
+                        arguments=arguments,
+                    ),
+                    t.cast(SessionContextImpl, self._session_context),
+                )
+                return t.cast(
+                    t.Dict[str, t.Any],
+                    apply_after_execute(
+                        modifiers,
+                        tool=entry.final_slug,
+                        toolkit=toolkit,
+                        response=result,
                     ),
                 )
             assert_unambiguous_custom_tool_slug(self._custom_tools_map, slug)
@@ -835,56 +834,43 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
         ctx = self._session_context
         assert ctx is not None
 
-        # Determine worker count (capped at MAX_PARALLEL_WORKERS)
-        num_tasks = len(local_items) + (1 if remote_indices else 0)
-        num_workers = min(MAX_PARALLEL_WORKERS, num_tasks)
-
-        with ThreadPoolExecutor(max_workers=num_workers) as pool:
-            # Submit local tool executions
-            local_futures = []
-            for idx, entry in local_items:
-                future = pool.submit(
-                    execute_custom_tool,
-                    entry,
-                    parsed[idx]["arguments"],
-                    ctx,
-                )
-                local_futures.append((idx, future))
-
-            # Submit remote batch (single call) if any
-            # No modifiers here — the outer routing_execute handles them
-            remote_future = None
-            if remote_indices:
-                remote_tool_items = [tool_items[i] for i in remote_indices]
-                remote_input = {**input_args, "tools": remote_tool_items}
-                execute_fn = self._tool_router_backend_execute(tools_model)
-                remote_future = pool.submit(
-                    execute_fn,
+        # A remote input request must reach the caller before any local handler runs.
+        remote_result: t.Optional[t.Dict[str, t.Any]] = None
+        remote_error_message: t.Optional[str] = None
+        if remote_indices:
+            remote_input = {
+                **input_args,
+                "tools": [tool_items[i] for i in remote_indices],
+            }
+            try:
+                remote_result = self._tool_router_backend_execute(tools_model)(
                     COMPOSIO_MULTI_EXECUTE_TOOL,
                     remote_input,
                 )
+            except exceptions.ToolInputRequiredError:
+                # An input request is not a per-tool failure: re-raise the original
+                # so the caller gets `input_requests` and `request_state`, and no
+                # local tool ran.
+                raise
+            except Exception as error:
+                # A transport failure must not discard local results, so it is
+                # surfaced as per-tool failures below (matches TS).
+                remote_error_message = str(error) or "Remote tool execution failed"
 
-            # Gather local results
-            local_results: t.List[t.Tuple[int, ToolExecutionResponse]] = []
-            for idx, future in local_futures:
+        num_workers = min(MAX_PARALLEL_WORKERS, len(local_items))
+        local_results: t.List[t.Tuple[int, ToolExecutionResponse]] = []
+        with ThreadPoolExecutor(max_workers=num_workers) as pool:
+            futures = [
+                (
+                    idx,
+                    pool.submit(
+                        execute_custom_tool, entry, parsed[idx]["arguments"], ctx
+                    ),
+                )
+                for idx, entry in local_items
+            ]
+            for idx, future in futures:
                 local_results.append((idx, future.result()))
-
-            # Gather remote result. A transport failure (exception from the
-            # backend call) must not discard completed local results, so it
-            # is captured here and surfaced as per-tool failures below
-            # (matches TS).
-            remote_result: t.Optional[t.Dict[str, t.Any]] = None
-            remote_error_message: t.Optional[str] = None
-            if remote_future:
-                try:
-                    remote_result = remote_future.result()
-                except exceptions.ToolInputRequiredError:
-                    # An input request is not a per-tool failure: re-raise it so
-                    # the caller gets `input_requests` and `request_state`.
-                    # Accepted: local tools in this batch already ran and their results are discarded.
-                    raise
-                except Exception as error:
-                    remote_error_message = str(error) or "Remote tool execution failed"
 
         return _merge_multi_execute_results(
             parsed, local_results, remote_indices, remote_result, remote_error_message

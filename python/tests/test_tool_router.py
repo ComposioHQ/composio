@@ -3429,7 +3429,8 @@ class TestCustomToolBodyRequiresUserInput:
 class TestMixedMultiExecuteRequiresUserInput:
     """A ``COMPOSIO_MULTI_EXECUTE_TOOL`` batch that mixes local and remote
     tools turns a raised backend error into per-tool failures. An input request
-    is not one: the caller needs the questions and the request state.
+    is not one: the caller needs the questions and the request state, and the
+    local half must not run before the caller approves the remote half.
     """
 
     def test_remote_half_input_required_raises(self):
@@ -3469,8 +3470,9 @@ class TestMixedMultiExecuteRequiresUserInput:
             tool["tool_slug"]
             for tool in json.loads(requests[0].content)["arguments"]["tools"]
         ] == ["GMAIL_SEND_EMAIL"]
-        # The local tool had already run; its result is discarded by the raise.
-        assert local_calls == [True]
+        # The remote half settles before any local invocation, so the unapproved
+        # write never happened.
+        assert local_calls == []
 
 
 _EXECUTED_ANSWERS = [

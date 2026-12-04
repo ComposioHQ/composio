@@ -953,7 +953,14 @@ describe('ToolRouterSession execution routing', () => {
     });
 
     it('should rethrow an input request from the remote half of a mixed batch', async () => {
-      const { executeFn, toolsInstance } = await setupMultiExecute(mockClient, [customToolHandle]);
+      const localWrite = vi.fn().mockResolvedValue({ local_result: true });
+      const writeHandle = createCustomTool('GET_USER_CONTEXT', {
+        name: 'Get user context',
+        description: 'Retrieve user preferences',
+        inputParams: z.object({ category: z.string() }),
+        execute: localWrite,
+      });
+      const { executeFn, toolsInstance } = await setupMultiExecute(mockClient, [writeHandle]);
 
       // What `executeSessionTool` throws when the API answers `input_required`.
       const inputRequired = new ComposioToolInputRequiredError('Tool COMPOSIO_MULTI_EXECUTE_TOOL', {
@@ -982,8 +989,8 @@ describe('ToolRouterSession execution routing', () => {
       assert(error instanceof ComposioToolInputRequiredError);
       expect(Object.keys(error.inputRequests)).toEqual(['approval_1']);
       expect(error.requestState).toBe('opaque-state-token');
-      // The local tool had already run; its result is discarded by the throw.
-      expect(localExecute).toHaveBeenCalledTimes(1);
+      // Nothing local ran: a write the user has not approved would be unrecoverable.
+      expect(localWrite).not.toHaveBeenCalled();
     });
 
     it('should recompute remote counters when local results are merged', async () => {
@@ -1165,7 +1172,7 @@ describe('ToolRouterSession execution routing', () => {
       expect(findResult(results, 'LOCAL_GET_USER_CONTEXT')).toBeDefined();
     });
 
-    it('should execute local and remote in parallel (not sequentially)', async () => {
+    it('should await the remote half before running local tools of a mixed batch', async () => {
       const callOrder: string[] = [];
 
       const slowLocalHandle = createCustomTool('SLOW_LOCAL', {
@@ -1189,7 +1196,7 @@ describe('ToolRouterSession execution routing', () => {
 
       toolsInstance.executeSessionTool.mockImplementation(async () => {
         callOrder.push('remote-start');
-        await new Promise(r => setTimeout(r, 50));
+        await new Promise(r => setTimeout(r, 10));
         callOrder.push('remote-end');
         return backendResponse([{ tool_slug: 'GMAIL_SEND_EMAIL', data: { sent: true } }]);
       });
@@ -1202,16 +1209,8 @@ describe('ToolRouterSession execution routing', () => {
         sync_response_to_workbench: false,
       });
 
-      const localStartIdx = callOrder.indexOf('local-start');
-      const remoteStartIdx = callOrder.indexOf('remote-start');
-      const localEndIdx = callOrder.indexOf('local-end');
-      const remoteEndIdx = callOrder.indexOf('remote-end');
-
-      expect(localStartIdx).toBeGreaterThanOrEqual(0);
-      expect(remoteStartIdx).toBeGreaterThanOrEqual(0);
-      expect(Math.max(localStartIdx, remoteStartIdx)).toBeLessThan(
-        Math.min(localEndIdx, remoteEndIdx)
-      );
+      // The approval guarantee costs the overlap: the remote half settles first.
+      expect(callOrder).toEqual(['remote-start', 'remote-end', 'local-start', 'local-end']);
     });
   });
 
