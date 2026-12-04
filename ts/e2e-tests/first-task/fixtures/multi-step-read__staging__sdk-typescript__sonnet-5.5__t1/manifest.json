@@ -3,7 +3,7 @@
   "rowId": "multi-step-read__staging__sdk-typescript__sonnet-5.5__t1",
   "case": {
     "id": "multi-step-read",
-    "sourceHash": "31be79b1f807ae18"
+    "sourceHash": "ff9d03a0e9de3ab2"
   },
   "model": {
     "label": "sonnet-5.5",
@@ -14,9 +14,9 @@
     "kind": "sdk",
     "entryPoint": "typescript"
   },
-  "userId": "first-task-59adc6e5b53aab313dda",
+  "userId": "first-task-674a6cb13500d51b6712",
   "reference": {
-    "fetchedAt": "2026-12-03T19:38:10.764Z",
+    "fetchedAt": "2026-12-04T03:08:36.620Z",
     "passages": [
       {
         "id": "custom-domains-requirement",
@@ -34,7 +34,7 @@
       }
     ],
     "independent": {
-      "fetchedAt": "2026-12-03T19:38:10.764Z",
+      "fetchedAt": "2026-12-04T03:08:36.620Z",
       "passages": [
         {
           "id": "custom-domains-requirement",
@@ -60,11 +60,11 @@
     "plugin": null
   },
   "toolSchemaDigest": "sha256:1c1a28486863122abe10cd2ebc3c8ed7cd5747a5360e40a4f5f257c6d40e6058",
-  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
-  "recordedAt": "2026-12-03T19:58:19.707Z",
+  "promptRevisionDigest": "sha256:0c0a68339e0fb20d5a92224e10a5655c0580684aabac54b5f920bc88bc4984eb",
+  "recordedAt": "2026-12-04T03:08:58.291Z",
   "provenance": {
-    "batchId": "2026-12-03-live",
-    "repoSha": "fd90a9f0f77a4f3a67bb4a59d75081507762d24c",
+    "batchId": "2026-12-04-live-multi-step",
+    "repoSha": "2ab31b12800307e0a5ea62942a24e763e3f570bf",
     "recordedBy": "trusted-live"
   },
   "lastLiveVerdict": {
@@ -79,13 +79,13 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
       "llm/recording.json#1",
       "llm/recording.json#2",
-      "llm/recording.json#3"
+      "llm/recording.json#3",
+      "llm/recording.json#4"
     ],
     "backend": [
       "backend#000",
@@ -94,30 +94,38 @@
       "backend#003",
       "backend#004",
       "backend#005",
-      "backend#006"
+      "backend#006",
+      "backend#007"
     ],
-    "judge": []
+    "judge": [
+      "judge/recording.json#0"
+    ]
   },
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "1665686b0dadea2319936935a1e1bea2c49ad55aef385ab363ea837566f917cf",
-      "bytes": 103763
+      "sha256": "9f43da105d0ad0b68ae63abf8ade12d2a76e4af4eae4f7bcf20a7580a14800fa",
+      "bytes": 96896
+    },
+    {
+      "path": "judge/recording.json",
+      "sha256": "7f09d83ce5dd89724fb3b32a06195b09cb717c264a601232cee77447ac6a052e",
+      "bytes": 4983
     },
     {
       "path": "llm/recording.json",
-      "sha256": "4fe73065b9c001f388a78736a01306ea654d5fb1297b34f35b45ef9294b5be3b",
-      "bytes": 6625
+      "sha256": "88481db8fa8f5a82c576c1a0a31c0d4321e660e888666774cd3433bdbca7697a",
+      "bytes": 9009
     },
     {
       "path": "trace.json",
-      "sha256": "8ba637aaca3dc6344496743291f025ed094837053e07526da44d31882711cba1",
-      "bytes": 16009
+      "sha256": "19d91443cf6b24e65b6a087c33de8884f0c390b70430e89ef422d9ec047ee303",
+      "bytes": 14340
     },
     {
       "path": "verdict.json",
-      "sha256": "5c4b1452abbfb41f74ce8e0bcecd3d1d0c82f5e112f099f5f2e7e092efec3aa1",
-      "bytes": 2492
+      "sha256": "eebaf6fd514da0c323c5109d87a33621699c6f3d1722b277624faee599b05c94",
+      "bytes": 2414
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "source": "live",
-  "batchId": "2026-12-03-live",
-  "recordedAt": "2026-12-03T19:58:06.941Z",
+  "batchId": "2026-12-04-live-multi-step",
+  "recordedAt": "2026-12-04T03:08:56.494Z",
   "passed": true,
   "turns": [
     {
@@ -11,7 +11,7 @@
         {
           "id": "answered",
           "passed": true,
-          "evidence": "The first reply under item 8863 was written by **dhouston**, the same account that posted the story. The reply (comment…"
+          "evidence": "The item is the Hacker News story **\"My YC app: Dropbox - Throw away your USB drive\"** (item 8863, 104 points, 32 comme…"
         },
         {
           "id": "discovery",
@@ -52,15 +52,9 @@
           "evidence": "nothing fetched the web outside Composio"
         },
         {
-          "id": "answer-reports-reply",
-          "passed": true,
-          "evidence": "the answer keeps the reply's own words",
-          "diagnostic": true
-        },
-        {
           "id": "answer-agrees-with-payload",
           "passed": true,
-          "evidence": "payload says the reply is by dhouston: \"oh, and a mac port is coming :)\"; the answer names that author"
+          "evidence": "payload says the reply is by dhouston: \"oh, and a mac port is coming :)\"; the answer names that author and the judge read its account of the reply as faithful"
         }
       ],
       "firstFailedOperation": null,

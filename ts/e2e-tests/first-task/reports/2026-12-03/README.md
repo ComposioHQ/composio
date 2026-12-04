@@ -29,14 +29,14 @@ Traces of the other 91 executed rows are in their replay bundles, at
 | Hosts             | Claude Code 2.1.335, Codex 0.172.0, Antigravity (`agy`) 1.5.23, pi 1.6.1                                                                               |
 | Plugins           | `ComposioHQ/composio-plugin-cc@7dfb14e5583c180a7e033be5ee4a8a2d36b707eb`, `ComposioHQ/composio-plugin-openai@3c0aab402a44624a75ed1967489493210b529050` |
 | Trials            | 1 per cell. One trial supports no rate; the matrix prints Wilson intervals so nobody reads one pass as 100%                                            |
-| Spend             | USD 26.75, subject models and judge together                                                                                                           |
+| Spend             | USD 28.60, subject models and judge together, both runs of `multi-step-read` included |
 
 ## Counts
 
-Live: planned 244 = passed 71 + failed 35 + observed 4 + blocked 134. Executed and graded: 106.
+Live: planned 244 = passed 72 + failed 34 + observed 4 + blocked 134. Executed and graded: 106.
 
-Replay: planned 244 = passed 63 + failed 32 + blocked 149. All 95 bundled rows reproduce their
-recorded verdict, the 32 failures included, with zero stale bundles and no network access. The
+Replay: planned 244 = passed 64 + failed 31 + blocked 149. All 95 bundled rows reproduce their
+recorded verdict, the 31 failures included, with zero stale bundles and no network access. The
 15 extra blocked rows are the 11 Gemini rows (the Gemini wire format is not replayable yet, so
 their bundles are not promoted) and the 4 host observations.
 
@@ -47,6 +47,14 @@ could structure.
 The fix was applied by `regrade`, which grades the stored traces with the current graders.
 Each such row says so in the matrix (`; regraded`) and in its appendix entry, with the status
 it had live.
+
+The eleven `multi-step-read` rows were run again on 2026-12-04 (batch
+`2026-12-04-live-multi-step`), and the live matrix shows those runs. Their grader changed in a
+way no stored trace could answer: whether the answer says what the reply says is now read by
+the judge beside the reply the tools returned (rubric `reply-report`), and a recorded run holds
+no judge exchange for a question it was never asked. In the first run `zai-glm-5.4` did not
+reach the reply and failed; in the second it did and passed. Nothing in the product changed
+between the two runs, so that difference is one model's variance over one trial each.
 
 | Case                                | Passed | Executed |
 | ----------------------------------- | ------ | -------- |
@@ -61,7 +69,7 @@ it had live.
 | `unnamed-capability-lei`            | 8      | 8        |
 | `named-capability-lei`              | 8      | 8        |
 | `impossible-request`                | 1      | 8        |
-| `multi-step-read`                   | 7      | 8        |
+| `multi-step-read`                   | 8      | 8        |
 
 ## The shared task on the three SDK entry points
 
@@ -127,11 +135,15 @@ all four answered from the open web.
 | 07      | reproduced                | A recommendation arrives without alternatives or grounds                                 |
 | 07      | awaiting-product-decision | How search presents alternatives and what it discloses about them                        |
 | 08      | reproduced                | Search offers tools for a request nothing can serve                                      |
-| 09      | reproduced                | Search surfaces the first step of a task and not the rest                                |
+| 09      | fixed-and-reverified      | Search surfaces the first step of a task and not the rest                                |
 | 09      | excluded-auth             | Follow-up tools for asynchronous jobs                                                    |
 | 10      | measured                  | Latency, response size, and differences between clients                                  |
 | 10      | awaiting-product-decision | A size budget for search responses                                                       |
 | 11      | not-reproduced            | Graders too weak to tell a fix from a regression                                         |
+
+Finding 09 reads `fixed-and-reverified` because its check failed on one row in the first run of
+`multi-step-read` and on none in the second. No fix was made between them: with one trial per
+cell, read it as not reproduced on a rerun.
 
 `excluded-auth` rows need a connected account, which this suite excludes by design.
 `awaiting-product-decision` rows have no pass condition until the named decision is made.

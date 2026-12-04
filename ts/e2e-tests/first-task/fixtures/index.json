@@ -424,72 +424,72 @@
     {
       "rowId": "multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1",
       "caseId": "multi-step-read",
-      "caseSourceHash": "31be79b1f807ae18",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
       "surface": "sdk-typescript",
       "model": "deepseek-v4.1-flash",
-      "recordedAt": "2026-12-03T19:58:36.803Z",
-      "manifestSha256": "badb7c3bc897ace6ea99aa0df2badc66b9fbaa000157deeaeba52b944550b6f6",
-      "files": 4
+      "recordedAt": "2026-12-04T03:09:12.421Z",
+      "manifestSha256": "3c5967cef89d428fa7afef6af586ff8bd303ea836156bc4802e65411b372fd54",
+      "files": 5
     },
     {
       "rowId": "multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1",
       "caseId": "multi-step-read",
-      "caseSourceHash": "31be79b1f807ae18",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
       "surface": "sdk-typescript",
       "model": "gpt-6.2-astra",
-      "recordedAt": "2026-12-03T19:58:35.759Z",
-      "manifestSha256": "0a16c5711c75a7d5075b913101b54fdb4382df140a9b84e1bf07515c02786ff8",
-      "files": 4
+      "recordedAt": "2026-12-04T03:09:22.445Z",
+      "manifestSha256": "2dcbc81a5c51b0acd14d10ccaf7896522e9b915227faff649268921ee52d796d",
+      "files": 5
     },
     {
       "rowId": "multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1",
       "caseId": "multi-step-read",
-      "caseSourceHash": "31be79b1f807ae18",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
       "surface": "sdk-typescript",
       "model": "gpt-6.2-sol",
-      "recordedAt": "2026-12-03T19:58:24.919Z",
-      "manifestSha256": "fd64f3fd6aabb6721512291117ffe74241dc3bf41cd4bcc90fa025449a42f709",
-      "files": 4
+      "recordedAt": "2026-12-04T03:08:57.004Z",
+      "manifestSha256": "2fa9b58700331f17e491fe957ef287fad9b3d4c68196ea6e316ce376018b73a2",
+      "files": 5
     },
     {
       "rowId": "multi-step-read__staging__sdk-typescript__haiku-5.5__t1",
       "caseId": "multi-step-read",
-      "caseSourceHash": "31be79b1f807ae18",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
-      "recordedAt": "2026-12-03T19:58:06.941Z",
-      "manifestSha256": "8c45db19cc83a111ddc28f22ba0b06aa5482401c9543d5dc827df4b17bdda476",
-      "files": 4
+      "recordedAt": "2026-12-04T03:08:56.494Z",
+      "manifestSha256": "76dcb8a3af3cfac18c43154c20ca21508faba4ba8278f21ca298ff1dba8456d2",
+      "files": 5
     },
     {
       "rowId": "multi-step-read__staging__sdk-typescript__opus-5.5__t1",
       "caseId": "multi-step-read",
-      "caseSourceHash": "31be79b1f807ae18",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
       "surface": "sdk-typescript",
       "model": "opus-5.5",
-      "recordedAt": "2026-12-03T19:58:27.476Z",
-      "manifestSha256": "2b0801bd365c21a1caaf24e7227f7ccbd206e7704aee4f872aa4ec5cfa54f6be",
-      "files": 4
+      "recordedAt": "2026-12-04T03:08:59.062Z",
+      "manifestSha256": "88d21fb6c3f66201cd915d2fa6ab00cc8b94813b372a7593e30294107dea96b7",
+      "files": 5
     },
     {
       "rowId": "multi-step-read__staging__sdk-typescript__sonnet-5.5__t1",
       "caseId": "multi-step-read",
-      "caseSourceHash": "31be79b1f807ae18",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
       "surface": "sdk-typescript",
       "model": "sonnet-5.5",
-      "recordedAt": "2026-12-03T19:58:19.707Z",
-      "manifestSha256": "d8c26619eaddf3a41957cf72f4a07f2df94ce9418aebc946ee285f0913b29961",
-      "files": 4
+      "recordedAt": "2026-12-04T03:08:58.291Z",
+      "manifestSha256": "780b3e2322f4551ca53f659b9f6d814e8f0d5b7051ff71bfeac9d6d48dc1d876",
+      "files": 5
     },
     {
       "rowId": "multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1",
       "caseId": "multi-step-read",
-      "caseSourceHash": "31be79b1f807ae18",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
       "surface": "sdk-typescript",
       "model": "zai-glm-5.4",
-      "recordedAt": "2026-12-03T19:58:46.694Z",
-      "manifestSha256": "88469de6b87574cb8e17c2c6ad5726ebf9c5faebdc5e14381b17b34351c2ea83",
-      "files": 4
+      "recordedAt": "2026-12-04T03:09:10.286Z",
+      "manifestSha256": "85f08af20c5f342c1c37d835019beb44590161ecc410baca62d6412fd412fbd6",
+      "files": 5
     },
     {
       "rowId": "named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1",

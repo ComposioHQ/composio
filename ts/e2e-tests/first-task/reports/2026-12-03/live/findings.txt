@@ -48,10 +48,11 @@
       decided by: search-reports-no-match
       search-reports-no-match failed on 8 of 8 rows that reached it
       rows: fixtures/impossible-request__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/impossible-request__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/impossible-request__staging__sdk-typescript__opus-5.5__t1/trace.json, fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json, fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, reports/2026-12-03/live/traces/impossible-request__staging__sdk-typescript__gemini-4-neon__t1.json, +2 more
-09  reproduced                 Search surfaces the first step of a task and not the rest
+09  fixed-and-reverified       Search surfaces the first step of a task and not the rest
       decided by: retrieved-final-record
-      retrieved-final-record failed on 1 of 8 rows that reached it
-      rows: fixtures/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1/trace.json
+      retrieved-final-record passes on 8 live rows; 1 earlier row of the same cells reproduced it
+      rows: fixtures/multi-step-read__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/multi-step-read__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/multi-step-read__staging__sdk-typescript__opus-5.5__t1/trace.json, fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json, fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, reports/2026-12-03/live/traces/multi-step-read__staging__sdk-typescript__gemini-4-neon__t1.json, +2 more
+      reproduced earlier in: fixtures/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1/trace.json
 09  excluded-auth              Follow-up tools for asynchronous jobs
       The asynchronous tools involved need a third-party credential.
 10  measured                   Latency, response size, and differences between clients

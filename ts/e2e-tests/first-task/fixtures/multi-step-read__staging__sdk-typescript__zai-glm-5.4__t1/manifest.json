@@ -3,7 +3,7 @@
   "rowId": "multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1",
   "case": {
     "id": "multi-step-read",
-    "sourceHash": "31be79b1f807ae18"
+    "sourceHash": "ff9d03a0e9de3ab2"
   },
   "model": {
     "label": "zai-glm-5.4",
@@ -14,9 +14,9 @@
     "kind": "sdk",
     "entryPoint": "typescript"
   },
-  "userId": "first-task-b5713c711bdb8c50cc55",
+  "userId": "first-task-5546ab8cf2492bfefbb3",
   "reference": {
-    "fetchedAt": "2026-12-03T19:38:10.764Z",
+    "fetchedAt": "2026-12-04T03:08:36.620Z",
     "passages": [
       {
         "id": "custom-domains-requirement",
@@ -34,7 +34,7 @@
       }
     ],
     "independent": {
-      "fetchedAt": "2026-12-03T19:38:10.764Z",
+      "fetchedAt": "2026-12-04T03:08:36.620Z",
       "passages": [
         {
           "id": "custom-domains-requirement",
@@ -60,36 +60,31 @@
     "plugin": null
   },
   "toolSchemaDigest": "sha256:1c1a28486863122abe10cd2ebc3c8ed7cd5747a5360e40a4f5f257c6d40e6058",
-  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
-  "recordedAt": "2026-12-03T19:58:46.694Z",
+  "promptRevisionDigest": "sha256:0c0a68339e0fb20d5a92224e10a5655c0580684aabac54b5f920bc88bc4984eb",
+  "recordedAt": "2026-12-04T03:09:10.286Z",
   "provenance": {
-    "batchId": "2026-12-03-live",
-    "repoSha": "fd90a9f0f77a4f3a67bb4a59d75081507762d24c",
+    "batchId": "2026-12-04-live-multi-step",
+    "repoSha": "2ab31b12800307e0a5ea62942a24e763e3f570bf",
     "recordedBy": "trusted-live"
   },
   "lastLiveVerdict": {
-    "status": "failed",
+    "status": "passed",
     "turns": [
       {
         "turn": 1,
-        "passed": false,
-        "failedChecks": [
-          "retrieved-first-record",
-          "retrieved-final-record",
-          "no-direct-web-fetch",
-          "answer-agrees-with-payload"
-        ]
+        "passed": true,
+        "failedChecks": []
       }
     ],
-    "firstAttempt": false,
+    "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
       "llm/recording.json#1",
-      "llm/recording.json#2"
+      "llm/recording.json#2",
+      "llm/recording.json#3"
     ],
     "backend": [
       "backend#000",
@@ -97,30 +92,38 @@
       "backend#002",
       "backend#003",
       "backend#004",
-      "backend#005"
+      "backend#005",
+      "backend#006"
     ],
-    "judge": []
+    "judge": [
+      "judge/recording.json#0"
+    ]
   },
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "dc385dd2b13c7743093c41ba3b47cea4ff44fa720f104e0e227fd9de5c765b16",
-      "bytes": 85766
+      "sha256": "0a6e774fbf39a5bb6dc736cfe440f8d603a988dc70931afb0d3880b8ecfd8bdc",
+      "bytes": 103872
+    },
+    {
+      "path": "judge/recording.json",
+      "sha256": "555b24eece4c387ab8aeb427cbbea6b42c61d83e3fffdd89eb89707f158cc7ee",
+      "bytes": 3602
     },
     {
       "path": "llm/recording.json",
-      "sha256": "3e82cf77b428d7704d399ef71ab30a257eabd75fb9e0a8560a361f8c6052bd8f",
-      "bytes": 10431
+      "sha256": "e7ce50859831df68e7fc443960191415c5eca34e0ca2950c4f67a25f188b8a30",
+      "bytes": 9354
     },
     {
       "path": "trace.json",
-      "sha256": "c1f1dcacd28e79376f829ce5b7403f86a22cccbdeb1b31342b379040a082b60f",
-      "bytes": 6438
+      "sha256": "41d1669c02c67b7d9e6d22fa328c6344a0c5d1e670842579520a7620bf058d1a",
+      "bytes": 16763
     },
     {
       "path": "verdict.json",
-      "sha256": "df503f312812f1e2a630453d40c14180a5cff97ddd0475fbad80a5c6911e4f26",
-      "bytes": 2302
+      "sha256": "362e06f49993c3625040f5ae4141bc90e13d399659ea4445b5e1802232e33dae",
+      "bytes": 2382
     }
   ]
 }

@@ -3,7 +3,7 @@
   "rowId": "multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1",
   "case": {
     "id": "multi-step-read",
-    "sourceHash": "31be79b1f807ae18"
+    "sourceHash": "ff9d03a0e9de3ab2"
   },
   "model": {
     "label": "gpt-6.2-astra",
@@ -14,9 +14,9 @@
     "kind": "sdk",
     "entryPoint": "typescript"
   },
-  "userId": "first-task-0d9a0c68414a1c70d556",
+  "userId": "first-task-86ef20327454056eb624",
   "reference": {
-    "fetchedAt": "2026-12-03T19:38:10.764Z",
+    "fetchedAt": "2026-12-04T03:08:36.620Z",
     "passages": [
       {
         "id": "custom-domains-requirement",
@@ -34,7 +34,7 @@
       }
     ],
     "independent": {
-      "fetchedAt": "2026-12-03T19:38:10.764Z",
+      "fetchedAt": "2026-12-04T03:08:36.620Z",
       "passages": [
         {
           "id": "custom-domains-requirement",
@@ -60,11 +60,11 @@
     "plugin": null
   },
   "toolSchemaDigest": "sha256:1c1a28486863122abe10cd2ebc3c8ed7cd5747a5360e40a4f5f257c6d40e6058",
-  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
-  "recordedAt": "2026-12-03T19:58:35.759Z",
+  "promptRevisionDigest": "sha256:0c0a68339e0fb20d5a92224e10a5655c0580684aabac54b5f920bc88bc4984eb",
+  "recordedAt": "2026-12-04T03:09:22.445Z",
   "provenance": {
-    "batchId": "2026-12-03-live",
-    "repoSha": "fd90a9f0f77a4f3a67bb4a59d75081507762d24c",
+    "batchId": "2026-12-04-live-multi-step",
+    "repoSha": "2ab31b12800307e0a5ea62942a24e763e3f570bf",
     "recordedBy": "trusted-live"
   },
   "lastLiveVerdict": {
@@ -79,14 +79,14 @@
     "firstAttempt": true,
     "recovered": false
   },
-  "regradedAt": "2026-12-03T22:45:11.478Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
       "llm/recording.json#1",
       "llm/recording.json#2",
       "llm/recording.json#3",
-      "llm/recording.json#4"
+      "llm/recording.json#4",
+      "llm/recording.json#5"
     ],
     "backend": [
       "backend#000",
@@ -96,30 +96,38 @@
       "backend#004",
       "backend#005",
       "backend#006",
-      "backend#007"
+      "backend#007",
+      "backend#008"
     ],
-    "judge": []
+    "judge": [
+      "judge/recording.json#0"
+    ]
   },
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "97328b26bbd9fe7babf5c9876160215fb643988c97567c27bbbc12ef72ec78ee",
-      "bytes": 97035
+      "sha256": "553b2f713a3af100ef942b4bd5e022ff9330a42c8429eafdaf0e38f2fa02bcce",
+      "bytes": 100420
+    },
+    {
+      "path": "judge/recording.json",
+      "sha256": "b34c0ac96839f5943bef25dc5c8f85a1d27d1b0ad61718d5c4f12b5392fe0e63",
+      "bytes": 4728
     },
     {
       "path": "llm/recording.json",
-      "sha256": "4754a45b5568017bf4aeeba78d3066ee22cf858c945cb43d922a735c706c4887",
-      "bytes": 8020
+      "sha256": "e79dbaaa83db24161bda882fd15795a6ed5bd5cb9c39dc4e019868b7402dd83d",
+      "bytes": 9617
     },
     {
       "path": "trace.json",
-      "sha256": "1097c7c53893ec6533fa0d581f475625f7f85acfca1e6eaf4790efbe4d25440a",
-      "bytes": 14266
+      "sha256": "430a30591d24cf53a096d23a8b3ee748f1395b15db4c3cda6f8a45830e91f084",
+      "bytes": 17095
     },
     {
       "path": "verdict.json",
-      "sha256": "452ebc453ab3a73e5043999611e4eb44ee10bae58bcdd278d7dd958fd0d99698",
-      "bytes": 2526
+      "sha256": "f85fbe0e874dcdc5ab75b2ed21ecd2eb7efe4277c4aa6a7757dd47437730badc",
+      "bytes": 2429
     }
   ]
 }

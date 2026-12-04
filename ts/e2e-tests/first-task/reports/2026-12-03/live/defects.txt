@@ -62,15 +62,7 @@
       verify by: check asks-or-conditions-on-dns passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1: the answer asks who serves authoritative DNS, or states the verdict for each DNS host
       cheapest rerun: bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1 --mode record
       affected: migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1
-#9  retrieved-first-record  [story 8863 with its replies is in no tool result]
-      journeys: multi-step-read
-      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.0231
-      likely owner: Tool Router search
-      evidence: story 8863 with its replies is in no tool result
-      verify by: check retrieved-first-record passes on a live rerun of multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1: the first read of the two-step task returns its record
-      cheapest rerun: bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1 --mode record
-      affected: multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1
-#10  called-expected-tool  [CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE]
+#9  called-expected-tool  [CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE]
       journeys: seed-cloudflare-guide
       rows: 2; severity: no-correct-answer; first-attempt cost: USD 0.0039
       likely owner: Tool Router search
