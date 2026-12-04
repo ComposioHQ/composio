@@ -1,0 +1,94 @@
+{
+  "format": 1,
+  "origin": "https://staging-dashboard.composio.dev",
+  "recordedAt": "2026-12-04T11:43:54.845Z",
+  "meta": {
+    "batchId": "2026-12-04-live-cli-rec2",
+    "case": "cli-bad-argument",
+    "cli": "@composio/cli@0.6.5",
+    "rowId": "cli-bad-argument__staging__cli-direct__no-model__t1"
+  },
+  "interactions": [
+    {
+      "id": "dashboard#000",
+      "method": "POST",
+      "path": "/api/cli/trpc/execute",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "json": {
+            "arguments": {
+              "id": 8863
+            },
+            "tool_slug": "HACKERNEWS_GET_ITEM"
+          }
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "result": {
+            "data": {
+              "json": {
+                "ok": true,
+                "response": {
+                  "data": {
+                    "by": "dhouston",
+                    "descendants": 71,
+                    "id": 8863,
+                    "kids": [
+                      9224,
+                      8917,
+                      8884,
+                      8887,
+                      8952,
+                      8869,
+                      8873,
+                      8958,
+                      8940,
+                      8908,
+                      9005,
+                      9671,
+                      9067,
+                      9055,
+                      8865,
+                      8881,
+                      8872,
+                      8955,
+                      10403,
+                      8903,
+                      8928,
+                      9125,
+                      8998,
+                      8901,
+                      8902,
+                      8907,
+                      8894,
+                      8870,
+                      8878,
+                      8980,
+                      8934,
+                      8943,
+                      8876
+                    ],
+                    "score": 104,
+                    "time": 1175714200,
+                    "title": "My YC app: Dropbox - Throw away your USB drive",
+                    "type": "story",
+                    "url": "http://www.getdropbox.com/u/2/screencast.html"
+                  },
+                  "error": null,
+                  "log_id": "log_cm-0Ffn4Gwjp",
+                  "result_type": "completed"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

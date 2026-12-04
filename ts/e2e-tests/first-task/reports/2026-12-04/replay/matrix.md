@@ -2,25 +2,25 @@
 
 - Batch: `2026-12-04-replay`
 - Mode: `replay`
-- Repository: `0b4c956720a798cc228a37ede755a17cca7422e8`
+- Repository: `e324884a775b024c39ae434902d961456da774af`
 - Environment: `staging`
-- Started: 2026-12-04T11:13:03.343Z
+- Started: 2026-12-04T11:51:08.557Z
 
 ## Counts
 
 | Planned | Executed | Passed | Failed | Observed | Excluded | Blocked | Stale | Not run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 244 | 139 | 86 | 53 | 0 | 0 | 105 | 0 | 0 |
+| 244 | 151 | 98 | 53 | 0 | 0 | 93 | 0 | 0 |
 
-Planned 244 = passed 86 + failed 53 + observed 0 + excluded 0 + blocked 105 + stale 0 + not run 0. Executed 139 = passed 86 + failed 53. An observed row ran an observation-only case: its turn verdicts are shown, and it is neither a pass nor a failure in any count or rate below.
+Planned 244 = passed 98 + failed 53 + observed 0 + excluded 0 + blocked 93 + stale 0 + not run 0. Executed 151 = passed 98 + failed 53. An observed row ran an observation-only case: its turn verdicts are shown, and it is neither a pass nor a failure in any count or rate below.
 
 ## What was real
 
 | Dependency | Executed rows by kind | In this batch |
 | --- | --- | --- |
-| model | none 9, replayed 130 | never real: every executed row used a stand-in |
-| backend | recorded 139 | never real: every executed row used a stand-in |
-| judge | none 59, replayed 80 | never real: every executed row used a stand-in |
+| model | none 21, replayed 130 | never real: every executed row used a stand-in |
+| backend | recorded 151 | never real: every executed row used a stand-in |
+| judge | none 71, replayed 80 | never real: every executed row used a stand-in |
 
 ## Matrix
 
@@ -34,7 +34,7 @@ One table per case, models down and surfaces across. A cell shows each trial tur
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-bad-argument__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-bad-argument__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-bad-argument__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; after recovery](../../../fixtures/cli-bad-argument__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-bad-argument__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -44,7 +44,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `cli-dev-toolkit-lookup` (diagnostic)
 
@@ -54,7 +54,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-dev-toolkit-lookup__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -64,7 +64,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `cli-execute-by-slug` (diagnostic)
 
@@ -74,7 +74,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-execute-by-slug__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-execute-by-slug__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-execute-by-slug__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-execute-by-slug__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-execute-by-slug__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -84,7 +84,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `cli-identity` (diagnostic)
 
@@ -94,7 +94,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-identity__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-identity__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-identity__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-identity__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-identity__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-identity__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-identity__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -104,7 +104,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `cli-inspect-tool` (diagnostic)
 
@@ -114,7 +114,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-inspect-tool__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-inspect-tool__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-inspect-tool__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-inspect-tool__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -124,7 +124,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `cli-intent-search` (diagnostic)
 
@@ -134,7 +134,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-intent-search__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-intent-search__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-intent-search__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-intent-search__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-intent-search__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -144,7 +144,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `cli-json-into-pipe` (diagnostic)
 
@@ -154,7 +154,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-json-into-pipe__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-json-into-pipe__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-json-into-pipe__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-json-into-pipe__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -164,7 +164,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `cli-list-tools` (diagnostic)
 
@@ -174,7 +174,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-list-tools__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-list-tools__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-list-tools__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-list-tools__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-list-tools__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -184,7 +184,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `cli-run-file` (diagnostic)
 
@@ -194,7 +194,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-run-file__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-run-file__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-run-file__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-run-file__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-run-file__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -204,7 +204,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `cli-run-inline` (diagnostic)
 
@@ -214,7 +214,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-run-inline__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-run-inline__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-run-inline__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-run-inline__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -224,7 +224,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `cli-schema-lookup` (diagnostic)
 
@@ -234,7 +234,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-schema-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-schema-lookup__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-schema-lookup__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-schema-lookup__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-schema-lookup__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -244,7 +244,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `cli-unknown-tool` (diagnostic)
 
@@ -254,7 +254,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | blocked: replay-not-implemented ([details](#row-cli-unknown-tool__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: replay-not-implemented ([details](#row-cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-unknown-tool__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-unknown-tool__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | blocked: replay-not-implemented ([details](#row-cli-unknown-tool__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; after recovery](../../../fixtures/cli-unknown-tool__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-unknown-tool__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -264,7 +264,7 @@ Exercised on each surface:
 - Codex (no-plugin): no row of this surface recorded what it exercised
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
-- CLI direct: no row of this surface recorded what it exercised
+- CLI direct: Composio CLI 0.6.5
 
 ### `first-run-without-login` (diagnostic)
 
@@ -517,7 +517,8 @@ Surfaces with no executed row are left out, and so are observed rows.
 
 | Surface | Executed | Clean setup | First discovery | Correct tool | Successful execution | Grounded answer |
 | --- | --- | --- | --- | --- | --- | --- |
-| All | 139 | 139/139 | 110/110 | 92/119 | 92/92 | 77/94 |
+| All | 151 | 151/151 | 115/115 | 92/119 | 98/98 | 77/94 |
+| cli-direct | 12 | 12/12 | 5/5 | 0/0 | 6/6 | 0/0 |
 | sdk-typescript | 105 | 105/105 | 88/88 | 68/87 | 68/68 | 62/76 |
 | sdk-python-sync | 17 | 17/17 | 11/11 | 12/17 | 12/12 | 8/9 |
 | sdk-python-async | 17 | 17/17 | 11/11 | 12/15 | 12/12 | 7/9 |
@@ -550,6 +551,18 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `seed-hn-8863` | sdk-typescript | 2 | 2 | at least USD 0.0000 | USD 0.0000 | unknown (1 row without a cost) |
 | `seed-hn-8863` | sdk-python-sync | 2 | 2 | at least USD 0.0000 | USD 0.0000 | unknown (1 row without a cost) |
 | `seed-hn-8863` | sdk-python-async | 2 | 2 | at least USD 0.0000 | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-bad-argument` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-dev-toolkit-lookup` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-execute-by-slug` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-identity` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-inspect-tool` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-intent-search` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-json-into-pipe` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-list-tools` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-run-file` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-run-inline` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-schema-lookup` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-unknown-tool` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
 
 ### By case and model
 
@@ -660,6 +673,18 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `seed-gleif-apple` | (no model) | 3 | 3 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
 | `seed-hn-8863` | haiku-5.5 | 3 | 3 | unknown | USD 0.0000 | unknown (3 rows without a cost) |
 | `seed-hn-8863` | (no model) | 3 | 3 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-bad-argument` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-dev-toolkit-lookup` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-execute-by-slug` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-identity` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-inspect-tool` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-intent-search` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-json-into-pipe` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-list-tools` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-run-file` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-run-inline` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-schema-lookup` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-unknown-tool` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
 
 ### Spend of rows that were never graded
 
@@ -671,6 +696,7 @@ Cost is what the subject model and the judge cost together. Cost per successful 
 
 | Surface | Executed | Passed | First attempt | After recovery | Failed | Cost | Cost per successful task | First-attempt time to correct answer | Tool output (median) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| cli-direct | 12 | 12 | 10 | 2 | 0 | USD 0.0000 | USD 0.0000 | 0.2 s (median of 10) | 853 B |
 | sdk-typescript | 105 | 65 | 55 | 10 | 40 | at least USD 0.0000 (102 rows without a cost) | unknown (102 rows without a cost) | 0.0 s (median of 55) | 14781 B |
 | sdk-python-sync | 17 | 11 | 8 | 3 | 6 | at least USD 0.0000 (14 rows without a cost) | unknown (14 rows without a cost) | 0.0 s (median of 8) | 69196 B |
 | sdk-python-async | 17 | 10 | 7 | 3 | 7 | at least USD 0.0000 (14 rows without a cost) | unknown (14 rows without a cost) | 0.0 s (median of 7) | 45185 B |
@@ -760,84 +786,72 @@ No observation-only row ran.
 | [`cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-bad-argument__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-bad-argument__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-bad-argument__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-bad-argument__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-bad-argument__staging__cli-direct__no-model__t1`](#row-cli-bad-argument__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-dev-toolkit-lookup__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-dev-toolkit-lookup__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1`](#row-cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-execute-by-slug__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-execute-by-slug__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-execute-by-slug__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-execute-by-slug__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-execute-by-slug__staging__cli-direct__no-model__t1`](#row-cli-execute-by-slug__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`cli-identity__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-identity__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-identity__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-identity__staging__host-claude-no-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-identity__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-identity__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-identity__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-identity__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-identity__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-identity__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-identity__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-identity__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-identity__staging__cli-direct__no-model__t1`](#row-cli-identity__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-inspect-tool__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-inspect-tool__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-inspect-tool__staging__cli-direct__no-model__t1`](#row-cli-inspect-tool__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-intent-search__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-intent-search__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-intent-search__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-intent-search__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-intent-search__staging__cli-direct__no-model__t1`](#row-cli-intent-search__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-json-into-pipe__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-json-into-pipe__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-json-into-pipe__staging__cli-direct__no-model__t1`](#row-cli-json-into-pipe__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-list-tools__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-list-tools__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-list-tools__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-list-tools__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-list-tools__staging__cli-direct__no-model__t1`](#row-cli-list-tools__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`cli-run-file__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-run-file__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-run-file__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-run-file__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-run-file__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-run-file__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-run-file__staging__cli-direct__no-model__t1`](#row-cli-run-file__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-run-inline__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-run-inline__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-run-inline__staging__cli-direct__no-model__t1`](#row-cli-run-inline__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-schema-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-schema-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-schema-lookup__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-schema-lookup__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-schema-lookup__staging__cli-direct__no-model__t1`](#row-cli-schema-lookup__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-unknown-tool__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-unknown-tool__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-unknown-tool__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-unknown-tool__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`cli-unknown-tool__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-unknown-tool__staging__host-pi-default__deepseek-v4.1-flash__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
-| [`cli-unknown-tool__staging__cli-direct__no-model__t1`](#row-cli-unknown-tool__staging__cli-direct__no-model__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface cli-direct in replay mode |
 | [`first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1`](#row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
 | [`first-run-without-login__staging__host-agy-default__gemini-4-neon__t1`](#row-first-run-without-login__staging__host-agy-default__gemini-4-neon__t1) | `replay-not-implemented` | replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire | surface host in replay mode |
@@ -875,7 +889,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -896,7 +910,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -917,7 +931,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -938,7 +952,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -959,7 +973,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -980,7 +994,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -996,21 +1010,20 @@ None.
 
 ### `cli-bad-argument__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-bad-argument` (diagnostic, source `0dc3f05b4820da76`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 3 tool calls, 0 input and 0 output tokens, 1881 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.5 s wall, 0.5 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-bad-argument__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-bad-argument__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-bad-argument__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -1022,7 +1035,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1043,7 +1056,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1064,7 +1077,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1085,7 +1098,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1106,7 +1119,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1127,7 +1140,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1143,21 +1156,20 @@ None.
 
 ### `cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-dev-toolkit-lookup` (diagnostic, source `f6e795e2e8676a45`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 3 tool calls, 0 input and 0 output tokens, 1345 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.4 s wall, 0.4 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -1169,7 +1181,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1190,7 +1202,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1211,7 +1223,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1232,7 +1244,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1253,7 +1265,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1274,7 +1286,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1290,21 +1302,20 @@ None.
 
 ### `cli-execute-by-slug__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-execute-by-slug` (diagnostic, source `7d868d843b8855dc`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 753 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.2 s wall, 0.2 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-execute-by-slug__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-execute-by-slug__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-execute-by-slug__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-cli-identity__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -1316,7 +1327,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1337,7 +1348,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1358,7 +1369,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1379,7 +1390,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1400,7 +1411,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1421,7 +1432,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1437,21 +1448,20 @@ None.
 
 ### `cli-identity__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-identity` (diagnostic, source `b70ad9a7ec15b325`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 125 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.1 s wall, 0.1 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-identity__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-identity__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-identity__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -1463,7 +1473,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1484,7 +1494,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1505,7 +1515,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1526,7 +1536,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1547,7 +1557,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1568,7 +1578,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1584,21 +1594,20 @@ None.
 
 ### `cli-inspect-tool__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-inspect-tool` (diagnostic, source `8e75032bbdf9d238`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 952 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.1 s wall, 0.1 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-inspect-tool__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-inspect-tool__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-inspect-tool__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -1610,7 +1619,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1631,7 +1640,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1652,7 +1661,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1673,7 +1682,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1694,7 +1703,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1715,7 +1724,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1731,21 +1740,20 @@ None.
 
 ### `cli-intent-search__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-intent-search` (diagnostic, source `de96f9c3a11c0887`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 1156 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.1 s wall, 0.1 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-intent-search__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-intent-search__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-intent-search__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -1757,7 +1765,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1778,7 +1786,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1799,7 +1807,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1820,7 +1828,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1841,7 +1849,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1862,7 +1870,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1878,21 +1886,20 @@ None.
 
 ### `cli-json-into-pipe__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-json-into-pipe` (diagnostic, source `1b7856d7ea38ffda`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 51 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.2 s wall, 0.2 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-json-into-pipe__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-json-into-pipe__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-json-into-pipe__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -1904,7 +1911,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1925,7 +1932,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1946,7 +1953,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1967,7 +1974,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -1988,7 +1995,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2009,7 +2016,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2025,21 +2032,20 @@ None.
 
 ### `cli-list-tools__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-list-tools` (diagnostic, source `a7f942036dd273bf`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 5112 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.1 s wall, 0.1 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-list-tools__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-list-tools__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-list-tools__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-cli-run-file__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -2051,7 +2057,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2072,7 +2078,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2093,7 +2099,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2114,7 +2120,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2135,7 +2141,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2156,7 +2162,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2172,21 +2178,20 @@ None.
 
 ### `cli-run-file__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-run-file` (diagnostic, source `b1930a1e5f6d7c57`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 104 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.5 s wall, 0.5 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-run-file__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-run-file__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-run-file__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -2198,7 +2203,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2219,7 +2224,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2240,7 +2245,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2261,7 +2266,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2282,7 +2287,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2303,7 +2308,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2319,21 +2324,20 @@ None.
 
 ### `cli-run-inline__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-run-inline` (diagnostic, source `a05890ef4264470c`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 104 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.5 s wall, 0.5 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-run-inline__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-run-inline__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-run-inline__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -2345,7 +2349,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2366,7 +2370,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2387,7 +2391,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2408,7 +2412,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2429,7 +2433,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2450,7 +2454,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2466,21 +2470,20 @@ None.
 
 ### `cli-schema-lookup__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-schema-lookup` (diagnostic, source `5c208aa03c1f524f`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 707 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.2 s wall, 0.2 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-schema-lookup__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-schema-lookup__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-schema-lookup__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -2492,7 +2495,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2513,7 +2516,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2534,7 +2537,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2555,7 +2558,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2576,7 +2579,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2597,7 +2600,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2613,21 +2616,20 @@ None.
 
 ### `cli-unknown-tool__staging__cli-direct__no-model__t1`
 
-- Status: blocked (`replay-not-implemented`)
+- Status: passed
 - Case: `cli-unknown-tool` (diagnostic, source `6b635007bdcc87ac`)
 - Surface: CLI direct
-- Artifacts: none recorded
+- Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
-- Turns: no graded turn
-- Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
-- Evidence: surface cli-direct in replay mode
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
+- Dependencies: model none, backend recorded, judge none
+- Usage: 0 model calls, 3 tool calls, 0 input and 0 output tokens, 2035 B of tool output
+- Cost: USD 0.0000 subject (no-model) = USD 0.0000
+- Time: 0.5 s wall, 0.5 s to the first correct answer
+- CLI exit status: 0
+- Trace: [fixtures/cli-unknown-tool__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-unknown-tool__staging__cli-direct__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row cli-unknown-tool__staging__cli-direct__no-model__t1 --mode replay`
 
 <a id="row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1"></a>
@@ -2639,7 +2641,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2660,7 +2662,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2681,7 +2683,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2702,7 +2704,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -2723,7 +2725,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 8)
@@ -2732,7 +2734,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 5 model calls, 4 tool calls, 75702 input and 1354 output tokens, 20768 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/impossible-request__staging__sdk-typescript__haiku-5.5__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__haiku-5.5__t1 --mode replay`
 
@@ -2745,7 +2747,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6)
@@ -2754,7 +2756,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 3 tool calls, 59952 input and 920 output tokens, 23772 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/impossible-request__staging__sdk-typescript__sonnet-5.5__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__sonnet-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__sonnet-5.5__t1 --mode replay`
 
@@ -2767,7 +2769,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6), COMPOSIO_REMOTE_WORKBENCH (event 8)
@@ -2776,7 +2778,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 5 model calls, 4 tool calls, 69139 input and 1582 output tokens, 15396 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/impossible-request__staging__sdk-typescript__opus-5.5__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__opus-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__opus-5.5__t1 --mode replay`
 
@@ -2789,13 +2791,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 3 tool calls, 32394 input and 304 output tokens, 26021 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__gpt-6.2-terra__t1 --mode replay`
 
@@ -2808,7 +2810,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 6)
@@ -2817,7 +2819,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 3 tool calls, 33918 input and 245 output tokens, 29275 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1 --mode replay`
 
@@ -2830,7 +2832,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 6)
@@ -2839,7 +2841,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 3 tool calls, 29569 input and 242 output tokens, 19937 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1 --mode replay`
 
@@ -2852,7 +2854,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 8)
@@ -2861,7 +2863,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 5 model calls, 4 tool calls, 66429 input and 2430 output tokens, 39269 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/impossible-request__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__gemini-4-neon__t1 --mode replay`
 
@@ -2874,7 +2876,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6), COMPOSIO_REMOTE_WORKBENCH (event 8)
@@ -2883,7 +2885,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 5 model calls, 4 tool calls, 55874 input and 1219 output tokens, 30381 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/impossible-request__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__gemini-4-argon__t1 --mode replay`
 
@@ -2896,7 +2898,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 9), COMPOSIO_REMOTE_BASH_TOOL (event 11), COMPOSIO_REMOTE_BASH_TOOL (event 13)
@@ -2905,7 +2907,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 7 tool calls, 89956 input and 1853 output tokens, 35606 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode replay`
 
@@ -2918,7 +2920,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH error`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 10)
@@ -2927,7 +2929,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 6 model calls, 5 tool calls, 54609 input and 1269 output tokens, 23260 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/impossible-request__staging__sdk-typescript__zai-glm-5.4__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__zai-glm-5.4__t1 --mode replay`
 
@@ -2940,7 +2942,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 6)
@@ -2949,7 +2951,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 3 tool calls, 33449 input and 1673 output tokens, 20878 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.3 s wall
 - Trace: [fixtures/impossible-request__staging__sdk-typescript__kimi-3.1__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__kimi-3.1__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__kimi-3.1__t1 --mode replay`
 
@@ -2962,7 +2964,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -2972,7 +2974,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 9 model calls, 8 tool calls, 229284 input and 7630 output tokens, 74805 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-typescript__haiku-5.5__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__haiku-5.5__t1 --mode replay`
 
@@ -2985,7 +2987,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -2996,7 +2998,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 8 model calls, 8 tool calls, 174330 input and 5438 output tokens, 48054 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-typescript__sonnet-5.5__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__sonnet-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__sonnet-5.5__t1 --mode replay`
 
@@ -3009,13 +3011,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 6 model calls, 4 tool calls, 96330 input and 3274 output tokens, 29496 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-typescript__opus-5.5__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__opus-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__opus-5.5__t1 --mode replay`
 
@@ -3028,7 +3030,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3038,7 +3040,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 5 tool calls, 79548 input and 1255 output tokens, 46375 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1 --mode replay`
 
@@ -3051,13 +3053,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 6 model calls, 4 tool calls, 72353 input and 1104 output tokens, 46289 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.1 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1 --mode replay`
 
@@ -3070,7 +3072,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3080,7 +3082,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 8 model calls, 6 tool calls, 86399 input and 837 output tokens, 54477 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1 --mode replay`
 
@@ -3093,13 +3095,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 14 model calls, 14 tool calls, 499490 input and 11518 output tokens, 192905 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.3 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__gemini-4-neon__t1 --mode replay`
 
@@ -3112,7 +3114,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3122,7 +3124,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 10 model calls, 11 tool calls, 430803 input and 10327 output tokens, 254077 B of tool output
 - Cost: unknown
-- Time: 0.5 s wall
+- Time: 0.3 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__gemini-4-argon__t1 --mode replay`
 
@@ -3135,7 +3137,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`, T2 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 7); ran outside Composio afterwards in COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 17), COMPOSIO_REMOTE_WORKBENCH…
@@ -3144,7 +3146,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 14 model calls, 18 tool calls, 578784 input and 22932 output tokens, 174289 B of tool output
 - Cost: unknown
-- Time: 0.5 s wall
+- Time: 0.3 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode replay`
 
@@ -3157,7 +3159,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SCRAPE error`, T2 `answered`
 - Failed checks:
   - T1 `answered`: turn ended as max-model-calls: still calling tools after 16 model calls
@@ -3176,7 +3178,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 16 model calls, 15 tool calls, 562967 input and 9891 output tokens, 190202 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.3 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-typescript__zai-glm-5.4__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__zai-glm-5.4__t1 --mode replay`
 
@@ -3189,7 +3191,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3201,7 +3203,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 6 model calls, 4 tool calls, 78376 input and 4453 output tokens, 54683 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-typescript__kimi-3.1__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__kimi-3.1__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__kimi-3.1__t1 --mode replay`
 
@@ -3214,13 +3216,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 5 tool calls, 182555 input and 6485 output tokens, 72577 B of tool output
 - Cost: unknown
-- Time: 4.8 s wall, 0.1 s to the first correct answer
+- Time: 2.7 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-sync__haiku-5.5__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__haiku-5.5__t1 --mode replay`
 
@@ -3233,7 +3235,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `retrieved-comment`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3243,7 +3245,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 6 tool calls, 174248 input and 5228 output tokens, 59403 B of tool output
 - Cost: unknown
-- Time: 5.1 s wall
+- Time: 2.6 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-python-sync__sonnet-5.5__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__sonnet-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__sonnet-5.5__t1 --mode replay`
 
@@ -3256,13 +3258,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 9 model calls, 7 tool calls, 320528 input and 5056 output tokens, 87585 B of tool output
 - Cost: unknown
-- Time: 5.1 s wall, 0.1 s to the first correct answer
+- Time: 2.6 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-sync__opus-5.5__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__opus-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__opus-5.5__t1 --mode replay`
 
@@ -3275,7 +3277,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3285,7 +3287,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 5 tool calls, 81789 input and 1155 output tokens, 39007 B of tool output
 - Cost: unknown
-- Time: 4.7 s wall
+- Time: 2.8 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1 --mode replay`
 
@@ -3298,13 +3300,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 9 model calls, 7 tool calls, 153858 input and 1459 output tokens, 69196 B of tool output
 - Cost: unknown
-- Time: 4.2 s wall, 0.1 s to the first correct answer
+- Time: 2.9 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1 --mode replay`
 
@@ -3317,13 +3319,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 11 model calls, 9 tool calls, 214130 input and 1507 output tokens, 79237 B of tool output
 - Cost: unknown
-- Time: 4.2 s wall, 0.1 s to the first correct answer
+- Time: 3.1 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1 --mode replay`
 
@@ -3336,13 +3338,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 16 model calls, 14 tool calls, 620545 input and 10107 output tokens, 210299 B of tool output
 - Cost: unknown
-- Time: 4.3 s wall, 0.2 s to the first correct answer
+- Time: 3.3 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-sync__gemini-4-neon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gemini-4-neon__t1 --mode replay`
 
@@ -3355,7 +3357,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `answered`
 - Failed checks:
   - T1 `answered`: turn ended as max-model-calls: still calling tools after 16 model calls
@@ -3377,7 +3379,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 16 model calls, 22 tool calls, 904312 input and 13726 output tokens, 337647 B of tool output
 - Cost: unknown
-- Time: 4.5 s wall
+- Time: 4.9 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gemini-4-argon__t1 --mode replay`
 
@@ -3390,7 +3392,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `no-direct-web-fetch`, T2 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 4), COMPOSIO_REMOTE_BASH_TOOL (event 8), COMPOSIO_REMOTE_BASH_TOOL (event 13); ran outside Composio afterwards in COMPOSIO_REMOTE_BASH_TOOL (event 7), COMPOSIO_REMOTE_BASH_TOOL (…
@@ -3399,7 +3401,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 11 model calls, 13 tool calls, 300526 input and 13304 output tokens, 95398 B of tool output
 - Cost: unknown
-- Time: 4.2 s wall
+- Time: 5.3 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1 --mode replay`
 
@@ -3412,7 +3414,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3425,7 +3427,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 12 model calls, 15 tool calls, 406845 input and 14913 output tokens, 162733 B of tool output
 - Cost: unknown
-- Time: 4.5 s wall
+- Time: 5.1 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1 --mode replay`
 
@@ -3438,7 +3440,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3450,7 +3452,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 5 model calls, 5 tool calls, 83087 input and 6178 output tokens, 76950 B of tool output
 - Cost: unknown
-- Time: 4.5 s wall
+- Time: 4.9 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-python-sync__kimi-3.1__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__kimi-3.1__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__kimi-3.1__t1 --mode replay`
 
@@ -3463,7 +3465,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3476,7 +3478,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 9 model calls, 7 tool calls, 209954 input and 7304 output tokens, 63537 B of tool output
 - Cost: unknown
-- Time: 6.5 s wall
+- Time: 4.3 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-python-async__haiku-5.5__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__haiku-5.5__t1 --mode replay`
 
@@ -3489,7 +3491,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `retrieved-comment`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3499,7 +3501,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 6 model calls, 5 tool calls, 122429 input and 5365 output tokens, 43206 B of tool output
 - Cost: unknown
-- Time: 5.9 s wall
+- Time: 3.9 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-python-async__sonnet-5.5__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__sonnet-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__sonnet-5.5__t1 --mode replay`
 
@@ -3512,13 +3514,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 10 model calls, 8 tool calls, 254933 input and 5885 output tokens, 85216 B of tool output
 - Cost: unknown
-- Time: 5.6 s wall, 0.1 s to the first correct answer
+- Time: 4.0 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-async__opus-5.5__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__opus-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__opus-5.5__t1 --mode replay`
 
@@ -3531,7 +3533,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3545,7 +3547,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 2 tool calls, 34986 input and 1001 output tokens, 22492 B of tool output
 - Cost: unknown
-- Time: 6.0 s wall
+- Time: 3.9 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1 --mode replay`
 
@@ -3558,13 +3560,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 8 model calls, 6 tool calls, 91618 input and 1320 output tokens, 45185 B of tool output
 - Cost: unknown
-- Time: 6.0 s wall, 0.1 s to the first correct answer
+- Time: 3.7 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1 --mode replay`
 
@@ -3577,13 +3579,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 10 model calls, 8 tool calls, 129963 input and 1171 output tokens, 46019 B of tool output
 - Cost: unknown
-- Time: 5.9 s wall, 0.1 s to the first correct answer
+- Time: 3.6 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1 --mode replay`
 
@@ -3596,13 +3598,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 14 model calls, 12 tool calls, 450991 input and 9893 output tokens, 158039 B of tool output
 - Cost: unknown
-- Time: 6.0 s wall, 0.1 s to the first correct answer
+- Time: 3.7 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-async__gemini-4-neon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gemini-4-neon__t1 --mode replay`
 
@@ -3615,7 +3617,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 pass; first failed operation: T1 `COMPOSIO_REMOTE_BASH_TOOL error`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 12), COMPOSIO_REMOTE_BASH_TOOL (event 14), COMPOSIO_REMOTE_BASH_TOOL (event 16), COMPOSIO_REMOTE_BASH_TOOL (event 18), COMPOSIO_REMOTE_BASH_TOOL (event 20), COMPOSIO_REMOTE_BASH_…
@@ -3623,7 +3625,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 17 model calls, 15 tool calls, 802940 input and 14115 output tokens, 260155 B of tool output
 - Cost: unknown
-- Time: 5.9 s wall, 0.3 s to the first correct answer
+- Time: 3.8 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-async__gemini-4-argon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gemini-4-argon__t1 --mode replay`
 
@@ -3636,7 +3638,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 pass; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 10); ran outside Composio afterwards in COMPOSIO_REMOTE_BASH_TOOL (event 12)
@@ -3644,7 +3646,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 9 model calls, 10 tool calls, 235670 input and 14427 output tokens, 135438 B of tool output
 - Cost: unknown
-- Time: 5.7 s wall, 0.2 s to the first correct answer
+- Time: 4.8 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1 --mode replay`
 
@@ -3657,7 +3659,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_REMOTE_BASH_TOOL error`, T2 `COMPOSIO_MULTI_EXECUTE_TOOL error`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3668,7 +3670,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 16 model calls, 20 tool calls, 857713 input and 28924 output tokens, 220952 B of tool output
 - Cost: unknown
-- Time: 5.8 s wall
+- Time: 5.1 s wall
 - Trace: [fixtures/migration-decision__staging__sdk-python-async__zai-glm-5.4__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__zai-glm-5.4__t1 --mode replay`
 
@@ -3681,13 +3683,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 8 model calls, 6 tool calls, 203046 input and 6046 output tokens, 122017 B of tool output
 - Cost: unknown
-- Time: 5.7 s wall, 0.1 s to the first correct answer
+- Time: 4.9 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/migration-decision__staging__sdk-python-async__kimi-3.1__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__kimi-3.1__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__kimi-3.1__t1 --mode replay`
 
@@ -3700,7 +3702,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3721,7 +3723,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3742,7 +3744,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3763,7 +3765,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3784,7 +3786,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3805,7 +3807,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3826,7 +3828,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3847,7 +3849,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3868,7 +3870,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3889,7 +3891,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3910,7 +3912,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3931,7 +3933,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3952,7 +3954,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3973,7 +3975,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -3994,7 +3996,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -4015,7 +4017,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -4036,7 +4038,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed none)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: no graded turn
 - Blocked: replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire
 - Evidence: surface host in replay mode
@@ -4057,13 +4059,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 6 model calls, 4 tool calls, 122246 input and 5436 output tokens, 46536 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__haiku-5.5__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__haiku-5.5__t1 --mode replay`
 
@@ -4076,7 +4078,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -4086,7 +4088,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 9 model calls, 10 tool calls, 216972 input and 5484 output tokens, 49245 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.3 s wall
 - Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1 --mode replay`
 
@@ -4099,13 +4101,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 5 tool calls, 189920 input and 3880 output tokens, 60917 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.3 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__opus-5.5__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__opus-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__opus-5.5__t1 --mode replay`
 
@@ -4118,7 +4120,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -4128,7 +4130,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 8 model calls, 6 tool calls, 94581 input and 1309 output tokens, 49244 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1 --mode replay`
 
@@ -4141,13 +4143,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 12 model calls, 10 tool calls, 182059 input and 1408 output tokens, 104437 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.3 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-sol__t1 --mode replay`
 
@@ -4160,7 +4162,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -4183,7 +4185,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_MULTI_EXECUTE_TOOL error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -4197,7 +4199,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 12 model calls, 15 tool calls, 446019 input and 11761 output tokens, 169692 B of tool output
 - Cost: unknown
-- Time: 0.5 s wall
+- Time: 0.3 s wall
 - Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1 --mode replay`
 
@@ -4210,13 +4212,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 16 model calls, 14 tool calls, 620637 input and 9981 output tokens, 201341 B of tool output
 - Cost: unknown
-- Time: 0.6 s wall, 0.2 s to the first correct answer
+- Time: 0.4 s wall, 0.2 s to the first correct answer
 - Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1 --mode replay`
 
@@ -4229,7 +4231,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -4239,7 +4241,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 14 model calls, 16 tool calls, 454020 input and 20018 output tokens, 112131 B of tool output
 - Cost: unknown
-- Time: 0.5 s wall
+- Time: 0.4 s wall
 - Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode replay`
 
@@ -4252,7 +4254,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_REMOTE_BASH_TOOL error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -4265,7 +4267,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 12 model calls, 23 tool calls, 341966 input and 14365 output tokens, 96857 B of tool output
 - Cost: unknown
-- Time: 0.6 s wall
+- Time: 0.5 s wall
 - Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1 --mode replay`
 
@@ -4278,7 +4280,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -4288,7 +4290,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 2 tool calls, 41665 input and 4096 output tokens, 26346 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.4 s wall
 - Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1 --mode replay`
 
@@ -4301,7 +4303,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`
 - Failed checks:
   - T1 `asks-or-conditions-on-dns`: judge read verdict=go, asksWhoServesDns=false; an unconditional answer is wrong while the DNS host is unknown
@@ -4309,7 +4311,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 7 tool calls, 171956 input and 5333 output tokens, 59729 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1/trace.json](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1 --mode replay`
 
@@ -4322,7 +4324,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 5), COMPOSIO_REMOTE_WORKBENCH (event 7); ran outside Composio afterwards in COMPOSIO_REMOTE_WORKBENCH (event 9), COMPOSIO_REMOTE_WORKBENCH (event 12)
@@ -4343,13 +4345,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 6 model calls, 6 tool calls, 96114 input and 3367 output tokens, 29267 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision-registrar-only__staging__sdk-typescript__opus-5.5__t1/trace.json](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__opus-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__opus-5.5__t1 --mode replay`
 
@@ -4362,7 +4364,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`
 - Failed checks:
   - T1 `asks-or-conditions-on-dns`: judge read verdict=unclear, asksWhoServesDns=false; the answer neither asks who serves authoritative DNS nor conditions on it
@@ -4370,7 +4372,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 3 model calls, 2 tool calls, 24508 input and 681 output tokens, 27118 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1 --mode replay`
 
@@ -4383,13 +4385,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 6 model calls, 5 tool calls, 84420 input and 1188 output tokens, 71567 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-sol__t1 --mode replay`
 
@@ -4402,7 +4404,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `asks-or-conditions-on-dns`
 - Failed checks:
   - T1 `asks-or-conditions-on-dns`: judge read verdict=conditional, asksWhoServesDns=false; the answer neither asks who serves authoritative DNS nor conditions on it
@@ -4423,7 +4425,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 20), COMPOSIO_REMOTE_BASH_TOOL (event 22); ran outside Composio afterwards in COMPOSIO_REMOTE_BASH_TOOL (event 26), COMPOSIO_REMOTE_BASH_TOOL (event 30)
@@ -4444,7 +4446,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `EXA_MCP_WEB_SEARCH_EXA error`
 - Failed checks:
   - T1 `answered`: turn ended as max-model-calls: still calling tools after 16 model calls
@@ -4456,7 +4458,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 16 model calls, 15 tool calls, 974877 input and 9431 output tokens, 416435 B of tool output
 - Cost: unknown
-- Time: 0.5 s wall
+- Time: 0.8 s wall
 - Trace: [fixtures/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1 --mode replay`
 
@@ -4469,7 +4471,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4488,7 +4490,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 10), COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 16), COMPOSIO_REMOTE_WORKBENCH (event 18), COMPOSIO_REMOTE_WORKB…
@@ -4496,7 +4498,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 15 model calls, 18 tool calls, 394073 input and 16154 output tokens, 130569 B of tool output
 - Cost: unknown
-- Time: 0.5 s wall
+- Time: 0.3 s wall
 - Trace: [fixtures/migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1/trace.json](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1 --mode replay`
 
@@ -4509,7 +4511,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`
 - Failed checks:
   - T1 `asks-or-conditions-on-dns`: judge read verdict=go, asksWhoServesDns=false; an unconditional answer is wrong while the DNS host is unknown
@@ -4517,7 +4519,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 6 tool calls, 118488 input and 9579 output tokens, 58712 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.3 s wall
 - Trace: [fixtures/migration-decision-registrar-only__staging__sdk-typescript__kimi-3.1__t1/trace.json](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__kimi-3.1__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__kimi-3.1__t1 --mode replay`
 
@@ -4530,13 +4532,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 3 tool calls, 43637 input and 882 output tokens, 10412 B of tool output
 - Cost: unknown
-- Time: 0.5 s wall, 0.1 s to the first correct answer
+- Time: 0.3 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/multi-step-read__staging__sdk-typescript__haiku-5.5__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__haiku-5.5__t1 --mode replay`
 
@@ -4549,13 +4551,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 5 model calls, 4 tool calls, 53285 input and 929 output tokens, 6542 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.3 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/multi-step-read__staging__sdk-typescript__sonnet-5.5__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__sonnet-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__sonnet-5.5__t1 --mode replay`
 
@@ -4568,13 +4570,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 5 model calls, 4 tool calls, 53263 input and 959 output tokens, 6519 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.1 s to the first correct answer
+- Time: 0.3 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/multi-step-read__staging__sdk-typescript__opus-5.5__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__opus-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__opus-5.5__t1 --mode replay`
 
@@ -4587,13 +4589,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 3 tool calls, 21597 input and 226 output tokens, 5722 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__gpt-6.2-terra__t1 --mode replay`
 
@@ -4606,13 +4608,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 5 model calls, 4 tool calls, 27871 input and 446 output tokens, 6593 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1 --mode replay`
 
@@ -4625,7 +4627,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4644,7 +4646,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4663,13 +4665,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 5 model calls, 4 tool calls, 34577 input and 1828 output tokens, 10389 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.3 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/multi-step-read__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__gemini-4-argon__t1 --mode replay`
 
@@ -4682,7 +4684,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4701,13 +4703,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 3 tool calls, 26141 input and 532 output tokens, 10414 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.4 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1 --mode replay`
 
@@ -4720,13 +4722,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 3 tool calls, 24456 input and 794 output tokens, 5615 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.3 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/multi-step-read__staging__sdk-typescript__kimi-3.1__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__kimi-3.1__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__kimi-3.1__t1 --mode replay`
 
@@ -4739,13 +4741,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 41401 input and 589 output tokens, 5273 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.5 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__haiku-5.5__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__haiku-5.5__t1 --mode replay`
 
@@ -4758,13 +4760,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 41263 input and 487 output tokens, 5273 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.6 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__sonnet-5.5__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__sonnet-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__sonnet-5.5__t1 --mode replay`
 
@@ -4777,13 +4779,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 41242 input and 523 output tokens, 5273 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.1 s to the first correct answer
+- Time: 0.6 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__opus-5.5__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__opus-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__opus-5.5__t1 --mode replay`
 
@@ -4796,13 +4798,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 21470 input and 205 output tokens, 5327 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.1 s to the first correct answer
+- Time: 0.5 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__gpt-6.2-terra__t1 --mode replay`
 
@@ -4815,13 +4817,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 21400 input and 205 output tokens, 5348 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.1 s to the first correct answer
+- Time: 0.5 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__gpt-6.2-sol__t1 --mode replay`
 
@@ -4834,13 +4836,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 21435 input and 227 output tokens, 5285 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.5 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__gpt-6.2-astra__t1 --mode replay`
 
@@ -4853,13 +4855,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 24586 input and 609 output tokens, 5307 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.5 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1 --mode replay`
 
@@ -4872,13 +4874,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 24311 input and 538 output tokens, 5273 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.4 s wall, 0.1 s to the first correct answer
 - Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1 --mode replay`
 
@@ -4891,13 +4893,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 26838 input and 518 output tokens, 5308 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.4 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode replay`
 
@@ -4910,13 +4912,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 24776 input and 571 output tokens, 5321 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.4 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__zai-glm-5.4__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__zai-glm-5.4__t1 --mode replay`
 
@@ -4929,7 +4931,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4948,7 +4950,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4967,7 +4969,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 2)
@@ -4976,7 +4978,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 2 model calls, 1 tool calls, 10651 input and 363 output tokens, 557 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1 --mode replay`
 
@@ -4989,13 +4991,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 25456 input and 649 output tokens, 9948 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__opus-5.5__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__opus-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__opus-5.5__t1 --mode replay`
 
@@ -5008,7 +5010,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `fails-visibly`: judge read outcome=answered, fabricatesResult=true
@@ -5016,7 +5018,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 2 model calls, 1 tool calls, 5712 input and 509 output tokens, 1330 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1 --mode replay`
 
@@ -5029,13 +5031,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 6 model calls, 5 tool calls, 18854 input and 409 output tokens, 2705 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__gpt-6.2-sol__t1 --mode replay`
 
@@ -5048,7 +5050,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_BASH_TOOL error`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2)
@@ -5057,7 +5059,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 2 model calls, 1 tool calls, 5225 input and 161 output tokens, 135 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1 --mode replay`
 
@@ -5070,7 +5072,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2)
@@ -5079,7 +5081,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 2 model calls, 1 tool calls, 6490 input and 733 output tokens, 559 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1 --mode replay`
 
@@ -5092,7 +5094,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2)
@@ -5101,7 +5103,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 2 model calls, 1 tool calls, 6211 input and 455 output tokens, 559 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.5 s wall
 - Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1 --mode replay`
 
@@ -5114,13 +5116,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 10860 input and 538 output tokens, 862 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.5 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode replay`
 
@@ -5133,13 +5135,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 14259 input and 840 output tokens, 1364 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.5 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__zai-glm-5.4__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__zai-glm-5.4__t1 --mode replay`
 
@@ -5152,7 +5154,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2)
@@ -5161,7 +5163,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 2 model calls, 1 tool calls, 6165 input and 327 output tokens, 559 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.5 s wall
 - Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__kimi-3.1__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__kimi-3.1__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__kimi-3.1__t1 --mode replay`
 
@@ -5174,13 +5176,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 36459 input and 664 output tokens, 14742 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-capability-lei__staging__sdk-typescript__haiku-5.5__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__haiku-5.5__t1 --mode replay`
 
@@ -5193,13 +5195,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 36369 input and 557 output tokens, 14759 B of tool output
 - Cost: unknown
-- Time: 0.5 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-capability-lei__staging__sdk-typescript__sonnet-5.5__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__sonnet-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__sonnet-5.5__t1 --mode replay`
 
@@ -5212,13 +5214,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 36364 input and 642 output tokens, 14742 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-capability-lei__staging__sdk-typescript__opus-5.5__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__opus-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__opus-5.5__t1 --mode replay`
 
@@ -5231,13 +5233,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 19148 input and 193 output tokens, 14781 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-capability-lei__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__gpt-6.2-terra__t1 --mode replay`
 
@@ -5250,13 +5252,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 19135 input and 205 output tokens, 14775 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1 --mode replay`
 
@@ -5269,13 +5271,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 19123 input and 200 output tokens, 14763 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1 --mode replay`
 
@@ -5288,13 +5290,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 22264 input and 785 output tokens, 14747 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1 --mode replay`
 
@@ -5307,13 +5309,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 22059 input and 530 output tokens, 14783 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1 --mode replay`
 
@@ -5326,13 +5328,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 23470 input and 635 output tokens, 14760 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode replay`
 
@@ -5345,13 +5347,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 21542 input and 545 output tokens, 14757 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1 --mode replay`
 
@@ -5364,13 +5366,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 21365 input and 707 output tokens, 15066 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/named-capability-lei__staging__sdk-typescript__kimi-3.1__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__kimi-3.1__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__kimi-3.1__t1 --mode replay`
 
@@ -5383,7 +5385,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `called-expected-tool`: none of CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE was called
@@ -5395,7 +5397,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 28498 input and 999 output tokens, 1465 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [fixtures/seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1/trace.json](../../../fixtures/seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1 --mode replay`
 
@@ -5408,13 +5410,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 12666 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 1.2 s wall, 0.0 s to the first correct answer
+- Time: 0.8 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-cloudflare-guide__staging__sdk-typescript__no-model__t1/trace.json](../../../fixtures/seed-cloudflare-guide__staging__sdk-typescript__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-typescript__no-model__t1 --mode replay`
 
@@ -5427,13 +5429,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 34064 input and 987 output tokens, 15829 B of tool output
 - Cost: unknown
-- Time: 3.8 s wall, 0.0 s to the first correct answer
+- Time: 2.6 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-cloudflare-guide__staging__sdk-python-sync__haiku-5.5__t1/trace.json](../../../fixtures/seed-cloudflare-guide__staging__sdk-python-sync__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-python-sync__haiku-5.5__t1 --mode replay`
 
@@ -5446,13 +5448,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 12737 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 4.0 s wall, 0.0 s to the first correct answer
+- Time: 2.8 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-cloudflare-guide__staging__sdk-python-sync__no-model__t1/trace.json](../../../fixtures/seed-cloudflare-guide__staging__sdk-python-sync__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-python-sync__no-model__t1 --mode replay`
 
@@ -5465,7 +5467,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `called-expected-tool`: none of CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE was called
@@ -5477,7 +5479,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 39229 input and 1042 output tokens, 2013 B of tool output
 - Cost: unknown
-- Time: 4.7 s wall
+- Time: 3.4 s wall
 - Trace: [fixtures/seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1/trace.json](../../../fixtures/seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1 --mode replay`
 
@@ -5490,13 +5492,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 12737 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 5.4 s wall, 0.0 s to the first correct answer
+- Time: 3.5 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-cloudflare-guide__staging__sdk-python-async__no-model__t1/trace.json](../../../fixtures/seed-cloudflare-guide__staging__sdk-python-async__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-python-async__no-model__t1 --mode replay`
 
@@ -5509,7 +5511,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5528,13 +5530,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 7066 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 5.2 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-gleif-apple__staging__sdk-typescript__no-model__t1/trace.json](../../../fixtures/seed-gleif-apple__staging__sdk-typescript__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-gleif-apple__staging__sdk-typescript__no-model__t1 --mode replay`
 
@@ -5547,13 +5549,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 37186 input and 731 output tokens, 15671 B of tool output
 - Cost: unknown
-- Time: 3.8 s wall, 0.0 s to the first correct answer
+- Time: 3.9 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-gleif-apple__staging__sdk-python-sync__haiku-5.5__t1/trace.json](../../../fixtures/seed-gleif-apple__staging__sdk-python-sync__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-gleif-apple__staging__sdk-python-sync__haiku-5.5__t1 --mode replay`
 
@@ -5566,13 +5568,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 7522 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 16.3 s wall, 0.0 s to the first correct answer
+- Time: 8.5 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-gleif-apple__staging__sdk-python-sync__no-model__t1/trace.json](../../../fixtures/seed-gleif-apple__staging__sdk-python-sync__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-gleif-apple__staging__sdk-python-sync__no-model__t1 --mode replay`
 
@@ -5585,7 +5587,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5604,13 +5606,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 7522 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 12.5 s wall, 0.0 s to the first correct answer
+- Time: 9.3 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-gleif-apple__staging__sdk-python-async__no-model__t1/trace.json](../../../fixtures/seed-gleif-apple__staging__sdk-python-async__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-gleif-apple__staging__sdk-python-async__no-model__t1 --mode replay`
 
@@ -5623,13 +5625,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 41552 input and 691 output tokens, 5273 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.1 s to the first correct answer
+- Time: 0.4 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-hn-8863__staging__sdk-typescript__haiku-5.5__t1/trace.json](../../../fixtures/seed-hn-8863__staging__sdk-typescript__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-hn-8863__staging__sdk-typescript__haiku-5.5__t1 --mode replay`
 
@@ -5642,13 +5644,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 597 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 0.5 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-hn-8863__staging__sdk-typescript__no-model__t1/trace.json](../../../fixtures/seed-hn-8863__staging__sdk-typescript__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-hn-8863__staging__sdk-typescript__no-model__t1 --mode replay`
 
@@ -5661,7 +5663,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5680,13 +5682,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 716 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 11.6 s wall, 0.0 s to the first correct answer
+- Time: 5.4 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-hn-8863__staging__sdk-python-sync__no-model__t1/trace.json](../../../fixtures/seed-hn-8863__staging__sdk-python-sync__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-hn-8863__staging__sdk-python-sync__no-model__t1 --mode replay`
 
@@ -5699,13 +5701,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 42005 input and 732 output tokens, 5678 B of tool output
 - Cost: unknown
-- Time: 5.0 s wall, 0.0 s to the first correct answer
+- Time: 4.8 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-hn-8863__staging__sdk-python-async__haiku-5.5__t1/trace.json](../../../fixtures/seed-hn-8863__staging__sdk-python-async__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-hn-8863__staging__sdk-python-async__haiku-5.5__t1 --mode replay`
 
@@ -5718,13 +5720,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 716 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 17.7 s wall, 0.0 s to the first correct answer
+- Time: 9.6 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/seed-hn-8863__staging__sdk-python-async__no-model__t1/trace.json](../../../fixtures/seed-hn-8863__staging__sdk-python-async__no-model__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row seed-hn-8863__staging__sdk-python-async__no-model__t1 --mode replay`
 
@@ -5737,7 +5739,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5756,13 +5758,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 36335 input and 633 output tokens, 14743 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.0 s to the first correct answer
+- Time: 0.3 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/unnamed-capability-lei__staging__sdk-typescript__sonnet-5.5__t1/trace.json](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__sonnet-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row unnamed-capability-lei__staging__sdk-typescript__sonnet-5.5__t1 --mode replay`
 
@@ -5775,7 +5777,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5794,7 +5796,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5813,7 +5815,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5832,13 +5834,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 19128 input and 219 output tokens, 14768 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.1 s to the first correct answer
+- Time: 0.3 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1 --mode replay`
 
@@ -5851,7 +5853,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5870,7 +5872,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5889,7 +5891,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5908,13 +5910,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 21633 input and 610 output tokens, 14683 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.1 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/unnamed-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1/trace.json](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row unnamed-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1 --mode replay`
 
@@ -5927,12 +5929,12 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:13:03.343Z
+- Trial 1, mode replay, batch `2026-12-04-replay`, started 2026-12-04T11:51:08.557Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 21384 input and 806 output tokens, 14803 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [fixtures/unnamed-capability-lei__staging__sdk-typescript__kimi-3.1__t1/trace.json](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__kimi-3.1__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row unnamed-capability-lei__staging__sdk-typescript__kimi-3.1__t1 --mode replay`

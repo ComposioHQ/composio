@@ -1,0 +1,89 @@
+{
+  "format": 1,
+  "rowId": "cli-unknown-tool__staging__cli-direct__no-model__t1",
+  "case": {
+    "id": "cli-unknown-tool",
+    "sourceHash": "6b635007bdcc87ac"
+  },
+  "model": null,
+  "surface": {
+    "kind": "cli-direct"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": null,
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T11:43:48.595Z",
+  "provenance": {
+    "batchId": "2026-12-04-live-cli-rec2",
+    "repoSha": "e324884a775b024c39ae434902d961456da774af",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "passed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": true,
+        "failedChecks": []
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": true
+  },
+  "turns": {
+    "llm": [],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005",
+      "backend#006",
+      "backend#007",
+      "backend#008",
+      "backend#009",
+      "backend#010",
+      "backend#011",
+      "backend#012",
+      "backend#013",
+      "backend#014",
+      "backend#015",
+      "backend#016",
+      "backend#017",
+      "backend#018"
+    ],
+    "judge": [],
+    "dashboard": [
+      "dashboard#000",
+      "dashboard#001"
+    ]
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "2c28f7a0917471e192124fc968d6f7be47dbd1487a3adc543a3283001afd6cee",
+      "bytes": 4298419
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "1786458e00834f48cb47950453f12e6785f0925b9bf0e5425564ecfef47fe8e0",
+      "bytes": 3612
+    },
+    {
+      "path": "trace.json",
+      "sha256": "7269b1f098d1ac731804e915aa33eb165e41891b00df7d94e4deee3dfc3a7086",
+      "bytes": 2082
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "d170e054f7e3162071c1114de90c56594734648a3d07559c59acac518b5e6f18",
+      "bytes": 801
+    }
+  ]
+}

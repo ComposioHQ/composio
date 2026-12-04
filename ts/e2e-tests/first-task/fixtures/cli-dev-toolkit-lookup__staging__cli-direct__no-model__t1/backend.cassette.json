@@ -1,0 +1,189 @@
+{
+  "format": 1,
+  "origin": "https://staging-backend.composio.dev",
+  "recordedAt": "2026-12-04T11:43:52.600Z",
+  "meta": {
+    "batchId": "2026-12-04-live-cli-rec2",
+    "case": "cli-dev-toolkit-lookup",
+    "cli": "@composio/cli@0.6.5",
+    "rowId": "cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1"
+  },
+  "interactions": [
+    {
+      "id": "backend#000",
+      "method": "GET",
+      "path": "/api/v3.1/org/list",
+      "query": "limit=50",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "current_page": 1,
+          "next_cursor": null,
+          "organizations": [
+            {
+              "created_at": "2026-10-05T16:45:27.230Z",
+              "id": "<redacted:composio-org-id>",
+              "name": "<redacted:org-name>",
+              "updated_at": "2026-10-05T16:45:28.641Z"
+            }
+          ],
+          "total_items": 1,
+          "total_pages": 1
+        }
+      }
+    },
+    {
+      "id": "backend#001",
+      "method": "GET",
+      "path": "/api/v3.1/toolkits",
+      "query": "limit=5&search=hacker+news",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "current_page": 1,
+          "items": [
+            {
+              "app": "Hacker News",
+              "auth_guide_url": null,
+              "auth_schemes": [
+                "NO_AUTH"
+              ],
+              "composio_managed_auth_schemes": [],
+              "deprecated": {
+                "toolkitId": "ca23b157-c400-4ff4-b88c-35f97b84e912"
+              },
+              "is_local_toolkit": false,
+              "meta": {
+                "app_url": "https://news.ycombinator.com/",
+                "categories": [
+                  {
+                    "id": "news-&-lifestyle",
+                    "name": "news & lifestyle"
+                  }
+                ],
+                "created_at": "2026-06-01T10:09:10.047Z",
+                "description": "Hacker News is a tech-focused news aggregator by Y Combinator, featuring user-submitted stories and discussions on startups, programming, and emerging trends",
+                "logo": "https://logos.composio.dev/api/hackernews",
+                "tools_count": 14,
+                "triggers_count": 0,
+                "updated_at": "2026-12-04T08:24:11.707Z",
+                "version": "20261101_01"
+              },
+              "name": "Hacker News",
+              "no_auth": true,
+              "slug": "hackernews",
+              "toolkit_type": "api",
+              "type": "native"
+            }
+          ],
+          "next_cursor": null,
+          "total_items": 1,
+          "total_pages": 1
+        }
+      }
+    },
+    {
+      "id": "backend#002",
+      "method": "GET",
+      "path": "/api/v3.1/toolkits/hackernews",
+      "query": "",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "auth_config_details": [
+            {
+              "all_scopes": null,
+              "auth_hint_url": null,
+              "fields": {
+                "auth_config_creation": {
+                  "optional": [],
+                  "required": []
+                },
+                "connected_account_initiation": {
+                  "optional": [],
+                  "required": []
+                }
+              },
+              "is_connection_revoke_supported": false,
+              "mode": "NO_AUTH",
+              "name": "HackerNews",
+              "required_scopes": []
+            }
+          ],
+          "auth_guide_url": null,
+          "base_url": "http://hn.algolia.com",
+          "composio_managed_auth": [],
+          "composio_managed_auth_schemes": [],
+          "deprecated": {
+            "getCurrentUserEndpoint": "http://hn.algolia.com/api/v1/search?/v0/maxitem",
+            "rawProxyInfoByAuthSchemes": [
+              {
+                "auth_method": "NO_AUTH",
+                "proxy": {}
+              }
+            ],
+            "toolkitId": "ca23b157-c400-4ff4-b88c-35f97b84e912"
+          },
+          "docs_url": "https://github.com/HackerNews/API",
+          "enabled": true,
+          "get_current_user_endpoint": "http://hn.algolia.com/api/v1/search?/v0/maxitem",
+          "get_current_user_endpoint_method": "GET",
+          "is_local_toolkit": false,
+          "meta": {
+            "app_url": "https://news.ycombinator.com/",
+            "available_versions": [
+              "20261101_01",
+              "20261101_00",
+              "20261015_00",
+              "20260922_00",
+              "20260917_00",
+              "20260909_00",
+              "20260824_00",
+              "20260818_00",
+              "20260707_00",
+              "20260706_00",
+              "20260703_00",
+              "20260702_03",
+              "20260702_02",
+              "20260702_01",
+              "20260702_00",
+              "20260610_01",
+              "20260610_00",
+              "20260608_00",
+              "00000000_00"
+            ],
+            "categories": [
+              {
+                "name": "News & Lifestyle",
+                "slug": "news-&-lifestyle"
+              }
+            ],
+            "created_at": "Mon Jun 01 2026",
+            "description": "Hacker News is a tech-focused news aggregator by Y Combinator, featuring user-submitted stories and discussions on startups, programming, and emerging trends",
+            "logo": "https://logos.composio.dev/api/hackernews",
+            "tools_count": 14,
+            "triggers_count": 0,
+            "updated_at": "Fri Dec 04 2026",
+            "version": "20261101_01"
+          },
+          "name": "Hacker News",
+          "slug": "hackernews",
+          "toolkit_type": "api",
+          "type": "native"
+        }
+      }
+    }
+  ]
+}
