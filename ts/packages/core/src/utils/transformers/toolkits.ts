@@ -178,6 +178,7 @@ export const transformToolkitRetrieveResponse = (
             ...(authConfig.auth_hint_url !== undefined && {
               authHintUrl: authConfig.auth_hint_url,
             }),
+            ...(authConfig.all_scopes !== undefined && { allScopes: authConfig.all_scopes }),
             ...(authConfig.required_scopes !== undefined && {
               requiredScopes: authConfig.required_scopes,
             }),

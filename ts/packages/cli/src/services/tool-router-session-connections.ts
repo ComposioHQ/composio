@@ -92,7 +92,7 @@ export const resolveToolRouterSessionConnections = (
           status: normalizedStatus,
           status_reason: null,
           is_disabled: item.is_disabled ?? false,
-          user_id: item.user_id ?? '',
+          user_id: item.user_id ?? undefined,
           toolkit: {
             slug: item.toolkit?.slug ?? '',
           },
