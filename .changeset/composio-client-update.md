@@ -3,4 +3,4 @@
 '@composio/python-sdk': patch
 ---
 
-Update the API client dependencies to 2.2.0 to include the latest API changes.
+Update the API client dependencies to 2.4.0 to include the latest API changes.
