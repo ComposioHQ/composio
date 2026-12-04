@@ -1,9 +1,9 @@
 {
   "format": 1,
   "origin": "https://staging-backend.composio.dev",
-  "recordedAt": "2026-12-03T19:58:06.937Z",
+  "recordedAt": "2026-12-04T03:08:56.487Z",
   "meta": {
-    "batchId": "2026-12-03-live",
+    "batchId": "2026-12-04-live-multi-step",
     "case": "multi-step-read",
     "rowId": "multi-step-read__staging__sdk-typescript__haiku-5.5__t1"
   },
@@ -12,7 +12,7 @@
       "id": "backend#000",
       "method": "GET",
       "path": "/api/v3.1/connected_accounts",
-      "query": "user_ids=first-task-305924eeece732f6fcf0",
+      "query": "user_ids=first-task-4640f12222d919605a8f",
       "requestBody": null,
       "status": 200,
       "responseHeaders": {
@@ -43,7 +43,7 @@
               "hackernews"
             ]
           },
-          "user_id": "first-task-305924eeece732f6fcf0"
+          "user_id": "first-task-4640f12222d919605a8f"
         }
       },
       "status": 201,
@@ -80,7 +80,7 @@
                 "hackernews"
               ]
             },
-            "user_id": "first-task-305924eeece732f6fcf0",
+            "user_id": "first-task-4640f12222d919605a8f",
             "workbench": {
               "enable": true,
               "proxy_execution_enabled": true,
@@ -94,9 +94,9 @@
           },
           "mcp": {
             "type": "http",
-            "url": "https://staging-backend.composio.dev/tool_router/trs_re6hmkc69eo3/mcp"
+            "url": "https://staging-backend.composio.dev/tool_router/trs_ahjNycxzaXaV/mcp"
           },
-          "session_id": "trs_re6hmkc69eo3",
+          "session_id": "trs_ahjNycxzaXaV",
           "tool_router_tools": [
             "COMPOSIO_MULTI_EXECUTE_TOOL",
             "COMPOSIO_SEARCH_TOOLS",
@@ -112,7 +112,7 @@
     {
       "id": "backend#002",
       "method": "GET",
-      "path": "/api/v3.1/tool_router/session/trs_re6hmkc69eo3/tools",
+      "path": "/api/v3.1/tool_router/session/trs_ahjNycxzaXaV/tools",
       "query": "limit=500",
       "requestBody": null,
       "status": 200,
@@ -1564,14 +1564,14 @@
     {
       "id": "backend#003",
       "method": "POST",
-      "path": "/api/v3.1/tool_router/session/trs_re6hmkc69eo3/execute_meta",
+      "path": "/api/v3.1/tool_router/session/trs_ahjNycxzaXaV/execute_meta",
       "query": "",
       "requestBody": {
         "json": {
           "arguments": {
             "queries": [
               {
-                "use_case": "get Hacker News item by id with its comments"
+                "use_case": "fetch Hacker News item by id including comments"
               }
             ],
             "session": {
@@ -1608,18 +1608,18 @@
                 "toolkits": [
                   "hackernews"
                 ],
-                "use_case": "get Hacker News item by id with its comments"
+                "use_case": "fetch Hacker News item by id including comments"
               }
             ],
             "session": {
               "generate_id": true,
-              "id": "pour",
-              "instructions": "REQUIRED: Pass session_id \"pour\" in ALL subsequent meta tool calls for this workflow."
+              "id": "rain",
+              "instructions": "REQUIRED: Pass session_id \"rain\" in ALL subsequent meta tool calls for this workflow."
             },
             "success": true,
             "time_info": {
-              "current_time_utc": "2026-12-03T19:58:01.882Z",
-              "current_time_utc_epoch_seconds": 1796327881,
+              "current_time_utc": "2026-12-04T03:08:45.521Z",
+              "current_time_utc_epoch_seconds": 1796353725,
               "message": "\n          - This is time in UTC timezone. Get timezone from user if you needed.\n          - Always use this time info to construct parameters for tool calls appropriately even when the tool call requires relative times like 'last week', 'last 24 hours', 'today', 'tomorrow' etc.\n          - Do not hallucinate the time or timezone by yourself.\n        "
             },
             "tool_schemas": {
@@ -1727,7 +1727,7 @@
             ]
           },
           "error": null,
-          "log_id": "log_WOTA0OITTuft",
+          "log_id": "log_6M62P9ktvZE1",
           "result_type": "completed"
         }
       }
@@ -1735,12 +1735,12 @@
     {
       "id": "backend#004",
       "method": "POST",
-      "path": "/api/v3.1/tool_router/session/trs_re6hmkc69eo3/execute_meta",
+      "path": "/api/v3.1/tool_router/session/trs_ahjNycxzaXaV/execute_meta",
       "query": "",
       "requestBody": {
         "json": {
           "arguments": {
-            "session_id": "pour",
+            "session_id": "rain",
             "toolkits": [
               "hackernews"
             ]
@@ -1765,12 +1765,12 @@
               }
             },
             "session": {
-              "id": "pour",
-              "instructions": "REQUIRED: Pass session_id \"pour\" in ALL subsequent meta tool calls for this workflow."
+              "id": "rain",
+              "instructions": "REQUIRED: Pass session_id \"rain\" in ALL subsequent meta tool calls for this workflow."
             }
           },
           "error": null,
-          "log_id": "log_A-vakD5AN-n2",
+          "log_id": "log_pvY2U6S_F49w",
           "result_type": "completed"
         }
       }
@@ -1778,16 +1778,16 @@
     {
       "id": "backend#005",
       "method": "POST",
-      "path": "/api/v3.1/tool_router/session/trs_re6hmkc69eo3/execute_meta",
+      "path": "/api/v3.1/tool_router/session/trs_ahjNycxzaXaV/execute_meta",
       "query": "",
       "requestBody": {
         "json": {
           "arguments": {
             "current_step": "FETCHING_HN_ITEM",
             "current_step_metric": "0/1 items",
-            "session_id": "pour",
+            "session_id": "rain",
             "sync_response_to_workbench": false,
-            "thought": "Fetch HN item 8863 with its direct replies untruncated.",
+            "thought": "Fetch HN item 8863 with direct replies untruncated",
             "tools": [
               {
                 "arguments": {
@@ -2012,14 +2012,14 @@
               }
             ],
             "session": {
-              "id": "pour",
-              "instructions": "REQUIRED: Pass session_id \"pour\" in ALL subsequent meta tool calls for this workflow."
+              "id": "rain",
+              "instructions": "REQUIRED: Pass session_id \"rain\" in ALL subsequent meta tool calls for this workflow."
             },
             "success_count": 1,
             "total_count": 1
           },
           "error": null,
-          "log_id": "log_kFqiQxUYvuJB",
+          "log_id": "log_4gHP305TJXpd",
           "result_type": "completed"
         }
       }
@@ -2027,7 +2027,7 @@
     {
       "id": "backend#006",
       "method": "DELETE",
-      "path": "/api/v3.1/tool_router/session/trs_re6hmkc69eo3",
+      "path": "/api/v3.1/tool_router/session/trs_ahjNycxzaXaV",
       "query": "",
       "requestBody": null,
       "status": 200,
@@ -2037,7 +2037,7 @@
       "responseBody": {
         "json": {
           "deleted": true,
-          "session_id": "trs_re6hmkc69eo3"
+          "session_id": "trs_ahjNycxzaXaV"
         }
       }
     }

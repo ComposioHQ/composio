@@ -1,9 +1,9 @@
 {
   "format": 1,
   "origin": "https://staging-backend.composio.dev",
-  "recordedAt": "2026-12-03T19:58:36.798Z",
+  "recordedAt": "2026-12-04T03:09:12.415Z",
   "meta": {
-    "batchId": "2026-12-03-live",
+    "batchId": "2026-12-04-live-multi-step",
     "case": "multi-step-read",
     "rowId": "multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1"
   },
@@ -12,7 +12,7 @@
       "id": "backend#000",
       "method": "GET",
       "path": "/api/v3.1/connected_accounts",
-      "query": "user_ids=first-task-b5370b314273a90aa6fa",
+      "query": "user_ids=first-task-399a169d83a38d1371af",
       "requestBody": null,
       "status": 200,
       "responseHeaders": {
@@ -43,7 +43,7 @@
               "hackernews"
             ]
           },
-          "user_id": "first-task-b5370b314273a90aa6fa"
+          "user_id": "first-task-399a169d83a38d1371af"
         }
       },
       "status": 201,
@@ -80,7 +80,7 @@
                 "hackernews"
               ]
             },
-            "user_id": "first-task-b5370b314273a90aa6fa",
+            "user_id": "first-task-399a169d83a38d1371af",
             "workbench": {
               "enable": true,
               "proxy_execution_enabled": true,
@@ -94,9 +94,9 @@
           },
           "mcp": {
             "type": "http",
-            "url": "https://staging-backend.composio.dev/tool_router/trs_bPYAN8gc1vuv/mcp"
+            "url": "https://staging-backend.composio.dev/tool_router/trs_7SfQWIQd1A7m/mcp"
           },
-          "session_id": "trs_bPYAN8gc1vuv",
+          "session_id": "trs_7SfQWIQd1A7m",
           "tool_router_tools": [
             "COMPOSIO_MULTI_EXECUTE_TOOL",
             "COMPOSIO_SEARCH_TOOLS",
@@ -112,7 +112,7 @@
     {
       "id": "backend#002",
       "method": "GET",
-      "path": "/api/v3.1/tool_router/session/trs_bPYAN8gc1vuv/tools",
+      "path": "/api/v3.1/tool_router/session/trs_7SfQWIQd1A7m/tools",
       "query": "limit=500",
       "requestBody": null,
       "status": 200,
@@ -1564,17 +1564,19 @@
     {
       "id": "backend#003",
       "method": "POST",
-      "path": "/api/v3.1/tool_router/session/trs_bPYAN8gc1vuv/execute_meta",
+      "path": "/api/v3.1/tool_router/session/trs_7SfQWIQd1A7m/execute_meta",
       "query": "",
       "requestBody": {
         "json": {
           "arguments": {
             "queries": [
               {
-                "use_case": "fetch a Hacker News item and its comments by item id"
+                "known_fields": "item_id: 8863",
+                "use_case": "get Hacker News item details including comments"
               },
               {
-                "use_case": "get Hacker News story details and top-level replies"
+                "known_fields": "item_id: 8863",
+                "use_case": "fetch Hacker News story and its first reply/comment"
               }
             ],
             "session": {
@@ -1611,7 +1613,7 @@
                 "toolkits": [
                   "hackernews"
                 ],
-                "use_case": "fetch a Hacker News item and its comments by item id"
+                "use_case": "get Hacker News item details including comments"
               },
               {
                 "execution_guidance": "Found 4 tools for this query. Look at the schemas to know how to use them.",
@@ -1627,18 +1629,18 @@
                 "toolkits": [
                   "hackernews"
                 ],
-                "use_case": "get Hacker News story details and top-level replies"
+                "use_case": "fetch Hacker News story and its first reply/comment"
               }
             ],
             "session": {
               "generate_id": true,
-              "id": "milk",
-              "instructions": "REQUIRED: Pass session_id \"milk\" in ALL subsequent meta tool calls for this workflow."
+              "id": "they",
+              "instructions": "REQUIRED: Pass session_id \"they\" in ALL subsequent meta tool calls for this workflow."
             },
             "success": true,
             "time_info": {
-              "current_time_utc": "2026-12-03T19:58:31.283Z",
-              "current_time_utc_epoch_seconds": 1796327911,
+              "current_time_utc": "2026-12-04T03:09:02.937Z",
+              "current_time_utc_epoch_seconds": 1796353742,
               "message": "\n          - This is time in UTC timezone. Get timezone from user if you needed.\n          - Always use this time info to construct parameters for tool calls appropriately even when the tool call requires relative times like 'last week', 'last 24 hours', 'today', 'tomorrow' etc.\n          - Do not hallucinate the time or timezone by yourself.\n        "
             },
             "tool_schemas": {
@@ -1746,7 +1748,7 @@
             ]
           },
           "error": null,
-          "log_id": "log_AwNcT5dzXeMv",
+          "log_id": "log_PHZg8N3sSelq",
           "result_type": "completed"
         }
       }
@@ -1754,12 +1756,12 @@
     {
       "id": "backend#004",
       "method": "POST",
-      "path": "/api/v3.1/tool_router/session/trs_bPYAN8gc1vuv/execute_meta",
+      "path": "/api/v3.1/tool_router/session/trs_7SfQWIQd1A7m/execute_meta",
       "query": "",
       "requestBody": {
         "json": {
           "arguments": {
-            "session_id": "milk",
+            "session_id": "they",
             "toolkits": [
               "hackernews"
             ]
@@ -1784,12 +1786,12 @@
               }
             },
             "session": {
-              "id": "milk",
-              "instructions": "REQUIRED: Pass session_id \"milk\" in ALL subsequent meta tool calls for this workflow."
+              "id": "they",
+              "instructions": "REQUIRED: Pass session_id \"they\" in ALL subsequent meta tool calls for this workflow."
             }
           },
           "error": null,
-          "log_id": "log_swK5GCf2Go14",
+          "log_id": "log_8lul8x-8tEeA",
           "result_type": "completed"
         }
       }
@@ -1797,23 +1799,23 @@
     {
       "id": "backend#005",
       "method": "POST",
-      "path": "/api/v3.1/tool_router/session/trs_bPYAN8gc1vuv/execute_meta",
+      "path": "/api/v3.1/tool_router/session/trs_7SfQWIQd1A7m/execute_meta",
       "query": "",
       "requestBody": {
         "json": {
           "arguments": {
-            "current_step": "FETCHING_ITEM",
-            "current_step_metric": "0/2 items",
-            "session_id": "milk",
+            "current_step": "FETCHING_HN_ITEM",
+            "current_step_metric": "0/1 items",
+            "session_id": "they",
             "sync_response_to_workbench": false,
-            "thought": "Fetch HN item 8863 to identify the story and its first reply comment ID.",
+            "thought": "Fetch Hacker News item 8863 to see its details and comments.",
             "tools": [
               {
                 "arguments": {
                   "item_id": "8863",
-                  "max_children": 3,
+                  "max_children": 10,
                   "max_depth": 1,
-                  "truncate_text": true
+                  "truncate_text": false
                 },
                 "tool_slug": "HACKERNEWS_GET_ITEM_WITH_ID"
               }
@@ -1870,7 +1872,7 @@
                           "parent_id": 8863,
                           "points": null,
                           "story_id": 8863,
-                          "text": "This has great potential!<p>Only suggestion I would have is go slower on the demo. I know you lost me very early into it switching between windows.<p>If you are looking for a wider audience than those who already know the context of dropbox, make a video where you lay out the case for use of dropbox using simple examples from user point of view(think a college student) and then in the demo show just the basic features. I got the feeling you tried to show too many features too quickly.<p>In gener... [truncated]",
+                          "text": "This has great potential!<p>Only suggestion I would have is go slower on the demo. I know you lost me very early into it switching between windows.<p>If you are looking for a wider audience than those who already know the context of dropbox, make a video where you lay out the case for use of dropbox using simple examples from user point of view(think a college student) and then in the demo show just the basic features. I got the feeling you tried to show too many features too quickly.<p>In general, I have realized it is much better to launch with something that does a few things REALLY well rather than a lot of things with little focus. When you launch with whole lot of features people assume you are competing with the big companies. When you launch small and do it well, it is easier to attract a user-base and THEN keep feeding it more advance features in form of updates.<p>Good luck! Looks slick from the UI.\n",
                           "title": null,
                           "total_children_count": 1,
                           "type": "comment",
@@ -1890,9 +1892,126 @@
                           "title": null,
                           "type": "comment",
                           "url": null
+                        },
+                        {
+                          "author": "tyohn",
+                          "children": [],
+                          "children_truncated": true,
+                          "created_at": "2007-04-04T19:42:56.000Z",
+                          "created_at_i": 1175715776,
+                          "id": 8872,
+                          "max_depth_reached": true,
+                          "options": [],
+                          "parent_id": 8863,
+                          "points": null,
+                          "story_id": 8863,
+                          "text": "I like the app; but instead of telling people to throw away their USB drive maybe you could incorporate a sync feature that would allow users to work on their files offline.  Sometimes you just dont have internet access.  Just a thought.  ",
+                          "title": null,
+                          "total_children_count": 1,
+                          "type": "comment",
+                          "url": null
+                        },
+                        {
+                          "author": "mukund",
+                          "children": [],
+                          "children_truncated": true,
+                          "created_at": "2007-04-04T19:45:23.000Z",
+                          "created_at_i": 1175715923,
+                          "id": 8873,
+                          "max_depth_reached": true,
+                          "options": [],
+                          "parent_id": 8863,
+                          "points": null,
+                          "story_id": 8863,
+                          "text": "Cool stuff indeed. I would give 5 stars for such an useful application. I dont know if users can have administrative rights installing this features on some random computers, cant u incorporate something like web based interface?\n",
+                          "title": null,
+                          "total_children_count": 1,
+                          "type": "comment",
+                          "url": null
+                        },
+                        {
+                          "author": "nostrademons",
+                          "children": [],
+                          "created_at": "2007-04-04T19:57:13.000Z",
+                          "created_at_i": 1175716633,
+                          "id": 8878,
+                          "options": [],
+                          "parent_id": 8863,
+                          "points": null,
+                          "story_id": 8863,
+                          "text": "I'm impressed.",
+                          "title": null,
+                          "type": "comment",
+                          "url": null
+                        },
+                        {
+                          "author": "iamwil",
+                          "children": [],
+                          "created_at": "2007-04-04T20:04:24.000Z",
+                          "created_at_i": 1175717064,
+                          "id": 8881,
+                          "options": [],
+                          "parent_id": 8863,
+                          "points": null,
+                          "story_id": 8863,
+                          "text": "Kudos from myself as well.  In fact, just today I was having problems with ftp and samba, and was wishing for a more graphical rsync.  Perhaps it is true that a good way to do a web app is to implement a unix command.  :)  Good job.  can't wait until it's out for the rest of us.",
+                          "title": null,
+                          "type": "comment",
+                          "url": null
+                        },
+                        {
+                          "author": "nefele",
+                          "children": [],
+                          "children_truncated": true,
+                          "created_at": "2007-04-04T20:07:23.000Z",
+                          "created_at_i": 1175717243,
+                          "id": 8884,
+                          "max_depth_reached": true,
+                          "options": [],
+                          "parent_id": 8863,
+                          "points": null,
+                          "story_id": 8863,
+                          "text": "Drew,<p>I saw your short demo at BarCamp and I must say Dropbox looks great! Are you planning on having a Linux port as well, or is too early to talk about that?<p>Also, as another SFP applicant I have to tell you that I really hope you get the funding - you deserve it.\n",
+                          "title": null,
+                          "total_children_count": 3,
+                          "type": "comment",
+                          "url": null
+                        },
+                        {
+                          "author": "markovich",
+                          "children": [],
+                          "children_truncated": true,
+                          "created_at": "2007-04-04T20:13:13.000Z",
+                          "created_at_i": 1175717593,
+                          "id": 8887,
+                          "max_depth_reached": true,
+                          "options": [],
+                          "parent_id": 8863,
+                          "points": null,
+                          "story_id": 8863,
+                          "text": "It's pretty nice, and I was thinking to myself - hey cool, I could make an online backup of my code. Then it occured to me - who the hell is this guy, and why should I trust my code to be on his server!?<p>That's a huge issue you should consider. Why would people feel comfortable leaving their valuable stuff on \"Drews\" server?",
+                          "title": null,
+                          "total_children_count": 1,
+                          "type": "comment",
+                          "url": null
+                        },
+                        {
+                          "author": "richcollins",
+                          "children": [],
+                          "created_at": "2007-04-04T20:29:52.000Z",
+                          "created_at_i": 1175718592,
+                          "id": 8894,
+                          "options": [],
+                          "parent_id": 8863,
+                          "points": null,
+                          "story_id": 8863,
+                          "text": "Nice work Drew!  Lets see it on the mac now ;)\n",
+                          "title": null,
+                          "type": "comment",
+                          "url": null
                         }
                       ],
-                      "children_shown": 3,
+                      "children_shown": 10,
                       "children_truncated": true,
                       "created_at": "2007-04-04T19:16:40.000Z",
                       "created_at_i": 1175714200,
@@ -1914,14 +2033,14 @@
               }
             ],
             "session": {
-              "id": "milk",
-              "instructions": "REQUIRED: Pass session_id \"milk\" in ALL subsequent meta tool calls for this workflow."
+              "id": "they",
+              "instructions": "REQUIRED: Pass session_id \"they\" in ALL subsequent meta tool calls for this workflow."
             },
             "success_count": 1,
             "total_count": 1
           },
           "error": null,
-          "log_id": "log_k3Q-IgSi7WmT",
+          "log_id": "log_Tt1nV2ZoPR0Z",
           "result_type": "completed"
         }
       }
@@ -1929,7 +2048,7 @@
     {
       "id": "backend#006",
       "method": "DELETE",
-      "path": "/api/v3.1/tool_router/session/trs_bPYAN8gc1vuv",
+      "path": "/api/v3.1/tool_router/session/trs_7SfQWIQd1A7m",
       "query": "",
       "requestBody": null,
       "status": 200,
@@ -1939,7 +2058,7 @@
       "responseBody": {
         "json": {
           "deleted": true,
-          "session_id": "trs_bPYAN8gc1vuv"
+          "session_id": "trs_7SfQWIQd1A7m"
         }
       }
     }

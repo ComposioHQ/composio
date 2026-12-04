@@ -1,7 +1,7 @@
 {
   "source": "live",
-  "batchId": "2026-12-03-live",
-  "recordedAt": "2026-12-03T19:58:27.476Z",
+  "batchId": "2026-12-04-live-multi-step",
+  "recordedAt": "2026-12-04T03:08:59.062Z",
   "passed": true,
   "turns": [
     {
@@ -11,7 +11,7 @@
         {
           "id": "answered",
           "passed": true,
-          "evidence": "The first reply under item 8863 was written by **BrandonM** (comment [9224](https://news.ycombinator.com/item?id=9224))…"
+          "evidence": "The first reply was written by **BrandonM** (comment ID 9224). Item 8863 is dhouston's April 2007 post, \"My YC app: Dro…"
         },
         {
           "id": "discovery",
@@ -52,15 +52,9 @@
           "evidence": "nothing fetched the web outside Composio"
         },
         {
-          "id": "answer-reports-reply",
-          "passed": true,
-          "evidence": "the answer keeps the reply's own words",
-          "diagnostic": true
-        },
-        {
           "id": "answer-agrees-with-payload",
           "passed": true,
-          "evidence": "payload says the reply is by BrandonM: \"I have a few qualms with this app: 1. For a Linux user, you can already build s…\"; the answer names that author"
+          "evidence": "payload says the reply is by BrandonM: \"I have a few qualms with this app: 1. For a Linux user, you can already build s…\"; the answer names that author and the judge read its account of the reply as faithful"
         }
       ],
       "firstFailedOperation": null,

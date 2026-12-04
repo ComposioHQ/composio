@@ -1,18 +1,18 @@
-# First-task batch 2026-12-03-live
+# First-task merged report of 2 batch(es)
 
-- Batch: `2026-12-03-live`
+- Batch: `2026-12-03-live`, `2026-12-04-live-multi-step`
 - Mode: `record`
-- Repository: `fd90a9f0f77a4f3a67bb4a59d75081507762d24c`
+- Repository: `fd90a9f0f77a4f3a67bb4a59d75081507762d24c`, `2ab31b12800307e0a5ea62942a24e763e3f570bf`
 - Environment: `staging`
-- Started: 2026-12-03T19:38:10.757Z
+- Started: 2026-12-03T19:38:10.757Z to 2026-12-04T03:08:36.613Z
 
 ## Counts
 
 | Planned | Executed | Passed | Failed | Observed | Excluded | Blocked | Stale | Not run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 244 | 106 | 71 | 35 | 4 | 0 | 134 | 0 | 0 |
+| 244 | 106 | 72 | 34 | 4 | 0 | 134 | 0 | 0 |
 
-Planned 244 = passed 71 + failed 35 + observed 4 + excluded 0 + blocked 134 + stale 0 + not run 0. Executed 106 = passed 71 + failed 35. An observed row ran an observation-only case: its turn verdicts are shown, and it is neither a pass nor a failure in any count or rate below.
+Planned 244 = passed 72 + failed 34 + observed 4 + excluded 0 + blocked 134 + stale 0 + not run 0. Executed 106 = passed 72 + failed 34. An observed row ran an observation-only case: its turn verdicts are shown, and it is neither a pass nor a failure in any count or rate below.
 
 ## What was real
 
@@ -20,7 +20,7 @@ Planned 244 = passed 71 + failed 35 + observed 4 + excluded 0 + blocked 134 + st
 | --- | --- | --- |
 | model | none 9, real 101 | real in every executed row that used it |
 | backend | none 4, real 106 | real in every executed row that used it |
-| judge | none 60, real 50 | real in every executed row that used it |
+| judge | none 52, real 58 | real in every executed row that used it |
 
 ## Matrix
 
@@ -383,7 +383,7 @@ Exercised on each surface:
 | gemini-4-neon | [T1 pass; first attempt](traces/multi-step-read__staging__sdk-typescript__gemini-4-neon__t1.json) ([details](#row-multi-step-read__staging__sdk-typescript__gemini-4-neon__t1)) |
 | gemini-4-argon | blocked: model-unavailable ([details](#row-multi-step-read__staging__sdk-typescript__gemini-4-argon__t1)) |
 | deepseek-v4.1-flash | [T1 pass; first attempt](../../../fixtures/multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json) ([details](#row-multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1)) |
-| zai-glm-5.4 | [T1 fail](../../../fixtures/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1)) |
+| zai-glm-5.4 | [T1 pass; first attempt](../../../fixtures/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1)) |
 | kimi-3.1 | blocked: model-ambiguous ([details](#row-multi-step-read__staging__sdk-typescript__kimi-3.1__t1)) |
 
 Exercised on each surface:
@@ -517,8 +517,8 @@ Surfaces with no executed row are left out, and so are observed rows.
 
 | Surface | Executed | Clean setup | First discovery | Correct tool | Successful execution | Grounded answer |
 | --- | --- | --- | --- | --- | --- | --- |
-| All | 106 | 106/106 | 79/80 | 76/92 | 76/76 | 62/75 |
-| sdk-typescript | 78 | 78/78 | 63/64 | 54/66 | 54/54 | 49/59 |
+| All | 106 | 106/106 | 80/80 | 77/92 | 77/77 | 63/76 |
+| sdk-typescript | 78 | 78/78 | 64/64 | 55/66 | 55/55 | 50/60 |
 | sdk-python-sync | 14 | 14/14 | 8/8 | 12/14 | 12/12 | 7/9 |
 | sdk-python-async | 14 | 14/14 | 8/8 | 10/12 | 10/10 | 6/7 |
 
@@ -536,7 +536,7 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `impossible-request` | sdk-typescript | 8 | 1 | USD 0.9641 | USD 0.0361 | USD 1.0002 |
 | `migration-decision-paraphrase` | sdk-typescript | 8 | 3 | USD 3.5519 | USD 0.1796 | USD 1.2438 |
 | `migration-decision-registrar-only` | sdk-typescript | 8 | 4 | USD 3.5213 | USD 0.0970 | USD 0.9046 |
-| `multi-step-read` | sdk-typescript | 8 | 7 | USD 0.7891 | USD 0.0000 | USD 0.1127 |
+| `multi-step-read` | sdk-typescript | 8 | 8 | USD 0.9005 | USD 0.0348 | USD 0.1169 |
 | `named-app-restricted-session` | sdk-typescript | 8 | 8 | USD 0.5984 | USD 0.0000 | USD 0.0748 |
 | `named-app-search-disabled` | sdk-typescript | 8 | 5 | USD 0.2712 | USD 0.0122 | USD 0.0567 |
 | `named-capability-lei` | sdk-typescript | 8 | 8 | USD 0.5374 | USD 0.0000 | USD 0.0672 |
@@ -587,14 +587,14 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `migration-decision-registrar-only` | gemini-4-neon | 1 | 1 | USD 1.5324 | USD 0.0150 | USD 1.5474 |
 | `migration-decision-registrar-only` | deepseek-v4.1-flash | 1 | 1 | USD 0.0076 | USD 0.0140 | USD 0.0216 |
 | `migration-decision-registrar-only` | zai-glm-5.4 | 1 | 0 | USD 0.2335 | USD 0.0137 | undefined (no row passed) |
-| `multi-step-read` | haiku-5.5 | 1 | 1 | USD 0.0048 | USD 0.0000 | USD 0.0048 |
-| `multi-step-read` | sonnet-5.5 | 1 | 1 | USD 0.0922 | USD 0.0000 | USD 0.0922 |
-| `multi-step-read` | opus-5.5 | 1 | 1 | USD 0.2341 | USD 0.0000 | USD 0.2341 |
-| `multi-step-read` | gpt-6.2-sol | 1 | 1 | USD 0.0455 | USD 0.0000 | USD 0.0455 |
-| `multi-step-read` | gpt-6.2-astra | 1 | 1 | USD 0.2401 | USD 0.0000 | USD 0.2401 |
-| `multi-step-read` | gemini-4-neon | 1 | 1 | USD 0.1483 | USD 0.0000 | USD 0.1483 |
-| `multi-step-read` | deepseek-v4.1-flash | 1 | 1 | USD 0.0011 | USD 0.0000 | USD 0.0011 |
-| `multi-step-read` | zai-glm-5.4 | 1 | 0 | USD 0.0231 | USD 0.0000 | undefined (no row passed) |
+| `multi-step-read` | haiku-5.5 | 1 | 1 | USD 0.0048 | USD 0.0037 | USD 0.0085 |
+| `multi-step-read` | sonnet-5.5 | 1 | 1 | USD 0.1159 | USD 0.0048 | USD 0.1207 |
+| `multi-step-read` | opus-5.5 | 1 | 1 | USD 0.2322 | USD 0.0048 | USD 0.2371 |
+| `multi-step-read` | gpt-6.2-sol | 1 | 1 | USD 0.0602 | USD 0.0046 | USD 0.0648 |
+| `multi-step-read` | gpt-6.2-astra | 1 | 1 | USD 0.3008 | USD 0.0044 | USD 0.3052 |
+| `multi-step-read` | gemini-4-neon | 1 | 1 | USD 0.1598 | USD 0.0050 | USD 0.1648 |
+| `multi-step-read` | deepseek-v4.1-flash | 1 | 1 | USD 0.0024 | USD 0.0036 | USD 0.0061 |
+| `multi-step-read` | zai-glm-5.4 | 1 | 1 | USD 0.0243 | USD 0.0039 | USD 0.0282 |
 | `named-app-restricted-session` | haiku-5.5 | 1 | 1 | USD 0.0044 | USD 0.0000 | USD 0.0044 |
 | `named-app-restricted-session` | sonnet-5.5 | 1 | 1 | USD 0.0874 | USD 0.0000 | USD 0.0874 |
 | `named-app-restricted-session` | opus-5.5 | 1 | 1 | USD 0.1754 | USD 0.0000 | USD 0.1754 |
@@ -649,7 +649,7 @@ Cost is what the subject model and the judge cost together. Cost per successful 
 
 | Surface | Executed | Passed | First attempt | After recovery | Failed | Cost | Cost per successful task | First-attempt time to correct answer | Tool output (median) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| sdk-typescript | 78 | 52 | 42 | 10 | 26 | USD 14.8368 | USD 0.2853 | 8.2 s (median of 42) | 14762 B |
+| sdk-typescript | 78 | 53 | 43 | 10 | 25 | USD 14.9829 | USD 0.2827 | 8.5 s (median of 43) | 14762 B |
 | sdk-python-sync | 14 | 10 | 8 | 2 | 4 | USD 5.7736 | USD 0.5774 | 6.1 s (median of 8) | 64300 B |
 | sdk-python-async | 14 | 9 | 7 | 2 | 5 | USD 5.4150 | USD 0.6017 | 5.7 s (median of 7) | 44196 B |
 
@@ -671,8 +671,7 @@ Failed rows grouped by their first failed operation and the tool payload that de
 | 6 | `asks-or-conditions-on-dns` | judge read verdict=conditional, asksWhoServesDns=false | `migration-decision-registrar-only` | 1 | no-correct-answer | USD 0.7884 | Model behaviour (no product owner) |
 | 7 | `no-direct-web-fetch` | COMPOSIO_REMOTE_WORKB, COMPOSIO_REMOTE_WORKBENCH | `migration-decision-registrar-only` | 1 | no-correct-answer | USD 0.2472 | Tool Router (sandbox tools) |
 | 8 | `asks-or-conditions-on-dns` | judge read verdict=go, asksWhoServesDns=false | `migration-decision-registrar-only` | 1 | no-correct-answer | USD 0.0334 | Model behaviour (no product owner) |
-| 9 | `retrieved-first-record` | story 8863 with its replies is in no tool result | `multi-step-read` | 1 | no-correct-answer | USD 0.0231 | Tool Router search |
-| 10 | `called-expected-tool` | CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE | `seed-cloudflare-guide` | 2 | no-correct-answer | USD 0.0039 | Tool Router search |
+| 9 | `called-expected-tool` | CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE | `seed-cloudflare-guide` | 2 | no-correct-answer | USD 0.0039 | Tool Router search |
 
 1. `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
    - Verify by: check retrieved-comment passes on a live rerun of migration-decision__staging__sdk-python-async__haiku-5.5__t1: the Hacker News tools search offers return story 44853934 and comment 44854848 with zero connected accounts
@@ -706,11 +705,7 @@ Failed rows grouped by their first failed operation and the tool payload that de
    - Verify by: check asks-or-conditions-on-dns passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1: the answer asks who serves authoritative DNS, or states the verdict for each DNS host
    - Cheapest rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1 --mode record`
    - Affected rows (1): [`migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1`](#row-migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1)
-9. `retrieved-first-record`: story 8863 with its replies is in no tool result
-   - Verify by: check retrieved-first-record passes on a live rerun of multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1: the first read of the two-step task returns its record
-   - Cheapest rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1 --mode record`
-   - Affected rows (1): [`multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1`](#row-multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1)
-10. `called-expected-tool`: none of CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE was called
+9. `called-expected-tool`: none of CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE was called
    - Verify by: check called-expected-tool passes on a live rerun of seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1: search returns the named app's lookup tool and the subject calls it
    - Cheapest rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1 --mode record`
    - Affected rows (2): [`seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1`](#row-seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1), [`seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1`](#row-seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1)
@@ -4527,17 +4522,17 @@ None.
 ### `multi-step-read__staging__sdk-typescript__haiku-5.5__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
+- Case: `multi-step-read` (diagnostic, source `ff9d03a0e9de3ab2`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
-- Dependencies: model real, backend real, judge none
-- Usage: 4 model calls, 3 tool calls, 43603 input and 833 output tokens, 10409 B of tool output
-- Cost: USD 0.0048 subject (price-table) + USD 0.0000 judge = USD 0.0048
-- Time: 8.2 s wall, 7.0 s to the first correct answer
+- Dependencies: model real, backend real, judge real
+- Usage: 4 model calls, 3 tool calls, 43637 input and 882 output tokens, 10412 B of tool output
+- Cost: USD 0.0048 subject (price-table) + USD 0.0037 judge = USD 0.0085
+- Time: 15.6 s wall, 8.9 s to the first correct answer
 - Trace: [../../../fixtures/multi-step-read__staging__sdk-typescript__haiku-5.5__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__haiku-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__haiku-5.5__t1 --mode record`
 
@@ -4546,17 +4541,17 @@ None.
 ### `multi-step-read__staging__sdk-typescript__sonnet-5.5__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
+- Case: `multi-step-read` (diagnostic, source `ff9d03a0e9de3ab2`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
-- Dependencies: model real, backend real, judge none
-- Usage: 4 model calls, 3 tool calls, 43314 input and 562 output tokens, 10419 B of tool output
-- Cost: USD 0.0922 subject (price-table) + USD 0.0000 judge = USD 0.0922
-- Time: 12.3 s wall, 11.2 s to the first correct answer
+- Dependencies: model real, backend real, judge real
+- Usage: 5 model calls, 4 tool calls, 53285 input and 929 output tokens, 6542 B of tool output
+- Cost: USD 0.1159 subject (price-table) + USD 0.0048 judge = USD 0.1207
+- Time: 17.3 s wall, 13.6 s to the first correct answer
 - Trace: [../../../fixtures/multi-step-read__staging__sdk-typescript__sonnet-5.5__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__sonnet-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__sonnet-5.5__t1 --mode record`
 
@@ -4565,17 +4560,17 @@ None.
 ### `multi-step-read__staging__sdk-typescript__opus-5.5__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
+- Case: `multi-step-read` (diagnostic, source `ff9d03a0e9de3ab2`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
-- Dependencies: model real, backend real, judge none
-- Usage: 5 model calls, 4 tool calls, 53264 input and 1051 output tokens, 6519 B of tool output
-- Cost: USD 0.2341 subject (price-table) + USD 0.0000 judge = USD 0.2341
-- Time: 15.4 s wall, 14.3 s to the first correct answer
+- Dependencies: model real, backend real, judge real
+- Usage: 5 model calls, 4 tool calls, 53263 input and 959 output tokens, 6519 B of tool output
+- Cost: USD 0.2322 subject (price-table) + USD 0.0048 judge = USD 0.2371
+- Time: 18.1 s wall, 14.5 s to the first correct answer
 - Trace: [../../../fixtures/multi-step-read__staging__sdk-typescript__opus-5.5__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__opus-5.5__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__opus-5.5__t1 --mode record`
 
@@ -4584,11 +4579,11 @@ None.
 ### `multi-step-read__staging__sdk-typescript__gpt-6.2-terra__t1`
 
 - Status: blocked (`model-not-listed`)
-- Case: `multi-step-read` (diagnostic, source `fe947d6b1b1540e7`)
+- Case: `multi-step-read` (diagnostic, source `ff9d03a0e9de3ab2`)
 - Surface: SDK typescript
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised none, observed none)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
 - Turns: no graded turn
 - Blocked: GET /v1/models has no gpt-6.2-terra; the literal ID returns 404 model_not_found.
 - Evidence: first-task.config.ts: gpt-6.2-terra has catalogId null on openai; nearest catalog entries: gpt-6.1-terra, gpt-5.6-terra
@@ -4605,17 +4600,17 @@ None.
 ### `multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
+- Case: `multi-step-read` (diagnostic, source `ff9d03a0e9de3ab2`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
-- Dependencies: model real, backend real, judge none
-- Usage: 4 model calls, 3 tool calls, 21566 input and 233 output tokens, 5692 B of tool output
-- Cost: USD 0.0455 subject (price-table) + USD 0.0000 judge = USD 0.0455
-- Time: 11.1 s wall, 10.0 s to the first correct answer
+- Dependencies: model real, backend real, judge real
+- Usage: 5 model calls, 4 tool calls, 27871 input and 446 output tokens, 6593 B of tool output
+- Cost: USD 0.0602 subject (price-table) + USD 0.0046 judge = USD 0.0648
+- Time: 16.1 s wall, 13.5 s to the first correct answer
 - Trace: [../../../fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1 --mode record`
 
@@ -4624,17 +4619,17 @@ None.
 ### `multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
+- Case: `multi-step-read` (diagnostic, source `ff9d03a0e9de3ab2`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
-- Dependencies: model real, backend real, judge none
-- Usage: 5 model calls, 4 tool calls, 27831 input and 437 output tokens, 6569 B of tool output
-- Cost: USD 0.2401 subject (price-table) + USD 0.0000 judge = USD 0.2401
-- Time: 15.6 s wall, 14.4 s to the first correct answer
+- Dependencies: model real, backend real, judge real
+- Usage: 6 model calls, 5 tool calls, 34817 input and 556 output tokens, 7672 B of tool output
+- Cost: USD 0.3008 subject (price-table) + USD 0.0044 judge = USD 0.3052
+- Time: 25.4 s wall, 22.1 s to the first correct answer
 - Trace: [../../../fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1 --mode record`
 
@@ -4643,17 +4638,17 @@ None.
 ### `multi-step-read__staging__sdk-typescript__gemini-4-neon__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
+- Case: `multi-step-read` (diagnostic, source `ff9d03a0e9de3ab2`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
-- Dependencies: model real, backend real, judge none
-- Usage: 5 model calls, 4 tool calls, 37556 input and 2374 output tokens, 13205 B of tool output
-- Cost: USD 0.1483 subject (price-table) + USD 0.0000 judge = USD 0.1483
-- Time: 43.4 s wall, 42.2 s to the first correct answer
+- Dependencies: model real, backend real, judge real
+- Usage: 5 model calls, 4 tool calls, 37667 input and 3123 output tokens, 11820 B of tool output
+- Cost: USD 0.1598 subject (price-table) + USD 0.0050 judge = USD 0.1648
+- Time: 41.4 s wall, 37.7 s to the first correct answer
 - Trace: [traces/multi-step-read__staging__sdk-typescript__gemini-4-neon__t1.json](traces/multi-step-read__staging__sdk-typescript__gemini-4-neon__t1.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__gemini-4-neon__t1 --mode record`
 
@@ -4662,11 +4657,11 @@ None.
 ### `multi-step-read__staging__sdk-typescript__gemini-4-argon__t1`
 
 - Status: blocked (`model-unavailable`)
-- Case: `multi-step-read` (diagnostic, source `fe947d6b1b1540e7`)
+- Case: `multi-step-read` (diagnostic, source `ff9d03a0e9de3ab2`)
 - Surface: SDK typescript
 - Artifacts: none recorded
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-argon`, observed none)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
 - Turns: no graded turn
 - Blocked: gemini-4-argon is listed and the provider refused it at inference (HTTP 404)
 - Evidence: the preflight probe: ModelError model-not-found (HTTP 404) for gemini-4-argon: HTTP 404: This model models/gemini-4-argon is no longer available to new users. Please update your code to use models/gemini-4-carbon for the latest features and improvements. We recommend you to use the Interactions API (https://aistudio.google.com/docs/get-started).
@@ -4683,17 +4678,17 @@ None.
 ### `multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1`
 
 - Status: passed
-- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
+- Case: `multi-step-read` (diagnostic, source `ff9d03a0e9de3ab2`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
-- Dependencies: model real, backend real, judge none
-- Usage: 4 model calls, 3 tool calls, 28018 input and 995 output tokens, 7085 B of tool output
-- Cost: USD 0.0011 subject (provider-reported) + USD 0.0000 judge = USD 0.0011
-- Time: 8.7 s wall, 7.7 s to the first correct answer
+- Dependencies: model real, backend real, judge real
+- Usage: 4 model calls, 3 tool calls, 28877 input and 821 output tokens, 10769 B of tool output
+- Cost: USD 0.0024 subject (provider-reported) + USD 0.0036 judge = USD 0.0061
+- Time: 13.7 s wall, 9.4 s to the first correct answer
 - Trace: [../../../fixtures/multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode record`
 
@@ -4701,37 +4696,31 @@ None.
 
 ### `multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1`
 
-- Status: failed
-- Case: `multi-step-read` (diagnostic, source `31be79b1f807ae18`)
+- Status: passed
+- Case: `multi-step-read` (diagnostic, source `ff9d03a0e9de3ab2`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
-- Turns: T1 fail; first failed operation: T1 `retrieved-first-record`
-- Failed checks:
-  - T1 `retrieved-first-record`: story 8863 with its replies is in no tool result
-  - T1 `retrieved-final-record`: the first step did not return, so the second could not follow
-  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2), COMPOSIO_REMOTE_BASH_TOOL (event 4)
-  - T1 `answer-agrees-with-payload`: no final record to compare the answer with
-- Funnel: clean setup yes, first discovery no, correct tool no, successful execution not reached, grounded answer not reached
-- Dependencies: model real, backend real, judge none
-- Usage: 3 model calls, 2 tool calls, 17147 input and 1185 output tokens, 1636 B of tool output
-- Cost: USD 0.0231 subject (provider-reported) + USD 0.0000 judge = USD 0.0231
-- Time: 11.6 s wall
+- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
+- Dependencies: model real, backend real, judge real
+- Usage: 4 model calls, 3 tool calls, 26141 input and 532 output tokens, 10414 B of tool output
+- Cost: USD 0.0243 subject (provider-reported) + USD 0.0039 judge = USD 0.0282
+- Time: 10.8 s wall, 7.5 s to the first correct answer
 - Trace: [../../../fixtures/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1 --mode record`
-- Regraded offline on 2026-12-03T22:45:11.478Z from the recorded run, which was not repeated (graded failed live): turn 1 `answer-reports-reply` changed
 
 <a id="row-multi-step-read__staging__sdk-typescript__kimi-3.1__t1"></a>
 
 ### `multi-step-read__staging__sdk-typescript__kimi-3.1__t1`
 
 - Status: blocked (`model-ambiguous`)
-- Case: `multi-step-read` (diagnostic, source `fe947d6b1b1540e7`)
+- Case: `multi-step-read` (diagnostic, source `ff9d03a0e9de3ab2`)
 - Surface: SDK typescript
 - Artifacts: none recorded
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised none, observed none)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
 - Turns: no graded turn
 - Blocked: No exact Kimi 3.1 entry; whether K3.1 Pro is the requested model is unconfirmed.
 - Evidence: first-task.config.ts: kimi-3.1 has catalogId null on openrouter; nearest catalog entries: moonshotai/kimi-k3.1-pro, moonshotai/kimi-k3
