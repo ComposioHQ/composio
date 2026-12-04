@@ -278,6 +278,7 @@ EXPECTED = {
 CHECK_NAMES = ["Subject", "CTA text", "Image src", "Link status"]
 ALLOWED_LINK_HOSTS = {"docs.composio.dev"}
 MAX_REDIRECTS = 5
+MAX_LINKS = 50
 
 
 class Check(BaseModel):
@@ -387,12 +388,14 @@ def _link_status(url: str) -> int | str:
 
 @function_tool
 def check_links(urls: list[str]) -> dict[str, int | str]:
-    """Return the final HTTP status for each URL, following up to 5 redirects.
+    """Check at most 50 URLs per call, following up to 5 redirects per URL.
 
     Only https URLs on ALLOWED_LINK_HOSTS (default port) are requested, redirect
     targets included. Any other URL returns "host not allowed"; one that can't be
     reached or redirects more than 5 times returns 0.
     """
+    if len(urls) > MAX_LINKS:
+        raise ValueError(f"check_links accepts at most {MAX_LINKS} URLs per call")
     return {url: _link_status(url) for url in urls}
 
 
@@ -474,6 +477,10 @@ def format_report(verdict: Verdict, recipient: str) -> str:
     return "\n".join(lines).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
 
+def log_text(value: str) -> str:
+    return json.dumps(value)[1:-1]
+
+
 def main() -> int:
     broken = "--broken" in sys.argv
     recipient = f"qa+{uuid.uuid4().hex[:8]}@example.com"
@@ -482,12 +489,12 @@ def main() -> int:
     time.sleep(DELIVERY_WAIT_SECONDS)
     verdict = run_qa_agent(recipient)
     passed = verdict_passed(verdict)
-    print(f"{'PASS' if passed else 'FAIL'}: {verdict.summary}")
+    print(f"{'PASS' if passed else 'FAIL'}: {log_text(verdict.summary)}")
     if not has_expected_checks(verdict):
         print(f"  expected each check once: {', '.join(CHECK_NAMES)}")
     for check in verdict.checks:
-        detail = f": {check.detail}" if check.detail else ""
-        print(f"  [{'ok' if check.passed else 'x'}] {check.name}{detail}")
+        detail = f": {log_text(check.detail)}" if check.detail else ""
+        print(f"  [{'ok' if check.passed else 'x'}] {log_text(check.name)}{detail}")
     return 0 if passed else 1
 
 
@@ -517,6 +524,7 @@ const EXPECTED = {
 const CHECK_NAMES = ['Subject', 'CTA text', 'Image src', 'Link status'];
 const ALLOWED_LINK_HOSTS = new Set(['docs.composio.dev']);
 const MAX_REDIRECTS = 5;
+const MAX_LINKS = 50;
 
 const Verdict = z.object({
   passed: z.boolean(),
@@ -594,7 +602,8 @@ async function request(
       const location = response.headers.get('location');
       return { code: response.status, location: location ? new URL(location, url).href : null };
     } finally {
-      await response.body?.cancel();
+      // Cleanup must not discard the HTTP status or redirect headers.
+      await response.body?.cancel().catch(() => {});
     }
   } catch {
     return { code: 0, location: null };
@@ -616,11 +625,12 @@ async function linkStatus(start: string): Promise<number | string> {
 const checkLinks = tool({
   name: 'check_links',
   description:
-    'Return the final HTTP status for each URL, following up to 5 redirects. ' +
+    'Check at most 50 URLs per call, following up to 5 redirects per URL. ' +
     'Only https URLs on ALLOWED_LINK_HOSTS (default port) are requested, redirect targets included. ' +
     'Any other URL returns "host not allowed"; one that can\'t be reached or redirects more than 5 times returns 0.',
   parameters: z.object({ urls: z.array(z.string()) }),
   execute: async ({ urls }) => {
+    if (urls.length > MAX_LINKS) throw new Error(`check_links accepts at most ${MAX_LINKS} URLs per call`);
     const results: Record<string, number | string> = {};
     for (const url of urls) results[url] = await linkStatus(url);
     return results;
@@ -710,6 +720,11 @@ function formatReport(verdict: z.infer<typeof Verdict>, recipient: string): stri
   return lines.join('\n').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
+function logText(value: string): string {
+  return JSON.stringify(value).slice(1, -1).replace(/[^\x20-\x7e]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
 const broken = process.argv.includes('--broken');
 const recipient = `qa+${randomUUID().slice(0, 8)}@example.com`;
 await sendTestEmail(recipient, broken);
@@ -717,13 +732,13 @@ console.log(`Sent test email to ${recipient}`);
 await sleep(DELIVERY_WAIT_SECONDS * 1000);
 const verdict = await runQaAgent(recipient);
 const passed = verdictPassed(verdict);
-console.log(`${passed ? 'PASS' : 'FAIL'}: ${verdict.summary}`);
+console.log(`${passed ? 'PASS' : 'FAIL'}: ${logText(verdict.summary)}`);
 if (!hasExpectedChecks(verdict)) {
   console.log(`  expected each check once: ${CHECK_NAMES.join(', ')}`);
 }
 for (const check of verdict.checks) {
-  const detail = check.detail ? `: ${check.detail}` : '';
-  console.log(`  [${check.passed ? 'ok' : 'x'}] ${check.name}${detail}`);
+  const detail = check.detail ? `: ${logText(check.detail)}` : '';
+  console.log(`  [${check.passed ? 'ok' : 'x'}] ${logText(check.name)}${detail}`);
 }
 process.exit(passed ? 0 : 1);
 ```
@@ -734,6 +749,8 @@ The script uses these constraints:
 
 - The session uses the direct-tools preset with three allowed tools and no search or connection tools. The script withholds `SLACK_SEND_MESSAGE` from the agent and calls it after validating the verdict. Slack and the exit code use the same result, and a failed Slack call raises an error.
 - `check_links` is a local function tool, so the agent can call it next to the Composio tools. It tries `HEAD` first and falls back to `GET` because some servers reject `HEAD`, and it follows up to five redirects itself.
+- Each `check_links` call accepts at most `MAX_LINKS` URLs, default `50`. Larger batches raise an error before any requests, so the tool never silently skips links. The limit applies per call, and `max_turns` or `maxTurns` bounds the agent loop.
+- Console output escapes control characters and non-ASCII characters in the agent's summary, check names, and details. Email content cannot add log lines or terminal commands through these fields. Slack formatting is separate.
 - The agent's output type makes the verdict structured. Success requires the overall `passed` flag, all four names in `CHECK_NAMES` exactly once, and every individual check passing. A failed, missing, or duplicated check produces `FAIL` and exit `1`.
 - `session.delete()` runs in a `finally` block, so the session is removed even when a tool fails.
 - The email body is untrusted input, and the instructions tell the agent to treat it as data. The agent has three tools: `MAILTRAP_LIST_MESSAGES` and `MAILTRAP_GET_MESSAGE_HTML`, which only read, and `check_links`, which sends `HEAD` and `GET` requests to URLs taken from the email. It only requests `https` URLs on the default port whose host is in `ALLOWED_LINK_HOSTS`, redirect targets included, and reports any other URL as `host not allowed`, so email content cannot select another host. Only allow hosts you control or trust. This example does not pin DNS addresses or inspect image pixels. Add your own hosts to `ALLOWED_LINK_HOSTS` when you test real emails.

@@ -83,8 +83,24 @@ test('Mailtrap example fails on send, agent, or Slack errors and cleans up sessi
   }
 });
 
-async function exercise(verdict: ReturnType<typeof passing>, options: { broken?: boolean; failure?: 'send' | 'agent' | 'slack' } = {}) {
+test('link statuses and redirects survive a rejected response-body cancellation', async () => {
+  expect((await exercise(passing(), { cancelFailure: true })).exit).toBe(0);
+});
+
+test('verdict text cannot add log lines or terminal control sequences', async () => {
+  const verdict = passing();
+  verdict.summary = 'summary\nforged line\x1b[2K';
+  verdict.checks[0].name = 'Subject\rhidden';
+  verdict.checks[0].detail = 'detail\x9b2K\u2028extra line';
+  const result = await exercise(verdict);
+  expect(result.exit).toBe(1);
+  expect(result.logs.some((line) => line.includes('summary\\nforged line'))).toBe(true);
+  for (const line of result.logs) expect(line).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/);
+});
+
+async function exercise(verdict: ReturnType<typeof passing>, options: { broken?: boolean; cancelFailure?: boolean; failure?: 'send' | 'agent' | 'slack' } = {}) {
   const events: string[] = [];
+  const logs: string[] = [];
   let exit: number | undefined;
   let report = '';
   const session = {
@@ -135,7 +151,11 @@ async function exercise(verdict: ReturnType<typeof passing>, options: { broken?:
       expect(new URL(url).hostname).toBe('docs.composio.dev');
       const response = (status: number, location?: string) => {
         openedBodies++;
-        const body = new ReadableStream({ async cancel() { await Promise.resolve(); cancelledBodies++; } });
+        const body = new ReadableStream({ async cancel() {
+          await Promise.resolve();
+          cancelledBodies++;
+          if (options.cancelFailure) throw new Error('Body already errored');
+        } });
         return new Response(body, { status, headers: location ? { location } : undefined });
       };
       if (url.endsWith('/redirect')) return response(302, 'https://127.0.0.1/');
@@ -155,6 +175,9 @@ async function exercise(verdict: ReturnType<typeof passing>, options: { broken?:
     ]));
     expect(cancelledBodies).toBe(openedBodies);
     expect(requests.filter((url) => url.endsWith('/loop'))).toHaveLength(6);
+    const requestCount = requests.length;
+    await expect(links.execute!({ urls: Array(51).fill('https://docs.composio.dev/ok') })).rejects.toThrow('at most 50');
+    expect(requests).toHaveLength(requestCount);
     return { finalOutput: verdict };
   };
   let network = fetchMock;
@@ -164,9 +187,9 @@ async function exercise(verdict: ReturnType<typeof passing>, options: { broken?:
       Composio, { DIRECT_TOOLS: 'direct-tools' }, class {},
       class { constructor(config: object) { Object.assign(this, config); } }, agentRun, (t: unknown) => t, z,
       { loadEnvFile() {}, argv: options.broken ? ['--broken'] : [], env: { MAILTRAP_INBOX_ID: '123', SLACK_CHANNEL: 'C_EMAIL_QA' }, exit: (code: number) => { exit = code; } },
-      { log() {} }, (url: string, init: RequestInit) => network(url, init), () => '12345678-0000', async () => {}, existsSync,
+      { log: (line: string) => { logs.push(line); } }, (url: string, init: RequestInit) => network(url, init), () => '12345678-0000', async () => {}, existsSync,
     );
   } catch (caught) { error = caught; }
   if (!options.failure && error) throw error;
-  return { exit, report, events, error };
+  return { exit, report, events, error, logs };
 }

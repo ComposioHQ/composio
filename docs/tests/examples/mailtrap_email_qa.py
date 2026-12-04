@@ -60,6 +60,14 @@ for path, status in [("ok", 200), ("redirect", "host not allowed"), ("loop", 0),
     assert scope["_link_status"]("https://docs.composio.dev/" + path) == status
 assert all(url.startswith("https://docs.composio.dev/") for url, _ in requests)
 assert sum(url.endswith("/loop") for url, _ in requests) == 6
+request_count = len(requests)
+try:
+    scope["check_links"](["https://docs.composio.dev/ok"] * 51)
+except ValueError as error:
+    assert "at most 50" in str(error)
+else:
+    raise AssertionError("Oversized URL batches must be rejected")
+assert len(requests) == request_count
 
 events = []
 report = {}
@@ -124,5 +132,17 @@ with patch.dict("os.environ", {"MAILTRAP_API_TOKEN": "mock", "MAILTRAP_INBOX_ID"
                 assert failure is not None
                 if failure != "send":
                     assert events[-1] == "delete"
+
+    broken, failure = False, None
+    current = verdict()
+    current.summary = "summary\nforged line\x1b[2K"
+    current.checks[0].name = "Subject\rhidden"
+    current.checks[0].detail = "detail\x9b2K\u2028extra line"
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        assert scope["main"]() == 1
+    logged = output.getvalue()
+    assert "summary\\nforged line" in logged
+    assert not any(ord(char) < 32 and char != "\n" or 127 <= ord(char) <= 159 or char in "\u2028\u2029" for char in logged)
 
 print("Python Mailtrap example: verdict gates, allowed hosts, redirects, pass/broken runs, error cleanup OK (offline)")
