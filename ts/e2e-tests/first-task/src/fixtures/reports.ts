@@ -2,7 +2,8 @@
  * Where the bundle format meets what the recorders write and what the replayers report.
  *
  * The backend recorder writes a cassette of `exchanges`; a bundle stores them as
- * `interactions`, each with a stable ID, so a replay can say which ones it served. AIMock
+ * `interactions`, each with a stable ID, so a replay can say which ones it served. A CLI
+ * recording has a second cassette, of the dashboard, whose IDs name that channel. AIMock
  * reports turns by the IDs its recorder gave them; a bundle names a turn by file and
  * position. Both replayers list turns in file order, which is the order a bundle lists them
  * in, so the two namings are joined by position. A turn a replayer holds beyond the ones the
@@ -11,20 +12,41 @@
 import { Effect, Schema } from 'effect';
 import { Cassette, Exchange, type RecorderReport } from '../backend/recorder';
 import type { ReplayReport as AimockReplayReport } from '../llm/aimock';
-import { BundleError, type BackendCassette } from './bundle';
+import {
+  BACKEND_CASSETTE_FILE,
+  BundleError,
+  DASHBOARD_CASSETTE_FILE,
+  type BackendCassette,
+} from './bundle';
 import type { ChannelReport } from './replay';
 
-/** The ID of exchange `index` of a cassette. */
-export const backendTurnId = (index: number): string => 'backend#' + String(index).padStart(3, '0');
+/** The channel a cassette replays: the backend, or the dashboard a CLI recording also has. */
+export type CassetteChannel = 'backend' | 'dashboard';
+
+/** The bundle file of each cassette channel. */
+export const CASSETTE_FILES: Readonly<Record<CassetteChannel, string>> = {
+  backend: BACKEND_CASSETTE_FILE,
+  dashboard: DASHBOARD_CASSETTE_FILE,
+};
+
+/** The ID of exchange `index` of a cassette of `channel`. */
+export const cassetteTurnId = (channel: CassetteChannel, index: number): string =>
+  channel + '#' + String(index).padStart(3, '0');
+
+/** The ID of exchange `index` of the backend cassette. */
+export const backendTurnId = (index: number): string => cassetteTurnId('backend', index);
 
 /** A recorded cassette in the form a bundle stores. */
-export const cassetteToBundle = (cassette: Cassette): BackendCassette => ({
+export const cassetteToBundle = (
+  cassette: Cassette,
+  channel: CassetteChannel = 'backend'
+): BackendCassette => ({
   format: cassette.format,
   origin: cassette.origin,
   recordedAt: cassette.recordedAt,
   meta: cassette.meta,
   interactions: cassette.exchanges.map((exchange, index) => ({
-    id: backendTurnId(index),
+    id: cassetteTurnId(channel, index),
     ...exchange,
   })),
 });
@@ -40,9 +62,10 @@ const StoredCassette = Schema.Struct({
 /** The cassette the backend replayer serves, read back out of a bundle. */
 export const cassetteFromBundle = (
   rowId: string,
-  backend: BackendCassette
+  stored: BackendCassette,
+  channel: CassetteChannel = 'backend'
 ): Effect.Effect<Cassette, BundleError> =>
-  Schema.decodeUnknownEffect(StoredCassette)(backend).pipe(
+  Schema.decodeUnknownEffect(StoredCassette)(stored).pipe(
     Effect.map((stored): Cassette => ({
       format: stored.format,
       origin: stored.origin,
@@ -55,7 +78,7 @@ export const cassetteFromBundle = (
         new BundleError({
           kind: 'malformed',
           rowId,
-          path: 'backend.cassette.json',
+          path: CASSETTE_FILES[channel],
           message: 'the cassette is not one the backend replayer can serve: ' + cause.message,
           cause,
         })

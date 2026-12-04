@@ -115,6 +115,8 @@ export const Manifest = Schema.Struct({
     llm: Schema.Array(Schema.String),
     backend: Schema.Array(Schema.String),
     judge: Schema.Array(Schema.String),
+    /** The dashboard exchanges of a CLI recording. Absent from every other bundle. */
+    dashboard: Schema.optional(Schema.Array(Schema.String)),
   }),
   /** Every other file of the bundle, so a truncated or edited bundle is noticed on read. */
   files: Schema.Array(FileDigest),

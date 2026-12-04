@@ -13,6 +13,7 @@ import { firstTaskConfig } from '../config';
 import type { Row } from '../domain';
 import {
   endpointsRecord,
+  LiveHttpClient,
   type Capture,
   type EndpointsError,
   type JudgeEndpoints,
@@ -24,6 +25,7 @@ import { blockedRow, notRunRow } from '../rows';
 import type { Endpoints } from '../services';
 import type { CellBlocked } from './classify';
 import { runCliDirectRow } from './cli-direct-cell';
+import { recordCliDirectRow, replayCliDirectRow } from './cli-direct-recording';
 import { rowContextOf, userIdOf, type BatchContext } from './context';
 import { runHostRow } from './host-cell';
 import { recordingOf, settleRecording } from './record';
@@ -241,6 +243,18 @@ export const runPlannedCell = (
     if (cell.blocked !== null) return blockedRow(cell, rowContext, cell.blocked);
 
     if (context.mode === 'replay') {
+      if (cell.surface.kind === 'cli-direct') {
+        // The pinned CLI release is downloaded again, so this replay reaches GitHub; the
+        // Composio backend and dashboard are the recorded cassettes.
+        return yield* replayCliDirectRow({
+          cell,
+          kase,
+          context,
+          caseSourceHash,
+          writeTrace: true,
+          now: new Date(yield* Clock.currentTimeMillis),
+        }).pipe(Effect.provide(LiveHttpClient));
+      }
       if (cell.surface.kind !== 'sdk') {
         return blockedRow(cell, rowContext, {
           reason: 'replay-not-implemented',
@@ -272,9 +286,10 @@ export const runPlannedCell = (
       return yield* runHostRow({ cell, kase, context, caseSourceHash }).pipe(Effect.provide(live));
     }
     if (cell.surface.kind === 'cli-direct') {
-      return yield* runCliDirectRow({ cell, kase, context, caseSourceHash }).pipe(
-        Effect.provide(live)
-      );
+      const input = { cell, kase, context, caseSourceHash };
+      return yield* (
+        context.mode === 'record' ? recordCliDirectRow(input) : runCliDirectRow(input)
+      ).pipe(Effect.provide(live));
     }
     if (cell.surface.kind !== 'sdk') {
       return {

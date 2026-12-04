@@ -21,7 +21,9 @@ import {
 } from './run-support';
 
 const TIMEOUT = 180_000;
-const rowIds = committedRowIds();
+// SDK cells start a fresh user with no connected account. A CLI cell drives the user key's own
+// consumer project instead, so its bundles are not part of this check.
+const rowIds = committedRowIds().filter(id => id.includes('__sdk-'));
 
 interface Cassette {
   interactions: Array<{

@@ -7,8 +7,9 @@ name: First Task E2E (replay)
 # Nothing in this job is real: the model is replayed (AIMock), the Composio backend is a
 # recorded cassette served on the loopback interface, and the judge is replayed. No secret
 # is referenced anywhere in this file, so it runs unchanged for forks and Dependabot.
-# The network is used for one thing only: installing the SDK releases the config pins
-# (npm, PyPI) into ts/e2e-tests/first-task/.cache.
+# The network is used for one thing only: installing the releases the config pins: the SDKs
+# (npm, PyPI) and the Composio CLI (GitHub, composio.dev/install) for cli-direct rows, into
+# ts/e2e-tests/first-task/.cache.
 #
 # The live counterpart is e2e.first-task.live.yml.
 
@@ -145,7 +146,7 @@ jobs:
         run: bun test
 
       # One row per planned cell. A cell without a bundle is a blocked row (no-recording),
-      # and so is a host or cli-direct cell (replay-not-implemented). The step fails on a
+      # and so is a host cell (replay-not-implemented: its agent reaches the live web itself). The step fails on a
       # stale or not-run row, on a blocked row that fixtures/index.json lists a bundle for,
       # when no row was executed, and on a failed row, unless its bundle records a failed
       # live verdict and the replay failed on the same checks: that row stays failed in the
