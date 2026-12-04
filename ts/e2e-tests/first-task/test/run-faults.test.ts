@@ -630,7 +630,8 @@ describe('the command line in replay mode', () => {
       const ran = replayCli(copy, ['--row', lookupRow ?? '']);
       expect(ran.exitCode).toBe(1);
       expect(ran.summary.rows[0]?.status).toBe('failed');
-      expect(ran.summary.rows[0]?.statusDetail).toContain('<redacted:secret-key>');
+      // The miss names the query as a cassette keeps it: sanitized, then URL-encoded.
+      expect(ran.summary.rows[0]?.statusDetail).toContain('%3Credacted%3Asecret-key%3E');
       expect(ran.stdout).not.toContain(CANARY);
       expect(ran.stderr).not.toContain(CANARY);
     },
@@ -670,12 +671,12 @@ describe('the command line in replay mode', () => {
   );
 
   test(
-    'exits non-zero when no row was executed, and names host replay as not implemented',
+    'exits non-zero when no row was executed, and names host rows with no bundle as not recorded',
     () => {
       const ran = replayCli(packageCopy(), ['--surface', 'host']);
       expect(ran.summary.rows.length).toBeGreaterThan(0);
       expect(ran.summary.rows.every(row => row.status === 'blocked')).toBe(true);
-      expect(ran.summary.rows.some(row => row.blocked === 'replay-not-implemented')).toBe(true);
+      expect(ran.summary.rows.some(row => row.blocked === 'no-recording')).toBe(true);
       expect(ran.summary.rows.some(row => row.blocked === 'replay-transport-unsupported')).toBe(
         false
       );

@@ -133,7 +133,7 @@ export interface ReplayInput {
  */
 export const WIRE_CAPTURE_ARTIFACT = 'replayWireCapture';
 
-const wireCaptureArtifact = (
+export const wireCaptureArtifact = (
   reports: Readonly<Record<'llm' | 'judge', AimockReplayReport>>
 ): Readonly<Record<string, string>> => {
   const lines = (['llm', 'judge'] as const).flatMap(channel => {

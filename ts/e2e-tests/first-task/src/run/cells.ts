@@ -28,6 +28,7 @@ import { runCliDirectRow } from './cli-direct-cell';
 import { recordCliDirectRow, replayCliDirectRow } from './cli-direct-recording';
 import { rowContextOf, userIdOf, type BatchContext } from './context';
 import { runHostRow } from './host-cell';
+import { recordHostRow, replayHostRow } from './host-recording';
 import { recordingOf, settleRecording } from './record';
 import { replayCell } from './replay';
 import { executeSdkCell, outcomeOf, rowOfExecuted, type SdkCellInput } from './sdk-cell';
@@ -255,13 +256,17 @@ export const runPlannedCell = (
           now: new Date(yield* Clock.currentTimeMillis),
         }).pipe(Effect.provide(LiveHttpClient));
       }
-      if (cell.surface.kind !== 'sdk') {
-        return blockedRow(cell, rowContext, {
-          reason: 'replay-not-implemented',
-          detail:
-            "replay is not implemented for host cells: this suite does not record a host run or route a host through AIMock, although AIMock serves each host's wire",
-          evidence: `surface ${cell.surface.kind} in replay mode`,
-        });
+      if (cell.surface.kind === 'host') {
+        // The pinned host and CLI are installed again, so this replay reaches the network for
+        // them; the model, the judge, the backend and the dashboard are the recording.
+        return yield* replayHostRow({
+          cell,
+          kase,
+          context,
+          caseSourceHash,
+          writeTrace: true,
+          now: new Date(yield* Clock.currentTimeMillis),
+        }).pipe(Effect.provide(LiveHttpClient));
       }
       const replayed = yield* replayCell({
         cell,
@@ -283,7 +288,10 @@ export const runPlannedCell = (
       return yield* Effect.die(new Error(`${context.mode} mode needs the live services`));
     }
     if (cell.surface.kind === 'host') {
-      return yield* runHostRow({ cell, kase, context, caseSourceHash }).pipe(Effect.provide(live));
+      const input = { cell, kase, context, caseSourceHash };
+      return yield* (context.mode === 'record' ? recordHostRow(input) : runHostRow(input)).pipe(
+        Effect.provide(live)
+      );
     }
     if (cell.surface.kind === 'cli-direct') {
       const input = { cell, kase, context, caseSourceHash };

@@ -211,12 +211,13 @@ describe('what keeps a batch from being green', () => {
     ]);
   });
 
-  test('a host cell in replay says replay is not implemented for hosts, not that a transport is unsupported', async () => {
+  test('a host cell with no bundle is blocked as no-recording, before anything is installed', async () => {
     expect(hostCell).toBeDefined();
-    const row = await replayRow(hostCell?.rowId ?? '');
+    const empty = mkdtempSync(join(tmpdir(), 'first-task-host-empty-'));
+    const row = await replayRow(hostCell?.rowId ?? '', empty);
     expect(row.status).toBe('blocked');
-    expect(row.blocked?.reason).toBe('replay-not-implemented');
-    expect(row.blocked?.detail).toContain('replay is not implemented for host cells');
+    expect(row.blocked?.reason).toBe('no-recording');
+    expect(row.artifacts).toEqual({});
   });
 
   test('an SDK row that was never recorded is blocked as no-recording', async () => {
