@@ -58,7 +58,7 @@ catalog:
   effect: ^4.1.7
   hono: ^4.13.23
   knotkit: 0.1.0
-  openai: ^7.65.0
+  openai: ^7.66.0
   picocolors: ^1.1.1
   publint: ^0.3.25
   tsdown: ^0.23.7
