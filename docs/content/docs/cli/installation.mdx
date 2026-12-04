@@ -150,6 +150,8 @@ composio upgrade
 
 This replaces the bundle in place. Pass a version, such as `composio upgrade 0.3.1`, to pin a release, or `--beta` for the latest prerelease.
 
+For the latest stable release or a pinned version, the CLI reads official releases from GitHub's release download URLs, which don't count against GitHub's API rate limit. Finding the latest beta, custom `COMPOSIO_GITHUB_*` sources, and fallbacks use the GitHub API. If that API rate-limits you, the error says when to retry. To raise the limit, set `COMPOSIO_GITHUB_ACCESS_TOKEN` to a GitHub token.
+
 The CLI uses the archive's `release-manifest.json` to determine which support files to install. On Windows, the CLI retries renaming a busy executable for up to two seconds.
 
 If your installed CLI is too old to upgrade, the command stops before changing anything and prints an install command. Rerun the [installer](/docs/cli#install).
