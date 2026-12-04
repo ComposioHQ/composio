@@ -47,6 +47,8 @@ export interface HostCellInput {
   readonly caseSourceHash: string;
   /** What drives the host. The real runner, unless a test stands in for it. */
   readonly drive?: typeof runHostCell;
+  /** False when a fresh recording is replayed only to decide whether it may be promoted. */
+  readonly writeTrace?: boolean;
 }
 
 type HostServices =
@@ -171,15 +173,18 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
     const blocked = conditionBlock ?? fallback ?? judgeBlock;
     const passed = verdict !== null && casePassed(verdict);
 
-    const traceRef = yield* writeTraceFile({
-      cell,
-      kase,
-      context,
-      caseSourceHash: input.caseSourceHash,
-      trace: run.trace,
-      verdict,
-      artifacts: run.artifacts,
-    });
+    const traceRef =
+      input.writeTrace === false
+        ? Result.fail('not kept: a verification replay')
+        : yield* writeTraceFile({
+            cell,
+            kase,
+            context,
+            caseSourceHash: input.caseSourceHash,
+            trace: run.trace,
+            verdict,
+            artifacts: run.artifacts,
+          });
     const usage = usageOf(run.trace);
     const adapter = ADAPTERS[host.id];
     const modelEvents = run.trace.events.flatMap(event => (event.type === 'model' ? [event] : []));
@@ -244,7 +249,9 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
         ...(judgeCost.amount === null
           ? {}
           : { [JUDGE_COST_ARTIFACT]: judgeCost.amount.toFixed(6) }),
-        ...(Result.isFailure(traceRef) ? { traceNote: traceRef.failure } : {}),
+        ...(Result.isFailure(traceRef) && input.writeTrace !== false
+          ? { traceNote: traceRef.failure }
+          : {}),
       },
       dependencies: {
         model: 'real',

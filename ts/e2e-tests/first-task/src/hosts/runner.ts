@@ -9,6 +9,7 @@ import type { ChildProcessSpawner } from 'effect/process';
 import type * as Scope from 'effect/Scope';
 import { firstTaskConfig, type FirstTaskConfig } from '../config';
 import type { TraceEvent } from '../domain';
+import type { CellPathsListener } from '../llm/normalize';
 import { Endpoints, type HostCell, type HostError, type HostRun, HostRunner } from '../services';
 import { ADAPTERS, type HostAdapter, type Prepared } from './adapters';
 import {
@@ -53,6 +54,10 @@ export interface HostRunOptions {
   readonly allowMise: boolean;
   /** Tighter bounds than the config's for one run (a smoke, a test). Unset fields keep the config's. */
   readonly budget?: Partial<FirstTaskConfig['budget']>;
+  /** Told the cell's paths as they are made, before the host sends anything: a recording's normalizer. */
+  readonly paths?: CellPathsListener;
+  /** Puts `composio` in the cell's home. The published installer, unless a test stands in. */
+  readonly installCli?: typeof installCli;
 }
 
 export const defaultHostRunOptions: HostRunOptions = { composioLogin: 'required', allowMise: true };
@@ -171,6 +176,7 @@ export const runHostCell = (
     const catalogId = model.catalogId;
 
     const layout = yield* createLayout(host.id, cellNameOf(host.id, condition, model.label));
+    options.paths?.layout(layout);
     const onPath = onParentPath(host.binary) !== null;
     const linkedEarly =
       onPath || !options.allowMise
@@ -198,6 +204,7 @@ export const runHostCell = (
     const binary =
       linkedEarly ??
       (yield* linkHostBinary(layout, host, { allowMise: true, enforceVersion: true }));
+    options.paths?.hostBinary(binary.path);
 
     const composio: ComposioTarget = {
       baseUrl: endpoints.composioBaseUrl,
@@ -205,7 +212,7 @@ export const runHostCell = (
       userKey,
     };
     const before = yield* takeInventory(layout, host);
-    const cli = yield* installCli({ layout, host, condition, composio });
+    const cli = yield* (options.installCli ?? installCli)({ layout, host, condition, composio });
     yield* selectOrg({ layout, host, composio });
     const after = yield* takeInventory(layout, host);
     // The installer exited 0; whether it left the plugin as published is checked before any model is paid for.

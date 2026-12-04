@@ -315,15 +315,24 @@ The modes differ in three more ways.
 - In replay mode, the HTTP client refuses every host except the loopback interface. A replay
   that needs a request the bundle does not hold fails. It never reaches a real service.
 
-Host cells cannot be replayed. In replay mode they are `blocked` rows with the reason
-`replay-not-implemented`. `cli-direct` cells record and replay. In record mode, one recorder
+`cli-direct` cells record and replay. In record mode, one recorder
 stands in for the backend and one for the dashboard, which `composio execute` goes through,
 and the CLI logs in with the real user key. In replay mode, the CLI logs in with a placeholder
 key and talks to a replayer for each of the two cassettes. A replay still installs the pinned
 CLI release from GitHub, and the CLI's background update check still asks GitHub for the latest
 release. Neither is recorded, and neither changes what is graded. Cells of models that use the Gemini wire format are
-`blocked` with the reason `replay-transport-unsupported`. In record mode, host cells run
-exactly as they do in live mode and leave no bundle.
+`blocked` with the reason `replay-transport-unsupported`.
+
+Host cells can be recorded. In record mode, the host talks to an AIMock recorder for its model
+provider and holds AIMock's placeholder key, the judge has its own recorder, and the Composio
+CLI in the cell goes through a recorder for the backend and one for the dashboard, as in a
+`cli-direct` cell. A host builds its requests from the cell's paths, the date, the local time,
+and a conversation ID, which differ from run to run. The model recorders of a host cell key
+each turn with those values replaced by placeholders, and the bundle stores the cell's paths
+as placeholders, so it holds no local path. In replay mode, the suite installs the pinned host
+and CLI again, serves the recorded answers with the new cell's paths, and gives the CLI a
+placeholder user key. No host bundle is committed yet, so host cells in replay mode are
+`blocked` rows with the reason `no-recording`.
 
 Every SDK cell starts from a new user ID with the prefix `first-task-` and requires that the
 user has no connected accounts. The read-only guard refuses tools whose slug names a write,
@@ -358,13 +367,14 @@ A host cell runs a real coding agent with a shell and an open network. Claude Co
 Antigravity CLI with `--dangerously-skip-permissions`, and Pi has no sandbox. The suite does
 not restrict which servers a host connects to.
 
-Host cells reach the real endpoints in record mode as they do in live mode. No recording proxy
-stands between a host and its model provider, or between the Composio CLI and staging, so a
-host holds real keys. A host can reach these values:
+In live mode, host cells reach the real endpoints, and a host holds real keys. In record mode,
+a recorder stands between the host and its model provider and holds the provider key, while
+the Composio CLI in the cell still logs in with the real user key. A host can reach these
+values:
 
 - Its own environment. The suite builds it from nothing. It holds the key of the one provider
-  that host uses and `COMPOSIO_USER_API_KEY`. A first-run cell is logged out and holds only
-  the provider key.
+  that host uses, or AIMock's placeholder in record mode, and `COMPOSIO_USER_API_KEY`. A
+  first-run cell is logged out and holds only the provider key.
 - The environment of the suite process. The host runs as the same operating-system user as the
   suite, so a shell command can read the environment of the process that started it. That is
   every key the batch was started with. In the host job of the live workflow, with host cells
@@ -454,7 +464,10 @@ A `blocked`, `stale`, or `not-run` row has no trace. Its section states the reas
 evidence for it instead.
 
 Rows, the matrix, and traces pass the scanner before they are written. The scanner replaces
-credentials, sensitive headers, email addresses, and your home directory. The write fails when
+credentials, sensitive headers, email addresses, and your home directory. It also replaces the
+identity of the recording account: Composio org IDs (`ok_…`), the org name it learns from the
+org list, session info, and `composio whoami` output it scans, and your local username (from
+HOME, USER, or LOGNAME; generic accounts such as `runner` are skipped). The write fails when
 anything is left. `preflight.json`, example rows, and the files under `examples/` go through the
 same scanner.
 
@@ -595,7 +608,9 @@ that was interrupted leaves the journal behind, and the next `regrade` first put
 half-written bundles back as they were.
 
 - The trace file, the bundle, or the failed evidence is missing or fails its checksums.
-- The row ran on a host and its grader uses the judge. Host runs leave no recording.
+- The row ran on a host and its grader uses the judge. A live host run leaves no recording,
+  and `regrade` does not read the bundle of a recorded host row, whose trace holds
+  placeholders for the cell's paths.
 
 Record each of those rows again as described in [Refresh a bundle](#refresh-a-bundle), one row
 per command. Pass the project key, the key of the row's model provider, and
@@ -724,7 +739,7 @@ A `blocked` row always names one of these reasons, with a detail and the evidenc
 | `reference-changed`            | An official page a case is graded against no longer states what the case expects.   |
 | `budget-exhausted`             | The batch budget was spent before the cell started.                                 |
 | `replay-transport-unsupported` | The model uses the Gemini wire format, whose recordings cannot be replayed.         |
-| `replay-not-implemented`       | The cell is a host cell, and the suite does not replay those.                       |
+| `replay-not-implemented`       | Earlier batches only: a host cell, before host cells could be replayed.             |
 | `no-recording`                 | Replay mode found no bundle for the row.                                            |
 
 A failure of Composio's own published setup on a host is not a block. A failed installer,

@@ -44,12 +44,19 @@
  * Wire capture. On a wire in `CAPTURED_WIRES` the recorder also keeps the provider's own
  * response bodies (`./wire-capture`), and a replay serves each of them in place of the body
  * AIMock would rebuild for the turn. Matching, the journal and the report are the same.
+ *
+ * Normalization. A recorder and a replayer given a `RequestNormalizer` (`./normalize`, for a
+ * host cell) hash the system text, the last user text, each tool result and the tool
+ * definitions as `key` leaves them, compare an echoed answer in its `portable` form, write
+ * the fixture file in that form without AIMock's own `userMessage` match, and serve every
+ * answer in this run's `local` form. Without one, nothing above changes.
  */
 import { LLMock, type JournalEntry } from '@copilotkit/aimock';
 import { createHash } from 'node:crypto';
 import { Data, Duration, Effect, FileSystem, Option, Path, Schema, type Scope } from 'effect';
 import { firstTaskConfig, type Provider, type Wire } from '../config';
 import type { ModelError } from '../services';
+import { mapStrings, type RequestNormalizer } from './normalize';
 import {
   type CapturedAnswer,
   capturedAnswerOf,
@@ -197,7 +204,17 @@ const sameKey = (left: TurnKey, right: TurnKey): boolean =>
 const lastIndexOfRole = (messages: MatchRequest['messages'], role: string): number =>
   messages.reduce((found, message, index) => (message.role === role ? index : found), -1);
 
-export const turnKeyOf = (request: MatchRequest): TurnKey => {
+const unchanged = (text: string): string => text;
+
+/**
+ * The key a request is matched on. `normalize` is applied to every text before it is hashed;
+ * `toolResult`, when given, to tool results instead.
+ */
+export const turnKeyOf = (
+  request: MatchRequest,
+  normalize: (text: string) => string = unchanged,
+  toolResult: (text: string) => string = normalize
+): TurnKey => {
   const { messages } = request;
   const last = messages.at(-1);
   const sinceAssistant = messages
@@ -207,7 +224,8 @@ export const turnKeyOf = (request: MatchRequest): TurnKey => {
   const userText = lastUser === undefined ? null : textOf(lastUser.content);
   const systemTexts = messages
     .filter(message => message.role === 'system')
-    .flatMap(message => textOf(message.content) ?? []);
+    .flatMap(message => textOf(message.content) ?? [])
+    .map(normalize);
   return {
     model: request.model ?? null,
     turnIndex: messages.filter(message => message.role === 'assistant').length,
@@ -217,16 +235,22 @@ export const turnKeyOf = (request: MatchRequest): TurnKey => {
         ? null
         : sha256(
             JSON.stringify(
-              sinceAssistant.map(message => [message.tool_call_id ?? null, textOf(message.content)])
+              sinceAssistant.map(message => {
+                const text = textOf(message.content);
+                return [message.tool_call_id ?? null, text === null ? null : toolResult(text)];
+              })
             )
           ),
-    userSha256: userText === null ? null : sha256(userText),
+    userSha256: userText === null ? null : sha256(normalize(userText)),
     systemSha256: systemTexts.length === 0 ? null : sha256(systemTexts.join('\n')),
   };
 };
 
-const toolsDigest = (request: MatchRequest): string | null =>
-  request.tools === undefined ? null : sha256(JSON.stringify(request.tools));
+const toolsDigest = (
+  request: MatchRequest,
+  normalize: (text: string) => string = unchanged
+): string | null =>
+  request.tools === undefined ? null : sha256(normalize(JSON.stringify(request.tools)));
 
 /** An assistant answer in the form a recorded response and its echo in a later request share. */
 interface Answer {
@@ -324,6 +348,18 @@ const answerOfCapture = (captured: CapturedAnswer): Answer => ({
   })),
 });
 
+/** An echoed answer in the form a normalized fixture file stores answers in. */
+const portableAnswer = (answer: Answer, normalizer: RequestNormalizer | undefined): Answer =>
+  normalizer === undefined
+    ? answer
+    : {
+        text: normalizer.portable(answer.text),
+        calls: answer.calls.map(call => ({
+          ...call,
+          arguments: normalizer.portable(call.arguments),
+        })),
+      };
+
 /** A recorded turn as the history of a later request is checked against it. */
 interface KeyedTurn {
   readonly id: string;
@@ -338,7 +374,11 @@ interface KeyedTurn {
  * messages before it must carry the key of a recorded turn, and the answer must be that
  * turn's.
  */
-const historyProblem = (request: MatchRequest, turns: ReadonlyArray<KeyedTurn>): string | null => {
+const historyProblem = (
+  request: MatchRequest,
+  turns: ReadonlyArray<KeyedTurn>,
+  normalizer?: RequestNormalizer
+): string | null => {
   const { messages } = request;
   const isAssistant = (index: number): boolean => messages[index]?.role === 'assistant';
   const starts = messages.flatMap((_, index) =>
@@ -347,13 +387,17 @@ const historyProblem = (request: MatchRequest, turns: ReadonlyArray<KeyedTurn>):
   for (const start of starts) {
     const after = messages.findIndex((_, index) => index > start && !isAssistant(index));
     const end = after === -1 ? messages.length : after;
-    const key = turnKeyOf({ model: request.model, messages: messages.slice(0, start) });
+    const key = turnKeyOf(
+      { model: request.model, messages: messages.slice(0, start) },
+      normalizer?.key,
+      normalizer?.toolResultKey
+    );
     const asked = turns.filter(turn => sameKey(turn.key, key));
     const [first] = asked;
     if (first === undefined) {
       return `the messages before the answer of turn ${key.turnIndex} are not a recorded request`;
     }
-    const echoed = answerOfMessages(messages.slice(start, end));
+    const echoed = portableAnswer(answerOfMessages(messages.slice(start, end)), normalizer);
     if (!asked.some(turn => turn.answer === null || sameAnswer(turn.answer, echoed))) {
       return `the answer echoed for turn ${key.turnIndex} is not the one recorded as ${first.id}`;
     }
@@ -374,6 +418,8 @@ const RawRecord = Schema.Record(Schema.String, Schema.Unknown);
 
 const FixtureFile = Schema.fromJsonString(
   Schema.Struct({
+    /** The `RequestNormalizer` the turns were keyed with. Absent when they were keyed as sent. */
+    normalization: Schema.optional(Schema.String),
     fixtures: Schema.Array(
       Schema.Struct({
         match: RawRecord,
@@ -490,13 +536,17 @@ const start = (mock: LLMock): Effect.Effect<string, AimockError, Scope.Scope> =>
  * One line for a request nothing answered. When its last messages are those of a recorded
  * turn, the line also says what in its earlier messages kept that turn from being served.
  */
-const describeRequest = (entry: JournalEntry, turns: ReadonlyArray<KeyedTurn>): string =>
+const describeRequest = (
+  entry: JournalEntry,
+  turns: ReadonlyArray<KeyedTurn>,
+  normalizer?: RequestNormalizer
+): string =>
   Option.match(decodeMatchRequest(entry.body), {
     onNone: () => `${entry.method} ${entry.path} -> ${entry.response.status}`,
     onSome: request => {
-      const found = turnKeyOf(request);
+      const found = turnKeyOf(request, normalizer?.key, normalizer?.toolResultKey);
       const keyed = turns.find(turn => sameKey(turn.key, found));
-      const history = keyed === undefined ? null : historyProblem(request, turns);
+      const history = keyed === undefined ? null : historyProblem(request, turns, normalizer);
       return (
         `${entry.method} ${entry.path} -> ${entry.response.status} ` +
         `(model ${found.model ?? '?'}, turn ${found.turnIndex}, ` +
@@ -514,6 +564,8 @@ export interface ReplayOptions {
    * `WIRE_CAPTURE_FILE` is the wire capture of those fixtures and not one of them.
    */
   readonly fixturesDir: string;
+  /** The normalization the fixtures were recorded with. A file keyed otherwise is refused. */
+  readonly normalizer?: RequestNormalizer;
 }
 
 const CaptureFile = Schema.fromJsonString(WireCapture);
@@ -552,6 +604,7 @@ export const startReplay = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const { normalizer } = options;
     const loadFailure = (message: string) => (cause: unknown) =>
       new AimockError({ operation: 'load-fixtures', message, cause });
 
@@ -585,6 +638,14 @@ export const startReplay = (
       const file = yield* Schema.decodeUnknownEffect(FixtureFile)(text).pipe(
         Effect.mapError(loadFailure(`${name} is not a fixture file`))
       );
+      // Keys made with another normalization than this replay's could never match, or could
+      // match requests they were not recorded from.
+      if (file.normalization !== normalizer?.id) {
+        return yield* new AimockError({
+          operation: 'load-fixtures',
+          message: `${name} was keyed with normalization ${file.normalization ?? 'none'} and this replay normalizes with ${normalizer?.id ?? 'none'}`,
+        });
+      }
       const before = mock.getFixtures().length;
       // With a capture, every turn is answered with the provider's body, which must be the
       // answer the fixture recorded: the keys and the history check are read from the fixture.
@@ -630,6 +691,14 @@ export const startReplay = (
       file.fixtures.forEach((entry, index) => {
         const recorded = entry.firstTask ?? null;
         const fixture = added[index];
+        if (fixture !== undefined && normalizer !== undefined) {
+          // The fixture holds placeholders; the request that gets it is answered with this
+          // run's paths, read when it is served.
+          const stored = fixture.response;
+          if (typeof stored !== 'function') {
+            fixture.response = () => mapStrings(stored, normalizer.local);
+          }
+        }
         if (recorded !== null && fixture !== undefined) {
           keyed.push({
             id: recorded.id,
@@ -639,10 +708,12 @@ export const startReplay = (
           fixture.match.predicate = request =>
             Option.exists(decodeMatchRequest(request), decoded => {
               const same =
-                sameKey(recorded.key, turnKeyOf(decoded)) &&
-                historyProblem(decoded, keyed) === null;
+                sameKey(
+                  recorded.key,
+                  turnKeyOf(decoded, normalizer?.key, normalizer?.toolResultKey)
+                ) && historyProblem(decoded, keyed, normalizer) === null;
               // The journal drops bodies over 64 KB, so the tools are read while the request is whole.
-              if (same) toolsSeen.set(recorded.id, toolsDigest(decoded));
+              if (same) toolsSeen.set(recorded.id, toolsDigest(decoded, normalizer?.key));
               return same;
             });
         }
@@ -671,7 +742,9 @@ export const startReplay = (
             ? undefined
             : turns[fixtures.indexOf(entry.response.fixture)];
         if (turn === undefined) {
-          if (entry.response.status >= 400) unmatched.push(describeRequest(entry, keyed));
+          if (entry.response.status >= 400) {
+            unmatched.push(describeRequest(entry, keyed, normalizer));
+          }
           continue;
         }
         served.push(turn.id);
@@ -710,6 +783,8 @@ export interface RecordOptions {
   readonly upstreams?: Readonly<Partial<Record<Provider, string>>>;
   /** Name of the fixture file. */
   readonly fileName?: string;
+  /** How the turns are keyed and stored, for a host cell. Absent: as sent and as answered. */
+  readonly normalizer?: RequestNormalizer;
 }
 
 const DEFAULT_FIXTURE_FILE = 'recording.json';
@@ -810,9 +885,9 @@ export const startRecording = (
       const lastAssistant = lastIndexOfRole(request.messages, 'assistant');
       proxied.push({
         order: proxied.length,
-        key: turnKeyOf(request),
+        key: turnKeyOf(request, options.normalizer?.key, options.normalizer?.toolResultKey),
         userText: lastUser === undefined ? null : textOf(lastUser.content),
-        toolsSha256: toolsDigest(request),
+        toolsSha256: toolsDigest(request, options.normalizer?.key),
         conversation: sha256(JSON.stringify(request.messages)),
         precededBy:
           lastAssistant === -1
@@ -968,13 +1043,31 @@ export const startRecording = (
         } satisfies RecordedKey,
       }));
 
+      const { normalizer } = options;
       const output = `${JSON.stringify(
         {
           $comment:
             'Recorded through AIMock by first-task. Do not edit by hand; record again. ' +
             'Load with startReplay: the firstTask keys are enforced there.',
           format: firstTaskConfig.recording.format,
-          fixtures,
+          ...(normalizer === undefined
+            ? { fixtures }
+            : {
+                normalization: normalizer.id,
+                // AIMock's own match on the user text would hold the replay to this run's
+                // paths and date; the normalized key in `firstTask` stands in for it.
+                fixtures: fixtures.map(({ match, ...rest }) =>
+                  mapStrings(
+                    {
+                      match: Object.fromEntries(
+                        Object.entries(match).filter(([key]) => key !== 'userMessage')
+                      ),
+                      ...rest,
+                    },
+                    normalizer.portable
+                  )
+                ),
+              }),
         },
         null,
         2
@@ -1022,7 +1115,13 @@ export const startRecording = (
                   'place of the one AIMock rebuilds for the turn.',
                 version: WIRE_CAPTURE_VERSION,
                 wire: firstCaptured.wire,
-                turns: captured.map(({ id, body }) => ({ id, body })),
+                turns: captured.map(({ id, body }) => ({
+                  id,
+                  body:
+                    options.normalizer === undefined
+                      ? body
+                      : mapStrings(body, options.normalizer.portable),
+                })),
               } satisfies WireCapture,
               null,
               2
