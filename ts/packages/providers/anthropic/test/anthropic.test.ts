@@ -83,6 +83,7 @@ describe('AnthropicProvider', () => {
           type: 'object',
           properties: mockTool.inputParameters?.properties,
           required: mockTool.inputParameters?.required,
+          additionalProperties: false,
         },
       });
     });
@@ -158,6 +159,7 @@ describe('AnthropicProvider', () => {
           type: 'object',
           properties: mockTool.inputParameters?.properties,
           required: mockTool.inputParameters?.required,
+          additionalProperties: false,
         },
       });
 
@@ -168,6 +170,7 @@ describe('AnthropicProvider', () => {
           type: 'object',
           properties: anotherTool.inputParameters?.properties,
           required: anotherTool.inputParameters?.required,
+          additionalProperties: false,
         },
       });
     });

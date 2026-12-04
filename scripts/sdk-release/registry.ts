@@ -28,7 +28,7 @@ import {
   type CandidateFile,
 } from './artifacts';
 import { GitHub, REPOSITORY_PATH, Sha, request } from './github';
-import { CHANNELS, type Channel } from './channel';
+import { CHANNELS, supersedes, type Channel } from './channel';
 import {
   NPM_REGISTRY,
   REGISTRY_LANES,
@@ -36,7 +36,13 @@ import {
   Language,
   type Language as Lang,
 } from './lanes';
-import { verifyNpmProvenance, verifyPypiProvenance } from './provenance';
+import {
+  publisherOf,
+  verifyNpmProvenance,
+  verifyPypiProvenance,
+  type Publication,
+  type Publisher,
+} from './provenance';
 import {
   REGISTRY_WAIT,
   isPending,
@@ -45,7 +51,7 @@ import {
   registryDeadline,
   type RegistryDeadline,
 } from './registry-wait';
-import { discoverPythonPackages } from './python-metadata';
+import { publishedPythonPackages, pythonDistributionNames } from './python-metadata';
 import {
   CommandError,
   ReleaseError,
@@ -59,6 +65,7 @@ import {
   sha256Hex,
   withoutReleaseTokens,
 } from './runtime';
+import type { SdkReleasePlan } from './plan';
 import { BATCH_PATH, ReleaseBatch, batchLanguages, releaseTag } from './source';
 import {
   NPM_TRUSTED_PUBLISHING_RUNBOOK,
@@ -168,14 +175,10 @@ const NpmVersion = Schema.Struct({
 const NpmTagged = Schema.Struct({ version: Schema.String });
 const PackageIdentity = Schema.Struct({ name: Schema.String, version: Schema.String });
 
-const pythonDistributionNames = (name: string, version: string) => {
-  const prefix = `${name.replaceAll('-', '_')}-${version}`;
-  return [`${prefix}-py3-none-any.whl`, `${prefix}.tar.gz`];
-};
-
-interface LoadedCandidate {
+/** Checked candidate files, and the plan they were built from. */
+export interface LoadedCandidate {
   readonly cwd: string;
-  readonly batch: ReleaseBatch;
+  readonly plan: SdkReleasePlan;
   readonly directory: string;
   readonly manifest: CandidateManifest;
   readonly bytes: ReadonlyMap<string, Uint8Array>;
@@ -230,7 +233,7 @@ const npmAdapter = {
         existing: Option.isSome(metadata) ? [file] : [],
         missing: Option.isSome(metadata) ? [] : [file],
         tagsToRepair:
-          tagged === undefined || semver.lt(tagged, file.version)
+          tagged === undefined || supersedes(channel, file.version, tagged)
             ? [{ name: file.name, version: file.version, tag: npmTag }]
             : [],
       } satisfies RegistryState;
@@ -238,9 +241,7 @@ const npmAdapter = {
   candidateDistributions: (candidate: LoadedCandidate) =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
-      const releases = candidate.batch.plan.releases.filter(
-        release => release.language === 'typescript'
-      );
+      const releases = candidate.plan.releases.filter(release => release.language === 'typescript');
       const files: Distribution[] = [];
       for (const entry of candidate.manifest.files) {
         const manifest = yield* parseJson(
@@ -267,7 +268,7 @@ const npmAdapter = {
     }),
 };
 
-/** PyPI: a wheel and sdist for every package of the synchronized Python train. */
+/** PyPI: a wheel and sdist for every Python package the channel publishes. */
 const pythonAdapter = {
   reconcileGroup: (group: ReadonlyArray<Distribution>, _channel: Channel) =>
     Effect.gen(function* () {
@@ -301,10 +302,11 @@ const pythonAdapter = {
     }),
   candidateDistributions: (candidate: LoadedCandidate) =>
     Effect.gen(function* () {
-      const release = candidate.batch.plan.releases.find(entry => entry.language === 'python');
+      const release = candidate.plan.releases.find(entry => entry.language === 'python');
       const version = REGISTRY_VERSION.python(release?.newVersion ?? '');
       const files: Distribution[] = [];
-      for (const pkg of yield* discoverPythonPackages(candidate.cwd))
+      const scope = CHANNELS[candidate.plan.choices.channel].python;
+      for (const pkg of yield* publishedPythonPackages(candidate.cwd, scope))
         for (const name of pythonDistributionNames(pkg.name, version)) {
           const entry = candidate.manifest.files.find(file => file.name === name);
           if (!entry) return yield* fail(`Original Python distribution missing: ${name}`);
@@ -319,6 +321,10 @@ const pythonAdapter = {
 };
 
 const REGISTRY_ADAPTERS = { typescript: npmAdapter, python: pythonAdapter } as const;
+
+/** The distributions of a checked candidate, each matched to a planned package version. */
+export const candidateDistributions = (candidate: LoadedCandidate) =>
+  REGISTRY_ADAPTERS[candidate.manifest.language].candidateDistributions(candidate);
 
 /** Splits reviewed files into those the registry already serves and those still missing. */
 export const reconcileRegistry = (
@@ -424,13 +430,7 @@ export const loadOriginalDistributions = (
     );
     const bytes = yield* readCandidateFiles(directory);
     yield* verifyCandidateFiles(bytes, manifest.files);
-    return yield* REGISTRY_ADAPTERS[language].candidateDistributions({
-      cwd,
-      batch,
-      directory,
-      manifest,
-      bytes,
-    });
+    return yield* candidateDistributions({ cwd, plan: batch.plan, directory, manifest, bytes });
   });
 
 /** The npm CLI, which publishes through trusted publishing and moves dist-tags. */
@@ -483,19 +483,27 @@ const alreadyUploaded = (error: unknown, file: Distribution) =>
   );
 
 /**
- * Checks the npm trusted-publishing login for every package, publishes under a release-only
- * dist-tag, checks that each tarball's provenance names this release, then moves the channel's
- * tag and drops the release-only tag. A failed check leaves the channel tag where it was. A
+ * Checks the npm trusted-publishing login for every package, publishes under the publisher's
+ * staging dist-tag, checks that each tarball's provenance names the publisher, then moves the
+ * channel's tag and drops the staging tag. A failed check leaves the channel tag where it was. A
  * version npm already holds is not uploaded again: the wait for the registry then compares the
  * bytes npm serves with the reviewed tarball.
  */
-export const publishNpm = (cwd: string, batch: ReleaseBatch, files: ReadonlyArray<Distribution>) =>
+export const publishNpm = (
+  cwd: string,
+  publication: Publication,
+  files: ReadonlyArray<Distribution>
+) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    const channel = batch.plan.choices.channel;
+    const channel = publication.plan.choices.channel;
+    const publisher = publisherOf(publication);
     const cli = yield* NpmCli;
     const npm = cli.run;
-    yield* checkNpmLogin(files.map(file => file.name));
+    yield* checkNpmLogin(
+      files.map(file => file.name),
+      publisher
+    );
     for (const file of (yield* reconcileRegistry(files, channel)).missing)
       yield* npm([
         'publish',
@@ -503,7 +511,7 @@ export const publishNpm = (cwd: string, batch: ReleaseBatch, files: ReadonlyArra
         '--ignore-scripts',
         '--provenance',
         '--access=public',
-        `--tag=sdk-release-${batch.id}`,
+        `--tag=${publisher.stagingTag}`,
       ]).pipe(
         Effect.catchIf(
           error => alreadyUploaded(error, file),
@@ -517,35 +525,42 @@ export const publishNpm = (cwd: string, batch: ReleaseBatch, files: ReadonlyArra
     const deadline = yield* registryDeadline;
     const visible = yield* waitForRegistry(files, { channelTags: false, channel, deadline });
     // Users only install a version once its channel tag moves, so it moves after the checks.
-    for (const file of files) yield* verifyNpmProvenance(file, batch.id, deadline);
+    for (const file of files) yield* verifyNpmProvenance(file, publisher, deadline);
     for (const tag of visible.tagsToRepair)
       yield* npmDistTag(['add', `${tag.name}@${tag.version}`, tag.tag], tag.name);
     yield* waitForRegistry(files, { channel });
-    // The release-only tag only served the upload; a re-run finds it already gone.
-    const releaseOnly = `sdk-release-${batch.id}`;
+    // The staging tag only served the upload; a re-run finds it already gone.
     for (const file of files) {
-      const tags = yield* registryJson(
-        `${NPM_REGISTRY}/-/package/${encodeURIComponent(file.name)}/dist-tags`,
-        Schema.Record(Schema.String, Schema.String)
-      );
-      if (Option.exists(tags, value => releaseOnly in value))
-        yield* npmDistTag(['rm', file.name, releaseOnly], file.name);
+      const tags = yield* npmDistTags(file.name);
+      if (publisher.stagingTag in tags)
+        yield* npmDistTag(['rm', file.name, publisher.stagingTag], file.name);
     }
   });
+
+/** Every dist-tag of an npm package; none for a package npm does not know. */
+export const npmDistTags = (name: string) =>
+  registryJson(
+    `${NPM_REGISTRY}/-/package/${encodeURIComponent(name)}/dist-tags`,
+    Schema.Record(Schema.String, Schema.String)
+  ).pipe(Effect.map(tags => Option.getOrElse(tags, (): Readonly<Record<string, string>> => ({}))));
 
 /** The `name@version` specs of the published tarballs, for a fresh install. */
 export const npmSpecs = (files: ReadonlyArray<Distribution>) =>
   files.map(file => `${file.name}@${file.version}`).join(' ');
 
 /**
- * Checks that every PyPI file is attested by this release, and returns the file URLs for the
+ * Checks that every PyPI file is attested by `publisher`, and returns the file URLs for the
  * signature check that `pypi-attestations` runs next.
  */
-export const verifyPypiFiles = (files: ReadonlyArray<Distribution>, deadline?: RegistryDeadline) =>
+export const verifyPypiFiles = (
+  files: ReadonlyArray<Distribution>,
+  publisher: Publisher,
+  deadline?: RegistryDeadline
+) =>
   Effect.gen(function* () {
     const urls: string[] = [];
     for (const file of files) {
-      yield* verifyPypiProvenance(file, deadline);
+      yield* verifyPypiProvenance(file, publisher, deadline);
       const metadata = yield* registryJson(
         REGISTRY_LANES.python.versionUrl(file.name, file.version),
         PypiVersion
@@ -560,7 +575,11 @@ export const verifyPypiFiles = (files: ReadonlyArray<Distribution>, deadline?: R
   });
 
 /** Stages only the missing Python files for the trusted-publisher upload step. */
-const stageMissingPython = (cwd: string, files: ReadonlyArray<Distribution>, output: string) =>
+export const stageMissingPython = (
+  cwd: string,
+  files: ReadonlyArray<Distribution>,
+  output: string
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -610,7 +629,7 @@ const main = Effect.gen(function* () {
     if (mode === 'verify') {
       const deadline = yield* registryDeadline;
       yield* waitForRegistry(files, { channel: batch.plan.choices.channel, deadline });
-      const urls = yield* verifyPypiFiles(files, deadline);
+      const urls = yield* verifyPypiFiles(files, publisherOf(batch), deadline);
       return yield* appendFile(env.output, `files=${urls.join(' ')}\n`);
     }
     if (language === 'typescript') {

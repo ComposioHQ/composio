@@ -8,7 +8,7 @@
  *   COMPOSIO_API_KEY=... COMPOSIO_BASE_URL=... bun src/custom-tools-e2e.ts
  */
 import { Composio, experimental_createTool, experimental_createToolkit } from "@composio/core";
-import { z } from "zod/v3";
+import { z } from "zod";
 
 const apiKey = process.env.COMPOSIO_API_KEY;
 const baseURL = process.env.COMPOSIO_BASE_URL;

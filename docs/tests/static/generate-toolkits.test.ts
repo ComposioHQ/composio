@@ -34,6 +34,11 @@ describe("transformToolkit", () => {
     expect(shouldPublishToolkit({ slug: "gmail" })).toBe(true);
   });
 
+  test("excludes rippling from public docs", () => {
+    expect(shouldPublishToolkit({ slug: "rippling" })).toBe(false);
+    expect(shouldPublishToolkit({ slug: "RIPPLING" })).toBe(false);
+  });
+
   test("maps a representative full toolkit object end to end", () => {
     const toolkit = transformToolkit({
       slug: "GITHUB",

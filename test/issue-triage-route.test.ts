@@ -53,19 +53,21 @@ describe('needsClassification', () => {
 });
 
 describe('non-support triage characterization', () => {
-  test('SDK areas map to labels and assignees without comments or closes', () => {
+  test('SDK areas map to labels and any assignees without comments or closes', () => {
     for (const [area, assignees] of [
       ['ts', ['jkomyno']],
       ['py', ['jkomyno']],
-      ['cli', ['CryogenicPlanet']],
-      ['docs', ['shawnesquivel', 'Sushmithamallesh']],
+      ['cli', []],
+      ['docs', ['Sushmithamallesh']],
     ] as const) {
       const actions = runAnswers({
         is_bug: area === 'ts' ? 0.9 : 0.05,
         sdk_area: { ts: 0.01, py: 0.01, cli: 0.01, docs: 0.01, none: 0.05, [area]: 0.9 },
       });
       expect(added(actions)).toEqual(area === 'ts' ? ['bug', 'ts'] : [area]);
-      expect(actions.find(a => a.type === 'add-assignees')).toEqual({ type: 'add-assignees', assignees: [...assignees] });
+      expect(actions.find(a => a.type === 'add-assignees')).toEqual(
+        assignees.length > 0 ? { type: 'add-assignees', assignees: [...assignees] } : undefined
+      );
       expect(actions.some(a => a.type === 'comment' || a.type === 'close')).toBe(false);
     }
   });

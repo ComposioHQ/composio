@@ -5,9 +5,11 @@ packages:
   - ts/e2e-tests/cli/**/*
   - ts/e2e-tests/runtimes/node/*
   - ts/e2e-tests/runtimes/cloudflare/*
+  - ts/e2e-tests/runtimes/convex/*
   - ts/examples/*
   - ts/packages/cli
   - ts/packages/cli-keyring
+  - ts/packages/convex
   - ts/packages/core
   - ts/packages/experimental
   - ts/packages/json-schema-to-effect-schema
@@ -21,39 +23,42 @@ allowBuilds:
   '@ast-grep/cli': false
   '@google/genai': false
   '@parcel/watcher': true
+  # Optional native addons under @google/adk's dockerode; ssh2 works without them.
+  cpu-features: false
   esbuild: true
   msgpackr-extract: true
   protobufjs: true
   sharp: false
+  ssh2: false
   tree-sitter: true
   workerd: true
 
 catalog:
-  '@ai-sdk/mcp': ^2.0.106
-  '@ai-sdk/openai': ^4.0.72
+  '@ai-sdk/mcp': 2.0.108
+  '@ai-sdk/openai': 4.0.127
   '@arethetypeswrong/cli': ^0.18.5
   '@clack/core': '^1.6.0'
   '@clack/prompts': '^1.9.0'
   '@cloudflare/vitest-pool-workers': 0.23.0
-  '@cloudflare/workers-types': ^5.20261110.1
-  '@composio/client': 2.1.36
-  # Same version as harness/run.mjs (AIMOCK_VERSION); move both together.
-  '@copilotkit/aimock': 1.47.0
+  '@cloudflare/workers-types': ^5.20261129.1
+  '@composio/client': 2.4.0
+  '@copilotkit/aimock': 1.49.0
   '@effect/language-service': ^0.87.5
-  '@effect/platform-bun': ^4.1.3
-  '@effect/vitest': ^4.1.3
+  '@effect/platform-bun': ^4.1.7
+  '@effect/vitest': ^4.1.7
   # Bisected against ts/examples/mastra's `cf:dry-run`: 1.54.0 moved the
   # workspace/sandbox subsystem behind `@mastra/core/agent`, which drags execa
   # (-> npm-run-path -> unicorn-magic) into the Workers bundle and fails to
   # link. 1.53.0 is the newest release that still bundles for workerd.
   '@mastra/core': 1.53.0
   '@modelcontextprotocol/sdk': ^1.32.2
-  '@types/bun': ^1.4.4
-  ai: ^7.0.172
+  '@types/bun': ^1.4.5
+  ai: 7.0.187
   dotenv: ^18.0.10
-  effect: ^4.1.3
-  hono: ^4.13.18
-  openai: ^7.55.0
+  effect: ^4.1.7
+  hono: ^4.13.23
+  knotkit: 0.1.0
+  openai: ^7.65.0
   picocolors: ^1.1.1
   publint: ^0.3.25
   tsdown: ^0.23.7
@@ -61,11 +66,15 @@ catalog:
   typescript: ^7.0.2
   '@vitest/ui': ^5.1.0
   vitest: ^5.1.0
-  wrangler: ^4.159.0
+  wrangler: ^4.169.1
   zod: ^4.6.7
   zod-to-json-schema: ^3.25.2
 
 catalogs:
+  # Mastra 1.53.0's model types accept the OpenAI v3 provider. The v4
+  # provider's AI SDK 7 model type is incompatible with Mastra's declarations.
+  mastra:
+    '@ai-sdk/openai': 3.0.147
   # @cloudflare/vitest-pool-workers 0.23 only supports Vitest 4. Keep the
   # Workers test projects on the latest compatible v4 while the rest of the
   # workspace, including @effect/vitest, runs on Vitest 5.
@@ -87,6 +96,16 @@ catalogs:
 minimumReleaseAge: 4320
 
 minimumReleaseAgeExclude:
+  # Requested AIMock and AI SDK refresh. These exact releases have npm
+  # signatures and upstream provenance, with no install lifecycle scripts.
+  # Remove after 2026-12-04 17:11 UTC, once all seven clear the age cutoff.
+  - '@ai-sdk/gateway@4.0.160'
+  - '@ai-sdk/mcp@2.0.108'
+  - '@ai-sdk/openai@4.0.127'
+  - '@ai-sdk/provider-utils@5.0.87'
+  - '@ai-sdk/provider@4.0.40'
+  - '@copilotkit/aimock@1.49.0'
+  - ai@7.0.187
   # Requested Effect 4.0.3 migration; exempt only this verified release family.
   # Remove after 2026-10-14, once every package is older than the 3-day cutoff.
   - effect@4.0.3
@@ -109,6 +128,11 @@ minimumReleaseAgeExclude:
   # scripts were checked by hand for this exact version only, so later releases
   # still wait out the cooldown. Remove once 0.6.0 is older than the cutoff.
   - '@typesafe-ai/sdk@0.6.0'
+  # temporary: knotkit 0.1.0 (published 2026-11-30 18:49 UTC) is the
+  # first-party data-structure library @composio/core and @composio/cli use. It
+  # has no dependencies and no install scripts, checked by hand for this exact
+  # version only. Remove after 2026-12-03 18:50 UTC, once it clears the cutoff.
+  - knotkit@0.1.0
 
 peerDependencyRules:
   allowedVersions:
@@ -140,6 +164,16 @@ overrides:
   # accepts the patched 7.x line. Drop when its lockfile resolution is >=7.1.2
   # without an override.
   'cross-spawn@>=7.0.0 <7.1.2': '>=7.1.2 <8'
+  # temporary: GHSA-37g9-w4hg-h9qr (memory exhaustion via unbounded automatic
+  # pong responses) raised the patched floor to 8.23.0; openai and others pull
+  # 8.22.x. Drop when its lockfile resolution is >=8.23.0 without an override.
+  'ws@>=8.0.0 <8.23.0': '>=8.23.0 <9'
+  # temporary: GHSA-w5hq-g745-h8pq (missing buffer bounds check in v3/v5/v6)
+  # raised the patched floor to 11.1.1; gaxios@6 (via google-auth-library@9 and
+  # @google/adk) pulls 9.0.1. The 11.x line keeps the CommonJS build and the `v4`
+  # export gaxios requires. Drop when its lockfile resolution is >=11.1.1
+  # without an override.
+  'uuid@>=9.0.0 <11.1.1': '>=11.1.1 <12'
   # temporary: @mastra/mcp 1.17.3 raised its @mastra/core peer floor to 1.64,
   # above the Workers-compatible ceiling pinned in the catalog above. Drop this
   # once @mastra/core can move.
@@ -275,16 +309,13 @@ auditConfig:
     # (3.25.76 is the newest 3.x), so no bump reaches it. Every production 4.x
     # resolution in the lockfile is >=4.6.6; what this ignore covers is zod
     # 3.25.76, which reaches the audit only through private e2e fixtures and
-    # examples: the zod-v3 compatibility runtimes pin it on purpose, and
-    # @mastra/core (capped at 1.53.0 above) pulls it through
-    # @mastra/schema-compat's zod-from-json-schema-v3 alias. A range override
-    # for 4.x is not used because pnpm also rewrites matching peer ranges such
-    # as `^3.25 || ^4`, which breaks the zod 3 fixtures' peers. Drop once zod
-    # ships a patched 3.x or those paths leave the graph.
+    # examples: @mastra/core (capped at 1.53.0 above) pulls it through
+    # @mastra/schema-compat's zod-from-json-schema dependency. Drop once zod
+    # ships a patched 3.x or that path leaves the graph.
     - GHSA-mrhx-c7xc-m3w5
     # picomatch ReDoS in repeated extglobs (high). 4.0.7 is the latest
     # published version and GitHub lists no patched release. Every flagged
     # production-audit path goes through @mastra/core in the private Anthropic
-    # and Mastra examples or the Mastra Zod 3/4 E2E fixtures. Remove this
+    # and Mastra examples or the Mastra Zod 4 E2E fixture. Remove this
     # exception once those paths resolve to a patched version.
     - GHSA-fc5q-39xc-vjpf

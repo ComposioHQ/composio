@@ -16,9 +16,13 @@ set -euo pipefail
 # plus the skill bundle and checksums. Adding a platform to the matrix must extend this list.
 expected=(
   composio-linux-x64.zip
+  composio-linux-x64.tar.xz
   composio-linux-aarch64.zip
+  composio-linux-aarch64.tar.xz
   composio-darwin-x64.zip
+  composio-darwin-x64.tar.xz
   composio-darwin-aarch64.zip
+  composio-darwin-aarch64.tar.xz
   composio-skill.zip
   checksums.txt
 )

@@ -37,14 +37,20 @@ const ID_TOKEN_REQUEST_URL = 'https://token.actions.example.test/oidc?api-versio
 
 /**
  * A fake npm registry with its dist-tags, and the npm CLI that writes to it. Uploads record SLSA
- * provenance the way trusted publishing does, from `ref` (the release tag unless a test forges
- * another one). The trusted-publishing login succeeds. With `uploaded`, an earlier run already
+ * provenance the way trusted publishing does, from `workflow` at `ref` (sdk.release.yml at the
+ * release tag unless a test names another publisher). The trusted-publishing login succeeds. With `uploaded`, an earlier run already
  * uploaded those bytes for the staged version, so npm refuses another upload of it; npm hides
  * every version and its provenance until the test clock reaches `scanUntil`.
  */
 function npmRegistry(
   tags: Record<string, string>,
-  options: { ref?: string; otherBytes?: boolean; uploaded?: Uint8Array; scanUntil?: number } = {}
+  options: {
+    ref?: string;
+    workflow?: string;
+    otherBytes?: boolean;
+    uploaded?: Uint8Array;
+    scanUntil?: number;
+  } = {}
 ) {
   const versions = new Map<string, Uint8Array>();
   const commands: string[] = [];
@@ -79,7 +85,7 @@ function npmRegistry(
               ref:
                 options.ref ?? `refs/tags/sdk-release/${releaseOnly.slice('sdk-release-'.length)}`,
               repository: 'https://github.com/ComposioHQ/composio',
-              path: '.github/workflows/sdk.release.yml',
+              path: `.github/workflows/${options.workflow ?? 'sdk.release.yml'}`,
             },
           },
         },
@@ -278,13 +284,13 @@ describe('release rehearsal', () => {
     expect(registry.tags).toEqual({ latest: '1.0.1' });
   });
 
-  test('a beta reaches npm next and never reads or moves latest', async () => {
+  test('a beta reaches npm beta and never reads or moves latest', async () => {
     const { ended, registry } = await rehearse(betaBatch, {
       latest: '1.0.0',
-      next: '0.1.36-next.13',
+      beta: '1.0.0-beta.7',
     });
     expect(ended.map(state => state._tag)).toEqual(['InReview', 'Tagged', 'Published']);
-    expect(registry.tags).toEqual({ latest: '1.0.0', next: '1.0.1-beta.8' });
+    expect(registry.tags).toEqual({ latest: '1.0.0', beta: '1.0.1-beta.8' });
     expect(registry.commands.some(command => command.includes('latest'))).toBe(false);
   });
 
@@ -300,6 +306,22 @@ describe('release rehearsal', () => {
     ).rejects.toThrow('was built by https://github.com/ComposioHQ/composio');
     expect(registry.tags.latest).toBe('1.0.0');
     expect(registry.commands.some(command => command.startsWith('dist-tag'))).toBe(false);
+  });
+
+  test('a release whose provenance names the canary workflow on next fails before latest moves', async () => {
+    const registry = npmRegistry(
+      { latest: '1.0.0' },
+      { ref: 'refs/heads/next', workflow: 'sdk.release.canary.yml' }
+    );
+    const tarball = await tarballOf(batch);
+    await registry.stage(tarball);
+    await expect(
+      runRelease(
+        publishNpm(await resolvePath('.'), batch, [tarball]).pipe(Effect.provide(registry.cli)),
+        registry.fetcher
+      )
+    ).rejects.toThrow('not by sdk.release.yml at refs/tags/sdk-release/8');
+    expect(registry.tags.latest).toBe('1.0.0');
   });
 
   test('provenance that describes other bytes fails the publication', async () => {
@@ -357,7 +379,7 @@ describe('release rehearsal', () => {
     const reached = new Set<StateName>();
     for (const { ended } of [
       await rehearse(batch, { latest: '1.0.0' }),
-      await rehearse(betaBatch, { next: '0.1.36-next.13' }),
+      await rehearse(betaBatch, { beta: '1.0.0-beta.7' }),
     ])
       for (const state of ended) reached.add(state._tag);
     const review = async (options: Parameters<typeof fakeController>[0]) => {
@@ -416,5 +438,55 @@ describe('release rehearsal', () => {
       'Failed',
     ]);
     expect([...reached].toSorted()).toEqual([...ends].toSorted());
+  });
+});
+
+describe('canary publication', () => {
+  const run = { id: '412', plan: { choices: { channel: 'canary' as const } } };
+  const canaryTarball = async (): Promise<Distribution> => {
+    const bytes = new TextEncoder().encode('canary tarball 1.0.1-canary.412');
+    return {
+      language: 'typescript',
+      name: '@composio/core',
+      version: '1.0.1-canary.412',
+      file: 'composio-core-1.0.1-canary.412.tgz',
+      bytes,
+      sha256: await runRelease(sha256Hex(bytes)),
+    };
+  };
+  const tags = { latest: '1.0.0', beta: '1.0.1-beta.8', canary: '1.0.1-canary.411' };
+
+  test('a canary reaches npm canary with provenance from sdk.release.canary.yml on next, and a re-run changes nothing', async () => {
+    const registry = npmRegistry(
+      { ...tags },
+      { ref: 'refs/heads/next', workflow: 'sdk.release.canary.yml' }
+    );
+    const tarball = await canaryTarball();
+    await registry.stage(tarball);
+    const publish = publishNpm(await resolvePath('.'), run, [tarball]).pipe(
+      Effect.provide(registry.cli)
+    );
+    await runRelease(publish, registry.fetcher);
+    await runRelease(publish, registry.fetcher);
+    expect(registry.commands).toEqual([
+      `publish ${await resolvePath('sdk-publication/typescript/composio-core-1.0.1-canary.412.tgz')} --ignore-scripts --provenance --access=public --tag=sdk-canary-412`,
+      'dist-tag add @composio/core@1.0.1-canary.412 canary',
+      'dist-tag rm @composio/core sdk-canary-412',
+    ]);
+    expect(registry.uploads()).toBe(1);
+    expect(registry.tags).toEqual({ ...tags, canary: '1.0.1-canary.412' });
+  });
+
+  test('a canary whose provenance names the release workflow fails before canary moves', async () => {
+    const registry = npmRegistry({ ...tags }, { ref: 'refs/tags/sdk-release/412' });
+    const tarball = await canaryTarball();
+    await registry.stage(tarball);
+    await expect(
+      runRelease(
+        publishNpm(await resolvePath('.'), run, [tarball]).pipe(Effect.provide(registry.cli)),
+        registry.fetcher
+      )
+    ).rejects.toThrow('not by sdk.release.canary.yml at refs/heads/next');
+    expect(registry.tags.canary).toBe('1.0.1-canary.411');
   });
 });

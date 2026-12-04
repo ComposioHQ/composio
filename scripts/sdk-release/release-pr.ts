@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { PositiveInt, SDK_RELEASE_REPOSITORY, Sha, runUrl } from './github';
-import type { Channel } from './channel';
+import type { RequestedChannel } from './channel';
 import { PYTHON_RELEASE_MARKER, REGISTRY_VERSION } from './lanes';
 import { issueUrl, type ReleaseBatch } from './source';
 
@@ -80,7 +80,7 @@ const changesetLine = (note: Changeset) => {
 
 /** How a release PR explains its channel to the reviewer. */
 const CHANNEL_COPY: Record<
-  Channel,
+  RequestedChannel,
   {
     readonly title: string;
     readonly summary: string;
@@ -98,7 +98,7 @@ const CHANNEL_COPY: Record<
   beta: {
     title: 'chore(release): publish SDK beta packages',
     summary:
-      'A beta release: npm moves `next` to these versions and never touches `latest`, and pip installs them only with `--pre` or an exact pin. This PR commits only the release plan. The candidate checks apply its versions, so `next` keeps its stable versions and every changeset below stays pending for the stable release.',
+      'A beta release: npm moves `beta` to these versions and never touches `latest`, and pip installs them only with `--pre` or an exact pin. This PR commits only the release plan. The candidate checks apply its versions, so `next` keeps its stable versions and every changeset below stays pending for the stable release.',
     notes: '## Changesets previewed',
     afterPublish:
       '5. A beta opens no docs PR: the docs keep following stable releases. The request issue lists the published versions.',

@@ -1,13 +1,13 @@
 """
 Type inference verification tests for the Composio SDK.
 
-This file verifies that type checkers (mypy) correctly infer
+This file verifies that ty correctly infers
 provider-specific return types from `Composio.tools.get()`.
 
 **This file is NOT executed at runtime.** It is analyzed statically by type
 checkers to verify that type inference works correctly.
 
-Run: mypy tests/test_type_inference.py
+Run: ty check tests/test_type_inference.py
 
 Requirements:
     - composio (core SDK)
@@ -16,7 +16,7 @@ Requirements:
 
 from typing import TYPE_CHECKING, Any
 
-from composio import Composio
+from composio import AsyncComposio, Composio
 from composio.core.provider._openai import (
     OpenAIProvider,
     OpenAITool,
@@ -150,7 +150,8 @@ def test_auth_config_response_types() -> None:
         assert_type(deleted.revoke_job_id, str | None)
         assert_type(enabled.success, bool)
         assert_type(disabled.message, str)
-        assert_type(custom.model_dump(), dict[str, Any])
+        # ty reports Unknown for Pydantic's BaseModel.model_dump().
+        assert_type(custom.model_dump(), dict[str, Any])  # ty: ignore[type-assertion-failure]
 
 
 def test_auth_config_create_option_types() -> None:
@@ -171,3 +172,20 @@ def test_auth_config_create_option_types() -> None:
 
         assert_type(on_app, AuthConfig)
         assert_type(on_default, AuthConfig)
+
+
+if TYPE_CHECKING:
+
+    async def verify_async_provider_inference() -> None:
+        async with AsyncComposio() as client:
+            assert_type(
+                await client.tools.get(user_id="u", tools=["A"]),
+                list[ChatCompletionToolParam],
+            )
+            session = await client.create(user_id="u", mcp=True)
+            assert_type(await session.tools(), list[ChatCompletionToolParam])
+            await session.delete()
+
+        async with AsyncComposio(provider=OpenAIResponsesProvider()) as responses:
+            attached = await responses.use("session-id")
+            assert_type(await attached.tools(), ResponsesToolCollection)

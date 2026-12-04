@@ -1,3 +1,4 @@
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
 /**
  * Cloudflare AI Provider
  *
@@ -100,7 +101,9 @@ export class CloudflareProvider extends BaseNonAgenticProvider<
    * ```
    */
   wrapTool(tool: Tool): AiTextGenerationToolInput {
-    const inputParameters = deduplicateJsonSchemaRequiredArrays(tool.inputParameters);
+    const inputParameters = deduplicateJsonSchemaRequiredArrays(
+      prepareJsonSchemaObjectPolicy(tool.inputParameters)
+    );
     const formattedSchema: AiTextGenerationToolInput['function'] = {
       name: tool.slug!,
       description: tool.description!,

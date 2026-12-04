@@ -16,12 +16,12 @@
 - `.github/workflows/build-cli-binaries.yml` owns beta and stable GitHub Releases.
 - `.github/scripts/cli-release/resolve-release-target.sh` decides the tag and source commit.
 - `.github/scripts/cli-release/verify-assets.sh` defines the required asset set.
-- `ts/packages/cli/scripts/upgrade-from-release.ts` checks, on every native build leg, that the latest stable release can `composio upgrade` to the new archive. Run it locally (`pnpm --filter @composio/cli test:upgrade-from-release --archive <zip> --to <tag>`) after changing what an archive contains or how `upgrade` validates it.
+- `ts/packages/cli/scripts/upgrade-from-release.ts` checks, on every native build leg, that the latest stable release can `composio upgrade` to the new ZIP. Add `--tar-xz <archive>` to verify that the candidate also upgrades from the checksummed Unix pilot asset. Run it locally (`pnpm --filter @composio/cli test:upgrade-from-release --archive <zip> --to <tag>`) after changing what an archive contains or how `upgrade` validates it.
 - `.github/workflows/cli.test-installation.yml` validates installers after publication.
 - `.github/workflows/cli.changelog.yml` opens one PR for the package and public changelogs as the SDK release App after a successful promotion.
 - `.changeset/config.json` ignores `@composio/cli`.
 
-`sdk.release.yml` owns stable and beta Python/TypeScript publication from `next`; `ts.release.yml` retains the 1.0 prerelease train on `main`. CLI binary releases use their own workflow.
+`sdk.release.yml` owns stable and beta Python/TypeScript publication from `next`. CLI binary releases use their own workflow.
 
 ## Choose The Path
 
@@ -82,10 +82,10 @@ gh release view "$BETA_TAG" \
 
 The beta must have `isDraft: false`, `isPrerelease: true`, and the following assets in `uploaded` state:
 
-- `composio-linux-x64.zip`
-- `composio-linux-aarch64.zip`
-- `composio-darwin-x64.zip`
-- `composio-darwin-aarch64.zip`
+- `composio-linux-x64.zip` and `composio-linux-x64.tar.xz`
+- `composio-linux-aarch64.zip` and `composio-linux-aarch64.tar.xz`
+- `composio-darwin-x64.zip` and `composio-darwin-x64.tar.xz`
+- `composio-darwin-aarch64.zip` and `composio-darwin-aarch64.tar.xz`
 - `composio-windows-x64.zip` (experimental: included when the `Windows x64` job passed)
 - `composio-windows-aarch64.zip` (experimental: included when the `Windows ARM64` job passed)
 - `composio-skill.zip`

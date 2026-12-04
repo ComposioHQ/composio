@@ -31,7 +31,6 @@ const account = (overrides: Partial<ConnectedAccountItem> = {}): ConnectedAccoun
   status: 'ACTIVE',
   status_reason: null,
   is_disabled: false,
-  user_id: 'default',
   toolkit: { slug: 'gmail' },
   auth_config: {
     id: 'ac_gmail_oauth',
@@ -46,7 +45,7 @@ const account = (overrides: Partial<ConnectedAccountItem> = {}): ConnectedAccoun
 });
 
 const ACCOUNTS: ReadonlyArray<ConnectedAccountItem> = [
-  account(),
+  account({ user_id: 'default' }),
   account({ id: 'con_slack_active', user_id: 'user-123', toolkit: { slug: 'slack' } }),
 ];
 
@@ -212,6 +211,18 @@ describe('runConnectedAccountsList', () => {
       }).pipe(Effect.provide(layer));
     }
   );
+
+  it.effect('lists an account when the API omits its user ID', () => {
+    const { layer, outputs } = listTest({ accounts: [account()] });
+    return Effect.gen(function* () {
+      yield* runConnectedAccountsList(params());
+
+      const [items] = outputs.map(output => JSON.parse(output));
+      expect(items).toHaveLength(1);
+      expect(items[0]).not.toHaveProperty('user_id');
+      expect(yield* allLines).toContain(viewDetailsHint('con_gmail_active'));
+    }).pipe(Effect.provide(layer));
+  });
 
   it.effect.each([
     { limit: 0, expected: 1 },

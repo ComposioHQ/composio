@@ -1,4 +1,3 @@
-# mypy: warn-unused-ignores
 """Static assertions for the public session webhook reply types."""
 
 from typing_extensions import TypedDict
@@ -44,13 +43,13 @@ mixed_result: MixedResultOverride = {
     "tool_response": {"data": {}},
     "http_response": {"data": None},
 }
-invalid_before: SessionWebhookBeforeExecuteResponse = {
+invalid_before: SessionWebhookBeforeExecuteResponse = {  # ty: ignore[invalid-assignment]
     "action": "continue",
-    "override": mixed_call,  # type: ignore[typeddict-item]
+    "override": mixed_call,
 }
-invalid_after: SessionWebhookAfterExecuteResponse = {
+invalid_after: SessionWebhookAfterExecuteResponse = {  # ty: ignore[invalid-assignment]
     "action": "continue",
-    "override": mixed_result,  # type: ignore[typeddict-item]
+    "override": mixed_result,
 }
 valid_upload: SessionWebhookBeforeExecuteResponse = {
     "action": "continue",
@@ -67,8 +66,8 @@ mixed_body: MixedProxyBody = {
     "body": None,
     "binary_body": {"url": "https://example.com/file"},
 }
-invalid_body: SessionWebhookHttpRequestOverride = mixed_body  # type: ignore[assignment]
+invalid_body: SessionWebhookHttpRequestOverride = mixed_body  # ty: ignore[invalid-assignment]
 mixed_file: MixedFile = {"url": "https://example.com/file", "base64": "Zm9v"}
-invalid_file: SessionWebhookHttpRequestOverride = {
-    "binary_body": mixed_file,  # type: ignore[typeddict-item]
+invalid_file: SessionWebhookHttpRequestOverride = {  # ty: ignore[invalid-assignment]
+    "binary_body": mixed_file,
 }

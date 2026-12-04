@@ -22,7 +22,7 @@ const defaultValue: unknown = recursiveSchema.default;
 void defaultValue;
 
 declare const tool: Tool;
-const inputProperties: Record<string, JSONSchemaProperty> | undefined =
+const inputProperties: Record<string, JSONSchemaProperty | boolean> | undefined =
   tool.inputParameters?.properties;
 void inputProperties;
 

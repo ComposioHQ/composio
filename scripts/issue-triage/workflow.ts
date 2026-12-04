@@ -229,8 +229,11 @@ const applyActions = Effect.fnUntraced(function* (issue: Issue, actions: Readonl
   const issues = yield* Issues;
   const write = issueWriter(issues, issue.number);
   const removes = labelsOf(actions, 'remove-label');
-  // Reopening first leaves any later failure on an open issue, where a maintainer sees it.
-  if (actions.some(action => action.type === 'reopen')) yield* issues.setState(issue.number, 'open');
+  // The pending marker is saved before the reopen, so a reply after any later failure resumes the handoff.
+  if (actions.some(action => action.type === 'reopen')) {
+    yield* write.add([REDIRECT_PENDING]);
+    yield* issues.setState(issue.number, 'open');
+  }
   yield* write.add(labelsOf(actions, 'add-label'));
   yield* write.remove(removes.filter(label => !DEFERRED_REMOVALS.includes(label)));
   yield* Effect.forEach(actions, write.perform, { discard: true });

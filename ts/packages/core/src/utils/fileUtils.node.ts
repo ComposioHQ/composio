@@ -12,7 +12,7 @@ import { assertSafeFileUploadPath } from './sensitiveFileUploadPaths';
 import { assertPathInsideUploadDirs } from './uploadDirAllowlist.node';
 import { ssrfSafeFetch } from './ssrfGuard.node';
 import { readResponseBodyWithLimit } from './readResponseBody';
-import { getMimeTypeFromFileName } from './mime';
+import { getExtensionFromMimeType, getMimeTypeFromFileName } from './mime';
 
 /**
  * Options for {@link getFileDataAfterUploadingToS3} (S3 presigned upload from local path, URL, or File).
@@ -60,88 +60,6 @@ export const isHttpUrl = (value: string): boolean => {
   } catch {
     return false;
   }
-};
-
-// Helper function to get file extension from MIME type
-const getExtensionFromMimeType = (mimeType: string): string => {
-  const mimeToExt: Record<string, string> = {
-    'text/plain': 'txt',
-    'text/html': 'html',
-    'text/css': 'css',
-    'text/csv': 'csv',
-    'text/javascript': 'js',
-    'application/json': 'json',
-    'application/xml': 'xml',
-    'application/pdf': 'pdf',
-    'application/zip': 'zip',
-    'application/x-zip-compressed': 'zip',
-    'application/gzip': 'gz',
-    'application/x-tar': 'tar',
-    'application/msword': 'doc',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
-    'application/vnd.ms-excel': 'xls',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
-    'application/vnd.ms-powerpoint': 'ppt',
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
-    'image/jpeg': 'jpg',
-    'image/jpg': 'jpg',
-    'image/png': 'png',
-    'image/gif': 'gif',
-    'image/svg+xml': 'svg',
-    'image/webp': 'webp',
-    'image/bmp': 'bmp',
-    'image/tiff': 'tiff',
-    'audio/mpeg': 'mp3',
-    'audio/wav': 'wav',
-    'audio/ogg': 'ogg',
-    'video/mp4': 'mp4',
-    'video/mpeg': 'mpeg',
-    'video/quicktime': 'mov',
-    'video/x-msvideo': 'avi',
-    'video/webm': 'webm',
-  };
-
-  // Clean the MIME type by removing parameters (e.g., "text/plain; charset=utf-8" -> "text/plain")
-  const cleanMimeType = mimeType.split(';')[0].toLowerCase().trim();
-
-  // Try exact match first
-  // An own property only: `constructor` or `__proto__` must not reach Object.prototype.
-  if (Object.hasOwn(mimeToExt, cleanMimeType)) {
-    return mimeToExt[cleanMimeType];
-  }
-
-  // Try to extract from the MIME type (e.g., "image/png" -> "png")
-  const parts = cleanMimeType.split('/');
-  if (parts.length === 2) {
-    const subtype = parts[1].toLowerCase();
-    const cleanSubtype = subtype; // Already cleaned above
-
-    // Handle structured MIME types with + (e.g., "application/vnd.api+json" -> "json")
-    if (cleanSubtype.includes('+')) {
-      const plusParts = cleanSubtype.split('+');
-      const prefix = plusParts[0];
-      const suffix = plusParts[plusParts.length - 1]; // Get the part after the last +
-
-      // For specific formats, prefer the prefix (e.g., "atom+xml" -> "atom")
-      const knownPrefixes = ['svg', 'atom', 'rss'];
-      if (knownPrefixes.includes(prefix)) {
-        return prefix;
-      }
-
-      // For common structured suffixes, use the suffix (e.g., "vnd.api+json" -> "json")
-      const structuredSuffixes = ['json', 'xml', 'yaml', 'zip', 'gzip'];
-      if (structuredSuffixes.includes(suffix)) {
-        return suffix;
-      }
-
-      // Default to the suffix for other structured types
-      return suffix;
-    }
-
-    return cleanSubtype || 'txt';
-  }
-
-  return 'txt'; // Default fallback
 };
 
 // Helper function to generate a filename with timestamp and random ID

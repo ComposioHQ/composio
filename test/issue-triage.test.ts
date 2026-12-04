@@ -367,7 +367,7 @@ describe('apply', () => {
     const redirected = { state: 'closed' as const, labels: ['support', 'support: redirected'] };
     const w = createWorld(redirected);
     expect(await w.run(applyOne(none), reply)).toBeUndefined();
-    expect(w.calls[0]).toBe('reopen');
+    expect(w.calls.indexOf(`addLabels:${REDIRECT_PENDING}`)).toBeLessThan(w.calls.indexOf('reopen'));
     expect(w.world.state).toBe('open');
     expect(w.sorted()).toEqual(['support', 'support: needs human']);
     expect(w.comments).toEqual([]);
@@ -376,6 +376,48 @@ describe('apply', () => {
     expect(await human.run(applyOne(none), reply)).toBeUndefined();
     expect(human.calls).toEqual([]);
     expect(human.world.state).toBe('closed');
+  });
+
+  test('a reporter reply resumes a handoff or a redirect that an earlier failure left open', async () => {
+    // The label write fails after the reopen: the pending marker lets the next reply finish.
+    const w = createWorld({ state: 'closed', labels: ['support', 'support: redirected'] });
+    w.world.failOn = (op, arg) => (op === 'addLabels' && arg === 'support: needs human' ? boom() : undefined);
+    expect(await w.run(applyOne(none), reply)).toBeDefined();
+    expect(w.world.state).toBe('open');
+    expect(w.sorted()).toEqual(['support', 'support: redirected', REDIRECT_PENDING]);
+    w.world.failOn = undefined;
+    expect(await w.run(applyOne(none), reply)).toBeUndefined();
+    expect(w.sorted()).toEqual(['support', 'support: needs human']);
+
+    // The close fails after the comment: a reply hands it over, and a rerun of the first job does not close it.
+    const stuck = createWorld();
+    const classification = fresh({ account_specific: 0.95 });
+    stuck.world.failOn = op => (op === 'close' ? boom() : undefined);
+    expect(await stuck.run(applyOne(classification), opened)).toBeDefined();
+    stuck.world.failOn = undefined;
+    expect(await stuck.run(applyOne(none), reply)).toBeUndefined();
+    expect(stuck.sorted()).toEqual(['support', 'support: needs human']);
+    expect(await stuck.run(applyOne(classification), { ...opened, attempt: 2 })).toBeUndefined();
+    expect(stuck.world.state).toBe('open');
+    expect(stuck.sorted()).toEqual(['support', 'support: needs human']);
+
+    // A redirect a maintainer reopened carries no marker, so a reply leaves it alone.
+    const reopened = createWorld({ labels: ['support', 'support: redirected'] });
+    expect(await reopened.run(applyOne(none), reply)).toBeUndefined();
+    expect(reopened.calls).toEqual([]);
+  });
+
+  test('re-running a failed support-label redirect finishes it', async () => {
+    const labeled = { eventName: 'issues', payload: { action: 'labeled', label: { name: 'support' } } } as const;
+    const w = createWorld({ labels: ['support'] });
+    w.world.failOn = op => (op === 'close' ? boom() : undefined);
+    expect(await w.run(applyOne(none), labeled)).toBeDefined();
+    expect(w.world.state).toBe('open');
+    w.world.failOn = undefined;
+    expect(await w.run(applyOne(none), { ...labeled, attempt: 2 })).toBeUndefined();
+    expect(w.world.state).toBe('closed');
+    expect(w.comments).toHaveLength(1);
+    expect(w.sorted()).toEqual(['support', 'support: redirected']);
   });
 
   test('a batch keeps going after an issue fails to load', async () => {

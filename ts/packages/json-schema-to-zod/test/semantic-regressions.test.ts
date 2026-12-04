@@ -379,7 +379,7 @@ describe.each(builders)('whole-schema semantic regressions ($name)', builder => 
     const schema: JsonSchema = {
       type: 'object',
       properties: { handle: { $ref: '#/$defs/handle' } },
-      $defs: { handle: { type: 'string', pattern } },
+      $defs: { handle: { type: 'string', pattern, maxLength: 1000 } },
     };
     const parsed = builder.convert(schema);
 

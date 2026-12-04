@@ -16,10 +16,10 @@ export const LABEL_METADATA: Readonly<Record<string, { readonly color: string; r
   [NEEDS_HUMAN]: { color: 'fbca04', description: 'Support signal unclear; needs maintainer triage' },
 };
 export const ASSIGNEES: Readonly<Record<SdkArea, readonly string[]>> = {
-  docs: ['shawnesquivel', 'Sushmithamallesh'],
+  docs: ['Sushmithamallesh'],
   py: ['jkomyno'],
   ts: ['jkomyno'],
-  cli: ['CryogenicPlanet'],
+  cli: [],
 };
 
 export const DASHBOARD_SUPPORT_URL = 'https://dashboard.composio.dev/~/org/support';
@@ -169,7 +169,8 @@ function issueTriage(
     !isSupport && !toolRequest && canClose && answers.missing_details >= thresholds.missingDetails;
   return [
     ...(isBug ? addMissing(labels, 'bug') : []),
-    ...(area ? [...addMissing(labels, area), { type: 'add-assignees' as const, assignees: ASSIGNEES[area] }] : []),
+    ...(area ? addMissing(labels, area) : []),
+    ...(area && ASSIGNEES[area].length > 0 ? [{ type: 'add-assignees' as const, assignees: ASSIGNEES[area] }] : []),
     ...(toolRequest ? addMissing(labels, 'tool-request') : []),
     ...(toolRequest && canClose
       ? [{ type: 'comment' as const, body: TOOL_REQUEST_COMMENT }, { type: 'close' as const, reason: 'not_planned' as const }]
@@ -179,17 +180,31 @@ function issueTriage(
   ];
 }
 
-/** A reporter's reply reopens a redirect the workflow closed and hands it to a maintainer. */
+/**
+ * A reporter's reply hands a redirect to a maintainer: one the workflow closed, or an open one
+ * still marked pending because a close or an earlier handoff was interrupted.
+ */
 function replyRecovery({ labels, state, closedByWorkflow }: IssueContext): TriageAction[] {
-  const resumable = labels.includes(REDIRECTED) && state === 'closed' && closedByWorkflow;
-  return resumable ? [{ type: 'reopen' }, ...moveTo(labels, NEEDS_HUMAN)] : [];
+  const resumable =
+    labels.includes(REDIRECTED) && (state === 'closed' ? closedByWorkflow : labels.includes(REDIRECT_PENDING));
+  if (!resumable) return [];
+  return [
+    ...(state === 'closed' ? [{ type: 'reopen' as const }] : []),
+    ...moveTo(labels, NEEDS_HUMAN),
+    remove(REDIRECT_PENDING),
+    ...removePresent(labels, TRIAGE_LABEL),
+  ];
 }
 
 /** Without fresh answers: clear a reopened redirect, or redirect an issue a maintainer labeled `support`. */
 function withoutAnswers(event: TriageEvent, labels: readonly string[]): TriageAction[] {
   if (event.type === 'reopened') return removePresent(labels, REDIRECT_PENDING);
+  // A redirect still marked pending was interrupted, so a rerun of the label's job finishes it.
   const manualRedirect =
-    event.type === 'labeled' && event.label === SUPPORT_LABEL && labels.includes(SUPPORT_LABEL) && !labels.includes(REDIRECTED);
+    event.type === 'labeled' &&
+    event.label === SUPPORT_LABEL &&
+    labels.includes(SUPPORT_LABEL) &&
+    (!labels.includes(REDIRECTED) || labels.includes(REDIRECT_PENDING));
   return manualRedirect ? redirect(labels) : [];
 }
 
@@ -214,13 +229,13 @@ export function route(
   if (canClose && unfinishedRedirect) return redirect(labels);
   if (input.kind === 'none') return withoutAnswers(event, labels);
 
-  // A redirect is preserved; triage on needs human is a fresh classification.
-  const redirected = labels.includes(REDIRECTED);
-  const state = redirected ? null : supportState(input.answers, labels, canClose, thresholds);
+  // A redirect is preserved, and so is a handoff to a maintainer unless one asks for a fresh classification.
+  const kept = labels.includes(REDIRECTED) || (!explicit && labels.includes(NEEDS_HUMAN));
+  const state = kept ? null : supportState(input.answers, labels, canClose, thresholds);
   if (state === REDIRECTED) return redirect(labels);
   return [
     ...(state === NEEDS_HUMAN ? moveTo(labels, NEEDS_HUMAN) : []),
-    ...issueTriage(input.answers, labels, state !== null || redirected, canClose, thresholds),
+    ...issueTriage(input.answers, labels, state !== null || kept, canClose, thresholds),
     ...removePresent(labels, TRIAGE_LABEL),
   ];
 }

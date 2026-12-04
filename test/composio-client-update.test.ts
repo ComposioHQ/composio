@@ -172,6 +172,26 @@ test('CLI notes create an Unreleased patch section without changing released his
   }
 });
 
+test('repeat notifications preserve the open update only when all three pins match', () => {
+  const target = '2.0.1';
+  const pending = { ...files, ...planUpdates(files, target).changed };
+  expect(planUpdates(files, target, target, pending)).toEqual({
+    changed: {},
+    typescript: false,
+    python: false,
+  });
+  // A leftover branch with no open PR still needs a new PR.
+  expect(planUpdates(files, target, target).changed).toEqual(planUpdates(files, target).changed);
+  for (const path of ['pnpm-workspace.yaml', 'python/pyproject.toml', 'python/setup.py'] as const) {
+    expect(planUpdates(files, target, target, { ...pending, [path]: files[path] }).changed).toEqual(
+      planUpdates(files, target).changed
+    );
+  }
+  expect(planUpdates(files, '2.0.2', target, pending).changed).toEqual(
+    planUpdates(files, '2.0.2').changed
+  );
+});
+
 test('never lowers current or pending versions, and rejects inconsistent Python metadata', () => {
   expect(() => planUpdates(files, '1.9.9')).toThrow('downgrade');
   expect(() => planUpdates(files, '2.0.1', '2.0.2')).toThrow('downgrade');

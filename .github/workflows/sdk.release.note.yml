@@ -30,5 +30,6 @@ jobs:
       - name: Require a changeset for published SDK behavior
         env:
           SDK_RELEASE_NOTE_BASE: ${{ github.event.pull_request.base.sha }}
+          SDK_RELEASE_NOTE_HEAD: ${{ github.event.pull_request.head.sha }}
           SDK_RELEASE_PR_BODY: ${{ github.event.pull_request.body }}
         run: pnpm validate:changesets

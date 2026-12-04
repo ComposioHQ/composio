@@ -7,6 +7,7 @@ on:
     paths:
       - 'python/**/*.py'
       - 'python/pyproject.toml'
+      - 'python/ty.toml'
       - 'uv.lock'
       - '.github/actions/setup-python-uv/action.yml'
       - '.github/workflows/py.check.yaml'
@@ -17,6 +18,7 @@ on:
     paths:
       - 'python/**/*.py'
       - 'python/pyproject.toml'
+      - 'python/ty.toml'
       - 'uv.lock'
       - '.github/actions/setup-python-uv/action.yml'
       - '.github/workflows/py.check.yaml'
@@ -43,6 +45,11 @@ jobs:
         id: setup-python
         uses: ./.github/actions/setup-python-uv
 
+      - name: Install ty with mise
+        run: |
+          mise install ty
+          dirname "$(mise which ty)" >> "$GITHUB_PATH"
+
       - name: nox cache
         id: nox-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -51,15 +58,6 @@ jobs:
           key: nox-${{ hashFiles('pyproject.toml') }}-py${{ steps.setup-python.outputs.python-version }}
           restore-keys: |
             nox-
-
-      - name: Mypy cache
-        id: mypy-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: python/.mypy_cache
-          key: mypy-${{ hashFiles('pyproject.toml') }}-py${{ steps.setup-python.outputs.python-version }}
-          restore-keys: |
-            mypy-
 
       - name: Ruff cache
         id: ruff-cache

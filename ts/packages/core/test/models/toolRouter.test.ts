@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { z } from 'zod/v3';
+import { z } from 'zod';
+import { z as zodV3 } from 'zod/v3';
 import { ToolRouter } from '../../src/models/ToolRouter';
 import ComposioClient, {
   APIError,
@@ -2128,7 +2129,7 @@ describe('ToolRouter', () => {
           multiAccount: { maxAccountsPerToolkit: 1 },
         }).catch(e => e);
 
-        expect(error).toBeInstanceOf(z.ZodError);
+        expect(error).toBeInstanceOf(zodV3.ZodError);
         expect(error).not.toBeInstanceOf(ValidationError);
         expect(mockClient.toolRouter.session.create).not.toHaveBeenCalled();
       });
@@ -4595,6 +4596,14 @@ describe('ToolRouter', () => {
         expect(patchCall().body.manage_connections).toEqual({ callback_url: null });
       });
 
+      it('sends a null connection manager setting without overwriting sibling settings', async () => {
+        const session = await toolRouter.use(sessionId);
+
+        await session.update({ manageConnections: { enable: null } });
+
+        expect(patchCall().body.manage_connections).toEqual({ enable: null });
+      });
+
       it('sends proxyExecute as given, expands the boolean shorthand, and null removes the block', async () => {
         const session = await toolRouter.use(sessionId);
 
@@ -4824,7 +4833,7 @@ describe('ToolRouter', () => {
 
         const error = await session.update({ expectedConfigVersion: 0 }).catch(e => e);
 
-        expect(error).toBeInstanceOf(z.ZodError);
+        expect(error).toBeInstanceOf(zodV3.ZodError);
         expect(error).not.toBeInstanceOf(ValidationError);
         expect(mockClient.toolRouter.session.patch).not.toHaveBeenCalled();
       });
