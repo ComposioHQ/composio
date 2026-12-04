@@ -271,6 +271,7 @@ Use these when adding new commands or making UX decisions.
 User-facing CLI commands should ship with VHS recordings (SVG + asciicast) when the command changes a documented workflow, introduces a new visible command surface, or needs demo coverage in release notes. Small internal wiring changes and hidden developer-only helpers can skip recordings if the PR says why. Workflow:
 
 1. Add entry to `recordings/recordings.yaml` (fields: `name`, `command`, `description`, `sleepAfterEnter`, `height: dynamic` for long output).
+   Optional: `setup` (lines typed with typing and output hidden, for preparing the shell so the recording shows only the commands a user runs), `settings` (per-recording VHS `Set` overrides such as `TypingSpeed` and `Framerate`, applied after the shared tape so they win), and `pauseBetweenCommands` (a wait after each command line).
 2. Run `bun scripts/record.ts` — requires `COMPOSIO_API_KEY` and `vhs` on `PATH`.
 
 Outputs land in `recordings/{tapes,svgs,ascii}/<group>/<name>.{tape,svg,ascii}`.

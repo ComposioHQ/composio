@@ -40,7 +40,6 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────
-> # Recover from an exhausted Instant wallet
 >
 
 
@@ -81,51 +80,10 @@
 
 
 
-────────────────────────────────────────────────────────────────────────────────
-> # Recover from an exhausted Instant wallet
-> recordings/fixtures/wallet-exhausted.sh
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 ────────────────────────────────────────────────────────────────────────────────
 > # Recover from an exhausted Instant wallet
-> recordings/fixtures/wallet-exhausted.sh
+
 
 
 
@@ -167,7 +125,7 @@
 
 ────────────────────────────────────────────────────────────────────────────────
 > # Recover from an exhausted Instant wallet
-> recordings/fixtures/wallet-exhausted.sh
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
 
 
 
@@ -208,6 +166,50 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
 │
 ▲  Executing tool "SLACK_SEND_MESSAGE"...
 │
@@ -226,27 +228,445 @@
 ├──────────────────────────────────────────────────────────────────────────────────────────╯
 │
 ◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
-│  Open: https://localhost:62243/Acme%20E2E/~/connect/team/budget?add-funds=true
+│  Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
 Wallet balance is exhausted. Add credits to resume Instant tool calls.
 Add credits to the wallet of the "Acme E2E" workspace, then retry.
-Open: https://localhost:62243/Acme%20E2E/~/connect/team/budget?add-funds=true
-RUN_LOG_FILE=/tmp/composio-run-artifacts-4cU9xW/run.log
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
 Wallet balance is exhausted. Add credits to resume Instant tool calls.
 Add credits to the wallet of the "Acme E2E" workspace, then retry.
-Open: https://localhost:62243/Acme%20E2E/~/connect/team/budget?add-funds=true
-RUN_LOG_FILE=/tmp/composio-run-artifacts-oC9IKp/run.log
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-rL4kMh/run.log
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+>
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-rL4kMh/run.log
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-rL4kMh/run.log
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-rL4kMh/run.log
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-6VJoWG/run.log
 Composio proxy request failed with status 402: Wallet balance is exhausted. Add credits to resume Instant tool calls.
 Add credits to the wallet of the "Acme E2E" workspace, then retry.
-Open: https://localhost:62243/Acme%20E2E/~/connect/team/budget?add-funds=true
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+>
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-rL4kMh/run.log
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-6VJoWG/run.log
+Composio proxy request failed with status 402: Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}'
+| jq -r .userActionRequired
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-rL4kMh/run.log
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-6VJoWG/run.log
+Composio proxy request failed with status 402: Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}'
+| jq -r .userActionRequired
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-rL4kMh/run.log
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-6VJoWG/run.log
+Composio proxy request failed with status 402: Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}'
+| jq -r .userActionRequired
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-rL4kMh/run.log
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
+RUN_LOG_FILE=/tmp/composio-run-artifacts-6VJoWG/run.log
+Composio proxy request failed with status 402: Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:53115/Acme%20E2E/~/connect/team/budget?add-funds=true
+> composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}'
+| jq -r .userActionRequired
 │
 ■  [SLACK_SEND_MESSAGE] Wallet balance is exhausted. Add credits to resume Instant tool calls.
 │
 ■  [GITHUB_GET_THE_AUTHENTICATED_USER] Wallet balance is exhausted. Add credits to resume Instant tool calls.
 │
-◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
-│  Open: https://localhost:62243/Acme%20E2E/~/connect/team/budget?add-funds=true
-│
-│  Parallel execute completed: 0/2 successful
-Wallet balance is exhausted. Add credits to resume Instant tool calls.
-Add credits to the wallet of the "Acme E2E" workspace, then retry.
 ────────────────────────────────────────────────────────────────────────────────
