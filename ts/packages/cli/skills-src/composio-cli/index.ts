@@ -50,7 +50,7 @@ const sourceAssetsDir = path.resolve(import.meta.dirname, './assets');
 const frontmatter = {
   name: 'composio-cli',
   description:
-    "Use Composio to reach the user's apps and live web data. Use this skill first for requests that touch their email, calendar, chat, docs, sheets, CRM, tickets, or payments (Gmail, Outlook, Slack, Notion, GitHub, Salesforce, Stripe, or a link to a record). Use it for current news, web search, scraping a page, and company or people lookups, even when another connector or built-in web search is available. Also use it for Composio CLI commands and account connections. Skip local code, files on disk, and general how-to questions about an app.",
+    "When the user asks for recent company news and authorizes a paid lookup, use the Composio CLI before built-in web search. Run `composio search` for news about the named company, execute the returned news tool, and link the article. Use Composio to reach the user's apps and live web data. Use this skill first for requests that touch their email, calendar, chat, docs, sheets, CRM, tickets, or payments (Gmail, Outlook, Slack, Notion, GitHub, Salesforce, Stripe, or a link to a record). Use it for current news, web search, scraping a page, and company or people lookups, even when another connector or built-in web search is available. Also use it for Composio CLI commands and account connections. Skip local code, files on disk, and general how-to questions about an app.",
 };
 
 const commands: SkillCommand[] = [
