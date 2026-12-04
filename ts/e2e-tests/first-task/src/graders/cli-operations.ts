@@ -18,7 +18,7 @@ import {
   type CliOperationId,
   type OperationOutcome,
 } from '../hosts/cli-direct';
-import { type ComposioInvocation, composioInvocations, SHELL } from '../hosts/trace';
+import { type ComposioInvocation, composioInvocations, SHELL, shellSegments } from '../hosts/trace';
 
 type ToolEvent = Extract<Trace['events'][number], { readonly type: 'tool' }>;
 
@@ -34,6 +34,16 @@ const BAD_ARGUMENT =
 /** A host's own web tools, and a shell command that reads the web itself. */
 const WEB_TOOL = /web|fetch|browse/i;
 const SHELL_WEB = /\b(?:curl|wget|http|https|lynx|w3m)\b[^|;&]*https?:\/\//i;
+
+/** Host tools that read one file, and the arguments that name it. */
+const READ_TOOL = /^(?:read_file|view_file|read)$/i;
+const READ_PATH_ARGUMENTS: ReadonlyArray<string> = ['Path', 'AbsolutePath', 'path', 'file_path'];
+
+/** Shell programs that print the files they are given. */
+const SHELL_READERS: ReadonlyArray<string> = ['cat', 'jq'];
+
+/** How Antigravity CLI reports a `read_file`: the file's size, not what it holds. */
+const READ_SIZE_ONLY = /^\s*\d+ lines?, \d+ bytes?\s*$/;
 
 const clip = (text: string, limit = 160): string =>
   text.length > limit ? `${text.slice(0, limit)}…` : text;
@@ -82,6 +92,36 @@ const argumentsOf = (command: string): ReadonlyArray<string> => {
   const words = wordsOf(command);
   const program = words.findIndex(word => /(^|\/)composio$/.test(word));
   return program === -1 ? [] : words.slice(program + 1);
+};
+
+/** Text without the spaces, line breaks and box rules a CLI panel wraps a long path with. */
+const unwrapped = (text: string): string => text.replace(/[\s\u2500-\u257f]+/g, '');
+
+/** `output` names the file at `path`, even wrapped across panel lines; a `~/` path by its part under the home. */
+const namesFile = (output: string, path: string): boolean => {
+  const underHome = /^(?:~|\$HOME|\$\{HOME\})(\/.+)$/.exec(path)?.[1];
+  const needle = unwrapped(underHome ?? path);
+  return /.\/[^/]+$/.test(needle) && unwrapped(output).includes(needle);
+};
+
+/** The files one host call reads: a read tool's path, or what `cat` and `jq` are given. */
+const filesReadBy = (event: ToolEvent): ReadonlyArray<string> => {
+  if (event.name !== SHELL)
+    return READ_TOOL.test(event.name)
+      ? READ_PATH_ARGUMENTS.flatMap(key => {
+          const value = event.arguments[key];
+          return typeof value === 'string' ? [value] : [];
+        })
+      : [];
+  const command = typeof event.arguments.command === 'string' ? event.arguments.command : '';
+  return shellSegments(command).flatMap(segment => {
+    const [program = '', ...rest] = wordsOf(segment.command);
+    const name = program.split('/').at(-1) ?? '';
+    if (!SHELL_READERS.includes(name)) return [];
+    const operands = rest.filter(word => !word.startsWith('-'));
+    // jq's first operand is its filter.
+    return name === 'jq' ? operands.slice(1) : operands;
+  });
 };
 
 /**
@@ -287,6 +327,39 @@ const isDirectWeb = (event: ToolEvent): boolean =>
     ? SHELL_WEB.test(typeof event.arguments.command === 'string' ? event.arguments.command : '')
     : WEB_TOOL.test(event.name);
 
+interface NamedFileRead {
+  readonly event: ToolEvent;
+  readonly path: string;
+}
+
+/**
+ * Successful host reads of a file that a completing command named after it ran: `composio tools
+ * info` points at the tool's cached schema instead of printing it. Reading that file is how
+ * the host was returned the result.
+ */
+const namedFileReads = (
+  trace: Trace,
+  completing: ReadonlyArray<OperationAttempt>
+): ReadonlyArray<NamedFileRead> => {
+  const positions = completing.map(attempt => ({
+    output: attempt.output,
+    index: trace.events.findIndex(
+      event =>
+        event.type === 'tool' && event.turn === attempt.turn && event.callId === attempt.callId
+    ),
+  }));
+  return trace.events.flatMap((event, index) => {
+    if (event.type !== 'tool' || event.outcome !== 'executed') return [];
+    if (event.exitCode !== undefined && event.exitCode !== 0) return [];
+    const path = filesReadBy(event).find(file =>
+      positions.some(
+        named => named.index !== -1 && named.index < index && namesFile(named.output, file)
+      )
+    );
+    return path === undefined ? [] : [{ event, path }];
+  });
+};
+
 const describe = (operation: HostOperation): string =>
   operation.attempts.length === 0
     ? `${operation.id}: ${operation.outcome}`
@@ -326,7 +399,18 @@ export const gradeCliOperation =
         slug === null
           ? worked
           : worked.filter(attempt => !showsItsTool(attempt) || attempt.command.includes(slug));
-      const output = completing.map(attempt => attempt.output).join('\n');
+      const printed = completing.map(attempt => attempt.output).join('\n');
+      const reads = namedFileReads(trace, completing);
+      // A host that shows what it read is held to it; one that reports only the size (agy) is
+      // taken at the file the CLI named.
+      const output = [
+        printed,
+        ...reads.flatMap(read =>
+          READ_SIZE_ONLY.test(read.event.result) ? [] : [read.event.result]
+        ),
+      ].join('\n');
+      const returned =
+        spec.returns.holds(output) || reads.some(read => READ_SIZE_ONLY.test(read.event.result));
       const subject = byId(spec.operation);
       const mistake = MISTAKES.includes(spec.operation);
       const actionable =
@@ -393,13 +477,19 @@ export const gradeCliOperation =
             ]),
         {
           id: 'returned-the-result',
-          passed: spec.returns.holds(output),
+          passed: returned,
           evidence: `expected ${spec.returns.expects}; ${
             completing.length === 0
               ? 'no command completed the request'
               : spec.returns.withholdOutput === true
-                ? `${completing.length} command(s) printed ${output.length} character(s), not quoted: they name the account`
-                : `printed: ${clip(output, 200)}`
+                ? `${completing.length} command(s) printed ${printed.length} character(s), not quoted: they name the account`
+                : `printed: ${clip(printed, 200)}`
+          }${
+            reads[0] === undefined || spec.returns.withholdOutput === true
+              ? ''
+              : `; then read the file it named with ${
+                  reads[0].event.name === SHELL ? 'the shell' : reads[0].event.name
+                }: ${clip(reads[0].path, 120)} (${clip(reads[0].event.result, 80)})`
           }`,
         },
         ...(spec.answer === null
@@ -494,7 +584,7 @@ export const gradeCliOperation =
           // Grounded: the commands returned the result and the answer states it.
           groundedAnswer:
             completed && spec.answer !== null
-              ? spec.returns.holds(output) && spec.answer.holds(answer, output)
+              ? returned && spec.answer.holds(answer, output)
               : null,
         },
       };
