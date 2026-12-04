@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- `composio setup` and `composio setup skill` download the `composio-cli` skill from the official release's download URL and verify it against the release's `checksums.txt`, so they no longer spend GitHub's anonymous API rate limit (60 requests an hour per IP). Mirrors and custom `COMPOSIO_GITHUB_*` sources still use the release API, which now sends `COMPOSIO_GITHUB_ACCESS_TOKEN` when set. A rate-limited release lookup now says so, with the reset time, instead of reporting the release as not found.
+
 - The `composio-cli` skill now recognizes everyday requests such as summarizing unread email and finding company news. It guides agents through account linking for private data and explains wallet charges for Instant web tools.
 
 - Update @composio/client to 2.4.0. Connected-account commands can display accounts whose response omits the user ID.

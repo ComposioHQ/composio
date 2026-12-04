@@ -25,7 +25,7 @@ import {
   GitHubRelease,
   type GitHubReleaseAsset,
 } from 'src/effects/resolve-cli-release';
-import { parseChecksumsText, sha256Hex } from 'src/utils/checksums';
+import { parseChecksumsText, readSha256, sha256Hex } from 'src/utils/checksums';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
 
 // Note: `node:zlib` does not support Github's zip files
@@ -376,9 +376,6 @@ const fetchChecksums = (
 
     return yield* response.text.pipe(Effect.option, Effect.map(Option.map(parseChecksumsText)));
   });
-
-const readSha256 = (value: string | undefined) =>
-  /^[a-f0-9]{64}$/iu.test(value ?? '') ? value?.toLowerCase() : undefined;
 
 /**
  * Verify SHA-256 checksum of downloaded data against expected hash.
