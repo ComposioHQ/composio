@@ -43,6 +43,8 @@ const config = {
   // fragile if their path construction changes.
   outputFileTracingIncludes: {
     '/sitemap.xml': ['./.generated/content-freshness.json'],
+    // Guide sidebars share the generated Reference navigation.
+    '/docs/**': [...OPENAPI_SPEC_FILES],
     '/reference/**': [...OPENAPI_SPEC_FILES],
     '/reference/v3/**': [...OPENAPI_SPEC_FILES],
     '/llms.mdx/**': [...OPENAPI_SPEC_FILES, './.generated/content-freshness.json'],
