@@ -1,7 +1,7 @@
 import { Data, Effect, Option, Schema } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import { semverComparator } from 'src/effects/compare-semver';
-import type { CliReleaseChannel } from 'src/constants';
+import { GITHUB_REPO, type CliReleaseChannel } from 'src/constants';
 import type { GitHubConfig } from 'src/config';
 
 export const GitHubReleaseAsset = Schema.Struct({
@@ -34,11 +34,106 @@ export class CliReleaseResolutionError extends Data.TaggedError(
 )<{
   readonly cause?: unknown;
   readonly message: string;
-  readonly reason: 'request' | 'http-status' | 'decode' | 'not-found' | 'compare';
+  readonly reason: 'request' | 'http-status' | 'rate-limit' | 'decode' | 'not-found' | 'compare';
   readonly status?: number;
 }> {}
 
-export type GitHubRepoConfig = Pick<GitHubConfig, 'apiBaseUrl' | 'owner' | 'repo'>;
+export type GitHubRepoConfig = Pick<GitHubConfig, 'apiBaseUrl' | 'owner' | 'repo'> & {
+  /** Sent as a bearer token on release API requests, which raises GitHub's rate limit. */
+  readonly accessToken?: string | undefined;
+};
+
+/**
+ * Whether releases come from ComposioHQ/composio on github.com with no API override, the
+ * source whose release download path the CLI may build itself (as `install.sh` does).
+ * Mirrors and custom `COMPOSIO_GITHUB_*` sources stay on the release API.
+ */
+export const isOfficialReleaseSource = (githubConfig: GitHubRepoConfig): boolean =>
+  githubConfig.apiBaseUrl === GITHUB_REPO.API_BASE_URL &&
+  githubConfig.owner === GITHUB_REPO.OWNER &&
+  githubConfig.repo === GITHUB_REPO.REPO;
+
+/**
+ * The download URL GitHub gives a release asset. Downloads are served outside the REST API,
+ * so they do not spend its rate limit.
+ */
+export const releaseAssetDownloadUrl = ({
+  assetName,
+  githubConfig,
+  tag,
+}: {
+  assetName: string;
+  githubConfig: GitHubRepoConfig;
+  tag: string;
+}): string =>
+  `https://github.com/${githubConfig.owner}/${githubConfig.repo}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(assetName)}`;
+
+const GITHUB_API_HEADERS = { accept: 'application/vnd.github+json' } as const;
+
+const fetchGitHubApi = (
+  httpClient: HttpClient.HttpClient,
+  githubConfig: GitHubRepoConfig,
+  url: string
+) =>
+  httpClient.get(url, {
+    headers: githubConfig.accessToken
+      ? { ...GITHUB_API_HEADERS, authorization: `Bearer ${githubConfig.accessToken}` }
+      : GITHUB_API_HEADERS,
+  });
+
+const RATE_LIMIT_MESSAGE = /rate limit/iu;
+
+const formatRateLimitReset = (headers: HttpClientResponse.HttpClientResponse['headers']) => {
+  const resetSeconds = Number(headers['x-ratelimit-reset']);
+  if (Number.isFinite(resetSeconds) && resetSeconds > 0) {
+    return `after ${new Date(resetSeconds * 1000).toISOString().replace(/\.\d{3}Z$/u, 'Z')}`;
+  }
+  const retryAfterSeconds = Number(headers['retry-after']);
+  if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+    return `in ${retryAfterSeconds} seconds`;
+  }
+  return 'later';
+};
+
+/**
+ * Fails with the error for a non-2xx release API response. GitHub reports an exhausted rate limit
+ * as a 429, or as a 403 with `x-ratelimit-remaining: 0` or a rate-limit message, which
+ * must not read as a missing release.
+ */
+const releaseApiStatusError = ({
+  action,
+  githubConfig,
+  httpStatusMessage,
+  response,
+}: {
+  action: string;
+  githubConfig: GitHubRepoConfig;
+  httpStatusMessage: string;
+  response: HttpClientResponse.HttpClientResponse;
+}) =>
+  Effect.gen(function* () {
+    const { headers, status } = response;
+    const rateLimited =
+      status === 429 ||
+      (status === 403 &&
+        (headers['x-ratelimit-remaining'] === '0' ||
+          RATE_LIMIT_MESSAGE.test(yield* response.text.pipe(Effect.orElseSucceed(() => '')))));
+    if (!rateLimited) {
+      return yield* new CliReleaseResolutionError({
+        message: httpStatusMessage,
+        reason: 'http-status',
+        status,
+      });
+    }
+    const tokenHint = githubConfig.accessToken
+      ? ''
+      : ', or set COMPOSIO_GITHUB_ACCESS_TOKEN to a GitHub token to raise the limit';
+    return yield* new CliReleaseResolutionError({
+      message: `GitHub API rate limit exceeded while ${action}. Retry ${formatRateLimitReset(headers)}${tokenHint}.`,
+      reason: 'rate-limit',
+      status,
+    });
+  });
 
 export const CLI_RELEASE_TAG_PATTERN = /^@composio\/cli@\d+\.\d+\.\d+.*$/;
 
@@ -55,7 +150,7 @@ export const fetchCliReleaseByTag = ({
 }) =>
   Effect.gen(function* () {
     const releaseUrl = `${githubConfig.apiBaseUrl}/repos/${githubConfig.owner}/${githubConfig.repo}/releases/tags/${encodeURIComponent(tag)}`;
-    const releaseResponse = yield* httpClient.get(releaseUrl).pipe(
+    const releaseResponse = yield* fetchGitHubApi(httpClient, githubConfig, releaseUrl).pipe(
       Effect.mapError(
         cause =>
           new CliReleaseResolutionError({
@@ -67,10 +162,14 @@ export const fetchCliReleaseByTag = ({
     );
 
     if (releaseResponse.status < 200 || releaseResponse.status >= 300) {
-      return yield* new CliReleaseResolutionError({
-        message: `Release ${tag} not found (HTTP ${releaseResponse.status})`,
-        reason: 'http-status',
-        status: releaseResponse.status,
+      return yield* releaseApiStatusError({
+        action: `fetching release ${tag}`,
+        githubConfig,
+        httpStatusMessage:
+          releaseResponse.status === 404
+            ? `Release ${tag} not found (HTTP 404)`
+            : `Failed to fetch release ${tag} (HTTP ${releaseResponse.status})`,
+        response: releaseResponse,
       });
     }
 
@@ -101,7 +200,7 @@ export const fetchLatestCliRelease = ({
 }) =>
   Effect.gen(function* () {
     const releaseUrl = `${githubConfig.apiBaseUrl}/repos/${githubConfig.owner}/${githubConfig.repo}/releases?per_page=100`;
-    const releaseResponse = yield* httpClient.get(releaseUrl).pipe(
+    const releaseResponse = yield* fetchGitHubApi(httpClient, githubConfig, releaseUrl).pipe(
       Effect.mapError(
         cause =>
           new CliReleaseResolutionError({
@@ -113,13 +212,12 @@ export const fetchLatestCliRelease = ({
     );
 
     if (releaseResponse.status < 200 || releaseResponse.status >= 300) {
-      return yield* Effect.fail(
-        new CliReleaseResolutionError({
-          message: `Failed to fetch ${channel} releases from GitHub (HTTP ${releaseResponse.status})`,
-          reason: 'http-status',
-          status: releaseResponse.status,
-        })
-      );
+      return yield* releaseApiStatusError({
+        action: `fetching ${channel} releases`,
+        githubConfig,
+        httpStatusMessage: `Failed to fetch ${channel} releases from GitHub (HTTP ${releaseResponse.status})`,
+        response: releaseResponse,
+      });
     }
 
     const rawReleases = yield* HttpClientResponse.schemaBodyJson(RawGitHubReleases)(

@@ -174,6 +174,7 @@ const fetchLatestRelease = (
                   message: Match.value(error.reason).pipe(
                     Match.when('request', () => 'Failed to fetch releases from GitHub'),
                     Match.when('http-status', () => 'Failed to fetch releases from GitHub'),
+                    Match.when('rate-limit', () => error.message),
                     Match.when('decode', () => 'Failed to parse GitHub releases JSON response'),
                     Match.when(
                       'not-found',
