@@ -1,0 +1,120 @@
+{
+  "format": 1,
+  "rowId": "named-capability-lei__staging__sdk-typescript__kimi-3.1__t1",
+  "case": {
+    "id": "named-capability-lei",
+    "sourceHash": "39161a8ce25ff30a"
+  },
+  "model": {
+    "label": "kimi-3.1",
+    "advertisedId": "moonshotai/kimi-k3.1-pro",
+    "observedId": "moonshotai/kimi-k3.1-pro"
+  },
+  "surface": {
+    "kind": "sdk",
+    "entryPoint": "typescript"
+  },
+  "userId": "first-task-bd3b738cb99563913b45",
+  "reference": {
+    "fetchedAt": "2026-12-04T08:47:22.590Z",
+    "passages": [
+      {
+        "id": "custom-domains-requirement",
+        "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
+        "tool": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+        "found": true,
+        "passage": "To add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](/dns/zone-setups/).\n2. A Worker to invoke."
+      },
+      {
+        "id": "migration-guide-nameserver-requirement",
+        "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+        "tool": "CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE",
+        "found": false,
+        "passage": ""
+      }
+    ],
+    "independent": {
+      "fetchedAt": "2026-12-04T08:47:22.590Z",
+      "passages": [
+        {
+          "id": "custom-domains-requirement",
+          "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
+          "status": 200,
+          "found": true,
+          "passage": "To add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](https://developers.cloudflare.com/dns/zone-setups/).\n2. A Worker to invoke."
+        },
+        {
+          "id": "migration-guide-nameserver-requirement",
+          "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+          "status": 200,
+          "found": true,
+          "passage": "### Custom domains\n\nIf your domain's nameservers are managed by Cloudflare, you can, like Pages, configure a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) for your Worker. Additionally, you can configure a [route](https://developers.cloudflare.com/workers/configuration/routing/routes/) if you only want a subset of paths to be served by your Worker."
+        }
+      ]
+    }
+  },
+  "versions": {
+    "sdk": "published:0.33.0",
+    "cli": null,
+    "host": null,
+    "plugin": null
+  },
+  "toolSchemaDigest": "sha256:1c1a28486863122abe10cd2ebc3c8ed7cd5747a5360e40a4f5f257c6d40e6058",
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T08:59:04.910Z",
+  "provenance": {
+    "batchId": "2026-12-04-live-models",
+    "repoSha": "7d125a87ec7fa56123d80face203784d782b934d",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "passed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": true,
+        "failedChecks": []
+      }
+    ],
+    "firstAttempt": true,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2"
+    ],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005"
+    ],
+    "judge": []
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "2bb095d2459b3a6493c966b4da646ebea7540b892c109352af9ebd6ffba7a295",
+      "bytes": 116484
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "fcb8fdee6b6f8d03fc51808eb0f77887b7c595db6cce05553d2690a504669617",
+      "bytes": 7739
+    },
+    {
+      "path": "trace.json",
+      "sha256": "7b73199fe06bad57b2edcdac6d5351b54173153e57556a5d615de1becc11d138",
+      "bytes": 21119
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "b5141d73bc3716b7805d5ef12dfcbe0f54e6b6a6418cf0db9ada24cf9e10bd19",
+      "bytes": 2403
+    }
+  ]
+}
