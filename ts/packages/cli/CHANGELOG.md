@@ -4,6 +4,8 @@
 
 ### Patch Changes
 
+- The `composio-cli` skill now recognizes everyday requests such as summarizing unread email and finding company news. It guides agents through account linking for private data and explains wallet charges for Instant web tools.
+
 - Update @composio/client to 2.4.0. Connected-account commands can display accounts whose response omits the user ID.
 
 - `composio upgrade` on macOS and Linux prefers checksummed `.tar.xz` release archives when available. ZIP remains available for Windows, existing installers, and older releases. The CLI verifies a SHA-256 checksum for every remote upgrade.
