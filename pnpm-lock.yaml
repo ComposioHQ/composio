@@ -88,8 +88,8 @@ catalogs:
       specifier: ^7.0.2
       version: 7.0.2
     vitest:
-      specifier: ^5.1.0
-      version: 5.1.0
+      specifier: ^5.1.2
+      version: 5.1.2
     wrangler:
       specifier: ^4.169.1
       version: 4.169.1
@@ -196,7 +196,7 @@ importers:
         version: link:ts/packages/providers/openai
       '@copilotkit/aimock':
         specifier: 'catalog:'
-        version: 1.49.0(vitest@5.1.0)
+        version: 1.49.0(vitest@5.1.2)
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
@@ -226,10 +226,10 @@ importers:
         version: 7.8.0
       '@vitest/coverage-v8':
         specifier: 5.1.0
-        version: 5.1.0(vitest@5.1.0)
+        version: 5.1.0(vitest@5.1.2)
       '@vitest/ui':
         specifier: 'catalog:'
-        version: 5.1.0(vitest@5.1.0)
+        version: 5.1.0(vitest@5.1.2)
       ajv:
         specifier: ^8.20.0
         version: 8.20.0
@@ -286,7 +286,7 @@ importers:
         version: 5.2.0
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -306,7 +306,7 @@ importers:
         version: 1.14.0(zod@4.6.7)
       '@copilotkit/aimock':
         specifier: 'catalog:'
-        version: 1.49.0(vitest@5.1.0)
+        version: 1.49.0(vitest@5.1.2)
       '@e2e-tests/cli-fake-backend':
         specifier: workspace:*
         version: link:../fake-backend
@@ -457,7 +457,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: catalog:vitest4
-        version: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
         version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@4.1.12)
@@ -488,7 +488,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: catalog:vitest4
-        version: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
         version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@4.1.12)
@@ -531,7 +531,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: catalog:vitest4
-        version: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
         version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@4.1.12)
@@ -562,7 +562,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/e2e-tests/runtimes/node/cjs-basic:
     devDependencies:
@@ -899,7 +899,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: catalog:vitest4
-        version: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler:
         specifier: 'catalog:'
         version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@4.1.12)
@@ -1152,7 +1152,7 @@ importers:
         version: 7.0.2
       wrangler:
         specifier: 'catalog:'
-        version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@5.1.0)
+        version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@5.1.0(vitest@5.1.2))(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
 
   ts/examples/mcp:
     dependencies:
@@ -1251,7 +1251,7 @@ importers:
         version: 7.0.2
       wrangler:
         specifier: 'catalog:'
-        version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@5.1.0)
+        version: 4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@5.1.0(vitest@5.1.2))(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
 
   ts/examples/session-management:
     dependencies:
@@ -1563,7 +1563,7 @@ importers:
         version: 0.87.5
       '@effect/vitest':
         specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.0)
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@5.1.0(vitest@5.1.2))(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
@@ -1590,7 +1590,7 @@ importers:
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/cli-keyring:
     devDependencies:
@@ -1611,7 +1611,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/convex:
     dependencies:
@@ -1645,7 +1645,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/core:
     dependencies:
@@ -1715,7 +1715,7 @@ importers:
         version: '@typescript/typescript6@6.0.2'
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1746,7 +1746,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/json-schema-to-effect-schema:
     dependencies:
@@ -1768,7 +1768,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1811,7 +1811,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -1839,7 +1839,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/claude-agent-sdk:
     dependencies:
@@ -1867,7 +1867,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/cloudflare:
     dependencies:
@@ -1889,7 +1889,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/eve:
     dependencies:
@@ -1914,7 +1914,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/google:
     dependencies:
@@ -1955,7 +1955,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/langchain:
     dependencies:
@@ -1980,7 +1980,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/llamaindex:
     dependencies:
@@ -2027,7 +2027,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -2055,7 +2055,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/providers/openai-agents:
     dependencies:
@@ -2077,7 +2077,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -2111,7 +2111,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -2136,7 +2136,7 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -2198,7 +2198,7 @@ importers:
         version: 0.23.7(@arethetypeswrong/core@0.18.5)(publint@0.3.25)(tsx@4.23.15)(typescript@7.0.2)(unrun@0.2.27(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2))
       vitest:
         specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+        version: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
 packages:
 
@@ -5228,8 +5228,8 @@ packages:
       vite:
         optional: true
 
-  '@vitest/mocker@5.1.0':
-    resolution: {integrity: sha512-5umB9/jlWcqVS6fsrFmv5Gdnpu6wAUio/lEOwAmvB7v+lFo/IW2B9FhAD0p19GCULTgMzLCdUmuCDCnAzWgppQ==}
+  '@vitest/mocker@5.1.2':
+    resolution: {integrity: sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==}
     peerDependencies:
       msw: ^2.4.9 || ^3.0.0
       vite: 7.3.7
@@ -5254,8 +5254,8 @@ packages:
   '@vitest/spy@4.1.12':
     resolution: {integrity: sha512-RGq9x4JNGNTZHEJxvN0oSiJjeSCExm0n2gZKKJZHY9cX5AVA6M7VJILBT3ZJ/tJ/0J9uWT7fETV9/btoi//vSg==}
 
-  '@vitest/spy@5.1.0':
-    resolution: {integrity: sha512-2DPO5OMHWKrBngC+fCmTQqemNF0gidRhp3lxbBmRhW+M1XJrfgPpqNqWVevXtn2f2ufD5ZaR1B6B641aAlcX5A==}
+  '@vitest/spy@5.1.2':
+    resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
   '@vitest/ui@4.1.12':
     resolution: {integrity: sha512-eYUTHtsp52Fu6YGUw9T9173bba7YUr9j/Xj9CdhUaOb8AppLKcknHUaiZQeqJ8MiJ8C2VyKiZuUGSKdvPIKQKA==}
@@ -6646,8 +6646,8 @@ packages:
   magic-string@0.30.21:
     resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
 
-  magic-string@1.4.3:
-    resolution: {integrity: sha512-z12OxmaPGE0F4xlpGdjuAUckipLpQlTAuAmyGhNoD7ODpYUzvDfvtxUbjM/jwznyP178oju/KDdyi220wNJ0RQ==}
+  magic-string@1.4.5:
+    resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
 
   magicast@0.5.5:
     resolution: {integrity: sha512-UicdXN8zQ3JHlxVq+28afMXPr1z7WNY6+7EJnzTdQWkTAlMLF5fNCCKxJHBQwGaNGR11581EiQmQzx73+MvszA==}
@@ -7691,8 +7691,8 @@ packages:
   tinybench@2.9.0:
     resolution: {integrity: sha512-0+DUvqWMValLmha6lr4kD8iAMK1HzV0/aKnCtWb9v9641TnP/MFb7Pc2bxoxQjTXAErryXVgUOfv2YqNllqGeg==}
 
-  tinybench@6.2.2:
-    resolution: {integrity: sha512-nIZ2N2dFpjBsg2hgitKu7mA+FvsIJuGJOwysRngmVRRmWgR/UyPjwJj8c/fT/dhm8EkHnF5EOogRf+0Z2qrimA==}
+  tinybench@6.2.5:
+    resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
     engines: {node: '>=20.0.0'}
 
   tinyexec@1.3.1:
@@ -8036,20 +8036,20 @@ packages:
       jsdom:
         optional: true
 
-  vitest@5.1.0:
-    resolution: {integrity: sha512-MzmNFnrwa8v8lF1bLxw3UJ4EREwVOVb75VqJZmUDRjJ6EluK/x9th7qTbaeDk41WxE1GxWqmTXcdsfobfH5sOA==}
+  vitest@5.1.2:
+    resolution: {integrity: sha512-VIa2wXV208WraXUbzH+dQUrGcFpPuaiRA8HlhXS8R6/sy9cynw6OMqGj8fmAlH1hot7huTCtWUE14+FdXU3eLw==}
     engines: {node: ^22.12.0 || ^24.0.0 || >=26.0.0}
     hasBin: true
     peerDependencies:
       '@edge-runtime/vm': '*'
       '@opentelemetry/api': ^1.9.0
       '@types/node': ^22.0.0 || >=24.0.0
-      '@vitest/browser-playwright': 5.1.0
-      '@vitest/browser-preview': 5.1.0
+      '@vitest/browser-playwright': 5.1.2
+      '@vitest/browser-preview': 5.1.2
       '@vitest/browser-webdriverio': ^5.0.0-beta.5 || >=5.0.0
-      '@vitest/coverage-istanbul': 5.1.0
-      '@vitest/coverage-v8': 5.1.0
-      '@vitest/ui': 5.1.0
+      '@vitest/coverage-istanbul': 5.1.2
+      '@vitest/coverage-v8': 5.1.2
+      '@vitest/ui': 5.1.2
       happy-dom: '*'
       jsdom: '*'
       vite: 7.3.7
@@ -8823,7 +8823,7 @@ snapshots:
   '@changesets/format@0.1.2':
     dependencies:
       package-manager-detector: 1.8.0
-      tinyexec: 1.3.1
+      tinyexec: 1.4.0
 
   '@changesets/get-dependents-graph@3.0.0':
     dependencies:
@@ -8836,7 +8836,7 @@ snapshots:
       '@changesets/types': 7.0.0
       '@manypkg/get-packages': 3.1.0
       picomatch: 4.0.7
-      tinyexec: 1.3.1
+      tinyexec: 1.4.0
 
   '@changesets/parse@1.0.0':
     dependencies:
@@ -8915,7 +8915,7 @@ snapshots:
       cjs-module-lexer: 1.2.3
       esbuild: 0.28.1
       miniflare: 5.20260815.0-alpha(@types/node@26.6.11)
-      vitest: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       wrangler: 4.124.0(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)
       zod: 4.4.3
     transitivePeerDependencies:
@@ -8963,16 +8963,16 @@ snapshots:
       dotenv: 16.3.1
       undici: 7.30.2
     optionalDependencies:
-      vitest: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
-  '@cloudflare/workers-utils@0.59.0(vitest@5.1.0)':
+  '@cloudflare/workers-utils@0.59.0(vitest@5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@5.1.0(vitest@5.1.2))(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))':
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
       chalk: 5.3.0
       dotenv: 16.3.1
       undici: 7.30.2
     optionalDependencies:
-      vitest: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@colors/colors@1.5.0':
     optional: true
@@ -8995,9 +8995,9 @@ snapshots:
     optionalDependencies:
       '@ungap/structured-clone': 1.4.0
 
-  '@copilotkit/aimock@1.49.0(vitest@5.1.0)':
+  '@copilotkit/aimock@1.49.0(vitest@5.1.2)':
     optionalDependencies:
-      vitest: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
@@ -9162,10 +9162,10 @@ snapshots:
       '@effect/tsgo-win32-arm64': 0.73.7
       '@effect/tsgo-win32-x64': 0.73.7
 
-  '@effect/vitest@4.1.7(effect@4.1.7)(vitest@5.1.0)':
+  '@effect/vitest@4.1.7(effect@4.1.7)(vitest@5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@5.1.0(vitest@5.1.2))(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))':
     dependencies:
       effect: 4.1.7
-      vitest: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@emnapi/core@2.0.0-beta.2':
     dependencies:
@@ -10457,7 +10457,7 @@ snapshots:
 
   '@publint/pack@0.1.7':
     dependencies:
-      tinyexec: 1.3.1
+      tinyexec: 1.4.0
 
   '@quansync/fs@1.0.0':
     dependencies:
@@ -11023,7 +11023,7 @@ snapshots:
 
   '@vercel/oidc@3.2.0': {}
 
-  '@vitest/coverage-v8@5.1.0(vitest@5.1.0)':
+  '@vitest/coverage-v8@5.1.0(vitest@5.1.2)':
     dependencies:
       '@bcoe/v8-coverage': 1.0.2
       '@vitest/istanbul-lib-coverage': 2.1.1
@@ -11033,7 +11033,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.0
-      vitest: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@vitest/expect@4.1.12':
     dependencies:
@@ -11058,12 +11058,12 @@ snapshots:
     optionalDependencies:
       vite: 7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
-  '@vitest/mocker@5.1.0(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
+  '@vitest/mocker@5.1.2(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
-      '@vitest/spy': 5.1.0
+      '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
-      magic-string: 1.4.3
+      magic-string: 1.4.5
     optionalDependencies:
       vite: 7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
@@ -11089,7 +11089,7 @@ snapshots:
 
   '@vitest/spy@4.1.12': {}
 
-  '@vitest/spy@5.1.0': {}
+  '@vitest/spy@5.1.2': {}
 
   '@vitest/ui@4.1.12(vitest@4.1.12)':
     dependencies:
@@ -11100,9 +11100,9 @@ snapshots:
       sirv: 3.0.2
       tinyglobby: 0.2.17
       tinyrainbow: 3.2.0
-      vitest: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
-  '@vitest/ui@5.1.0(vitest@5.1.0)':
+  '@vitest/ui@5.1.0(vitest@5.1.2)':
     dependencies:
       '@vitest/utils': 5.1.0
       fflate: 0.8.3
@@ -11110,7 +11110,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.2.0
-      vitest: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      vitest: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   '@vitest/utils@4.1.12':
     dependencies:
@@ -12510,7 +12510,7 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  magic-string@1.4.3:
+  magic-string@1.4.5:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
@@ -13928,7 +13928,7 @@ snapshots:
 
   tinybench@2.9.0: {}
 
-  tinybench@6.2.2: {}
+  tinybench@6.2.5: {}
 
   tinyexec@1.3.1: {}
 
@@ -14224,7 +14224,7 @@ snapshots:
       tsx: 4.23.15
       yaml: 2.9.1
 
-  vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.0))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  vitest@4.1.12(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@4.1.12)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@vitest/expect': 4.1.12
       '@vitest/mocker': 4.1.12(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -14250,24 +14250,24 @@ snapshots:
       '@edge-runtime/vm': 5.0.0
       '@opentelemetry/api': 1.10.0
       '@types/node': 26.6.11
-      '@vitest/coverage-v8': 5.1.0(vitest@5.1.0)
+      '@vitest/coverage-v8': 5.1.0(vitest@5.1.2)
       '@vitest/ui': 4.1.12(vitest@4.1.12)
     transitivePeerDependencies:
       - msw
 
-  vitest@5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
+  vitest@5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.0(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@vitest/mocker': 5.1.2(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
-      magic-string: 1.4.3
+      magic-string: 1.4.5
       obug: 3.0.0
       picomatch: 4.0.7
       std-env: 4.3.0
-      tinybench: 6.2.2
-      tinyexec: 1.3.1
+      tinybench: 6.2.5
+      tinyexec: 1.4.0
       tinyglobby: 0.2.17
       vite: 7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       why-is-node-running: 3.2.1
@@ -14275,8 +14275,8 @@ snapshots:
       '@edge-runtime/vm': 5.0.0
       '@opentelemetry/api': 1.10.0
       '@types/node': 26.6.11
-      '@vitest/coverage-v8': 5.1.0(vitest@5.1.0)
-      '@vitest/ui': 5.1.0(vitest@5.1.0)
+      '@vitest/coverage-v8': 5.1.0(vitest@5.1.2)
+      '@vitest/ui': 5.1.0(vitest@5.1.2)
     transitivePeerDependencies:
       - msw
 
@@ -14384,11 +14384,11 @@ snapshots:
       - utf-8-validate
       - vitest
 
-  wrangler@4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@5.1.0):
+  wrangler@4.169.1(@cloudflare/workers-types@5.20261129.1)(@types/node@26.6.11)(vitest@5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@5.1.0(vitest@5.1.2))(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))):
     dependencies:
       '@cloudflare/kv-asset-handler': 0.5.1
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261127.1)
-      '@cloudflare/workers-utils': 0.59.0(vitest@5.1.0)
+      '@cloudflare/workers-utils': 0.59.0(vitest@5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0(vitest@5.1.2))(@vitest/ui@5.1.0(vitest@5.1.2))(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)))
       '@cspotcode/source-map-support': 0.8.1
       '@types/yargs': 17.0.24
       cloudflare: 5.2.0
