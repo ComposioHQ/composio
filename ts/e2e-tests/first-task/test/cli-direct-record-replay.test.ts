@@ -417,11 +417,8 @@ describe('replaying a cli-direct cell', () => {
     // The dashboard now answers with another item, so the printed result lacks the ID asked for.
     // The request comes first in an interaction and keeps its ID; the answer is the last one.
     const text = readFileSync(file, 'utf8');
-    const answer = text.lastIndexOf('"id": 8863');
-    writeFileSync(
-      file,
-      `${text.slice(0, answer)}"id": 1${text.slice(answer + '"id": 8863'.length)}`
-    );
+    const answer = text.lastIndexOf('"id":8863');
+    writeFileSync(file, `${text.slice(0, answer)}"id":1${text.slice(answer + '"id":8863'.length)}`);
     reseal(dir);
     const row = await replay(root);
     expect(row.status).toBe('failed');
@@ -433,7 +430,7 @@ describe('replaying a cli-direct cell', () => {
     const { root, dir } = copyFixtures();
     const file = join(dir, DASHBOARD_CASSETTE_FILE);
     // The recorded request asked for another item than the CLI does.
-    writeFileSync(file, readFileSync(file, 'utf8').replace('"id": 8863', '"id": 8864'));
+    writeFileSync(file, readFileSync(file, 'utf8').replace('"id":8863', '"id":8864'));
     reseal(dir);
     const row = await replay(root);
     expect(row.status).toBe('failed');

@@ -1,12 +1,1 @@
-{
-  "format": 1,
-  "origin": "https://staging-dashboard.composio.dev",
-  "recordedAt": "2026-12-04T11:42:26.359Z",
-  "meta": {
-    "batchId": "2026-12-04-live-cli-rec2",
-    "case": "cli-identity",
-    "cli": "@composio/cli@0.6.5",
-    "rowId": "cli-identity__staging__cli-direct__no-model__t1"
-  },
-  "interactions": []
-}
+{"format":1,"origin":"https://staging-dashboard.composio.dev","recordedAt":"2026-12-04T11:42:26.359Z","meta":{"batchId":"2026-12-04-live-cli-rec2","case":"cli-identity","cli":"@composio/cli@0.6.5","rowId":"cli-identity__staging__cli-direct__no-model__t1"},"interactions":[]}

@@ -1,18 +1,1 @@
-{
-  "events": [
-    {
-      "type": "tool",
-      "turn": 1,
-      "callId": "intent-search-1",
-      "name": "shell",
-      "arguments": {
-        "command": "composio search 'fetch a Hacker News item by its id' --toolkits hackernews --limit 5"
-      },
-      "outcome": "executed",
-      "exitCode": 0,
-      "result": "…ance\": \"You can directly proceed with these steps without waiting for the user to ask. Link accounts first if needed, then execute tools.\",\n    \"steps\": [\n      {\n        \"action\": \"Link a user account\",\n        \"command\": \"composio link hackernews\"\n      },\n      {\n        \"action\": \"Execute a tool\",\n        \"command\": \"composio execute \\\"HACKERNEWS_GET_ITEM\\\" -d '{\\\"id\\\":0}'\"\n      }\n    ]\n  }\n}",
-      "resultBytes": 1156,
-      "ms": 1650
-    }
-  ]
-}
+{"events":[{"type":"tool","turn":1,"callId":"intent-search-1","name":"shell","arguments":{"command":"composio search 'fetch a Hacker News item by its id' --toolkits hackernews --limit 5"},"outcome":"executed","exitCode":0,"result":"…ance\": \"You can directly proceed with these steps without waiting for the user to ask. Link accounts first if needed, then execute tools.\",\n    \"steps\": [\n      {\n        \"action\": \"Link a user account\",\n        \"command\": \"composio link hackernews\"\n      },\n      {\n        \"action\": \"Execute a tool\",\n        \"command\": \"composio execute \\\"HACKERNEWS_GET_ITEM\\\" -d '{\\\"id\\\":0}'\"\n      }\n    ]\n  }\n}","resultBytes":1156,"ms":1650}]}

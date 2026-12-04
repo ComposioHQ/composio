@@ -104,28 +104,28 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "2ea789988944a857289a38eb4adece57dae7322b14d3eb60ae71265e681d8e44",
-      "bytes": 96848
+      "sha256": "cfd8ddbca43cb208a4ee1d820b154af742b25f8481faf4b90d81febc6b4046b0",
+      "bytes": 54178
     },
     {
       "path": "judge/recording.json",
-      "sha256": "90aefb2ee1a96a27f2e70a5b09e13e1616053b57a0dcab802f3d21654ee80d8f",
-      "bytes": 5026
+      "sha256": "7a89adc0ad7637a9a1ce3b8304fdcceaa4857b74bd27ddf7825b7af12cc89bd7",
+      "bytes": 4558
     },
     {
       "path": "llm/recording.json",
-      "sha256": "99e95b8940bcbd682142c8d466e61e1cabbff9039b1193327fbe48281c8aae8f",
-      "bytes": 8977
+      "sha256": "6833e7d78839f43c7b1051ae7fb4b2cada7b7d07143f3da1c8509cfee2a88039",
+      "bytes": 6784
     },
     {
       "path": "trace.json",
-      "sha256": "8b0d5cc8e1e4302e55da5abe51fdf2ae75a047181bd01216accd822bd5021a64",
-      "bytes": 14354
+      "sha256": "e6a8563327418bdbda8a113ec4b887a0a8d9e07fa10d174122863a88624f8d77",
+      "bytes": 12292
     },
     {
       "path": "verdict.json",
-      "sha256": "e54ad5cbbd4e093863cfe9a6b15ffbfecb6223dfa0cd83809b78c8849f6bdc9f",
-      "bytes": 2414
+      "sha256": "793aec40a92eac6054a49181cbd4289d94bc4adfa41bce75762d4f30f55eb1bb",
+      "bytes": 1766
     }
   ]
 }

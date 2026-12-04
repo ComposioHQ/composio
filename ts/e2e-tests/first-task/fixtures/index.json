@@ -8,7 +8,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:54.846Z",
-      "manifestSha256": "502140cae95e0380998d11b0c127fd87eaa2768c506deea9effad73fed11d03a",
+      "manifestSha256": "2dc5fd1c7891857fb63344727456d4009a0f2ee62409edfe3922e01e52be651f",
       "files": 4
     },
     {
@@ -18,7 +18,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:52.600Z",
-      "manifestSha256": "a1dad1b09a9f1a9a6c9dbcf0cf8c5b06b571999a865c54f1402d4bd2d597f12b",
+      "manifestSha256": "a4a7b148e9545e2206e558f05b05b5629f5b4633721fc96cab823b298fd568ad",
       "files": 4
     },
     {
@@ -28,7 +28,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:01.880Z",
-      "manifestSha256": "2abb72f9a9725b032ab8653818a8502cd1a8417dbf672afb1545fe492797e5c6",
+      "manifestSha256": "d82790cab30f7123e5f8fc24a0029fb40d6d4a097a34a9eed69b3469e40f9cff",
       "files": 4
     },
     {
@@ -38,7 +38,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:42:26.359Z",
-      "manifestSha256": "5fde743636db026ae192e3e00829c76441e7d11d8ec8e466804c226681aefd93",
+      "manifestSha256": "7b096d0c60539702340afa307c460ddd08f5b1fb9ac1bfcf9ba9252952780e63",
       "files": 4
     },
     {
@@ -48,7 +48,7 @@
       "surface": "host-claude-no-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T15:28:05.067Z",
-      "manifestSha256": "30b09785c465a785492833d7227e01ca43a1e6a270fdc6b0d1fb0a1c5a9c4d18",
+      "manifestSha256": "7691238ff9d1f61dc8cae079eec22e7d547521b2e59769595a2b9c9d8647e467",
       "files": 5
     },
     {
@@ -58,7 +58,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:42:27.347Z",
-      "manifestSha256": "afd9378909c7b45ea9b7065e8270d69d1eb063427b9fe435a4c7f0f766767629",
+      "manifestSha256": "1b573363c34c6e2ddb34905da0203c818f9cbc31f0a3280722cd1ca81465b10e",
       "files": 4
     },
     {
@@ -68,7 +68,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:42:26.340Z",
-      "manifestSha256": "d047a5921a579ab1036df9712d680a22c767a52ea7595a2004ef9ea78ffaf370",
+      "manifestSha256": "5ec3e1e05fac66b522960ab1a7081f209a3f216e0e25bdda5e67a3219afe3721",
       "files": 4
     },
     {
@@ -78,7 +78,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:10.713Z",
-      "manifestSha256": "2c4a9022b78a9afc8460217c196491e8808b84537ca1362f877e4854fdc5ed60",
+      "manifestSha256": "3fd49968e8bd361a41dfcdd4154b637bceee7d410394083e5025411b79d3080b",
       "files": 4
     },
     {
@@ -88,7 +88,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:42:26.146Z",
-      "manifestSha256": "293d8c2aee898bc615eb6fd9cfc9888d1786518ae1c8ce3c36216d29ac1ca1e2",
+      "manifestSha256": "c53831a5219d32903ead119f3ef4a63b98109f626f5cfbe655198675ff784891",
       "files": 4
     },
     {
@@ -98,7 +98,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:45.361Z",
-      "manifestSha256": "aa01eecad652d566941c4ad17912893f546b8fa7426bbd8e04e3e66958c7de9e",
+      "manifestSha256": "f2f0c56c19b40e63cf475724fe6c7ed9afe391be93d64b55565baf169ae38818",
       "files": 4
     },
     {
@@ -108,7 +108,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:13.036Z",
-      "manifestSha256": "753012d648a25954cc9348be77e848949bb55e0a06f00208f9e299b8a21fd7cb",
+      "manifestSha256": "5adec918876c4917b3743d360f0711e1bd99671f5601211fb6a4368f46afd7a5",
       "files": 4
     },
     {
@@ -118,7 +118,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:06.822Z",
-      "manifestSha256": "20f53cdf1a123b9541c25030131d3b97d11de1574cc2bc6e05483941427afe6b",
+      "manifestSha256": "274b45858e1c02dca3e30966c45a9bf600448e416e1ff7813ea78afff34f7746",
       "files": 4
     },
     {
@@ -128,7 +128,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:48.595Z",
-      "manifestSha256": "b40b99070e5e5b3ecf6b8c13a3c86bb41f7029b0f01b5f7ba504cd8f0b1a47c9",
+      "manifestSha256": "8e08fd5b4127554efaab6f369fdb5d432796f426ac264b142568e758f4d55c01",
       "files": 4
     },
     {
@@ -138,7 +138,7 @@
       "surface": "sdk-typescript",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-03T19:58:13.277Z",
-      "manifestSha256": "b00c8f9004bdc340b41fa4ceaa943322a21e54fca618030b6a2897ac92c46c41",
+      "manifestSha256": "7feb3485fc414cd315a19d5e794f3aa8deaf0bc1f9c6a894502515cedf21efb0",
       "files": 5
     },
     {
@@ -148,7 +148,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-argon",
       "recordedAt": "2026-12-04T11:11:53.001Z",
-      "manifestSha256": "60bf9d622ea4ce9962eaa93b2f575e6b5608704161abb48575a4f70ccb050457",
+      "manifestSha256": "fbf3f00bd79cba3008233225e2b29e689ccf11cac0627e9a35c3436e8cb0d559",
       "files": 6
     },
     {
@@ -158,7 +158,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-neon",
       "recordedAt": "2026-12-04T11:12:09.284Z",
-      "manifestSha256": "aa021d67ddb8b1cb808061e03d4e5467743fb536170efe9d4a6b6fc790bbad18",
+      "manifestSha256": "35c6a0bc70e12769f5af03ee52c7d508c453b2b052693156f22301b0c30ec6d9",
       "files": 6
     },
     {
@@ -168,7 +168,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-03T19:57:58.167Z",
-      "manifestSha256": "d66d8c5a1926e03b845e69b18eaebaabea55c0b27549534cd34cba6ee8713f7c",
+      "manifestSha256": "05cb0d347fe1faf08ac552dbbc930c50e4dcdec228c336af04ce878c026ca56b",
       "files": 5
     },
     {
@@ -178,7 +178,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-sol",
       "recordedAt": "2026-12-03T19:57:50.624Z",
-      "manifestSha256": "6efbe15b908cc2a78e687931837209c4cfe25905b5a3a954b9ba9eabc22e9383",
+      "manifestSha256": "ed8d52c465999a05a32968f7283cb6cbab092333b0f23d9fdbdb5a5c841e92b1",
       "files": 5
     },
     {
@@ -188,7 +188,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T08:59:13.118Z",
-      "manifestSha256": "a8bb8dda983c9b427a703302c0d87efaf95ceb4f220fadd6c0cbdfa21a22eb25",
+      "manifestSha256": "617b2dc83d6831100ba79c161cc3223607a11e94f860dc6e1673d673bd2b3b75",
       "files": 5
     },
     {
@@ -198,7 +198,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:57:40.898Z",
-      "manifestSha256": "d2b37b0c414153bac200c48f04685389a5c27c19da29e66796fd907a1ece0937",
+      "manifestSha256": "abc36ace5a16b935246bf355c2d18d4ed895657c500baa40d43204e015fd1a03",
       "files": 5
     },
     {
@@ -208,7 +208,7 @@
       "surface": "sdk-typescript",
       "model": "kimi-3.1",
       "recordedAt": "2026-12-04T08:59:29.214Z",
-      "manifestSha256": "f0c4156579c1a35f3df44d7c7a1dfd5108979d9ccf850b1e75859d080947d5df",
+      "manifestSha256": "eb51d7ccbef525a6445d80272abf8537718c2668e0323203de0fbaf550dc077e",
       "files": 5
     },
     {
@@ -218,7 +218,7 @@
       "surface": "sdk-typescript",
       "model": "opus-5.5",
       "recordedAt": "2026-12-03T19:57:56.212Z",
-      "manifestSha256": "43c0919042a3bdd12212f478785b882e757eb35902970a3b06f48f7587a90a91",
+      "manifestSha256": "98fc190a8c8db5160e5089283c2f0653590a9c9615b39fe0fe18433ea2c99267",
       "files": 5
     },
     {
@@ -228,7 +228,7 @@
       "surface": "sdk-typescript",
       "model": "sonnet-5.5",
       "recordedAt": "2026-12-03T19:57:38.807Z",
-      "manifestSha256": "ca49c890be4eeea28fdba7aca0be4adad477f265e598b95f5830be85b688201e",
+      "manifestSha256": "6a5f5da5cafa3cedbdebdac7fbe3e93caebed3f213fd72a63abf82892fd176bf",
       "files": 5
     },
     {
@@ -238,7 +238,7 @@
       "surface": "sdk-typescript",
       "model": "zai-glm-5.4",
       "recordedAt": "2026-12-03T19:58:11.570Z",
-      "manifestSha256": "1a879c174709347151dab3113d59bf9b2e9fb4e1deb7d17c987fbf30c1538ce6",
+      "manifestSha256": "0484255fb691040e57e18e2807de6c6f234327be2b5798b257d20f05d025fc66",
       "files": 5
     },
     {
@@ -248,7 +248,7 @@
       "surface": "sdk-typescript",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-03T19:56:19.820Z",
-      "manifestSha256": "8d704e5f68dce9fa8a2806e86b9c531b789d0a523388d036b4191410e8af73ad",
+      "manifestSha256": "7c80521dbd46454383e33227045eda3a752fb3aaef158ea9e1ca40aa2de92fd3",
       "files": 5
     },
     {
@@ -258,7 +258,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-argon",
       "recordedAt": "2026-12-04T11:12:23.847Z",
-      "manifestSha256": "38e649948cbfe35fad783ef195449b30c7aa549159280443fca4e0ad0f4228a1",
+      "manifestSha256": "e10924f9557b632fc2d00016f6905690852e97927f6fec308b663f1d0f9be212",
       "files": 6
     },
     {
@@ -268,7 +268,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-neon",
       "recordedAt": "2026-12-04T11:10:00.580Z",
-      "manifestSha256": "bbe260868c27dd34c7bfbf70f9d358a3811f9175e7c6a98596dae45ae9e036c9",
+      "manifestSha256": "42e6da13ab6161b9575c36bbe487e5ea30382fae4adb9f50a488b88b8bd0a68b",
       "files": 6
     },
     {
@@ -278,7 +278,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-03T19:54:19.508Z",
-      "manifestSha256": "dc921701607225a0c249889f3c82f94126c7813674b2d6a3045ff330b237b328",
+      "manifestSha256": "c628a29a41591a614b350523750b419b5cf3cdb8903e9cf2c2c8317af00e94fd",
       "files": 5
     },
     {
@@ -288,7 +288,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-sol",
       "recordedAt": "2026-12-03T19:53:58.452Z",
-      "manifestSha256": "7273f3c1eb07bdbb898fb1fbd9d3a884664e9eecc0c27ffd5b06868bb082bfab",
+      "manifestSha256": "8f352017cc0854695437a138f06b0f553666e5f2e24baac0c76ebd811575720e",
       "files": 5
     },
     {
@@ -298,7 +298,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T08:56:30.421Z",
-      "manifestSha256": "cd82e9b3bdee6c1a56ed8c0a0aec9a2f36c2935681e85deb269d1ff698030ea1",
+      "manifestSha256": "fc629e506735c0304a3d3fe1ff6a974b706fb8d245d12de7f6d2272936a3e0e1",
       "files": 5
     },
     {
@@ -308,7 +308,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:52:46.055Z",
-      "manifestSha256": "b61fad74a3dccc586d5748aba5886b903af33f5083b1e6f70bf687b3cfb140e3",
+      "manifestSha256": "ae125006507a5d0ea60f2b9ca116ce6271ea76fabb3533beef8ebb00dc3f8333",
       "files": 5
     },
     {
@@ -318,7 +318,7 @@
       "surface": "sdk-typescript",
       "model": "kimi-3.1",
       "recordedAt": "2026-12-04T08:57:46.661Z",
-      "manifestSha256": "4076d20b07d46b49b811811b6970e037fbe9a5bbe5247954b1aae88bbfdaba69",
+      "manifestSha256": "29d5402466a19e04fcd6d0c40492c9205899e72256bf5599749b5c573094a45c",
       "files": 5
     },
     {
@@ -328,7 +328,7 @@
       "surface": "sdk-typescript",
       "model": "opus-5.5",
       "recordedAt": "2026-12-03T19:53:52.336Z",
-      "manifestSha256": "59c4396043a067e256de69ecd318e080fdf74eac14b555bbf53092cb1d422b72",
+      "manifestSha256": "24eac4607ad3599177e37537070c557970b395e63b485c6fd76c8d16095d78e6",
       "files": 5
     },
     {
@@ -338,7 +338,7 @@
       "surface": "sdk-typescript",
       "model": "sonnet-5.5",
       "recordedAt": "2026-12-03T19:53:54.330Z",
-      "manifestSha256": "91ce767d5f2ab57eacd6a24e46dfee3f18b5b63d0b93c42398ecc69db2de2299",
+      "manifestSha256": "8a68b27fd3f3ca6b55ff5f885f4ec055c5c82b44faff53669ace38ed6a234b86",
       "files": 5
     },
     {
@@ -348,7 +348,7 @@
       "surface": "sdk-typescript",
       "model": "zai-glm-5.4",
       "recordedAt": "2026-12-03T19:55:47.874Z",
-      "manifestSha256": "01c4fd6aa5c1ddcc8e833adaf784aab58018dfeba7bd033608e1f41611ac5df1",
+      "manifestSha256": "76723bc1871c5146db6b1616f45b72fb0845d22d8b9d78631df8f0a4209b6a30",
       "files": 5
     },
     {
@@ -358,7 +358,7 @@
       "surface": "sdk-typescript",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-03T19:52:04.144Z",
-      "manifestSha256": "c9dce05b6e37caf3f34ac0dae356c2c61ac4c2ad2bbcffc3f2ff7c3c0b837c7f",
+      "manifestSha256": "7b57906482d542aca0623a85facf9e71faf9ad28c18384b82a2b97c68608992d",
       "files": 5
     },
     {
@@ -368,7 +368,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-argon",
       "recordedAt": "2026-12-04T11:10:52.126Z",
-      "manifestSha256": "b1d84dbd95ca7d8cf582ccc4b16565b788f464100d0abf4e1d9457a055177d0f",
+      "manifestSha256": "2485a62731d2ef2e6bcfe1878573b295a0c07887c188ceebd0a2d4d67c7e31ff",
       "files": 5
     },
     {
@@ -378,7 +378,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-neon",
       "recordedAt": "2026-12-04T11:06:42.861Z",
-      "manifestSha256": "bacef2be12615045819b4df9937740c150f24960ab5475543d214cfe32e30d32",
+      "manifestSha256": "4dc2815eecb3b8057e9a4d19c02e35288c8c5986fe12a21be94cea6e751b9b00",
       "files": 6
     },
     {
@@ -388,7 +388,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-03T19:50:34.241Z",
-      "manifestSha256": "04555c89e706ad73bcf34cc3ece4904c3046b8d645551965ba2c1897ac5129a4",
+      "manifestSha256": "e1fd1e6a198776f47a4cd4de03250fdea627ddc4ba2036481ecbcd0a247c152e",
       "files": 5
     },
     {
@@ -398,7 +398,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-sol",
       "recordedAt": "2026-12-03T19:49:52.855Z",
-      "manifestSha256": "930ef74ec446e99007b8bc9f4bfb79eb5d6e645bbf5d2ea871ad669fff1f0baa",
+      "manifestSha256": "d54c47a0450e75ef6044b9a5b5d78a02ddce04a8cb00b39d3e4ea0a498916029",
       "files": 5
     },
     {
@@ -408,7 +408,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T08:52:57.383Z",
-      "manifestSha256": "46b57d75c5f20fc93144bcf5b65956f29b0abae2593a129a0c24bf502562e420",
+      "manifestSha256": "e93fab15ab0a69000f8f8609de26227f806367187013decc49d65b23d420f8cb",
       "files": 5
     },
     {
@@ -418,7 +418,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:48:57.525Z",
-      "manifestSha256": "5fc9dec8f63b35994d901a166af85506955a8c3934302e181cb0b1bfd24634e8",
+      "manifestSha256": "9a8fa650220b9e8aba022f94b7c5201bb055c33716dc9d520bf5a40985e73fce",
       "files": 5
     },
     {
@@ -428,7 +428,7 @@
       "surface": "sdk-typescript",
       "model": "kimi-3.1",
       "recordedAt": "2026-12-04T08:56:57.693Z",
-      "manifestSha256": "a5c7c1decc7bd7ff498090938d7f80e787e968b60cdc95b57bbe5c1456d3d3b8",
+      "manifestSha256": "d29a2dbcc946ed5996f86dad6fa6075c21ab369a7b5488f5ce04b4115394df29",
       "files": 5
     },
     {
@@ -438,7 +438,7 @@
       "surface": "sdk-typescript",
       "model": "opus-5.5",
       "recordedAt": "2026-12-03T19:50:01.404Z",
-      "manifestSha256": "bd32fe588fd9e76c4344242a05cc48e779ba5c6a00fd31177c36f36a00b21c35",
+      "manifestSha256": "87faec26344f56e5a55d6d7421fe665cd953224e88e5cc4bc8056f113f2504c1",
       "files": 5
     },
     {
@@ -448,7 +448,7 @@
       "surface": "sdk-typescript",
       "model": "sonnet-5.5",
       "recordedAt": "2026-12-03T19:49:09.873Z",
-      "manifestSha256": "2b5f27fc81a573e00561563827db4f9f6028081b56cc816a9c4a8e9a43ef3869",
+      "manifestSha256": "c1295d1ad70aa9c12961d10ab239c4c82af203f9d5e0029a11eec22816b912ac",
       "files": 5
     },
     {
@@ -458,7 +458,7 @@
       "surface": "sdk-typescript",
       "model": "zai-glm-5.4",
       "recordedAt": "2026-12-03T19:52:45.440Z",
-      "manifestSha256": "2e8eaf143aa7501c65eae19951dd501688defb8319979c1a786a2fe109fe46e8",
+      "manifestSha256": "6750538767359d3c7d41d55754d12f1a4bbbf7558218b8cfa57c3f1e20d3659d",
       "files": 5
     },
     {
@@ -468,7 +468,7 @@
       "surface": "sdk-python-async",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-03T19:48:09.758Z",
-      "manifestSha256": "5ac3cbc0df31eff6e21bb6bdd722e6d8d784dc33ff4a0fdb49443ada10552327",
+      "manifestSha256": "99eaa4ec3cf20633aabfc74cccaf4b9a4b703a521e1ed6bd5d6acdcf20448c76",
       "files": 5
     },
     {
@@ -478,7 +478,7 @@
       "surface": "sdk-python-async",
       "model": "gemini-4-argon",
       "recordedAt": "2026-12-04T11:09:40.279Z",
-      "manifestSha256": "feec0cd06717f7417f9477b9735a40bc4f137d73a1e8812a04bdd96bbf429d59",
+      "manifestSha256": "10c1a5b6ae031625f0b68ea7659883ca224d86a1f7ced89ab1c856e8cf57aa3b",
       "files": 6
     },
     {
@@ -488,7 +488,7 @@
       "surface": "sdk-python-async",
       "model": "gemini-4-neon",
       "recordedAt": "2026-12-04T11:05:45.347Z",
-      "manifestSha256": "8cbac2b32fb2a12768d7d556d72ebda4c3b57eeeea916032100863b12fa06958",
+      "manifestSha256": "5075aeb6056b806b9525faf0b3cced3f4781f58b9e890f7e00f536f85eba54e1",
       "files": 6
     },
     {
@@ -498,7 +498,7 @@
       "surface": "sdk-python-async",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-03T19:47:23.368Z",
-      "manifestSha256": "822a6a67ddf74cd72821ca7174a1113da97252801780859728a9c7ab71825a6b",
+      "manifestSha256": "34bb7a7252d93375e258117d7bbb2a793cac8d9fce537ec15f06dd411069c6ae",
       "files": 5
     },
     {
@@ -508,7 +508,7 @@
       "surface": "sdk-python-async",
       "model": "gpt-6.2-sol",
       "recordedAt": "2026-12-03T19:46:43.061Z",
-      "manifestSha256": "c8b2383ad405c6725c61906cac6b29cafb9c2ce96894907a59680b7763dcaf63",
+      "manifestSha256": "1cbca022c6682d19d59f3813603d7090a38db8d0b5e9bda1489ae2c12d7a11b1",
       "files": 5
     },
     {
@@ -518,7 +518,7 @@
       "surface": "sdk-python-async",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T08:50:13.196Z",
-      "manifestSha256": "6f693d5133bb3b46fa72fc1d8acd2002447fbf39ae230852c506a34fd2d0e73c",
+      "manifestSha256": "4af81b34dda1a13e24e6b257149600bdae16a24c232c79446f50559b6931805d",
       "files": 5
     },
     {
@@ -528,7 +528,7 @@
       "surface": "sdk-python-async",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:44:57.397Z",
-      "manifestSha256": "dfa0dab11f1f8d781266c09f620283793413f259caf8d3c640d16e6cf803e8e9",
+      "manifestSha256": "8de302e03e43fd3e9db304e88ff24e9d456a0b3511eaf31f1978d47d430d2a0a",
       "files": 5
     },
     {
@@ -538,7 +538,7 @@
       "surface": "sdk-python-async",
       "model": "kimi-3.1",
       "recordedAt": "2026-12-04T08:52:19.737Z",
-      "manifestSha256": "73bf30a2cccb71fe2aef0964971f2acc6cae49feca640a9c7c571e2808f17507",
+      "manifestSha256": "765245f34fcee0d9fea28a6023c990788af3f05ce3d9aee747d792f33d9c544d",
       "files": 5
     },
     {
@@ -548,7 +548,7 @@
       "surface": "sdk-python-async",
       "model": "opus-5.5",
       "recordedAt": "2026-12-03T19:46:26.843Z",
-      "manifestSha256": "efe12d2abdff56fca0fab3e296cdf03475cdcc507b913b262c0679510b0d5aa9",
+      "manifestSha256": "b2f042c59b7c2e5424e23a247f38ce5f2855325dc4ab1b959ce324fdf72f7bc1",
       "files": 5
     },
     {
@@ -558,7 +558,7 @@
       "surface": "sdk-python-async",
       "model": "sonnet-5.5",
       "recordedAt": "2026-12-03T19:46:08.559Z",
-      "manifestSha256": "e5d43122b175e2fb35160a3f3030170ccffec4cf565a6bfef8e20beb0e820d88",
+      "manifestSha256": "ef14cfc651a7cb7119bea0af4a3cf7881b8f683301e86dc49948b50215b0c500",
       "files": 5
     },
     {
@@ -568,7 +568,7 @@
       "surface": "sdk-python-async",
       "model": "zai-glm-5.4",
       "recordedAt": "2026-12-03T19:50:31.659Z",
-      "manifestSha256": "671f74b078f902199131c7adfebcccee738106246d77615339cd7bd5971c41c0",
+      "manifestSha256": "4daabc16e28a31c57ab0238b6cea2f32df83244d9b9d33c99efb9bbfceebe355",
       "files": 5
     },
     {
@@ -578,7 +578,7 @@
       "surface": "sdk-python-sync",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-03T19:44:50.817Z",
-      "manifestSha256": "aad6b64aa33c20d46fb41b1c2c0726b1c018d58b046639291d8426ef165d1864",
+      "manifestSha256": "0357c18392e16490e1c18b7656773965dbff5d302a608a3691fa8095d553f485",
       "files": 5
     },
     {
@@ -588,7 +588,7 @@
       "surface": "sdk-python-sync",
       "model": "gemini-4-argon",
       "recordedAt": "2026-12-04T11:06:03.333Z",
-      "manifestSha256": "e03d379df602e61c18bc976186ecbcbd321eefba0ccd0497f56172c3597cc120",
+      "manifestSha256": "151bfef7c0992c87cce9152dcaaee6fb87b3dcd02794c1c851bcf480204b451c",
       "files": 5
     },
     {
@@ -598,7 +598,7 @@
       "surface": "sdk-python-sync",
       "model": "gemini-4-neon",
       "recordedAt": "2026-12-04T11:02:39.548Z",
-      "manifestSha256": "e17a3bf930b2e34dd90ca065ce88ca8d99c105a8c482d974b3cee55893d082c0",
+      "manifestSha256": "d139bcf804fee3244da6cbc5addfe4d16fab705b73142acda28cd3f75ae508e3",
       "files": 6
     },
     {
@@ -608,7 +608,7 @@
       "surface": "sdk-python-sync",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-03T19:43:57.521Z",
-      "manifestSha256": "4e92ace45bbac9db13200c0f8230e773ea9a3eb824433985d67306d92a7cb37c",
+      "manifestSha256": "372acee9a3bee71c298fb387efe98aa5b11639a8680cb91632c2d880a129a8e5",
       "files": 5
     },
     {
@@ -618,7 +618,7 @@
       "surface": "sdk-python-sync",
       "model": "gpt-6.2-sol",
       "recordedAt": "2026-12-03T19:43:44.673Z",
-      "manifestSha256": "03afc016a4b832058db75951d8fcfad1282049503a01962810070ff961b78957",
+      "manifestSha256": "2808e5180e703a8242e2ef458a54f6c5ffdb276d94b7561bac1c086deef681e5",
       "files": 5
     },
     {
@@ -628,7 +628,7 @@
       "surface": "sdk-python-sync",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T08:48:21.170Z",
-      "manifestSha256": "cb7383f057127008354dd9ca2982506330462269f3b686142cfac92c8911e5f6",
+      "manifestSha256": "153424716dc6084ca2a243ede33cadfceb10665f66bf7ee2caef56bfdb3fc0cd",
       "files": 5
     },
     {
@@ -638,7 +638,7 @@
       "surface": "sdk-python-sync",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:41:13.969Z",
-      "manifestSha256": "98240bfec35b807a973edeeedc82c7bbc998f94d96288a7d01c747640c9b859c",
+      "manifestSha256": "19aec30095354d064fb42f4f1d6e1586af3ad79be0b25ec774b39035d6cb79a9",
       "files": 5
     },
     {
@@ -648,7 +648,7 @@
       "surface": "sdk-python-sync",
       "model": "kimi-3.1",
       "recordedAt": "2026-12-04T10:12:12.410Z",
-      "manifestSha256": "29e99104d10bf79c7507b3eb29dcfeae6c8141d3ee2704e2e8ff71e2cef27686",
+      "manifestSha256": "747888e04d71f8d19e366435c986b344fe49708c40a3497559eb903fd8d70ba2",
       "files": 5
     },
     {
@@ -658,7 +658,7 @@
       "surface": "sdk-python-sync",
       "model": "opus-5.5",
       "recordedAt": "2026-12-03T19:43:02.064Z",
-      "manifestSha256": "2ea6ffa9c2ef392d0ce20be7ec207dc0daac17a04d0edced5658a3340403f1ed",
+      "manifestSha256": "3c4c2071b69be8b922f0a7a5af4191c10d6037ca0ba54e7bc3fa7ce97fe3991d",
       "files": 5
     },
     {
@@ -668,7 +668,7 @@
       "surface": "sdk-python-sync",
       "model": "sonnet-5.5",
       "recordedAt": "2026-12-03T19:42:40.715Z",
-      "manifestSha256": "90560239458244c1c2755ac6faf0cc5d3cfa16d86e0c9cdaeaa243f0a6373950",
+      "manifestSha256": "a9b204a79a454f6631f30418188c3b50521e15c4fe993e8af947408cc2e71727",
       "files": 5
     },
     {
@@ -678,7 +678,7 @@
       "surface": "sdk-python-sync",
       "model": "zai-glm-5.4",
       "recordedAt": "2026-12-03T19:45:36.103Z",
-      "manifestSha256": "1a32858884d71e50d90c00809fb3ccdc3051da369eadbe48a0c0e0f3caf05b7a",
+      "manifestSha256": "8a11c84563669aa69ca58457acbef1502a8e4d3a905d3bc0e5caa280cf524016",
       "files": 5
     },
     {
@@ -688,7 +688,7 @@
       "surface": "sdk-typescript",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-03T19:42:29.281Z",
-      "manifestSha256": "48f5887a9a4b74d0f1e72203f42efcb416d14d10f2892a63cc7e843bc204ee85",
+      "manifestSha256": "9187dfc125c70548e55e214fe79748b4014fbe9c643466025590a2374c92c578",
       "files": 5
     },
     {
@@ -698,7 +698,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-argon",
       "recordedAt": "2026-12-04T11:03:24.449Z",
-      "manifestSha256": "e2a2c4e3c4c06dd0b1da42d697bde9516fbe2a0ce3f6a5d50f43b775561e9679",
+      "manifestSha256": "8e4e58af70edcb172766b82e758ddf1575a10b946f8c975b0d51a6e6d8688b7b",
       "files": 6
     },
     {
@@ -708,7 +708,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-neon",
       "recordedAt": "2026-12-04T11:02:20.033Z",
-      "manifestSha256": "c869aeeb5a6fc389c41074296599decf35fa3d8741fbad8877280d6208031cd6",
+      "manifestSha256": "7996ee21220e0e35bafe0dda7bacb3c15d33ccd9cfcfb675dfcda8527f03b871",
       "files": 6
     },
     {
@@ -718,7 +718,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-03T19:40:16.327Z",
-      "manifestSha256": "dfbe8f6a9ce5a675126fd0af13dad0734b55297a3dc2cf7d177e632af6fd5d87",
+      "manifestSha256": "4d00a6b3fb1243e91654aa44d009c05fc1f60d9826eb45f3eb39ddd55c1226cf",
       "files": 5
     },
     {
@@ -728,7 +728,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-sol",
       "recordedAt": "2026-12-03T19:39:42.066Z",
-      "manifestSha256": "38996a3fd9a7c22fb430a7c68d89b5b52fb5a1cbb546961bf4328a4426802d80",
+      "manifestSha256": "db67e9eba09419fa84b4146f330ac2cc96f259b5bf7fa7403989d878a2087044",
       "files": 5
     },
     {
@@ -738,7 +738,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T08:48:12.007Z",
-      "manifestSha256": "ae982d8bd5f55548a7c70a709cb6a3b101b4d1e9ab647d33ea4ab35ab98e1bd3",
+      "manifestSha256": "9977003ebadaed028b59b9a309173fae0813c6aa07694ae8ef112bd26b2e9a15",
       "files": 5
     },
     {
@@ -748,7 +748,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:39:44.698Z",
-      "manifestSha256": "a5e67ca67f8b4ff41d04d79db7c8a5a20bacad8668bc77de6fdd0c3e526c1b1e",
+      "manifestSha256": "4b81c0370bdaeb65b7951fb05123d60650b5ee02f73f99943e2fbd408047c94c",
       "files": 5
     },
     {
@@ -758,7 +758,7 @@
       "surface": "sdk-typescript",
       "model": "kimi-3.1",
       "recordedAt": "2026-12-04T08:49:31.737Z",
-      "manifestSha256": "83ebb730602d0d65bf705fe71d96f4cd15e19724301169f4e4d2e336d88ac182",
+      "manifestSha256": "278eb5504302db0bf71b79e5b669fc455a5ec16da235185840e2a6619b53eb37",
       "files": 5
     },
     {
@@ -768,7 +768,7 @@
       "surface": "sdk-typescript",
       "model": "opus-5.5",
       "recordedAt": "2026-12-03T19:39:29.878Z",
-      "manifestSha256": "2566eb01262d6e05850dc2f075896e53b58a84b8f20241f69da52f99caf6c31e",
+      "manifestSha256": "c931904cf0eb004fce94b6a10326dc2128e0c4874ddb46d8a914ee5c6b106476",
       "files": 5
     },
     {
@@ -778,7 +778,7 @@
       "surface": "sdk-typescript",
       "model": "sonnet-5.5",
       "recordedAt": "2026-12-03T19:39:49.720Z",
-      "manifestSha256": "a38785cff5c5a7bff713be1a228750922244c103aeb22908fedc7ba08ba580ad",
+      "manifestSha256": "ecf847493d5c544f82613c339ea7bb6fba10aba3a70f6c106142e21f3d2a66b7",
       "files": 5
     },
     {
@@ -788,7 +788,7 @@
       "surface": "sdk-typescript",
       "model": "zai-glm-5.4",
       "recordedAt": "2026-12-03T19:41:43.164Z",
-      "manifestSha256": "541850329980cff0b72446015775cab6966283d88a23ac11b5ef90baa1d772ed",
+      "manifestSha256": "6d3b34b39cc96a4788a7fabd5997c4172bb797e60cb73b12d3e3b2b8eed0656d",
       "files": 4
     },
     {
@@ -798,7 +798,7 @@
       "surface": "sdk-typescript",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-04T03:09:12.421Z",
-      "manifestSha256": "3c5967cef89d428fa7afef6af586ff8bd303ea836156bc4802e65411b372fd54",
+      "manifestSha256": "051b2c51b37613d2d8ca88344c7250c8ce841fc60b4de9008bbc8e705ab3e786",
       "files": 5
     },
     {
@@ -808,7 +808,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-argon",
       "recordedAt": "2026-12-04T11:12:38.620Z",
-      "manifestSha256": "4a7618239e9ad28132bddb186ebb503f2c41e96726653a5c41cb2a5f860b83b0",
+      "manifestSha256": "af35afcacb7ba8e427bc1fd463fcb3f2a6917b1a7021a2b731bd6b76de45bcdd",
       "files": 6
     },
     {
@@ -818,7 +818,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-neon",
       "recordedAt": "2026-12-04T11:12:06.556Z",
-      "manifestSha256": "170f6260035153e4381ed4eb64917e47c7de95d398b40667fef6dd500ac61536",
+      "manifestSha256": "19b889f5d6f02e32c2f22863bfb97aed3c776a37164219ad0b46915a537f58e4",
       "files": 6
     },
     {
@@ -828,7 +828,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-04T03:09:22.445Z",
-      "manifestSha256": "2dcbc81a5c51b0acd14d10ccaf7896522e9b915227faff649268921ee52d796d",
+      "manifestSha256": "1e9b500cdc2a94bbc901a4083a51f1530c31fce1d6628c497d7987acb9a5aed5",
       "files": 5
     },
     {
@@ -838,7 +838,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-sol",
       "recordedAt": "2026-12-04T03:08:57.004Z",
-      "manifestSha256": "2fa9b58700331f17e491fe957ef287fad9b3d4c68196ea6e316ce376018b73a2",
+      "manifestSha256": "4152868042d55d21e5485475e8ed68bcb38e9b5508b40d292230259b08aa3729",
       "files": 5
     },
     {
@@ -848,7 +848,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T08:59:28.773Z",
-      "manifestSha256": "6d4881fb4cba4b370aa7cfba36c94ce13a3e5effe46d0bab43a575279e0681c1",
+      "manifestSha256": "008950a70e9985e699b5fdfb776f3b5e45cbea2520aa56be394e447860fc3ee1",
       "files": 5
     },
     {
@@ -858,7 +858,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T03:08:56.494Z",
-      "manifestSha256": "76dcb8a3af3cfac18c43154c20ca21508faba4ba8278f21ca298ff1dba8456d2",
+      "manifestSha256": "f09245dac1f9889423bbfd94168d9d99d389e60a36145c25992e8baadb1743a9",
       "files": 5
     },
     {
@@ -868,7 +868,7 @@
       "surface": "sdk-typescript",
       "model": "kimi-3.1",
       "recordedAt": "2026-12-04T08:59:44.069Z",
-      "manifestSha256": "4ddee1144bde5366839c494b549d93391443b2a8da1256872c36b3e2a115b941",
+      "manifestSha256": "e3a07fd2f4992e97da55ca01ed2832a67b75bfc157760ce43a065bbd68391814",
       "files": 5
     },
     {
@@ -878,7 +878,7 @@
       "surface": "sdk-typescript",
       "model": "opus-5.5",
       "recordedAt": "2026-12-04T03:08:59.062Z",
-      "manifestSha256": "88d21fb6c3f66201cd915d2fa6ab00cc8b94813b372a7593e30294107dea96b7",
+      "manifestSha256": "04f16d21da3645a61b9a9de4b7312d8efccfe62d68dc1b3da355fb2f4489adbe",
       "files": 5
     },
     {
@@ -888,7 +888,7 @@
       "surface": "sdk-typescript",
       "model": "sonnet-5.5",
       "recordedAt": "2026-12-04T03:08:58.291Z",
-      "manifestSha256": "780b3e2322f4551ca53f659b9f6d814e8f0d5b7051ff71bfeac9d6d48dc1d876",
+      "manifestSha256": "e50938807e28975dcb2c2366c08f5b430e82db23980cf7b3002e4cb5c0ff85a6",
       "files": 5
     },
     {
@@ -898,7 +898,7 @@
       "surface": "sdk-typescript",
       "model": "zai-glm-5.4",
       "recordedAt": "2026-12-04T03:09:10.286Z",
-      "manifestSha256": "85f08af20c5f342c1c37d835019beb44590161ecc410baca62d6412fd412fbd6",
+      "manifestSha256": "2578e70c3fa6e0ab66ab6c48977fc5b944a38e4600983fcbd99325437603184c",
       "files": 5
     },
     {
@@ -908,7 +908,7 @@
       "surface": "sdk-typescript",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-03T19:55:57.022Z",
-      "manifestSha256": "bcde5242beaaa3f62690ba594c0780ed89e56455b3d9fdc3fec2612a3c8a4241",
+      "manifestSha256": "fba55eab26bcb1c6d9b5802eeec056f77b07957ffb0248ffcf194de094558c86",
       "files": 4
     },
     {
@@ -918,7 +918,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-argon",
       "recordedAt": "2026-12-04T11:10:34.919Z",
-      "manifestSha256": "1ce4938bccbb705abab42503495e525d362d91768b4e38d9f3fafd34fe591ca6",
+      "manifestSha256": "828449cb79ba6d5488d9f508bb53725b904b997ddf74b8f6cf4ac0394f8489d8",
       "files": 5
     },
     {
@@ -928,7 +928,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-neon",
       "recordedAt": "2026-12-04T11:10:27.475Z",
-      "manifestSha256": "90822db09cc031e9247af3da11dafe91b9a730030dc918a541c1cdbb0fb9a4e3",
+      "manifestSha256": "b191633f4b6f4913507cdd7cccff7e5426e8654b645759b71d78b4b43318cc37",
       "files": 5
     },
     {
@@ -938,7 +938,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-03T19:55:13.707Z",
-      "manifestSha256": "a70f2cba85bc766ac45f038ba7c4ee025dcc4ca3c6452bfaa0e70c917ff7bece",
+      "manifestSha256": "a445671989d1026497e2e79ef3d7a01ae8220bdacb477bbf159d8556b5afaca3",
       "files": 4
     },
     {
@@ -948,7 +948,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-sol",
       "recordedAt": "2026-12-03T19:54:59.865Z",
-      "manifestSha256": "4868fca7084f61f16006d778b6f9b6aabec913f69b2d1dd25b75df0d6f71b1c0",
+      "manifestSha256": "ae680ef41bc0fc42bc0fc429aa0ee197c16205eb59c2d7ecdb9b910619ea6d14",
       "files": 4
     },
     {
@@ -958,7 +958,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T08:57:08.297Z",
-      "manifestSha256": "2d81927ad7b6bd4caa2f0babd5bae774362de788c97402be2fd43c4f2054b493",
+      "manifestSha256": "b2173cb9751357c0f0153f1e9521572bdb239acd1da8c0352d4d8bc09c8f199a",
       "files": 4
     },
     {
@@ -968,7 +968,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:54:27.949Z",
-      "manifestSha256": "cdbae1bcf9a2e2f9db7b85b17ba24c36776522ececa4637794582e1956032f09",
+      "manifestSha256": "d874c20dfb5dd64e3e8e02d7665e47e5f55761f47302e239ec93c10dbfd68ddb",
       "files": 4
     },
     {
@@ -978,7 +978,7 @@
       "surface": "sdk-typescript",
       "model": "kimi-3.1",
       "recordedAt": "2026-12-04T08:57:57.715Z",
-      "manifestSha256": "bf87c44297edae05bbeb2c778c106814f71ed4bf8967ed0620c6dcff3d263c8a",
+      "manifestSha256": "26b5255847c28f00d2e885fa6dcab0908f8c6b1fde81b7bcd1ae02ef76d828e8",
       "files": 4
     },
     {
@@ -988,7 +988,7 @@
       "surface": "sdk-typescript",
       "model": "opus-5.5",
       "recordedAt": "2026-12-03T19:54:47.099Z",
-      "manifestSha256": "9a6b394a975997187399329e1166ad52d95996867e5ee671b47c6e735ca2cb16",
+      "manifestSha256": "f1e30702416562692ef7baa49991bc4af0752be727e72bd53bdc2a9d1d66167e",
       "files": 4
     },
     {
@@ -998,7 +998,7 @@
       "surface": "sdk-typescript",
       "model": "sonnet-5.5",
       "recordedAt": "2026-12-03T19:54:36.420Z",
-      "manifestSha256": "4434fcbdaa01495fe97fddb99278bd2c769e0d27da936b27a9006a550a962d93",
+      "manifestSha256": "c3b36985ff2e8f850cfe806e820c88072855d9d36d161bee757d15786112e48c",
       "files": 4
     },
     {
@@ -1008,7 +1008,7 @@
       "surface": "sdk-typescript",
       "model": "zai-glm-5.4",
       "recordedAt": "2026-12-03T19:56:00.272Z",
-      "manifestSha256": "35590f9da10a1fb02cb4389f5eb2b4755c91e6ce6f239210523f4a80426eabfa",
+      "manifestSha256": "87ed634a257a513c1e49f8f096c6e732b8878878f32c7400f1b3c1e51f86703a",
       "files": 4
     },
     {
@@ -1018,7 +1018,7 @@
       "surface": "sdk-typescript",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-03T19:56:31.924Z",
-      "manifestSha256": "661b6f93e46a50dec6598294ed4ff0d00ede0577083242b50fedd5a5fc031f71",
+      "manifestSha256": "29519b06d856207a05381a588f8d45b6bce0325a9721ff1ec27f9b93a41f9db4",
       "files": 4
     },
     {
@@ -1028,7 +1028,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-argon",
       "recordedAt": "2026-12-04T11:10:53.682Z",
-      "manifestSha256": "c7e5406bb3acbf9cf3efb0e4a96ef51c05bd68233ffd152f3e5a411bd0ff8bcb",
+      "manifestSha256": "1102211d986aaf2b3d1db907732ec9d88d59750525d31161afcdaad85f3e4c71",
       "files": 6
     },
     {
@@ -1038,7 +1038,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-neon",
       "recordedAt": "2026-12-04T11:10:42.810Z",
-      "manifestSha256": "b41b0c64492989e761954caf530456f0d37e926a760626722d65dca5e5bcd933",
+      "manifestSha256": "ed91f45bf1969cefd9f5fa4c8ff3e4669ad35be51caf9ce5869b4afa81b67382",
       "files": 6
     },
     {
@@ -1048,7 +1048,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-03T19:56:24.300Z",
-      "manifestSha256": "cb44fdac283caa1c932f8bd918119fc2d16dd5e4aa5634c78ea8adcded8be5de",
+      "manifestSha256": "6e87a51258baaebaa6d18717cc28b308a10b2655c082ab6e9acadf1f68b82a54",
       "files": 5
     },
     {
@@ -1058,7 +1058,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-sol",
       "recordedAt": "2026-12-03T19:56:32.773Z",
-      "manifestSha256": "5e6461e5287a8a8b8d595296f9b304365010fa18194870130fbf347ec95665be",
+      "manifestSha256": "15daea496dbf40189afd8f40fb17fa88c854106c51825fdb0ec40e3421f06630",
       "files": 4
     },
     {
@@ -1068,7 +1068,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T08:58:11.407Z",
-      "manifestSha256": "c454de649da1d3409f80904b0373300e7ac1216acec2ae56661d2d8c9bebc1d3",
+      "manifestSha256": "292e303d23683ebc1ed25216b57348fec62ca0b2a925598a066d1cdb08a39663",
       "files": 5
     },
     {
@@ -1078,7 +1078,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:56:02.807Z",
-      "manifestSha256": "b4920a9373e4e66592eb47b8fc547dc37e388c51fe75756707af7bf938f3cbeb",
+      "manifestSha256": "03e335ba89d911c8fa5403e40a5b47b60a48062a98e420747912d6239c2d8c39",
       "files": 4
     },
     {
@@ -1088,7 +1088,7 @@
       "surface": "sdk-typescript",
       "model": "kimi-3.1",
       "recordedAt": "2026-12-04T08:58:26.641Z",
-      "manifestSha256": "254c531cc37c2aaa46ed987fce65dcdc0fab9d88cc5fc88a2fbd0fe3941c4c35",
+      "manifestSha256": "ba09420cc0d3e13dfdfb4d8e027afd89164337eccb0e3dbaf14eba1b42a4141d",
       "files": 5
     },
     {
@@ -1098,7 +1098,7 @@
       "surface": "sdk-typescript",
       "model": "opus-5.5",
       "recordedAt": "2026-12-03T19:56:14.429Z",
-      "manifestSha256": "d5b04bc60096781fca018b6d5e627d3c03c4518f073a63f63e9d1dc30d6f719c",
+      "manifestSha256": "72dd407e830e2c4c61c19be199263c967ac036276afbfbac97e84024fbf67a6e",
       "files": 4
     },
     {
@@ -1108,7 +1108,7 @@
       "surface": "sdk-typescript",
       "model": "sonnet-5.5",
       "recordedAt": "2026-12-03T19:56:13.370Z",
-      "manifestSha256": "91166608a67bfa4d968a1b3657fcb039727e09d085667185fc2d27eda5af233f",
+      "manifestSha256": "1fcdd04e6b82db81e2b08ce1f09d0c8b188aefe17192e2b3acd080799b172bcb",
       "files": 5
     },
     {
@@ -1118,7 +1118,7 @@
       "surface": "sdk-typescript",
       "model": "zai-glm-5.4",
       "recordedAt": "2026-12-03T19:56:40.650Z",
-      "manifestSha256": "b717ebe203f2404a8b577bc8454260973c2d34d3dcccac4a582ac5bca25bc8c6",
+      "manifestSha256": "459de5ac834d857fd261e77083371799af5d66b877cf9dc1e320ddd529983d40",
       "files": 4
     },
     {
@@ -1128,7 +1128,7 @@
       "surface": "sdk-typescript",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-03T19:57:21.484Z",
-      "manifestSha256": "cc32e6879e9f8eafec3b8ab5d01591f6cb265265d290098ae97e26bfb4611789",
+      "manifestSha256": "6d56a49fd8d868ad59f9acd088002a677e05b0253c0b2a02a36c0448ce06ef87",
       "files": 4
     },
     {
@@ -1138,7 +1138,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-argon",
       "recordedAt": "2026-12-04T11:11:27.464Z",
-      "manifestSha256": "1357fb1088e14f7f6e89b2f7edca698e6555ad78df2803108af3f481d358c3c8",
+      "manifestSha256": "ce57e708c6945b8b737a7656ddadacdb83c1784fa5c7af0e0ffdcb6b16ce19fd",
       "files": 5
     },
     {
@@ -1148,7 +1148,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-neon",
       "recordedAt": "2026-12-04T11:11:12.958Z",
-      "manifestSha256": "aba3512d63ea4e67fef0ee2a6f4adb4374d7e92ba9c9b0cde8a778d2853ddfcb",
+      "manifestSha256": "ffd3fcd3b79595eeace229b2699dec812c291dd2c66b5c2c8638ea82bb197df7",
       "files": 5
     },
     {
@@ -1158,7 +1158,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-03T19:57:20.811Z",
-      "manifestSha256": "e66037ef85931cfcf0801a2eafad5c2f0987d16d3aab9d577ce57b1061485504",
+      "manifestSha256": "d8fec41162db495ee2a055c08698f8cff630c57de7f23272004a3652dd64d895",
       "files": 4
     },
     {
@@ -1168,7 +1168,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-sol",
       "recordedAt": "2026-12-03T19:57:17.232Z",
-      "manifestSha256": "6f20551d5f714eec4d86b2503d2cfafbeb15a8923d7849625de852f92904d34a",
+      "manifestSha256": "76883699e8a2943b2cf436a4d337d3fb640a8fca7b8e473205c27d67be9b3b82",
       "files": 4
     },
     {
@@ -1178,7 +1178,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T08:58:49.517Z",
-      "manifestSha256": "f14b611afd676bc4bf2e7ab2a484815f324a7c8df213344a00b59a99d454b8e4",
+      "manifestSha256": "ffb0f5cf24d83f32a135b947f3fd7c884e5d242fe6a0332a33d9430b5576575f",
       "files": 4
     },
     {
@@ -1188,7 +1188,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:57:07.597Z",
-      "manifestSha256": "c0f90df9ca7c0217dac00d0374edbf38c2486df49b7b6b30991307d8e97a05d9",
+      "manifestSha256": "0d75b15d1e1af58696da5c8c8ca59bec0ede22b3a76880c4adb1d62aa8211c97",
       "files": 4
     },
     {
@@ -1198,7 +1198,7 @@
       "surface": "sdk-typescript",
       "model": "kimi-3.1",
       "recordedAt": "2026-12-04T08:59:04.910Z",
-      "manifestSha256": "b00c4ec000a1b699e48fefa884884ee8b602d5277ba849ec8f82fdddd661dc85",
+      "manifestSha256": "298c96a8d560c6ff44365903af3c496d960ef1ae43ff55d26731c014a9224321",
       "files": 4
     },
     {
@@ -1208,7 +1208,7 @@
       "surface": "sdk-typescript",
       "model": "opus-5.5",
       "recordedAt": "2026-12-03T19:57:12.729Z",
-      "manifestSha256": "2396a40cd6351e42983538f07c3cef7ebbb8f6a4e8af4e487551b88f95f1e052",
+      "manifestSha256": "f44c1153fbcc0c5db05b2be3eebd832f4e528e7c3f0f807cf8fce80539fba018",
       "files": 4
     },
     {
@@ -1218,7 +1218,7 @@
       "surface": "sdk-typescript",
       "model": "sonnet-5.5",
       "recordedAt": "2026-12-03T19:57:10.074Z",
-      "manifestSha256": "fcfc9165b5f4b65b16cb0b884e8ff113705a5cbb8310759210c498bf514255c0",
+      "manifestSha256": "98bcc070e7c20e610750a157d6ae1ee6e480fd59cf120e7a9c446d606ecb7904",
       "files": 4
     },
     {
@@ -1228,7 +1228,7 @@
       "surface": "sdk-typescript",
       "model": "zai-glm-5.4",
       "recordedAt": "2026-12-03T19:57:26.717Z",
-      "manifestSha256": "491092207cc500aecf9e2fc2742eb585770251a5b89a1b95425be675546cf0e4",
+      "manifestSha256": "9ece43a050874cbd6ea720074defaba986a604115d905270a26773f078497c4c",
       "files": 4
     },
     {
@@ -1238,7 +1238,7 @@
       "surface": "sdk-python-async",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:59:24.928Z",
-      "manifestSha256": "f1350812654ceb18134062a85cd4021918011fd94c43a3569957c8a54ddce8d7",
+      "manifestSha256": "29f5e67c2ceaf1385836a61277e5f599a16742b9ef4e0dc78ff84d9e1ba5c6c4",
       "files": 4
     },
     {
@@ -1248,7 +1248,7 @@
       "surface": "sdk-python-async",
       "model": null,
       "recordedAt": "2026-12-03T19:38:34.125Z",
-      "manifestSha256": "2e566fdbba1b1264844794a7928704187bfcf83985c0a7edab1fd2daf1ace32f",
+      "manifestSha256": "b38fc09b3bd3867fe10423bfb1f5008c0e4ea912c8afe4147ec15707c526ea2d",
       "files": 3
     },
     {
@@ -1258,7 +1258,7 @@
       "surface": "sdk-python-sync",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:59:16.090Z",
-      "manifestSha256": "eea660b595f59cb66cd0969440c3ba6675ff6603318f4e510f25fc560318c611",
+      "manifestSha256": "3eab5bce7b772846a1cbba55b634ff979256b60098811eff54a2f1969e28ecd2",
       "files": 4
     },
     {
@@ -1268,7 +1268,7 @@
       "surface": "sdk-python-sync",
       "model": null,
       "recordedAt": "2026-12-03T19:38:32.444Z",
-      "manifestSha256": "d6cf62ffd1fcee27fb5a4dcf233482b3e76b4d732ba3ccd89a1ca4a96336e55d",
+      "manifestSha256": "290dadb2a572f28aa84600b813687c19f6e10c65f6478af78d8954373badb224",
       "files": 3
     },
     {
@@ -1278,7 +1278,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:59:14.410Z",
-      "manifestSha256": "ccefe52bad9106c6f897baae257c1fa0955f10578ae6cc0cb7342a96ff210bf8",
+      "manifestSha256": "4453e81d5359b50f6b4d9d62d3abe5d2e82dc6017e432054a47f0d5abcd1add6",
       "files": 4
     },
     {
@@ -1288,7 +1288,7 @@
       "surface": "sdk-typescript",
       "model": null,
       "recordedAt": "2026-12-03T19:38:28.772Z",
-      "manifestSha256": "75a1a0406c586f8aff9ab3d00f156c72163cc7fc46285b4a037ac1b138f7c06d",
+      "manifestSha256": "9e508454433df0c591081233534f6e948cc73c0384c0a551b1fa5088c86b2b5e",
       "files": 3
     },
     {
@@ -1298,7 +1298,7 @@
       "surface": "sdk-python-async",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:59:06.046Z",
-      "manifestSha256": "b9918d88afe40cd82fb153fa4702306c66967fc3502649d02de530993ed54fe6",
+      "manifestSha256": "8288cb27ce18a28077c28196bd1df5805365f8615a33568b83b00588d86568fc",
       "files": 4
     },
     {
@@ -1308,7 +1308,7 @@
       "surface": "sdk-python-async",
       "model": null,
       "recordedAt": "2026-12-03T19:38:27.194Z",
-      "manifestSha256": "afcaf5a06ed3362cdadca7b90e69d559951bc1bad244feced72922c07f2b4103",
+      "manifestSha256": "2a59c8132b9a19c6c149063fadb69e778467a487bfb189a7f97f2a33243fadd5",
       "files": 3
     },
     {
@@ -1318,7 +1318,7 @@
       "surface": "sdk-python-sync",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:59:01.229Z",
-      "manifestSha256": "bae5db105102a9858b251d3bae08bf28c08e085a0a1d415fb31e48f84f684bf5",
+      "manifestSha256": "60ae39ccd838d5d4b763b7245e27b911d17c13c7241d417a89ee104fd645ff8d",
       "files": 4
     },
     {
@@ -1328,7 +1328,7 @@
       "surface": "sdk-python-sync",
       "model": null,
       "recordedAt": "2026-12-03T19:38:26.155Z",
-      "manifestSha256": "91adff7149eaf7becba043dd804ebb32f1ad0a48b046b5d57212c21766c8b962",
+      "manifestSha256": "ab8e37556017abb7844b33e044f748e20f877746ee10fbf041879b01c97bc461",
       "files": 3
     },
     {
@@ -1338,7 +1338,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:58:54.083Z",
-      "manifestSha256": "863e048f96c271ae0c2f9ced959a70f375e68eeddb9ddfc7a88327c46f7341e8",
+      "manifestSha256": "26236252fe161621a33539b21dc476035fbb884257e403d0c06582204ab6d5e5",
       "files": 4
     },
     {
@@ -1348,7 +1348,7 @@
       "surface": "sdk-typescript",
       "model": null,
       "recordedAt": "2026-12-03T19:38:20.604Z",
-      "manifestSha256": "1d7fb5e73f1d02179227e07e714c11057df324ba58d0c4ee86868f22f4c469b0",
+      "manifestSha256": "61258b9214a7e1644c8e1d8ec4b3999d8ce62ead81590393a7df0aa5a3f98d1c",
       "files": 3
     },
     {
@@ -1358,7 +1358,7 @@
       "surface": "sdk-python-async",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:58:56.747Z",
-      "manifestSha256": "94177ae95d06345ba6034e3c177220c644638ee2edb429b09e6ffbbb990dab10",
+      "manifestSha256": "fdc7bb2a50173464dca57f0f773b263dcca93cfec6144d2449332a6c09bdfeb3",
       "files": 4
     },
     {
@@ -1368,7 +1368,7 @@
       "surface": "sdk-python-async",
       "model": null,
       "recordedAt": "2026-12-03T19:38:23.421Z",
-      "manifestSha256": "9bb76c81c1daaf08b15454e20ad4c93b5637f9405982e5e4127d8d5859819389",
+      "manifestSha256": "2c01625a45029efc5c1ffba01eafaa34470ecc9fd116d14c6cafc84bac34acfa",
       "files": 3
     },
     {
@@ -1378,7 +1378,7 @@
       "surface": "sdk-python-sync",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:58:48.379Z",
-      "manifestSha256": "bd3b76523a78635e4227a40c4e0a201cd9dc0a8a17063ec5dc9c5ada728667a6",
+      "manifestSha256": "eb858d95e70fc181755dfbcdcb052bc40fb70044ed874dcebf743a3ca6ebe32d",
       "files": 4
     },
     {
@@ -1388,7 +1388,7 @@
       "surface": "sdk-python-sync",
       "model": null,
       "recordedAt": "2026-12-03T19:38:25.386Z",
-      "manifestSha256": "4ddd937c2c27688284c4fd1669e8b6160f1091fe7103c1e008e37fc0f52df7a3",
+      "manifestSha256": "779667d945e3bee56ef97e3f86f6d94234cfaacf9b3f50e569cb21a2a3e4fae3",
       "files": 3
     },
     {
@@ -1398,7 +1398,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:58:44.687Z",
-      "manifestSha256": "0d1b5ab50d888d3164884e4f409eb13b4213d97a9578d19572f33efb21e79695",
+      "manifestSha256": "13ed5cac48c8a2f55467a500c5d7f21d15ff2a86c00482f2d699cb3ade0aea24",
       "files": 4
     },
     {
@@ -1408,7 +1408,7 @@
       "surface": "sdk-typescript",
       "model": null,
       "recordedAt": "2026-12-03T19:38:17.292Z",
-      "manifestSha256": "d7899aca406ad3a38d402791279f4c3658f61b1a63ae6c58d5b98aa87fff2a00",
+      "manifestSha256": "ca79c05660bfe38ec8b8fde4fa340068c2f07f46011cd77ddb50afecd4ef27b2",
       "files": 3
     },
     {
@@ -1418,7 +1418,7 @@
       "surface": "sdk-typescript",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-03T19:57:02.127Z",
-      "manifestSha256": "b2192debf1c94222abb8a25523b7938be05ab27ad7dde2c02bebba0b61b192d7",
+      "manifestSha256": "1f7f21b6fdd3ff2db85037643f2d13ae14039ff34772ebc987e72a5035cf8cae",
       "files": 4
     },
     {
@@ -1428,7 +1428,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-argon",
       "recordedAt": "2026-12-04T11:11:12.480Z",
-      "manifestSha256": "39ac9f2c56b7276b386fbe2fa7c0e4b627dc70aa5b0997208c72bba937a908a6",
+      "manifestSha256": "23951a65764056022febdb00730cf3b3350c82a7ed0586f8d0318c3d734c53a7",
       "files": 5
     },
     {
@@ -1438,7 +1438,7 @@
       "surface": "sdk-typescript",
       "model": "gemini-4-neon",
       "recordedAt": "2026-12-04T11:11:02.514Z",
-      "manifestSha256": "8195ff7830c3a51292c8c0ca9298d81c9f0bf3c69a8cee4bd94b18ea43f370e1",
+      "manifestSha256": "c3053d325453b3d026ab446befeb32e8c4c77fb57a641d037f39c7ce47db522f",
       "files": 5
     },
     {
@@ -1448,7 +1448,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-03T19:57:01.024Z",
-      "manifestSha256": "de154e0d1e04ccb58d390b35547b6d7e8ac0ea6c17970ef47cabaa4de4c7781d",
+      "manifestSha256": "9a734b59afbd2c0ead07cafd219f925bf89f1fd6ee80a3e6c8268d28e9cfb751",
       "files": 4
     },
     {
@@ -1458,7 +1458,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-sol",
       "recordedAt": "2026-12-03T19:56:51.523Z",
-      "manifestSha256": "2776108eb5e1b7f8fd344110b5558e0ec4e070b903544ddc68341bb7ebfd99c9",
+      "manifestSha256": "cc6557715719662108eb05b8f364917c989d3702d4305ff6f0fcd684b32d3fab",
       "files": 4
     },
     {
@@ -1468,7 +1468,7 @@
       "surface": "sdk-typescript",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T08:58:40.379Z",
-      "manifestSha256": "8a03353140b3889ed510297584d750f20a45d5099a6585f574eb75c4f8845189",
+      "manifestSha256": "e21600191bbd990e5daf0d94c7ab7b4ac223dded24bd4e619a11705767d4ead5",
       "files": 4
     },
     {
@@ -1478,7 +1478,7 @@
       "surface": "sdk-typescript",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-03T19:56:41.238Z",
-      "manifestSha256": "47d60752146b69033fb227362927bf7d2d4d44c91df28fb624d55a5c41669311",
+      "manifestSha256": "e81e5d2a7449c70501b91a125f696202b04d72fe5a0994c5997b0e4073310e14",
       "files": 4
     },
     {
@@ -1488,7 +1488,7 @@
       "surface": "sdk-typescript",
       "model": "kimi-3.1",
       "recordedAt": "2026-12-04T08:58:50.538Z",
-      "manifestSha256": "0759a8f889a0bac740ab757ef2448024830adc5910d67324defdedc971065f60",
+      "manifestSha256": "3a3b1a1dbec853a2a3da3af12d0108f71ae09221c0b49e06f603d6a6c3b88d67",
       "files": 4
     },
     {
@@ -1498,7 +1498,7 @@
       "surface": "sdk-typescript",
       "model": "opus-5.5",
       "recordedAt": "2026-12-03T19:56:51.962Z",
-      "manifestSha256": "2e798377c1a7911734f7fcb5baf54789396d0468c22324ef51aa838ab75d45a5",
+      "manifestSha256": "56db29d21ae89595c478e60af49f8bfd529d1e1cf5696f672a2da0c7a79e3201",
       "files": 4
     },
     {
@@ -1508,7 +1508,7 @@
       "surface": "sdk-typescript",
       "model": "sonnet-5.5",
       "recordedAt": "2026-12-03T19:56:48.039Z",
-      "manifestSha256": "6c71bce0316259cbdfd5ce577cd3f8991d73c0552ab2b32b009a68b1728dc096",
+      "manifestSha256": "9eb5455b0b3b4e93353590108c2d65309fa507ab75c74053eb717d54ec0262e4",
       "files": 4
     },
     {
@@ -1518,7 +1518,7 @@
       "surface": "sdk-typescript",
       "model": "zai-glm-5.4",
       "recordedAt": "2026-12-03T19:57:00.483Z",
-      "manifestSha256": "3312360a8edf8e5108464b7c813173a247146c85f121b62a44dcbfc4a87a9e0d",
+      "manifestSha256": "286ab2ff499a580ef3d63c277bbcebbaaedd97c7769a8aeac3a59026f0aa4de8",
       "files": 4
     }
   ]

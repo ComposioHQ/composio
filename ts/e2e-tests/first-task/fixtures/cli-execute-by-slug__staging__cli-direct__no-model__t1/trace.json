@@ -1,18 +1,1 @@
-{
-  "events": [
-    {
-      "type": "tool",
-      "turn": 1,
-      "callId": "execute-by-slug-1",
-      "name": "shell",
-      "arguments": {
-        "command": "composio execute HACKERNEWS_GET_ITEM --data '{\"id\":8863}'"
-      },
-      "outcome": "executed",
-      "exitCode": 0,
-      "result": "…8928,\n      9125,\n      8998,\n      8901,\n      8902,\n      8907,\n      8894,\n      8870,\n      8878,\n      8980,\n      8934,\n      8943,\n      8876\n    ],\n    \"score\": 104,\n    \"time\": 1175714200,\n    \"title\": \"My YC app: Dropbox - Throw away your USB drive\",\n    \"type\": \"story\",\n    \"url\": \"http://www.getdropbox.com/u/2/screencast.html\"\n  },\n  \"error\": null,\n  \"logId\": \"log_y5KQOdabvCPc\"\n}",
-      "resultBytes": 753,
-      "ms": 2383
-    }
-  ]
-}
+{"events":[{"type":"tool","turn":1,"callId":"execute-by-slug-1","name":"shell","arguments":{"command":"composio execute HACKERNEWS_GET_ITEM --data '{\"id\":8863}'"},"outcome":"executed","exitCode":0,"result":"…8928,\n      9125,\n      8998,\n      8901,\n      8902,\n      8907,\n      8894,\n      8870,\n      8878,\n      8980,\n      8934,\n      8943,\n      8876\n    ],\n    \"score\": 104,\n    \"time\": 1175714200,\n    \"title\": \"My YC app: Dropbox - Throw away your USB drive\",\n    \"type\": \"story\",\n    \"url\": \"http://www.getdropbox.com/u/2/screencast.html\"\n  },\n  \"error\": null,\n  \"logId\": \"log_y5KQOdabvCPc\"\n}","resultBytes":753,"ms":2383}]}
