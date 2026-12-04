@@ -1,0 +1,252 @@
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> recordings/fixtures/wallet-exhausted.sh
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> recordings/fixtures/wallet-exhausted.sh
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted Instant wallet
+> recordings/fixtures/wallet-exhausted.sh
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:62243/Acme%20E2E/~/connect/team/budget?add-funds=true
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:62243/Acme%20E2E/~/connect/team/budget?add-funds=true
+RUN_LOG_FILE=/tmp/composio-run-artifacts-4cU9xW/run.log
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:62243/Acme%20E2E/~/connect/team/budget?add-funds=true
+RUN_LOG_FILE=/tmp/composio-run-artifacts-oC9IKp/run.log
+Composio proxy request failed with status 402: Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+Open: https://localhost:62243/Acme%20E2E/~/connect/team/budget?add-funds=true
+│
+■  [SLACK_SEND_MESSAGE] Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+■  [GITHUB_GET_THE_AUTHENTICATED_USER] Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://localhost:62243/Acme%20E2E/~/connect/team/budget?add-funds=true
+│
+│  Parallel execute completed: 0/2 successful
+Wallet balance is exhausted. Add credits to resume Instant tool calls.
+Add credits to the wallet of the "Acme E2E" workspace, then retry.
+────────────────────────────────────────────────────────────────────────────────

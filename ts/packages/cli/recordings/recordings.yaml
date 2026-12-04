@@ -156,6 +156,14 @@ recordings:
             --user-id jkomyno \
           | jq
 
+    # Replayed against the CLI suite's fake backend (`fixtures/wallet-exhausted-backend.ts`), which
+    # answers Apollo's exhausted-wallet refusal, so the demo needs no funded workspace.
+    - name: wallet-exhausted
+      description: Recover from an exhausted Instant wallet
+      command: "recordings/fixtures/wallet-exhausted.sh"
+      sleepAfterEnter: 8s
+      height: 950
+
     - name: list-toolkit-gmail
       description: List tools in a toolkit
       command: "composio manage tools list --toolkits gmail"
