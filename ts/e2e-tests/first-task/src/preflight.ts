@@ -133,6 +133,14 @@ export interface CliReleaseData {
   readonly checksumLine: string | null;
 }
 
+/** GitHub's REST quota for this IP (`core`), as `GET /rate_limit` reports it. */
+export interface GithubApiQuota {
+  readonly limit: number;
+  readonly remaining: number;
+  /** When the quota refills, ISO-8601. */
+  readonly resetAt: string;
+}
+
 export interface HostsData {
   readonly hosts: ReadonlyArray<HostPreflight>;
   readonly plugins: ReadonlyArray<{
@@ -140,6 +148,11 @@ export interface HostsData {
     readonly repository: string;
     readonly head: string | null;
   }>;
+  /**
+   * The quota left for the cells whose setup calls GitHub's API (`spendsGithubApi`); null when
+   * none was examined or GitHub did not say. Absent from reports written before it existed.
+   */
+  readonly githubApi?: GithubApiQuota | null;
 }
 
 export interface PreflightReport {
@@ -911,6 +924,47 @@ const checkCliRelease: Effect.Effect<Checked<CliReleaseData>, never, Services> =
   }
 );
 
+/**
+ * True for the cells whose published setup asks GitHub's API for a release without a token:
+ * `composio setup --target claude` fetches the release that carries the Claude Code skill.
+ * Every other request a cell would make to that API is kept away (see `createLayout`).
+ */
+export const spendsGithubApi = (host: HostId, condition: HostCondition): boolean =>
+  host === 'claude' && condition === 'plugin';
+
+/** Requests kept back from the quota for retries and for anything else on this IP. */
+export const GITHUB_API_MARGIN = 2;
+
+const RateLimit = Schema.Struct({
+  resources: Schema.Struct({
+    core: Schema.Struct({ limit: Schema.Number, remaining: Schema.Number, reset: Schema.Number }),
+  }),
+});
+
+/**
+ * GitHub's anonymous REST quota for this IP. `/rate_limit` itself spends none of it. Null
+ * when GitHub did not answer with one.
+ */
+export const githubApiQuota: Effect.Effect<GithubApiQuota | null, never, HttpClient.HttpClient> =
+  request(
+    HttpClientRequest.get('https://api.github.com/rate_limit').pipe(
+      HttpClientRequest.setHeader('accept', 'application/vnd.github+json'),
+      HttpClientRequest.setHeader('user-agent', 'first-task-preflight')
+    )
+  ).pipe(
+    Effect.map(answer => {
+      const core = answer.status === 200 ? read(RateLimit, answer.body)?.resources.core : null;
+      return core == null
+        ? null
+        : {
+            limit: core.limit,
+            remaining: core.remaining,
+            resetAt: new Date(core.reset * 1000).toISOString(),
+          };
+    }),
+    Effect.orElseSucceed(() => null)
+  );
+
 const checkHosts = (scope: PreflightScope): Effect.Effect<Checked<HostsData>, never, Services> =>
   Effect.gen(function* () {
     const pairs =
@@ -952,7 +1006,11 @@ const checkHosts = (scope: PreflightScope): Effect.Effect<Checked<HostsData>, ne
         ),
       { concurrency: 2 }
     );
-    const data: HostsData = { hosts, plugins };
+    const githubApi = pairs.some(pair => spendsGithubApi(pair.host, pair.condition))
+      ? yield* githubApiQuota
+      : null;
+    const githubSpent = githubApi !== null && githubApi.remaining <= GITHUB_API_MARGIN;
+    const data: HostsData = { hosts, plugins, githubApi };
     const summary = hosts
       .map(
         host =>
@@ -963,9 +1021,19 @@ const checkHosts = (scope: PreflightScope): Effect.Effect<Checked<HostsData>, ne
       .concat(
         plugins.map(plugin => `${plugin.repository}@${plugin.head?.slice(0, 12) ?? 'unreachable'}`)
       )
+      .concat(
+        githubApi === null
+          ? []
+          : [
+              `GitHub API quota ${githubApi.remaining}/${githubApi.limit}, refills at ${githubApi.resetAt}${
+                githubSpent ? ' (too low for claude/plugin setup)' : ''
+              }`,
+            ]
+      )
       .join('; ');
     return hosts.every(host => host.blocked.length === 0) &&
-      plugins.every(plugin => plugin.head !== null)
+      plugins.every(plugin => plugin.head !== null) &&
+      !githubSpent
       ? ok(summary, data)
       : failed(summary, data);
   });
@@ -1068,10 +1136,20 @@ export interface GateCase {
 /**
  * What a preflight result means for one planned cell: the block it earns, or null. Only the
  * cells a failed check actually affects are blocked.
+ *
+ * One gate serves one batch and is asked once per cell as the cell starts. It counts the
+ * cells it lets through whose setup spends GitHub's API quota, and blocks the rest once the
+ * quota the preflight saw (less `GITHUB_API_MARGIN`) is used up: their setup would fail on
+ * GitHub's rate limit after the host and the CLI were already installed.
  */
-export const gateFor =
-  (report: PreflightReport, caseOf: (caseId: string) => GateCase | undefined) =>
-  (cell: PlannedCell): BlockInfo | null => {
+export const gateFor = (
+  report: PreflightReport,
+  caseOf: (caseId: string) => GateCase | undefined
+): ((cell: PlannedCell) => BlockInfo | null) => {
+  const quota = report.hosts.data?.githubApi ?? null;
+  let githubAllowance =
+    quota === null ? Number.POSITIVE_INFINITY : Math.max(0, quota.remaining - GITHUB_API_MARGIN);
+  const gate = (cell: PlannedCell): BlockInfo | null => {
     const kase = caseOf(cell.case.id);
     const needsBackend = cell.surface.kind !== 'host' || cell.case.composioLogin !== 'absent';
 
@@ -1182,9 +1260,21 @@ export const gateFor =
           evidence: `requested ID ${hostModel.requestedId ?? 'none'}`,
         };
       }
+      if (quota !== null && spendsGithubApi(surface.host, surface.condition)) {
+        if (githubAllowance <= 0) {
+          return {
+            reason: 'environment-unreachable',
+            detail: `GitHub's anonymous API quota for this IP is too low for ${surface.host}/${surface.condition} setup, which fetches a release from it; it refills at ${quota.resetAt}`,
+            evidence: `GET api.github.com/rate_limit at ${report.generatedAt}: ${quota.remaining} of ${quota.limit} left, ${GITHUB_API_MARGIN} kept back, the rest given to earlier cells of this batch`,
+          };
+        }
+        githubAllowance -= 1;
+      }
     }
     return null;
   };
+  return gate;
+};
 
 /** The judge model's config, for callers that scope a preflight to what a batch needs. */
 export const judgeModelLabel = (): string | null =>

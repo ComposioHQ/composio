@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as BunServices from '@effect/platform-bun/BunServices';
@@ -16,6 +17,7 @@ import {
   createLayout,
   hostsCacheRoot,
   installCli,
+  packageRoot,
   releaseArchiveName,
   releaseFacts,
 } from '../src/hosts/home';
@@ -26,7 +28,7 @@ import type { HostError } from '../src/services';
 const claude = firstTaskConfig.hosts.find(host => host.id === 'claude') as HostConfig;
 const { installer, releaseTag } = firstTaskConfig.cli;
 const VERSION = releaseTag.replace(/^.*@/, '');
-const CELLS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map(
+const CELLS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'].map(
   name => `hosts-test-setup-${name}`
 );
 /** The executable the stand-in release publishes, which is also what a faithful installer leaves. */
@@ -144,10 +146,16 @@ describe("Composio's published setup failing is a product failure", () => {
   test('a finished run keeps its logs and gives its home back', async () => {
     const result = await install('j', { installer: installing(RELEASED_BODY) });
     if (result._tag !== 'Success') throw new Error('setup j was expected to succeed');
-    const run = result.success.binaryPath.replace(/\/home\/\.composio\/composio$/, '');
-    expect(run.startsWith(`${hostsCacheRoot}/hosts-test-setup-j/`)).toBe(true);
-    expect(await readdir(run)).toEqual(['logs']);
-    expect(await readdir(`${run}/logs`)).toEqual(['composio-installer.log']);
+    const root = result.success.binaryPath.replace(/\/home\/\.composio\/composio$/, '');
+    // The run happened outside the repository, and its home is gone.
+    expect(root.startsWith(packageRoot)).toBe(false);
+    expect(existsSync(root)).toBe(false);
+    // Its logs were kept under .cache, in a directory of the same run name.
+    const runs = await readdir(`${hostsCacheRoot}/hosts-test-setup-j`);
+    expect(runs).toEqual([root.slice(root.lastIndexOf('/') + 1)]);
+    const kept = `${hostsCacheRoot}/hosts-test-setup-j/${runs[0]}`;
+    expect(await readdir(kept)).toEqual(['logs']);
+    expect(await readdir(`${kept}/logs`)).toEqual(['composio-installer.log']);
   });
 
   test('the installer exits non-zero', async () => {
@@ -158,6 +166,14 @@ describe("Composio's published setup failing is a product failure", () => {
     expect(block).toMatchObject({ step: 'composio-installer', publishedSetup: true });
     expect(block?.observed).toContain('exited 3');
     expect(block?.evidence).toContain('unsupported platform');
+  });
+
+  test("the installer finds the CLI's update check already done", async () => {
+    // A cell's first `composio` command would otherwise ask GitHub for the release list.
+    const result = await install('l', {
+      installer: `test -f "$HOME/.composio/update-check.json" || exit 9\n${installing(RELEASED_BODY)}`,
+    });
+    expect(result._tag).toBe('Success');
   });
 
   test('the installer exits 0 and leaves no binary', async () => {
@@ -241,6 +257,20 @@ describe('the harness failing during setup stays blocked', () => {
     });
     expect(publishedSetupFailureOf(error)).toBeNull();
     expect(hostBlockOf(error)).toMatchObject({ step: 'composio-installer-network' });
+    expect(blockFromHostError(error).reason).toBe('environment-unreachable');
+  });
+
+  test("GitHub's API refused the release on its rate limit", async () => {
+    const error = await failureOf('k', {
+      installer: [
+        installing(RELEASED_BODY),
+        'echo "Composio setup was unsuccessful. Installing the Claude Code CLI skill failed: Release @composio/cli@0.6.5 not found (HTTP 403)." >&2',
+        'echo "error: Composio CLI was installed, but agent plugin setup failed." >&2',
+        'exit 1',
+      ].join('\n'),
+    });
+    expect(publishedSetupFailureOf(error)).toBeNull();
+    expect(hostBlockOf(error)).toMatchObject({ step: 'composio-installer-github-rate-limit' });
     expect(blockFromHostError(error).reason).toBe('environment-unreachable');
   });
 
