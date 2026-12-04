@@ -6,7 +6,17 @@
  * a pull request sees.
  */
 import { describe, expect, test } from 'bun:test';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as BunServices from '@effect/platform-bun/BunServices';
@@ -44,7 +54,8 @@ const lookupRow = rowIds.find(
     rowId.includes('__no-model__')
 );
 /** A bundle with model turns, tool calls and a judge turn. */
-const modelRow = rowIds.find(rowId => !rowId.includes('__no-model__'));
+// An SDK row: its model and judge are both recorded, which every fault below needs.
+const modelRow = rowIds.find(rowId => rowId.includes('__sdk-') && !rowId.includes('__no-model__'));
 
 interface FixtureFile {
   fixtures: Array<{
@@ -673,7 +684,18 @@ describe('the command line in replay mode', () => {
   test(
     'exits non-zero when no row was executed, and names host rows with no bundle as not recorded',
     () => {
-      const ran = replayCli(packageCopy(), ['--surface', 'host']);
+      // A copy with no host bundle, so every host row is one with nothing recorded.
+      const copy = packageCopy();
+      const fixtures = join(copy, firstTaskConfig.recording.fixturesDir);
+      const index = JSON.parse(readFileSync(join(fixtures, INDEX_FILE), 'utf8')) as {
+        bundles: Array<unknown>;
+      };
+      index.bundles = index.bundles.filter(entry => !JSON.stringify(entry).includes('__host-'));
+      for (const name of readdirSync(fixtures).filter(name => name.includes('__host-'))) {
+        rmSync(join(fixtures, name), { recursive: true, force: true });
+      }
+      writeFileSync(join(fixtures, INDEX_FILE), `${JSON.stringify(index, null, 2)}\n`);
+      const ran = replayCli(copy, ['--surface', 'host']);
       expect(ran.summary.rows.length).toBeGreaterThan(0);
       expect(ran.summary.rows.every(row => row.status === 'blocked')).toBe(true);
       expect(ran.summary.rows.some(row => row.blocked === 'no-recording')).toBe(true);

@@ -85,9 +85,10 @@ describe('committed replay bundles', () => {
       if (row.surface.kind === 'sdk') {
         expect(row.artifacts.connectedAccountsBefore).toBe('0');
         expect(new URL(row.artifacts.effectiveBaseUrl ?? '').hostname).toBe('127.0.0.1');
-      } else {
-        expect(row.surface.kind).toBe('cli-direct');
+      } else if (row.surface.kind === 'cli-direct') {
         expect(row.artifacts.cliReplayDependencies).toContain('recorded cassettes');
+      } else {
+        expect(row.surface.kind).toBe('host');
       }
       expect(row.dependencies.backend).toBe('recorded');
       expect(row.dependencies.model).toBe(row.model === null ? 'none' : 'replayed');
