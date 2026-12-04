@@ -741,50 +741,34 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
         )
 
         def routing_execute(slug: str, arguments: t.Dict) -> t.Dict:
-            if slug == COMPOSIO_MULTI_EXECUTE_TOOL:
-                result = self._route_multi_execute(
-                    apply_before_execute(
-                        modifiers,
-                        tool=slug,
-                        toolkit="composio",
-                        arguments=arguments,
-                    ),
-                    tools_model,
+            is_batch = slug == COMPOSIO_MULTI_EXECUTE_TOOL
+            entry = None if is_batch else find_custom_tool(self._custom_tools_map, slug)
+            if not is_batch and entry is None:
+                assert_unambiguous_custom_tool_slug(self._custom_tools_map, slug)
+                return backend_execute(slug, arguments)
+
+            tool = entry.final_slug if entry is not None else slug
+            toolkit = (entry.toolkit or "custom") if entry is not None else "composio"
+            processed_arguments = apply_before_execute(
+                modifiers, tool=tool, toolkit=toolkit, arguments=arguments
+            )
+            if entry is None:
+                result = t.cast(
+                    ToolExecutionResponse,
+                    self._route_multi_execute(processed_arguments, tools_model),
                 )
-                return t.cast(
-                    t.Dict[str, t.Any],
-                    apply_after_execute(
-                        modifiers,
-                        tool=slug,
-                        toolkit="composio",
-                        response=t.cast(ToolExecutionResponse, result),
-                    ),
-                )
-            entry = find_custom_tool(self._custom_tools_map, slug)
-            if entry:
-                toolkit = entry.toolkit or "custom"
+            else:
                 result = execute_custom_tool(
                     entry,
-                    apply_before_execute(
-                        modifiers,
-                        tool=entry.final_slug,
-                        toolkit=toolkit,
-                        arguments=arguments,
-                    ),
+                    processed_arguments,
                     t.cast(SessionContextImpl, self._session_context),
                 )
-                return t.cast(
-                    t.Dict[str, t.Any],
-                    apply_after_execute(
-                        modifiers,
-                        tool=entry.final_slug,
-                        toolkit=toolkit,
-                        response=result,
-                    ),
-                )
-            assert_unambiguous_custom_tool_slug(self._custom_tools_map, slug)
-            # Non-multi-execute meta tools always go to backend
-            return backend_execute(slug, arguments)
+            return t.cast(
+                t.Dict[str, t.Any],
+                apply_after_execute(
+                    modifiers, tool=tool, toolkit=toolkit, response=result
+                ),
+            )
 
         return routing_execute
 
@@ -848,9 +832,6 @@ class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
                     remote_input,
                 )
             except exceptions.ToolInputRequiredError:
-                # An input request is not a per-tool failure: re-raise the original
-                # so the caller gets `input_requests` and `request_state`, and no
-                # local tool ran.
                 raise
             except Exception as error:
                 # A transport failure must not discard local results, so it is

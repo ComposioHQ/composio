@@ -560,48 +560,30 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
         )
 
         async def routing_execute(slug: str, arguments: t.Dict) -> t.Dict:
-            if slug == COMPOSIO_MULTI_EXECUTE_TOOL:
-                result = await self._route_multi_execute(
-                    apply_before_execute(
-                        modifiers,
-                        tool=slug,
-                        toolkit="composio",
-                        arguments=arguments,
-                    ),
-                    tools_model,
+            is_batch = slug == COMPOSIO_MULTI_EXECUTE_TOOL
+            entry = None if is_batch else find_custom_tool(self._custom_tools_map, slug)
+            if not is_batch and entry is None:
+                assert_unambiguous_custom_tool_slug(self._custom_tools_map, slug)
+                return await backend_execute(slug, arguments)
+
+            tool = entry.final_slug if entry is not None else slug
+            toolkit = (entry.toolkit or "custom") if entry is not None else "composio"
+            processed_arguments = apply_before_execute(
+                modifiers, tool=tool, toolkit=toolkit, arguments=arguments
+            )
+            if entry is None:
+                result = t.cast(
+                    ToolExecutionResponse,
+                    await self._route_multi_execute(processed_arguments, tools_model),
                 )
-                return t.cast(
-                    t.Dict[str, t.Any],
-                    apply_after_execute(
-                        modifiers,
-                        tool=slug,
-                        toolkit="composio",
-                        response=t.cast(ToolExecutionResponse, result),
-                    ),
-                )
-            entry = find_custom_tool(self._custom_tools_map, slug)
-            if entry:
-                toolkit = entry.toolkit or "custom"
-                result = await self._run_local(
-                    entry,
-                    apply_before_execute(
-                        modifiers,
-                        tool=entry.final_slug,
-                        toolkit=toolkit,
-                        arguments=arguments,
-                    ),
-                )
-                return t.cast(
-                    t.Dict[str, t.Any],
-                    apply_after_execute(
-                        modifiers,
-                        tool=entry.final_slug,
-                        toolkit=toolkit,
-                        response=result,
-                    ),
-                )
-            assert_unambiguous_custom_tool_slug(self._custom_tools_map, slug)
-            return await backend_execute(slug, arguments)
+            else:
+                result = await self._run_local(entry, processed_arguments)
+            return t.cast(
+                t.Dict[str, t.Any],
+                apply_after_execute(
+                    modifiers, tool=tool, toolkit=toolkit, response=result
+                ),
+            )
 
         return routing_execute
 
@@ -650,9 +632,6 @@ class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollectio
                 }
                 remote_result = await execute(COMPOSIO_MULTI_EXECUTE_TOOL, payload)
             except exceptions.ToolInputRequiredError:
-                # An input request is not a per-tool failure: re-raise the original
-                # so the caller gets `input_requests` and `request_state`, and no
-                # local tool ran.
                 raise
             except Exception as error:
                 remote_error_message = str(error) or "Remote tool execution failed"

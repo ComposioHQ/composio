@@ -1175,41 +1175,39 @@ describe('ToolRouterSession execution routing', () => {
     it('should await the remote half before running local tools of a mixed batch', async () => {
       const callOrder: string[] = [];
 
-      const slowLocalHandle = createCustomTool('SLOW_LOCAL', {
-        name: 'Slow local',
-        description: 'Slow',
+      const localHandle = createCustomTool('ORDERED_LOCAL', {
+        name: 'Ordered local',
+        description: 'Records local execution',
         inputParams: z.object({}),
         execute: async () => {
           callOrder.push('local-start');
-          await new Promise(r => setTimeout(r, 50));
           callOrder.push('local-end');
-          return { slow: true };
+          return { local: true };
         },
       });
 
       const provider = new MockProvider();
       const getExecuteFn = captureExecuteFn(provider);
-      const session = createSessionWithProvider(mockClient, provider, [slowLocalHandle]);
+      const session = createSessionWithProvider(mockClient, provider, [localHandle]);
       await session.tools();
       const executeFn = getExecuteFn();
       const toolsInstance = getLatestToolsInstance();
 
       toolsInstance.executeSessionTool.mockImplementation(async () => {
         callOrder.push('remote-start');
-        await new Promise(r => setTimeout(r, 10));
+        await Promise.resolve();
         callOrder.push('remote-end');
         return backendResponse([{ tool_slug: 'GMAIL_SEND_EMAIL', data: { sent: true } }]);
       });
 
       await executeFn('COMPOSIO_MULTI_EXECUTE_TOOL', {
         tools: [
-          { tool_slug: 'LOCAL_SLOW_LOCAL', arguments: {} },
+          { tool_slug: 'LOCAL_ORDERED_LOCAL', arguments: {} },
           { tool_slug: 'GMAIL_SEND_EMAIL', arguments: { to: 'x@y.com' } },
         ],
         sync_response_to_workbench: false,
       });
 
-      // The approval guarantee costs the overlap: the remote half settles first.
       expect(callOrder).toEqual(['remote-start', 'remote-end', 'local-start', 'local-end']);
     });
   });

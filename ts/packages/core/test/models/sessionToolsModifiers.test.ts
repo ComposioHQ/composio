@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { assert, expect, it, vi } from 'vitest';
 import ComposioClient, { Auth, createFetchTransport } from '@composio/client';
 import { z } from 'zod';
 import { buildCustomToolsMap, createCustomTool } from '../../src/models/CustomTool';
@@ -44,7 +44,8 @@ const itemSchema = z.object({
   tool_slug: z.string(),
   arguments: z.object({ tag: z.string() }),
 });
-const batchBodySchema = z.object({ arguments: z.object({ tools: z.array(itemSchema) }) });
+const batchArgumentsSchema = z.object({ tools: z.array(itemSchema) });
+const batchBodySchema = z.object({ arguments: batchArgumentsSchema });
 const batchResultSchema = z.object({
   results: z.array(
     z.object({
@@ -136,10 +137,11 @@ async function wrapSession(options: {
 
 const beforeExecute = () =>
   vi.fn<NonNullable<SessionMetaToolOptions['beforeExecute']>>(async ({ params }) => {
-    if (!Array.isArray(params.tools)) {
+    const batch = batchArgumentsSchema.safeParse(params);
+    if (!batch.success) {
       return { tag: matrix.beforeTag };
     }
-    const { tools } = z.object({ tools: z.array(itemSchema) }).parse(params);
+    const { tools } = batch.data;
     return {
       ...params,
       tools: tools.map(({ tool_slug }) => item(tool_slug, matrix.beforeTag)),
@@ -148,12 +150,10 @@ const beforeExecute = () =>
 
 const afterExecute = () =>
   vi.fn<NonNullable<SessionMetaToolOptions['afterExecute']>>(async ({ toolSlug, result }) => {
-    const entries =
-      'results' in result.data
-        ? batchResultSchema
-            .parse(result.data)
-            .results.map(({ tool_slug, response }) => ({ tool_slug, tag: response.data.tag }))
-        : [{ tool_slug: toolSlug, tag: localResultSchema.parse(result.data).tag }];
+    const batch = batchResultSchema.safeParse(result.data);
+    const entries = batch.success
+      ? batch.data.results.map(({ tool_slug, response }) => ({ tool_slug, tag: response.data.tag }))
+      : [{ tool_slug: toolSlug, tag: localResultSchema.parse(result.data).tag }];
     return {
       ...result,
       data: {
@@ -273,23 +273,28 @@ it('propagates an after modifier rejection', async () => {
 it('writes nothing locally while an approval is pending, then once when it completes', async () => {
   // An approval retry/transition simulation, not public provider approval resumption:
   // the same invocation is repeated and the fake backend changes its answer.
-  const testCase = matrix.cases.find(candidate => candidate.pendingApprovals)!;
-  const { call, executeLocal, executeRemote, before } = await runCase(testCase);
+  const testCase = matrix.cases.find(candidate => candidate.pendingApprovals);
+  assert(testCase && testCase.pendingApprovals);
+  const { call, executeLocal, executeRemote, before, after } = await runCase(testCase);
 
-  const pending = await call().catch((caught: unknown) => caught);
+  for (let attempt = 1; attempt <= testCase.pendingApprovals; attempt++) {
+    const error: unknown = await call().catch((caught: unknown) => caught);
 
-  expect(pending).toBeInstanceOf(ComposioToolInputRequiredError);
-  const error = pending as ComposioToolInputRequiredError;
-  expect(Object.keys(error.inputRequests)).toEqual(['approval_1']);
-  expect(error.requestState).toBe('opaque-request-state');
-  expect(executeLocal).toHaveBeenCalledTimes(testCase.expected.localCallsWhilePending!);
-  expect(executeRemote).toHaveBeenCalledTimes(1);
+    assert(error instanceof ComposioToolInputRequiredError);
+    expect(Object.keys(error.inputRequests)).toEqual(['approval_1']);
+    expect(error.requestState).toBe('opaque-request-state');
+    expect(executeLocal).toHaveBeenCalledTimes(testCase.expected.localCallsWhilePending!);
+    expect(executeRemote).toHaveBeenCalledTimes(attempt);
+    expect(before).toHaveBeenCalledTimes(attempt);
+    expect(after).not.toHaveBeenCalled();
+  }
 
   const completed = await call();
 
   expect(executeLocal).toHaveBeenCalledTimes(testCase.expected.localCalls);
   expect(executeRemote).toHaveBeenCalledTimes(testCase.expected.remoteCalls);
-  expect(before).toHaveBeenCalledTimes(2);
+  expect(before).toHaveBeenCalledTimes(testCase.pendingApprovals + 1);
+  expect(after).toHaveBeenCalledTimes(1);
   expect(z.object({ entries: z.array(z.unknown()) }).parse(completed.data).entries).toEqual(
     testCase.expected.entries
   );

@@ -601,8 +601,10 @@ call returns a result, before the agent sees it.
 
 In a mixed batch, the SDK processes the remote part first. If the backend asks for
 approval or other input, the provider receives the request before any local handler
-starts. The provider callback accepts tool arguments. Continuation options belong to
-the [direct session execution methods](/docs/sessions/executing-tools#handling-requests-for-user-input).
+starts. The continuation state belongs to the remote part of the batch.
+[Direct session execution methods](/docs/sessions/executing-tools#handling-requests-for-user-input)
+carry that state for backend execution. If a local handler asks for input through
+`ctx.execute()` or `ctx.proxyExecute()`, the remote part may already have finished.
 
 These modifiers run in your application. [Session hooks](/docs/hooks) apply to configured
 toolkit operations on the backend.

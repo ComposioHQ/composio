@@ -1115,8 +1115,6 @@ export class ToolRouterSession<
       try {
         remoteResult = await executeRemoteBatch(remoteInput);
       } catch (error) {
-        // An input request is not a per-tool failure: rethrow the original so the
-        // caller gets `inputRequests` and `requestState`, and no local tool ran.
         if (error instanceof ComposioToolInputRequiredError) {
           throw error;
         }

@@ -60,11 +60,11 @@
       "name": "mixed batch awaiting approval, then completed",
       "kind": "batch",
       "tools": ["GMAIL_ECHO", "LOCAL_ECHO"],
-      "pendingApprovals": 1,
+      "pendingApprovals": 2,
       "expected": {
         "localCallsWhilePending": 0,
         "localCalls": 1,
-        "remoteCalls": 2,
+        "remoteCalls": 3,
         "entries": [
           { "tool_slug": "GMAIL_ECHO", "tag": "after:before" },
           { "tool_slug": "LOCAL_ECHO", "tag": "after:before" }
