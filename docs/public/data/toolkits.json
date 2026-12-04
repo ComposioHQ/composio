@@ -584,7 +584,7 @@
     ],
     "toolCount": 1332,
     "triggerCount": 46,
-    "version": "20261203_00",
+    "version": "20261203_01",
     "tools": [
       {
         "slug": "GITHUB_ABORT_REPOSITORY_MIGRATION",
@@ -8389,7 +8389,7 @@
     ],
     "toolCount": 58,
     "triggerCount": 16,
-    "version": "20261125_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "GOOGLESHEETS_ADD_SHEET",
@@ -11166,7 +11166,7 @@
     ],
     "toolCount": 336,
     "triggerCount": 5,
-    "version": "20261125_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "OUTLOOK_ACCEPT_EVENT",
@@ -13012,9 +13012,9 @@
     "authSchemes": [
       "API_KEY"
     ],
-    "toolCount": 28,
+    "toolCount": 50,
     "triggerCount": 0,
-    "version": "20261202_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "PERPLEXITYAI_CANCEL_AGENT_RESPONSE",
@@ -13022,9 +13022,19 @@
         "description": "Request cancellation of an existing durable agent response. A successful acknowledgement means cancellation was accepted, not that the run has stopped. Poll GET /v1/agent/{id} for its terminal status. An already terminal run returns HTTP 400; unknown or cross-account IDs return HTTP 404."
       },
       {
+        "slug": "PERPLEXITYAI_CANCEL_BATCH",
+        "name": "Cancel Batch",
+        "description": "Cancel a batch (POST /v1/batches/{batch_id}/cancel). The batch moves to cancelling, then cancelled once running items stop. Completed items stay in the output file and are billed."
+      },
+      {
         "slug": "PERPLEXITYAI_CREATE_ASYNC_CHAT_COMPLETION",
         "name": "Create Async Chat Completion",
         "description": "Create Async Chat Completion (POST /v1/async/sonar). Submits an asynchronous chat completion request for long-running tasks. Returns immediately with a request ID that can be polled using the Get Async Chat Completion action. Only the 'sonar-deep-research' model is supported for async processing. Async jobs have a 7-day TTL. Deep research generates very long responses (10K-100K+ words) with exhaustive multi-source analysis. Use the idempotency_key to prevent duplicate submissions. Poll with Get Async Chat Completion using the returned request ID to retrieve results when status is COMPLETED."
+      },
+      {
+        "slug": "PERPLEXITYAI_CREATE_BATCH",
+        "name": "Create Batch",
+        "description": "Create a batch of Agent API requests from an uploaded file (POST /v1/batches). The batch starts in 'validating'. Poll Get Batch until it completes, then download output_file_id with Download File Content. Requires purchased API credits; sign-up credits alone are not enough to create a batch."
       },
       {
         "slug": "PERPLEXITYAI_CREATE_CHAT_COMPLETION",
@@ -13063,6 +13073,11 @@
         }
       },
       {
+        "slug": "PERPLEXITYAI_CREATE_MONITOR",
+        "name": "Create Monitor",
+        "description": "Create an active Perplexity monitor (POST /v1/monitors). A Search monitor runs a query, a Page monitor tracks text changes at 1 to 10 known URLs, and an Agent monitor runs an Agent API task. The first run is due immediately, then runs follow the schedule. When a webhook is set without a secret, the generated signing secret is returned only in this response."
+      },
+      {
         "slug": "PERPLEXITYAI_CREATE_ORCHESTRATOR_CHAT_COMPLETION",
         "name": "Create Orchestrator Chat Completion",
         "description": "Create a non-streaming OpenAI-compatible chat completion using a cataloged Orchestrator model. Supports multimodal conversations, structured output, reasoning, caching and tool calls where the selected model supports them. Returns the completion and token accounting; stream=True is unsupported."
@@ -13083,6 +13098,16 @@
         "description": "Create a Project-owned skill from a ZIP bundle containing SKILL.md. The bundle supplies the skill name and description. Returns the skill ID and revision metadata for subsequent use, updates, or deletion. The provider may reject invalid bundles, oversized uploads, or a Project's skill limit."
       },
       {
+        "slug": "PERPLEXITYAI_DELETE_FILE",
+        "name": "Delete File",
+        "description": "Delete a batch file (DELETE /v1/files/{file_id}). Batches already created from the file are not affected."
+      },
+      {
+        "slug": "PERPLEXITYAI_DELETE_MONITOR",
+        "name": "Delete Monitor",
+        "description": "Delete a monitor, its run history and stored state (DELETE /v1/monitors/{monitor_id}). This cannot be undone. Use Pause Monitor to stop runs but keep state."
+      },
+      {
         "slug": "PERPLEXITYAI_DELETE_SKILL",
         "name": "Delete Skill",
         "description": "Delete a skill only if its current revision matches expected_revision. Obtain the skill identifier and current revision from create or list skills. A successful deletion returns an empty acknowledgement. A revision conflict returns HTTP 409; retrieve the current revision before deciding to retry."
@@ -13091,6 +13116,11 @@
         "slug": "PERPLEXITYAI_DOWNLOAD_AGENT_RESPONSE_FILE",
         "name": "Download Agent Response File",
         "description": "Download a file delivered by an Agent response's share_file tool. Use the response ID and a file ID obtained from its file list. Returns a downloadable file rather than JSON-decoded or text-decoded provider bytes."
+      },
+      {
+        "slug": "PERPLEXITYAI_DOWNLOAD_FILE_CONTENT",
+        "name": "Download File Content",
+        "description": "Download a batch input, output or error file (GET /v1/files/{file_id}/content). Use a batch's output_file_id or error_file_id to read its results as JSONL."
       },
       {
         "slug": "PERPLEXITYAI_EVALUATE_DECISIONS",
@@ -13110,6 +13140,11 @@
         }
       },
       {
+        "slug": "PERPLEXITYAI_FETCH_URL_CONTEXT",
+        "name": "Fetch URL Context",
+        "description": "Fetch the content of known URLs with the Context API (POST /v1/context). Returns each page as Markdown and optionally HTML, links, query-relevant highlights, page metadata and yes/no criteria scores. Use snapshot_as_of (Time Machine) to read pages as stored at a past time, or max_age_seconds, cache_only and if_modified_since to control freshness. Failed URLs are not billed; check each result's status.type."
+      },
+      {
         "slug": "PERPLEXITYAI_GET_AGENT_RESPONSE",
         "name": "Get Agent Response",
         "description": "Retrieve a stored Agent response as a JSON snapshot (GET /v1/agent/{id}). Poll this action for background responses until their status is terminal. Only responses created with store omitted or true can be retrieved. An unknown ID, a response owned by another account, or store=false produces HTTP 404."
@@ -13120,9 +13155,29 @@
         "description": "Get Async Chat Completion (GET /v1/async/sonar/{id}). Retrieves the result of an asynchronous chat completion request by its ID. Use this to poll for the result after creating an async job. The response includes the status and, when completed, the full completion."
       },
       {
+        "slug": "PERPLEXITYAI_GET_BATCH",
+        "name": "Get Batch",
+        "description": "Retrieve a batch and its progress (GET /v1/batches/{batch_id})."
+      },
+      {
+        "slug": "PERPLEXITYAI_GET_FILE",
+        "name": "Get File",
+        "description": "Retrieve a batch file's metadata (GET /v1/files/{file_id})."
+      },
+      {
         "slug": "PERPLEXITYAI_GET_MEMBER_USAGE_ANALYTICS",
         "name": "Get Member Usage Analytics",
         "description": "Get organization Perplexity usage per member in daily UTC buckets. Requires a separate organization analytics API key (the same key as the v1 analytics API), not a standard inference API key. The Analytics API must be enabled for the organization. credit_usage includes Model and Credit Source; query_volume includes Feature, Project and Comet. Only complete UTC days are returned, never the in-progress day. Recent days may be absent while the analytics store syncs. Follow next_page with the same query to retrieve more member rows; the requested window may span at most 90 days."
+      },
+      {
+        "slug": "PERPLEXITYAI_GET_MONITOR",
+        "name": "Get Monitor",
+        "description": "Retrieve a monitor (GET /v1/monitors/{monitor_id}). Returns its configuration, status, next scheduled run and last finished run."
+      },
+      {
+        "slug": "PERPLEXITYAI_GET_MONITOR_RUN",
+        "name": "Get Monitor Run",
+        "description": "Get one monitor run (GET /v1/monitors/{monitor_id}/runs/{run_id}). Returns its state, counts, changes, usage and target errors. Use it to poll a manual run until it is succeeded, failed or skipped."
       },
       {
         "slug": "PERPLEXITYAI_GET_ORCHESTRATOR_MODEL",
@@ -13155,9 +13210,34 @@
         "description": "List a page of legacy asynchronous Sonar chat completion requests for the authenticated user, including their statuses. The response may include a next-page token, but this action does not accept one."
       },
       {
+        "slug": "PERPLEXITYAI_LIST_AUDIT_EVENTS",
+        "name": "List Audit Events",
+        "description": "List the organization's audit events, newest first (GET /v1/admin/audit-events). Requires an audit log API key (scope audit_logs:read) created by an org admin under Enterprise APIs > Audit API; ordinary Sonar API keys get HTTP 403. Connect that audit key as the Perplexity API key to use this action."
+      },
+      {
+        "slug": "PERPLEXITYAI_LIST_BATCHES",
+        "name": "List Batches",
+        "description": "List the organization's batches, newest first (GET /v1/batches)."
+      },
+      {
+        "slug": "PERPLEXITYAI_LIST_FILES",
+        "name": "List Files",
+        "description": "List the organization's batch files (GET /v1/files). Includes uploads and the output and error files that batches write. Deleted and expired files are not listed."
+      },
+      {
         "slug": "PERPLEXITYAI_LIST_MODELS",
         "name": "List Models",
         "description": "List Models (GET /v1/models). Lists models available for the Agent API. Returns model identifiers that can be used with the Agent endpoint. The response follows the OpenAI List Models format for compatibility. This is a public endpoint that does not require authentication."
+      },
+      {
+        "slug": "PERPLEXITYAI_LIST_MONITORS",
+        "name": "List Monitors",
+        "description": "List the monitors in the API organization, newest first (GET /v1/monitors). Pass the last returned id as after to read the next page while has_more is true."
+      },
+      {
+        "slug": "PERPLEXITYAI_LIST_MONITOR_RUNS",
+        "name": "List Monitor Runs",
+        "description": "List a monitor's runs and their changes, newest first (GET /v1/monitors/{monitor_id}/runs). Pass the last returned id as after to read the next page while has_more is true."
       },
       {
         "slug": "PERPLEXITYAI_LIST_ORCHESTRATOR_MODELS",
@@ -13175,6 +13255,16 @@
         "description": "List a skill's revisions, newest first. Supply a skill identifier returned by create or List Skills. Returns revision tokens and available name and creation metadata. Pass next_page_token as page_token to retrieve another page."
       },
       {
+        "slug": "PERPLEXITYAI_PAUSE_MONITOR",
+        "name": "Pause Monitor",
+        "description": "Pause a monitor (POST /v1/monitors/{monitor_id}/pause). Stops scheduled runs and keeps the monitor's saved state; resume it later."
+      },
+      {
+        "slug": "PERPLEXITYAI_RESUME_MONITOR",
+        "name": "Resume Monitor",
+        "description": "Resume a paused monitor (POST /v1/monitors/{monitor_id}/resume). Reactivates scheduled runs and recomputes the next run time."
+      },
+      {
         "slug": "PERPLEXITYAI_SEARCH",
         "name": "Perplexity Search (Raw Results)",
         "description": "Search the Web (POST /search). Returns raw, ranked web search results directly from Perplexity's index without LLM processing. Faster and cheaper than chat completions when you need raw results. Supports filtering by domain, date, language, country, and recency. Max 20 results per request. Important: search_recency_filter and date filters (search_after_date_filter, search_before_date_filter, last_updated_after_filter, last_updated_before_filter) are mutually exclusive. Use one or the other, not both.",
@@ -13187,9 +13277,29 @@
         }
       },
       {
+        "slug": "PERPLEXITYAI_TRIGGER_MONITOR_RUN",
+        "name": "Trigger Monitor Run",
+        "description": "Queue a manual run of an active monitor (POST /v1/monitors/{monitor_id}/run). Returns the accepted run, usually queued. Poll Get Monitor Run with its id for the outcome. A succeeded run is billed like a scheduled run."
+      },
+      {
+        "slug": "PERPLEXITYAI_UPDATE_MONITOR",
+        "name": "Update Monitor",
+        "description": "Update a monitor (PATCH /v1/monitors/{monitor_id}). Replaces only the fields you send: name, goal, targets, schedule, webhook or metadata. Omitted fields keep their current values. Use clear_goal, clear_webhook or clear_metadata to remove those fields."
+      },
+      {
         "slug": "PERPLEXITYAI_UPDATE_SKILL",
         "name": "Update Skill",
         "description": "Upload a new ZIP bundle as a revision of an existing Project-owned skill. Supply the current revision as expected_revision; a concurrent change causes HTTP 409 rather than overwriting it. Name and description are re-read from SKILL.md in the new bundle. Returns the updated skill and revision metadata."
+      },
+      {
+        "slug": "PERPLEXITYAI_UPLOAD_BATCH_FILE",
+        "name": "Upload Batch File",
+        "description": "Upload a JSONL batch input file (POST /v1/files). Every line is validated before the file is stored. Files expire after 30 days. Pass the returned id to Create Batch as input_file_id."
+      },
+      {
+        "slug": "PERPLEXITYAI_VERIFY_MONITOR_WEBHOOK",
+        "name": "Verify Monitor Webhook",
+        "description": "Send a signed test event to a monitor's webhook (POST /v1/monitors/{monitor_id}/webhook/test). Reports whether the receiver answered 2xx, its status code, latency and any delivery error. The monitor must have a webhook configured."
       }
     ],
     "triggers": [],
@@ -16720,7 +16830,7 @@
     ],
     "toolCount": 48,
     "triggerCount": 12,
-    "version": "20261116_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "LINEAR_ARCHIVE_ISSUE",
@@ -18026,7 +18136,7 @@
     ],
     "toolCount": 172,
     "triggerCount": 17,
-    "version": "20261129_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "JIRA_ADD_ATTACHMENT",
@@ -19147,7 +19257,7 @@
     ],
     "toolCount": 246,
     "triggerCount": 0,
-    "version": "20261119_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "FIRECRAWL_AGENT_CANCEL",
@@ -21652,7 +21762,7 @@
     ],
     "toolCount": 574,
     "triggerCount": 6,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "CANVAS_ABORT_QUIZ_REPORT_GENERATION",
@@ -32128,7 +32238,7 @@
     ],
     "toolCount": 253,
     "triggerCount": 0,
-    "version": "20261120_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "MICROSOFT_TEAMS_ADD_CHAT_MEMBER",
@@ -32273,7 +32383,7 @@
       {
         "slug": "MICROSOFT_TEAMS_CREATE_MEETING",
         "name": "Create online meeting",
-        "description": "Creates a standalone Microsoft Teams online meeting that is not linked to a calendar event. When an external ID is supplied, it creates or retrieves the meeting and accepts a narrower set of meeting options."
+        "description": "Creates a standalone Microsoft Teams online meeting and its join link. This adds nothing to any calendar and sends no invitations; use Outlook event actions to create a calendar-backed meeting and invite attendees. When an external ID is supplied, it creates or retrieves the meeting and accepts a narrower set of meeting options."
       },
       {
         "slug": "MICROSOFT_TEAMS_CREATE_OFFER_SHIFT_REQUEST",
@@ -35187,7 +35297,7 @@
     ],
     "toolCount": 478,
     "triggerCount": 45,
-    "version": "20261116_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "SHOPIFY_ACCEPT_FULFILLMENT_CANCELLATION_REQUEST",
@@ -38158,7 +38268,7 @@
     ],
     "toolCount": 27,
     "triggerCount": 0,
-    "version": "20261116_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "GOOGLE_MAPS_AUTOCOMPLETE",
@@ -42004,7 +42114,7 @@
     ],
     "toolCount": 595,
     "triggerCount": 7,
-    "version": "20261124_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "SALESFORCE_ABORT_QUERY_JOB",
@@ -62719,7 +62829,7 @@
     ],
     "toolCount": 26,
     "triggerCount": 1,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "FIREFLIES_ADD_TO_LIVE",
@@ -72295,7 +72405,7 @@
     ],
     "toolCount": 126,
     "triggerCount": 17,
-    "version": "20261202_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "MONDAY_ACCOUNT_TRIGGER_STATISTICS",
@@ -81854,7 +81964,7 @@
     ],
     "toolCount": 102,
     "triggerCount": 0,
-    "version": "20261129_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "METAADS_COPY_AD_OBJECT",
@@ -82568,7 +82678,7 @@
     ],
     "toolCount": 578,
     "triggerCount": 47,
-    "version": "20261201_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "GOOGLESUPER_ACL_DELETE",
@@ -96877,7 +96987,7 @@
     ],
     "toolCount": 126,
     "triggerCount": 0,
-    "version": "20261111_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "CONTENTFUL_ACTIVATE_CONTENT_TYPE",
@@ -114327,9 +114437,9 @@
     "composioManagedAuthSchemes": [
       "OAUTH2"
     ],
-    "toolCount": 51,
+    "toolCount": 56,
     "triggerCount": 0,
-    "version": "20261110_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "GORGIAS_ADD_TICKET_TAGS",
@@ -114422,6 +114532,16 @@
         "description": "Retrieves a specific event from Gorgias."
       },
       {
+        "slug": "GORGIAS_GET_INTEGRATION",
+        "name": "Get Integration",
+        "description": "Retrieves one Gorgias integration by ID with an optional related expansion. Reference: https://developers.gorgias.com/reference/get-integration"
+      },
+      {
+        "slug": "GORGIAS_GET_LEGACY_STATISTIC",
+        "name": "Get Legacy Statistic",
+        "description": "Retrieves one legacy Gorgias support statistic with account filters. Reference: https://developers.gorgias.com/reference/get-legacy-statistic"
+      },
+      {
         "slug": "GORGIAS_GET_MACRO",
         "name": "Get Macro",
         "description": "Retrieves one reusable Gorgias macro by ID. Reference: https://developers.gorgias.com/reference/get-macro"
@@ -114445,6 +114565,11 @@
         "slug": "GORGIAS_GET_TICKET_MESSAGE",
         "name": "Get Ticket Message",
         "description": "Retrieves one message from a Gorgias ticket. Reference: https://developers.gorgias.com/reference/get-ticket-message"
+      },
+      {
+        "slug": "GORGIAS_GET_VIEW",
+        "name": "Get View",
+        "description": "Retrieves one saved Gorgias view by ID. Reference: https://developers.gorgias.com/reference/get-view"
       },
       {
         "slug": "GORGIAS_LIST_ACCOUNT_SETTINGS",
@@ -114542,6 +114667,11 @@
         "description": "Removes tags from a ticket in Gorgias."
       },
       {
+        "slug": "GORGIAS_SEARCH_RESOURCES",
+        "name": "Search Resources",
+        "description": "Searches supported Gorgias resource types by text. Reference: https://developers.gorgias.com/reference/search-1"
+      },
+      {
         "slug": "GORGIAS_SEND_TICKET_MESSAGE",
         "name": "Send Ticket Message",
         "description": "Sends an externally delivered message on an existing Gorgias ticket. Delivery happens asynchronously after creation; internal notes are not supported. References: https://developers.gorgias.com/reference/create-ticket-message https://developers.gorgias.com/docs/create-a-new-message-in-ticket-via-api"
@@ -114570,6 +114700,11 @@
         "slug": "GORGIAS_UPDATE_MACRO",
         "name": "Update Macro",
         "description": "Updates the reusable content or metadata of a macro. Reference: https://developers.gorgias.com/reference/update-macro"
+      },
+      {
+        "slug": "GORGIAS_UPDATE_RULE",
+        "name": "Update Rule",
+        "description": "Partially updates an existing Gorgias automation rule. Reference: https://developers.gorgias.com/reference/update-rule"
       },
       {
         "slug": "GORGIAS_UPDATE_TAG",
@@ -121987,7 +122122,7 @@
     ],
     "toolCount": 122,
     "triggerCount": 0,
-    "version": "20261103_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "SQUARE_ACCEPT_DISPUTE",
@@ -132288,7 +132423,7 @@
     ],
     "toolCount": 510,
     "triggerCount": 0,
-    "version": "20261119_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "ACTIVE_CAMPAIGN_ADD_BROWSE_SESSION_CART",
@@ -140421,7 +140556,7 @@
     ],
     "toolCount": 256,
     "triggerCount": 0,
-    "version": "20261113_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "DATADOG_ABORT_TEST_FILE_MULTIPART_UPLOAD",
@@ -212890,9 +213025,9 @@
     "authSchemes": [
       "API_KEY"
     ],
-    "toolCount": 14,
+    "toolCount": 15,
     "triggerCount": 0,
-    "version": "20261116_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "BFL_DEBLUR_IMAGE",
@@ -212918,6 +213053,11 @@
         "slug": "BFL_GENERATE_OR_EDIT_FLUX_2_KLEIN_IMAGE",
         "name": "Generate or Edit FLUX.2 Klein Image",
         "description": "Submit a paid asynchronous FLUX.2 Klein image generation or authorized reference-image edit with the stable 4B or 9B model. Returns the task ID and exact polling URL, with a quoted cost when available, without waiting for or downloading the result."
+      },
+      {
+        "slug": "BFL_GENERATE_OR_EDIT_FLUX_3_1_IMAGE",
+        "name": "Generate or Edit FLUX 3.1 Image",
+        "description": "Submit a paid asynchronous FLUX 3.1 image generation or authorized reference-image, masked or bounding-box edit in fast or quality mode. Returns a task ID and exact polling URL without waiting for or downloading the result; moderation may end the task without media, and result URLs expire after about an hour."
       },
       {
         "slug": "BFL_GENERATE_OR_EDIT_IMAGE",
@@ -236707,7 +236847,7 @@
     ],
     "toolCount": 284,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "CHATBOTKIT_ATTACH_DATASET_FILE",
@@ -239264,7 +239404,7 @@
     ],
     "toolCount": 71,
     "triggerCount": 0,
-    "version": "20261119_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "CIRCLECI_CANCEL_WORKFLOW",
@@ -262035,6 +262175,137 @@
     ]
   },
   {
+    "slug": "corpoapi",
+    "name": "CorpoAPI",
+    "logo": "https://logos.composio.dev/api/corpoapi",
+    "description": "CorpoAPI provides normalized company registry data, ownership and officer records, company verification, VAT checks, jurisdiction coverage, and account usage across supported jurisdictions.",
+    "category": "business intelligence",
+    "authSchemes": [
+      "API_KEY"
+    ],
+    "toolCount": 18,
+    "triggerCount": 0,
+    "version": "00000000_00",
+    "tools": [
+      {
+        "slug": "CORPOAPI_CHECK_VAT",
+        "name": "Check VAT",
+        "description": "Check an EU VAT number with VIES and return a linked served company when available."
+      },
+      {
+        "slug": "CORPOAPI_GET_COMPANY",
+        "name": "Get Company",
+        "description": "Fetch a normalized company profile from the official register dataset."
+      },
+      {
+        "slug": "CORPOAPI_GET_COMPANY_OWNERSHIP",
+        "name": "Get Company Ownership",
+        "description": "Traverse confirmed upstream corporate ownership and calculate UBOs. Ownership percentages remain provider-stated bands or calculated intervals; the action never invents exact percentages."
+      },
+      {
+        "slug": "CORPOAPI_GET_HEALTH",
+        "name": "Get Health",
+        "description": "Return the canonical CorpoAPI data-plane health status."
+      },
+      {
+        "slug": "CORPOAPI_GET_JURISDICTION_COVERAGE",
+        "name": "Get Jurisdiction Coverage",
+        "description": "Return company-data section coverage for one served jurisdiction without retrieving the full jurisdiction map."
+      },
+      {
+        "slug": "CORPOAPI_GET_USAGE",
+        "name": "Get Usage",
+        "description": "Return the connected account's request counts and charges for a UTC date range, grouped by day or endpoint."
+      },
+      {
+        "slug": "CORPOAPI_LIST_COMPANY_CHARGES",
+        "name": "List Company Charges",
+        "description": "List registered charges or mortgages over one company's assets. Check the jurisdiction's charges coverage first because unsupported registers return 409."
+      },
+      {
+        "slug": "CORPOAPI_LIST_COMPANY_DOCUMENTS",
+        "name": "List Company Documents",
+        "description": "List a company's filing and accounts document catalogue, newest first. This returns metadata and source links but does not download files."
+      },
+      {
+        "slug": "CORPOAPI_LIST_COMPANY_FINANCIALS",
+        "name": "List Company Financials",
+        "description": "List document-linked financial statements and reported facts for one company. Missing amounts remain null rather than being interpreted as zero."
+      },
+      {
+        "slug": "CORPOAPI_LIST_COMPANY_INSOLVENCY",
+        "name": "List Company Insolvency",
+        "description": "List one page of insolvency and liquidation filings for a company, newest event first."
+      },
+      {
+        "slug": "CORPOAPI_LIST_COMPANY_LINKS",
+        "name": "List Company Links",
+        "description": "List evidenced links from one company to another registration. Check links coverage first because jurisdictions without a links dataset return 409."
+      },
+      {
+        "slug": "CORPOAPI_LIST_COMPANY_OFFICERS",
+        "name": "List Company Officers",
+        "description": "List current or historical officers and directors for one company. Check officer availability first because unsupported jurisdictions return 409."
+      },
+      {
+        "slug": "CORPOAPI_LIST_COMPANY_SHAREHOLDERS",
+        "name": "List Company Shareholders",
+        "description": "List a company's direct shareholders, declared beneficial owners, bounded calculated UBOs, and control statements. Ownership is returned as the register's range; never infer an exact percentage from a band."
+      },
+      {
+        "slug": "CORPOAPI_LIST_COVERAGE",
+        "name": "List Coverage",
+        "description": "List all 90 served jurisdiction codes and whether each company-data section is complete, partial, or absent."
+      },
+      {
+        "slug": "CORPOAPI_LIST_OFFICER_DISQUALIFICATIONS",
+        "name": "List Officer Disqualifications",
+        "description": "List one page of director disqualifications naming current or former officers of a company. Coverage metadata does not advertise this section."
+      },
+      {
+        "slug": "CORPOAPI_SEARCH_COMPANIES",
+        "name": "Search Companies",
+        "description": "Search one served jurisdiction by company name or registration number and return one page of ranked identification matches."
+      },
+      {
+        "slug": "CORPOAPI_VERIFY_COMPANIES_BATCH",
+        "name": "Verify Companies Batch",
+        "description": "Synchronously verify one to 100 companies and return the completed batch with a result or problem for each item."
+      },
+      {
+        "slug": "CORPOAPI_VERIFY_COMPANY",
+        "name": "Verify Company",
+        "description": "Resolve one company and synchronously compare supplied claims with CorpoAPI's stored registry data. This is a paid read-like lookup and does not mutate provider state. With no expected claims, verified only confirms that a company was found."
+      }
+    ],
+    "triggers": [],
+    "authConfigDetails": [
+      {
+        "mode": "API_KEY",
+        "name": "corpoapi_api_key",
+        "fields": {
+          "auth_config_creation": {
+            "required": [],
+            "optional": []
+          },
+          "connected_account_initiation": {
+            "required": [
+              {
+                "name": "generic_api_key",
+                "displayName": "API Key",
+                "type": "string",
+                "description": "Create a live or test API key in the CorpoAPI dashboard at https://corpoapi.com/app. Copy the ck_live_ or ck_test_ key when it is shown, because it is displayed only once, and keep it secret.",
+                "required": true,
+                "default": null
+              }
+            ],
+            "optional": []
+          }
+        }
+      }
+    ]
+  },
+  {
     "slug": "corrently",
     "name": "Corrently",
     "logo": "https://logos.composio.dev/api/corrently",
@@ -266054,7 +266325,7 @@
     ],
     "toolCount": 233,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "CROWDIN_ADD_BRANCH",
@@ -311139,7 +311410,7 @@
     ],
     "toolCount": 19,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "ENIGMA_CREATE_LIST",
@@ -315410,9 +315681,9 @@
     "authSchemes": [
       "API_KEY"
     ],
-    "toolCount": 50,
+    "toolCount": 52,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "ERPNEXT_ADD_COMMENT",
@@ -315458,6 +315729,11 @@
         "slug": "ERPNEXT_DOWNLOAD_PDF",
         "name": "Download PDF Document",
         "description": "Tool to download a document as PDF from ERPNext with optional print format. Use when you need to retrieve a document in PDF format, optionally specifying a custom print format or excluding letterhead."
+      },
+      {
+        "slug": "ERPNEXT_EXPORT_DOCTYPE_RECORDS",
+        "name": "Export DocType Records",
+        "description": "Export selected fields and records from an ERPNext DocType."
       },
       {
         "slug": "ERPNEXT_GET_ALL_LANGUAGES",
@@ -315628,6 +315904,11 @@
         "slug": "ERPNEXT_RENAME_DOC",
         "name": "Rename Document",
         "description": "Tool to rename an ERPNext document by changing its unique ID/name. Use when you need to change a document's primary identifier, optionally merging with an existing document."
+      },
+      {
+        "slug": "ERPNEXT_RUN_REPORT",
+        "name": "Run Report",
+        "description": "Run a named ERPNext query or script report. Prepared reports may return preparation status instead of rows; set ignore_prepared_report to run immediately."
       },
       {
         "slug": "ERPNEXT_SAVE_DOCS",
@@ -330106,10 +330387,65 @@
     "authSchemes": [
       "API_KEY"
     ],
-    "toolCount": 11,
+    "toolCount": 116,
     "triggerCount": 0,
-    "version": "20261014_01",
+    "version": "20261204_00",
     "tools": [
+      {
+        "slug": "FINNHUB_CHAT_WITH_COPILOT",
+        "name": "Chat with Copilot",
+        "description": "Ask Finnhub's AI copilot finance-related questions using conversation messages and receive text, sources, tickers, and widgets. Requires premium access. Use non-streaming mode for a JSON response."
+      },
+      {
+        "slug": "FINNHUB_DOWNLOAD_GLOBAL_FILING",
+        "name": "Download Global Filing",
+        "description": "Download a global filing document by document ID (not filingId). Returns an offloaded file reference, not parsed JSON or inline file bytes. Requires premium access. Downloads are limited to 20 MiB."
+      },
+      {
+        "slug": "FINNHUB_GET_AGGREGATE_INDICATORS",
+        "name": "Get Aggregate Indicators",
+        "description": "Get the aggregate signal of multiple technical indicators, including MACD, RSI, and moving averages, for a symbol and resolution. Returns signal counts, the aggregate signal, and ADX trend information. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_AIRLINE_PRICE_INDEX",
+        "name": "Get Airline Price Index",
+        "description": "Get daily flight ticket price indexes for an airline and date range. Data aggregates the 50 busiest and largest US airports, is collected weekly, and is projected two weeks ahead. Includes daily average ticket prices when available; raw ticket price data requires Enterprise access. Requires a Fundamental data or All in One subscription."
+      },
+      {
+        "slug": "FINNHUB_GET_BASIC_DIVIDENDS",
+        "name": "Get Basic Dividends",
+        "description": "Get basic global dividend data for a stock symbol from /stock/dividend2: ex-dividend dates and amounts in local currency. This endpoint takes no date-range filters. For detailed dividend records over a date range, including payment and record dates, use /stock/dividend instead. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_BOND_PRICES",
+        "name": "Get Bond Prices",
+        "description": "Get historical bond close prices and timestamps by ISIN and UNIX timestamp interval. Supports US government bonds and international bonds (end-of-day), and FINRA Trace US corporate and 144A bonds (delayed four hours). Returns status ok or no_data when present. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_BOND_PROFILE",
+        "name": "Get Bond Profile",
+        "description": "Get general information about a bond by FIGI, ISIN, or CUSIP. Returns identifiers, coupon, maturity and issue dates, offering and outstanding amounts, and classification details when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_BOND_YIELD_CURVE",
+        "name": "Get Bond Yield Curve",
+        "description": "Get Treasury bond yield curve data for a supported bond code, such as 10y. Returns the bond code and dated yield readings. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_CAPEX_ESTIMATES",
+        "name": "Get Capex Estimates",
+        "description": "Get a company's capital expenditure estimates at annual or quarterly frequency (quarterly by default). Returns average, high, and low estimates, analyst counts, and fiscal periods when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_CHART_PATTERNS",
+        "name": "Get Chart Patterns",
+        "description": "Run pattern recognition on a symbol at a candle resolution. Supports double and triple tops/bottoms, head and shoulders, triangles, wedges, channels, flags, and candlestick patterns. Returns detected patterns and their provider-defined price/time details. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_COMPANY_ESG_SCORE",
+        "name": "Get Company ESG Score",
+        "description": "Get the latest ESG scores and key ESG indicators for a company by stock symbol. Scores range from 0 to 100; higher scores indicate lower ESG risk or better ESG management. Some indicators use letter grades from C- to A+. Returns environment, governance, social, and total scores plus a dynamic indicator map. Requires premium access."
+      },
       {
         "slug": "FINNHUB_GET_COMPANY_FINANCIAL_METRICS",
         "name": "Get Company Financial Metrics",
@@ -330135,6 +330471,161 @@
         }
       },
       {
+        "slug": "FINNHUB_GET_CRYPTO_CANDLES",
+        "name": "Get Crypto Candles",
+        "description": "Get crypto candlestick OHLCV data for a symbol, resolution, and UNIX timestamp interval. Returns parallel open, high, low, close, volume, and timestamp arrays when available, with status ok or no_data. Timeframe availability depends on the exchange. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_CRYPTO_PROFILE",
+        "name": "Get Crypto Profile",
+        "description": "Get a cryptocurrency's profile by symbol, such as BTC or ETH. Returns its name, description, website, market capitalization, supply, logo, launch date, and proof type when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_DPS_ESTIMATES",
+        "name": "Get DPS Estimates",
+        "description": "Get a company's dividend per share (DPS) estimates at annual or quarterly frequency (quarterly by default). Returns average, high, and low estimates, analyst counts, and fiscal periods when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_EARNINGS_CALL_TRANSCRIPT",
+        "name": "Get Earnings Call Transcript",
+        "description": "Get an earnings call transcript, audio link, and participant list by transcript ID obtained from the Transcripts List endpoint. Covers US, UK, European, Australian, and Canadian companies. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_EARNINGS_QUALITY_SCORE",
+        "name": "Get Earnings Quality Score",
+        "description": "Get earnings quality scores for a global company at annual or quarterly frequency. Higher scores indicate earnings more likely to persist. Returns profitability, growth, cash generation and capital allocation, leverage, total scores, and letter grades where available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_EBITDA_ESTIMATES",
+        "name": "Get EBITDA Estimates",
+        "description": "Get a company's EBITDA estimates at annual or quarterly frequency (quarterly by default). Returns average, high, and low estimates, analyst counts, and fiscal periods when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_EBIT_ESTIMATES",
+        "name": "Get EBIT Estimates",
+        "description": "Get a company's earnings before interest and taxes (EBIT) estimates at annual or quarterly frequency (quarterly by default). Returns average, high, and low estimates, analyst counts, and fiscal periods when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_ECONOMIC_DATA",
+        "name": "Get Economic Data",
+        "description": "Get historical economic readings for a Finnhub economic code. Returns dated values and the requested code. Discover supported codes with /economic/code. Requires a Fundamental data or All in One subscription."
+      },
+      {
+        "slug": "FINNHUB_GET_EPS_ESTIMATES",
+        "name": "Get EPS Estimates",
+        "description": "Get a company's earnings per share (EPS) estimates at annual or quarterly frequency (quarterly by default). Returns average, high, and low estimates, analyst counts, and fiscal periods when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_ETF_ALLOCATION",
+        "name": "Get ETF Allocation",
+        "description": "Get ETF equity allocation based on the characteristics of its holdings, by symbol or ISIN. Returns percentages for large-, mid-, and small-cap stocks classified as blend, growth, or value when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_ETF_COUNTRY_EXPOSURE",
+        "name": "Get ETF Country Exposure",
+        "description": "Get an ETF's country exposure breakdown, including country names and exposure percentages. Query by ETF symbol or ISIN. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_ETF_PROFILE",
+        "name": "Get ETF Profile",
+        "description": "Get an ETF's profile by symbol or ISIN, with global coverage. Returns fund details, issuer, assets under management, net asset value, expense ratio, tracking index, and valuation metrics when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_ETF_SECTOR_EXPOSURE",
+        "name": "Get ETF Sector Exposure",
+        "description": "Get an ETF's sector exposure by symbol or ISIN. Returns industries and their percentage exposure. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_FCF_ESTIMATES",
+        "name": "Get FCF Estimates",
+        "description": "Get a company's free cash flow estimates at annual or quarterly frequency (quarterly by default). Returns average, high, and low estimates, analyst counts, and fiscal periods when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_FILING_SENTIMENT",
+        "name": "Get Filing Sentiment",
+        "description": "Get sentiment analysis of a specific SEC 10-K or 10-Q filing by its access number. Returns company identifiers and sentiment metrics calculated using the Loughran and McDonald Sentiment Word Lists. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_FILING_SIMILARITY_INDEX",
+        "name": "Get Filing Similarity Index",
+        "description": "Get section-level cosine similarity between a company's SEC 10-K or 10-Q reports and the same report type from the previous year. Supply a symbol or CIK and optionally annual or quarterly frequency (default annual). Returns filing metadata and similarity scores. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_FOREX_CANDLES",
+        "name": "Get Forex Candles",
+        "description": "Get forex candlestick OHLCV data for a symbol, resolution, and UNIX timestamp interval. Returns parallel open, high, low, close, volume, and timestamp arrays when available, with status ok or no_data. Timeframe availability depends on the exchange. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_FOREX_RATES",
+        "name": "Get Forex Rates",
+        "description": "Get exchange rates for all forex pairs for currency conversion. Optionally choose a base currency (provider default EUR) and a historical date; omit the date for the latest rates. Returns the base currency and a map of quote currency codes to rates. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_FUND_OWNERSHIP",
+        "name": "Get Fund Ownership",
+        "description": "Get fund and institutional investors of a company in descending order of shares held. Data comes from US 13F, Schedule 13D and 13G filings, the UK Share Register, Canadian SEDI, and equivalent international filings. Omit limit for the full list. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_GROSS_INCOME_ESTIMATES",
+        "name": "Get Gross Income Estimates",
+        "description": "Get a company's gross income estimates at annual or quarterly frequency (quarterly by default). Returns average, high, and low estimates, analyst counts, and fiscal periods when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_HISTORICAL_EMPLOYEE_COUNTS",
+        "name": "Get Historical Employee Counts",
+        "description": "Get historical employee counts for a global company over a date interval. Returns dated employee count readings and the company symbol when available. Requires a Fundamental 2 or All in One subscription."
+      },
+      {
+        "slug": "FINNHUB_GET_HISTORICAL_ESG_SCORES",
+        "name": "Get Historical ESG Scores",
+        "description": "Get historical ESG scores and key indicators for a company. Covers 7000+ global companies using public ESG disclosures and sources. Higher scores on the 0-100 scale indicate lower ESG risk or better ESG management; some indicators use letter grades from C- to A+. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_HISTORICAL_MARKET_CAPS",
+        "name": "Get Historical Market Caps",
+        "description": "Get historical market capitalization data for a global company over a date range. Returns dated market capitalization readings, symbol, and currency when available. Requires a Fundamental 2 or All in One subscription."
+      },
+      {
+        "slug": "FINNHUB_GET_HISTORICAL_PRICE_TARGETS",
+        "name": "Get Historical Price Targets",
+        "description": "Get historical analysts' price target consensus for a company symbol. Returns historical points under data, including high, low, mean, median, analyst count, and updated time when available. Use GET_PRICE_TARGET for the latest consensus only. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_INDEX_CONSTITUENTS",
+        "name": "Get Index Constituents",
+        "description": "Get an index's constituent symbols and constituent details, including names, identifiers, and weights when available. Supply an index symbol supported by Finnhub's /index/list endpoint. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_INSIDER_SENTIMENT",
+        "name": "Get Insider Sentiment",
+        "description": "Get monthly insider sentiment for a US company over a date interval. Returns net insider buying/selling and the monthly share purchase ratio (MSPR), ranging from -100 (most negative) to 100 (most positive). Finnhub describes this signal as indicating potential price changes in the coming 30-90 days."
+      },
+      {
+        "slug": "FINNHUB_GET_INSTITUTIONAL_OWNERSHIP",
+        "name": "Get Institutional Ownership",
+        "description": "Get institutional investors' positions for a stock over time from 13-F filings. Supply a symbol or CUSIP and a date range of at most one year. Returns ownership positions grouped by report date. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_INSTITUTIONAL_PORTFOLIO",
+        "name": "Get Institutional Portfolio",
+        "description": "Get an institutional investor's holdings/portfolio from 13-F filings by fund CIK and date range. Limit each request to one year of data. Returns positions grouped by report and filing dates. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_INSTITUTIONAL_PROFILE",
+        "name": "Get Institutional Profile",
+        "description": "Get profiles of well-known institutional investors, including their manager, firm type, investing philosophy, biography, and profile image when available. Filter by CIK or leave it blank to get the full list. Finnhub currently supports 60+ profiles. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_INVESTMENT_THEME",
+        "name": "Get Investment Theme",
+        "description": "Get the portfolio of stocks for an investment theme, such as financial exchanges and data or future food. Finnhub analysts update theme coverage and portfolios bi-weekly. Returns the theme identifier and portfolio stock symbols. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_LAST_BID_ASK",
+        "name": "Get Last Bid Ask",
+        "description": "Get the last bid and ask prices, volumes, and reference UNIX timestamp in milliseconds for a US stock symbol. Requires premium access."
+      },
+      {
         "slug": "FINNHUB_GET_MARKET_STATUS",
         "name": "Get Market Status",
         "description": "Check whether an exchange is open now and identify its current session, timezone, or holiday.",
@@ -330145,6 +330636,66 @@
             "discount": "100"
           }
         }
+      },
+      {
+        "slug": "FINNHUB_GET_MUTUAL_FUND_COUNTRY_EXPOSURE",
+        "name": "Get Mutual Fund Country Exposure",
+        "description": "Get a mutual fund's country exposure breakdown by fund symbol or ISIN. Returns countries and exposure percentages. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_MUTUAL_FUND_EET",
+        "name": "Get Mutual Fund EET",
+        "description": "Get European ESG Template (EET) data for an EU mutual fund by ISIN. Returns the fund ISIN and dynamic sustainability fields under data. For principal adverse impact (PAI) data, use the EET PAI endpoint. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_MUTUAL_FUND_EET_PAI",
+        "name": "Get Mutual Fund EET PAI",
+        "description": "Get EET PAI data for an EU mutual fund by ISIN. Returns the fund's ISIN and dynamic EET PAI metrics. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_MUTUAL_FUND_PROFILE",
+        "name": "Get Mutual Fund Profile",
+        "description": "Get profile information for US and global mutual funds by symbol or ISIN. Use ISIN for international funds. Returns fund details, benchmark, net asset value, fees, minimum investments, and share-class information when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_MUTUAL_FUND_SECTOR_EXPOSURE",
+        "name": "Get Mutual Fund Sector Exposure",
+        "description": "Get a mutual fund's sector exposure breakdown by fund symbol or ISIN. Returns sectors and exposure percentages. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_NET_INCOME_ESTIMATES",
+        "name": "Get Net Income Estimates",
+        "description": "Get a company's net income estimates at annual or quarterly frequency (quarterly by default). Returns average, high, and low estimates, analyst counts, and fiscal periods when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_NEWS_SENTIMENT",
+        "name": "Get News Sentiment",
+        "description": "Get a US company's news sentiment and statistics, including weekly news buzz, bullish and bearish sentiment, company news score, and sector averages. Only US companies are supported. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_OCF_ESTIMATES",
+        "name": "Get OCF Estimates",
+        "description": "Get a company's operating cash flow estimates at annual or quarterly frequency (quarterly by default). Returns average, high, and low estimates, analyst counts, and fiscal periods when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_PREMIUM_COMPANY_PROFILE",
+        "name": "Get Premium Company Profile",
+        "description": "Get Finnhub's premium company profile by symbol, ISIN, or CUSIP. Returns extended company details including business description, headquarters address, employee count, identifiers, and NAICS classifications when available. Requires premium access. Unlike GET_COMPANY_PROFILE, which uses /stock/profile2 for basic data, this action uses /stock/profile."
+      },
+      {
+        "slug": "FINNHUB_GET_PRETAX_INCOME_ESTIMATES",
+        "name": "Get Pretax Income Estimates",
+        "description": "Get a company's pretax income estimates at annual or quarterly frequency (quarterly by default). Returns average, high, and low estimates, analyst counts, and fiscal periods when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_PRICE_METRICS",
+        "name": "Get Price Metrics",
+        "description": "Get a company's price performance statistics, including 52-week high/low, year-to-date return, average trading volume, and moving averages. Returns a dynamic map of available metrics and the symbol and data date when provided. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_PRICE_TARGET",
+        "name": "Get Price Target",
+        "description": "Get the latest analysts' price target consensus for a company symbol, including high, low, mean, median, analyst count, and updated time when available. Requires premium access."
       },
       {
         "slug": "FINNHUB_GET_QUOTE",
@@ -330171,6 +330722,11 @@
         }
       },
       {
+        "slug": "FINNHUB_GET_RECOMMENDATION_TRENDS",
+        "name": "Get Recommendation Trends",
+        "description": "Get the latest analyst recommendation trends for a company by stock symbol. Returns periods and counts of Buy, Hold, Sell, Strong Buy, and Strong Sell recommendations under data."
+      },
+      {
         "slug": "FINNHUB_GET_REPORTED_FINANCIALS",
         "name": "Get Reported Financials",
         "description": "Retrieve as-reported balance-sheet, cash-flow, and income-statement data for a company or filing. A ticker, CIK, or accession number is required; large statement details are available only when requested.",
@@ -330181,6 +330737,81 @@
             "discount": "100"
           }
         }
+      },
+      {
+        "slug": "FINNHUB_GET_REVENUE_BREAKDOWN",
+        "name": "Get Revenue Breakdown",
+        "description": "Get as-reported revenue breakdown by product and geography for a company using its symbol or CIK. Returns reporting periods and complete dynamic segment breakdowns. Requires premium access. Personal plans cover US companies disclosing breakdowns in annual or quarterly reports; global standardized data requires Enterprise access."
+      },
+      {
+        "slug": "FINNHUB_GET_REVENUE_ESTIMATES",
+        "name": "Get Revenue Estimates",
+        "description": "Get a company's revenue estimates by stock symbol, optionally choosing annual or quarterly frequency (provider default: quarterly). Returns average, highest, and lowest estimates, analyst counts, and fiscal periods. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_REVENUE_KPIS",
+        "name": "Get Revenue Breakdown and KPIs",
+        "description": "Get standardized revenue breakdown and KPIs for a company from Finnhub's coverage of 30,000+ global companies. Uses /stock/revenue-breakdown2 for standardized metrics, distinct from the segment breakdown endpoint /stock/revenue-breakdown. Preserves all returned dynamic metric names and nested series. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_SECTOR_METRICS",
+        "name": "Get Sector Metrics",
+        "description": "Get financial ratios for sectors within a region or index, including S&P 500 and Nasdaq 100. Returns dynamic financial metrics with average (a) and median (m) values when provided. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_SOCIAL_SENTIMENT",
+        "name": "Get Social Sentiment",
+        "description": "Get stock social sentiment on Reddit and Twitter for a company symbol, optionally filtered by a date interval. Returns mentions and sentiment scores by period. Requires Finnhub premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_STANDARDIZED_FINANCIALS",
+        "name": "Get Standardized Financials",
+        "description": "Get standardized balance sheets, income statements or cash flow statements for a global company, with history going back 30+ years. Select a statement and frequency; optionally request preliminary US company data for faster updates. Returns per-period maps preserving all financial line items. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_STOCK_CANDLES",
+        "name": "Get Stock Candles",
+        "description": "Get stock candlestick OHLCV data for a symbol, resolution, and UNIX timestamp interval. Returns parallel price, volume, and timestamp arrays with status ok or no_data. Daily data is split-adjusted; intraday data is unadjusted. Only one month of intraday data is returned at a time; request additional intervals using start and end. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_STOCK_OWNERSHIP",
+        "name": "Get Stock Ownership",
+        "description": "Get shareholders of a company in descending order of shares held. Data comes from US 13F, Schedule 13D and 13G filings, the UK Share Register, Canadian SEDI, and equivalent international filings. Omit limit for the full list. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_SUPPLY_CHAIN_RELATIONSHIPS",
+        "name": "Get Supply Chain Relationships",
+        "description": "Get a public company's key customers and suppliers by stock symbol, including customer/supplier flags and price correlations over several periods. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_SUPPORT_RESISTANCE",
+        "name": "Get Support and Resistance",
+        "description": "Get support and resistance price levels for a stock, forex, or crypto symbol at the requested candle resolution. Some timeframes depend on the exchange. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_TECHNICAL_INDICATOR",
+        "name": "Get Technical Indicator",
+        "description": "Calculate a technical indicator with price data for a symbol, resolution, and UNIX timestamp interval. Optional indicator parameters are individual fields, not a JSON object. Returns the complete provider response under data, preserving indicator-specific output names and no-data status. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_GET_US_COVID_STATISTICS",
+        "name": "Get US COVID Statistics",
+        "description": "Get US COVID-19 confirmed case and death counts with a state-by-state breakdown and update times. Finnhub sources data from CDC and other reputable sources. Returns state statistics under data."
+      },
+      {
+        "slug": "FINNHUB_LIST_ANALYST_RATING_CHANGES",
+        "name": "List Analyst Rating Changes",
+        "description": "List stock analyst upgrades, downgrades, initiations, maintained ratings, and reiterations, optionally filtered by company symbol and date range. Omit symbol for the latest stock upgrades/downgrades. Returns analyst, previous and new grades, action, and UNIX timestamp when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_BANK_BRANCHES",
+        "name": "List Bank Branches",
+        "description": "List US bank branches for a bank symbol. Returns branch IDs, addresses, states, ZIP codes, and opening dates. Requires a Fundamental or All in One subscription."
+      },
+      {
+        "slug": "FINNHUB_LIST_BOND_TICKS",
+        "name": "List Bond Ticks",
+        "description": "Get one page of trade-level bond data for an ISIN and date from FINRA TRACE (US corporate and 144A bonds, delayed four hours). Requires premium access. Pagination is explicit: pass limit and skip; no automatic page fetching. Increase skip by the returned count for the next page. Stop when count is less than limit or skip plus count reaches total. Returns parallel arrays of prices, volumes, timestamps, yields, and trade codes when available."
       },
       {
         "slug": "FINNHUB_LIST_CALENDAR_EVENTS",
@@ -330195,6 +330826,51 @@
         }
       },
       {
+        "slug": "FINNHUB_LIST_COMPANY_EXECUTIVES",
+        "name": "List Company Executives",
+        "description": "List a company's executives and members of the board by stock symbol, including titles, appointment years, and compensation when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_COMPANY_NEWSROOM_ARTICLES",
+        "name": "List Company Newsroom Articles",
+        "description": "List latest articles posted directly on a company's own newsroom and investor relations page, optionally filtered by date. Use for issuer-published articles rather than general company news search or third-party news coverage. Returns article titles, publication times, original URLs, and full-text download URLs; does not download the full text. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_COMPANY_PEERS",
+        "name": "List Company Peers",
+        "description": "List a company's peers operating in the same country and sector or industry. Choose sector, industry, or subIndustry grouping; the provider defaults to subIndustry. Returns peer ticker symbols under data."
+      },
+      {
+        "slug": "FINNHUB_LIST_COMPANY_PRESENTATIONS",
+        "name": "List Company Presentations",
+        "description": "List a company's presentation slides, usually used during earnings calls, by company symbol. Returns presentation titles, event times, quarters, years, and PDF URLs; does not download the PDFs. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_CONGRESSIONAL_TRADES",
+        "name": "List Congressional Trades",
+        "description": "List stock trades disclosed by members of Congress for a company symbol and date range. Returns transaction amount ranges, assets, representatives, owners, and filing and transaction dates when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_COUNTRIES",
+        "name": "List Countries",
+        "description": "List all countries and their metadata, including country and currency codes, regions, credit ratings, risk premiums, and flag image URLs. Returns the countries under data."
+      },
+      {
+        "slug": "FINNHUB_LIST_CRYPTO_EXCHANGES",
+        "name": "List Crypto Exchanges",
+        "description": "List cryptocurrency exchanges supported by Finnhub. Returns exchange names under data for discovering available crypto markets."
+      },
+      {
+        "slug": "FINNHUB_LIST_CRYPTO_SYMBOLS",
+        "name": "List Crypto Symbols",
+        "description": "List supported cryptocurrency symbols for an exchange. Returns symbol identifiers, display names, and descriptions under data. Use the returned symbol identifiers with the crypto candle endpoint."
+      },
+      {
+        "slug": "FINNHUB_LIST_EARNINGS_CALL_TRANSCRIPTS",
+        "name": "List Earnings Call Transcripts",
+        "description": "List earnings call transcript metadata for global companies, including transcript IDs, titles, event times, and earnings periods. Supply a company symbol, or an empty string for the latest transcripts. Use a returned ID to retrieve the full transcript separately. Requires premium access."
+      },
+      {
         "slug": "FINNHUB_LIST_EARNINGS_RESULTS",
         "name": "List Earnings Results",
         "description": "List a company's recent actual versus estimated earnings and surprise values.",
@@ -330207,6 +330883,86 @@
         }
       },
       {
+        "slug": "FINNHUB_LIST_ECONOMIC_CODES",
+        "name": "List Economic Codes",
+        "description": "List codes of supported economic data, with country, indicator name, and unit. Use the returned codes to retrieve historical economic data. Returns the list under data. Requires a Fundamental data or All in One subscription."
+      },
+      {
+        "slug": "FINNHUB_LIST_ECONOMIC_EVENTS",
+        "name": "List Economic Events",
+        "description": "Get recent and upcoming economic releases with optional from/to dates. Returns release times, countries, impact levels, actual and previous values, estimates, and units when available. Requires premium access; historical events and surprises are available for Enterprise clients."
+      },
+      {
+        "slug": "FINNHUB_LIST_ETF_HOLDINGS",
+        "name": "List ETF Holdings",
+        "description": "Get ETF holdings and constituents with global coverage. Returns one holdings snapshot, latest by default. To query historical snapshots, supply an explicit skip offset or date, never both. No automatic pagination or historical loop. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_FDA_COMMITTEE_MEETINGS",
+        "name": "List FDA Committee Meetings",
+        "description": "List FDA advisory committee meetings with event descriptions, start and end times in EST, and announcement URLs. Returns the calendar under data; this endpoint has no date filters or pagination parameters."
+      },
+      {
+        "slug": "FINNHUB_LIST_FOREX_EXCHANGES",
+        "name": "List Forex Exchanges",
+        "description": "List forex exchanges supported by Finnhub. Returns exchange names under data; use an exchange name to list its available forex symbols."
+      },
+      {
+        "slug": "FINNHUB_LIST_FOREX_SYMBOLS",
+        "name": "List Forex Symbols",
+        "description": "List supported forex symbols for an exchange. Returns symbol identifiers, display names, and descriptions under data. Use the returned symbol identifiers with the forex candle endpoint."
+      },
+      {
+        "slug": "FINNHUB_LIST_GLOBAL_FILING_FILTERS",
+        "name": "List Global Filing Filters",
+        "description": "List available filter values for a global filing search field. Use the returned IDs in the corresponding search body field. For forms, optionally specify a source to retrieve its available forms. Returns filter IDs and display names under data. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_HISTORICAL_NBBO",
+        "name": "List Historical NBBO",
+        "description": "Get one page of historical best bid and offer for US stocks, LSE, TSX, Euronext, and Deutsche Borse on a trading date. US historical NBBO is available from the beginning of 2026. Returns parallel tick arrays and count/skip/total metadata. Pass limit and skip explicitly for pagination; no automatic pagination is performed. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_INSIDER_TRANSACTIONS",
+        "name": "List Insider Transactions",
+        "description": "List company insider transactions sourced from Form 3, 4, 5, SEDI, and company filings. Covers the US, UK, Canada, Australia, India, and major EU markets. Supply a company symbol or an empty string for the latest transactions, optionally filtered by date. Returns at most 100 transactions per call, including holdings, share changes, prices, and filing dates when available."
+      },
+      {
+        "slug": "FINNHUB_LIST_INTERNATIONAL_FILINGS",
+        "name": "List International Filings",
+        "description": "List international company filings used to source Finnhub fundamental data, optionally filtered by symbol, country, and date range. Without a symbol, lists the latest filings. Returns up to 500 documents under data. Access is approved on a case-by-case basis; enterprise clients needing full global filing access should contact Finnhub."
+      },
+      {
+        "slug": "FINNHUB_LIST_ISIN_CHANGES",
+        "name": "List ISIN Changes",
+        "description": "Get ISIN changes for EU-listed securities within a date range. Returns event dates and old and new ISINs. Limited to 2000 events at a time; narrow the date range if needed. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_LIVE_EARNINGS_CALLS",
+        "name": "List Live Earnings Calls",
+        "description": "List earnings call events supporting live audio streaming, optionally filtered by date range and company symbol. Returns event details and m3u8 streaming URLs; MP3 recording URLs become available after calls finish. Returns links, not audio content. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_LOBBYING_ACTIVITIES",
+        "name": "List Lobbying Activities",
+        "description": "List a company's reported lobbying activities in the Senate and the House for a date range. Returns filing metadata, lobbying firm income and company expenses when available, and links to the reported documents."
+      },
+      {
+        "slug": "FINNHUB_LIST_MARKET_HOLIDAYS",
+        "name": "List Market Holidays",
+        "description": "List holidays for a global stock exchange by exchange code. Returns holiday names and dates, trading hours for partially closed days, and the exchange timezone."
+      },
+      {
+        "slug": "FINNHUB_LIST_MUTUAL_FUND_HOLDINGS",
+        "name": "List Mutual Fund Holdings",
+        "description": "Get mutual fund holdings and constituents for US and global funds. Use ISIN for international funds. Returns one holdings snapshot, latest by default. Supply an explicit skip offset for historical constituents; no automatic pagination or historical loop. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_PRESS_RELEASES",
+        "name": "List Press Releases",
+        "description": "Get the latest major press releases for a company symbol, optionally filtered by start and end dates. Returns company developments with publication times, headlines, descriptions, and URLs when available. Requires premium access; full-text press releases require Enterprise access."
+      },
+      {
         "slug": "FINNHUB_LIST_SEC_FILINGS",
         "name": "List SEC Filings",
         "description": "List SEC filing metadata; a ticker, CIK, or accession number is required, optionally filtered by form and an ordered date range.",
@@ -330217,6 +330973,56 @@
             "discount": "100"
           }
         }
+      },
+      {
+        "slug": "FINNHUB_LIST_STOCK_DIVIDENDS",
+        "name": "List Stock Dividends",
+        "description": "Get dividends for a common stock within a date range, with data going back 30 years. Returns ex-dividend dates, amounts, adjusted dividends, payment, record and declaration dates, currency, and frequency when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_STOCK_SPLITS",
+        "name": "List Stock Splits",
+        "description": "Get stock splits for a symbol within a date range. Returns split dates and from/to factors when available. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_STOCK_SYMBOLS",
+        "name": "List Stock Symbols",
+        "description": "List supported stocks by exchange code, optionally filtered by MIC, OpenFigi security type, and currency. Returns symbol identifiers, descriptions, and available listing identifiers under data. Use returned symbol identifiers with stock data endpoints; ISIN availability requires Finnhub entitlement."
+      },
+      {
+        "slug": "FINNHUB_LIST_STOCK_TICKS",
+        "name": "List Stock Ticks",
+        "description": "Get one page of historical stock tick data for a symbol and trade date across global exchanges. Requires premium access; delays vary by exchange. Returns parallel arrays of prices, volumes, UNIX millisecond timestamps, venues, and trade conditions when available. Pass limit and skip explicitly; no automatic page fetching. Increase skip by the returned count for the next page. Stop when count is less than limit or skip plus count reaches total."
+      },
+      {
+        "slug": "FINNHUB_LIST_SYMBOL_CHANGES",
+        "name": "List Symbol Changes",
+        "description": "Get symbol changes for US-listed, EU-listed, NSE and ASX securities within a date range. Returns event dates and old and new ticker symbols. Limited to 2000 events at a time; narrow the date range if needed. Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_LIST_USPTO_PATENTS",
+        "name": "List USPTO Patents",
+        "description": "List USPTO patents for a company symbol and date range. Returns patent application numbers, company names, filing and publication dates, statuses, descriptions, and document URLs when available. Finnhub limits each call to 250 records."
+      },
+      {
+        "slug": "FINNHUB_LIST_US_GOVERNMENT_SPENDING",
+        "name": "List US Government Spending",
+        "description": "List US government spending activities for a public company from the USASpending dataset, filtered by action date. Returns recipient, award, agency, value, and performance location details when available. Only recent data is available through this API."
+      },
+      {
+        "slug": "FINNHUB_LIST_VISA_APPLICATIONS",
+        "name": "List Visa Applications",
+        "description": "List a company's H1-B and Permanent visa applications from the Department of Labor, filtered by job start date (beginDate). Returns case status, job, employer, worksite, and wage details when available. Data is updated quarterly."
+      },
+      {
+        "slug": "FINNHUB_SEARCH_GLOBAL_FILINGS",
+        "name": "Search Global Filings",
+        "description": "Search global companies' filings, transcripts, and press releases by query and optional company, source, form, and date filters. Returns one page of filing metadata; use page to retrieve another page. Enable highlighted for excerpts (10 results per page). Requires premium access."
+      },
+      {
+        "slug": "FINNHUB_SEARCH_IN_FILING",
+        "name": "Search In Filing",
+        "description": "Search within a global filing by AlphaResearch filing ID and query. Returns filing metadata, document search-hit counts, highlighted excerpts, and their positions in the documents. Requires premium access."
       },
       {
         "slug": "FINNHUB_SEARCH_NEWS",
@@ -333317,7 +334123,7 @@
     ],
     "toolCount": 45,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "FLY_ADD_WIRE_GUARD_PEER",
@@ -344435,7 +345241,7 @@
     ],
     "toolCount": 477,
     "triggerCount": 0,
-    "version": "20261129_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "GETANYAPI_AHREFS_BACKLINKS",
@@ -376983,6 +377789,167 @@
     ]
   },
   {
+    "slug": "hevy",
+    "name": "Hevy",
+    "logo": "https://logos.composio.dev/api/hevy",
+    "description": "Hevy is a workout tracking platform for managing workouts, routines, exercises, and body measurements.",
+    "category": "fitness",
+    "authSchemes": [
+      "API_KEY"
+    ],
+    "toolCount": 24,
+    "triggerCount": 0,
+    "version": "00000000_00",
+    "tools": [
+      {
+        "slug": "HEVY_COUNT_WORKOUTS",
+        "name": "Count Workouts",
+        "description": "Return the total number of workouts in the connected Hevy account without fetching workout records."
+      },
+      {
+        "slug": "HEVY_CREATE_BODY_MEASUREMENT",
+        "name": "Create Body Measurement",
+        "description": "Log a body measurement for a date that does not already have one."
+      },
+      {
+        "slug": "HEVY_CREATE_EXERCISE_TEMPLATE",
+        "name": "Create Exercise Template",
+        "description": "Create a custom exercise template with its tracking type, equipment, and muscle groups in the connected Hevy account."
+      },
+      {
+        "slug": "HEVY_CREATE_ROUTINE",
+        "name": "Create Routine",
+        "description": "Create a workout routine with an optional folder, notes, exercises, rest times, and planned sets in the connected Hevy account."
+      },
+      {
+        "slug": "HEVY_CREATE_ROUTINE_FOLDER",
+        "name": "Create Routine Folder",
+        "description": "Create a routine folder at the beginning of the user's folder list."
+      },
+      {
+        "slug": "HEVY_CREATE_WORKOUT",
+        "name": "Create Workout",
+        "description": "Log a completed workout with its timing, exercises, and performed sets in the connected Hevy account."
+      },
+      {
+        "slug": "HEVY_GET_BODY_MEASUREMENT",
+        "name": "Get Body Measurement",
+        "description": "Return the body measurement recorded on one calendar date."
+      },
+      {
+        "slug": "HEVY_GET_EXERCISE_HISTORY",
+        "name": "Get Exercise History",
+        "description": "Return logged set history for one exercise template, optionally bounded by start and end timestamps."
+      },
+      {
+        "slug": "HEVY_GET_EXERCISE_TEMPLATE",
+        "name": "Get Exercise Template",
+        "description": "Return one built-in or custom exercise template by its template ID."
+      },
+      {
+        "slug": "HEVY_GET_ROUTINE",
+        "name": "Get Routine",
+        "description": "Return one routine and its full exercise and planned-set details by its Hevy routine ID."
+      },
+      {
+        "slug": "HEVY_GET_ROUTINE_FOLDER",
+        "name": "Get Routine Folder",
+        "description": "Return one routine folder by its numeric Hevy folder ID."
+      },
+      {
+        "slug": "HEVY_GET_USER_INFO",
+        "name": "Get User Info",
+        "description": "Return the connected Hevy user's identity, profile URL, unit preferences, and Pro status."
+      },
+      {
+        "slug": "HEVY_GET_WORKOUT",
+        "name": "Get Workout",
+        "description": "Return complete details for one workout by its Hevy workout ID."
+      },
+      {
+        "slug": "HEVY_LIST_BODY_MEASUREMENTS",
+        "name": "List Body Measurements",
+        "description": "Return one page of dated body measurements and progress-picture URLs for the connected user."
+      },
+      {
+        "slug": "HEVY_LIST_EXERCISE_TEMPLATES",
+        "name": "List Exercise Templates",
+        "description": "Return one page of built-in and custom exercise templates available to the connected user."
+      },
+      {
+        "slug": "HEVY_LIST_ROUTINES",
+        "name": "List Routines",
+        "description": "Return one page of the connected user's workout routines, including exercise and set plans."
+      },
+      {
+        "slug": "HEVY_LIST_ROUTINE_FOLDERS",
+        "name": "List Routine Folders",
+        "description": "Return one page of folders used to organize the connected user's routines."
+      },
+      {
+        "slug": "HEVY_LIST_WORKOUTS",
+        "name": "List Workouts",
+        "description": "Return one page of the connected user's workouts, including exercises, sets, media, and a continuation cursor."
+      },
+      {
+        "slug": "HEVY_LIST_WORKOUT_EVENTS",
+        "name": "List Workout Events",
+        "description": "Return one page of workout update and deletion events since an optional timestamp, newest first."
+      },
+      {
+        "slug": "HEVY_UPDATE_BODY_MEASUREMENT",
+        "name": "Update Body Measurement",
+        "description": "Overwrite the complete body measurement for an existing date. This is not a partial update: Hevy clears every omitted measurement field to null, so include every value that must be preserved."
+      },
+      {
+        "slug": "HEVY_UPDATE_ROUTINE",
+        "name": "Update Routine",
+        "description": "Update selected details of an existing routine, including its folder, notes, exercises, rest times, and planned sets. Omitted fields remain unchanged; an explicit null clears nullable values."
+      },
+      {
+        "slug": "HEVY_UPDATE_WORKOUT",
+        "name": "Update Workout",
+        "description": "Replace the editable details, exercises, and sets of an existing workout. This is a full workout update, so provide the complete replacement exercise list."
+      },
+      {
+        "slug": "HEVY_UPLOAD_BODY_MEASUREMENT_IMAGE",
+        "name": "Upload Body Measurement Image",
+        "description": "Upload or replace the progress picture for an existing dated body measurement."
+      },
+      {
+        "slug": "HEVY_UPLOAD_WORKOUT_IMAGE",
+        "name": "Upload Workout Image",
+        "description": "Append one JPEG, PNG, or WebP image to an existing workout. Hevy converts and resizes the image and allows at most three media items per workout."
+      }
+    ],
+    "triggers": [],
+    "authConfigDetails": [
+      {
+        "mode": "API_KEY",
+        "name": "hevy_api_key",
+        "fields": {
+          "auth_config_creation": {
+            "required": [],
+            "optional": []
+          },
+          "connected_account_initiation": {
+            "required": [
+              {
+                "name": "generic_api_key",
+                "displayName": "API Key",
+                "type": "string",
+                "description": "Your personal Hevy API key. Sign in at https://developers.hevy.com/api-key with a Hevy Pro account and copy the key shown there. The key acts as your Hevy account, so keep it secret.",
+                "required": true,
+                "default": null
+              }
+            ],
+            "optional": []
+          }
+        }
+      }
+    ]
+  },
+  {
     "slug": "hex",
     "name": "Hex",
     "logo": "https://logos.composio.dev/api/hex",
@@ -390608,9 +391575,9 @@
     "authSchemes": [
       "API_KEY"
     ],
-    "toolCount": 22,
+    "toolCount": 24,
     "triggerCount": 0,
-    "version": "20261201_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "ICYPEAS_BULK_EMAIL_SEARCH",
@@ -390623,6 +391590,11 @@
             "discount": "100"
           }
         }
+      },
+      {
+        "slug": "ICYPEAS_BULK_FIND_PHONES",
+        "name": "Bulk Find Phone Numbers",
+        "description": "Find phone numbers for up to 50 people at once from emails or LinkedIn profile URLs. Returns one result per input, in order, directly (no polling)."
       },
       {
         "slug": "ICYPEAS_BULK_FIND_PROFILE_URLS",
@@ -390758,6 +391730,11 @@
             "discount": "100"
           }
         }
+      },
+      {
+        "slug": "ICYPEAS_FIND_PHONE",
+        "name": "Find Phone Number",
+        "description": "Find a person's phone number from their email or LinkedIn profile URL. Returns the result directly (FOUND with phone numbers, best first, or NOT_FOUND)."
       },
       {
         "slug": "ICYPEAS_FIND_PROFILE_URL",
@@ -430494,7 +431471,7 @@
     ],
     "toolCount": 9,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "LEADIQ_ABANDON_BATCH",
@@ -449131,7 +450108,7 @@
     ],
     "toolCount": 6,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "MATTERPORT_DELETE_MODEL",
@@ -454583,7 +455560,7 @@
     ],
     "toolCount": 1208,
     "triggerCount": 0,
-    "version": "20261201_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "MICROSOFT_365_ACCEPT_EVENT",
@@ -455313,7 +456290,7 @@
       {
         "slug": "MICROSOFT_365_CREATE_MEETING",
         "name": "Create online meeting",
-        "description": "Creates a standalone Microsoft Teams online meeting that is not linked to a calendar event. When an external ID is supplied, it creates or retrieves the meeting and accepts a narrower set of meeting options."
+        "description": "Creates a standalone Microsoft Teams online meeting and its join link. This adds nothing to any calendar and sends no invitations; use Outlook event actions to create a calendar-backed meeting and invite attendees. When an external ID is supplied, it creates or retrieves the meeting and accepts a narrower set of meeting options."
       },
       {
         "slug": "MICROSOFT_365_CREATE_MESSAGE_ATTACHMENT",
@@ -485764,7 +486741,7 @@
     ],
     "toolCount": 136,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "NASA_BROWSE_NEO",
@@ -489097,7 +490074,7 @@
     ],
     "toolCount": 159,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "NEW_RELIC_ADD_NOTIFICATION_CHANNELS_TO_POLICY",
@@ -593140,7 +594117,7 @@
     ],
     "toolCount": 13,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "RUNPOD_CREATE_CLUSTER",
@@ -600637,6 +601614,95 @@
     ]
   },
   {
+    "slug": "schooldigger",
+    "name": "SchoolDigger",
+    "logo": "https://logos.composio.dev/api/schooldigger",
+    "description": "Search and retrieve SchoolDigger data about U.S. schools, districts, rankings, demographics, performance, and attendance boundaries.",
+    "category": "education",
+    "authSchemes": [
+      "API_KEY"
+    ],
+    "toolCount": 8,
+    "triggerCount": 0,
+    "version": "00000000_00",
+    "tools": [
+      {
+        "slug": "SCHOOLDIGGER_AUTOCOMPLETE_DISTRICTS",
+        "name": "Autocomplete Districts",
+        "description": "Find a bounded set of school districts whose names match a required partial search term, optionally filtered by state or map bounds."
+      },
+      {
+        "slug": "SCHOOLDIGGER_AUTOCOMPLETE_SCHOOLS",
+        "name": "Autocomplete Schools",
+        "description": "Find a bounded set of schools whose names match a required partial search term, optionally filtered by state, level, district, or map bounds."
+      },
+      {
+        "slug": "SCHOOLDIGGER_GET_DISTRICT",
+        "name": "Get District",
+        "description": "Return a district's complete record, including full attendance-boundary WKT and encoded polyline geometry when available."
+      },
+      {
+        "slug": "SCHOOLDIGGER_GET_DISTRICT_RANKINGS",
+        "name": "Get District Rankings",
+        "description": "Return one page of SchoolDigger district rankings for a state, optionally selecting a ranking year."
+      },
+      {
+        "slug": "SCHOOLDIGGER_GET_SCHOOL",
+        "name": "Get School",
+        "description": "Return the complete SchoolDigger record for one school, including location, district, rankings, demographics, reviews, finance, and test data when available."
+      },
+      {
+        "slug": "SCHOOLDIGGER_GET_SCHOOL_RANKINGS",
+        "name": "Get School Rankings",
+        "description": "Return one page of SchoolDigger school rankings for a state, optionally selecting a ranking year and school level."
+      },
+      {
+        "slug": "SCHOOLDIGGER_SEARCH_DISTRICTS",
+        "name": "Search Districts",
+        "description": "Search one page of districts in a state by name, city, ZIP code, proximity, map bounds, or attendance-boundary containment."
+      },
+      {
+        "slug": "SCHOOLDIGGER_SEARCH_SCHOOLS",
+        "name": "Search Schools",
+        "description": "Search one page of schools in a state by name, district, level, location, school attributes, or map bounds."
+      }
+    ],
+    "triggers": [],
+    "authConfigDetails": [
+      {
+        "mode": "API_KEY",
+        "name": "schooldigger_api_key",
+        "fields": {
+          "auth_config_creation": {
+            "required": [],
+            "optional": []
+          },
+          "connected_account_initiation": {
+            "required": [
+              {
+                "name": "generic_api_key",
+                "displayName": "App Key",
+                "type": "string",
+                "description": "Your SchoolDigger App Key. Register or sign in at https://developer.schooldigger.com, then copy the App Key issued for your API application. It is sent as the appKey query parameter on every request and is kept secret.",
+                "required": true,
+                "default": null
+              },
+              {
+                "name": "generic_id",
+                "displayName": "App ID",
+                "type": "string",
+                "description": "Your SchoolDigger App ID. Register or sign in at https://developer.schooldigger.com, then copy the App ID issued for your API application. It is sent as the appID query parameter on every request.",
+                "required": true,
+                "default": null
+              }
+            ],
+            "optional": []
+          }
+        }
+      }
+    ]
+  },
+  {
     "slug": "scorecard_mcp",
     "name": "Scorecard MCP",
     "logo": "https://logos.composio.dev/api/scorecard_mcp",
@@ -603213,6 +604279,72 @@
                 "displayName": "API Key",
                 "type": "string",
                 "description": "Your Screwtape API key, shown once when you create a free key at https://screwtape.ai/signup/ or with POST https://screwtape.ai/v1/signup. Keep this key secret.",
+                "required": true,
+                "default": null
+              }
+            ],
+            "optional": []
+          }
+        }
+      }
+    ]
+  },
+  {
+    "slug": "scrubby",
+    "name": "Scrubby",
+    "logo": "https://logos.composio.dev/api/scrubby",
+    "description": "Scrubby validates individual email addresses and processes quick or deep bulk email-verification jobs.",
+    "category": "email",
+    "authSchemes": [
+      "API_KEY"
+    ],
+    "toolCount": 5,
+    "triggerCount": 0,
+    "version": "00000000_00",
+    "tools": [
+      {
+        "slug": "SCRUBBY_FETCH_BULK_RESULTS",
+        "name": "Fetch Bulk Results",
+        "description": "Fetch the current status and available results for one quick-validation batch using its raw provider identifier. Performs one free fetch and does not wait or poll automatically."
+      },
+      {
+        "slug": "SCRUBBY_FETCH_DEEP_RESULTS",
+        "name": "Fetch Deep Results",
+        "description": "Fetch the current status and 24-, 48-, and 72-hour result maps for one deep-validation batch using its raw provider identifier. Performs one free fetch and does not wait or poll automatically."
+      },
+      {
+        "slug": "SCRUBBY_SUBMIT_BULK_VALIDATION",
+        "name": "Submit Bulk Validation",
+        "description": "Submit 1-100 emails for asynchronous quick validation at one Scrubby credit per email, typically completing in 30-60 seconds. Returns a batch identifier and fetch timing guidance; the billed request is never retried automatically."
+      },
+      {
+        "slug": "SCRUBBY_SUBMIT_DEEP_VALIDATION",
+        "name": "Submit Deep Validation",
+        "description": "Submit 1-100 emails for higher-accuracy deep validation at three Scrubby credits per email. Results arrive in 24-, 48-, and 72-hour windows. Returns a batch identifier and timing guidance; the billed request is never retried."
+      },
+      {
+        "slug": "SCRUBBY_VALIDATE_EMAIL",
+        "name": "Validate Email",
+        "description": "Validate one email synchronously with quick verification for one Scrubby credit, returning Valid, Invalid, Risky, or Unknown. The call can take up to 100 seconds. A 408 timeout consumes the credit and is not retried automatically; call again with the same email within 24 hours to receive the cached result for free."
+      }
+    ],
+    "triggers": [],
+    "authConfigDetails": [
+      {
+        "mode": "API_KEY",
+        "name": "scrubby_api_key",
+        "fields": {
+          "auth_config_creation": {
+            "required": [],
+            "optional": []
+          },
+          "connected_account_initiation": {
+            "required": [
+              {
+                "name": "generic_api_key",
+                "displayName": "API Key",
+                "type": "string",
+                "description": "Your Scrubby API key. Sign in at https://app.scrubby.io, open API settings, and generate or copy an API key. Keep this value secret.",
                 "required": true,
                 "default": null
               }
@@ -641722,7 +642854,7 @@
     ],
     "toolCount": 18,
     "triggerCount": 0,
-    "version": "20261030_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "SPECIFIC_CREATE_COMPANY",
@@ -648030,7 +649162,7 @@
     ],
     "toolCount": 10,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "STORYBLOK_FETCH_CONTENT_TYPE_ITEMS_GRAPHQL",
@@ -663407,9 +664539,9 @@
     "authSchemes": [
       "API_KEY"
     ],
-    "toolCount": 32,
+    "toolCount": 33,
     "triggerCount": 0,
-    "version": "20261203_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "TEAMWORK_CREATE_COMPANY",
@@ -663525,6 +664657,11 @@
         "slug": "TEAMWORK_LIST_TASK_COMMENTS",
         "name": "List Task Comments",
         "description": "List comments attached to one Teamwork task, with content, author, status, and ordering filters. Returns one page and an opaque continuation cursor."
+      },
+      {
+        "slug": "TEAMWORK_LIST_TASK_FILES",
+        "name": "List Task Files",
+        "description": "List files attached to one Teamwork task."
       },
       {
         "slug": "TEAMWORK_LIST_TASK_LISTS",
@@ -676016,7 +677153,7 @@
     ],
     "toolCount": 404,
     "triggerCount": 0,
-    "version": "20261112_00",
+    "version": "20261204_00",
     "tools": [
       {
         "slug": "TIKTOK_ADS_ADD_BC_PARTNER",
@@ -700428,19 +701565,39 @@
     "authSchemes": [
       "API_KEY"
     ],
-    "toolCount": 44,
+    "toolCount": 159,
     "triggerCount": 0,
-    "version": "20261123_00",
+    "version": "20261204_00",
     "tools": [
+      {
+        "slug": "VAPI_ANALYZE_MONITORING_ISSUE",
+        "name": "Analyze Monitoring Issue",
+        "description": "Analyze a monitoring issue's associated calls for a summary, root cause, impact, suggested fixes, and error patterns. Requires an existing issue with associated call data. This analytics POST does not acknowledge or resolve the issue; analysis results are cached for one hour and repeated requests within that window return the cached result."
+      },
       {
         "slug": "VAPI_ASSISTANT_CONTROLLER_UPDATE",
         "name": "Update Assistant",
         "description": "Tool to update an existing Vapi assistant configuration. Use when you need to modify assistant properties such as name, voice settings, transcriber configuration, model settings, messages, or other behavior parameters. Only include fields you want to update."
       },
       {
+        "slug": "VAPI_ATTACH_AND_INGEST_KNOWLEDGE_BASE_FILE",
+        "name": "Attach and Ingest Knowledge Base File",
+        "description": "Attach an existing Vapi file to a knowledge base V2 and start ingestion. Supply the knowledge base ID and file ID; the returned attachment includes its indexing status, which may still be indexing rather than ready when this operation returns."
+      },
+      {
         "slug": "VAPI_CALL_CONTROLLER_FIND_ALL",
         "name": "List Calls",
         "description": "Tool to list calls from Vapi. Use when you need to retrieve multiple calls with optional filtering by id, assistantId, phoneNumberId, or date ranges. Returns an array of call objects with details including status, costs, messages, and artifacts."
+      },
+      {
+        "slug": "VAPI_CANCEL_SIMULATION_RUN",
+        "name": "Cancel Simulation Run",
+        "description": "Request cancellation of a simulation run by its ID and return its current state, including lifecycle timestamps and item counts when available."
+      },
+      {
+        "slug": "VAPI_CANCEL_SIMULATION_RUN_ITEM",
+        "name": "Cancel Simulation Run Item",
+        "description": "Request cancellation of one simulation run item using its parent run ID and item ID, returning the item's current status and available results and lifecycle timestamps."
       },
       {
         "slug": "VAPI_CHAT_CONTROLLER_DELETE_CHAT",
@@ -700463,9 +701620,29 @@
         "description": "Tool to create a new Vapi assistant with specified transcriber, voice, and AI model configurations. Use when setting up a conversational AI assistant for voice interactions. The assistant requires transcription (speech-to-text), voice (text-to-speech), and AI model (conversation logic) configurations at minimum."
       },
       {
+        "slug": "VAPI_CREATE_BOARD",
+        "name": "Create Board",
+        "description": "Create a saved reporting board with a name and six-column layout. Optionally arrange insight or metric widgets and apply a global time-range override to the board's insights."
+      },
+      {
         "slug": "VAPI_CREATE_CALL",
         "name": "Create Call",
         "description": "Create a web or phone call, schedule outbound calls, or contact a customer batch. Phone and batch calls contact recipients and may incur provider charges."
+      },
+      {
+        "slug": "VAPI_CREATE_CAMPAIGN",
+        "name": "Create Campaign",
+        "description": "Create an outbound calling campaign using an assistant, workflow, or squad, with optional scheduling, contact-specific overrides, and eligibility webhooks. Campaign calls contact recipients and may incur provider charges; duplicateFromCampaignId can copy an existing campaign's configuration and contacts."
+      },
+      {
+        "slug": "VAPI_CREATE_CAMPAIGN_V2",
+        "name": "Create Campaign V2",
+        "description": "Create an outbound calling campaign through the V2 endpoint using an assistant, workflow, or squad, with optional scheduling, per-contact overrides, and eligibility webhooks. Campaign calls contact recipients and may incur provider charges; duplicateFromCampaignId can copy an existing campaign's configuration and contacts."
+      },
+      {
+        "slug": "VAPI_CREATE_CHAT",
+        "name": "Create Chat",
+        "description": "Create a chat with an assistant or squad, or continue one using sessionId or previousChatId. Provide an assistant, session, or previous chat context; sessionId and previousChatId are mutually exclusive. Optional Twilio SMS transport delivers messages to a recipient and may incur charges. stream=false returns the regular Chat object; stream=true buffers SSE/NDJSON chunks in events."
       },
       {
         "slug": "VAPI_CREATE_EVAL",
@@ -700473,9 +701650,29 @@
         "description": "Tool to create an eval for testing conversation flows. Use when you need to validate that an AI assistant responds correctly to specific conversation scenarios."
       },
       {
+        "slug": "VAPI_CREATE_INSIGHT",
+        "name": "Create Insight",
+        "description": "Create a saved bar, pie, line, or text reporting insight from call or event queries. Configure optional time ranges, chart grouping, and MathJS formulas referencing query names; text insights use the singular formula field while chart insights use formulas."
+      },
+      {
+        "slug": "VAPI_CREATE_KNOWLEDGE_BASE_V2",
+        "name": "Create Knowledge Base V2",
+        "description": "Create a knowledge base V2 with a name and optional description. Files can be attached and ingested separately after creation using the returned knowledge base ID."
+      },
+      {
+        "slug": "VAPI_CREATE_MONITOR",
+        "name": "Create Monitor",
+        "description": "Create a monitor that evaluates historical call data against Insight thresholds. Evaluations require assistants with retained call data; Zero Data Retention organizations do not receive evaluations. Create referenced Insights first. Optional trigger notifiers can send email, Slack, or webhook alerts when issues are created."
+      },
+      {
         "slug": "VAPI_CREATE_OPEN_AI_CHAT",
         "name": "Create OpenAI Chat",
         "description": "Create an OpenAI-compatible chat with a Vapi assistant or squad and receive a JSON response. Set streaming to false for a non-streaming response."
+      },
+      {
+        "slug": "VAPI_CREATE_PERSONALITY",
+        "name": "Create Personality",
+        "description": "Create a saved personality for simulation evaluations using a name and a full tester assistant configuration. Optionally organize it under a folder path of up to three levels; the response contains the saved personality and its ID."
       },
       {
         "slug": "VAPI_CREATE_POLICY",
@@ -700483,9 +701680,19 @@
         "description": "Tool to create a monitoring policy in VAPI. Use when you need to set up automated monitoring rules based on thresholds and time windows. Policies can trigger alerts based on event counts or percentages over a specified lookback window."
       },
       {
+        "slug": "VAPI_CREATE_PROVIDER_PRONUNCIATION_DICTIONARY",
+        "name": "Create Provider Pronunciation Dictionary",
+        "description": "Create a pronunciation dictionary for Cartesia or ElevenLabs. Supply name and Cartesia items (text/alias), or ElevenLabs rules (alias or phoneme). Cartesia dictionaries require sonic-3 or newer; ElevenLabs phoneme rules require eleven_turbo_v2 or eleven_flash_v2, while alias rules work with all ElevenLabs models. Returns Vapi and provider identifiers plus dictionary data; associate the dictionary with an assistant's voice separately to apply it."
+      },
+      {
         "slug": "VAPI_CREATE_PROVIDER_RESOURCE",
         "name": "Create Provider Resource",
         "description": "Tool to create an 11Labs pronunciation dictionary resource. Use when you need to define custom pronunciations for specific terms or acronyms in voice synthesis."
+      },
+      {
+        "slug": "VAPI_CREATE_SCENARIO",
+        "name": "Create Scenario",
+        "description": "Create a reusable simulation scenario. Normal mode requires tester instructions and structured-output evaluations. Set transcriptReplay for a transcription test with a recording and answer key instead; evaluations may be omitted or contain only the built-in wer metric. Saves configuration without fetching recordings or starting a run."
       },
       {
         "slug": "VAPI_CREATE_SCORECARD",
@@ -700493,9 +701700,49 @@
         "description": "Tool to create a scorecard for observability and evaluation. Use when setting up metrics to evaluate assistant performance based on structured outputs. Scorecards contain metrics with conditions that calculate normalized scores on a 100-point scale."
       },
       {
+        "slug": "VAPI_CREATE_SIMULATION",
+        "name": "Create Simulation",
+        "description": "Create a saved simulation using an existing scenario and personality, optionally naming it and placing it in a folder. This creates the simulation configuration; it does not execute a simulation run."
+      },
+      {
+        "slug": "VAPI_CREATE_SIMULATION_RUN",
+        "name": "Create Simulation Run",
+        "description": "Start simulations or suites against an assistant or squad, optionally repeating each simulation. Unmocked tools execute against their real services. Runs may incur provider charges; use an idempotency key to safely retry the same request, and present the returned dashboard URL to the user."
+      },
+      {
+        "slug": "VAPI_CREATE_SIMULATION_SUITE",
+        "name": "Create Simulation Suite",
+        "description": "Create a saved suite containing existing simulations, optionally assigning assistants or squads, a Slack notification webhook, and a folder path. This saves the suite configuration without executing a simulation run."
+      },
+      {
+        "slug": "VAPI_CREATE_SQUAD",
+        "name": "Create Squad",
+        "description": "Create a saved squad with an ordered list of assistant members and optional global overrides. Calls using this squad start with its first member; creating the squad does not start a call. Use assistantId for saved assistants or assistant for inline member configurations."
+      },
+      {
+        "slug": "VAPI_CREATE_STRUCTURED_OUTPUT",
+        "name": "Create Structured Output",
+        "description": "Create a saved structured output definition for AI or regex extraction, optionally linking it to assistants and workflows. Supply a name and JSON Schema; the returned ID identifies the reusable definition, not an extraction result."
+      },
+      {
         "slug": "VAPI_CREATE_TOOL",
         "name": "Create Tool",
         "description": "Create a reusable Vapi tool of any provider-supported tool type."
+      },
+      {
+        "slug": "VAPI_CREATE_TRAFFIC_ALLOCATION",
+        "name": "Create Traffic Allocation",
+        "description": "Replace an assistant's active traffic routing with a split across published versions, or explicitly stop splitting with follow-latest and no targets. Targets must be distinct, total 100 percent and have at most three decimal places. Omit expectedCurrentAllocationId for an unconditional write; provide a UUID (or explicit null for no allocation) for compare-and-swap. Requires the organization's traffic-splitting beta. Unpublished/missing versions return 400; stale guards or CX-managed assistants return 409."
+      },
+      {
+        "slug": "VAPI_DELETE_ASSISTANT",
+        "name": "Delete Assistant",
+        "description": "Delete a saved assistant by ID and return its configuration. Vapi rejects deletion with HTTP 409 if an assistant version is pinned or Vapi for CX manages the assistant."
+      },
+      {
+        "slug": "VAPI_DELETE_BOARD",
+        "name": "Delete Board",
+        "description": "Delete a saved reporting board by ID and return its board definition, including layout and widget configuration. This removes the board rather than evaluating its insights."
       },
       {
         "slug": "VAPI_DELETE_CALL",
@@ -700503,14 +701750,154 @@
         "description": "Delete a Vapi call by its unique identifier. The response includes the call ID and may include returned call details."
       },
       {
+        "slug": "VAPI_DELETE_CALL_DATA",
+        "name": "Delete Call Data",
+        "description": "Delete stored call data via the documented /call/{id} endpoint. Without ids, deletes data for the path id: recordings, transcripts and artifacts are cleared while call metadata may remain. Does not terminate an active call. Optional ids selects asynchronous bulk deletion and overrides the path id; completion may take hours and updates go to the organization's server webhook. A successful bulk acknowledgement is not completion. Prefer this singular-route action over the legacy DELETE_CALL wrapper."
+      },
+      {
+        "slug": "VAPI_DELETE_CAMPAIGN",
+        "name": "Delete Campaign",
+        "description": "Delete a campaign by its ID and return the campaign resource from Vapi."
+      },
+      {
+        "slug": "VAPI_DELETE_CAMPAIGN_V2",
+        "name": "Delete Campaign V2",
+        "description": "Delete a campaign by its ID through the V2 API and return the campaign resource supplied by Vapi, including its configuration, lifecycle status, and call counters."
+      },
+      {
         "slug": "VAPI_DELETE_EVAL",
         "name": "Delete Eval",
         "description": "Tool to delete an eval by ID. Use when you need to permanently remove an eval from the system."
       },
       {
+        "slug": "VAPI_DELETE_FILE",
+        "name": "Delete File",
+        "description": "Delete a saved Vapi file by its unique ID and return its file record. Use this to remove an uploaded file that is no longer needed."
+      },
+      {
+        "slug": "VAPI_DELETE_INSIGHT",
+        "name": "Delete Insight",
+        "description": "Delete a saved reporting insight by its ID and return the deleted bar, pie, line, or text insight configuration. This removes the saved insight rather than executing its reporting queries."
+      },
+      {
+        "slug": "VAPI_DELETE_KNOWLEDGE_BASE_V2",
+        "name": "Delete Knowledge Base V2",
+        "description": "Delete a knowledge base V2 by its unique ID and return the deleted knowledge base. This is a destructive operation on the specified knowledge base."
+      },
+      {
+        "slug": "VAPI_DELETE_MONITOR",
+        "name": "Delete Monitor",
+        "description": "Remove a Vapi monitoring monitor by its ID. The provider does not document the DELETE response body; any returned fields are preserved, and an empty response is supported."
+      },
+      {
+        "slug": "VAPI_DELETE_PERSONALITY",
+        "name": "Delete Personality",
+        "description": "Delete a simulation personality by ID and return its tester assistant configuration. Vapi returns a 409 personality_in_use conflict if the personality is in use and cannot be deleted."
+      },
+      {
         "slug": "VAPI_DELETE_PHONE_NUMBER",
         "name": "Delete Phone Number",
         "description": "Delete a phone number from your Vapi organization by ID. The response includes the ID and may include returned phone number details."
+      },
+      {
+        "slug": "VAPI_DELETE_PROVIDER_RESOURCE",
+        "name": "Delete Provider Resource",
+        "description": "Delete a provider resource identified by its Vapi ID, provider, and resource type, returning the deleted pronunciation dictionary resource and its provider-specific data."
+      },
+      {
+        "slug": "VAPI_DELETE_SCENARIO",
+        "name": "Delete Scenario",
+        "description": "Delete a saved simulation scenario by ID and return its instructions and evaluation configuration. Vapi returns a 409 scenario_in_use conflict when the scenario is in use and cannot be deleted."
+      },
+      {
+        "slug": "VAPI_DELETE_SCORECARD",
+        "name": "Delete Scorecard",
+        "description": "Delete a saved scorecard by ID and return its definition, including evaluation metrics and linked assistant IDs. This removes the scorecard used to grade calls from structured outputs."
+      },
+      {
+        "slug": "VAPI_DELETE_SESSION",
+        "name": "Delete Session",
+        "description": "Delete a Vapi session by its ID and return the deleted session's configuration, messages, costs, and available artifacts. This removes the saved session."
+      },
+      {
+        "slug": "VAPI_DELETE_SIMULATION",
+        "name": "Delete Simulation",
+        "description": "Delete a saved simulation by its ID and return the deleted simulation, including its scenario and personality references. This removes the simulation configuration rather than running it."
+      },
+      {
+        "slug": "VAPI_DELETE_SIMULATION_SUITE",
+        "name": "Delete Simulation Suite",
+        "description": "Delete a saved simulation suite by ID and return its configuration, including simulation identifiers, ordered target assignments, and notification settings. Use this to remove a suite that is no longer needed."
+      },
+      {
+        "slug": "VAPI_DELETE_SQUAD",
+        "name": "Delete Squad",
+        "description": "Delete a saved squad by its ID and return its configuration. This removes the squad resource; use Get Squad to inspect it before deleting."
+      },
+      {
+        "slug": "VAPI_DELETE_STRUCTURED_OUTPUT",
+        "name": "Delete Structured Output",
+        "description": "Delete a saved structured output by ID and return its extraction configuration and linked resource IDs. Vapi may reject deletion with a conflict when it would rewrite an assistant managed by Vapi for CX."
+      },
+      {
+        "slug": "VAPI_DELETE_TOOL",
+        "name": "Delete Tool",
+        "description": "Delete a saved Vapi tool by ID and return its configuration. Vapi may reject deletion with HTTP 409 when the tool is pinned or a concurrent write conflicts."
+      },
+      {
+        "slug": "VAPI_DETACH_KNOWLEDGE_BASE_FILE",
+        "name": "Detach Knowledge Base File",
+        "description": "Detach a file from a knowledge base V2 using the knowledge base ID and file ID, returning the detached file association and its metadata."
+      },
+      {
+        "slug": "VAPI_DOWNLOAD_CALL_ASSISTANT_RECORDING",
+        "name": "Download Call Assistant Recording",
+        "description": "Download an existing call's assistant recording. Returns the provider's short-lived redirect URL, or a Mercury file URL when Vapi returns binary audio. Use remote URLs promptly before they expire."
+      },
+      {
+        "slug": "VAPI_DOWNLOAD_CALL_CUSTOMER_RECORDING",
+        "name": "Download Call Customer Recording",
+        "description": "Download an existing call's customer recording. Returns the provider's short-lived redirect URL, or a Mercury file URL when Vapi returns binary audio. Use remote URLs promptly before they expire."
+      },
+      {
+        "slug": "VAPI_DOWNLOAD_CALL_LOGS",
+        "name": "Download Call Logs",
+        "description": "Download an existing call's log file using a private API key or private JWT. Returns the provider's short-lived redirect URL, or a Mercury file URL when Vapi returns the binary log archive."
+      },
+      {
+        "slug": "VAPI_DOWNLOAD_CALL_MONO_RECORDING",
+        "name": "Download Call Mono Recording",
+        "description": "Download an existing call's mono recording. Returns the provider's short-lived redirect URL, or a Mercury file URL when Vapi returns binary audio. Use remote URLs promptly before they expire."
+      },
+      {
+        "slug": "VAPI_DOWNLOAD_CALL_PACKET_CAPTURE",
+        "name": "Download Call Packet Capture",
+        "description": "Download an existing call's packet capture (pcap). Returns the provider's short-lived redirect URL, or a Mercury file URL when Vapi returns binary data. Requires a call with a retained packet capture artifact."
+      },
+      {
+        "slug": "VAPI_DOWNLOAD_CALL_STEREO_RECORDING",
+        "name": "Download Call Stereo Recording",
+        "description": "Download an existing call's stereo recording. Returns the provider's short-lived redirect URL, or a Mercury file URL when Vapi returns binary audio. Use remote URLs promptly before they expire."
+      },
+      {
+        "slug": "VAPI_DOWNLOAD_CALL_VIDEO_RECORDING",
+        "name": "Download Call Video Recording",
+        "description": "Download an existing call's video recording. Returns the provider's short-lived redirect URL, or a Mercury file URL when Vapi returns binary video. Requires a video-enabled call with a retained recording."
+      },
+      {
+        "slug": "VAPI_DRAFT_SIMULATION_REQUIREMENTS",
+        "name": "Draft Simulation Requirements",
+        "description": "Draft test requirements from an assistant's prompt, tools, and handoffs using assistantId. Returns numbered requirements and open questions to review before generating a suite. To revise, send previousDraft exactly as returned together with feedback. Generates configuration without starting simulations; model generation may incur charges. Requires a private API key permitted to create simulation suites and organization access to this beta API. Requests can take 2 minutes. Each draft or revision consumes the organization's allowance of 60 per UTC day; on quota-exceeded 429, wait until 00:00 UTC. Draft retries generate anew and consume allowance once generation starts."
+      },
+      {
+        "slug": "VAPI_DUPLICATE_SIMULATION_SUITE",
+        "name": "Duplicate Simulation Suite",
+        "description": "Create a duplicate of an existing simulation suite by its ID and return the new suite configuration, including simulation identifiers and ordered target assignments. The source suite must exist and its graph must be valid; the operation accepts no request body."
+      },
+      {
+        "slug": "VAPI_EDIT_GENERATED_SIMULATION_SUITE",
+        "name": "Edit Generated Simulation Suite",
+        "description": "Edit a suite generated by Vapi's onboarding API or Composer. Supply suiteId and a new patchKey, plus removals, scenario rewrite instructions, or retryFailed. This updates configuration and can incur model charges; it does not start simulation runs. Requires beta API access and a private key permitted to update simulation suites. Requests can take 2 minutes. Retry a timeout or 5xx with the same patchKey; replay returns the current suite and failedEditSimulationIds. Retry failed rewrites with a new key. The daily limit is 60 edits per organization, excluding removal-only edits and applied-key replays; on quota-exceeded 429, wait until 00:00 UTC."
       },
       {
         "slug": "VAPI_EVAL_CONTROLLER_GET",
@@ -700533,9 +701920,29 @@
         "description": "Start a Vapi eval run and poll it until it ends or the timeout expires."
       },
       {
+        "slug": "VAPI_GENERATE_IMPROVEMENT_SUGGESTIONS",
+        "name": "Generate Improvement Suggestions",
+        "description": "Generate improvement suggestions for an existing simulation run item. Supply the run and item IDs and the required force query string; optionally pass persist to control provider persistence behavior. The provider does not document the response fields."
+      },
+      {
+        "slug": "VAPI_GENERATE_SIMULATION_SUITE",
+        "name": "Generate Simulation Suite",
+        "description": "Generate, save, and assign a simulation suite to an existing assistant from reviewed requirements. Requires assistantId, idempotencyKey, and 1–50 requirements from the requirements draft. Creates configuration, not a simulation run; generation can incur model charges. Beta API access and a private key permitted to create simulation suites are required. Generation can take 3 minutes; use a client timeout of at least 200 seconds. Retry timeouts/5xx with the same key; on generation-in-progress 409 wait Retry-After and keep the key, but on key-reused 409 choose a new key. Review returned coverage and tool gaps before editing or running the suite separately. Limits: 20 generations per UTC day and 2 concurrent; saved-suite replays do not count."
+      },
+      {
         "slug": "VAPI_GET_ASSISTANT",
         "name": "Get Assistant",
         "description": "Tool to retrieve a specific assistant by ID from Vapi. Use when you need to fetch details about an existing assistant."
+      },
+      {
+        "slug": "VAPI_GET_BOARD",
+        "name": "Get Board",
+        "description": "Retrieve a saved reporting board by ID, including its widget configuration, layout, and global time range override. Returns the board definition rather than evaluated insight results."
+      },
+      {
+        "slug": "VAPI_GET_BOARDS",
+        "name": "Get Boards",
+        "description": "Retrieve a page of Vapi reporting boards with optional creation and update timestamp filters. Use page and limit for pagination and sortBy/sortOrder for ordering; returns board records and pagination metadata supplied by Vapi."
       },
       {
         "slug": "VAPI_GET_CALL",
@@ -700543,9 +701950,49 @@
         "description": "Fetch selected call details by ID, including available status, cost, messages, and transcript information."
       },
       {
+        "slug": "VAPI_GET_CAMPAIGN",
+        "name": "Get Campaign",
+        "description": "Retrieve a campaign by ID, including its calling configuration, scheduling, lifecycle status, call details, and call counters. This read does not start or modify campaign calls."
+      },
+      {
+        "slug": "VAPI_GET_CAMPAIGN_V2",
+        "name": "Get Campaign V2",
+        "description": "Retrieve a campaign summary by ID through the V2 API, including configuration and lifecycle status. Set include_counters to true to include aggregate contact status counts and dialed/connected call metrics; these extra queries are omitted by default."
+      },
+      {
+        "slug": "VAPI_GET_CAMPAIGN_V2_CONTACTS",
+        "name": "Get Campaign V2 Contacts",
+        "description": "Retrieve one page of a V2 campaign's contacts and their call outcomes by campaign ID, optionally filtering by contact statuses and sorting by upload position or lifecycle status. Use page and limit to request further pages."
+      },
+      {
+        "slug": "VAPI_GET_DEFAULT_METRICS_OVERVIEW_BOARD",
+        "name": "Get Default Metrics Overview Board",
+        "description": "Get the organization's default metrics overview reporting board, including its widgets, layout, and global time range override. Returns the board definition rather than evaluated metrics; no board ID is needed."
+      },
+      {
+        "slug": "VAPI_GET_EVAL_RUN",
+        "name": "Get Eval Run",
+        "description": "Retrieve an evaluation run by ID to inspect its lifecycle status, assistant or squad target, evaluation results, and costs."
+      },
+      {
         "slug": "VAPI_GET_FILE",
         "name": "Get File",
         "description": "Tool to retrieve a file by its ID from Vapi. Use when you need to get details about a specific file including its status, metadata, storage location, and timestamps."
+      },
+      {
+        "slug": "VAPI_GET_INSIGHT",
+        "name": "Get Insight",
+        "description": "Retrieve a saved reporting insight by ID, including its bar, pie, line, or text visualization configuration, queries, formulas, and time range. This returns the saved definition; use Run Insight to evaluate its queries."
+      },
+      {
+        "slug": "VAPI_GET_KNOWLEDGE_BASE_V2",
+        "name": "Get Knowledge Base V2",
+        "description": "Retrieve a knowledge base V2 by ID, including attached files and their indexing statuses. The returned toolId identifies its search tool for use in an assistant's model.toolIds and may be null if no search tool exists yet."
+      },
+      {
+        "slug": "VAPI_GET_LATEST_TRAFFIC_ALLOCATION",
+        "name": "Get Latest Traffic Allocation",
+        "description": "Get the traffic allocation currently in effect for an assistant, including its version targets and actor attribution. The allocation field is absent when traffic splitting has never been configured. Requires traffic splitting enabled for the organization (beta); returns 403 otherwise."
       },
       {
         "slug": "VAPI_GET_MONITORING",
@@ -700553,9 +702000,64 @@
         "description": "Tool to retrieve monitoring policies from Vapi. Use when you need to list, filter, or search for monitoring policies configured in the organization. Supports filtering by policy ID, severity level, monitor ID, and date ranges for creation/update timestamps."
       },
       {
+        "slug": "VAPI_GET_MONITORING_ISSUE",
+        "name": "Get Monitoring Issue",
+        "description": "Retrieve a monitoring issue by ID, including affected call IDs and failure timestamps, evaluation counts, notification delivery records, and lifecycle status. Unlike the issue list, this single-issue read includes the calls array for investigating affected calls."
+      },
+      {
+        "slug": "VAPI_GET_PERSONALITY",
+        "name": "Get Personality",
+        "description": "Retrieve a simulation personality by ID, including its tester assistant configuration and folder path. Supports both organization-owned personalities and Vapi-provided defaults."
+      },
+      {
+        "slug": "VAPI_GET_PHONE_NUMBER",
+        "name": "Get Phone Number",
+        "description": "Retrieve a saved phone number by its Vapi resource ID, including its provider, inbound assistant/squad/workflow routing, and webhook configuration. Use the resource ID rather than the phone number's digits; this read does not modify telephony configuration."
+      },
+      {
+        "slug": "VAPI_GET_PROVIDER_RESOURCE",
+        "name": "Get Provider Resource",
+        "description": "Retrieve a provider resource by its Vapi ID, provider, and resource type, including the full pronunciation dictionary data and provider-specific identifier."
+      },
+      {
+        "slug": "VAPI_GET_SCENARIO",
+        "name": "Get Scenario",
+        "description": "Retrieve a saved simulation scenario by ID, including tester instructions, structured output evaluations, lifecycle hooks, target overrides, tool mocks, and voice latency expectations. This reads the scenario configuration without starting a simulation."
+      },
+      {
+        "slug": "VAPI_GET_SCORECARD",
+        "name": "Get Scorecard",
+        "description": "Retrieve a saved scorecard by ID, including its evaluation metrics, scoring conditions, and linked assistant IDs. This reads the scorecard configuration; it does not evaluate a call or change the scorecard."
+      },
+      {
+        "slug": "VAPI_GET_SESSION",
+        "name": "Get Session",
+        "description": "Retrieve a Vapi session by ID, including its assistant or squad configuration, chat messages, costs, and artifacts available after completion."
+      },
+      {
+        "slug": "VAPI_GET_SIMULATION",
+        "name": "Get Simulation",
+        "description": "Retrieve a saved simulation by ID, including its scenario and personality identifiers, optional name, and organization folder path. This reads the simulation configuration without executing a simulation run."
+      },
+      {
+        "slug": "VAPI_GET_SIMULATION_CONCURRENCY",
+        "name": "Get Simulation Concurrency",
+        "description": "Read the authenticated organization's simulation concurrency limit, occupied call slots, and number of voice simulations that can start now. Each voice simulation consumes two call slots (tester and target); this read does not start any simulations."
+      },
+      {
         "slug": "VAPI_GET_SIMULATION_RUN",
         "name": "Get Simulation Run",
         "description": "Retrieve a simulation run, including its status, target, and results."
+      },
+      {
+        "slug": "VAPI_GET_SIMULATION_RUN_ITEM",
+        "name": "Get Simulation Run Item",
+        "description": "Retrieve one simulation run item by its parent run ID and item ID, including its lifecycle status, call metadata, evaluation results, and any generated improvement suggestions."
+      },
+      {
+        "slug": "VAPI_GET_SIMULATION_SUITE",
+        "name": "Get Simulation Suite",
+        "description": "Retrieve a saved simulation suite by ID, including its simulation identifiers, ordered assistant or squad target assignments, and notification settings. This reads suite configuration without starting a simulation run."
       },
       {
         "slug": "VAPI_GET_SQUAD",
@@ -700563,9 +702065,24 @@
         "description": "Retrieve a saved squad by ID, including its member configuration."
       },
       {
+        "slug": "VAPI_GET_STRUCTURED_OUTPUT",
+        "name": "Get Structured Output",
+        "description": "Retrieve a saved Vapi structured output by ID, including its extraction schema, model or regex configuration, execution conditions, and linked assistants and workflows. This returns the extraction definition, not extracted results from a call."
+      },
+      {
         "slug": "VAPI_GET_STRUCTURED_OUTPUTS",
         "name": "List Structured Outputs",
         "description": "Tool to list structured outputs with optional filtering. Use when you need to retrieve structured output configurations with pagination support. Supports filtering by ID, name, timestamps, and includes pagination controls."
+      },
+      {
+        "slug": "VAPI_GET_TRAFFIC_ALLOCATION",
+        "name": "Get Traffic Allocation",
+        "description": "Get a single traffic allocation by its ID, including version targets and actor attribution. Requires traffic splitting enabled for the organization (beta); returns 403 otherwise, or 404 if the allocation does not exist in your organization."
+      },
+      {
+        "slug": "VAPI_GET_TRAFFIC_ALLOCATION_METRICS",
+        "name": "Get Traffic Allocation Metrics",
+        "description": "Read per-assistant-version traffic metrics over a time window: call counts, configured versus actual share, duration, cost, latency, ended reasons, and hourly or daily timeseries. Optionally aggregate up to five structured outputs. Includes unversioned calls. Requires traffic splitting enabled for the organization (beta); unavailable organizations receive 403. Does not change traffic allocation or start calls."
       },
       {
         "slug": "VAPI_INSIGHT_CONTROLLER_FIND_ALL",
@@ -700578,6 +702095,16 @@
         "description": "Tool to list all assistants in your VAPI organization. Use when you need to retrieve information about configured assistants. Supports filtering by creation and update timestamps."
       },
       {
+        "slug": "VAPI_LIST_CAMPAIGNS",
+        "name": "List Campaigns",
+        "description": "List Vapi campaigns with optional ID, status, and creation/update timestamp filters. Returns one page of campaign objects and pagination metadata; use page and limit to retrieve further pages and sortBy/sortOrder to control ordering."
+      },
+      {
+        "slug": "VAPI_LIST_CAMPAIGNS_V2",
+        "name": "List Campaigns V2",
+        "description": "List campaign summaries through Vapi's V2 endpoint with optional ID, status, and creation/update timestamp filters. Returns one page with pagination metadata; use page and limit for subsequent pages and sortBy/sortOrder for ordering. Set includeCounters to true to include contactCounters and callMetrics aggregates, which are omitted by default."
+      },
+      {
         "slug": "VAPI_LIST_CHATS",
         "name": "List Chats",
         "description": "Tool to retrieve a list of chat conversations from VAPI. Use when you need to view existing chats, optionally filtered by assistant, squad, session, or time range. Supports pagination and sorting for efficient retrieval of large chat histories."
@@ -700588,9 +702115,49 @@
         "description": "Tool to retrieve a paginated list of evals from Vapi. Use when you need to list or search evals with optional filtering by creation/update timestamps."
       },
       {
+        "slug": "VAPI_LIST_EVAL_RUNS",
+        "name": "List Eval Runs",
+        "description": "List Vapi evaluation runs with optional run ID, literal name search, and creation or update timestamp filters. Use page and limit to retrieve a page, and sortBy and sortOrder to order runs by creation time; returns run records and pagination metadata supplied by Vapi."
+      },
+      {
+        "slug": "VAPI_LIST_FILES",
+        "name": "List Files",
+        "description": "List files in the connected Vapi organization, optionally filtered by purpose. Omitting purpose returns files of every purpose except composer attachments."
+      },
+      {
+        "slug": "VAPI_LIST_FILES_IN_KNOWLEDGE_BASE_V2",
+        "name": "List Files in Knowledge Base V2",
+        "description": "List the files associated with a V2 knowledge base by its ID. Returns file association and file IDs, indexing status, timestamps, and file name, MIME type, and size when available, so callers can inspect which files are indexed or still processing."
+      },
+      {
+        "slug": "VAPI_LIST_KNOWLEDGE_BASES_V2",
+        "name": "List Knowledge Bases V2",
+        "description": "List V2 knowledge bases in the authenticated Vapi organization, optionally limiting the number returned. Returns knowledge base records with their IDs, names, descriptions, and organization and lifecycle fields when available."
+      },
+      {
+        "slug": "VAPI_LIST_MONITORING_ISSUES",
+        "name": "List Monitoring Issues",
+        "description": "List monitoring issues for the authenticated Vapi organization, optionally filtered by created (New), acknowledged (In Progress), or resolved status. Returns issue summaries and any provider pagination metadata; retrieve an individual issue to see its affected calls."
+      },
+      {
+        "slug": "VAPI_LIST_MONITORS",
+        "name": "List Monitors",
+        "description": "List monitoring monitors for the authenticated Vapi organization, returning monitor configurations and any provider pagination metadata. The official monitoring guide documents no request parameters; this action retrieves the default list without filters."
+      },
+      {
+        "slug": "VAPI_LIST_PERSONALITIES",
+        "name": "List Personalities",
+        "description": "List simulation tester personalities, including Vapi-provided defaults, with optional pagination, ordering, and creation/update timestamp filters. Returns personality objects under results, retaining their assistant configurations and nullable organization or folder fields; use page and limit to request further pages."
+      },
+      {
         "slug": "VAPI_LIST_PHONE_NUMBERS",
         "name": "List Phone Numbers",
         "description": "Tool to list phone numbers in the Vapi organization. Use when you need to enumerate available phone numbers for routing or selection workflows. Supports filtering by creation and update timestamps."
+      },
+      {
+        "slug": "VAPI_LIST_PHONE_NUMBERS_V2",
+        "name": "List Phone Numbers V2",
+        "description": "List phone numbers through Vapi's V2 endpoint, optionally searching by name, number, or SIP URI and filtering by creation/update timestamps. Returns one page of provider-specific phone number records with pagination metadata; use page and limit to retrieve subsequent pages and sortBy/sortOrder to control ordering."
       },
       {
         "slug": "VAPI_LIST_PROVIDER_RESOURCES",
@@ -700598,9 +702165,49 @@
         "description": "List Vapi provider pronunciation dictionaries for 11Labs or Cartesia, with optional ID and timestamp filters and pagination."
       },
       {
+        "slug": "VAPI_LIST_SCENARIOS",
+        "name": "List Scenarios",
+        "description": "List saved Vapi simulation scenarios with optional ID, name, and creation/update timestamp filters. Use page and limit to request a page and sortBy/sortOrder to control ordering; returns scenario objects with their instructions, evaluations, and available simulation configuration."
+      },
+      {
+        "slug": "VAPI_LIST_SIMULATIONS",
+        "name": "List Simulations",
+        "description": "List saved Vapi simulations, optionally filtering by IDs, standalone suite membership, and creation/update timestamps. Use page and limit for pagination and sortBy/sortOrder for ordering; returns simulation records linking scenarios and personalities, including optional names and folder paths."
+      },
+      {
+        "slug": "VAPI_LIST_SIMULATION_RUNS",
+        "name": "List Simulation Runs",
+        "description": "List Vapi simulation runs with optional suite, execution status, aggregate result status, target, and timestamp filters. Use page and limit to retrieve a page and sortBy/sortOrder to order it; returns run records and pagination metadata when supplied by Vapi."
+      },
+      {
+        "slug": "VAPI_LIST_SIMULATION_RUN_ITEMS",
+        "name": "List Simulation Run Items",
+        "description": "List items within a Vapi simulation run by its ID, with optional simulation, batch/group run, status, and timestamp filters. Use page and limit for pagination and sortBy/sortOrder for ordering; returns item records and pagination metadata when supplied by Vapi."
+      },
+      {
+        "slug": "VAPI_LIST_SIMULATION_SUITES",
+        "name": "List Simulation Suites",
+        "description": "List Vapi simulation suites with optional name, assigned assistant or squad, and timestamp filters. Assistant and squad filters must both match when combined. Supplying page, limit, name, assistantId, or squadId requests a pagination envelope; otherwise Vapi returns a legacy array, normalized here under results. Returns one page with pagination metadata when supplied."
+      },
+      {
+        "slug": "VAPI_LIST_SQUADS",
+        "name": "List Squads",
+        "description": "List saved Vapi squads and their assistant member configurations. Optionally filter by squad IDs or creation/update timestamps and set a result limit; returns one list of matching squads without modifying them."
+      },
+      {
+        "slug": "VAPI_LIST_STRUCTURED_OUTPUTS",
+        "name": "List Structured Outputs",
+        "description": "List one page of structured-output extraction definitions via the documented singular /structured-output endpoint. Filter by ID/name or timestamp and use page/limit for pagination; extracted call results are not returned. Prefer this action over the legacy GET_STRUCTURED_OUTPUTS wrapper with its plural route."
+      },
+      {
         "slug": "VAPI_LIST_TOOLS",
         "name": "List Tools",
         "description": "List reusable tools configured in the connected Vapi organization."
+      },
+      {
+        "slug": "VAPI_LIST_TRAFFIC_ALLOCATIONS",
+        "name": "List Traffic Allocations",
+        "description": "List the append-only history of traffic allocations, optionally filtered by assistantId. Returns exactly one page with results and pagination metadata; use page and limit to request subsequent pages and sortOrder to change ordering (newest first by default). Requires traffic splitting to be enabled for the organization; Vapi returns 403 otherwise."
       },
       {
         "slug": "VAPI_PATCH_INSIGHT_INSIGHT",
@@ -700611,6 +702218,26 @@
         "slug": "VAPI_PHONE_NUMBER_CONTROLLER_CREATE",
         "name": "Create Phone Number",
         "description": "Tool to create a phone number with VAPI. Use when you need to provision a new phone number for voice AI applications. Supports multiple providers (VAPI, Twilio, Vonage, Telnyx, BYO). Required parameters vary by provider."
+      },
+      {
+        "slug": "VAPI_PREVIEW_INSIGHT",
+        "name": "Preview Insight",
+        "description": "Preview a bar, pie, line, or text reporting insight from call or event queries without saving its definition. Supply optional time ranges, grouping, and MathJS formulas referencing query names; text insights use formula, while chart insights use formulas. Returns the insight run metadata and any additional provider preview data."
+      },
+      {
+        "slug": "VAPI_RETRY_INDEXING_KNOWLEDGE_BASE_FILE",
+        "name": "Retry Indexing Knowledge Base File",
+        "description": "Retry indexing a failed file in a knowledge base V2 using the knowledge base and file IDs. Returns the file attachment and its current indexing status; indexing may still be in progress when the request completes."
+      },
+      {
+        "slug": "VAPI_RUN_INSIGHT",
+        "name": "Run Insight",
+        "description": "Run a saved reporting insight by ID, optionally selecting raw or Recharts output, overriding its entire time range, or scoping call-table queries to an assistant. Runtime overrides do not change the saved insight; omitted override fields use provider defaults rather than saved time-range values."
+      },
+      {
+        "slug": "VAPI_RUN_STRUCTURED_OUTPUT",
+        "name": "Run Structured Output",
+        "description": "Run a saved or transient structured output against existing calls. Set preview_enabled to true with exactly one call ID to return extraction results without changing artifacts; otherwise Vapi asynchronously updates up to 100 call artifacts and returns a rerun acknowledgement. Supply either structured_output_id or a transient structured_output definition."
       },
       {
         "slug": "VAPI_SCORECARD_CONTROLLER_GET_PAGINATED",
@@ -700643,9 +702270,94 @@
         "description": "Tool to update an existing Vapi tool configuration. Use when you need to modify tool properties such as function definitions, server settings, messages, or other tool-specific parameters."
       },
       {
+        "slug": "VAPI_UPDATE_BOARD",
+        "name": "Update Board",
+        "description": "Update a reporting board by ID, changing its name, widgets, layout, or global insight time range. Omitted fields are left unchanged; the server-owned system key cannot be updated."
+      },
+      {
+        "slug": "VAPI_UPDATE_CALL",
+        "name": "Update Call",
+        "description": "Update an existing call's reference name by ID and return the updated call. This endpoint changes the call name only; it does not control an active call or change its assistant configuration."
+      },
+      {
+        "slug": "VAPI_UPDATE_CAMPAIGN",
+        "name": "Update Campaign",
+        "description": "Update an existing campaign's name, calling configuration, schedule, or cancellation status. Calling configuration and schedule changes are restricted by the campaign's lifecycle. Set status to cancelled (or its V1 alias ended) to delete scheduled calls while allowing in-progress calls to finish."
+      },
+      {
+        "slug": "VAPI_UPDATE_CAMPAIGN_V2",
+        "name": "Update Campaign V2",
+        "description": "Update a campaign through Vapi's V2 endpoint, changing its name, calling configuration, schedule, or cancellation status. Calling configuration and schedule edits are restricted by campaign lifecycle. Setting status to cancelled (or its V1 alias ended) deletes scheduled calls while allowing in-progress calls to finish."
+      },
+      {
+        "slug": "VAPI_UPDATE_FILE",
+        "name": "Update File",
+        "description": "Update a saved Vapi file's reference name by file ID and return its metadata. This changes the name used for your own reference, rather than replacing the uploaded file contents."
+      },
+      {
+        "slug": "VAPI_UPDATE_KNOWLEDGE_BASE_V2",
+        "name": "Update Knowledge Base V2",
+        "description": "Update the name or description of an existing knowledge base V2 by ID. Omit fields to retain their current values, or send a null description to clear it; this operation returns the updated knowledge base metadata."
+      },
+      {
+        "slug": "VAPI_UPDATE_MONITOR",
+        "name": "Update Monitor",
+        "description": "Update an existing monitor by ID, including its assistant targets, triggers, and thresholds. Omitted settings are not sent. Triggers reference existing Insights and can configure notifier alerts. Evaluations require retained call data; Zero Data Retention organizations do not receive monitor evaluations."
+      },
+      {
+        "slug": "VAPI_UPDATE_MONITORING_ISSUE",
+        "name": "Update Monitoring Issue",
+        "description": "Acknowledge or resolve a monitoring issue by ID, recording the responding identity with acknowledgedBy or resolvedBy. Resolve an issue after fixing and verifying its underlying problem. Changes are shared with the Dashboard and do not emit a monitoring webhook."
+      },
+      {
+        "slug": "VAPI_UPDATE_PERSONALITY",
+        "name": "Update Personality",
+        "description": "Update a saved simulation personality by ID. Omitted fields remain unchanged; assistant is a complete replacement with provider-preserved credentials and redacted secrets when endpoint URLs match. Set path to null to remove its folder assignment. Returns the updated personality."
+      },
+      {
         "slug": "VAPI_UPDATE_PHONE_NUMBER",
         "name": "Update Phone Number",
         "description": "Tool to update an existing phone number configuration in VAPI. Use when you need to modify phone number settings such as name, associated assistant/workflow, or provider-specific configurations."
+      },
+      {
+        "slug": "VAPI_UPDATE_PROVIDER_RESOURCE",
+        "name": "Update Provider Resource",
+        "description": "Update a pronunciation dictionary using its Vapi resource ID. Send ElevenLabs definitions in rules or Cartesia text/alias entries in items. ElevenLabs permits rule updates but rejects renaming the dictionary. Returns the updated provider resource, including its version and pronunciation data."
+      },
+      {
+        "slug": "VAPI_UPDATE_SCENARIO",
+        "name": "Update Scenario",
+        "description": "Update a saved simulation scenario by ID, including transcriptReplay, instructions, evaluations, hooks, tool mocks, and latency ceilings. Omitted fields stay unchanged. Replay scenarios accept only wer metrics and may omit evaluations; send transcriptReplay=null with instructions and structured-output evaluations to restore normal mode. targetOverrides is a complete replacement; null path removes the folder. Does not start a run."
+      },
+      {
+        "slug": "VAPI_UPDATE_SCORECARD",
+        "name": "Update Scorecard",
+        "description": "Update a scorecard by ID, replacing its reference name, description, scoring metrics, or linked assistants. Omitted fields remain unchanged; metrics evaluate number or boolean structured outputs and normalize the overall score to 100 points."
+      },
+      {
+        "slug": "VAPI_UPDATE_SESSION",
+        "name": "Update Session",
+        "description": "Update a saved session by ID, changing its name, status, expiration, or chat messages. Omit fields to leave them unchanged; setting status to completed completes the session."
+      },
+      {
+        "slug": "VAPI_UPDATE_SIMULATION",
+        "name": "Update Simulation",
+        "description": "Update a saved simulation by ID, changing its friendly name, scenario, personality, or folder path. Omitted fields stay unchanged; send a null path to remove the simulation from its folder. Returns the updated simulation without starting a simulation run."
+      },
+      {
+        "slug": "VAPI_UPDATE_SIMULATION_SUITE",
+        "name": "Update Simulation Suite",
+        "description": "Update a saved simulation suite by ID, changing its name, Slack notification webhook, simulations, target assignments, or folder path. Simulation IDs and target assignments replace their existing lists; omitted fields remain unchanged and a null path removes the suite from its folder. Returns the updated suite without starting a simulation run."
+      },
+      {
+        "slug": "VAPI_UPDATE_SQUAD",
+        "name": "Update Squad",
+        "description": "Update a saved squad by ID with a required ordered members list and optional name and global assistant overrides. The first member starts the call; global overrides apply after individual member overrides."
+      },
+      {
+        "slug": "VAPI_UPDATE_STRUCTURED_OUTPUT",
+        "name": "Update Structured Output",
+        "description": "Update a saved structured output's extraction method, schema, execution gates, or assistant/workflow links. Only supplied body fields are changed; send conditions=null to clear gates. Writes that change links to assistants managed by Vapi for CX may return a conflict."
       },
       {
         "slug": "VAPI_UPLOAD_FILE",
@@ -711798,7 +713510,7 @@
     ],
     "toolCount": 147,
     "triggerCount": 0,
-    "version": "20261113_00",
+    "version": "20261203_00",
     "tools": [
       {
         "slug": "WIX_ADD_SPECIAL_PERMISSIONS",
