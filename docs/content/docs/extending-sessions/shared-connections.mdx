@@ -370,8 +370,9 @@ if (account.experimental) {
   if (account.experimental.aclConfigForShared) {
     const acl = account.experimental.aclConfigForShared;
     console.log("Allow all users:", acl.allowAllUsers);
-    console.log("Allowed:", acl.allowedUserIds);
-    console.log("Denied:", acl.notAllowedUserIds);
+    // The user lists can be omitted from the response.
+    console.log("Allowed:", acl.allowedUserIds ?? []);
+    console.log("Denied:", acl.notAllowedUserIds ?? []);
   } else {
     // You're not authorised to see the ACL on this connection.
     console.log("ACL hidden");
