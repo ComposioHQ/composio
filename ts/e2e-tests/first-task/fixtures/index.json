@@ -42,6 +42,16 @@
       "files": 4
     },
     {
+      "rowId": "cli-identity__staging__host-claude-no-plugin__haiku-5.5__t1",
+      "caseId": "cli-identity",
+      "caseSourceHash": "b70ad9a7ec15b325",
+      "surface": "host-claude-no-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T15:28:05.067Z",
+      "manifestSha256": "30b09785c465a785492833d7227e01ca43a1e6a270fdc6b0d1fb0a1c5a9c4d18",
+      "files": 5
+    },
+    {
       "rowId": "cli-inspect-tool__staging__cli-direct__no-model__t1",
       "caseId": "cli-inspect-tool",
       "caseSourceHash": "8e75032bbdf9d238",
