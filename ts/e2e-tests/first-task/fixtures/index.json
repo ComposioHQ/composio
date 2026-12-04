@@ -412,6 +412,16 @@
       "files": 5
     },
     {
+      "rowId": "migration-decision__staging__sdk-python-sync__kimi-3.1__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T10:12:12.410Z",
+      "manifestSha256": "29e99104d10bf79c7507b3eb29dcfeae6c8141d3ee2704e2e8ff71e2cef27686",
+      "files": 5
+    },
+    {
       "rowId": "migration-decision__staging__sdk-python-sync__opus-5.5__t1",
       "caseId": "migration-decision",
       "caseSourceHash": "58abcfa801014e62",

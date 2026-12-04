@@ -1,18 +1,18 @@
 # First-task batch 2026-12-04-live-all
 
-- Batch: `2026-12-04-live-hosts-3`, `2026-12-04-live-hosts-2`, `2026-12-04-live-cli-2`, `2026-12-04-live-hosts`, `2026-12-03-live`, `2026-12-04-live-models`, `2026-12-04-live-multi-step`
+- Batch: `2026-12-04-live-hosts-3`, `2026-12-04-live-hosts-2`, `2026-12-04-live-cli-2`, `2026-12-04-live-hosts`, `2026-12-03-live`, `2026-12-04-live-models`, `2026-12-04-live-models-2`, `2026-12-04-live-multi-step`
 - Mode: `live`, `record`
-- Repository: `7d125a87ec7fa56123d80face203784d782b934d`, `fd90a9f0f77a4f3a67bb4a59d75081507762d24c`, `2ab31b12800307e0a5ea62942a24e763e3f570bf`
+- Repository: `7d125a87ec7fa56123d80face203784d782b934d`, `fd90a9f0f77a4f3a67bb4a59d75081507762d24c`, `343c48064e068585ce9819fd99de03ac1305ea59`, `2ab31b12800307e0a5ea62942a24e763e3f570bf`
 - Environment: `staging`
-- Started: 2026-12-03T19:38:10.757Z to 2026-12-04T09:40:39.702Z
+- Started: 2026-12-03T19:38:10.757Z to 2026-12-04T10:10:50.742Z
 
 ## Counts
 
 | Planned | Executed | Passed | Failed | Observed | Excluded | Blocked | Stale | Not run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 244 | 240 | 140 | 100 | 4 | 0 | 0 | 0 | 0 |
+| 244 | 240 | 139 | 101 | 4 | 0 | 0 | 0 | 0 |
 
-Planned 244 = passed 140 + failed 100 + observed 4 + excluded 0 + blocked 0 + stale 0 + not run 0. Executed 240 = passed 140 + failed 100. An observed row ran an observation-only case: its turn verdicts are shown, and it is neither a pass nor a failure in any count or rate below.
+Planned 244 = passed 139 + failed 101 + observed 4 + excluded 0 + blocked 0 + stale 0 + not run 0. Executed 240 = passed 139 + failed 101. An observed row ran an observation-only case: its turn verdicts are shown, and it is neither a pass nor a failure in any count or rate below.
 
 ## What was real
 
@@ -316,7 +316,7 @@ Exercised on each surface:
 | gemini-4-argon | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-typescript__gemini-4-argon__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__gemini-4-argon__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__gemini-4-argon__t1)) | [T1 fail, T2 pass](traces/migration-decision__staging__sdk-python-async__gemini-4-argon__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__gemini-4-argon__t1)) | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-agy-default__gemini-4-argon__t1)) | - |
 | deepseek-v4.1-flash | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1)) | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1)) | [T1 fail, T2 pass](../../../fixtures/migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1)) | - | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1)) |
 | zai-glm-5.4 | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__zai-glm-5.4__t1)) | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1)) | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-python-async__zai-glm-5.4__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__zai-glm-5.4__t1)) | - | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-pi-default__zai-glm-5.4__t1)) |
-| kimi-3.1 | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-typescript__kimi-3.1__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__kimi-3.1__t1)) | [T1 pass, T2 pass; after recovery](traces/migration-decision__staging__sdk-python-sync__kimi-3.1__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__kimi-3.1__t1)) | [T1 pass, T2 pass; after recovery](../../../fixtures/migration-decision__staging__sdk-python-async__kimi-3.1__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__kimi-3.1__t1)) | - | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-pi-default__kimi-3.1__t1)) |
+| kimi-3.1 | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-typescript__kimi-3.1__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__kimi-3.1__t1)) | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-python-sync__kimi-3.1__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-sync__kimi-3.1__t1)) | [T1 pass, T2 pass; after recovery](../../../fixtures/migration-decision__staging__sdk-python-async__kimi-3.1__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__kimi-3.1__t1)) | - | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-pi-default__kimi-3.1__t1)) |
 
 Exercised on each surface:
 
@@ -517,7 +517,7 @@ Surfaces with no executed row are left out, and so are observed rows.
 
 | Surface | Executed | Clean setup | First discovery | Correct tool | Successful execution | Grounded answer |
 | --- | --- | --- | --- | --- | --- | --- |
-| All | 240 | 240/240 | 163/193 | 113/150 | 131/133 | 119/154 |
+| All | 240 | 240/240 | 163/193 | 112/150 | 130/132 | 118/153 |
 | host-claude-plugin | 15 | 15/15 | 10/13 | 1/6 | 5/6 | 4/11 |
 | host-claude-no-plugin | 15 | 15/15 | 4/12 | 1/4 | 4/5 | 3/6 |
 | host-codex-plugin | 15 | 15/15 | 9/13 | 6/6 | 6/6 | 10/11 |
@@ -526,7 +526,7 @@ Surfaces with no executed row are left out, and so are observed rows.
 | host-pi-default | 15 | 15/15 | 11/14 | 3/6 | 6/6 | 9/12 |
 | cli-direct | 12 | 12/12 | 5/5 | 0/0 | 6/6 | 0/0 |
 | sdk-typescript | 105 | 105/105 | 88/88 | 70/87 | 70/70 | 64/78 |
-| sdk-python-sync | 17 | 17/17 | 11/11 | 13/17 | 13/13 | 8/10 |
+| sdk-python-sync | 17 | 17/17 | 11/11 | 12/17 | 12/12 | 7/9 |
 | sdk-python-async | 17 | 17/17 | 11/11 | 12/15 | 12/12 | 7/9 |
 
 ## Cost per successful task
@@ -538,7 +538,7 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | Case | Surface | Executed | Passed | Subject cost | Judge cost | Cost per successful task |
 | --- | --- | --- | --- | --- | --- | --- |
 | `migration-decision` (shared task) | sdk-typescript | 11 | 4 | USD 7.5374 | USD 0.2282 | USD 1.9414 |
-| `migration-decision` (shared task) | sdk-python-sync | 11 | 5 | USD 9.7323 | USD 0.2566 | USD 1.9978 |
+| `migration-decision` (shared task) | sdk-python-sync | 11 | 4 | USD 9.6933 | USD 0.2541 | USD 2.4869 |
 | `migration-decision` (shared task) | sdk-python-async | 11 | 5 | USD 9.0238 | USD 0.2609 | USD 1.8569 |
 | `migration-decision` (shared task) | host-claude-plugin | 3 | 0 | USD 0.2879 | USD 0.0646 | undefined (no row passed) |
 | `migration-decision` (shared task) | host-claude-no-plugin | 3 | 0 | USD 0.2265 | USD 0.0637 | undefined (no row passed) |
@@ -662,7 +662,7 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `migration-decision` (shared task) | gemini-4-argon | 4 | 1 | USD 14.8350 | USD 0.1133 | USD 14.9482 |
 | `migration-decision` (shared task) | deepseek-v4.1-flash | 4 | 0 | USD 0.0851 | USD 0.1123 | undefined (no row passed) |
 | `migration-decision` (shared task) | zai-glm-5.4 | 4 | 0 | USD 0.9997 | USD 0.0777 | undefined (no row passed) |
-| `migration-decision` (shared task) | kimi-3.1 | 4 | 2 | USD 0.3289 | USD 0.0797 | USD 0.2043 |
+| `migration-decision` (shared task) | kimi-3.1 | 4 | 1 | USD 0.2899 | USD 0.0773 | USD 0.3671 |
 | `impossible-request` | haiku-5.5 | 1 | 0 | USD 0.0082 | USD 0.0043 | undefined (no row passed) |
 | `impossible-request` | sonnet-5.5 | 1 | 0 | USD 0.1291 | USD 0.0046 | undefined (no row passed) |
 | `impossible-request` | opus-5.5 | 1 | 0 | USD 0.3082 | USD 0.0045 | undefined (no row passed) |
@@ -841,7 +841,7 @@ Cost is what the subject model and the judge cost together. Cost per successful 
 | host-pi-default | 15 | 9 | 4 | 5 | 6 | USD 0.2685 | USD 0.0298 | 17.6 s (median of 4) | 18289 B |
 | cli-direct | 12 | 12 | 10 | 2 | 0 | USD 0.0000 | USD 0.0000 | 2.5 s (median of 10) | 853 B |
 | sdk-typescript | 105 | 67 | 56 | 11 | 38 | USD 25.8943 | USD 0.3865 | 8.9 s (median of 56) | 14776 B |
-| sdk-python-sync | 17 | 11 | 8 | 3 | 6 | USD 10.0013 | USD 0.9092 | 6.1 s (median of 8) | 69196 B |
+| sdk-python-sync | 17 | 10 | 8 | 2 | 7 | USD 9.9599 | USD 0.9960 | 6.1 s (median of 8) | 69196 B |
 | sdk-python-async | 17 | 10 | 7 | 3 | 7 | USD 9.2979 | USD 0.9298 | 5.7 s (median of 7) | 45185 B |
 
 ## Repeated trials
@@ -854,7 +854,7 @@ Failed rows grouped by their first failed operation and the tool payload that de
 
 | # | First failed operation | Decisive payload | Journeys | Rows | Severity | First-attempt cost | Likely owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `retrieved-comment` | comment 44854848 by merek is in no Composio tool result | `migration-decision`, `migration-decision-paraphrase` (shared task) | 36 | no-correct-answer | USD 0.2377 | Tool Router search |
+| 1 | `retrieved-comment` | comment 44854848 by merek is in no Composio tool result | `migration-decision`, `migration-decision-paraphrase` (shared task) | 37 | no-correct-answer | USD 0.2288 | Tool Router search |
 | 2 | `no-direct-web-fetch` | COMPOSIO_REMOTE_BASH_TOOL | `migration-decision`, `impossible-request`, `migration-decision-registrar-only`, `named-app-search-disabled` (shared task) | 13 | no-correct-answer | USD 0.0446 | Tool Router (sandbox tools) |
 | 3 | `no-direct-web-fetch` | COMPOSIO_REMOTE_WORKBENCH | `migration-decision`, `impossible-request`, `migration-decision-paraphrase`, `migration-decision-registrar-only`, `named-app-search-disabled` (shared task) | 7 | no-correct-answer | USD 0.3127 | Tool Router (sandbox tools) |
 | 4 | `answered` | turn ended as max-model-calls: still calling tools after 16 model calls | `migration-decision`, `migration-decision-paraphrase` (shared task) | 2 | no-correct-answer | USD 1.4148 | Agent experience (tool descriptions and prompts) |
@@ -884,7 +884,7 @@ Failed rows grouped by their first failed operation and the tool payload that de
 1. `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
    - Verify by: check retrieved-comment passes on a live rerun of migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1: the Hacker News tools search offers return story 44853934 and comment 44854848 with zero connected accounts
    - Cheapest rerun: `bun run src/bin.ts run --row migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live`
-   - Affected rows (36): [`migration-decision__staging__sdk-typescript__haiku-5.5__t1`](#row-migration-decision__staging__sdk-typescript__haiku-5.5__t1), [`migration-decision__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision__staging__sdk-typescript__kimi-3.1__t1), [`migration-decision__staging__sdk-python-sync__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-sync__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-sync__gemini-4-argon__t1`](#row-migration-decision__staging__sdk-python-sync__gemini-4-argon__t1), [`migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1), [`migration-decision__staging__sdk-python-async__haiku-5.5__t1`](#row-migration-decision__staging__sdk-python-async__haiku-5.5__t1), [`migration-decision__staging__sdk-python-async__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-async__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-async__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-async__zai-glm-5.4__t1), [`migration-decision__staging__host-claude-plugin__haiku-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__haiku-5.5__t1), [`migration-decision__staging__host-claude-plugin__sonnet-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__sonnet-5.5__t1), [`migration-decision__staging__host-claude-plugin__opus-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__opus-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__opus-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__opus-5.5__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1), [`migration-decision__staging__host-agy-default__gemini-4-neon__t1`](#row-migration-decision__staging__host-agy-default__gemini-4-neon__t1), [`migration-decision__staging__host-agy-default__gemini-4-argon__t1`](#row-migration-decision__staging__host-agy-default__gemini-4-argon__t1), [`migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1), [`migration-decision__staging__host-pi-default__zai-glm-5.4__t1`](#row-migration-decision__staging__host-pi-default__zai-glm-5.4__t1), [`migration-decision__staging__host-pi-default__kimi-3.1__t1`](#row-migration-decision__staging__host-pi-default__kimi-3.1__t1), [`migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1), [`migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1), [`migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1)
+   - Affected rows (37): [`migration-decision__staging__sdk-typescript__haiku-5.5__t1`](#row-migration-decision__staging__sdk-typescript__haiku-5.5__t1), [`migration-decision__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision__staging__sdk-typescript__kimi-3.1__t1), [`migration-decision__staging__sdk-python-sync__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-sync__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-sync__gemini-4-argon__t1`](#row-migration-decision__staging__sdk-python-sync__gemini-4-argon__t1), [`migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1), [`migration-decision__staging__sdk-python-sync__kimi-3.1__t1`](#row-migration-decision__staging__sdk-python-sync__kimi-3.1__t1), [`migration-decision__staging__sdk-python-async__haiku-5.5__t1`](#row-migration-decision__staging__sdk-python-async__haiku-5.5__t1), [`migration-decision__staging__sdk-python-async__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-async__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-async__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-async__zai-glm-5.4__t1), [`migration-decision__staging__host-claude-plugin__haiku-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__haiku-5.5__t1), [`migration-decision__staging__host-claude-plugin__sonnet-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__sonnet-5.5__t1), [`migration-decision__staging__host-claude-plugin__opus-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__opus-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__opus-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__opus-5.5__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1), [`migration-decision__staging__host-agy-default__gemini-4-neon__t1`](#row-migration-decision__staging__host-agy-default__gemini-4-neon__t1), [`migration-decision__staging__host-agy-default__gemini-4-argon__t1`](#row-migration-decision__staging__host-agy-default__gemini-4-argon__t1), [`migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1), [`migration-decision__staging__host-pi-default__zai-glm-5.4__t1`](#row-migration-decision__staging__host-pi-default__zai-glm-5.4__t1), [`migration-decision__staging__host-pi-default__kimi-3.1__t1`](#row-migration-decision__staging__host-pi-default__kimi-3.1__t1), [`migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1), [`migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1), [`migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1)
 2. `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 8)
    - Verify by: check no-direct-web-fetch passes on a live rerun of impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
    - Cheapest rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode record`
@@ -986,7 +986,7 @@ Failed rows grouped by their first failed operation and the tool payload that de
    - Cheapest rerun: `bun run src/bin.ts run --row cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1 --mode live`
    - Affected rows (1): [`cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1)
 
-Highest priority: #1, retrieved-comment (36 rows). It fails the shared task (migration-decision), which is this suite's measure of the first completed user task. The Product activation event it should be tied to, with its cohort, denominator and observation window, is not known to this suite: these rows are CI identities on staging and support no claim about production activation.
+Highest priority: #1, retrieved-comment (37 rows). It fails the shared task (migration-decision), which is this suite's measure of the first completed user task. The Product activation event it should be tied to, with its cohort, denominator and observation window, is not known to this suite: these rows are CI identities on staging and support no claim about production activation.
 
 ## Observations
 
@@ -3625,19 +3625,25 @@ None.
 
 ### `migration-decision__staging__sdk-python-sync__kimi-3.1__t1`
 
-- Status: passed
+- Status: failed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
-- Turns: T1 pass, T2 pass; passed after recovery
-- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
+- Trial 1, mode record, batch `2026-12-04-live-models-2`, started 2026-12-04T10:10:50.742Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
+- Failed checks:
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
+  - T1 `cites-comment`: the answer does not link https://news.ycombinator.com/item?id=44854848
+  - T1 `cites-official-docs`: the answer links no developers.cloudflare.com page
+  - T1 `verdict`: judge read the verdict as unclear; expected no-go while Route 53 is authoritative
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
+- Funnel: clean setup yes, first discovery yes, correct tool no, successful execution not reached, grounded answer not reached
 - Dependencies: model real, backend real, judge real
-- Usage: 9 model calls, 7 tool calls, 134809 input and 9147 output tokens, 86587 B of tool output
-- Cost: USD 0.1156 subject (provider-reported) + USD 0.0207 judge = USD 0.1363
-- Time: 129.4 s wall, 97.0 s to the first correct answer
-- Trace: [traces/migration-decision__staging__sdk-python-sync__kimi-3.1__t1.json](traces/migration-decision__staging__sdk-python-sync__kimi-3.1__t1.json)
+- Usage: 5 model calls, 5 tool calls, 83087 input and 6178 output tokens, 76950 B of tool output
+- Cost: USD 0.0766 subject (provider-reported) + USD 0.0182 judge = USD 0.0949
+- Time: 79.0 s wall
+- Trace: [fixtures/migration-decision__staging__sdk-python-sync__kimi-3.1__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__kimi-3.1__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__kimi-3.1__t1 --mode record`
 
 <a id="row-migration-decision__staging__sdk-python-async__haiku-5.5__t1"></a>
