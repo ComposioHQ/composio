@@ -716,4 +716,77 @@ describe('install-skill', () => {
       expect(error.message).toContain('Checksum mismatch for composio-skill.zip');
     })
   );
+
+  describe('latest release for the official source', () => {
+    const METADATA_URL =
+      'https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt';
+    const RELEASES_URL = 'https://api.github.com/repos/ComposioHQ/composio/releases?per_page=100';
+    const releasesRoute = {
+      [RELEASES_URL]: {
+        status: 200,
+        body: JSON.stringify([
+          {
+            tag_name: '@composio/cli@0.6.4',
+            prerelease: false,
+            assets: [{ name: 'composio-skill.zip', browser_download_url: FALLBACK_SKILL_URL }],
+          },
+          {
+            tag_name: '@composio/cli@0.6.6-beta.2',
+            prerelease: true,
+            assets: [{ name: 'composio-skill.zip', browser_download_url: FALLBACK_SKILL_URL }],
+          },
+        ]),
+      },
+    };
+
+    const resolveWith = (
+      httpClient: HttpClient.HttpClient,
+      channel: SkillReleaseChannel,
+      env: Record<string, string> = {}
+    ) =>
+      Effect.gen(function* () {
+        const githubConfig = yield* GITHUB_CONFIG;
+        return yield* resolveSkillReleaseTag({ channel, githubConfig, httpClient });
+      }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))));
+
+    it.effect('reads the latest stable tag from the metadata branch', () =>
+      Effect.gen(function* () {
+        const { httpClient, requests } = cannedGitHub({
+          [METADATA_URL]: { status: 200, body: '@composio/cli@0.6.5\n' },
+          ...releasesRoute,
+        });
+
+        expect(yield* resolveWith(httpClient, 'stable')).toBe('@composio/cli@0.6.5');
+        expect(requests.map(request => request.url)).toEqual([METADATA_URL]);
+      })
+    );
+
+    it.effect('falls back to the authenticated releases API when the metadata is missing', () =>
+      Effect.gen(function* () {
+        const { httpClient, requests } = cannedGitHub(releasesRoute);
+
+        const tag = yield* resolveWith(httpClient, 'stable', {
+          COMPOSIO_GITHUB_ACCESS_TOKEN: 'test-token',
+        });
+
+        expect(tag).toBe('@composio/cli@0.6.4');
+        expect(requests).toEqual([
+          { url: METADATA_URL, authorization: undefined },
+          { url: RELEASES_URL, authorization: 'Bearer test-token' },
+        ]);
+      })
+    );
+
+    it.effect('resolves the beta channel through the releases API only', () =>
+      Effect.gen(function* () {
+        const { httpClient, requests } = cannedGitHub({
+          [METADATA_URL]: { status: 200, body: '@composio/cli@0.6.5\n' },
+          ...releasesRoute,
+        });
+
+        expect(yield* resolveWith(httpClient, 'beta')).toBe('@composio/cli@0.6.6-beta.2');
+        expect(requests.map(request => request.url)).toEqual([RELEASES_URL]);
+      })
+    );
+  });
 });

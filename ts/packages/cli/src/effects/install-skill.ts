@@ -10,6 +10,7 @@ import { resolveRunningCliReleaseTag } from 'src/services/run-companion-modules'
 import {
   fetchLatestCliRelease,
   fetchCliReleaseByTag,
+  fetchLatestStableTagFromMetadata,
   isOfficialReleaseSource,
   releaseAssetDownloadUrl,
   type GitHubRelease,
@@ -257,15 +258,23 @@ export const resolveSkillReleaseTag = ({
       return installedReleaseTag;
     }
 
-    const latest = yield* fetchLatestCliRelease({
-      assetDescription: SKILL_ASSET_NAME,
-      channel: channel ?? inferSkillReleaseChannel(APP_VERSION),
-      githubConfig,
-      hasRequiredAsset: hasSkillAsset,
-      httpClient,
+    const resolvedChannel = channel ?? inferSkillReleaseChannel(APP_VERSION);
+    // The metadata branch tracks stable releases of the official source only.
+    const metadataTag =
+      resolvedChannel === 'stable' && isOfficialReleaseSource(githubConfig)
+        ? yield* fetchLatestStableTagFromMetadata(httpClient)
+        : Option.none<string>();
+    return yield* Option.match(metadataTag, {
+      onSome: Effect.succeed,
+      onNone: () =>
+        fetchLatestCliRelease({
+          assetDescription: SKILL_ASSET_NAME,
+          channel: resolvedChannel,
+          githubConfig,
+          hasRequiredAsset: hasSkillAsset,
+          httpClient,
+        }).pipe(Effect.map(latest => latest.tag_name)),
     });
-
-    return latest.tag_name;
   });
 
 /**
