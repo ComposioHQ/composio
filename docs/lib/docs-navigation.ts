@@ -89,13 +89,21 @@ export function activeDocsSection(pathname: string): DocsNavId {
     ].some(prefix => within(pathname, prefix))
   )
     return 'reference';
-  if (within(pathname, '/docs/quickstart')) return 'build';
+  if (
+    [
+      '/docs/quickstart',
+      '/docs/providers',
+      '/docs/sessions-via-mcp',
+      '/docs/consumer-agents',
+      '/docs/b2b-agents',
+    ].some(prefix => within(pathname, prefix))
+  )
+    return 'build';
   if (
     pathname === '/' ||
     pathname === '/docs' ||
     [
       '/docs/agent-setup',
-      '/docs/providers',
       '/docs/agent-plugins',
       '/docs/cli',
       '/docs/composio-connect',

@@ -233,7 +233,7 @@ export const DOCS_PRODUCTS = {
           { type: 'folder', path: 'sandbox' },
           {
             type: 'group',
-            label: 'Guides & Examples',
+            label: 'Agent guides',
             links: [
               { url: '/docs/consumer-agents' },
               { url: '/docs/b2b-agents' },

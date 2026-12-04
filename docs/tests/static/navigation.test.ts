@@ -128,7 +128,7 @@ describe("Navigation - meta.json validity", () => {
   });
 
   test("active section follows the guide, including routes inside another capability", () => {
-    expect(activeDocsSection("/docs/providers/openai")).toBe("start");
+    expect(activeDocsSection("/docs/providers/openai")).toBe("build");
     expect(activeDocsSection("/docs/quickstart")).toBe("build");
     expect(activeDocsSection("/docs/sessions/tool-access")).toBe("learn");
     expect(activeDocsSection("/docs/authentication/white-labeling-authentication")).toBe("ship");

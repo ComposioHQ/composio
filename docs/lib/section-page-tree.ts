@@ -40,9 +40,13 @@ function sectionChildren(nodes: Node[], section: DocsNavId, parentSection?: Docs
 export function buildSectionPageTree(tree: Root, referenceTree: Root): Root {
   const children: Folder[] = [];
   for (const section of DOCS_NAVIGATION) {
-    const nodes = section.id === 'reference'
+    const sectionNodes = section.id === 'reference'
       ? referenceTree.children
       : sectionChildren(tree.children, section.id);
+    // Show the available implementation guides when readers first open Build.
+    const nodes = sectionNodes.map(node => section.id === 'build' && node.type === 'folder'
+      ? { ...node, defaultOpen: true }
+      : node);
     if (section.id === 'start') {
       nodes.unshift({ type: 'page', name: 'Overview', url: '/docs' });
     }

@@ -25,8 +25,15 @@ describe('Independent documentation sections', () => {
     const learn = rootFor(tree, '/docs/authentication');
     const ship = rootFor(tree, '/docs/production-readiness');
     expect(new Set([start.$id, build.$id, learn.$id, ship.$id]).size).toBe(4);
-    expect(pageTreeUrls(build)).toEqual(['/docs/quickstart']);
-    expect(pageTreeUrls(start)).toContain('/docs/providers/openai');
+    for (const url of [
+      '/docs/quickstart', '/docs/providers/openai', '/docs/providers/anthropic',
+      '/docs/sessions-via-mcp', '/docs/consumer-agents', '/docs/b2b-agents',
+    ]) {
+      expect(pageTreeUrls(build)).toContain(url);
+      expect(rootFor(tree, url)).toBe(build);
+      expect(pageTreeUrls(start)).not.toContain(url);
+      expect(pageTreeUrls(learn)).not.toContain(url);
+    }
     expect(pageTreeUrls(learn)).toContain('/docs/sessions');
     expect(pageTreeUrls(learn)).not.toContain('/docs/quickstart');
     expect(pageTreeUrls(learn)).not.toContain('/docs/production-readiness');
