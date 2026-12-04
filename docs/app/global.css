@@ -1363,3 +1363,27 @@ html.docs-product-transition .docs-product-shell {
     padding-inline: 0.5rem;
   }
 }
+
+/* Option C: keep the Python execution mode inside the language tab. */
+.python-mode {
+  margin: -1rem;
+  border: 0;
+  border-radius: 0;
+}
+
+.python-mode > [role='tablist'] {
+  align-items: center;
+  gap: 0.25rem;
+  padding-block: 0.5rem;
+}
+
+.python-mode > [role='tablist'] > [role='tab'] {
+  border: 0;
+  border-radius: 0.375rem;
+  padding: 0.25rem 0.75rem;
+}
+
+.python-mode > [role='tablist'] > [role='tab'][data-state='active'] {
+  background: var(--color-fd-foreground);
+  color: var(--color-fd-background);
+}

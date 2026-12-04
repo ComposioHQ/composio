@@ -59,6 +59,21 @@ describe('rendered example boundaries', () => {
 });
 
 describe('language option contract', () => {
+  test('keeps both Python modes checked and labeled in agent Markdown', () => {
+    const async = fence('python', 'from composio import AsyncComposio');
+    const modes = `<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>\n${tab('Async', async)}\n${tab('Sync', python)}\n</Tabs>`;
+    const source = group(modes);
+    expect(violations(source)).toEqual([]);
+    expect(collectPythonSnippets([{ path: 'page.mdx', source }]).map(s => s.code)).toEqual([
+      'from composio import AsyncComposio', 'print("hello")',
+    ]);
+    const markdown = mdxToCleanMarkdown(source);
+    expect(markdown).toContain('**Python:**');
+    expect(markdown).toContain('**Async:**');
+    expect(markdown).toContain('**Sync:**');
+    expect(violations(group(modes.replace(async, typescript))).map(v => v.rule)).toContain('language-cross-fence');
+  });
+
   test('rejects missing, duplicate, empty, and wrong-language options', () => {
     expect(violations(group().replace(tab('TypeScript', typescript), '')).some((item) => item.rule === 'language-items')).toBe(true);
     expect(violations(group().replace(tab('TypeScript', typescript), tab('Python', python))).some((item) => item.message.includes('duplicate'))).toBe(true);

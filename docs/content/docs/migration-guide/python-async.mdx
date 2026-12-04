@@ -1,0 +1,65 @@
+---
+title: Python async migration plan
+description: Move to AsyncComposio and plan for the removal of sync in SDK v1.
+---
+
+Prefer `AsyncComposio` for new Python applications. We plan to make async the default in SDK v1 and remove the synchronous client in that release. Sync remains supported today and is not deprecated yet. There is no SDK v1 release date.
+
+<Callout type="info" title="Stable release pending">
+Native async support has merged and is available in development builds, including `1.0.0.dev10`. The **Async** examples below require such a build. The latest stable package checked on December 4, 2026, `composio==0.35.1`, supports the **Sync** option.
+</Callout>
+
+Here, **SDK v1** means the planned 1.0 release of the current `composio` package. It is separate from the legacy `composio-core` package, which older documentation also calls the v1 SDK.
+
+## Choose a client
+
+| Stage | What to use | Sync support |
+| --- | --- | --- |
+| Development builds with native async support | Prefer `AsyncComposio` for new applications. Existing applications can continue using `Composio` during migration. | Both clients are supported during the transition. Adding async support does not itself deprecate sync. |
+| Published `composio==0.35.1` | `Composio` | Supported. Native `AsyncComposio` is not included. |
+| Planned SDK v1 | Async is the intended default. | Sync is planned for removal. |
+
+We plan to deprecate sync before removing it in SDK v1. You can continue maintaining existing synchronous applications while you migrate to async.
+
+## Try the async preview
+
+For preview testing in a virtual environment, install the development build checked for these examples:
+
+```bash
+pip install composio==1.0.0.dev10
+```
+
+This is a prerelease, not the stable minimum version. Install the provider package for your framework too. Async tool execution requires a compatible provider. Use its async runner, such as `await Runner.run(...)` for OpenAI Agents, instead of `Runner.run_sync(...)`.
+
+The Python tab has an **Async** and **Sync** toggle. Async is the default. Your mode choice follows you across converted examples and page reloads. TypeScript and API preferences keep their existing values. Pages without a toggle still show their existing Python examples.
+
+## Migrate your calls
+
+The async client uses the same `composio` distribution and follows the same API key, scope, and toolkit-version configuration rules. Most API calls keep their names and arguments, with `await` for network operations.
+
+The merged client uses these calls:
+
+| Operation | Sync call | Async call |
+| --- | --- | --- |
+| Open a client | `Composio(...)` | `async with AsyncComposio(...) as composio:` |
+| Create a session | `composio.create(user_id="user_123")` | `await composio.create(user_id="user_123")` |
+| Attach to a session | `composio.use(session_id)` | `await composio.use(session_id)` |
+| Get framework tools | `session.tools()` | `await session.tools()` |
+| Authorize a toolkit | `session.authorize("gmail")` | `await session.authorize("gmail")` |
+| Wait for authorization | `connection_request.wait_for_connection()` | `await connection_request.wait_for_connection()` |
+| Execute a tool | `session.execute(tool_slug=..., arguments=...)` | `await session.execute(tool_slug=..., arguments=...)` |
+
+Client construction stays synchronous. Use `async with` to close the client when its work finishes, or call `await composio.aclose()` during application shutdown. Use one async client per application event loop.
+
+Reading local properties such as `session.session_id` does not need `await`. Local registration and inspection also stay synchronous. Check each method's contract instead of adding `await` to every call.
+
+When you migrate a framework integration, use the framework's async execution path as well as the async Composio client. An async model runner alone does not make synchronous Composio calls asynchronous.
+
+## Prepare an existing application
+
+1. Identify where your application creates the Composio client and owns its lifecycle.
+2. Identify SDK calls that create sessions, fetch tools, authorize accounts, poll connections, or execute tools.
+3. With a build that includes `AsyncComposio`, migrate those calls inside your application's async flow and add client shutdown.
+4. Verify provider callbacks, authorization, tool results, and error handling before switching the rest of your application.
+
+Follow the [SDK changelog](/reference/changelog) for stable release availability. Start with the **Async** option in the [Quickstart](/docs/quickstart) after installing an async build. The **Sync** option supports existing applications on `composio==0.35.1`.

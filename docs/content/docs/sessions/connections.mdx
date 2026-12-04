@@ -4,6 +4,12 @@ description: Choose auth configs and connected accounts for a session
 keywords: [session, tools, toolkits, configuration]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Stable `composio==0.35.1` supports the **Sync** option.
+</Callout>
+
 ## Authentication
 
 When a tool needs a connection, the session generates a Connect Link with `session.authorize()`, or the agent handles the flow through `COMPOSIO_MANAGE_CONNECTIONS`.
@@ -20,6 +26,28 @@ Use your own OAuth credentials instead of Composio's defaults. Pass an auth conf
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.sessions.create(
+            user_id="user_123",
+            auth_configs={
+                "github": "ac_your_github_config",
+                "slack": "ac_your_slack_config"
+            }
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
@@ -29,6 +57,8 @@ session = composio.sessions.create(
     }
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -64,6 +94,28 @@ When a user has multiple connected accounts for the same toolkit, specify which 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.sessions.create(
+            user_id="user_123",
+            connected_accounts={
+                "gmail": ["ca_work_gmail"],
+                "github": ["ca_personal_github"],
+            }
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
@@ -73,6 +125,8 @@ session = composio.sessions.create(
     }
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -124,6 +178,31 @@ Manually authenticate a user to a toolkit outside of the chat flow.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.use("session_id")
+
+        connection_request = await session.authorize(
+            "github",
+            callback_url="https://myapp.com/callback",
+        )
+
+        print(connection_request.redirect_url)
+
+        connected_account = await connection_request.wait_for_connection()
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 connection_request = session.authorize(
     "github",
@@ -134,6 +213,8 @@ print(connection_request.redirect_url)
 
 connected_account = connection_request.wait_for_connection()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -168,6 +249,32 @@ List the toolkits enabled for the session and their connection status, sorted by
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.use("session_id")
+
+        toolkits = await session.toolkits()
+
+        for toolkit in toolkits.items:
+            connection = toolkit.connection
+            if connection and connection.is_active and connection.connected_account:
+                status = connection.connected_account.id
+            else:
+                status = "Not connected"
+            print(f"{toolkit.name}: {status}")
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 toolkits = session.toolkits()
 
@@ -179,6 +286,8 @@ for toolkit in toolkits.items:
         status = "Not connected"
     print(f"{toolkit.name}: {status}")
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -205,9 +314,29 @@ Filter to only connected toolkits:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.use("session_id")
+
+        connected = await session.toolkits(is_connected=True)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 connected = session.toolkits(is_connected=True)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -230,6 +359,32 @@ Paginate through every toolkit with `limit` and the returned cursor:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.use("session_id")
+
+        all_toolkits = []
+        cursor = None
+
+        while True:
+            result = await session.toolkits(limit=20, next_cursor=cursor)
+            all_toolkits.extend(result.items)
+            cursor = result.next_cursor
+            if not cursor:
+                break
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 all_toolkits = []
 cursor = None
@@ -241,6 +396,8 @@ while True:
     if not cursor:
         break
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

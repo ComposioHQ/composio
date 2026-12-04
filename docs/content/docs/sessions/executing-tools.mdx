@@ -4,12 +4,41 @@ description: Run tools through a session and handle results and requests for use
 keywords: [session, tools, toolkits, configuration]
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Stable `composio==0.35.1` supports the **Sync** option.
+</Callout>
+
 ## Executing session tools
 
 When your model asks to call a session tool, execute it with `session.execute()`. It routes the call through the session's tool router, which is the only place session meta-tools run:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.use("session_id")
+
+        result = await session.execute("COMPOSIO_SEARCH_TOOLS", arguments={"queries": [{"use_case": "send an email"}]})
+
+        if result.result_type == "failed":
+            raise RuntimeError(result.error or f"Tool execution failed (log ID: {result.log_id})")
+
+        print(result.data)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 result = session.execute("COMPOSIO_SEARCH_TOOLS", arguments={"queries": [{"use_case": "send an email"}]})
 
@@ -18,6 +47,8 @@ if result.result_type == "failed":
 
 print(result.data)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -83,6 +114,27 @@ Run a `COMPOSIO_*` [meta tool](/toolkits/meta-tools) directly from your session 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.create(user_id="user_123")
+        result = await session.execute_meta(
+            "COMPOSIO_SEARCH_TOOLS",
+            arguments={"queries": [{"use_case": "send an email"}]},
+        )
+        print(result.data, result.result_type)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -94,6 +146,8 @@ result = session.execute_meta(
 )
 print(result.data, result.result_type)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

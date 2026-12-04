@@ -6,6 +6,12 @@ llmGuardrails: "direct-execution"
 legacy: true
 ---
 
+<Callout type="info" title="Python async preview">
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
+
+Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Stable `composio==0.35.1` supports the **Sync** option.
+</Callout>
+
 <Callout type="info" title="Legacy API: prefer sessions">
 This guide covers legacy direct-execution methods, which remain supported for existing integrations. For new integrations, use [sessions](/docs/sessions/tool-access) to discover and fetch tools at runtime. If you need a fixed tool set, consider the [direct tools preset](/docs/sessions/loading-tools#direct-tools-preset). See [Sessions vs direct execution](/docs/sessions-vs-direct-execution) and the [migration guide](/docs/migration-guide/direct-to-sessions).
 </Callout>
@@ -18,13 +24,36 @@ Not sure which toolkit covers your use case? Browse the [Toolkits catalog](/tool
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        user_id = "user_123"
+
+        tools = await composio.tools.get(
+            user_id,
+            toolkits=["GITHUB"]
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 tools = composio.tools.get(
     user_id,
     toolkits=["GITHUB"]
 )
 ```
-  </Tab>
+</Tab>
+</Tabs>
+</Tab>
   <Tab value="TypeScript">
 ```typescript
 import { Composio } from '@composio/core';
@@ -54,10 +83,28 @@ Inspect tool parameters and types without a user_id:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        tool = await composio.tools.get_raw_composio_tool_by_slug("GMAIL_SEND_EMAIL")
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 tool = composio.tools.get_raw_composio_tool_by_slug("GMAIL_SEND_EMAIL")
 ```
-  </Tab>
+</Tab>
+</Tabs>
+</Tab>
   <Tab value="TypeScript">
 ```typescript
 import { Composio } from '@composio/core';
@@ -94,6 +141,35 @@ When you filter only by toolkit, the TypeScript SDK automatically requests tools
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        user_id = "user_123"
+
+        # Fetch with limit for a specific user
+        tools = await composio.tools.get(
+            user_id,
+            toolkits=["GITHUB"],
+            limit=5  # Return at most 5 tools
+        )
+
+        # Same filter but without user_id (for schemas)
+        raw_tools = await composio.tools.get_raw_composio_tools(
+            toolkits=["GITHUB"],
+            limit=5
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Fetch with limit for a specific user
 tools = composio.tools.get(
@@ -108,7 +184,9 @@ raw_tools = composio.tools.get_raw_composio_tools(
     limit=5
 )
 ```
-  </Tab>
+</Tab>
+</Tabs>
+</Tab>
   <Tab value="TypeScript">
 ```typescript
 import { Composio } from '@composio/core';
@@ -145,6 +223,33 @@ Fetch specific tools when you know their names.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        user_id = "user_123"
+
+        # Fetch specific tools by name
+        tools = await composio.tools.get(
+            user_id,
+            tools=["GITHUB_CREATE_AN_ISSUE", "GITHUB_CREATE_PULL_REQUEST"]
+        )
+
+        # Get schemas without user_id
+        raw_tools = await composio.tools.get_raw_composio_tools(
+            tools=["GITHUB_CREATE_AN_ISSUE", "GITHUB_CREATE_PULL_REQUEST"]
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Fetch specific tools by name
 tools = composio.tools.get(
@@ -157,7 +262,9 @@ raw_tools = composio.tools.get_raw_composio_tools(
     tools=["GITHUB_CREATE_AN_ISSUE", "GITHUB_CREATE_PULL_REQUEST"]
 )
 ```
-  </Tab>
+</Tab>
+</Tabs>
+</Tab>
   <Tab value="TypeScript">
 ```typescript
 import { Composio } from '@composio/core';
@@ -190,6 +297,29 @@ Filter OAuth tools by permission level. Only works with a single toolkit.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        user_id = "user_123"
+
+        # Filter by OAuth scopes (single toolkit only)
+        tools = await composio.tools.get(
+            user_id,
+            toolkits=["GITHUB"],
+            scopes=["write:org"]
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Filter by OAuth scopes (single toolkit only)
 tools = composio.tools.get(
@@ -198,7 +328,9 @@ tools = composio.tools.get(
     scopes=["write:org"]
 )
 ```
-  </Tab>
+</Tab>
+</Tabs>
+</Tab>
   <Tab value="TypeScript">
 ```typescript
 import { Composio } from '@composio/core';
@@ -229,6 +361,48 @@ Inspect the returned descriptions and input schemas before selecting a tool. Do 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        user_id = "user_123"
+
+        # Search tools by action keywords
+        tools = await composio.tools.get(
+            user_id,
+            search="create event",
+            toolkits=["googlecalendar"]
+        )
+
+        # Search schemas without user_id
+        raw_tools = await composio.tools.get_raw_composio_tools(
+            search="create event",
+            toolkits=["googlecalendar"]
+        )
+
+        # Search within a specific toolkit
+        tools = await composio.tools.get(
+            user_id,
+            search="issues",
+            toolkits=["GITHUB"],
+        )
+
+        # Search toolkit schemas without user_id
+        raw_tools = await composio.tools.get_raw_composio_tools(
+            search="issues",
+            toolkits=["GITHUB"]
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Search tools by action keywords
 tools = composio.tools.get(
@@ -256,7 +430,9 @@ raw_tools = composio.tools.get_raw_composio_tools(
     toolkits=["GITHUB"]
 )
 ```
-  </Tab>
+</Tab>
+</Tabs>
+</Tab>
   <Tab value="TypeScript">
 ```typescript
 import { Composio } from '@composio/core';

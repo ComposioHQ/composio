@@ -31,6 +31,31 @@ curl https://backend.composio.dev/api/v3.1/tools \
 - Versioned migration labels may share a suffix such as `(previous)` or `(current)`. A suffix never implicitly waives the API option. Current operations need an API tab; obsolete names may use a precise `no-api` marker pointing to the current replacement.
 - A polling helper still has an HTTP equivalent. Show the initial request and the polling/terminal states, not only the first request.
 
+### Python execution mode
+
+Converted pages keep one Python language tab and nest the existing Fumadocs tabs inside it:
+
+````mdx
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# AsyncComposio example, including an async entry point and client shutdown
+```
+</Tab>
+<Tab value="Sync">
+```python
+# Equivalent supported Composio example
+```
+</Tab>
+</Tabs>
+</Tab>
+````
+
+Async comes first and is the default. Keep `groupId="language"` and its values unchanged, including `API` for curl. The separate `python-mode` preference synchronizes both modes across converted blocks without replacing saved TypeScript or API preferences. Pages without both variants keep their existing Python tab.
+
+Check async calls against the local SDK and use the framework's async execution path. Prefer complete examples with `asyncio.run(main())` and `async with AsyncComposio(...)`. Preserve local synchronous operations, such as property access and modifier registration. Until a stable package exports `AsyncComposio`, put the release condition before the examples and keep the docs PR draft. See the [Python async migration guide](/docs/migration-guide/python-async).
+
 ### Plain Markdown
 
 FAQ and KB Markdown uses consecutive headings at the same depth:
