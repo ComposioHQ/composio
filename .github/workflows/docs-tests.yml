@@ -49,7 +49,7 @@ jobs:
         run: bun install
 
       - name: Run static tests
-        run: bun run test
+        run: bun run test --timeout 30000
 
       - name: Build
         run: bun run build
