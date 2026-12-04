@@ -1,0 +1,40 @@
+diff --git a/dist/recorder.cjs b/dist/recorder.cjs
+index 7106acd14f7c14672db1b089157751876ba305b8..24f2ac2f8a607836a5fdede9e5d0572da0263241 100644
+--- a/dist/recorder.cjs
++++ b/dist/recorder.cjs
+@@ -26,12 +26,13 @@ node_path = require_runtime.__toESM(node_path);
+ let node_string_decoder = require("node:string_decoder");
+ 
+ //#region src/recorder.ts
+-/** True when an SSE frame completes an OpenAI stream. */
++/** True when an SSE frame completes an OpenAI stream (Responses: response.completed, .incomplete or .failed). */
+ function isTerminalSSEFrame(frame) {
+ 	const data = frame.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n").trim();
+ 	if (data === "[DONE]") return true;
+ 	try {
+-		return JSON.parse(data).type === "transcript.text.done";
++		const type = JSON.parse(data).type;
++		return type === "transcript.text.done" || type === "response.completed" || type === "response.incomplete" || type === "response.failed";
+ 	} catch {
+ 		return false;
+ 	}
+diff --git a/dist/recorder.js b/dist/recorder.js
+index b023c65c30dc43fdfc809a9191cafe9f27edccc0..741315be5da97636ec82c98dd0eef4c3b39487ae 100644
+--- a/dist/recorder.js
++++ b/dist/recorder.js
+@@ -20,12 +20,13 @@ import * as path from "node:path";
+ import { StringDecoder } from "node:string_decoder";
+ 
+ //#region src/recorder.ts
+-/** True when an SSE frame completes an OpenAI stream. */
++/** True when an SSE frame completes an OpenAI stream (Responses: response.completed, .incomplete or .failed). */
+ function isTerminalSSEFrame(frame) {
+ 	const data = frame.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n").trim();
+ 	if (data === "[DONE]") return true;
+ 	try {
+-		return JSON.parse(data).type === "transcript.text.done";
++		const type = JSON.parse(data).type;
++		return type === "transcript.text.done" || type === "response.completed" || type === "response.incomplete" || type === "response.failed";
+ 	} catch {
+ 		return false;
+ 	}

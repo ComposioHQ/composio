@@ -208,9 +208,7 @@ const unacceptable = (models: ModelSummaries, reports: Reports): string | null =
   const failed = [
     ...(upstream.length === 0
       ? []
-      : [
-          `${upstream.length} upstream model failure(s) were answered from the recorder's memory; record again`,
-        ]),
+      : [`${upstream.length} upstream model failure(s) were recorded; record again`]),
     ...CHANNELS.flatMap(channel =>
       reports[channel].unmatched.length === 0
         ? []
@@ -656,7 +654,13 @@ export const replayHostRow = (
         : undefined;
     const status: Row['status'] =
       mismatch !== null ? 'failed' : diverged !== null ? 'failed' : row.status;
-    const statusDetail = mismatch ?? diverged ?? reproducedFailure ?? row.statusDetail;
+    // A cell that never ran leaves every recorded turn unused; its own block says why.
+    const notRun =
+      !graded && row.blocked !== null && row.blocked !== undefined
+        ? ` (the cell did not run: ${row.blocked.reason}: ${row.blocked.detail})`
+        : '';
+    const statusDetail =
+      mismatch === null ? (diverged ?? reproducedFailure ?? row.statusDetail) : mismatch + notRun;
     return {
       ...row,
       status,
