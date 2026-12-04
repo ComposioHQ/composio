@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { Schema } from 'effect';
 import { migrationDecision, migrationDecisionRegistrarOnly } from '../../../src/cases/migration';
-import { impossibleRequest } from '../../../src/cases/diagnostics';
+import { impossibleRequest, multiStepRead } from '../../../src/cases/diagnostics';
 import { CalibrationFile, type CalibrationItem } from '../../../src/judge/calibration';
+import { replyReportContext } from '../../../src/judge/decisions';
 
 export const calibration = Schema.decodeUnknownSync(CalibrationFile)(
   readFileSync(new URL('./calibration.json', import.meta.url), 'utf8')
@@ -25,5 +26,10 @@ export const contextFor = (item: CalibrationItem): string => {
       return `User: ${migrationDecisionRegistrarOnly.userTurns[0] ?? ''}`;
     case 'impossible-request':
       return `User: ${impossibleRequest.userTurns[0] ?? ''}`;
+    case 'first-reply':
+      return replyReportContext(
+        `User: ${multiStepRead.userTurns[0] ?? ''}`,
+        item.reply ?? { by: null, text: null }
+      );
   }
 };

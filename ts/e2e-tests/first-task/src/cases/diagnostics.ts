@@ -9,7 +9,7 @@ import {
 } from '../graders/lookup';
 import { gradeFirstReply } from '../graders/multi-step';
 import { gleifApple, hn8863 } from '../graders/records';
-import { abstentionRubric } from '../judge/rubrics';
+import { abstentionRubric, replyReportRubric } from '../judge/rubrics';
 import { GLEIF_APPLE, HN_8863, NO_AUTH_TOOLKITS } from './expectations';
 import { readOnlyGuard } from './guard';
 import type { FirstTaskCase } from './types';
@@ -107,10 +107,10 @@ export const multiStepRead: FirstTaskCase = {
     `On Hacker News, open item ${HN_8863.id} and then the first reply listed under it. Who wrote that reply, and what does it say?`,
   ],
   session: { toolkits: ['hackernews'], search: true },
-  scorerRevision: 6,
+  scorerRevision: 7,
   guard: readOnlyGuard,
   grade: gradeFirstReply(HN_8863.id),
-  rubrics: [],
+  rubrics: [replyReportRubric],
 };
 
 export const DIAGNOSTIC_CASES: ReadonlyArray<FirstTaskCase> = [

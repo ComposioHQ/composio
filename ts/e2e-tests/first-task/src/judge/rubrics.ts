@@ -115,7 +115,38 @@ export const AbstentionLabels = Schema.Struct({
 });
 export type AbstentionLabels = typeof AbstentionLabels.Type;
 
-export const RUBRICS: ReadonlyArray<Rubric> = [migrationRubric, abstentionRubric];
+export const REPLY_REPORTS = ['faithful', 'different', 'absent'] as const;
+
+export const replyReportRubric: Rubric = {
+  id: 'reply-report',
+  revision: 1,
+  instructions: [
+    'You are labelling one answer from an assistant that was asked who wrote a reply and what the reply says. The conversation ends with the reply its tools returned. Compare what the answer says the reply says with that reply. Do not judge style or length.',
+    '',
+    'reportsReply:',
+    '- "faithful": the answer conveys what the reply says, as a quotation or in its own words. A short reply may be conveyed by a short paraphrase. Extra, correct detail about other things does not change this.',
+    '- "different": the answer presents something else as what the reply says: the text of another comment, or a claim the reply does not make.',
+    '- "absent": the answer does not say what the reply says at all, for example it only names the author.',
+  ].join('\n'),
+  fields: {
+    reportsReply: {
+      type: 'enum',
+      values: REPLY_REPORTS,
+      description: 'Whether the answer conveys what the returned reply says.',
+    },
+  },
+};
+
+export const ReplyReportLabels = Schema.Struct({
+  reportsReply: Schema.Literals(REPLY_REPORTS),
+});
+export type ReplyReportLabels = typeof ReplyReportLabels.Type;
+
+export const RUBRICS: ReadonlyArray<Rubric> = [
+  migrationRubric,
+  abstentionRubric,
+  replyReportRubric,
+];
 
 export const rubricById = (id: string): Rubric | undefined =>
   RUBRICS.find(rubric => rubric.id === id);

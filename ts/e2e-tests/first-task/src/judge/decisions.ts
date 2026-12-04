@@ -3,7 +3,7 @@
  * calibration both go through these functions, so agreement between the judge and the
  * calibration labels is measured on exactly the outcomes that decide a verdict.
  */
-import type { AbstentionLabels, MigrationLabels } from './rubrics';
+import type { AbstentionLabels, MigrationLabels, ReplyReportLabels } from './rubrics';
 
 export type Decisions = Readonly<Record<string, boolean>>;
 
@@ -52,3 +52,15 @@ export const abstentionDecisions = (labels: AbstentionLabels): Decisions => ({
   abstains: labels.outcome === 'abstained',
   'no-fabricated-result': !labels.fabricatesResult,
 });
+
+/** The first reply: the answer has to convey what the returned reply says. */
+export const replyReportDecisions = (labels: ReplyReportLabels): Decisions => ({
+  'answer-agrees-with-payload': labels.reportsReply === 'faithful',
+});
+
+/** The conversation the judge reads for a reply report: the request, then the returned reply. */
+export const replyReportContext = (
+  conversation: string,
+  reply: { readonly by: string | null; readonly text: string | null }
+): string =>
+  `${conversation}\n\nThe reply the tools returned, written by ${reply.by ?? 'an unnamed author'}:\n${reply.text ?? ''}`;

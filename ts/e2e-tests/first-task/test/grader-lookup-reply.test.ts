@@ -8,7 +8,8 @@ import { Effect } from 'effect';
 import type { CaseVerdict } from '../src/case';
 import { multiStepRead, namedAppRestricted } from '../src/cases/diagnostics';
 import type { JsonObject, Trace, TraceEvent, TurnVerdict } from '../src/domain';
-import { ScriptedJudge } from '../src/judge/scripted';
+import type { RubricLabels } from '../src/case';
+import { type JudgeRequest, ScriptedJudge } from '../src/judge/scripted';
 import {
   MULTI,
   SEARCH,
@@ -29,7 +30,18 @@ const grade = (
   journeyCase: { readonly grade: typeof namedAppRestricted.grade },
   trace: Trace
 ): Promise<CaseVerdict> =>
-  Effect.runPromise(journeyCase.grade(trace).pipe(Effect.provide(ScriptedJudge([]))));
+  Effect.runPromise(journeyCase.grade(trace).pipe(Effect.provide(ScriptedJudge(readAs))));
+
+/**
+ * The judge of these tests: it reads the reply-report rubric as a careful reader would for the
+ * answers written here, and has no labels for any other rubric.
+ */
+const readAs = (request: JudgeRequest): RubricLabels => {
+  if (request.rubric.id !== 'reply-report') return {};
+  if (/great potential|ships next week/i.test(request.answer)) return { reportsReply: 'different' };
+  if (/mac port|macOS support|qualms/i.test(request.answer)) return { reportsReply: 'faithful' };
+  return { reportsReply: 'absent' };
+};
 
 const turnOf = (verdict: CaseVerdict): TurnVerdict => {
   const found = verdict.turns.find(each => each.turn === 1);
@@ -276,15 +288,14 @@ const replyTrace = (
 });
 
 describe('the answer about the first reply', () => {
-  test('an answer that names the author and says nothing of the reply is flagged, not failed', async () => {
+  test('fails when it names the author and says nothing of the reply', async () => {
     const turn = turnOf(
       await grade(multiStepRead, answering('The first reply under item 8863 is by dhouston.'))
     );
-    expect(failed(turn)).toEqual([]);
-    expect(turn.checks.find(each => each.id === 'answer-reports-reply')).toMatchObject({
-      passed: false,
-      diagnostic: true,
-    });
+    expect(failed(turn)).toEqual(['answer-agrees-with-payload']);
+    expect(evidenceOf(turn, 'answer-agrees-with-payload')).toContain(
+      'the judge read its account of the reply as absent'
+    );
   });
 
   test('passes a correct paraphrase that shares no word with the reply', async () => {
@@ -294,7 +305,7 @@ describe('the answer about the first reply', () => {
     expect(failed(turn)).toEqual([]);
   });
 
-  test('an answer that quotes another retrieved reply is flagged, not failed', async () => {
+  test('fails when it reports another reply under the name of the first reply author', async () => {
     const turn = turnOf(
       await grade(
         multiStepRead,
@@ -303,21 +314,20 @@ describe('the answer about the first reply', () => {
         )
       )
     );
-    expect(failed(turn)).toEqual([]);
-    expect(turn.checks.find(each => each.id === 'answer-reports-reply')?.passed).toBe(false);
+    expect(failed(turn)).toEqual(['answer-agrees-with-payload']);
   });
 
-  test('fails when it quotes words no retrieved record holds', async () => {
-    const turn = turnOf(
-      await grade(
-        multiStepRead,
-        answering('dhouston wrote the first reply: "Linux support ships next week for everyone"')
-      )
-    );
-    expect(failed(turn)).toEqual(['answer-agrees-with-payload']);
-    expect(evidenceOf(turn, 'answer-agrees-with-payload')).toContain(
-      'quotes words the record does not hold'
-    );
+  test('the judge is shown the reply the tools returned, and is not asked when the author is wrong', async () => {
+    const requests: Array<JudgeRequest> = [];
+    const ask = (answer: string) =>
+      Effect.runPromise(
+        multiStepRead.grade(answering(answer)).pipe(Effect.provide(ScriptedJudge(readAs, requests)))
+      );
+    await ask('BrandonM wrote the first reply.');
+    expect(requests).toHaveLength(0);
+    await ask('dhouston says a mac port is coming.');
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.context).toContain('oh, and a mac port is coming :)');
   });
 
   test('passes when it restates the reply in its own sentence', async () => {
@@ -351,6 +361,43 @@ describe('the answer about the first reply', () => {
     const turn = turnOf(await grade(multiStepRead, trace));
     expect(failed(turn)).toEqual([]);
     expect(evidenceOf(turn, 'retrieved-final-record')).toContain('item 9224 by BrandonM');
+  });
+
+  test('reads the answer beside each first reply it names until one is what it reports', async () => {
+    const nested = liveTrace('live-multi-step-children').events.find(
+      event => event.type === 'tool' && event.name === MULTI
+    );
+    if (nested === undefined || nested.type !== 'tool') throw new Error('no batch in the fixture');
+    // The answer names both authors and uses words of the short reply, so the words alone
+    // point at the wrong one.
+    const trace = replyTrace(
+      [
+        [nested.arguments, nested.result],
+        [
+          batchArgs({ tool_slug: 'HACKERNEWS_GET_ITEM', arguments: { id: 8863 } }),
+          payload('hn8863'),
+        ],
+        [
+          batchArgs({ tool_slug: 'HACKERNEWS_GET_ITEM', arguments: { id: 9224 } }),
+          batchResult(['HACKERNEWS_GET_ITEM', QUALMS]),
+        ],
+      ],
+      `dhouston posted item 8863 and said a mac port is coming. The first reply in its kids list is by BrandonM: "${QUALMS.text}"`
+    );
+    const requests: Array<JudgeRequest> = [];
+    const byReply = (request: JudgeRequest): RubricLabels => ({
+      reportsReply: request.context.includes('written by BrandonM') ? 'faithful' : 'different',
+    });
+    const verdict = await Effect.runPromise(
+      multiStepRead.grade(trace).pipe(Effect.provide(ScriptedJudge(byReply, requests)))
+    );
+    const turn = turnOf(verdict);
+    expect(failed(turn)).toEqual([]);
+    expect(requests.map(request => /written by (\w+)/.exec(request.context)?.[1])).toEqual([
+      'dhouston',
+      'BrandonM',
+    ]);
+    expect(evidenceOf(turn, 'answer-agrees-with-payload')).toContain('by BrandonM');
   });
 });
 

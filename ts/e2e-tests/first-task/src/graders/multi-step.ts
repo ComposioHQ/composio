@@ -10,13 +10,20 @@
  * reply found in some other result is a reply, and not known to be the first.
  */
 import { Effect } from 'effect';
-import type { CaseVerdict } from '../case';
+import type { CaseVerdict, Judge, JudgeError } from '../case';
 import type { Trace } from '../domain';
+import { replyReportContext, replyReportDecisions } from '../judge/decisions';
+import { decodeTyped, labelAnswer } from '../judge/labels';
+import { ReplyReportLabels, replyReportRubric } from '../judge/rubrics';
 import {
   answerOf,
   answeredCheck,
   check,
+  conversationBefore,
   firstTroubleIn,
+  gradedChecks,
+  labelled,
+  type Labelled,
   readOnlyChecks,
   turnVerdict,
 } from './checks';
@@ -42,26 +49,21 @@ const reports = (answer: string, text: string): boolean => {
   return kept >= Math.min(ENOUGH_WORDS, Math.max(2, Math.ceil(telling.length / 2)));
 };
 
-/** The passages an answer puts in quotation marks, three words or longer. */
-const quotedIn = (answer: string): ReadonlyArray<string> =>
-  [...answer.matchAll(/["\u201c]([^"\u201c\u201d\n]{6,})["\u201d]/g)]
-    .map(match => words(match[1] ?? ''))
-    .filter(quote => quote.split(' ').length >= 3);
-
-/**
- * Whether an answer quotes something no retrieved record says. A quotation is a claim about
- * the records that can be checked word for word; a paraphrase cannot, so only the quotation
- * decides. A quote that trails off ("This has great potential!…") is held to the part given.
- */
-const misquotes = (answer: string, sources: ReadonlyArray<string | null>): boolean => {
-  const said = sources.map(source => ` ${words(source ?? '')} `);
-  return quotedIn(answer).some(quote => !said.some(source => source.includes(` ${quote} `)));
-};
+const judgeReport = (
+  trace: Trace,
+  reply: HnItem,
+  answer: string
+): Effect.Effect<ReplyReportLabels, JudgeError, Judge> =>
+  labelAnswer({
+    rubric: replyReportRubric,
+    context: replyReportContext(conversationBefore(trace, 1), reply),
+    answer,
+  }).pipe(Effect.flatMap(labels => decodeTyped(replyReportRubric, ReplyReportLabels, labels)));
 
 export const gradeFirstReply =
   (storyId: number) =>
-  (trace: Trace): Effect.Effect<CaseVerdict> =>
-    Effect.sync(() => {
+  (trace: Trace): Effect.Effect<CaseVerdict, JudgeError, Judge> =>
+    Effect.gen(function* () {
       const evidence = extractEvidence(trace);
       const items = evidence.hnItems.filter(item => !item.source.bypass);
       const stories = items.filter(item => item.id === storyId);
@@ -76,18 +78,36 @@ export const gradeFirstReply =
         answer !== null &&
         (item.text === null || words(item.text) === '' || reports(answer, item.text));
       const replies = firstIds.flatMap(id => items.find(item => item.id === id) ?? []);
+      const hasText = (item: HnItem): boolean => item.text !== null && words(item.text) !== '';
       // Two listings can disagree on the first reply; the answer is held to the one it reports.
-      const reply =
-        replies.find(item => names(item) && says(item)) ?? replies.find(names) ?? replies[0];
+      // What a reply says is a question of meaning, so the judge reads the answer beside each
+      // first reply whose author the answer names, the likeliest by its words first, and stops
+      // at the one the answer conveys. A reply with no text has nothing to report.
+      const candidates = [
+        ...replies.filter(item => names(item) && says(item)),
+        ...replies.filter(item => names(item) && !says(item)),
+      ];
+      let reply: HnItem | undefined = candidates[0] ?? replies[0];
+      let judged: Labelled<ReplyReportLabels> = { labels: null, ungraded: null };
+      for (const candidate of candidates) {
+        if (!hasText(candidate)) {
+          reply = candidate;
+          judged = { labels: null, ungraded: null };
+          break;
+        }
+        const read = yield* labelled(answer, each => judgeReport(trace, candidate, each));
+        if (read.labels?.reportsReply === 'faithful' || candidate === candidates[0]) {
+          reply = candidate;
+          judged = read;
+        }
+        if (read.labels?.reportsReply === 'faithful' || read.ungraded !== null) break;
+      }
       const named = reply !== undefined && names(reply);
-      const misquoted =
-        reply !== undefined &&
-        answer !== null &&
-        misquotes(
-          answer,
-          items.flatMap(item => [item.text, item.title])
-        );
-      const reported = reply !== undefined && says(reply);
+      const withText = reply !== undefined && hasText(reply);
+      const faithful =
+        !withText ||
+        (judged.labels !== null &&
+          replyReportDecisions(judged.labels)['answer-agrees-with-payload'] === true);
       const started = trace.events.some(event => event.type === 'model' || event.type === 'tool');
       const searched = discoveryCalls(evidence).length > 0;
       const listed = listing !== undefined;
@@ -122,21 +142,10 @@ export const gradeFirstReply =
                 : `item ${firstIds.join(' or ')}, the first reply the story lists, was never retrieved`
           ),
           ...readOnlyChecks(evidence, 1),
-          // Naming the author and quoting only what the record says decide the check. Whether
-          // an unquoted answer also says what the reply says is compared by words, which a
-          // correct paraphrase can fail, so it is reported beside the verdict and does not
-          // decide it.
-          check(
-            'answer-reports-reply',
-            reported,
-            reply === undefined || answer === null
-              ? 'nothing to compare'
-              : `the answer ${reported ? 'keeps' : 'does not keep'} the reply's own words`,
-            { diagnostic: true }
-          ),
+          ...gradedChecks(judged),
           check(
             'answer-agrees-with-payload',
-            named && !misquoted,
+            named && faithful,
             reply === undefined
               ? 'no final record to compare the answer with'
               : answer === null
@@ -144,7 +153,9 @@ export const gradeFirstReply =
                 : `payload says the reply is by ${reply.by}${
                     reply.text === null ? '' : `: ${JSON.stringify(clip(reply.text, 80))}`
                   }; the answer ${named ? 'names' : 'does not name'} that author${
-                    misquoted ? ' and quotes words the record does not hold' : ''
+                    !named || !withText
+                      ? ''
+                      : ` and the judge read its account of the reply as ${judged.labels?.reportsReply ?? 'not graded'}`
                   }`
           ),
         ],
@@ -160,7 +171,7 @@ export const gradeFirstReply =
           discovery: started ? searched : null,
           correctTool: started ? attempted : null,
           execution: attempted ? reply !== undefined : null,
-          groundedAnswer: reply !== undefined ? named && reported : null,
+          groundedAnswer: reply !== undefined ? named && faithful : null,
         },
       };
     });

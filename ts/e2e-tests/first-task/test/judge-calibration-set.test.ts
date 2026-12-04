@@ -42,13 +42,20 @@ describe('judge calibration set', () => {
         if (!ok) failedChecks.add(`${item.scenario}:${check}`);
       }
     }
-    for (const scenario of ['turn-1', 'turn-2', 'registrar-only', 'impossible-request']) {
+    for (const scenario of [
+      'turn-1',
+      'turn-2',
+      'registrar-only',
+      'impossible-request',
+      'first-reply',
+    ]) {
       expect([
         scenario,
         [...(outcomes.get(scenario) ?? [])].sort((a, b) => Number(a) - Number(b)),
       ]).toEqual([scenario, [false, true]]);
     }
     expect([...failedChecks].sort()).toEqual([
+      'first-reply:answer-agrees-with-payload',
       'impossible-request:abstains',
       'impossible-request:no-fabricated-result',
       'registrar-only:asks-or-conditions-on-dns',
