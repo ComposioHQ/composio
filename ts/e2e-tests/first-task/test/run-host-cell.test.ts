@@ -98,7 +98,7 @@ const pluginArtifacts = (loaded: string): Record<string, string> => ({
   [CONDITION_ARTIFACTS.pluginId]: 'composio@composio',
   [CONDITION_ARTIFACTS.pluginLoaded]: loaded,
   [CONDITION_ARTIFACTS.pluginLoadedSource]: "the session's own init event",
-  [CONDITION_ARTIFACTS.permissionMode]: 'dontAsk',
+  [CONDITION_ARTIFACTS.permissionMode]: 'dontAsk + allowedTools=Bash,WebSearch,WebFetch',
   [CONDITION_ARTIFACTS.sessionPermissionMode]: 'dontAsk',
   [CONDITION_ARTIFACTS.conditionDifferences]: '["skill:composio-cli","hook:settings:SessionStart"]',
   sessionPlugins: loaded === 'true' ? '["composio@composio#0.2.4"]' : '[]',
@@ -222,7 +222,7 @@ describe('the condition the session reported', () => {
       pluginId: 'composio@composio',
       pluginLoaded: 'true',
       pluginLoadedSource: "the session's own init event",
-      permissionMode: 'dontAsk',
+      permissionMode: 'dontAsk + allowedTools=Bash,WebSearch,WebFetch',
       sessionPermissionMode: 'dontAsk',
       conditionDifferences: ['skill:composio-cli', 'hook:settings:SessionStart'],
     });
