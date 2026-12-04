@@ -147,6 +147,13 @@ export interface BodySanitizer {
    * them.
    */
   readonly refuse?: (cassetteText: string) => string | null;
+  /**
+   * Record: the real values back in place of the placeholders `json` and `text` put in a
+   * response. A subject answered with a sanitized body sends those placeholders back (an org
+   * ID inside a user ID); the request goes upstream with the real values and is kept as the
+   * subject sent it, which is what a replay of the cassette will be sent.
+   */
+  readonly restore?: (text: string) => string;
 }
 
 export interface RecordOptions {
@@ -333,6 +340,55 @@ const respond = (status: number, headers: Record<string, string>, body: Cassette
       });
 };
 
+/**
+ * The query as a cassette keeps it and a replay matches it: sanitized like a body, so a value
+ * the sanitizer replaces in a response is the same placeholder when it comes back in a query.
+ */
+const recordedQuery = (search: URLSearchParams, sanitize?: BodySanitizer): string =>
+  canonicalQuery(
+    sanitize === undefined
+      ? search
+      : new URLSearchParams(
+          [...search.entries()].map(([name, value]) => [sanitize.text(name), sanitize.text(value)])
+        )
+  );
+
+const restoreStrings = (value: unknown, restore: (text: string) => string): unknown => {
+  if (typeof value === 'string') return restore(value);
+  if (Array.isArray(value)) return value.map(item => restoreStrings(item, restore));
+  if (Predicate.isObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([name, item]) => [name, restoreStrings(item, restore)])
+    );
+  }
+  return value;
+};
+
+/** The search part of the URL a recording forwards, with `restore` applied to each value. */
+const upstreamSearch = (url: URL, restore: ((text: string) => string) | undefined): string => {
+  if (restore === undefined) return url.search;
+  const pairs = [...url.searchParams.entries()];
+  const restored = pairs.map(([name, value]): [string, string] => [name, restore(value)]);
+  return restored.every(([, value], index) => value === pairs[index]?.[1])
+    ? url.search
+    : '?' + new URLSearchParams(restored).toString();
+};
+
+/** The body a recording forwards, with `restore` applied to each string of a JSON or text body. */
+const upstreamBytes = (
+  bytes: Uint8Array,
+  contentType: string,
+  restore: ((text: string) => string) | undefined
+): Uint8Array => {
+  if (restore === undefined) return bytes;
+  const body = bodyOf(bytes, contentType);
+  if (body === null || 'base64' in body) return bytes;
+  const text =
+    'json' in body ? JSON.stringify(restoreStrings(body.json, restore)) : restore(body.text);
+  const original = 'json' in body ? JSON.stringify(body.json) : body.text;
+  return text === original ? bytes : new TextEncoder().encode(text);
+};
+
 const readRequest = (literals: ReadonlyArray<string>, sanitize?: BodySanitizer) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
@@ -344,7 +400,7 @@ const readRequest = (literals: ReadonlyArray<string>, sanitize?: BodySanitizer) 
     const recorded: RecordedRequest = {
       method: request.method,
       path: url.pathname,
-      query: canonicalQuery(url.searchParams),
+      query: recordedQuery(url.searchParams, sanitize),
       requestBody: scrubBody(
         bodyOf(bytes, request.headers['content-type'] ?? ''),
         literals,
@@ -586,13 +642,15 @@ export const recordBackend = (
           return respond(405, {}, null);
         }
         const slot = slots.push(null) - 1;
+        const restore = options.sanitize?.restore;
+        const forwarded = upstreamBytes(bytes, request.headers['content-type'] ?? '', restore);
         const upstream = HttpClientRequest.make(request.method)(
-          `${origin}${url.pathname}${url.search}`,
+          `${origin}${url.pathname}${upstreamSearch(url, restore)}`,
           {
             headers,
-            ...(bytes.byteLength === 0
+            ...(forwarded.byteLength === 0
               ? {}
-              : { body: HttpBody.uint8Array(bytes, request.headers['content-type']) }),
+              : { body: HttpBody.uint8Array(forwarded, request.headers['content-type']) }),
           }
         );
         return yield* client.execute(upstream).pipe(

@@ -8,7 +8,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:54.846Z",
-      "manifestSha256": "ec69b896ea49cda42b511ecf629adb4fe86c0c54a9646bd2f4c97f8a108b0216",
+      "manifestSha256": "502140cae95e0380998d11b0c127fd87eaa2768c506deea9effad73fed11d03a",
       "files": 4
     },
     {
@@ -18,7 +18,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:52.600Z",
-      "manifestSha256": "da478253c96975793ccf0ef7ce01ab270c3f0a81f1b560baae844fc6bf3d6021",
+      "manifestSha256": "a1dad1b09a9f1a9a6c9dbcf0cf8c5b06b571999a865c54f1402d4bd2d597f12b",
       "files": 4
     },
     {
@@ -28,7 +28,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:01.880Z",
-      "manifestSha256": "8421cc840f717ac61631820f7e9a8e51effc799c8c7a06ddf1c7f3c3dfb5324a",
+      "manifestSha256": "2abb72f9a9725b032ab8653818a8502cd1a8417dbf672afb1545fe492797e5c6",
       "files": 4
     },
     {
@@ -38,7 +38,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:42:26.359Z",
-      "manifestSha256": "931271196273a75d56b65ec6e36588fb058802b9c96c920b614b8ed38b924089",
+      "manifestSha256": "5fde743636db026ae192e3e00829c76441e7d11d8ec8e466804c226681aefd93",
       "files": 4
     },
     {
@@ -48,7 +48,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:42:27.347Z",
-      "manifestSha256": "77528330c6a5f04c79df541e701a3123da89486cd48d34ad11754b8f84114bb8",
+      "manifestSha256": "afd9378909c7b45ea9b7065e8270d69d1eb063427b9fe435a4c7f0f766767629",
       "files": 4
     },
     {
@@ -58,7 +58,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:42:26.340Z",
-      "manifestSha256": "7e783da166e0ac5977145423c7a54c1f41aa04cc1ad9cdd2416c325e6e86bc14",
+      "manifestSha256": "d047a5921a579ab1036df9712d680a22c767a52ea7595a2004ef9ea78ffaf370",
       "files": 4
     },
     {
@@ -68,7 +68,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:10.713Z",
-      "manifestSha256": "bfb84e51cbf18890762b91cb1cc15f35c8f04b3af346799788ae9a90576cc4ea",
+      "manifestSha256": "2c4a9022b78a9afc8460217c196491e8808b84537ca1362f877e4854fdc5ed60",
       "files": 4
     },
     {
@@ -78,7 +78,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:42:26.146Z",
-      "manifestSha256": "48ae49121df099137cdbef688943bbcec4cc5332b67b4d04d22892784044cab0",
+      "manifestSha256": "293d8c2aee898bc615eb6fd9cfc9888d1786518ae1c8ce3c36216d29ac1ca1e2",
       "files": 4
     },
     {
@@ -88,7 +88,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:45.361Z",
-      "manifestSha256": "fbd4a563d44c21ede9d0e7d674b24e40348f91081261dbe11fe3d4b851c8816f",
+      "manifestSha256": "aa01eecad652d566941c4ad17912893f546b8fa7426bbd8e04e3e66958c7de9e",
       "files": 4
     },
     {
@@ -98,7 +98,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:13.036Z",
-      "manifestSha256": "e071891126dbb4ee6b7a5200adebba788657092520bc63c00aaeb7a3143dcc22",
+      "manifestSha256": "753012d648a25954cc9348be77e848949bb55e0a06f00208f9e299b8a21fd7cb",
       "files": 4
     },
     {
@@ -108,7 +108,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:06.822Z",
-      "manifestSha256": "701d0ae6660171e1b008c2957991f203f11e5f45c13af7c4501c0f536b389a0e",
+      "manifestSha256": "20f53cdf1a123b9541c25030131d3b97d11de1574cc2bc6e05483941427afe6b",
       "files": 4
     },
     {
@@ -118,7 +118,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:48.595Z",
-      "manifestSha256": "0c65680973800aef5154b8037483117e0effc361a011c90f31c2c1d57a1d1f0c",
+      "manifestSha256": "b40b99070e5e5b3ecf6b8c13a3c86bb41f7029b0f01b5f7ba504cd8f0b1a47c9",
       "files": 4
     },
     {

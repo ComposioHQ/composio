@@ -7,6 +7,7 @@ import {
   HttpClient,
   HttpClientRequest,
   HttpClientResponse,
+  UrlParams,
 } from 'effect/http';
 import {
   CASSETTE_FORMAT,
@@ -20,6 +21,7 @@ import {
 } from '../src/backend/recorder';
 import { firstTaskConfig } from '../src/config';
 import { cassetteSanitizer } from '../src/endpoints';
+import { forgetLearnedIdentities } from '../src/scan/index';
 
 const HAND_WRITTEN = `${import.meta.dirname}/fixtures/backend/hand-written.json`;
 const SESSION = '/api/v3.1/tool_router/session';
@@ -458,6 +460,84 @@ describe('record through the suite scanner', () => {
     expect(written).not.toContain('/home/user');
     expect(written).toContain('<redacted:email>');
     expect(reply.json).toEqual({ description: 'mail <redacted:email> from <home>/project' });
+  });
+
+  test('an org identity is a placeholder for the subject and in the cassette, and the real value upstream', async () => {
+    // Synthetic values: the org the fake upstream answers with.
+    const orgId = 'ok_ExampleOrg123';
+    const userId = 'consumer-0f0e-' + orgId;
+    const sentUpstream: Array<{ readonly query: string; readonly body: string | null }> = [];
+    forgetLearnedIdentities();
+    const { replies, written, replayed } = await run(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-recorder-' });
+        const cassettePath = pathService.join(directory, 'cassette.json');
+        const upstream = HttpClient.make(request => {
+          sentUpstream.push({
+            query: [
+              new URL(request.url).searchParams.toString(),
+              UrlParams.toString(request.urlParams),
+            ]
+              .filter(part => part !== '')
+              .join('&'),
+            body:
+              request.body._tag === 'Uint8Array'
+                ? new TextDecoder().decode(request.body.body)
+                : null,
+          });
+          const body = request.url.endsWith('/org/list')
+            ? { organizations: [{ id: orgId, name: 'example_workspace' }], user_id: userId }
+            : { ok: true };
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              new Response(JSON.stringify(body), {
+                status: 200,
+                headers: { 'content-type': 'application/json' },
+              })
+            )
+          );
+        });
+        const recorder = yield* recordBackend({
+          mode: 'record',
+          cassettePath,
+          sanitize: cassetteSanitizer,
+        }).pipe(Effect.provideService(HttpClient.HttpClient, upstream));
+        const list = yield* send('GET', `${recorder.baseUrl}/api/v3.1/org/list`);
+        const echoed = String((list.json as { user_id: string }).user_id);
+        const query = `?user_ids=${encodeURIComponent(echoed)}`;
+        const session = yield* send('POST', `${recorder.baseUrl}${SESSION}${query}`, {
+          json: { user_id: echoed },
+        });
+        yield* recorder.finish();
+        const written = yield* fs.readFileString(cassettePath);
+        const replay = yield* replayBackend({
+          mode: 'replay',
+          cassette: cassettePath,
+          sanitize: cassetteSanitizer,
+        });
+        const again = yield* send('POST', `${replay.baseUrl}${SESSION}${query}`, {
+          json: { user_id: echoed },
+        });
+        return { replies: [list, session], written, replayed: again };
+      })
+    );
+    forgetLearnedIdentities();
+    expect(replies[0]?.json).toEqual({
+      organizations: [{ id: '<redacted:composio-org-id>', name: '<redacted:org-name>' }],
+      user_id: 'consumer-0f0e-<redacted:composio-org-id>',
+    });
+    expect(replies[1]?.status).toBe(200);
+    expect(sentUpstream[1]).toEqual({
+      query: 'user_ids=' + encodeURIComponent(userId),
+      body: JSON.stringify({ user_id: userId }),
+    });
+    expect(written).not.toContain(orgId);
+    expect(written).not.toContain('example_workspace');
+    expect(written).toContain('"query": "user_ids=consumer-0f0e-%3Credacted%3Acomposio-org-id%3E"');
+    expect(replayed.status).toBe(200);
   });
 
   test('a cassette the scanner still has a finding in is not written', async () => {
