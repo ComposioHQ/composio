@@ -11,8 +11,25 @@ export interface EnvCredential {
   readonly value: string;
 }
 
+/**
+ * Whose identity a private value gives away: the Composio org of the account that recorded
+ * (its ID and its name), or the account of the machine that ran the suite.
+ */
+export type IdentityKind = 'org-id' | 'org-name' | 'username';
+
+/**
+ * A private value learned at runtime, never written in source: an org as the account's own
+ * org list and whoami show it, or the local username. Compared by value, at word boundaries.
+ */
+export interface Identity {
+  readonly kind: IdentityKind;
+  readonly value: string;
+}
+
 export interface ScanContext {
   readonly credentials: ReadonlyArray<EnvCredential>;
+  /** Private values replaced wherever they stand as a whole word. */
+  readonly identities: ReadonlyArray<Identity>;
   /** The home directory of the user running the suite, when known. */
   readonly home: string | null;
   /** Exact values that are known stand-ins (recorder placeholders) and stay as they are. */
@@ -34,6 +51,23 @@ export interface Rule {
 export const HEADER_PLACEHOLDER = '<redacted:header>';
 export const HOME_PLACEHOLDER = '<home>';
 export const TEMP_PLACEHOLDER = '<tmp>';
+
+/** What stands in for each kind of identity. One placeholder per kind, so a replay serves one value. */
+export const IDENTITY_PLACEHOLDERS: Readonly<Record<IdentityKind, string>> = {
+  'org-id': '<redacted:composio-org-id>',
+  'org-name': '<redacted:org-name>',
+  username: '<redacted:username>',
+};
+
+/** The rule that reports each kind of identity. */
+const IDENTITY_RULE_IDS: Readonly<Record<IdentityKind, string>> = {
+  'org-id': 'composio-org-id',
+  'org-name': 'org-name',
+  username: 'username',
+};
+
+/** A Composio org ID (`ok_` and a nano ID), whole. */
+export const ORG_ID = /^ok_[A-Za-z0-9_-]{8,}$/;
 
 /** Header names whose value is a credential or a session, whatever it looks like. */
 export const SENSITIVE_HEADERS: ReadonlyArray<string> = [
@@ -213,6 +247,10 @@ const keyShapes: ReadonlyArray<Rule> = [
   pattern('composio-project-key', new RegExp('\\bak_' + KEY_BODY + '{6,}'), {
     replacement: '<redacted:composio-project-key>',
   }),
+  // Not a credential, but it names the org that recorded, and models quote it.
+  pattern('composio-org-id', new RegExp('\\bok_' + KEY_BODY + '{8,}'), {
+    replacement: IDENTITY_PLACEHOLDERS['org-id'],
+  }),
   pattern('github-token', /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/, {
     replacement: '<redacted:github-token>',
   }),
@@ -274,6 +312,141 @@ const homePaths: ReadonlyArray<Rule> = [
   }),
 ];
 
+/** Below these lengths a value is too likely to be an ordinary word to replace everywhere. */
+const MIN_IDENTITY_LENGTH: Readonly<Record<IdentityKind, number>> = {
+  'org-id': 11,
+  'org-name': 3,
+  username: 4,
+};
+
+/** Account names that CI runners, containers and shared machines use, which name no person. */
+const GENERIC_USERNAMES: ReadonlySet<string> = new Set([
+  'admin',
+  'agent',
+  'build',
+  'builder',
+  'circleci',
+  'claude',
+  'codespace',
+  'codex',
+  'composio',
+  'daemon',
+  'default',
+  'docker',
+  'ec2-user',
+  'gitpod',
+  'guest',
+  'home',
+  'jenkins',
+  'node',
+  'nobody',
+  'root',
+  'runner',
+  'shared',
+  'test',
+  'ubuntu',
+  'user',
+  'vagrant',
+  'vscode',
+  'worker',
+]);
+
+/** What `whoami` prints when it could not read an org name. */
+const NOT_AN_ORG_NAME: ReadonlySet<string> = new Set([
+  'n/a',
+  'none',
+  'null',
+  'undefined',
+  'unknown',
+]);
+
+const ANY_PLACEHOLDER = /<(?:redacted:[A-Za-z0-9_:.-]+|home|tmp)>/g;
+
+/**
+ * Whether a value is worth replacing as an identity: long enough, not a generic account or a
+ * stand-in for a missing org, and not containing a placeholder of the scanner's own.
+ */
+export const isPrivateIdentity = (identity: Identity): boolean => {
+  const { kind, value } = identity;
+  if (value !== value.trim() || value.length < MIN_IDENTITY_LENGTH[kind]) return false;
+  if (/[<>]/.test(value) || /[\r\n]/.test(value)) return false;
+  switch (kind) {
+    case 'org-id':
+      return ORG_ID.test(value);
+    case 'org-name':
+      return !NOT_AN_ORG_NAME.has(value.toLowerCase());
+    case 'username':
+      return (
+        /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(value) && !GENERIC_USERNAMES.has(value.toLowerCase())
+      );
+  }
+};
+
+/**
+ * What a whole-word match must not touch on either side. A username stops at any word
+ * character, so `name_dev` is left alone. An org name stops at letters and digits only: the
+ * backend names an org's default project after it (`<org>_first_project`), and that name
+ * gives the org away as much as the org name does.
+ */
+const WORD_CHARS: Readonly<Record<IdentityKind, RegExp>> = {
+  'org-id': /[A-Za-z0-9_]/,
+  'org-name': /[A-Za-z0-9]/,
+  username: /[A-Za-z0-9_]/,
+};
+
+/**
+ * Whether the character before `at` ends a word. An escape sequence (`\n` in serialized JSON)
+ * counts as a break, not as the letter it is written with.
+ */
+const breakBefore = (text: string, at: number, word: RegExp): boolean =>
+  at === 0 ||
+  !word.test(text[at - 1] ?? '') ||
+  (text[at - 2] === '\\' && /[nrt]/.test(text[at - 1] ?? ''));
+
+const breakAfter = (text: string, at: number, word: RegExp): boolean =>
+  at >= text.length || !word.test(text[at] ?? '');
+
+/**
+ * Occurrences of `needle` that stand as a whole word: an edge that is a word character must
+ * meet a non-word character. One inside a placeholder is not an occurrence.
+ */
+const wordLiteral = (kind: IdentityKind, needle: string, text: string): Array<Hit> => {
+  const word = WORD_CHARS[kind];
+  const placeholders = [...text.matchAll(ANY_PLACEHOLDER)].map(match => [
+    match.index,
+    match.index + match[0].length,
+  ]);
+  const startsWord = word.test(needle[0] ?? '');
+  const endsWord = word.test(needle[needle.length - 1] ?? '');
+  return literal(IDENTITY_RULE_IDS[kind], needle, IDENTITY_PLACEHOLDERS[kind], text).filter(
+    hit =>
+      (!startsWord || breakBefore(text, hit.start, word)) &&
+      (!endsWord || breakAfter(text, hit.end, word)) &&
+      !placeholders.some(([start = 0, end = 0]) => hit.start < end && start < hit.end)
+  );
+};
+
+const identityRule = (kind: IdentityKind): Rule => ({
+  id: IDENTITY_RULE_IDS[kind],
+  find: (text, context) =>
+    withoutOverlaps(
+      [...new Set(context.identities.filter(each => each.kind === kind).map(each => each.value))]
+        .filter(value => isPrivateIdentity({ kind, value }))
+        .sort((a, b) => b.length - a.length || a.localeCompare(b))
+        .flatMap(value => encodings(value).flatMap(encoded => wordLiteral(kind, encoded, text)))
+    ),
+});
+
+/**
+ * The identities known by value. The org ID shape is matched by `composio-org-id` already;
+ * the literal catches an ID the backend issued in another shape.
+ */
+const identities: ReadonlyArray<Rule> = [
+  identityRule('org-id'),
+  identityRule('org-name'),
+  identityRule('username'),
+];
+
 /**
  * Applied in this order. Values known exactly come first, then whole header values, then
  * key shapes from the most specific prefix to the least, then personal data.
@@ -287,6 +460,8 @@ export const RULES: ReadonlyArray<Rule> = [
   ...keyShapes,
   email,
   ...homePaths,
+  // After the home paths, so a username inside `/Users/<name>` goes with its path.
+  ...identities,
 ];
 
 /** Rule ids, for reports and tests. */

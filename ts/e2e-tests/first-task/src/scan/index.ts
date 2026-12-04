@@ -8,17 +8,30 @@ import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import type { PlatformError } from 'effect/PlatformError';
 import { firstTaskConfig } from '../config';
+import { identitiesIn, usernamesFromEnv } from './identity';
 import {
   HEADER_PLACEHOLDER,
+  IDENTITY_PLACEHOLDERS,
+  isPrivateIdentity,
   isStandIn,
   RULES,
   SENSITIVE_HEADERS,
   type EnvCredential,
   type Hit,
+  type Identity,
+  type IdentityKind,
   type ScanContext,
 } from './rules';
 
-export { RULE_IDS, SENSITIVE_HEADERS, type EnvCredential } from './rules';
+export { identitiesIn, usernamesFromEnv } from './identity';
+export {
+  IDENTITY_PLACEHOLDERS,
+  RULE_IDS,
+  SENSITIVE_HEADERS,
+  type EnvCredential,
+  type Identity,
+  type IdentityKind,
+} from './rules';
 
 export interface ScanOptions {
   /** Credentials compared by value. Defaults to the ones present in the environment. */
@@ -27,6 +40,12 @@ export interface ScanOptions {
   readonly home?: string | null;
   /** Exact values that are known stand-ins and are left as they are. */
   readonly allow?: ReadonlyArray<string>;
+  /**
+   * Private values replaced by value: org IDs and names, the local username. Defaults to the
+   * username of the environment and every identity this process has learned. Either way the
+   * org identities the scanned value shows itself are added.
+   */
+  readonly identities?: ReadonlyArray<Identity>;
 }
 
 /** Where a finding sits. The matched text is deliberately not part of it. */
@@ -95,11 +114,82 @@ export const credentialsFromEnv = (
     .sort((a, b) => a.name.localeCompare(b.name));
 };
 
-const contextOf = (options: ScanOptions | undefined): ScanContext => ({
-  credentials: options?.credentials ?? credentialsFromEnv(process.env),
-  home: options?.home !== undefined ? options.home : (process.env['HOME'] ?? null),
-  allow: options?.allow ?? [],
-});
+const identityKey = (identity: Identity): string => identity.kind + '\u0000' + identity.value;
+
+/**
+ * The org identities this process has seen in a scanned value, in the order it saw them.
+ * Something the backend recorder scrubbed (an org list) is then also replaced where it comes
+ * back later on its own (a model quoting the org name in its answer).
+ */
+const learned = new Map<string, Identity>();
+
+/** Adds the org identities `value` shows to what this process replaces from now on. */
+export const learnIdentities = (value: unknown): ReadonlyArray<Identity> => {
+  const found = identitiesIn(value);
+  for (const identity of found) learned.set(identityKey(identity), identity);
+  return found;
+};
+
+/** The identities learned so far. For tests and diagnostics; the values are private. */
+export const learnedIdentities = (): ReadonlyArray<Identity> => [...learned.values()];
+
+/** Forgets every learned identity. For tests. */
+export const forgetLearnedIdentities = (): void => learned.clear();
+
+/**
+ * Puts the learned value back in place of its placeholder, for a request that goes on to the
+ * real backend: a subject answered with a sanitized body sends the placeholder back. Only a
+ * kind with exactly one learned value is put back; with several, the placeholder cannot say
+ * which one it stood for, and the request goes on as it was sent.
+ */
+export const restoreIdentities = (text: string): string => {
+  const byKind = new Map<IdentityKind, Set<string>>();
+  for (const { kind, value } of learned.values()) {
+    byKind.set(kind, (byKind.get(kind) ?? new Set()).add(value));
+  }
+  let restored = text;
+  for (const [kind, values] of byKind) {
+    const [only] = values;
+    if (values.size === 1 && only !== undefined) {
+      restored = restored.split(IDENTITY_PLACEHOLDERS[kind]).join(only);
+    }
+  }
+  return restored;
+};
+
+const uniqueIdentities = (identities: ReadonlyArray<Identity>): ReadonlyArray<Identity> => [
+  ...new Map(
+    identities.filter(isPrivateIdentity).map(identity => [identityKey(identity), identity])
+  ).values(),
+];
+
+/**
+ * The context to scan `input` in. With no `identities` option, what `input` shows is also
+ * learned for the rest of the process.
+ */
+const contextOf = (options: ScanOptions | undefined, input?: unknown): ScanContext => {
+  const shown =
+    input === undefined
+      ? []
+      : options?.identities === undefined
+        ? learnIdentities(input)
+        : identitiesIn(input);
+  const known = options?.identities ?? [...usernamesFromEnv(process.env), ...learned.values()];
+  return {
+    credentials: options?.credentials ?? credentialsFromEnv(process.env),
+    home: options?.home !== undefined ? options.home : (process.env['HOME'] ?? null),
+    allow: options?.allow ?? [],
+    identities: uniqueIdentities([...known, ...shown]),
+  };
+};
+
+/** `context` with the org identities `text` shows added, for one text of a tree. */
+const withShown = (context: ScanContext, text: string): ScanContext => {
+  const shown = identitiesIn(text);
+  return shown.length === 0
+    ? context
+    : { ...context, identities: uniqueIdentities([...context.identities, ...shown]) };
+};
 
 const pending = (
   text: string,
@@ -147,7 +237,7 @@ const scrubWith = (text: string, context: ScanContext): string => {
  * same input always gives the same output, and scrubbing twice changes nothing.
  */
 export const scrub = (text: string, options?: ScanOptions): string =>
-  scrubWith(text, contextOf(options));
+  scrubWith(text, contextOf(options, text));
 
 const sensitiveKeys = new Set(SENSITIVE_HEADERS.flatMap(name => [name, name.replace(/-/g, '_')]));
 
@@ -177,7 +267,7 @@ const scrubValue = (value: unknown, context: ScanContext, underSensitiveKey: boo
  */
 export const scrubJson = <A>(value: A, options?: ScanOptions): A =>
   // Scrubbing replaces strings with strings and keeps every other shape.
-  scrubValue(value, contextOf(options), false) as A;
+  scrubValue(value, contextOf(options, value), false) as A;
 
 const position = (text: string, offset: number): { line: number; column: number } => {
   const before = text.slice(0, offset);
@@ -226,7 +316,7 @@ export const findings = (
   text: string,
   options?: ScanOptions & { readonly source?: string }
 ): ReadonlyArray<Finding> =>
-  findingsIn(text, contextOf(options), options?.source ?? null, 'content');
+  findingsIn(text, contextOf(options, text), options?.source ?? null, 'content');
 
 const treeFindings = (root: string, context: ScanContext) =>
   Effect.gen(function* () {
@@ -239,7 +329,7 @@ const treeFindings = (root: string, context: ScanContext) =>
         const info = yield* fs.stat(path.join(root, entry));
         if (info.type !== 'File') return inName;
         const content = yield* fs.readFileString(path.join(root, entry));
-        return [...inName, ...findingsIn(content, context, entry, 'content')];
+        return [...inName, ...findingsIn(content, withShown(context, content), entry, 'content')];
       })
     );
     return perEntry.flat();
@@ -262,7 +352,7 @@ export function assertClean(
   target: string | { readonly tree: string },
   options?: ScanOptions & { readonly source?: string }
 ): Effect.Effect<void, UncleanError | PlatformError, FileSystem.FileSystem | Path.Path> {
-  const context = contextOf(options);
+  const context = contextOf(options, typeof target === 'string' ? target : undefined);
   const found =
     typeof target === 'string'
       ? Effect.succeed(findingsIn(target, context, options?.source ?? null, 'content'))

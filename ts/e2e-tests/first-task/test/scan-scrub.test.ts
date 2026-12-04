@@ -16,7 +16,7 @@ import {
 const platform = Layer.mergeAll(BunFileSystem.layer, BunPath.layer);
 
 /** No credential of the machine running the test takes part unless a test adds one. */
-const BARE: ScanOptions = { credentials: [], home: null };
+const BARE: ScanOptions = { credentials: [], home: null, identities: [] };
 
 /** Built at runtime so that no key-shaped literal sits in the repository. */
 const body = (length: number): string => 'aB3dE6gH9jK2mN5pQ8sT1vW4yZ7'.repeat(4).slice(0, length);

@@ -40,7 +40,7 @@ import {
   type RecordingSummary,
   type ReplayReport as AimockReplayReport,
 } from './llm/aimock';
-import { findings, scrub, scrubJson, SENSITIVE_HEADERS } from './scan/index';
+import { findings, restoreIdentities, scrub, scrubJson, SENSITIVE_HEADERS } from './scan/index';
 import { Endpoints, HostError, ModelError, SdkDriverError, type EndpointsShape } from './services';
 
 /** Where the judge model is reached. Kept apart from `Endpoints` so verdict traffic is recorded on its own. */
@@ -217,6 +217,7 @@ export const cassetteSanitizer: BodySanitizer = {
       ? null
       : `${found.length} unscrubbed value(s): ${[...new Set(found.map(finding => finding.rule))].join(', ')}`;
   },
+  restore: text => restoreIdentities(text),
 };
 
 const standInShape = (params: {

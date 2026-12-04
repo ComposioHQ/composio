@@ -37643,7 +37643,7 @@
       "id": "backend#004",
       "method": "GET",
       "path": "/api/v3.1/connected_accounts",
-      "query": "limit=50&statuses=ACTIVE&user_ids=consumer-f2b86eff-08c8-4ed6-bb6f-a670c11e0fea-<redacted:composio-org-id>",
+      "query": "limit=50&statuses=ACTIVE&user_ids=consumer-f2b86eff-08c8-4ed6-bb6f-a670c11e0fea-%3Credacted%3Acomposio-org-id%3E",
       "requestBody": null,
       "status": 200,
       "responseHeaders": {
@@ -110251,7 +110251,7 @@
       "id": "backend#013",
       "method": "GET",
       "path": "/api/v3.1/connected_accounts",
-      "query": "limit=50&statuses=ACTIVE&toolkit_slugs=hackernews&user_ids=consumer-f2b86eff-08c8-4ed6-bb6f-a670c11e0fea-<redacted:composio-org-id>",
+      "query": "limit=50&statuses=ACTIVE&toolkit_slugs=hackernews&user_ids=consumer-f2b86eff-08c8-4ed6-bb6f-a670c11e0fea-%3Credacted%3Acomposio-org-id%3E",
       "requestBody": null,
       "status": 200,
       "responseHeaders": {
