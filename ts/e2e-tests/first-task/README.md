@@ -496,17 +496,17 @@ in the bundle directory that the manifest does not list makes the row `stale`.
 A replayed row is `stale`, not `failed`, when the bundle no longer describes the code or
 config it was recorded from. The row's detail names one or more of these reasons.
 
-| Reason                                                                  | Cause                                                                           |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `format-changed`                                                        | `recording.format` in the config changed.                                       |
-| `case-source-changed`                                                   | The case's user turns, session, `scorerRevision`, or a rubric revision changed. |
-| `prompt-revision-changed`                                               | A judge prompt changed.                                                         |
-| `tool-schema-changed`                                                   | The tool definitions given to the model differ from the recorded ones.          |
-| `sdk-version-changed`                                                   | The SDK release in the config changed.                                          |
-| `model-id-changed`                                                      | The model's catalog ID changed.                                                 |
-| `cli-version-changed`, `host-version-changed`, `plugin-version-changed` | A CLI, host, or plugin version changed.                                         |
-| `too-old`                                                               | The bundle is older than `recording.maxAgeDays`.                                |
-| `recorded-in-future`                                                    | The bundle's recording time is later than the current time.                     |
+| Reason                                                                  | Cause                                                                                                                                                                               |
+| ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `format-changed`                                                        | `recording.format` in the config changed.                                                                                                                                           |
+| `case-source-changed`                                                   | The case's user turns, session, `scorerRevision`, or a rubric revision changed.                                                                                                     |
+| `prompt-revision-changed`                                               | A judge prompt changed.                                                                                                                                                             |
+| `tool-schema-changed`                                                   | The tool definitions given to the model differ from the recorded ones (SDK and CLI rows; a host row notes it in `hostToolDrift`, since a host describes its platform in its tools). |
+| `sdk-version-changed`                                                   | The SDK release in the config changed.                                                                                                                                              |
+| `model-id-changed`                                                      | The model's catalog ID changed.                                                                                                                                                     |
+| `cli-version-changed`, `host-version-changed`, `plugin-version-changed` | A CLI, host, or plugin version changed.                                                                                                                                             |
+| `too-old`                                                               | The bundle is older than `recording.maxAgeDays`.                                                                                                                                    |
+| `recorded-in-future`                                                    | The bundle's recording time is later than the current time.                                                                                                                         |
 
 A row is also `stale` when the index lists a bundle that is missing from disk, when a bundle
 is on disk and the index does not list it, and when a manifest differs from the one the index
