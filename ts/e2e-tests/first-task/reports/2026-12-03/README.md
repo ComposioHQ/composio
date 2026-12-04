@@ -29,7 +29,7 @@ Traces of the other 91 executed rows are in their replay bundles, at
 | Hosts             | Claude Code 2.1.335, Codex 0.172.0, Antigravity (`agy`) 1.5.23, pi 1.6.1                                                                               |
 | Plugins           | `ComposioHQ/composio-plugin-cc@7dfb14e5583c180a7e033be5ee4a8a2d36b707eb`, `ComposioHQ/composio-plugin-openai@3c0aab402a44624a75ed1967489493210b529050` |
 | Trials            | 1 per cell. One trial supports no rate; the matrix prints Wilson intervals so nobody reads one pass as 100%                                            |
-| Spend             | USD 28.60, subject models and judge together, both runs of `multi-step-read` included |
+| Spend             | USD 28.60, subject models and judge together, both runs of `multi-step-read` included                                                                  |
 
 ## Counts
 
