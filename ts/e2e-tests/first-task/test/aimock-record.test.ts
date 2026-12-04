@@ -1,10 +1,11 @@
 /**
  * The whole recording cycle without a key: AIMock records from a loopback stand-in for
  * each provider, `finish` keys the turns, and a strict replay serves them back. The same
- * run pins what each wire keeps and loses, which is what `replaySupport` claims.
+ * run pins what each wire keeps and loses, which is what `replaySupport` claims, and that
+ * the wire capture puts back what AIMock's own recording of a Gemini response loses.
  */
 import { afterEach, describe, expect, test } from 'bun:test';
-import { Effect, FileSystem } from 'effect';
+import { Effect, FileSystem, type Path, type Scope } from 'effect';
 import type { Provider } from '../src/config';
 import { firstTaskConfig } from '../src/config';
 import type { ModelTurn } from '../src/domain';
@@ -18,6 +19,12 @@ import {
   startReplay,
   unsupportedReplayWires,
 } from '../src/llm/aimock';
+import {
+  isCapturedWire,
+  WIRE_CAPTURE_FILE,
+  WIRE_CAPTURE_VERSION,
+  type WireCapture,
+} from '../src/llm/wire-capture';
 import { ModelClient, type ModelError } from '../src/services';
 import {
   json,
@@ -116,6 +123,7 @@ const upstream = (request: StubRequest): Response => {
             parts: text.includes('functionResponse')
               ? [{ text: 'It is "Show HN: First".' }]
               : [
+                  { text: 'The front page has it.', thought: true },
                   {
                     functionCall: {
                       name: 'lookup_story',
@@ -130,8 +138,14 @@ const upstream = (request: StubRequest): Response => {
           index: 0,
         },
       ],
-      usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 23, totalTokenCount: 123 },
+      usageMetadata: {
+        promptTokenCount: 100,
+        candidatesTokenCount: 23,
+        thoughtsTokenCount: 7,
+        totalTokenCount: 130,
+      },
       modelVersion: 'gemini-4-neon',
+      responseId: 'resp_native_gemini',
     });
   }
   if (request.path === '/api/v1/chat/completions') {
@@ -224,6 +238,8 @@ interface Cycle {
   readonly recorded: Exchange;
   readonly summary: RecordingSummary;
   readonly file: string;
+  /** The wire capture `finish` wrote beside the fixture file, when it wrote one. */
+  readonly capture: string | null;
   readonly upstreamRequests: ReadonlyArray<StubRequest>;
   readonly replayed: Exchange;
   readonly replaySent: ReadonlyArray<Sent>;
@@ -252,6 +268,8 @@ const cycle = (provider: Provider): Promise<Cycle> => {
         })
       );
       const file = yield* fs.readFileString(summary.file);
+      const capture =
+        summary.wireCapture === null ? null : yield* fs.readFileString(summary.wireCapture.file);
 
       const replay = (script: Script, sent: Array<Sent> = []) =>
         Effect.scoped(
@@ -278,6 +296,7 @@ const cycle = (provider: Provider): Promise<Cycle> => {
         recorded,
         summary,
         file,
+        capture,
         upstreamRequests: started.requests,
         replayed: faithful.outcome.success,
         replaySent,
@@ -300,8 +319,10 @@ const expectCycle = (played: Cycle, keyHeader: string) => {
     expect(request.headers.get(keyHeader)).toContain(REAL_KEY);
     expect(request.headers.get(keyHeader)).not.toContain(AIMOCK_PLACEHOLDER_KEY);
   }
-  expect(played.file).not.toContain(REAL_KEY);
-  expect(played.file).not.toContain(AIMOCK_PLACEHOLDER_KEY);
+  for (const written of [played.file, played.capture ?? '']) {
+    expect(written).not.toContain(REAL_KEY);
+    expect(written).not.toContain(AIMOCK_PLACEHOLDER_KEY);
+  }
   expect(played.summary.upstreamErrors).toEqual([]);
   expect(played.summary.turns).toHaveLength(2);
   expect(JSON.parse(played.file).format).toBe(firstTaskConfig.recording.format);
@@ -367,30 +388,243 @@ describe('record, key, replay', () => {
     expect(replaySupport['openai-responses'].lost).toHaveLength(2);
   });
 
-  test('gemini-generate-content replays the calls and loses what a row reports', async () => {
+  test('gemini-generate-content replays the provider bodies from its wire capture', async () => {
     const played = await cycle('gemini');
     expectCycle(played, 'x-goog-api-key');
     expect(played.recorded.first.toolCalls[0]?.id).toBe('call_native_gemini_01');
-    expect(played.recorded.first.usage).toEqual({ inputTokens: 100, outputTokens: 23 });
+    // Thinking tokens count as output.
+    expect(played.recorded.first.usage).toEqual({ inputTokens: 100, outputTokens: 30 });
     expect(played.recorded.first.observedModelId).toBe('gemini-4-neon');
 
-    // The recorder drops the call's ID; `finish` puts it back, or the tool round, which is
-    // keyed on that ID, could not replay.
-    const echoed = played.replaySent[1]?.body.contents[1].parts[0];
-    expect(echoed.functionCall.id).toBe('call_native_gemini_01');
-    expect(played.replayed.first.toolCalls[0]?.id).toBe('call_native_gemini_01');
-
-    // The pinned losses, one per entry of replaySupport's list.
-    expect(echoed.thoughtSignature).toBeUndefined();
+    // AIMock's own fixture still drops what replaySupport lists; the capture holds it.
     expect(played.file).not.toContain('REAL-THOUGHT-SIGNATURE');
-    expect(played.replayed.first.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
-    expect(played.replayed.first.observedModelId).toBe('');
-    expect(replaySupport['gemini-generate-content'].faithful).toBe(false);
-    expect(replaySupport['gemini-generate-content'].lost).toHaveLength(3);
+    expect(played.file).not.toContain('thoughtsTokenCount');
+    const capture: WireCapture = JSON.parse(played.capture ?? '{}');
+    expect(capture.version).toBe(WIRE_CAPTURE_VERSION);
+    expect(capture.wire).toBe('gemini-generate-content');
+    expect(capture.turns.map(turn => turn.id)).toEqual([...played.summary.turns]);
+    expect(played.summary.wireCapture?.turns).toEqual(played.summary.turns);
+    // The body is the provider's, field for field.
+    expect(capture.turns[0]?.body).toEqual({
+      candidates: [
+        {
+          content: {
+            role: 'model',
+            parts: [
+              { text: 'The front page has it.', thought: true },
+              {
+                functionCall: {
+                  name: 'lookup_story',
+                  args: { rank: 1 },
+                  id: 'call_native_gemini_01',
+                },
+                thoughtSignature: 'REAL-THOUGHT-SIGNATURE',
+              },
+            ],
+          },
+          finishReason: 'STOP',
+          index: 0,
+        },
+      ],
+      usageMetadata: {
+        promptTokenCount: 100,
+        candidatesTokenCount: 23,
+        thoughtsTokenCount: 7,
+        totalTokenCount: 130,
+      },
+      modelVersion: 'gemini-4-neon',
+      responseId: 'resp_native_gemini',
+    });
+
+    // On replay the client is sent that body, so it echoes the model's content part for
+    // part, signature included, and reports the recorded usage and model.
+    const echoed = played.replaySent[1]?.body.contents[1].parts;
+    const capturedBody = capture.turns[0]?.body as {
+      readonly candidates: ReadonlyArray<{ readonly content: { readonly parts: unknown } }>;
+    };
+    expect(echoed).toEqual(capturedBody.candidates[0]?.content.parts);
+    expect(played.replayed.first.toolCalls[0]?.id).toBe('call_native_gemini_01');
+    expect(played.replayed.first.usage).toEqual(played.recorded.first.usage);
+    expect(played.replayed.second.usage).toEqual(played.recorded.second.usage);
+    expect(played.replayed.first.observedModelId).toBe('gemini-4-neon');
+    expect(played.replayed.second.observedModelId).toBe('gemini-4-neon');
+    expect(played.report.wireCapture).toEqual({
+      version: WIRE_CAPTURE_VERSION,
+      wire: 'gemini-generate-content',
+      served: [...played.summary.turns],
+    });
+    expect(replaySupport['gemini-generate-content']).toMatchObject({
+      faithful: true,
+      restoredBy: 'wire-capture',
+    });
   });
 
-  test('exactly the wires that lose row data are reported as unsupported', () => {
-    expect(unsupportedReplayWires).toEqual(['gemini-generate-content']);
+  test('a wire that AIMock records whole gets no wire capture', async () => {
+    const played = await cycle('anthropic');
+    expect(played.summary.wireCapture).toBeNull();
+    expect(played.capture).toBeNull();
+    expect(played.report.wireCapture).toBeNull();
+  });
+
+  test('no wire is unsupported, and exactly the wires with a loss that matters are captured', () => {
+    expect(unsupportedReplayWires).toEqual([]);
+    for (const [wire, support] of Object.entries(replaySupport)) {
+      expect(support.restoredBy === 'wire-capture').toBe(isCapturedWire(wire));
+    }
+  });
+});
+
+/** Records the Gemini exchange into a directory and hands it over while it exists. */
+const withGeminiRecording = <A>(
+  use: (
+    directory: string,
+    summary: RecordingSummary
+  ) => Effect.Effect<A, unknown, FileSystem.FileSystem | Path.Path | Scope.Scope>
+): Promise<A> => {
+  const started = startStub(upstream);
+  stub = started;
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-record-test-' });
+      const summary = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const recorder = yield* startRecording({
+            fixturesDir: directory,
+            providerKeys: { gemini: REAL_KEY },
+            upstreams: { gemini: started.url },
+          });
+          yield* converse('gemini').pipe(Effect.provide(modelClient(recorder)));
+          return yield* recorder.finish;
+        })
+      );
+      return yield* use(directory, summary);
+    }).pipe(Effect.scoped, Effect.provide(platform))
+  );
+};
+
+const replayGemini = (directory: string) =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const replayer = yield* startReplay({ fixturesDir: directory });
+      const sent: Array<Sent> = [];
+      const exchange = yield* converse('gemini').pipe(Effect.provide(modelClient(replayer, sent)));
+      return { exchange, sent, report: yield* replayer.report };
+    })
+  );
+
+describe('a Gemini recording and its wire capture', () => {
+  test('without the capture AIMock rebuilds the bodies and loses what replaySupport lists', async () => {
+    const played = await withGeminiRecording((directory, summary) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.remove(summary.wireCapture?.file ?? '');
+        return yield* replayGemini(directory);
+      })
+    );
+    // One assertion per entry of the list: this is why a bundle without a capture is refused.
+    const echoed = played.sent[1]?.body.contents[1].parts.find(
+      (part: { functionCall?: unknown }) => part.functionCall !== undefined
+    );
+    expect(echoed.functionCall.id).toBe('call_native_gemini_01');
+    expect(echoed.thoughtSignature).toBeUndefined();
+    expect(played.exchange.first.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
+    expect(played.exchange.first.observedModelId).toBe('');
+    expect(replaySupport['gemini-generate-content'].lost).toHaveLength(3);
+    expect(played.report.wireCapture).toBeNull();
+  });
+
+  const refused = (tamper: (capture: WireCapture) => unknown) =>
+    withGeminiRecording((directory, summary) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const file = summary.wireCapture?.file ?? '';
+        expect(file.endsWith(WIRE_CAPTURE_FILE)).toBe(true);
+        const capture: WireCapture = JSON.parse(yield* fs.readFileString(file));
+        yield* fs.writeFileString(file, JSON.stringify(tamper(capture)));
+        return yield* startReplay({ fixturesDir: directory }).pipe(Effect.flip, Effect.scoped);
+      })
+    );
+
+  test('a capture that lacks the body of a recorded turn is refused', async () => {
+    const error = await refused(capture => ({ ...capture, turns: capture.turns.slice(0, 1) }));
+    expect(error.operation).toBe('load-fixtures');
+    expect(error.message).toContain(`${WIRE_CAPTURE_FILE} holds no body for turn 001-`);
+  });
+
+  test('a capture whose body is not the answer recorded for the turn is refused', async () => {
+    const edited = (rank: number) => (capture: WireCapture) => ({
+      ...capture,
+      turns: capture.turns.map((turn, index) =>
+        index === 0
+          ? {
+              ...turn,
+              body: {
+                ...turn.body,
+                candidates: [
+                  {
+                    content: {
+                      role: 'model',
+                      parts: [{ functionCall: { name: 'lookup_story', args: { rank } } }],
+                    },
+                  },
+                ],
+              },
+            }
+          : turn
+      ),
+    });
+    const error = await refused(edited(2));
+    expect(error.operation).toBe('load-fixtures');
+    expect(error.message).toContain('does not carry the text and function calls recorded');
+    // Bodies given to the wrong turns are refused the same way.
+    const swapped = await refused(capture => ({
+      ...capture,
+      turns: capture.turns.map((turn, index) => ({
+        ...turn,
+        body: capture.turns[1 - index]?.body,
+      })),
+    }));
+    expect(swapped.message).toContain('does not carry the text and function calls recorded');
+  });
+
+  test('a capture with a body no fixture records is refused', async () => {
+    const error = await refused(capture => ({
+      ...capture,
+      turns: [...capture.turns, { id: '999-stray', body: capture.turns[1]?.body }],
+    }));
+    expect(error.message).toContain('999-stray, which no fixture file records');
+  });
+
+  test('a capture of another version, another wire or another shape is refused', async () => {
+    const version = await refused(capture => ({ ...capture, version: WIRE_CAPTURE_VERSION + 1 }));
+    expect(version.message).toContain(
+      `has version ${WIRE_CAPTURE_VERSION + 1}, not the supported version ${WIRE_CAPTURE_VERSION}`
+    );
+    const wire = await refused(capture => ({ ...capture, wire: 'anthropic-messages' }));
+    expect(wire.message).toContain('is for the wire anthropic-messages');
+    const shape = await refused(capture => ({ version: capture.version, turns: 'none' }));
+    expect(shape.message).toContain(`${WIRE_CAPTURE_FILE} is not a wire capture`);
+  });
+
+  test('with its capture, a changed tool result still leaves the request unanswered', async () => {
+    const outcome = await withGeminiRecording(directory =>
+      Effect.scoped(
+        Effect.gen(function* () {
+          const replayer = yield* startReplay({ fixturesDir: directory });
+          const error = yield* converse('gemini', { toolResult: '{"rank":2}' }).pipe(
+            Effect.provide(modelClient(replayer)),
+            Effect.flip
+          );
+          return { error, report: yield* replayer.report };
+        })
+      )
+    );
+    expect(outcome.error.kind).toBe('no-fixture-match');
+    const problems = replayProblems(outcome.report);
+    expect(problems.some(problem => problem.startsWith('unmatched request:'))).toBe(true);
+    expect(problems.some(problem => problem.startsWith('unused fixture: 001-'))).toBe(true);
+    expect(outcome.report.wireCapture?.served).toHaveLength(1);
   });
 });
 

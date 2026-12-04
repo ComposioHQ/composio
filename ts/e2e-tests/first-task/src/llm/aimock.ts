@@ -40,12 +40,28 @@
  * Completions wire the assistant message a client echoes is the provider's own body (with
  * `index` on each tool call, for one), which is not the body AIMock rebuilds on replay: a
  * faithful replay of a turn that follows a tool call is marked stale there.
+ *
+ * Wire capture. On a wire in `CAPTURED_WIRES` the recorder also keeps the provider's own
+ * response bodies (`./wire-capture`), and a replay serves each of them in place of the body
+ * AIMock would rebuild for the turn. Matching, the journal and the report are the same.
  */
 import { LLMock, type JournalEntry } from '@copilotkit/aimock';
 import { createHash } from 'node:crypto';
 import { Data, Duration, Effect, FileSystem, Option, Path, Schema, type Scope } from 'effect';
 import { firstTaskConfig, type Provider, type Wire } from '../config';
 import type { ModelError } from '../services';
+import {
+  type CapturedAnswer,
+  capturedAnswerOf,
+  type CapturedWire,
+  type CaptureProxy,
+  isCapturedWire,
+  passthroughResponse,
+  startCaptureProxy,
+  WIRE_CAPTURE_FILE,
+  WIRE_CAPTURE_VERSION,
+  WireCapture,
+} from './wire-capture';
 
 /** AIMock swaps a credential with this prefix for the provider key it holds. */
 export const AIMOCK_PLACEHOLDER_KEY = 'sk-aimock-first-task';
@@ -69,12 +85,22 @@ const WIRES: ReadonlyArray<Wire> = [
  * What a recorded turn loses on each wire, established by recording a provider-shaped
  * response and replaying the fixture AIMock 1.49.0 wrote (`test/aimock-record.test.ts`
  * pins each entry). AIMock stores a turn in one neutral shape (text, reasoning, tool
- * calls, usage) and rebuilds the provider's body from it on replay. A wire is `faithful`
- * when what replay rebuilds carries everything a row reports (calls, text, stop, token
- * usage, observed model) and everything the provider would need sent back.
+ * calls, usage) and rebuilds the provider's body from it on replay; `lost` is what that
+ * body no longer has. A wire is `faithful` when what a replay serves carries everything a
+ * row reports (calls, text, stop, token usage, observed model) and everything the provider
+ * would need sent back. With `restoredBy: 'wire-capture'` that holds because the recorder
+ * keeps the provider's bodies beside AIMock's fixtures and a replay serves those: a
+ * recording of such a wire that has no capture is not replayed.
  */
 export const replaySupport: Readonly<
-  Record<Wire, { readonly faithful: boolean; readonly lost: ReadonlyArray<string> }>
+  Record<
+    Wire,
+    {
+      readonly faithful: boolean;
+      readonly lost: ReadonlyArray<string>;
+      readonly restoredBy?: 'wire-capture';
+    }
+  >
 > = {
   'anthropic-messages': { faithful: true, lost: [] },
   'openai-chat-completions': { faithful: true, lost: [] },
@@ -86,7 +112,8 @@ export const replaySupport: Readonly<
     ],
   },
   'gemini-generate-content': {
-    faithful: false,
+    faithful: true,
+    restoredBy: 'wire-capture',
     lost: [
       'thoughtSignature on function-call parts',
       'usageMetadata (token counts replay as 0)',
@@ -97,7 +124,8 @@ export const replaySupport: Readonly<
 
 /**
  * Wires whose recordings do not replay what a row reports or what the provider requires
- * to be sent back. Cells on these wires cannot be claimed as replayed.
+ * to be sent back, with or without a wire capture. Cells on these wires cannot be claimed
+ * as replayed.
  */
 export const unsupportedReplayWires: ReadonlyArray<Wire> = WIRES.filter(
   wire => !replaySupport[wire].faithful
@@ -287,6 +315,15 @@ const sameAnswer = (recorded: Answer, echoed: Answer): boolean =>
     );
   });
 
+const answerOfCapture = (captured: CapturedAnswer): Answer => ({
+  text: captured.text,
+  calls: captured.calls.map(call => ({
+    id: call.id,
+    name: call.name,
+    arguments: canonicalArguments(call.arguments),
+  })),
+});
+
 /** A recorded turn as the history of a later request is checked against it. */
 interface KeyedTurn {
   readonly id: string;
@@ -382,6 +419,11 @@ export interface RecordingSummary {
     readonly status: number | null;
     readonly message: string;
   }>;
+  /**
+   * The wire capture written beside the fixture file and the turns it holds a body for.
+   * Null when the recorder relayed nothing on a captured wire.
+   */
+  readonly wireCapture: { readonly file: string; readonly turns: ReadonlyArray<string> } | null;
 }
 
 export interface AimockRecorder extends AimockHandle {
@@ -401,6 +443,15 @@ export interface ReplayReport {
   readonly unmatched: ReadonlyArray<string>;
   /** Turns served to a request whose tool definitions differ from the recorded ones. */
   readonly toolDrift: ReadonlyArray<string>;
+  /**
+   * The wire capture the directory held, and the served turns whose body was the captured
+   * one instead of AIMock's rebuilt one. Null when the directory held no capture.
+   */
+  readonly wireCapture: {
+    readonly version: number;
+    readonly wire: string;
+    readonly served: ReadonlyArray<string>;
+  } | null;
 }
 
 export interface AimockReplay extends AimockHandle {
@@ -458,9 +509,42 @@ const describeRequest = (entry: JournalEntry, turns: ReadonlyArray<KeyedTurn>): 
   });
 
 export interface ReplayOptions {
-  /** Directory whose `*.json` files are the fixtures of this replay. */
+  /**
+   * Directory whose `*.json` files are the fixtures of this replay. A file named
+   * `WIRE_CAPTURE_FILE` is the wire capture of those fixtures and not one of them.
+   */
   readonly fixturesDir: string;
 }
+
+const CaptureFile = Schema.fromJsonString(WireCapture);
+
+/** Reads a wire capture and refuses one this version cannot serve. */
+const loadCapture = (file: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const refuse = (message: string, cause?: unknown) =>
+      new AimockError({ operation: 'load-fixtures', message, cause });
+    const text = yield* fs
+      .readFileString(file)
+      .pipe(Effect.mapError(cause => refuse(`cannot read ${WIRE_CAPTURE_FILE}`, cause)));
+    const capture = yield* Schema.decodeUnknownEffect(CaptureFile)(text).pipe(
+      Effect.mapError(cause => refuse(`${WIRE_CAPTURE_FILE} is not a wire capture`, cause))
+    );
+    if (capture.version !== WIRE_CAPTURE_VERSION) {
+      return yield* refuse(
+        `${WIRE_CAPTURE_FILE} has version ${capture.version}, not the supported version ${WIRE_CAPTURE_VERSION}; record again`
+      );
+    }
+    const { wire } = capture;
+    if (!isCapturedWire(wire)) {
+      return yield* refuse(`${WIRE_CAPTURE_FILE} is for the wire ${wire}, which has no capture`);
+    }
+    const bodies = new Map(capture.turns.map(turn => [turn.id, turn.body]));
+    if (bodies.size !== capture.turns.length) {
+      return yield* refuse(`${WIRE_CAPTURE_FILE} holds more than one body for a turn`);
+    }
+    return { version: capture.version, wire, bodies };
+  });
 
 export const startReplay = (
   options: ReplayOptions
@@ -474,7 +558,11 @@ export const startReplay = (
     const names = yield* fs
       .readDirectory(options.fixturesDir)
       .pipe(Effect.mapError(loadFailure(`cannot read ${options.fixturesDir}`)));
-    const files = names.filter(name => name.endsWith('.json')).sort();
+    const files = names.filter(name => name.endsWith('.json') && name !== WIRE_CAPTURE_FILE).sort();
+    const capture = names.includes(WIRE_CAPTURE_FILE)
+      ? yield* loadCapture(path.join(options.fixturesDir, WIRE_CAPTURE_FILE))
+      : null;
+    const fromCapture = new Set<string>();
 
     // AIMock reads this from the environment on every match; without it a fixture's
     // turnIndex is only a preference.
@@ -498,11 +586,38 @@ export const startReplay = (
         Effect.mapError(loadFailure(`${name} is not a fixture file`))
       );
       const before = mock.getFixtures().length;
+      // With a capture, every turn is answered with the provider's body, which must be the
+      // answer the fixture recorded: the keys and the history check are read from the fixture.
+      const entries = yield* Effect.forEach(file.fixtures, ({ firstTask, ...entry }) => {
+        if (capture === null) return Effect.succeed(entry);
+        const id = firstTask?.id;
+        const body = id === undefined ? undefined : capture.bodies.get(id);
+        if (id === undefined || body === undefined) {
+          return Effect.fail(
+            new AimockError({
+              operation: 'load-fixtures',
+              message: `${name}: ${WIRE_CAPTURE_FILE} holds no body for turn ${id ?? '(not keyed)'}`,
+            })
+          );
+        }
+        const recorded = answerOfResponse(entry.response);
+        const captured = capturedAnswerOf(capture.wire, body);
+        if (
+          captured === null ||
+          (recorded !== null && !sameAnswer(recorded, answerOfCapture(captured)))
+        ) {
+          return Effect.fail(
+            new AimockError({
+              operation: 'load-fixtures',
+              message: `${name}: the body ${WIRE_CAPTURE_FILE} holds for turn ${id} does not carry the text and function calls recorded for that turn`,
+            })
+          );
+        }
+        fromCapture.add(id);
+        return Effect.succeed({ ...entry, response: passthroughResponse(capture.wire, body) });
+      });
       yield* Effect.try({
-        try: () =>
-          mock.addFixturesFromJSON(
-            JSON.stringify(file.fixtures.map(({ firstTask: _, ...entry }) => entry))
-          ),
+        try: () => mock.addFixturesFromJSON(JSON.stringify(entries)),
         catch: loadFailure(`AIMock rejected ${name}`),
       });
       const added = mock.getFixtures().slice(before);
@@ -532,6 +647,14 @@ export const startReplay = (
             });
         }
         turns.push({ id: recorded?.id ?? `${name}#${index}`, file: name, recorded });
+      });
+    }
+    const foreign =
+      capture === null ? [] : [...capture.bodies.keys()].filter(id => !fromCapture.has(id));
+    if (foreign.length > 0) {
+      return yield* new AimockError({
+        operation: 'load-fixtures',
+        message: `${WIRE_CAPTURE_FILE} holds a body for ${foreign.join(', ')}, which no fixture file records`,
       });
     }
 
@@ -564,6 +687,14 @@ export const startReplay = (
         unused: present.filter(id => !served.includes(id)),
         unmatched,
         toolDrift: [...toolDrift],
+        wireCapture:
+          capture === null
+            ? null
+            : {
+                version: capture.version,
+                wire: capture.wire,
+                served: served.filter(id => fromCapture.has(id)),
+              },
       };
     });
 
@@ -695,6 +826,25 @@ export const startRecording = (
       return body;
     };
 
+    // On a captured wire AIMock records from a loopback proxy that keeps the provider's bodies.
+    const captures = new Map<
+      Provider,
+      { readonly wire: CapturedWire; readonly proxy: CaptureProxy }
+    >();
+    for (const provider of PROVIDERS) {
+      const { wire, baseUrl } = firstTaskConfig.providers[provider];
+      if (!isCapturedWire(wire)) continue;
+      const proxy = yield* startCaptureProxy({
+        upstream: options.upstreams?.[provider] ?? new URL(baseUrl).origin,
+        timeout: Duration.millis(requestTimeoutMs),
+      }).pipe(
+        Effect.mapError(
+          cause => new AimockError({ operation: 'start', message: cause.message, cause })
+        )
+      );
+      captures.set(provider, { wire, proxy });
+    }
+
     const mock = yield* Effect.try({
       try: () =>
         new LLMock({
@@ -707,7 +857,8 @@ export const startRecording = (
             providers: Object.fromEntries(
               PROVIDERS.map(provider => [
                 provider,
-                options.upstreams?.[provider] ??
+                captures.get(provider)?.proxy.url ??
+                  options.upstreams?.[provider] ??
                   new URL(firstTaskConfig.providers[provider].baseUrl).origin,
               ])
             ),
@@ -732,7 +883,11 @@ export const startRecording = (
       const rawFiles = names.filter(name => name.endsWith('.json')).sort();
 
       const claimed = new Set<number>();
-      const paired: Array<{ readonly request: Proxied; readonly entry: FileEntry }> = [];
+      const paired: Array<{
+        readonly request: Proxied;
+        readonly entry: FileEntry;
+        readonly provider: string;
+      }> = [];
       const upstreamErrors: Array<RecordingSummary['upstreamErrors'][number]> = [];
       for (const name of rawFiles) {
         const provider = path.basename(name).split('-')[0] ?? '';
@@ -778,7 +933,7 @@ export const startRecording = (
               message: upstreamError.value.error.message ?? '',
             });
           } else {
-            paired.push({ request, entry });
+            paired.push({ request, entry, provider });
           }
         }
       }
@@ -825,11 +980,61 @@ export const startRecording = (
         2
       )}\n`;
 
+      // Each body a capture proxy kept goes to the turn it answered: the first one not yet
+      // taken that carries the text and the function calls AIMock recorded for the turn. A
+      // turn left without a body is not in the capture, and a replay then refuses the capture.
+      const captured: Array<{
+        readonly wire: CapturedWire;
+        readonly id: string;
+        readonly body: Readonly<Record<string, unknown>>;
+      }> = [];
+      for (const [provider, { wire, proxy }] of captures) {
+        const open = [...proxy.exchanges()];
+        paired.forEach((turn, ordinal) => {
+          const fixture = fixtures[ordinal];
+          if (turn.provider !== provider || fixture === undefined) return;
+          const recorded = answerOfResponse(fixture.response);
+          const at = open.findIndex(exchange => {
+            const answer = capturedAnswerOf(wire, exchange.body);
+            return (
+              recorded !== null && answer !== null && sameAnswer(recorded, answerOfCapture(answer))
+            );
+          });
+          const body = at === -1 ? undefined : open.splice(at, 1)[0]?.body;
+          if (body !== undefined) captured.push({ wire, id: fixture.firstTask.id, body });
+        });
+      }
+      const [firstCaptured] = captured;
+      if (captured.some(turn => turn.wire !== firstCaptured?.wire)) {
+        return yield* new AimockError({
+          operation: 'finish-recording',
+          message: 'the recording holds turns of more than one captured wire',
+        });
+      }
+      const captureOutput =
+        firstCaptured === undefined
+          ? null
+          : `${JSON.stringify(
+              {
+                $comment:
+                  'Provider response bodies as received, recorded by first-task beside the AIMock ' +
+                  'fixtures. Do not edit by hand; record again. startReplay serves each body in ' +
+                  'place of the one AIMock rebuilds for the turn.',
+                version: WIRE_CAPTURE_VERSION,
+                wire: firstCaptured.wire,
+                turns: captured.map(({ id, body }) => ({ id, body })),
+              } satisfies WireCapture,
+              null,
+              2
+            )}\n`;
+
       // Nothing that could carry a credential is written, whatever the recorder captured.
-      const leaked =
-        Object.values(options.providerKeys).some(
-          key => key !== undefined && output.includes(key)
-        ) || CREDENTIAL_MARKERS.test(output);
+      const leaked = [output, captureOutput ?? ''].some(
+        text =>
+          Object.values(options.providerKeys).some(
+            key => key !== undefined && text.includes(key)
+          ) || CREDENTIAL_MARKERS.test(text)
+      );
       if (leaked) {
         return yield* new AimockError({
           operation: 'finish-recording',
@@ -844,11 +1049,21 @@ export const startRecording = (
       yield* fs
         .writeFileString(target, output)
         .pipe(Effect.mapError(failure(`cannot write ${target}`)));
+      const captureTarget = path.join(options.fixturesDir, WIRE_CAPTURE_FILE);
+      if (captureOutput !== null) {
+        yield* fs
+          .writeFileString(captureTarget, captureOutput)
+          .pipe(Effect.mapError(failure(`cannot write ${captureTarget}`)));
+      }
 
       return {
         file: target,
         turns: fixtures.map(fixture => fixture.firstTask.id),
         upstreamErrors,
+        wireCapture:
+          captureOutput === null
+            ? null
+            : { file: captureTarget, turns: captured.map(turn => turn.id) },
       };
     });
 

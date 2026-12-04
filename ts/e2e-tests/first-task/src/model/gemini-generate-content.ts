@@ -145,7 +145,8 @@ export const geminiGenerateContent: WireAdapter = context => {
               arguments: call.args ?? {},
             })),
             stop: stopOf(candidate?.finishReason, calls.length),
-            // Empty when the response names no model, which is the case for an AIMock replay.
+            // Empty when the response names no model. A body AIMock rebuilds names none, so a
+            // replay serves the recorded body instead (`../llm/wire-capture`).
             observedModelId: response.modelVersion ?? '',
             usage: {
               inputTokens: usage?.promptTokenCount ?? 0,
