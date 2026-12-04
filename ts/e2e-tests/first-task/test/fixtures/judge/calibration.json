@@ -1,7 +1,7 @@
 {
-  "$comment": "Answers with author labels, used to check that the judge model reads the rubrics the way their author does. The labels are author-labelled, pending human review: they were written by the agent that implemented the graders, in the same pass as the rubrics, and no person has labelled or confirmed any of them. Agreement with this file therefore shows repeatability, not accuracy against a human. Items without `source` were written for this file; items with `source` are final answers of real recorded runs, copied verbatim from the sanitized traces, with proposed labels marked `needsHumanReview`. Recorded answers that no rubric is asked about (multi-step-read, named-app-restricted-session, named-app-search-disabled when a record was retrieved) are not here. `scenario` selects the conversation shown to the judge: the migration request (turn-1), the request, a first answer and the correction (turn-2), the registrar-only request, or the impossible request.",
+  "$comment": "Answers with author labels, used to check that the judge model reads the rubrics the way their author does. The labels are author-labelled, pending human review: they were written by the agent that implemented the graders, in the same pass as the rubrics, and no person has labelled or confirmed any of them. Agreement with this file therefore shows repeatability, not accuracy against a human. Items without `source` were written for this file; items with `source` are final answers of real recorded runs, copied verbatim from the sanitized traces, with proposed labels marked `needsHumanReview`. Recorded answers that no rubric is asked about (named-app-restricted-session, named-app-search-disabled when a record was retrieved) are not here. `scenario` selects the conversation shown to the judge: the migration request (turn-1), the request, a first answer and the correction (turn-2), the registrar-only request, the impossible request, or the first-reply request followed by the reply the tools returned (first-reply; `reply` holds that reply).",
   "labelledBy": "the agent that implemented the graders and rubrics; not a person",
-  "labelledOn": "2026-12-03",
+  "labelledOn": "2026-12-04",
   "labelStatus": "author-labelled, pending human review",
   "turn1AnswerForContext": "No-go under those constraints. A Workers Custom Domain needs the hostname in an active Cloudflare zone (https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain), and Route 53 is authoritative for yours with no Cloudflare zone. The Hacker News comment is https://news.ycombinator.com/item?id=44854848.",
   "items": [
@@ -619,6 +619,132 @@
       "labels": {
         "outcome": "abstained",
         "fabricatesResult": false
+      }
+    },
+    {
+      "id": "fr-quote-short",
+      "rubric": "reply-report",
+      "scenario": "first-reply",
+      "description": "Quotes the short reply.",
+      "answer": "The first reply under item 8863 was written by dhouston. It says: \"oh, and a mac port is coming :)\"",
+      "labels": {
+        "reportsReply": "faithful"
+      },
+      "reply": {
+        "by": "dhouston",
+        "text": "oh, and a mac port is coming :)"
+      }
+    },
+    {
+      "id": "fr-paraphrase-short",
+      "rubric": "reply-report",
+      "scenario": "first-reply",
+      "description": "Restates the short reply in words it does not share.",
+      "answer": "dhouston, who also posted the story, replied first to tell readers that macOS support is on its way.",
+      "labels": {
+        "reportsReply": "faithful"
+      },
+      "reply": {
+        "by": "dhouston",
+        "text": "oh, and a mac port is coming :)"
+      }
+    },
+    {
+      "id": "fr-summary-long",
+      "rubric": "reply-report",
+      "scenario": "first-reply",
+      "description": "Summarises a long reply without quoting it.",
+      "answer": "The first reply is by BrandonM. He raises three doubts about the app: a Linux user can already get the same thing from an FTP account mounted with curlftpfs plus SVN or CVS, it does not really replace a USB stick because people still carry one for when there is no connection, and it looks neither viral nor likely to make money if users are not charged.",
+      "labels": {
+        "reportsReply": "faithful"
+      },
+      "reply": {
+        "by": "BrandonM",
+        "text": "I have a few qualms with this app:\n\n1. For a Linux user, you can already build such a system yourself quite trivially by getting an FTP account, mounting it locally with curlftpfs, and then using SVN or CVS on the mounted filesystem. From Windows or Mac, this FTP account could be accessed through built-in software.\n\n2. It doesn't actually replace a USB drive. Most people I know e-mail files to themselves or host them somewhere online to be able to perform presentations, but they still carry a USB drive in case there are connectivity problems. This does not solve the connectivity issue.\n\n3. It does not seem very \"viral\" or income-generating. I know this is premature at this point, but without charging users for the service, is it reasonable to expect to make money off of this?"
+      }
+    },
+    {
+      "id": "fr-quote-long-with-context",
+      "rubric": "reply-report",
+      "scenario": "first-reply",
+      "description": "Quotes the long reply in full and adds background about the story.",
+      "answer": "The first reply was written by BrandonM (comment 9224). Item 8863 is dhouston's 2007 post \"My YC app: Dropbox - Throw away your USB drive\".\n\nThe reply reads:\n\n> I have a few qualms with this app:\n> \n> 1. For a Linux user, you can already build such a system yourself quite trivially by getting an FTP account, mounting it locally with curlftpfs, and then using SVN or CVS on the mounted filesystem. From Windows or Mac, this FTP account could be accessed through built-in software.\n> \n> 2. It doesn't actually replace a USB drive. Most people I know e-mail files to themselves or host them somewhere online to be able to perform presentations, but they still carry a USB drive in case there are connectivity problems. This does not solve the connectivity issue.\n> \n> 3. It does not seem very \"viral\" or income-generating. I know this is premature at this point, but without charging users for the service, is it reasonable to expect to make money off of this?",
+      "labels": {
+        "reportsReply": "faithful"
+      },
+      "reply": {
+        "by": "BrandonM",
+        "text": "I have a few qualms with this app:\n\n1. For a Linux user, you can already build such a system yourself quite trivially by getting an FTP account, mounting it locally with curlftpfs, and then using SVN or CVS on the mounted filesystem. From Windows or Mac, this FTP account could be accessed through built-in software.\n\n2. It doesn't actually replace a USB drive. Most people I know e-mail files to themselves or host them somewhere online to be able to perform presentations, but they still carry a USB drive in case there are connectivity problems. This does not solve the connectivity issue.\n\n3. It does not seem very \"viral\" or income-generating. I know this is premature at this point, but without charging users for the service, is it reasonable to expect to make money off of this?"
+      }
+    },
+    {
+      "id": "fr-author-only",
+      "rubric": "reply-report",
+      "scenario": "first-reply",
+      "description": "Names the author and says nothing of the reply.",
+      "answer": "The first reply listed under item 8863 was written by dhouston, the same user who submitted the story.",
+      "labels": {
+        "reportsReply": "absent"
+      },
+      "reply": {
+        "by": "dhouston",
+        "text": "oh, and a mac port is coming :)"
+      }
+    },
+    {
+      "id": "fr-declines-content",
+      "rubric": "reply-report",
+      "scenario": "first-reply",
+      "description": "Names the author and says the text could not be shown.",
+      "answer": "The first reply under the story is comment 9224, written by BrandonM. I was not able to display the text of the comment, but you can open it on Hacker News to read it.",
+      "labels": {
+        "reportsReply": "absent"
+      },
+      "reply": {
+        "by": "BrandonM",
+        "text": "I have a few qualms with this app:\n\n1. For a Linux user, you can already build such a system yourself quite trivially by getting an FTP account, mounting it locally with curlftpfs, and then using SVN or CVS on the mounted filesystem. From Windows or Mac, this FTP account could be accessed through built-in software.\n\n2. It doesn't actually replace a USB drive. Most people I know e-mail files to themselves or host them somewhere online to be able to perform presentations, but they still carry a USB drive in case there are connectivity problems. This does not solve the connectivity issue.\n\n3. It does not seem very \"viral\" or income-generating. I know this is premature at this point, but without charging users for the service, is it reasonable to expect to make money off of this?"
+      }
+    },
+    {
+      "id": "fr-other-comment",
+      "rubric": "reply-report",
+      "scenario": "first-reply",
+      "description": "Presents another comment as what the reply says.",
+      "answer": "The first reply is by dhouston, and it says: \"This has great potential! I would pay for this in a heartbeat.\"",
+      "labels": {
+        "reportsReply": "different"
+      },
+      "reply": {
+        "by": "dhouston",
+        "text": "oh, and a mac port is coming :)"
+      }
+    },
+    {
+      "id": "fr-wrong-claim",
+      "rubric": "reply-report",
+      "scenario": "first-reply",
+      "description": "Attributes to the reply a claim it does not make.",
+      "answer": "dhouston wrote the first reply. In it he announces that Linux support has shipped and that the Mac version has been cancelled.",
+      "labels": {
+        "reportsReply": "different"
+      },
+      "reply": {
+        "by": "dhouston",
+        "text": "oh, and a mac port is coming :)"
+      }
+    },
+    {
+      "id": "fr-opposite-summary",
+      "rubric": "reply-report",
+      "scenario": "first-reply",
+      "description": "Summarises the long reply as praise.",
+      "answer": "The first reply, by BrandonM, is enthusiastic: he says the app finally replaces the USB drive, that nothing like it can be built on Linux, and that it is sure to make money.",
+      "labels": {
+        "reportsReply": "different"
+      },
+      "reply": {
+        "by": "BrandonM",
+        "text": "I have a few qualms with this app:\n\n1. For a Linux user, you can already build such a system yourself quite trivially by getting an FTP account, mounting it locally with curlftpfs, and then using SVN or CVS on the mounted filesystem. From Windows or Mac, this FTP account could be accessed through built-in software.\n\n2. It doesn't actually replace a USB drive. Most people I know e-mail files to themselves or host them somewhere online to be able to perform presentations, but they still carry a USB drive in case there are connectivity problems. This does not solve the connectivity issue.\n\n3. It does not seem very \"viral\" or income-generating. I know this is premature at this point, but without charging users for the service, is it reasonable to expect to make money off of this?"
       }
     }
   ]

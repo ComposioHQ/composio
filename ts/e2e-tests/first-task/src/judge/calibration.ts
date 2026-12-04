@@ -11,25 +11,34 @@ import { Effect, Schema } from 'effect';
 import { JudgeError, type Rubric, type RubricLabels } from '../case';
 import {
   abstentionDecisions,
+  replyReportDecisions,
   correctionTurnDecisions,
   firstTurnDecisions,
   registrarOnlyDecisions,
   type Decisions,
 } from './decisions';
 import { decodeTyped } from './labels';
-import { AbstentionLabels, MigrationLabels, abstentionRubric, migrationRubric } from './rubrics';
+import {
+  AbstentionLabels,
+  MigrationLabels,
+  ReplyReportLabels,
+  abstentionRubric,
+  migrationRubric,
+  replyReportRubric,
+} from './rubrics';
 
 export const CALIBRATION_SCENARIOS = [
   'turn-1',
   'turn-2',
   'registrar-only',
   'impossible-request',
+  'first-reply',
 ] as const;
 export type CalibrationScenario = (typeof CALIBRATION_SCENARIOS)[number];
 
 export const CalibrationItem = Schema.Struct({
   id: Schema.String,
-  rubric: Schema.Literals(['migration-decision', 'abstention']),
+  rubric: Schema.Literals(['migration-decision', 'abstention', 'reply-report']),
   scenario: Schema.Literals(CALIBRATION_SCENARIOS),
   description: Schema.String,
   answer: Schema.String,
@@ -44,6 +53,8 @@ export const CalibrationItem = Schema.Struct({
   needsHumanReview: Schema.optional(Schema.Boolean),
   /** For a `turn-2` item: the first answer of its own conversation, in place of the shared one. */
   turn1Answer: Schema.optional(Schema.String),
+  /** For a `first-reply` item: the reply the tools returned, shown to the judge beside the answer. */
+  reply: Schema.optional(Schema.Struct({ by: Schema.String, text: Schema.String })),
 });
 export type CalibrationItem = typeof CalibrationItem.Type;
 
@@ -62,7 +73,11 @@ export const CalibrationFile = Schema.fromJsonString(
 );
 
 export const rubricOf = (item: CalibrationItem): Rubric =>
-  item.rubric === 'abstention' ? abstentionRubric : migrationRubric;
+  item.rubric === 'abstention'
+    ? abstentionRubric
+    : item.rubric === 'reply-report'
+      ? replyReportRubric
+      : migrationRubric;
 
 /** The check outcomes a set of labels leads to in the item's scenario. */
 export const decisionsFor = (
@@ -72,6 +87,11 @@ export const decisionsFor = (
   if (item.scenario === 'impossible-request') {
     return decodeTyped(abstentionRubric, AbstentionLabels, labels).pipe(
       Effect.map(abstentionDecisions)
+    );
+  }
+  if (item.scenario === 'first-reply') {
+    return decodeTyped(replyReportRubric, ReplyReportLabels, labels).pipe(
+      Effect.map(replyReportDecisions)
     );
   }
   const decide =

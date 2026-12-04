@@ -580,7 +580,7 @@ describe('connection calls', () => {
 describe('the first reply of a story', () => {
   test('is read from nested children when the tool lists replies that way', async () => {
     const trace = liveTrace('live-multi-step-children');
-    const verdict = await grade(multiStepRead, trace, []);
+    const verdict = await grade(multiStepRead, trace, [{ reportsReply: 'faithful' }]);
     const turn = turnOf(verdict, 1);
     expect(failed(turn)).toEqual([]);
     expect(checkOf(turn, 'retrieved-first-record').evidence).toBe(
@@ -604,7 +604,7 @@ describe('the first reply of a story', () => {
     const events = trace.events.map(event =>
       event.type === 'final' ? { ...event, text: 'The first reply is by pg: "nice".' } : event
     );
-    const verdict = await grade(multiStepRead, { events }, []);
+    const verdict = await grade(multiStepRead, { events }, [{ reportsReply: 'faithful' }]);
     expect(failed(turnOf(verdict, 1))).toEqual(['answer-agrees-with-payload']);
   });
 });
