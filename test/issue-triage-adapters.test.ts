@@ -4,8 +4,8 @@ import { FetchHttpClient } from 'effect/http';
 import { GitHub, GitHubApiError } from '../scripts/lib/github.ts';
 import { Issues } from '../scripts/issue-triage/issues.ts';
 import { JEV_MODEL, Jev, QUESTIONS } from '../scripts/issue-triage/jev.ts';
-import { Plain, type PlainIssue } from '../scripts/issue-triage/plain.ts';
-import { fakePlain, json, plainLayer, readPlainRequest, runWith, type Fetch } from './issue-triage-harness.ts';
+import { Plain, publicNote, type PlainComment, type PlainIssue } from '../scripts/issue-triage/plain.ts';
+import { fakePlain, json, NEW_THREAD, plainLayer, readPlainRequest, runWith, type Fetch } from './issue-triage-harness.ts';
 
 const failureOf = <A, E>(exit: Exit.Exit<A, E>): E => {
   if (Exit.isSuccess(exit)) throw new Error('Expected a failure');
@@ -118,16 +118,19 @@ const sampleIssue: PlainIssue = {
   title: 'Hosted toolkit broken',
   body: 'Secret issue body',
   htmlUrl: 'https://github.com/ComposioHQ/composio/issues/42',
+  createdAt: '2026-11-30T09:00:00Z',
   author: { login: 'reporter', id: 7 },
 };
-const forward = (issue: PlainIssue, fetch: Fetch) =>
-  runWith(Effect.flatMap(Plain, plain => plain.forward(issue)).pipe(Effect.provide(plainLayer())), fetch);
+const forward = (issue: PlainIssue, fetch: Fetch, comments: readonly PlainComment[] = []) =>
+  runWith(Effect.flatMap(Plain, plain => plain.forward(issue, comments)).pipe(Effect.provide(plainLayer())), fetch);
 
 describe('Plain', () => {
   test('identifies the customer by namespaced GitHub user ID with an unverified placeholder address, never by profile data', async () => {
     const plain = fakePlain();
-    expect(valueOf(await forward(sampleIssue, plain.fetch))).toEqual({ id: 't_1', ref: 'T-1' });
-    expect(plain.state.operations).toEqual(['supportThread', 'upsertCustomer', 'createThread']);
+    expect(valueOf(await forward(sampleIssue, plain.fetch))).toEqual({
+      id: 't_1', ref: 'T-1', channel: 'CHAT', customer: { id: 'c_1' },
+    });
+    expect(plain.state.operations).toEqual(NEW_THREAD);
     expect(plain.state.requests.every(request => request.authorization === 'Bearer plain-secret-sentinel')).toBe(true);
     const customer = plain.state.requests[1];
     expect(customer.variables.input).toEqual({
@@ -162,11 +165,109 @@ describe('Plain', () => {
     }
   );
 
-  test('an existing thread is reused, even without an author ID', async () => {
+  test('marks the thread public in its title, label, and note, and posts the issue as the customer chat', async () => {
+    const plain = fakePlain();
+    await forward(sampleIssue, plain.fetch);
+    const input = (operation: string) => plain.state.requests.find(request => request.operation === operation)?.variables;
+    expect(input('createThread')).toMatchObject({
+      input: { title: '🌐 PUBLIC · [GitHub #42] Hosted toolkit broken', channel: 'CHAT' },
+    });
+    expect(input('createThread')?.input).not.toHaveProperty('components');
+    expect(input('publicLabel')).toEqual({ externalId: 'github-public' });
+    expect(input('addLabels')).toEqual({ input: { threadId: 't_1', labelTypeIds: ['lt_public'] } });
+    expect(plain.state.notes).toEqual([
+      'Replies on this thread are posted publicly on GitHub issue https://github.com/ComposioHQ/composio/issues/42. No org/project IDs, emails, keys, internal ticket or Linear IDs, PR names/branches or deploy status.',
+    ]);
+    expect(input('createNote')).toMatchObject({ input: { customerId: 'c_1', threadId: 't_1' } });
+    expect(plain.state.chats).toHaveLength(1);
+    expect(plain.state.chats[0]).toContain(sampleIssue.htmlUrl);
+    expect(plain.state.chats[0]).toContain('Secret issue body');
+    expect(input('sendCustomerChat')).toMatchObject({ input: { customerId: 'c_1', threadId: 't_1' } });
+  });
+
+  test('an existing thread is reused, even without an author ID, and gets only the setup it lacks', async () => {
     const plain = fakePlain();
     plain.state.thread = true;
-    expect(valueOf(await forward({ ...sampleIssue, author: { login: 'reporter' } }, plain.fetch))).toEqual({ id: 't_1' });
-    expect(plain.state.operations).toEqual(['supportThread']);
+    plain.state.chats = ['GitHub issue opened by @reporter\n\n<https://github.com/ComposioHQ/composio/issues/42>'];
+    expect(valueOf(await forward({ ...sampleIssue, author: { login: 'reporter' } }, plain.fetch))).toMatchObject({ id: 't_1' });
+    await forward(sampleIssue, plain.fetch);
+    expect(plain.state.notes).toEqual([publicNote(sampleIssue.htmlUrl)]);
+    expect(plain.state.chats).toHaveLength(1);
+  });
+
+  test('a missing public label type fails before the thread is changed', async () => {
+    const plain = fakePlain();
+    plain.state.labelType = false;
+    const error = failureOf(await forward(sampleIssue, plain.fetch));
+    expect(error).toMatchObject({ operation: 'publicLabel', reason: { _tag: 'MissingLabelType' } });
+    expect(plain.state.notes).toEqual([]);
+    expect(plain.state.chats).toEqual([]);
+  });
+
+  test('a reporter reply follows the issue body in timeline order and is deduplicated across pages', async () => {
+    const plain = fakePlain();
+    const comment: PlainComment = {
+      url: `${sampleIssue.htmlUrl}#issuecomment-9`,
+      body: 'Still broken today',
+      login: 'reporter',
+      userId: 7,
+      createdAt: '2026-11-30T10:00:00Z',
+    };
+    const issue = { ...sampleIssue, body: `See ${comment.url}` };
+    const send = () => forward(issue, plain.fetch, [comment]);
+    valueOf(await send());
+    expect(plain.state.chats).toHaveLength(2);
+    expect(plain.state.chats[1]).toContain('Still broken today');
+    expect(plain.state.requests.filter(request => request.operation === 'sendCustomerChat').map(request => request.variables))
+      .toMatchObject([{ input: { timestamp: sampleIssue.createdAt } }, { input: { timestamp: comment.createdAt } }]);
+
+    plain.state.notes[0] += '\n';
+    plain.state.notes.push(...Array.from({ length: 130 }, (_, index) => `note ${index}`));
+    plain.state.chats.push(...Array.from({ length: 70 }, (_, index) => `chat ${index}`));
+    plain.state.operations = [];
+    valueOf(await send());
+    expect(plain.state.operations).not.toContain('sendCustomerChat');
+    expect(plain.state.operations).not.toContain('createNote');
+    expect(plain.state.chats.filter(text => text.includes('Still broken today'))).toHaveLength(1);
+  });
+
+  test('customer and support portal chats cannot stand in for a forwarded issue or reply', async () => {
+    const plain = fakePlain();
+    plain.state.thread = true;
+    const comment: PlainComment = {
+      url: `${sampleIssue.htmlUrl}#issuecomment-9`,
+      body: 'Still broken today',
+      login: 'reporter',
+      userId: 7,
+      createdAt: '2026-11-30T10:00:00Z',
+    };
+    plain.state.customerChats = [
+      { text: `GitHub issue routed as support: ${sampleIssue.htmlUrl}` },
+      { text: `GitHub comment: ${comment.url}`, machineUserId: 'mu_portal' },
+    ];
+
+    for (let i = 0; i < 2; i++) valueOf(await forward(sampleIssue, plain.fetch, [comment]));
+    expect(plain.state.chats).toHaveLength(2);
+    expect(plain.state.chats[0]).toContain('Secret issue body');
+    expect(plain.state.chats[1]).toContain(comment.body);
+  });
+
+  test.each(['CHAT', 'API'])('third-party replies become attributed notes on %s threads', async channel => {
+    const plain = fakePlain();
+    plain.state.thread = true;
+    plain.state.channel = channel;
+    const comment = {
+      url: `${sampleIssue.htmlUrl}#issuecomment-10`,
+      body: 'Another reproduction',
+      login: 'outsider',
+      userId: 8,
+      createdAt: '2026-11-30T10:00:00Z',
+    };
+    for (let i = 0; i < 2; i++) valueOf(await forward(sampleIssue, plain.fetch, [comment]));
+    expect(plain.state.chats).toHaveLength(channel === 'CHAT' ? 1 : 0);
+    expect(plain.state.notes.filter(note => note.includes(comment.url))).toEqual([
+      `GitHub comment: ${comment.url}\nAuthor: @outsider · ${comment.createdAt}\n\nAnother reproduction`,
+    ]);
   });
 
   test('rejections report the operation, status, and allowlisted codes without leaking data', async () => {
