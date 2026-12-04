@@ -666,6 +666,45 @@ describe('install-skill', () => {
         }).pipe(Effect.provide(TestPlatform))
     );
 
+    it.effect.each([
+      ['is missing', undefined],
+      ['has no skill entry', `${'0'.repeat(64)}  composio-linux-x64.zip\n`],
+      ['has an invalid skill hash', 'not-a-sha256  composio-skill.zip\n'],
+    ] as const)('falls back to the release API when checksums.txt %s', ([, checksums]) =>
+      Effect.gen(function* () {
+        const skillHash = yield* Effect.promise(() => sha256Hex(TEST_SKILL_ZIP));
+        const { httpClient, requests } = cannedGitHub({
+          [`${OFFICIAL_DOWNLOAD_BASE}/composio-skill.zip`]: { status: 200, body: TEST_SKILL_ZIP },
+          ...(checksums === undefined
+            ? {}
+            : { [`${OFFICIAL_DOWNLOAD_BASE}/checksums.txt`]: { status: 200, body: checksums } }),
+          ...releaseApiRoute(`sha256:${skillHash}`),
+        });
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const home = tempy.temporaryDirectory();
+
+        yield* makeOfficialInstallEffect(home, httpClient);
+
+        expect(
+          requests
+            .map(request => request.url)
+            .slice(0, 2)
+            .sort()
+        ).toEqual([
+          `${OFFICIAL_DOWNLOAD_BASE}/checksums.txt`,
+          `${OFFICIAL_DOWNLOAD_BASE}/composio-skill.zip`,
+        ]);
+        expect(requests.map(request => request.url).slice(2)).toEqual([
+          OFFICIAL_RELEASE_API_URL,
+          FALLBACK_SKILL_URL,
+        ]);
+        expect(
+          yield* fs.readFileString(path.join(home, '.claude', 'skills', 'composio-cli', 'SKILL.md'))
+        ).toBe('# composio-cli\n');
+      }).pipe(Effect.provide(TestPlatform))
+    );
+
     it.effect(
       'reports a rate-limited release API fallback as a rate limit, not a missing release',
       () =>
