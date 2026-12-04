@@ -164,6 +164,18 @@ const MatchRequest = Schema.Struct({
           )
         )
       ),
+      /** Responses `custom_tool_call` items, as AIMock's extended mode converts them. */
+      custom_tool_calls: Schema.optional(
+        Schema.NullOr(
+          Schema.Array(
+            Schema.Struct({
+              id: Schema.String,
+              name: Schema.String,
+              input: Schema.optional(Schema.String),
+            })
+          )
+        )
+      ),
     })
   ),
   tools: Schema.optional(Schema.Unknown),
@@ -261,6 +273,12 @@ interface Answer {
     /** The arguments as JSON with sorted keys, so spacing and key order do not count. */
     readonly arguments: string;
   }>;
+  /** Responses custom tool calls, whose input is free text compared as it is. */
+  readonly custom: ReadonlyArray<{
+    readonly id: string | null;
+    readonly name: string;
+    readonly input: string;
+  }>;
 }
 
 const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
@@ -297,6 +315,17 @@ const RecordedAnswer = Schema.Struct({
       )
     )
   ),
+  customToolCalls: Schema.optional(
+    Schema.NullOr(
+      Schema.Array(
+        Schema.Struct({
+          id: Schema.optional(Schema.NullOr(Schema.String)),
+          name: Schema.String,
+          input: Schema.optional(Schema.String),
+        })
+      )
+    )
+  ),
 });
 const decodeRecordedAnswer = Schema.decodeUnknownOption(RecordedAnswer);
 
@@ -309,6 +338,11 @@ const answerOfResponse = (response: unknown): Answer | null =>
         id: call.id ?? null,
         name: call.name,
         arguments: canonicalArguments(call.arguments),
+      })),
+      custom: (recorded.customToolCalls ?? []).map(call => ({
+        id: call.id ?? null,
+        name: call.name,
+        input: call.input ?? '',
       })),
     }),
   });
@@ -323,6 +357,9 @@ const answerOfMessages = (messages: MatchRequest['messages']): Answer => ({
       name: call.function.name,
       arguments: canonicalArguments(call.function.arguments),
     })),
+  custom: messages
+    .flatMap(message => message.custom_tool_calls ?? [])
+    .map(call => ({ id: call.id, name: call.name, input: call.input ?? '' })),
 });
 
 /** A recorded call without an ID was given one by AIMock, which no echo can be held to. */
@@ -337,6 +374,16 @@ const sameAnswer = (recorded: Answer, echoed: Answer): boolean =>
       call.name === other.name &&
       call.arguments === other.arguments
     );
+  }) &&
+  recorded.custom.length === echoed.custom.length &&
+  recorded.custom.every((call, index) => {
+    const other = echoed.custom[index];
+    return (
+      other !== undefined &&
+      (call.id === null || call.id === other.id) &&
+      call.name === other.name &&
+      call.input === other.input
+    );
   });
 
 const answerOfCapture = (captured: CapturedAnswer): Answer => ({
@@ -346,6 +393,7 @@ const answerOfCapture = (captured: CapturedAnswer): Answer => ({
     name: call.name,
     arguments: canonicalArguments(call.arguments),
   })),
+  custom: [],
 });
 
 /** An echoed answer in the form a normalized fixture file stores answers in. */
@@ -358,6 +406,7 @@ const portableAnswer = (answer: Answer, normalizer: RequestNormalizer | undefine
           ...call,
           arguments: normalizer.portable(call.arguments),
         })),
+        custom: answer.custom.map(call => ({ ...call, input: normalizer.portable(call.input) })),
       };
 
 /** A recorded turn as the history of a later request is checked against it. */
@@ -456,9 +505,8 @@ export interface RecordingSummary {
   /** IDs of the recorded turns, in the order the requests were made. */
   readonly turns: ReadonlyArray<string>;
   /**
-   * Upstream failures the recorder saw. They are left out of the fixture file. AIMock also
-   * answers an identical retry from its in-memory copy of the failure, so a run that lists
-   * one here did not get a second attempt upstream and should be recorded again.
+   * Upstream failures the recorder saw. They are left out of the fixture file, so a run that
+   * lists one here should be recorded again.
    */
   readonly upstreamErrors: ReadonlyArray<{
     readonly provider: string;
@@ -623,7 +671,16 @@ export const startReplay = (
       process.env.AIMOCK_STRICT_TURN_INDEX = '1';
     });
     const mock = yield* Effect.try({
-      try: () => new LLMock({ port: 0, strict: true, logLevel: 'silent', journalMaxEntries: 0 }),
+      // Extended: Codex sends its shell commands as Responses custom tool calls, which the
+      // default mode leaves out of the match and strips from what a fixture serves.
+      try: () =>
+        new LLMock({
+          port: 0,
+          strict: true,
+          logLevel: 'silent',
+          journalMaxEntries: 0,
+          responsesTools: 'extended',
+        }),
       catch: loadFailure('AIMock rejected its options'),
     });
 
@@ -878,6 +935,10 @@ export const startRecording = (
     const proxied: Array<Proxied> = [];
     const known = new WeakSet<object>();
     const observe = <Request extends object>(body: Request): Request => {
+      // AIMock keeps every turn it records and serves it to a later request with the same
+      // match before proxying. A recording must send every request to the provider, so no
+      // fixture may match. This hook runs before each match.
+      for (const fixture of mock.getFixtures()) fixture.match.predicate = () => false;
       const request = Option.getOrUndefined(decodeMatchRequest(body));
       if (known.has(body) || request === undefined) return body;
       known.add(body);
@@ -926,6 +987,8 @@ export const startRecording = (
           port: 0,
           logLevel: 'silent',
           journalMaxEntries: 0,
+          // As in replay: without it Codex's custom tool calls are neither keyed nor recorded.
+          responsesTools: 'extended',
           requestTransform: observe,
           record: {
             // The request path already carries a provider's prefix, so upstream is an origin.
@@ -1011,6 +1074,28 @@ export const startRecording = (
             paired.push({ request, entry, provider });
           }
         }
+      }
+      // Every request the recorder saw must have reached the provider and been saved as a
+      // turn. AIMock relays a stream without saving it when the client leaves before the
+      // stream ends, or when the relay fails; such a recording cannot replay.
+      const unsaved = proxied.filter(request => !claimed.has(request.order)).length;
+      const fromMemory = mock.getRequests().filter(entry => entry.response.fixture !== null).length;
+      if (unsaved > 0 || fromMemory > 0) {
+        return yield* new AimockError({
+          operation: 'finish-recording',
+          message:
+            fromMemory === 0
+              ? `${unsaved} of ${proxied.length} model request(s) were relayed but not recorded; record again`
+              : `${fromMemory} of ${proxied.length} model request(s) were answered from the recorder's memory instead of the provider; record again`,
+        });
+      }
+      if (paired.length === 0 && upstreamErrors.length > 0) {
+        return yield* new AimockError({
+          operation: 'finish-recording',
+          message: `all ${upstreamErrors.length} model request(s) failed upstream: ${upstreamErrors
+            .map(error => `${error.provider} ${error.status ?? '?'} ${error.message}`)
+            .join('; ')}`,
+        });
       }
       if (paired.length === 0) {
         return yield* new AimockError({

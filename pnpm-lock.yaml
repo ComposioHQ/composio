@@ -154,6 +154,7 @@ overrides:
 pnpmfileChecksum: sha256-X6eCJXmBNe7VV40iD0uZlsr4IMg+ZL/Qodvx5bNk4wI=
 
 patchedDependencies:
+  '@copilotkit/aimock@1.49.0': 2bf0d992c4bbf74d354751588e61c7aa9717be570671b93d679b4d765b068307
   '@mastra/schema-compat@1.3.4': 1d32e0a15ad79a9d35393cd910d52caaf920adb79cf3b1e3cd41d7fbb200f42b
   typedoc@0.28.20: 0b133078303fff45d93a4c1c4d4ccd84f8199851e8c1a0d774790e92f1fa1396
 
@@ -196,7 +197,7 @@ importers:
         version: link:ts/packages/providers/openai
       '@copilotkit/aimock':
         specifier: 'catalog:'
-        version: 1.49.0(vitest@5.1.0)
+        version: 1.49.0(patch_hash=2bf0d992c4bbf74d354751588e61c7aa9717be570671b93d679b4d765b068307)(vitest@5.1.0)
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
@@ -306,7 +307,7 @@ importers:
         version: 1.14.0(zod@4.6.7)
       '@copilotkit/aimock':
         specifier: 'catalog:'
-        version: 1.49.0(vitest@5.1.0)
+        version: 1.49.0(patch_hash=2bf0d992c4bbf74d354751588e61c7aa9717be570671b93d679b4d765b068307)(vitest@5.1.0)
       '@e2e-tests/cli-fake-backend':
         specifier: workspace:*
         version: link:../fake-backend
@@ -435,7 +436,7 @@ importers:
         version: link:../../packages/core
       '@copilotkit/aimock':
         specifier: 'catalog:'
-        version: 1.49.0(vitest@5.1.0)
+        version: 1.49.0(patch_hash=2bf0d992c4bbf74d354751588e61c7aa9717be570671b93d679b4d765b068307)(vitest@5.1.0)
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)
@@ -9016,7 +9017,7 @@ snapshots:
     optionalDependencies:
       '@ungap/structured-clone': 1.4.0
 
-  '@copilotkit/aimock@1.49.0(vitest@5.1.0)':
+  '@copilotkit/aimock@1.49.0(patch_hash=2bf0d992c4bbf74d354751588e61c7aa9717be570671b93d679b4d765b068307)(vitest@5.1.0)':
     optionalDependencies:
       vitest: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
