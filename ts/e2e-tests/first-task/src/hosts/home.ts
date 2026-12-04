@@ -5,8 +5,10 @@
  * the published installer runs, because its `setup --target auto --yes --if-present` step only
  * configures hosts it can find on PATH at that moment.
  */
+import { realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { Effect, Option, Schema, Semaphore } from 'effect';
+import { Clock, Effect, Option, Schema, Semaphore } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
@@ -37,11 +39,20 @@ export const packageRoot: string = fileURLToPath(new URL('../../', import.meta.u
   ''
 );
 
-/** One directory per run, grouped by cell. Git-ignored with the rest of `.cache`. */
+/**
+ * Where each run's logs are kept after it ends, one directory per run, grouped by cell.
+ * Git-ignored with the rest of `.cache`. The run itself happens outside the repository.
+ */
 export const hostsCacheRoot = `${packageRoot}/.cache/hosts`;
 
-/** Shared, read-only downloads: a mise-managed host binary and the verified CLI release. */
-const toolsRoot = `${hostsCacheRoot}/_tools`;
+/**
+ * Shared, read-only downloads: a mise-managed host binary and the verified CLI release. They
+ * sit in the OS temp directory, not in this package: a host names its install directory in
+ * what it shows the model (Pi points at its own README), and a path into this repository
+ * invites the agent to read the suite's sources and recorded answers.
+ */
+export const hostToolsRoot = `${realpathSync(tmpdir())}/composio-first-task-tools`;
+const toolsRoot = hostToolsRoot;
 
 const SETUP_TIMEOUT_SECONDS = 300;
 
@@ -86,13 +97,25 @@ export const BROWSER_OPENERS = ['open', 'xdg-open'] as const;
 /** Where a cell's `open` writes what it was asked to show, one request per line, under the logs. */
 export const BROWSER_LOG = 'browser-open.log';
 
+/** The CLI release the config pins, as the CLI writes its own version. */
+const pinnedCliVersion = (): string =>
+  firstTaskConfig.cli.releaseTag.replace(/^@composio\/cli@/, '');
+
 /**
- * Creates a directory of this run's own under `.cache/hosts/<cell>`, plus a working directory
- * outside the repository. Nothing that exists is reused or removed, so runs that share a cell
- * name (trials, cases, two batches at once) never touch each other's files.
+ * Creates a run of the cell in a new directory under the OS temp directory: its root (home,
+ * shims, logs, host config) and its working directory. Nothing of it sits inside this
+ * repository, so neither the paths a host shows the model nor `which composio` lead the agent
+ * to the suite's sources, fixtures and recorded answers. A directory of the same name under
+ * `.cache/hosts/<cell>` receives the run's logs when the scope closes; the rest goes then,
+ * the home included, because every home holds its own copy of the CLI. Nothing that exists is
+ * reused or removed, so runs that share a cell name (trials, cases, two batches at once) never
+ * touch each other's files.
  *
- * When the scope closes the logs stay and the rest goes: the working directory, and the home
- * and shims, because every home holds its own copy of the CLI.
+ * The home starts with the CLI's update-check state already written, as on the machine of
+ * anyone who has used the CLI in the last day. Without it every cell's first `composio`
+ * command asks GitHub's anonymous API for the release list, and a batch of cells from one IP
+ * spends the 60 requests an hour that `composio setup --target claude` needs to install the
+ * Claude Code skill.
  */
 export const createLayout = (
   host: HostId,
@@ -102,23 +125,23 @@ export const createLayout = (
     const fs = yield* FileSystem.FileSystem;
     const runs = `${hostsCacheRoot}/${cell}`;
     yield* fs.makeDirectory(runs, { recursive: true });
-    const root = yield* fs.makeTempDirectory({ directory: runs, prefix: 'run-' });
-    const outside = yield* fs.makeTempDirectoryScoped({ directory: '/tmp', prefix: 'first-task-' });
+    const kept = yield* fs.makeTempDirectory({ directory: runs, prefix: 'run-' });
+    // Removed with everything in it when the scope closes, after the logs are copied out below.
+    const outside = yield* fs.realPath(
+      yield* fs.makeTempDirectoryScoped({ directory: '/tmp', prefix: 'first-task-' })
+    );
+    const root = `${outside}/${kept.slice(kept.lastIndexOf('/') + 1)}`;
     const layout: HostLayout = {
       cell,
       root,
       home: `${root}/home`,
       bin: `${root}/bin`,
       logs: `${root}/logs`,
-      work: `${yield* fs.realPath(outside)}/work`,
-      tmp: `${yield* fs.realPath(outside)}/tmp`,
+      work: `${outside}/work`,
+      tmp: `${outside}/tmp`,
     };
     yield* Effect.addFinalizer(() =>
-      Effect.forEach(
-        [layout.home, layout.bin],
-        directory => Effect.ignore(fs.remove(directory, { recursive: true, force: true })),
-        { discard: true }
-      )
+      Effect.ignore(fs.copy(layout.logs, `${kept}/logs`, { overwrite: true }))
     );
     // Codex refuses to start while CODEX_HOME names a directory that does not exist yet.
     const config = hostConfigDirectory(layout, host);
@@ -132,6 +155,14 @@ export const createLayout = (
     ]) {
       yield* fs.makeDirectory(directory, { recursive: true });
     }
+    yield* fs.makeDirectory(`${layout.home}/.composio`, { recursive: true });
+    yield* fs.writeFileString(
+      `${layout.home}/.composio/update-check.json`,
+      JSON.stringify({
+        lastChecked: new Date(yield* Clock.currentTimeMillis).toISOString(),
+        latestVersion: pinnedCliVersion(),
+      })
+    );
     // `composio link`, `composio login` and a tool that needs a connection open a browser, and an
     // agent may do the same. A cell runs as the developer, so that page would open on their
     // screen and ask them for an account. The cell's `open` records the request and opens nothing.
@@ -174,7 +205,7 @@ const miseEnvironment = (): Record<string, string> => ({
 });
 
 /**
- * Installs the pinned host through mise into `.cache/hosts/_tools` and returns the binary.
+ * Installs the pinned host through mise into `hostToolsRoot` and returns the binary.
  * Nothing is activated globally: mise's data, cache, state and config all live in that directory.
  */
 const locateWithMise = (
@@ -215,11 +246,11 @@ const locateWithMise = (
  */
 export const locateHostBinary = (
   host: HostConfig,
-  options: { readonly allowMise: boolean }
+  options: { readonly allowMise: boolean; readonly skipPath?: boolean }
 ): Effect.Effect<LocatedBinary, HostError, Platform> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const onPath = onParentPath(host.binary);
+    const onPath = options.skipPath === true ? null : onParentPath(host.binary);
     if (onPath !== null) {
       // A mise shim is mise itself under the tool's name. It runs the tool only where the
       // developer's mise config activates it, which a cell's clean home never does, so a shim
@@ -274,8 +305,33 @@ export const linkHostBinary = (
   options: { readonly allowMise: boolean; readonly enforceVersion: boolean }
 ): Effect.Effect<HostBinary, HostError, Platform> =>
   Effect.gen(function* () {
+    const first = yield* linkLocated(layout, host, yield* locateHostBinary(host, options));
+    // A host that updates itself in place (Claude Code does) can leave the developer's PATH on a
+    // newer release than the pin. The pinned release is then installed through mise instead.
+    const linked =
+      options.enforceVersion &&
+      first.version !== host.version &&
+      first.source === 'path' &&
+      options.allowMise
+        ? yield* linkLocated(
+            layout,
+            host,
+            yield* locateHostBinary(host, { ...options, skipPath: true })
+          )
+        : first;
+    if (options.enforceVersion && linked.version !== host.version) {
+      return yield* versionMismatch(host.id, host.version, linked.version);
+    }
+    return linked;
+  });
+
+const linkLocated = (
+  layout: HostLayout,
+  host: HostConfig,
+  located: LocatedBinary
+): Effect.Effect<HostBinary, HostError, Platform> =>
+  Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const located = yield* locateHostBinary(host, options);
     const interpreters = yield* Effect.gen(function* () {
       yield* writeShim(fs, layout.bin, host.binary, located.path);
       const head = new TextDecoder().decode((yield* fs.readFile(located.path)).slice(0, 2));
@@ -298,9 +354,6 @@ export const linkHostBinary = (
         host.binary,
         `\`${host.binary} --version\` exited ${reported.exitCode}: ${tail(reported.stderr || reported.stdout, 300)}`
       );
-    }
-    if (options.enforceVersion && version !== host.version) {
-      return yield* versionMismatch(host.id, host.version, version);
     }
     return { ...located, name: host.binary, version, interpreters };
   });
@@ -411,6 +464,14 @@ export const releaseFacts = (
 /** What curl and the installer print when the release cannot be reached at all. */
 const INSTALLER_OFFLINE =
   /could not resolve host|failed to connect|connection (?:timed out|refused|reset)|network is unreachable|curl: \((?:5|6|7|28|35|56)\)/i;
+
+/**
+ * What the CLI's `composio setup` prints when GitHub's API refused it a release. The CLI
+ * reports a rate-limited (403 or 429) answer as "Release <tag> not found (HTTP 403)"; the
+ * anonymous quota is per IP, so this machine running out of it is not the product failing.
+ */
+const INSTALLER_GITHUB_RATE_LIMITED =
+  /(?:not found|releases from GitHub) \(HTTP (?:403|429)\)|API rate limit exceeded/i;
 
 export interface CliInstall {
   readonly releaseTag: string;
@@ -554,20 +615,28 @@ export const installCli = (params: {
       .pipe(orSetupFailure(host.id, 'installer-log'));
     if (installed.exitCode !== 0) {
       const output = tail(installed.stderr || installed.stdout);
+      const printed = `${installed.stderr}\n${installed.stdout}`;
       // The installer downloads the release itself: when it could not reach it, the network failed, not the setup.
-      return yield* INSTALLER_OFFLINE.test(`${installed.stderr}\n${installed.stdout}`)
+      return yield* INSTALLER_OFFLINE.test(printed)
         ? setupFailed(
             host.id,
             'composio-installer-network',
             `the published installer exited ${installed.exitCode} without reaching the release`,
             output
           )
-        : publishedSetupFailed(
-            host.id,
-            'composio-installer',
-            `the published installer exited ${installed.exitCode}`,
-            output
-          );
+        : INSTALLER_GITHUB_RATE_LIMITED.test(printed)
+          ? setupFailed(
+              host.id,
+              'composio-installer-github-rate-limit',
+              `the published installer exited ${installed.exitCode}: GitHub's API refused a release request, and its anonymous quota for this IP is likely spent`,
+              output
+            )
+          : publishedSetupFailed(
+              host.id,
+              'composio-installer',
+              `the published installer exited ${installed.exitCode}`,
+              output
+            );
     }
     const binaryPath = `${layout.home}/.composio/composio`;
     const binarySha256 = yield* fs.readFile(binaryPath).pipe(

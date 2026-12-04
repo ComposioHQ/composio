@@ -6,8 +6,8 @@
  * the first user message and the tool results differ in the following (tool results are then
  * left out of a host turn key altogether: see `toolResultKey` below):
  *
- *   - the cell's paths: its run directory under `.cache/hosts` (home, config, logs) and its
- *     working directory under `/tmp`, written as they are and, by Claude Code, as a slug with
+ *   - the cell's paths: its run directory (home, config, logs) and its working directory, both
+ *     under a new `/tmp/first-task-*` directory, written as they are and, by Claude Code, as a slug with
  *     every other character than a letter or digit turned into `-` (`-private-tmp-…-work`);
  *   - where the host is installed (Pi names its own README), this package, and the user's home;
  *   - the date (Claude Code, Codex) and the local time (Antigravity CLI);
@@ -117,13 +117,14 @@ export const hostNormalizer = (machine: {
 }): HostNormalizer => {
   const cell = new Map<string, string>();
   const roots = (): ReadonlyArray<Root> => {
-    const outside = cell.get(PLACEHOLDERS.cellOutside);
     return [
-      ...[...cell].map(([placeholder, path]) => ({ path, placeholder })),
-      // macOS resolves `/tmp` to `/private/tmp`; a host may still print the short form.
-      ...(outside?.startsWith('/private/tmp/') === true
-        ? [{ path: outside.slice('/private'.length), placeholder: PLACEHOLDERS.cellOutside }]
-        : []),
+      ...[...cell].flatMap(([placeholder, path]) => [
+        { path, placeholder },
+        // macOS resolves `/tmp` to `/private/tmp`; a host may still print the short form.
+        ...(path.startsWith('/private/tmp/')
+          ? [{ path: path.slice('/private'.length), placeholder }]
+          : []),
+      ]),
       { path: machine.packageRoot, placeholder: PLACEHOLDERS.packageRoot },
       ...(machine.home === null ? [] : [{ path: machine.home, placeholder: PLACEHOLDERS.home }]),
     ];

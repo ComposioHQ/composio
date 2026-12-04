@@ -24,7 +24,14 @@ import {
 } from './blocked';
 import { CONDITION_ARTIFACTS, pluginLoadedOf } from './condition';
 import { type ComposioTarget, hostEnvironment, type NamedSecret, scrubber } from './environment';
-import { createLayout, installCli, linkHostBinary, onParentPath, selectOrg } from './home';
+import {
+  createLayout,
+  installCli,
+  linkHostBinary,
+  onParentPath,
+  selectOrg,
+  type HostBinary,
+} from './home';
 import {
   conditionDifferences,
   inventoryArtifacts,
@@ -178,9 +185,13 @@ export const runHostCell = (
     const layout = yield* createLayout(host.id, cellNameOf(host.id, condition, model.label));
     options.paths?.layout(layout);
     const onPath = onParentPath(host.binary) !== null;
-    const linkedEarly =
-      onPath || !options.allowMise
-        ? yield* linkHostBinary(layout, host, { allowMise: false, enforceVersion: true })
+    // What PATH finds may be a mise shim or a release the host updated itself to; when mise is
+    // allowed, either case falls through to installing the pinned release below.
+    const early = linkHostBinary(layout, host, { allowMise: false, enforceVersion: true });
+    const linkedEarly: HostBinary | null = !options.allowMise
+      ? yield* early
+      : onPath
+        ? yield* early.pipe(Effect.orElseSucceed(() => null))
         : null;
 
     const credential: NamedSecret = {

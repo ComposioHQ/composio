@@ -18,7 +18,13 @@ import type { HostId } from '../config';
 /** Where one cell's files live. Every path is absolute. */
 export interface HostLayout {
   readonly cell: string;
-  /** `.cache/hosts/<cell>/<run>`: a directory no other run uses, so everything below starts empty. */
+  /**
+   * `run-<id>` in a new `/tmp/first-task-<id>`: a directory no other run uses, so everything below starts
+   * empty. It sits outside this repository, like `work`: the home, the host's config and the
+   * shims all show up in what a host tells the model, and a path into the repository leads the
+   * agent to the suite's own sources and recorded answers. The logs are copied to
+   * `.cache/hosts/<cell>/run-<id>` (the same run name) when the run ends.
+   */
   readonly root: string;
   readonly home: string;
   /** Shims for the host binary (and its interpreter), so nothing else of the developer's PATH leaks in. */
