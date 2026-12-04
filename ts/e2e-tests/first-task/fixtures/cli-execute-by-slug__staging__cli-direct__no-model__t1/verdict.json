@@ -1,0 +1,29 @@
+{
+  "source": "live",
+  "batchId": "2026-12-04-live-cli-rec2",
+  "recordedAt": "2026-12-04T11:43:01.880Z",
+  "passed": true,
+  "turns": [
+    {
+      "turn": 1,
+      "passed": true,
+      "checks": [
+        {
+          "id": "operation:execute-by-slug",
+          "passed": true,
+          "evidence": "composio execute HACKERNEWS_GET_ITEM --data '{\"id\":8863}' (exit 0)"
+        }
+      ],
+      "firstFailedOperation": null
+    }
+  ],
+  "funnel": {
+    "setup": true,
+    "discovery": null,
+    "correctTool": null,
+    "execution": true,
+    "groundedAnswer": null
+  },
+  "firstAttempt": true,
+  "recovered": false
+}

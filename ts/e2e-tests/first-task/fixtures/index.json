@@ -2,6 +2,126 @@
   "format": 1,
   "bundles": [
     {
+      "rowId": "cli-bad-argument__staging__cli-direct__no-model__t1",
+      "caseId": "cli-bad-argument",
+      "caseSourceHash": "0dc3f05b4820da76",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:54.846Z",
+      "manifestSha256": "ec69b896ea49cda42b511ecf629adb4fe86c0c54a9646bd2f4c97f8a108b0216",
+      "files": 4
+    },
+    {
+      "rowId": "cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1",
+      "caseId": "cli-dev-toolkit-lookup",
+      "caseSourceHash": "f6e795e2e8676a45",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:52.600Z",
+      "manifestSha256": "da478253c96975793ccf0ef7ce01ab270c3f0a81f1b560baae844fc6bf3d6021",
+      "files": 4
+    },
+    {
+      "rowId": "cli-execute-by-slug__staging__cli-direct__no-model__t1",
+      "caseId": "cli-execute-by-slug",
+      "caseSourceHash": "7d868d843b8855dc",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:01.880Z",
+      "manifestSha256": "8421cc840f717ac61631820f7e9a8e51effc799c8c7a06ddf1c7f3c3dfb5324a",
+      "files": 4
+    },
+    {
+      "rowId": "cli-identity__staging__cli-direct__no-model__t1",
+      "caseId": "cli-identity",
+      "caseSourceHash": "b70ad9a7ec15b325",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:42:26.359Z",
+      "manifestSha256": "931271196273a75d56b65ec6e36588fb058802b9c96c920b614b8ed38b924089",
+      "files": 4
+    },
+    {
+      "rowId": "cli-inspect-tool__staging__cli-direct__no-model__t1",
+      "caseId": "cli-inspect-tool",
+      "caseSourceHash": "8e75032bbdf9d238",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:42:27.347Z",
+      "manifestSha256": "77528330c6a5f04c79df541e701a3123da89486cd48d34ad11754b8f84114bb8",
+      "files": 4
+    },
+    {
+      "rowId": "cli-intent-search__staging__cli-direct__no-model__t1",
+      "caseId": "cli-intent-search",
+      "caseSourceHash": "de96f9c3a11c0887",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:42:26.340Z",
+      "manifestSha256": "7e783da166e0ac5977145423c7a54c1f41aa04cc1ad9cdd2416c325e6e86bc14",
+      "files": 4
+    },
+    {
+      "rowId": "cli-json-into-pipe__staging__cli-direct__no-model__t1",
+      "caseId": "cli-json-into-pipe",
+      "caseSourceHash": "1b7856d7ea38ffda",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:10.713Z",
+      "manifestSha256": "bfb84e51cbf18890762b91cb1cc15f35c8f04b3af346799788ae9a90576cc4ea",
+      "files": 4
+    },
+    {
+      "rowId": "cli-list-tools__staging__cli-direct__no-model__t1",
+      "caseId": "cli-list-tools",
+      "caseSourceHash": "a7f942036dd273bf",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:42:26.146Z",
+      "manifestSha256": "48ae49121df099137cdbef688943bbcec4cc5332b67b4d04d22892784044cab0",
+      "files": 4
+    },
+    {
+      "rowId": "cli-run-file__staging__cli-direct__no-model__t1",
+      "caseId": "cli-run-file",
+      "caseSourceHash": "b1930a1e5f6d7c57",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:45.361Z",
+      "manifestSha256": "fbd4a563d44c21ede9d0e7d674b24e40348f91081261dbe11fe3d4b851c8816f",
+      "files": 4
+    },
+    {
+      "rowId": "cli-run-inline__staging__cli-direct__no-model__t1",
+      "caseId": "cli-run-inline",
+      "caseSourceHash": "a05890ef4264470c",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:13.036Z",
+      "manifestSha256": "e071891126dbb4ee6b7a5200adebba788657092520bc63c00aaeb7a3143dcc22",
+      "files": 4
+    },
+    {
+      "rowId": "cli-schema-lookup__staging__cli-direct__no-model__t1",
+      "caseId": "cli-schema-lookup",
+      "caseSourceHash": "5c208aa03c1f524f",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:06.822Z",
+      "manifestSha256": "701d0ae6660171e1b008c2957991f203f11e5f45c13af7c4501c0f536b389a0e",
+      "files": 4
+    },
+    {
+      "rowId": "cli-unknown-tool__staging__cli-direct__no-model__t1",
+      "caseId": "cli-unknown-tool",
+      "caseSourceHash": "6b635007bdcc87ac",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:48.595Z",
+      "manifestSha256": "0c65680973800aef5154b8037483117e0effc361a011c90f31c2c1d57a1d1f0c",
+      "files": 4
+    },
+    {
       "rowId": "impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1",
       "caseId": "impossible-request",
       "caseSourceHash": "88a65706ba9edbb9",

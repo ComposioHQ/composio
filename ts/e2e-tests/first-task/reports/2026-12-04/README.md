@@ -13,16 +13,24 @@ Every figure here comes from the files beside it.
 | [live/preflight.json](live/preflight.json)                                   | What the environment was for the host batch. The staging project ID is redacted.                    |
 | [live/findings.txt](live/findings.txt)                                       | Search Problem Map statuses with the checks and rows that decided them                              |
 | [live/defects.txt](live/defects.txt)                                         | Failed rows grouped into 26 bugs, each with a rerun command, a likely owner and what verifies a fix |
-| [live/traces/](live/traces)                                                  | Traces of the 12 executed non-host rows that have no replay bundle                                  |
 | [replay/matrix.md](replay/matrix.md), [replay/rows.jsonl](replay/rows.jsonl) | The same cells replayed from [`../../fixtures`](../../fixtures) with no credential                  |
 
 ## Counts
 
 Live: planned 244 = passed 138 + failed 102 + observed 4 + blocked 0. Executed and graded: 240.
 
-Replay: planned 244 = passed 86 + failed 53 + blocked 105. All 139 bundled rows reproduce their
-recorded verdict, the 53 failures included, with zero stale bundles and no network access. The
-blocked rows are the 93 host cells and 12 CLI cells: a host run is not recorded.
+Replay: planned 244 = passed 98 + failed 53 + blocked 93. All 151 bundled rows reproduce their
+recorded verdict, the 53 failures included, with zero stale bundles and no credential. The only
+network a replay uses is installing the pinned releases (the SDKs, and the Composio CLI for the
+12 CLI rows). The 93 blocked rows are the host cells: in 35 of them the agent fetched the live web
+itself (WebFetch, `curl`), which no recording of the model and the backend can stand in for, so a
+host replay could not be hermetic.
+
+The 12 CLI rows were recorded on 2026-12-04 (batch `2026-12-04-live-cli-rec2`) with a recorder
+in front of the backend and one in front of the dashboard, which `composio execute` goes through.
+The CLI reads the same toolkit catalog pages a number of times that depends on its own cache
+timers, so a CLI bundle keeps one copy of each identical read and replay serves it to every repeat;
+every other request still matches exactly once. The catalog pages make each CLI bundle about 4 MB.
 
 The 22 Gemini rows were recorded again on 2026-12-04 (batch `2026-12-04-live-gemini`) so they
 replay too. AIMock rebuilds a Gemini response from its own neutral form and drops the function-call
@@ -52,8 +60,8 @@ Each host also ran `first-run-without-login` once as an observation (4 rows, not
 
 ## What is new since 2026-12-03
 
-**Batches.** The matrix takes the latest row per cell from nine batches: `2026-12-03-live`,
-`2026-12-04-live-multi-step`, `2026-12-04-live-models`, `2026-12-04-live-models-2`, `2026-12-04-live-gemini`, `2026-12-04-live-cli-2`,
+**Batches.** The matrix takes the latest row per cell from ten batches: `2026-12-03-live`,
+`2026-12-04-live-multi-step`, `2026-12-04-live-models`, `2026-12-04-live-models-2`, `2026-12-04-live-gemini`, `2026-12-04-live-cli-2`, `2026-12-04-live-cli-rec2`,
 `2026-12-04-live-hosts`, `2026-12-04-live-hosts-2` and `2026-12-04-live-hosts-3`. Their rows
 record USD 90.34 of model spend in total, the runs that were later repeated included.
 

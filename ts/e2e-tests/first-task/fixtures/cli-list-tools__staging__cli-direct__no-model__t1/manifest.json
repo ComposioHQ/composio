@@ -1,0 +1,69 @@
+{
+  "format": 1,
+  "rowId": "cli-list-tools__staging__cli-direct__no-model__t1",
+  "case": {
+    "id": "cli-list-tools",
+    "sourceHash": "a7f942036dd273bf"
+  },
+  "model": null,
+  "surface": {
+    "kind": "cli-direct"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": null,
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T11:42:26.146Z",
+  "provenance": {
+    "batchId": "2026-12-04-live-cli-rec2",
+    "repoSha": "e324884a775b024c39ae434902d961456da774af",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "passed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": true,
+        "failedChecks": []
+      }
+    ],
+    "firstAttempt": true,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [],
+    "backend": [
+      "backend#000",
+      "backend#001"
+    ],
+    "judge": [],
+    "dashboard": []
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "147258b84b2032240047207adc05eaec48e6d81194bddfb85f5181d50501f2fd",
+      "bytes": 73736
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "8d2c13f4f6848bfcf2cd6fc49e26a62e1ecab1dee8c28b552adedd92e15be6e8",
+      "bytes": 327
+    },
+    {
+      "path": "trace.json",
+      "sha256": "2cbb38bb3cc76105555f21d19a8533ce0d961dfc9c7d284278f695cfd29c0dfa",
+      "bytes": 760
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "bdf9d2ede2ca391208d69681a2fe6583627c634db7705e3a1caa234a3be6572d",
+      "bytes": 600
+    }
+  ]
+}

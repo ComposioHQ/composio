@@ -1,10 +1,10 @@
 # First-task batch 2026-12-04-live-all
 
-- Batch: `2026-12-04-live-hosts-3`, `2026-12-04-live-hosts-2`, `2026-12-04-live-cli-2`, `2026-12-04-live-hosts`, `2026-12-03-live`, `2026-12-04-live-models`, `2026-12-04-live-gemini`, `2026-12-04-live-models-2`, `2026-12-04-live-multi-step`
+- Batch: `2026-12-04-live-hosts-3`, `2026-12-04-live-hosts-2`, `2026-12-04-live-cli-rec2`, `2026-12-04-live-hosts`, `2026-12-03-live`, `2026-12-04-live-models`, `2026-12-04-live-gemini`, `2026-12-04-live-models-2`, `2026-12-04-live-multi-step`
 - Mode: `live`, `record`
-- Repository: `7d125a87ec7fa56123d80face203784d782b934d`, `fd90a9f0f77a4f3a67bb4a59d75081507762d24c`, `0b4c956720a798cc228a37ede755a17cca7422e8`, `343c48064e068585ce9819fd99de03ac1305ea59`, `2ab31b12800307e0a5ea62942a24e763e3f570bf`
+- Repository: `7d125a87ec7fa56123d80face203784d782b934d`, `e324884a775b024c39ae434902d961456da774af`, `fd90a9f0f77a4f3a67bb4a59d75081507762d24c`, `0b4c956720a798cc228a37ede755a17cca7422e8`, `343c48064e068585ce9819fd99de03ac1305ea59`, `2ab31b12800307e0a5ea62942a24e763e3f570bf`
 - Environment: `staging`
-- Started: 2026-12-03T19:38:10.757Z to 2026-12-04T10:58:13.178Z
+- Started: 2026-12-03T19:38:10.757Z to 2026-12-04T11:41:59.130Z
 
 ## Counts
 
@@ -34,7 +34,7 @@ One table per case, models down and surfaces across. A cell shows each trial tur
 | gpt-6.2-terra | - | - | T1 pass; after recovery ([details](#row-cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 fail ([details](#row-cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; after recovery ([details](#row-cli-bad-argument__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 pass; first attempt ([details](#row-cli-bad-argument__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; after recovery](traces/cli-bad-argument__staging__cli-direct__no-model__t1.json) ([details](#row-cli-bad-argument__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; after recovery](../../../fixtures/cli-bad-argument__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-bad-argument__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -54,7 +54,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | T1 pass; first attempt ([details](#row-cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 pass; first attempt ([details](#row-cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; first attempt ([details](#row-cli-dev-toolkit-lookup__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 pass; first attempt ([details](#row-cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1.json) ([details](#row-cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -74,7 +74,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | T1 pass; first attempt ([details](#row-cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 fail ([details](#row-cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; after recovery ([details](#row-cli-execute-by-slug__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 pass; after recovery ([details](#row-cli-execute-by-slug__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-execute-by-slug__staging__cli-direct__no-model__t1.json) ([details](#row-cli-execute-by-slug__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-execute-by-slug__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-execute-by-slug__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -94,7 +94,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | T1 pass; first attempt ([details](#row-cli-identity__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 pass; first attempt ([details](#row-cli-identity__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; first attempt ([details](#row-cli-identity__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 pass; first attempt ([details](#row-cli-identity__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-identity__staging__cli-direct__no-model__t1.json) ([details](#row-cli-identity__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-identity__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-identity__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -114,7 +114,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | T1 fail ([details](#row-cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 fail ([details](#row-cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; first attempt ([details](#row-cli-inspect-tool__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 fail ([details](#row-cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-inspect-tool__staging__cli-direct__no-model__t1.json) ([details](#row-cli-inspect-tool__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-inspect-tool__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-inspect-tool__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -134,7 +134,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | T1 fail ([details](#row-cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 fail ([details](#row-cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; first attempt ([details](#row-cli-intent-search__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 pass; after recovery ([details](#row-cli-intent-search__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-intent-search__staging__cli-direct__no-model__t1.json) ([details](#row-cli-intent-search__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-intent-search__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-intent-search__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -154,7 +154,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | T1 pass; first attempt ([details](#row-cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 fail ([details](#row-cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; first attempt ([details](#row-cli-json-into-pipe__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 fail ([details](#row-cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-json-into-pipe__staging__cli-direct__no-model__t1.json) ([details](#row-cli-json-into-pipe__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-json-into-pipe__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-json-into-pipe__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -174,7 +174,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | T1 pass; after recovery ([details](#row-cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 fail ([details](#row-cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; first attempt ([details](#row-cli-list-tools__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 pass; after recovery ([details](#row-cli-list-tools__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-list-tools__staging__cli-direct__no-model__t1.json) ([details](#row-cli-list-tools__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-list-tools__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-list-tools__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -194,7 +194,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | T1 pass; first attempt ([details](#row-cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 fail ([details](#row-cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; first attempt ([details](#row-cli-run-file__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 pass; first attempt ([details](#row-cli-run-file__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-run-file__staging__cli-direct__no-model__t1.json) ([details](#row-cli-run-file__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-run-file__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-run-file__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -214,7 +214,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | T1 pass; first attempt ([details](#row-cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 fail ([details](#row-cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; first attempt ([details](#row-cli-run-inline__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 fail ([details](#row-cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-run-inline__staging__cli-direct__no-model__t1.json) ([details](#row-cli-run-inline__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-run-inline__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-run-inline__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -234,7 +234,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | T1 pass; first attempt ([details](#row-cli-schema-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 fail ([details](#row-cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; first attempt ([details](#row-cli-schema-lookup__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 pass; after recovery ([details](#row-cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-schema-lookup__staging__cli-direct__no-model__t1.json) ([details](#row-cli-schema-lookup__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; first attempt](../../../fixtures/cli-schema-lookup__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-schema-lookup__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -254,7 +254,7 @@ Exercised on each surface:
 | gpt-6.2-terra | - | - | T1 pass; after recovery ([details](#row-cli-unknown-tool__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 fail ([details](#row-cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | T1 pass; after recovery ([details](#row-cli-unknown-tool__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | T1 pass; after recovery ([details](#row-cli-unknown-tool__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
-| (no model) | - | - | - | - | - | - | [T1 pass; after recovery](traces/cli-unknown-tool__staging__cli-direct__no-model__t1.json) ([details](#row-cli-unknown-tool__staging__cli-direct__no-model__t1)) |
+| (no model) | - | - | - | - | - | - | [T1 pass; after recovery](../../../fixtures/cli-unknown-tool__staging__cli-direct__no-model__t1/trace.json) ([details](#row-cli-unknown-tool__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
@@ -839,7 +839,7 @@ Cost is what the subject model and the judge cost together. Cost per successful 
 | host-codex-no-plugin | 15 | 2 | 2 | 0 | 13 | at least USD 4.0106 (1 row without a cost) | unknown (1 row without a cost) | 14.7 s (median of 2) | 375 B |
 | host-agy-default | 14 | 12 | 9 | 3 | 2 | USD 7.3062 | USD 0.6089 | 51.2 s (median of 9) | 12450 B |
 | host-pi-default | 15 | 9 | 4 | 5 | 6 | USD 0.2685 | USD 0.0298 | 17.6 s (median of 4) | 18289 B |
-| cli-direct | 12 | 12 | 10 | 2 | 0 | USD 0.0000 | USD 0.0000 | 2.5 s (median of 10) | 853 B |
+| cli-direct | 12 | 12 | 10 | 2 | 0 | USD 0.0000 | USD 0.0000 | 2.4 s (median of 10) | 853 B |
 | sdk-typescript | 105 | 65 | 55 | 10 | 40 | USD 26.5143 | USD 0.4079 | 8.9 s (median of 55) | 14781 B |
 | sdk-python-sync | 17 | 11 | 8 | 3 | 6 | USD 10.4533 | USD 0.9503 | 6.1 s (median of 8) | 69196 B |
 | sdk-python-async | 17 | 10 | 7 | 3 | 7 | USD 8.5830 | USD 0.8583 | 5.7 s (median of 7) | 45185 B |
@@ -1137,16 +1137,16 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend real, judge none
 - Usage: 0 model calls, 3 tool calls, 0 input and 0 output tokens, 1881 B of tool output
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
-- Time: 4.5 s wall, 4.5 s to the first correct answer
+- Time: 6.9 s wall, 6.9 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-bad-argument__staging__cli-direct__no-model__t1.json](traces/cli-bad-argument__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-bad-argument__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-bad-argument__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-bad-argument__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-bad-argument__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -1277,16 +1277,16 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend real, judge none
 - Usage: 0 model calls, 3 tool calls, 0 input and 0 output tokens, 1345 B of tool output
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
-- Time: 1.3 s wall, 1.3 s to the first correct answer
+- Time: 2.4 s wall, 2.4 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1.json](traces/cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -1427,16 +1427,16 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend real, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 753 B of tool output
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
-- Time: 2.7 s wall, 2.7 s to the first correct answer
+- Time: 2.4 s wall, 2.4 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-execute-by-slug__staging__cli-direct__no-model__t1.json](traces/cli-execute-by-slug__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-execute-by-slug__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-execute-by-slug__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-execute-by-slug__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-execute-by-slug__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-cli-identity__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -1567,16 +1567,16 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend real, judge none
-- Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 129 B of tool output
+- Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 125 B of tool output
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
-- Time: 0.6 s wall, 0.6 s to the first correct answer
+- Time: 0.5 s wall, 0.5 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-identity__staging__cli-direct__no-model__t1.json](traces/cli-identity__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-identity__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-identity__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-identity__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-identity__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -1724,7 +1724,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend real, judge none
@@ -1732,8 +1732,8 @@ None.
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
 - Time: 0.6 s wall, 0.6 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-inspect-tool__staging__cli-direct__no-model__t1.json](traces/cli-inspect-tool__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-inspect-tool__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-inspect-tool__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-inspect-tool__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-inspect-tool__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -1879,16 +1879,16 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend real, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 1156 B of tool output
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
-- Time: 2.6 s wall, 2.6 s to the first correct answer
+- Time: 1.6 s wall, 1.6 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-intent-search__staging__cli-direct__no-model__t1.json](traces/cli-intent-search__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-intent-search__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-intent-search__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-intent-search__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-intent-search__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -2031,16 +2031,16 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend real, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 51 B of tool output
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
-- Time: 2.3 s wall, 2.3 s to the first correct answer
+- Time: 2.7 s wall, 2.7 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-json-into-pipe__staging__cli-direct__no-model__t1.json](traces/cli-json-into-pipe__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-json-into-pipe__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-json-into-pipe__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-json-into-pipe__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-json-into-pipe__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -2182,7 +2182,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend real, judge none
@@ -2190,8 +2190,8 @@ None.
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
 - Time: 0.4 s wall, 0.4 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-list-tools__staging__cli-direct__no-model__t1.json](traces/cli-list-tools__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-list-tools__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-list-tools__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-list-tools__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-list-tools__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-cli-run-file__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -2334,16 +2334,16 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend real, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 104 B of tool output
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
-- Time: 3.8 s wall, 3.8 s to the first correct answer
+- Time: 3.7 s wall, 3.7 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-run-file__staging__cli-direct__no-model__t1.json](traces/cli-run-file__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-run-file__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-run-file__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-run-file__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-run-file__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -2488,16 +2488,16 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend real, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 104 B of tool output
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
-- Time: 4.4 s wall, 4.4 s to the first correct answer
+- Time: 3.9 s wall, 3.9 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-run-inline__staging__cli-direct__no-model__t1.json](traces/cli-run-inline__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-run-inline__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-run-inline__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-run-inline__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-run-inline__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -2637,16 +2637,16 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend real, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 707 B of tool output
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
-- Time: 3.0 s wall, 3.0 s to the first correct answer
+- Time: 3.2 s wall, 3.2 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-schema-lookup__staging__cli-direct__no-model__t1.json](traces/cli-schema-lookup__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-schema-lookup__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-schema-lookup__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-schema-lookup__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-schema-lookup__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -2791,16 +2791,16 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode live, batch `2026-12-04-live-cli-2`, started 2026-12-04T08:44:09.956Z
+- Trial 1, mode record, batch `2026-12-04-live-cli-rec2`, started 2026-12-04T11:41:59.130Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend real, judge none
 - Usage: 0 model calls, 3 tool calls, 0 input and 0 output tokens, 2035 B of tool output
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
-- Time: 6.3 s wall, 6.3 s to the first correct answer
+- Time: 7.4 s wall, 7.4 s to the first correct answer
 - CLI exit status: 0
-- Trace: [traces/cli-unknown-tool__staging__cli-direct__no-model__t1.json](traces/cli-unknown-tool__staging__cli-direct__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row cli-unknown-tool__staging__cli-direct__no-model__t1 --mode live`
+- Trace: [fixtures/cli-unknown-tool__staging__cli-direct__no-model__t1/trace.json](../../../fixtures/cli-unknown-tool__staging__cli-direct__no-model__t1/trace.json)
+- Rerun: `bun run src/bin.ts run --row cli-unknown-tool__staging__cli-direct__no-model__t1 --mode record`
 
 <a id="row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1"></a>
 

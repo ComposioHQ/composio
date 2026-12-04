@@ -1,0 +1,104 @@
+{
+  "format": 1,
+  "origin": "https://staging-backend.composio.dev",
+  "recordedAt": "2026-12-04T11:42:26.359Z",
+  "meta": {
+    "batchId": "2026-12-04-live-cli-rec2",
+    "case": "cli-identity",
+    "cli": "@composio/cli@0.6.5",
+    "rowId": "cli-identity__staging__cli-direct__no-model__t1"
+  },
+  "interactions": [
+    {
+      "id": "backend#000",
+      "method": "GET",
+      "path": "/api/v3.1/org/list",
+      "query": "limit=50",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "current_page": 1,
+          "next_cursor": null,
+          "organizations": [
+            {
+              "created_at": "2026-10-05T16:45:27.230Z",
+              "id": "<redacted:composio-org-id>",
+              "name": "<redacted:org-name>",
+              "updated_at": "2026-10-05T16:45:28.641Z"
+            }
+          ],
+          "total_items": 1,
+          "total_pages": 1
+        }
+      }
+    },
+    {
+      "id": "backend#001",
+      "method": "GET",
+      "path": "/api/v3.1/auth/session/info",
+      "query": "",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "api_key": null,
+          "org_member": {
+            "email": "<redacted:email>",
+            "id": "f2b86eff-08c8-4ed6-bb6f-a670c11e0fea",
+            "metadata": {},
+            "name": "<redacted:email>",
+            "role": "ADMIN"
+          },
+          "project": {
+            "auto_id": 22363,
+            "created_at": "2026-10-05T16:45:27.278Z",
+            "deleted": false,
+            "email": "<redacted:email>",
+            "event_webhook_url": null,
+            "id": "9de59189-8b84-4eff-93e3-00f5a0439128",
+            "is_new_webhook": true,
+            "last_subscribed_at": "2026-10-05T16:45:27.278Z",
+            "name": "<redacted:org-name>_first_project",
+            "nano_id": "pr_8V8txVAs8Ljr",
+            "org": {
+              "id": "<redacted:composio-org-id>",
+              "name": "<redacted:org-name>",
+              "plan": "HOBBY"
+            },
+            "org_id": "<redacted:composio-org-id:2>",
+            "triggers_enabled": true,
+            "updated_at": "2026-10-05T16:45:27.278Z",
+            "webhook_secret": "<redacted:secret>",
+            "webhook_url": null,
+            "webhook_version": "V3"
+          }
+        }
+      }
+    },
+    {
+      "id": "backend#002",
+      "method": "GET",
+      "path": "/api/v3.1/org/consumer/config",
+      "query": "",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "consumer_experience_enabled": true,
+          "enhanced_controls": false,
+          "org_id": "<redacted:composio-org-id>"
+        }
+      }
+    }
+  ]
+}

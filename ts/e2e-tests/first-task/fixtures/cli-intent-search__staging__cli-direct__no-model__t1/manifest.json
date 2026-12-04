@@ -1,0 +1,75 @@
+{
+  "format": 1,
+  "rowId": "cli-intent-search__staging__cli-direct__no-model__t1",
+  "case": {
+    "id": "cli-intent-search",
+    "sourceHash": "de96f9c3a11c0887"
+  },
+  "model": null,
+  "surface": {
+    "kind": "cli-direct"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": null,
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T11:42:26.340Z",
+  "provenance": {
+    "batchId": "2026-12-04-live-cli-rec2",
+    "repoSha": "e324884a775b024c39ae434902d961456da774af",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "passed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": true,
+        "failedChecks": []
+      }
+    ],
+    "firstAttempt": true,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005",
+      "backend#006",
+      "backend#007"
+    ],
+    "judge": [],
+    "dashboard": []
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "021297f4db74cc334fe3eb9815157fb6cfce843dbeeffb0e119e29194c8cc476",
+      "bytes": 22215
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "f1d3eee409be3d4156786a282ca059384f918bf68cecc3b6497a7d1666feaaae",
+      "bytes": 333
+    },
+    {
+      "path": "trace.json",
+      "sha256": "64c2aef1a5ec1ce9a5863570611c9112c4bf099a02879732317a0aff00523eaa",
+      "bytes": 825
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "ab036765885d4fa5ad301f6c9760ce40ca2b4f8cb2f6bf29ec8878863127cb77",
+      "bytes": 646
+    }
+  ]
+}
