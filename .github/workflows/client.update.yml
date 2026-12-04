@@ -52,6 +52,11 @@ jobs:
           head=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
             -f state=open -f base=next -f head="${GITHUB_REPOSITORY_OWNER}:chore/update-composio-client" \
             --jq '.[0].head.sha // ""')
+          # The PR may have advanced since checkout. Read the exact commit returned above.
+          if [[ -n "$head" ]]; then
+            [[ "$head" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --no-tags origin "$head"
+          fi
           echo "head=$head" >> "$GITHUB_OUTPUT"
 
       - name: Verify registries and prepare dependency update
