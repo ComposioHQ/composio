@@ -3,7 +3,7 @@ import { Array as Arr, Config, Console, Effect, FileSystem, Order, Schema, Stdio
 import { runScript } from '../lib/actions.ts';
 import { GitHub, PositiveInt, paginateArray } from '../lib/github.ts';
 import { JEV_MODEL, Jev, JevAnswers } from './jev.ts';
-import { FORWARDED, NEEDS_HUMAN, REDIRECTED, SUPPORT_LABEL, THRESHOLDS, route, type Thresholds } from './route.ts';
+import { NEEDS_HUMAN, REDIRECTED, SUPPORT_LABEL, THRESHOLDS, route, type Thresholds } from './route.ts';
 
 const SINCE = '2026-04-01T00:00:00Z';
 const SDK_LABELS: ReadonlySet<string> = new Set(['ts', 'py', 'cli', 'docs']);
@@ -71,8 +71,7 @@ export function evaluate(scored: ReadonlyArray<ScoredIssue>, kinds: SupportKinds
       tp: isSupport && routedSupport,
       fp: !isSupport && sdk !== undefined && routedSupport,
       fn: isSupport && !routedSupport,
-      badRedirect: redirected && (sdk !== undefined || kinds[item.number] === 'hosted'),
-      badSupportForward: added.has(FORWARDED) && !isSupport && (sdk !== undefined || item.labels.includes('tool-request')),
+      badRedirect: redirected && (sdk !== undefined || (!isSupport && item.labels.includes('tool-request'))),
       caughtAccount: redirected && kinds[item.number] === 'account',
       needsHuman: added.has(NEEDS_HUMAN),
       badToolClose:
@@ -83,7 +82,7 @@ export function evaluate(scored: ReadonlyArray<ScoredIssue>, kinds: SupportKinds
   });
   const count = (key: 'tp' | 'fp' | 'fn' | 'needsHuman' | 'sdkCohort' | 'sdkCorrect') =>
     outcomes.filter(outcome => outcome[key]).length;
-  const numbers = (key: 'badRedirect' | 'badSupportForward' | 'caughtAccount' | 'badToolClose') =>
+  const numbers = (key: 'badRedirect' | 'caughtAccount' | 'badToolClose') =>
     outcomes.flatMap(outcome => (outcome[key] ? [outcome.number] : []));
   const [tp, fp, fn] = [count('tp'), count('fp'), count('fn')];
   return {
@@ -94,7 +93,6 @@ export function evaluate(scored: ReadonlyArray<ScoredIssue>, kinds: SupportKinds
     recall: tp / (tp + fn || 1),
     precisionVsSdkLabeledNegatives: tp / (tp + fp || 1),
     badRedirects: numbers('badRedirect'),
-    badSupportForwards: numbers('badSupportForward'),
     caughtAccount: numbers('caughtAccount'),
     badToolCloses: numbers('badToolClose'),
     needsHuman: count('needsHuman'),

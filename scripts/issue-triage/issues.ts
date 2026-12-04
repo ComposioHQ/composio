@@ -27,10 +27,8 @@ export const GitHubIssue = Schema.Struct({
   number: PositiveInt,
   title: Schema.NullOr(Schema.String),
   body: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  html_url: Schema.String,
   state: Schema.Literals(['open', 'closed']),
   labels: Schema.Array(LabelName),
-  user: Schema.NullOr(Schema.Struct({ login: Schema.String, id: Schema.Number })),
   closed_by: Schema.optionalKey(Schema.NullOr(Login)),
   pull_request: Schema.optionalKey(Schema.Unknown),
 });
@@ -40,10 +38,8 @@ export interface Issue {
   readonly number: number;
   readonly title: string;
   readonly body: string;
-  readonly url: string;
   readonly state: 'open' | 'closed';
   readonly labels: readonly string[];
-  readonly author: { readonly login: string; readonly id?: number };
   readonly closedByWorkflow: boolean;
   readonly isPullRequest: boolean;
 }
@@ -52,10 +48,8 @@ export const toIssue = (raw: typeof GitHubIssue.Type): Issue => ({
   number: raw.number,
   title: raw.title ?? '',
   body: raw.body ?? '',
-  url: raw.html_url,
   state: raw.state,
   labels: raw.labels.map(label => label.name),
-  author: raw.user ?? { login: 'unknown' },
   closedByWorkflow: raw.closed_by?.login === WORKFLOW_BOT,
   isPullRequest: raw.pull_request !== undefined,
 });
@@ -74,7 +68,6 @@ export class Issues extends Context.Service<
   Issues,
   {
     readonly get: (number: number) => Op<Issue>;
-    readonly listOpen: (label: string) => Op<ReadonlyArray<number>>;
     readonly canWrite: (login: string) => Op<boolean>;
     readonly ensureLabel: (label: LabelSpec) => Op;
     readonly addLabels: (number: number, labels: ReadonlyArray<string>) => Op;
@@ -102,11 +95,6 @@ export class Issues extends Context.Service<
         return Issues.of({
           get: number =>
             request('GET', issue(number), GitHubIssue).pipe(Effect.map(toIssue), Effect.provideService(GitHub, github)),
-          listOpen: label =>
-            list(
-              `${repo}/issues?state=open&labels=${encodeURIComponent(label)}`,
-              Schema.Struct({ number: PositiveInt, pull_request: Schema.optionalKey(Schema.Unknown) })
-            ).pipe(Effect.map(issues => issues.filter(item => item.pull_request === undefined).map(item => item.number))),
           canWrite: login =>
             read(`${repo}/collaborators/${encodeURIComponent(login)}/permission`, Schema.Struct({ permission: Schema.String })).pipe(
               Effect.map(found => Option.exists(found, ({ permission }) => WRITE_PERMISSIONS.has(permission)))

@@ -5,19 +5,15 @@ export const SUPPORT_LABEL = 'support';
 export const TRIAGE_LABEL = 'triage';
 export const REDIRECT_PENDING = 'triage: redirect pending';
 export const REDIRECTED = 'support: redirected';
-export const FORWARDED = 'support: forwarded';
 export const NEEDS_HUMAN = 'support: needs human';
-export const FORWARD_FAILED = 'support: forward failed';
-export const SUPPORT_STATE_LABELS = [REDIRECTED, FORWARDED, NEEDS_HUMAN, FORWARD_FAILED] as const;
+export const SUPPORT_STATE_LABELS = [REDIRECTED, NEEDS_HUMAN] as const;
 export type SupportStateLabel = (typeof SUPPORT_STATE_LABELS)[number];
 
 export const LABEL_METADATA: Readonly<Record<string, { readonly color: string; readonly description: string }>> = {
   [SUPPORT_LABEL]: { color: '0e8a16', description: 'Needs support team follow-up' },
   [REDIRECT_PENDING]: { color: 'cfd3d7', description: 'Redirect started; apply can finish it on retry' },
   [REDIRECTED]: { color: 'cfd3d7', description: 'Redirected to the dashboard Support page' },
-  [FORWARDED]: { color: '0e8a16', description: 'Forwarded to the support team in Plain' },
   [NEEDS_HUMAN]: { color: 'fbca04', description: 'Support signal unclear; needs maintainer triage' },
-  [FORWARD_FAILED]: { color: 'd93f0b', description: 'Forwarding to Plain failed; retry via dispatch or triage label' },
 };
 export const ASSIGNEES: Readonly<Record<SdkArea, readonly string[]>> = {
   docs: ['Sushmithamallesh'],
@@ -31,9 +27,9 @@ export const DASHBOARD_SUPPORT_URL = 'https://dashboard.composio.dev/~/org/suppo
 export const REDIRECT_MARKER = '<!-- composio-support-redirected -->';
 export const REDIRECT_COMMENT = [
   REDIRECT_MARKER,
-  `This looks like an account-specific support request. Please open a ticket from the Support page in your Composio dashboard: ${DASHBOARD_SUPPORT_URL}. Tickets filed there are tied to your account, so the team can inspect your connections and logs and reply directly.`,
+  `This looks like a support request. Please open a ticket from the Support page in your Composio dashboard instead: ${DASHBOARD_SUPPORT_URL}. Tickets filed there are tied to your account, so the team can inspect your connections and logs and reply directly.`,
   '',
-  'If this problem is not specific to your account, reply here and this issue will be reopened and forwarded to the support team.',
+  'This repository is only for issues with the code in it, such as the SDKs, the CLI, and the docs. If you believe this is not a support request, reply here and this issue will be reopened for a maintainer to look at.',
 ].join('\n');
 
 export const TOOL_REQUEST_COMMENT = [
@@ -53,10 +49,10 @@ export const MISSING_DETAILS_COMMENT =
 export const THRESHOLDS = {
   // Catches account-only login/org issues (#3321 at 0.80, #5173 at 0.78) above the highest hosted issue (#3930 at 0.76).
   accountRedirect: 0.78,
-  // Holds borderline account-vs-hosted issues (0.65–0.77) for human triage instead of auto-closing or forwarding.
+  // Holds borderline account-vs-hosted issues (0.65–0.77) for human triage instead of auto-closing.
   accountUnclear: 0.65,
-  // Forwards clear hosted toolkit and backend defects to Plain while keeping the unclear band small.
-  hostedForward: 0.6,
+  // Redirects clear hosted toolkit and backend defects to support while keeping the unclear band small.
+  hostedRedirect: 0.6,
   // Holds moderate hosted signals (0.50–0.59) in support: needs human for maintainer review.
   hostedUnclear: 0.5,
   // Minimum choice probability to assign an SDK area label (90/91 agreement on non-support SDK issues).
@@ -91,7 +87,7 @@ export type TriageAction =
   | { readonly type: 'add-assignees'; readonly assignees: readonly string[] }
   | { readonly type: 'comment'; readonly body: string }
   | { readonly type: 'close'; readonly reason?: 'completed' | 'not_planned' }
-  | { readonly type: 'reopen' | 'forward' };
+  | { readonly type: 'reopen' };
 
 export const isSupportStateLabel = (label: string): label is SupportStateLabel =>
   (SUPPORT_STATE_LABELS as readonly string[]).includes(label);
@@ -115,7 +111,6 @@ const redirect = (labels: readonly string[]): TriageAction[] => [
   { type: 'close', reason: 'not_planned' },
   ...removePresent(labels, TRIAGE_LABEL),
 ];
-const forward = (labels: readonly string[]): TriageAction[] => [...moveTo(labels, FORWARDED), { type: 'forward' }];
 
 // An explicit maintainer request: the triage label or a numbered dispatch.
 const isTriageRequest = (event: TriageEvent) =>
@@ -124,7 +119,7 @@ const isTriageRequest = (event: TriageEvent) =>
 export function needsClassification(event: TriageEvent, labels: readonly string[]): boolean {
   if (event.type === 'author-comment') return false;
   const states = labels.filter(isSupportStateLabel);
-  // Triage on needs human requests a fresh classification; every other explicit state is preserved or retried directly.
+  // Triage on needs human requests a fresh classification; a redirect is preserved.
   if (isTriageRequest(event)) return states.every(label => label === NEEDS_HUMAN);
   if (event.type === 'labeled') return false;
   return !labels.includes(SUPPORT_LABEL) && states.length === 0;
@@ -134,7 +129,7 @@ export function needsClassification(event: TriageEvent, labels: readonly string[
 const SUPPORT_BANDS = [
   { signal: 'account_specific', threshold: 'accountRedirect', state: REDIRECTED },
   { signal: 'account_specific', threshold: 'accountUnclear', state: NEEDS_HUMAN },
-  { signal: 'hosted_problem', threshold: 'hostedForward', state: FORWARDED },
+  { signal: 'hosted_problem', threshold: 'hostedRedirect', state: REDIRECTED },
   { signal: 'hosted_problem', threshold: 'hostedUnclear', state: NEEDS_HUMAN },
 ] as const satisfies ReadonlyArray<{
   signal: keyof JevAnswers;
@@ -144,10 +139,10 @@ const SUPPORT_BANDS = [
 
 function supportState(answers: JevAnswers, labels: readonly string[], canClose: boolean, thresholds: Thresholds) {
   const band = SUPPORT_BANDS.find(({ signal, threshold }) => answers[signal] >= thresholds[threshold]);
+  if (!band && !labels.includes(SUPPORT_LABEL)) return null;
+  const state = band?.state ?? (labels.includes(NEEDS_HUMAN) ? NEEDS_HUMAN : REDIRECTED);
   // Only an opened issue or an explicit request may close; anything else waits for a human.
-  if (band) return band.state === REDIRECTED && !canClose ? NEEDS_HUMAN : band.state;
-  if (!labels.includes(SUPPORT_LABEL)) return null;
-  return labels.includes(NEEDS_HUMAN) ? NEEDS_HUMAN : FORWARDED;
+  return state === REDIRECTED && !canClose ? NEEDS_HUMAN : state;
 }
 
 function pickSdkArea(probabilities: JevAnswers['sdk_area'], threshold: number): SdkArea | null {
@@ -185,21 +180,32 @@ function issueTriage(
   ];
 }
 
-/** A reporter's reply forwards a redirect the workflow closed, or one whose recovery is unfinished. */
+/**
+ * A reporter's reply hands a redirect to a maintainer: one the workflow closed, or an open one
+ * still marked pending because a close or an earlier handoff was interrupted.
+ */
 function replyRecovery({ labels, state, closedByWorkflow }: IssueContext): TriageAction[] {
-  const pending = labels.includes(FORWARD_FAILED) || labels.includes(REDIRECT_PENDING);
-  const resumable = labels.includes(REDIRECTED) && (state === 'closed' ? closedByWorkflow : pending);
+  const resumable =
+    labels.includes(REDIRECTED) && (state === 'closed' ? closedByWorkflow : labels.includes(REDIRECT_PENDING));
   if (!resumable) return [];
-  return [...(state === 'closed' ? [{ type: 'reopen' as const }] : []), ...forward(labels), ...removePresent(labels, TRIAGE_LABEL)];
+  return [
+    ...(state === 'closed' ? [{ type: 'reopen' as const }] : []),
+    ...moveTo(labels, NEEDS_HUMAN),
+    remove(REDIRECT_PENDING),
+    ...removePresent(labels, TRIAGE_LABEL),
+  ];
 }
 
-/** Without fresh answers: retry a failed forward, clear a reopened redirect, or honor a maintainer's label. */
-function withoutAnswers(event: TriageEvent, labels: readonly string[], retryForward: boolean): TriageAction[] {
-  if (retryForward) return [...forward(labels), ...removePresent(labels, TRIAGE_LABEL)];
+/** Without fresh answers: clear a reopened redirect, or redirect an issue a maintainer labeled `support`. */
+function withoutAnswers(event: TriageEvent, labels: readonly string[]): TriageAction[] {
   if (event.type === 'reopened') return removePresent(labels, REDIRECT_PENDING);
-  const manualForward =
-    event.type === 'labeled' && (event.label === SUPPORT_LABEL || event.label === FORWARDED) && labels.includes(event.label);
-  return manualForward ? forward(labels) : [];
+  // A redirect still marked pending was interrupted, so a rerun of the label's job finishes it.
+  const manualRedirect =
+    event.type === 'labeled' &&
+    event.label === SUPPORT_LABEL &&
+    labels.includes(SUPPORT_LABEL) &&
+    (!labels.includes(REDIRECTED) || labels.includes(REDIRECT_PENDING));
+  return manualRedirect ? redirect(labels) : [];
 }
 
 export function route(
@@ -220,19 +226,16 @@ export function route(
 
   const explicit = isTriageRequest(event);
   const canClose = event.type === 'opened' || explicit;
-  // Rerunning apply can replay Jev answers from before the workflow recorded these states.
-  const retryForward = (explicit || issue.rerun === true) && labels.includes(FORWARD_FAILED);
-  if (!retryForward && canClose && unfinishedRedirect) return redirect(labels);
-  if (input.kind === 'none') return withoutAnswers(event, labels, retryForward);
+  if (canClose && unfinishedRedirect) return redirect(labels);
+  if (input.kind === 'none') return withoutAnswers(event, labels);
 
-  // Explicit states other than needs human are preserved; triage on needs human is a fresh classification.
-  const keptState = labels.some(label => isSupportStateLabel(label) && label !== NEEDS_HUMAN);
-  const state = retryForward ? FORWARDED : keptState ? null : supportState(input.answers, labels, canClose, thresholds);
+  // A redirect is preserved, and so is a handoff to a maintainer unless one asks for a fresh classification.
+  const kept = labels.includes(REDIRECTED) || (!explicit && labels.includes(NEEDS_HUMAN));
+  const state = kept ? null : supportState(input.answers, labels, canClose, thresholds);
   if (state === REDIRECTED) return redirect(labels);
-  const support = state === FORWARDED ? forward(labels) : state === NEEDS_HUMAN ? moveTo(labels, NEEDS_HUMAN) : [];
   return [
-    ...support,
-    ...issueTriage(input.answers, labels, state !== null || keptState, canClose, thresholds),
+    ...(state === NEEDS_HUMAN ? moveTo(labels, NEEDS_HUMAN) : []),
+    ...issueTriage(input.answers, labels, state !== null || kept, canClose, thresholds),
     ...removePresent(labels, TRIAGE_LABEL),
   ];
 }
