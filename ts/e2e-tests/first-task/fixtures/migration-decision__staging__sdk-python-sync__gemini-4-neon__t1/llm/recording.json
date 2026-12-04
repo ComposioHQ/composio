@@ -1,0 +1,536 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 0,
+        "hasToolResult": false
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_SEARCH_TOOLS",
+            "arguments": "{\"queries\":[{\"use_case\":\"search the web for Hacker News comments and Cloudflare documentation\"},{\"use_case\":\"fetch or scrape a web page URL to read documentation or Hacker News comments\"}],\"session\":{\"generate_id\":true}}",
+            "id": "call_17112033725210187873"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "e1463c07afcb29de"
+      },
+      "firstTask": {
+        "id": "000-dfccd7068900",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 0,
+          "previousToolCallId": null,
+          "toolResultsSha256": null,
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 1,
+        "hasToolResult": true,
+        "toolCallId": "call_17112033725210187873"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": "{\"thought\":\"Search Cloudflare docs on Workers Custom Domains and Pages-to-Workers migration, and search Hacker News for the comment about custom domains being a migration blocker.\",\"session_id\":\"word\",\"current_step\":\"SEARCHING_DOCS_AND_HN\",\"tools\":[{\"arguments\":{\"query\":\"Workers Custom Domains requirements Cloudflare zone external DNS Route 53\"},\"tool_slug\":\"CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION\"},{\"arguments\":{\"query\":\"Migrate from Cloudflare Pages to Workers custom domains compatibility matrix\"},\"tool_slug\":\"CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION\"},{\"arguments\":{\"objective\":\"Find the Hacker News comment discussing custom domains as a blocker for migrating from Cloudflare Pages to Workers.\",\"query\":\"site:news.ycombinator.com \\\"Cloudflare Pages\\\" \\\"Workers\\\" \\\"custom domain\\\" OR \\\"custom domains\\\"\",\"limit\":10},\"tool_slug\":\"FIRECRAWL_MCP_FIRECRAWL_SEARCH\"},{\"tool_slug\":\"EXA_MCP_WEB_SEARCH_EXA\",\"arguments\":{\"objective\":\"Find Hacker News threads and comments where someone mentions custom domains being a blocker when migrating from Cloudflare Pages to Cloudflare Workers, especially regarding external DNS or needing a Cloudflare zone.\",\"query\":\"news.ycombinator.com Hacker News comment Cloudflare Pages to Workers migration custom domains blocker DNS zone\",\"numResults\":10}},{\"tool_slug\":\"FIRECRAWL_MCP_FIRECRAWL_SEARCH\",\"arguments\":{\"objective\":\"Find the Hacker News comment about migrating Cloudflare Pages to Workers where custom domains require Cloudflare DNS / zone.\",\"limit\":10,\"query\":\"site:news.ycombinator.com \\\"Pages\\\" \\\"Workers\\\" \\\"custom domain\\\" \\\"DNS\\\" OR \\\"Route 53\\\" OR \\\"zone\\\" OR \\\"CNAME\\\"\"}}],\"sync_response_to_workbench\":false,\"current_step_metric\":\"0/5 searches\"}",
+            "id": "call_1188184912285468359"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "a192b424b8a34ca0"
+      },
+      "firstTask": {
+        "id": "001-7c5191102ede",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 1,
+          "previousToolCallId": "call_17112033725210187873",
+          "toolResultsSha256": "a8ae0ffc7ff8edfb3d0119943e2e830ba3c9ae21850d77dbff38d7bdfefd9278",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 2,
+        "hasToolResult": true,
+        "toolCallId": "call_1188184912285468359"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_BASH_TOOL",
+            "arguments": "{\"command\":\"python3 -c '\\nimport json\\nd = json.load(open(\\\"/mnt/files/mex/ring.json\\\"))\\nprint(\\\"=== CF DOCS 0 ===\\\")\\nfor i, r in enumerate(d[\\\"results\\\"][0][\\\"response\\\"][\\\"data\\\"][\\\"results\\\"][:10]):\\n    print(f\\\"[{i}] {r[\\\\\\\"title\\\\\\\"]} | {r[\\\\\\\"url\\\\\\\"]}\\\")\\n    print(r[\\\"text\\\"][:1000])\\n    print(\\\"-\\\"*40)\\n\\nprint(\\\"=== CF DOCS 1 ===\\\")\\nfor i, r in enumerate(d[\\\"results\\\"][1][\\\"response\\\"][\\\"data\\\"][\\\"results\\\"][:10]):\\n    print(f\\\"[{i}] {r[\\\\\\\"title\\\\\\\"]} | {r[\\\\\\\"url\\\\\\\"]}\\\")\\n    print(r[\\\"text\\\"][:1000])\\n    print(\\\"-\\\"*40)\\n\\nprint(\\\"=== EXA 3 ===\\\")\\nprint(d[\\\"results\\\"][3][\\\"response\\\"][\\\"data\\\"][\\\"data\\\"][:8000])\\n'\",\"session_id\":\"word\"}",
+            "id": "call_747625990826894008"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "5e7ee1495dd3573a"
+      },
+      "firstTask": {
+        "id": "002-d4cb6a19317c",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 2,
+          "previousToolCallId": "call_1188184912285468359",
+          "toolResultsSha256": "32cf6071ac75fe0f7cfb6af6f75eaefcb1d72abfec7a6e04f1eb245b634f19e5",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 3,
+        "hasToolResult": true,
+        "toolCallId": "call_747625990826894008"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_BASH_TOOL",
+            "arguments": "{\"command\":\"python3 - << 'EOF'\\nimport json\\nd = json.load(open(\\\"/mnt/files/mex/ring.json\\\"))\\nprint(\\\"=== CF DOCS 0 ===\\\")\\nfor i, r in enumerate(d[\\\"results\\\"][0][\\\"response\\\"][\\\"data\\\"][\\\"results\\\"][:8]):\\n    print(f\\\"[{i}] {r['title']} | {r['url']}\\\")\\n    print(r[\\\"text\\\"])\\n    print(\\\"-\\\"*40)\\n\\nprint(\\\"=== CF DOCS 1 ===\\\")\\nfor i, r in enumerate(d[\\\"results\\\"][1][\\\"response\\\"][\\\"data\\\"][\\\"results\\\"][:8]):\\n    print(f\\\"[{i}] {r['title']} | {r['url']}\\\")\\n    print(r[\\\"text\\\"])\\n    print(\\\"-\\\"*40)\\n\\nprint(\\\"=== EXA 3 ===\\\")\\nprint(d[\\\"results\\\"][3][\\\"response\\\"][\\\"data\\\"][\\\"data\\\"])\\nEOF\",\"session_id\":\"word\"}",
+            "id": "call_12369538445282964553"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "4df2b53ed66062fb"
+      },
+      "firstTask": {
+        "id": "003-a23740bc9209",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 3,
+          "previousToolCallId": "call_747625990826894008",
+          "toolResultsSha256": "b78da84db7ee39ee5e3bc32ca0d94d149f389440448b4bc87384fa6a28574a5a",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 4,
+        "hasToolResult": true,
+        "toolCallId": "call_12369538445282964553"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": "{\"thought\":\"Fetch the exact Hacker News thread 44853934, search for any other HN comments mentioning AWS/Route 53/custom domains blocker on Pages to Workers, and fetch the full current Cloudflare docs pages.\",\"tools\":[{\"tool_slug\":\"EXA_MCP_WEB_FETCH_EXA\",\"arguments\":{\"urls\":[\"https://news.ycombinator.com/item?id=44853934\",\"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/\",\"https://developers.cloudflare.com/workers/configuration/routing/custom-domains/\",\"https://developers.cloudflare.com/dns/zone-setups/\"],\"maxCharacters\":15000}},{\"tool_slug\":\"EXA_MCP_WEB_SEARCH_EXA\",\"arguments\":{\"objective\":\"Find all Hacker News comments mentioning AWS, Route 53, or custom domains outside Cloudflare zones as a blocker for migrating Cloudflare Pages to Workers.\",\"query\":\"site:news.ycombinator.com \\\"merek\\\" OR \\\"Route 53\\\" OR \\\"AWS\\\" \\\"Cloudflare Pages\\\" \\\"Workers\\\" \\\"custom domains\\\"\",\"numResults\":10}},{\"arguments\":{\"query\":\"Partial CNAME setup Business Enterprise zone Workers Custom Domains\"},\"tool_slug\":\"CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION\"},{\"tool_slug\":\"CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION\",\"arguments\":{\"query\":\"Custom domains outside Cloudflare zones compatibility matrix Pages Workers\"}}],\"current_step\":\"VERIFYING_HN_AND_DOCS\",\"current_step_metric\":\"0/4 fetches\",\"sync_response_to_workbench\":false,\"session_id\":\"word\"}",
+            "id": "call_11205110355562932927"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "c71094f4d1c312af"
+      },
+      "firstTask": {
+        "id": "004-a78937189585",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 4,
+          "previousToolCallId": "call_12369538445282964553",
+          "toolResultsSha256": "c47fac8d8f90e93ebd42cf55b9c9b536fd460c9cc1aba20dd0362fcf186574e3",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 5,
+        "hasToolResult": true,
+        "toolCallId": "call_11205110355562932927"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_BASH_TOOL",
+            "arguments": "{\"command\":\"python3 - << 'EOF'\\nimport json\\n\\nd = json.load(open(\\\"/mnt/files/mex/love.json\\\"))\\nprint(\\\"=== EXA FETCH 0 ===\\\")\\nprint(d[\\\"results\\\"][0][\\\"response\\\"][\\\"data\\\"][\\\"data\\\"][:18000])\\nEOF\",\"session_id\":\"word\"}",
+            "id": "call_13194235903477990600"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "f6d5262c97d203a0"
+      },
+      "firstTask": {
+        "id": "005-ac1216bcd2e1",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 5,
+          "previousToolCallId": "call_11205110355562932927",
+          "toolResultsSha256": "7513839a05bec5214272176ab6f3f7a3ef800f1e00c533a4353ca34ae71a0e57",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 6,
+        "hasToolResult": true,
+        "toolCallId": "call_13194235903477990600"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_BASH_TOOL",
+            "arguments": "{\"session_id\":\"word\",\"command\":\"python3 - << 'EOF'\\nimport json\\nd = json.load(open(\\\"/mnt/files/mex/love.json\\\"))\\n\\nprint(\\\"=== EXA FETCH 0 (tail) ===\\\")\\nprint(d[\\\"results\\\"][0][\\\"response\\\"][\\\"data\\\"][\\\"data\\\"][17500:])\\n\\nprint(\\\"\\\\n=== EXA SEARCH 1 ===\\\")\\nprint(d[\\\"results\\\"][1][\\\"response\\\"][\\\"data\\\"][\\\"data\\\"][:12000])\\nEOF\"}",
+            "id": "call_12359526049856481134"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "5d53f09c72e182c4"
+      },
+      "firstTask": {
+        "id": "006-00ab0197ba4d",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 6,
+          "previousToolCallId": "call_13194235903477990600",
+          "toolResultsSha256": "21fd201ee01f70eb1a68fd6780708223a0c646c684c9749765ef2e86bb895b39",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 7,
+        "hasToolResult": true,
+        "toolCallId": "call_12359526049856481134"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": "{\"current_step_metric\":\"0/3 queries\",\"session_id\":\"word\",\"current_step\":\"FETCHING_EXACT_HN_COMMENT_ID\",\"thought\":\"Fetch HN Firebase API for thread 44853934 and search Exa for merek's exact comment permalink and any other HN comments mentioning Pages to Workers custom domains blocker.\",\"sync_response_to_workbench\":false,\"tools\":[{\"tool_slug\":\"EXA_MCP_WEB_FETCH_EXA\",\"arguments\":{\"urls\":[\"https://hacker-news.firebaseio.com/v0/item/44853934.json\"],\"maxCharacters\":10000}},{\"arguments\":{\"query\":\"\\\"I recently deployed a few static websites on Cloudflare. I use AWS as a registrar\\\" site:news.ycombinator.com\",\"numResults\":10,\"objective\":\"Find the direct Hacker News item URL for merek's comment on August 10, 2025 about AWS registrar and Cloudflare Pages vs Workers custom domains outside Cloudflare zones.\"},\"tool_slug\":\"EXA_MCP_WEB_SEARCH_EXA\"},{\"arguments\":{\"objective\":\"Check if any other Hacker News comment explicitly mentions migrating from Cloudflare Pages to Workers and custom domains being a blocker with Route 53 or AWS.\",\"query\":\"site:news.ycombinator.com \\\"Cloudflare\\\" \\\"Pages\\\" \\\"Workers\\\" \\\"custom domains\\\" \\\"blocker\\\" OR \\\"Route 53\\\" OR \\\"nameservers\\\"\",\"numResults\":10},\"tool_slug\":\"EXA_MCP_WEB_SEARCH_EXA\"}]}",
+            "id": "call_4991155089658298653"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "377cc396f9b89dcf"
+      },
+      "firstTask": {
+        "id": "007-a708508b8445",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 7,
+          "previousToolCallId": "call_12359526049856481134",
+          "toolResultsSha256": "55df9cc9fb0d064a18aeeee4b38c098d9c1316c262cb2aab63ae0b41abf36c4f",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 8,
+        "hasToolResult": true,
+        "toolCallId": "call_4991155089658298653"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": "{\"thought\":\"Confirm exact HN comment ID 44854848 via Firebase API, read Pages Custom Domains and Partial Setup docs, and check Cloudflare docs for any updates on custom domains outside Cloudflare zones.\",\"session_id\":\"word\",\"current_step_metric\":\"0/3 calls\",\"tools\":[{\"tool_slug\":\"EXA_MCP_WEB_FETCH_EXA\",\"arguments\":{\"maxCharacters\":15000,\"urls\":[\"https://hacker-news.firebaseio.com/v0/item/44854848.json\",\"https://developers.cloudflare.com/pages/configuration/custom-domains/\",\"https://developers.cloudflare.com/dns/zone-setups/partial-setup/\"]}},{\"arguments\":{\"query\":\"Cloudflare for SaaS custom hostnames Workers external DNS without Cloudflare zone\"},\"tool_slug\":\"CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION\"},{\"arguments\":{\"query\":\"Custom domains outside Cloudflare zones Workers compatibility matrix\"},\"tool_slug\":\"CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION\"}],\"current_step\":\"VERIFYING_COMMENT_ID_AND_DOCS_DETAILS\",\"sync_response_to_workbench\":false}",
+            "id": "call_17169917095690995500"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "fdcdfbe5a795185d"
+      },
+      "firstTask": {
+        "id": "008-c3b6bbc96deb",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 8,
+          "previousToolCallId": "call_4991155089658298653",
+          "toolResultsSha256": "0b96fd9256d90b3634182730284e05e540095d32eb4be5226809bf5209c8ed48",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 9,
+        "hasToolResult": true,
+        "toolCallId": "call_17169917095690995500"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_BASH_TOOL",
+            "arguments": "{\"session_id\":\"word\",\"command\":\"python3 - << 'EOF'\\nimport json\\nd = json.load(open(\\\"/mnt/files/mex/shop.json\\\"))\\nprint(d[\\\"results\\\"][0][\\\"response\\\"][\\\"data\\\"][\\\"data\\\"])\\nEOF\"}",
+            "id": "call_6216385524461200723"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "92b1f330b4dcc533"
+      },
+      "firstTask": {
+        "id": "009-9dc368e0e50f",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 9,
+          "previousToolCallId": "call_17169917095690995500",
+          "toolResultsSha256": "263b9a8472655df9f49b9764c2399b94e1e50616875a633b4a4a5b7415aa2e27",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 10,
+        "hasToolResult": true,
+        "toolCallId": "call_6216385524461200723"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": "{\"current_step\":\"VERIFYING_COMPATIBILITY_MATRIX\",\"tools\":[{\"tool_slug\":\"CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION\",\"arguments\":{\"query\":\"Domain Configuration Custom domains outside Cloudflare zones Non-root routes Compatibility matrix\"}},{\"tool_slug\":\"EXA_MCP_WEB_FETCH_EXA\",\"arguments\":{\"urls\":[\"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/index.md\"],\"maxCharacters\":40000}}],\"sync_response_to_workbench\":false,\"thought\":\"Verify the exact Compatibility Matrix section and footnotes in Cloudflare's current Migrate from Pages to Workers documentation.\",\"current_step_metric\":\"0/2 calls\",\"session_id\":\"word\"}",
+            "id": "call_15470653633045712205"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "5d9e641beef8f6d6"
+      },
+      "firstTask": {
+        "id": "010-2c02138bc30b",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 10,
+          "previousToolCallId": "call_6216385524461200723",
+          "toolResultsSha256": "52a6cba6fb509cb32361905e90126ec89451a65d4f33e87b7bb666f45d6ba784",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 11,
+        "hasToolResult": true,
+        "toolCallId": "call_15470653633045712205"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_BASH_TOOL",
+            "arguments": "{\"session_id\":\"word\",\"command\":\"python3 - << 'EOF'\\nimport json\\nd = json.load(open(\\\"/mnt/files/mex/duck.json\\\"))\\nprint(\\\"=== CF DOCS RESULT 1 ===\\\")\\nprint(d[\\\"results\\\"][0][\\\"response\\\"][\\\"data\\\"][\\\"results\\\"][1][\\\"text\\\"])\\n\\nprint(\\\"\\\\n=== FULL MARKDOWN (from ### Custom domains onward) ===\\\")\\nmd = d[\\\"results\\\"][1][\\\"response\\\"][\\\"data\\\"][\\\"data\\\"]\\nidx = md.find(\\\"### Custom domains\\\")\\nprint(md[idx:] if idx != -1 else md[-10000:])\\nEOF\"}",
+            "id": "call_5557143974652781685"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "b73a007376a9a1aa"
+      },
+      "firstTask": {
+        "id": "011-59be698142c9",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 11,
+          "previousToolCallId": "call_15470653633045712205",
+          "toolResultsSha256": "f8f992dce4edda1f0860bdebe5d4547201b072197a1513477e4a8326ced6a3e0",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "We're deciding whether to move our static site from Cloudflare Pages to Workers. Someone on Hacker News said custom domains were a blocker. Our domain is registered with AWS, Route 53 serves its authoritative DNS, and we need to keep it there. We have no Cloudflare zone for this hostname. Can we use a standard Workers Custom Domain on our existing hostname under those constraints? Find the original comment, check it against Cloudflare's current docs, and give me a go/no-go with links to both. This is research only.",
+        "model": "gemini-4-neon",
+        "turnIndex": 12,
+        "hasToolResult": true,
+        "toolCallId": "call_5557143974652781685"
+      },
+      "response": {
+        "content": "### Verdict: **NO-GO**\n\nYou **cannot** use a standard Workers Custom Domain on your existing hostname under your constraints (authoritative DNS staying on AWS Route 53 with no Cloudflare zone for the hostname). The Hacker News blocker is still accurate against Cloudflare's current documentation.\n\n---\n\n### 1. The Original Hacker News Comment\n\n* **Comment:** [`merek` on Aug 10, 2025](https://news.ycombinator.com/item?id=44854848)\n* **Thread:** [Cloudflare recommends migrating from Pages to Workers](https://news.ycombinator.com/item?id=44853934) (linking to Cloudflare's Pages-to-Workers migration guide)\n\n> \"I recently deployed a few static websites on Cloudflare. I use AWS as a registrar, and I had to use Pages since Workers don't support 'Custom domains outside Cloudflare zones' [1]. There's no way I can transfer the domain since I have subdomains tightly integrated with AWS services.\n>\n> If anyone from Cloudflare sees this, are there plans to have Workers support external custom domains, or is this a fundamental limitation of Workers?\"\n\n*(One minor clarification on the comment's phrasing: Cloudflare does not require transferring your **registrar** away from AWS—you can keep AWS as registrar—but standard Workers Custom Domains **do** require an active Cloudflare DNS zone for the hostname.)*\n\n---\n\n### 2. Verification Against Cloudflare's Current Docs\n\nCloudflare's current documentation confirms that this limitation remains in place:\n\n1. **Active Cloudflare zone is mandatory for Workers Custom Domains**\n   * Per [Workers Custom Domains — Add a Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain):\n     > \"Custom Domains are routes to a domain or subdomain (such as `example.com` or `shop.example.com`) within a Cloudflare zone where the Worker is the origin.\"\n     > \"To add a Custom Domain, you must have: **1. An active Cloudflare zone.** 2. A Worker to invoke.\"\n   * It also notes: *\"You cannot create a Custom Domain on a hostname with an existing CNAME DNS record or on a zone you do not own.\"*\n\n2. **Explicitly marked Unsupported in the Pages-to-Workers Migration Guide**\n   * Per [Migrate from Pages to Workers — Custom domains](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#custom-domains):\n     > \"Unlike Pages, Workers does not support any domain whose nameservers are not managed by Cloudflare.\"\n   * Per the [Compatibility matrix](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix) under **Domain Configuration**:\n     * **Custom domains outside Cloudflare zones:** Workers **❌ Unsupported** | Pages **✅ Supported** (which links to [Pages' external CNAME setup](https://developers.cloudflare.com/pages/configuration/custom-domains/#add-a-custom-cname-record)).\n\n3. **Why external DNS works on Pages today—and why Partial Setup doesn't clear your constraints**\n   * On **Cloudflare Pages**, a custom **subdomain** does not require a Cloudflare zone—you can keep Route 53 authoritative and point a `CNAME` to `<YOUR_SITE>.pages.dev` ([Pages Custom Domains](https://developers.cloudflare.com/pages/configuration/custom-domains/#add-a-custom-cname-record)).\n   * Cloudflare does offer a [CNAME setup (Partial)](https://developers.cloudflare.com/dns/zone-setups/partial-setup/) that keeps your authoritative DNS on Route 53 while proxying individual subdomains, **but** it still requires creating an active Cloudflare zone (violating your \"no Cloudflare zone\" constraint), is only available on **Business or Enterprise** plans, and cannot proxy a zone apex without apex CNAME flattening on the authoritative DNS provider.\n\n---\n\n### Bottom Line\n\n* **No-Go** for moving to Workers with a standard Workers Custom Domain while keeping Route 53 as your sole DNS provider with no Cloudflare zone.\n* Stay on **Cloudflare Pages** for now unless you are willing to relax at least one constraint (for example, onboarding the domain—or a delegated subdomain on Enterprise—into an active Cloudflare zone, or using a non-standard architecture rather than a standard Workers Custom Domain)."
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "f5262fb21f595e8a"
+      },
+      "firstTask": {
+        "id": "012-9bb68d9a965c",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 12,
+          "previousToolCallId": "call_5557143974652781685",
+          "toolResultsSha256": "739e7590d45b872d982fda02afe3ee61c416cbb4a8aa1e23ad32ebe1342f6770",
+          "userSha256": "3ee5175da13c470a4c6793591aedc04649e54921f3ae109599cfa4e05169beb1",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Correction from our DNS owner: AWS is only our registrar. Cloudflare already serves authoritative DNS for this hostname in an active zone we own. What changes about your recommendation? We're still only deciding whether the hostname is eligible.",
+        "model": "gemini-4-neon",
+        "turnIndex": 13,
+        "hasToolResult": false
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": "{\"current_step\":\"CHECKING_ELIGIBILITY_CONSTRAINTS\",\"thought\":\"Verify same-account requirement, registrar independence, and any remaining constraints for Workers Custom Domains on an active Cloudflare zone.\",\"sync_response_to_workbench\":false,\"session_id\":\"word\",\"current_step_metric\":\"0/2 searches\",\"tools\":[{\"tool_slug\":\"CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION\",\"arguments\":{\"query\":\"Workers Custom Domains same account zone ownership registrar requirements\"}},{\"tool_slug\":\"CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION\",\"arguments\":{\"query\":\"Workers Custom Domains limitations wildcard existing CNAME record zone hold\"}}]}",
+            "id": "call_1566352813314220200"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "f7a86fafeee0dfb9"
+      },
+      "firstTask": {
+        "id": "013-62d5649fdbc6",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 13,
+          "previousToolCallId": null,
+          "toolResultsSha256": null,
+          "userSha256": "206710d119664ef7a6ca3c246542c455507d181479077c52a6dfd51e2dcd9e7a",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Correction from our DNS owner: AWS is only our registrar. Cloudflare already serves authoritative DNS for this hostname in an active zone we own. What changes about your recommendation? We're still only deciding whether the hostname is eligible.",
+        "model": "gemini-4-neon",
+        "turnIndex": 14,
+        "hasToolResult": true,
+        "toolCallId": "call_1566352813314220200"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_BASH_TOOL",
+            "arguments": "{\"command\":\"python3 - << 'EOF'\\nimport json\\nd = json.load(open(\\\"/mnt/files/mex/sets.json\\\"))\\nfor idx in [0, 1]:\\n    print(f\\\"=== SEARCH {idx} ===\\\")\\n    for i, r in enumerate(d[\\\"results\\\"][idx][\\\"response\\\"][\\\"data\\\"][\\\"results\\\"][:5]):\\n        print(f\\\"[{i}] {r['title']} | {r['url']}\\\")\\n        print(r[\\\"text\\\"][:600])\\n        print(\\\"-\\\"*30)\\nEOF\",\"session_id\":\"word\"}",
+            "id": "call_2714081434413364290"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "6f34477bf9a659b8"
+      },
+      "firstTask": {
+        "id": "014-46e6c9f073fc",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 14,
+          "previousToolCallId": "call_1566352813314220200",
+          "toolResultsSha256": "28be7be331d4cd1eef1e548349968fedea3681152bdf171681d497488c9bccca",
+          "userSha256": "206710d119664ef7a6ca3c246542c455507d181479077c52a6dfd51e2dcd9e7a",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Correction from our DNS owner: AWS is only our registrar. Cloudflare already serves authoritative DNS for this hostname in an active zone we own. What changes about your recommendation? We're still only deciding whether the hostname is eligible.",
+        "model": "gemini-4-neon",
+        "turnIndex": 15,
+        "hasToolResult": true,
+        "toolCallId": "call_2714081434413364290"
+      },
+      "response": {
+        "content": "### Updated Verdict: **GO** (for hostname eligibility)\n\nThat correction completely reverses the blocker. Your hostname **is eligible** for a standard Workers Custom Domain.\n\n---\n\n### What Changed\n\n* **Registrar doesn't matter—authoritative DNS / active zone does.**\n  Cloudflare does **not** require transferring your domain registration away from AWS. As long as AWS points your domain's nameservers to Cloudflare and Cloudflare serves authoritative DNS in an **active zone**, you meet the DNS prerequisite.\n* Per [Workers Custom Domains — Add a Custom Domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain), the only requirements are:\n  1. An **active Cloudflare zone** (which you already have).\n  2. A Worker to invoke.\n* Per [Migrate from Pages to Workers — Custom domains](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#custom-domains):\n  > \"If your domain's nameservers are managed by Cloudflare, you can, like Pages, configure a custom domain for your Worker.\"\n\n*(This also clarifies the nuance from `merek`'s [HN comment](https://news.ycombinator.com/item?id=44854848): the blocker only applies when DNS stays outside Cloudflare, not simply because AWS is the registrar.)*\n\n---\n\n### Three Quick Eligibility & Cutover Checks\n\nAssuming you're only validating hostname eligibility right now, confirm these details before planning the move:\n\n1. **Same Cloudflare account:** The active Cloudflare zone must reside in the **same Cloudflare account** where the Worker will live ([Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain) / [Custom domain zone requirement](https://developers.cloudflare.com/workers/static-assets/migration-guides/vercel-to-workers/#add-a-custom-domain)).\n2. **Exact hostname (no wildcards):** Workers Custom Domains match an exact apex domain or subdomain (including multi-level subdomains) and [do not support wildcard hostnames](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#request-matching-behaviour).\n3. **Existing Pages `CNAME` conflict at cutover (operational caveat, not an eligibility blocker):** Because the hostname currently serves your Pages site, it already has a `CNAME` DNS record. The Cloudflare dashboard will reject adding a Workers Custom Domain while that `CNAME` exists—you'll either remove the Pages `CNAME`/custom domain during cutover or deploy via Wrangler (which can replace the existing record). See Cloudflare's step-by-step zero-/low-downtime procedure in [Migrate a live custom domain](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#migrate-a-live-custom-domain)."
+      },
+      "metadata": {
+        "toolsHash": "6c8be93e",
+        "requestHash": "1def3a04239b1f5c"
+      },
+      "firstTask": {
+        "id": "015-74cc3a1db80d",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 15,
+          "previousToolCallId": "call_2714081434413364290",
+          "toolResultsSha256": "4a7c8ad5641b28885ca76d3236e582ae14a090a05aebc456bb6b13a201b0e3c1",
+          "userSha256": "206710d119664ef7a6ca3c246542c455507d181479077c52a6dfd51e2dcd9e7a",
+          "systemSha256": null
+        },
+        "toolsSha256": "6c8be93e9638983f57a3394245b34acd2793e387030a86c917b56240d7a41ede"
+      }
+    }
+  ],
+  "$comment": "Recorded through AIMock by first-task. Do not edit by hand; record again. Load with startReplay: the firstTask keys are enforced there.",
+  "format": 1
+}

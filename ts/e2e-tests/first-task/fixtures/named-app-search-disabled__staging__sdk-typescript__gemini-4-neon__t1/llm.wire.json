@@ -1,0 +1,103 @@
+{
+  "$comment": "Provider response bodies as received, recorded by first-task beside the AIMock fixtures. Do not edit by hand; record again. startReplay serves each body in place of the one AIMock rebuilds for the turn.",
+  "version": 1,
+  "wire": "gemini-generate-content",
+  "turns": [
+    {
+      "id": "000-088f8c3f4d45",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "command": "curl -s https://hacker-news.firebaseio.com/v0/item/8863.json"
+                    },
+                    "id": "call_14625070157384417814"
+                  },
+                  "thoughtSignature": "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"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 2810,
+          "candidatesTokenCount": 48,
+          "totalTokenCount": 3358,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2810
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 48
+            }
+          ],
+          "thoughtsTokenCount": 500,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-neon",
+        "responseId": "pZ8Sa9WlE63n7M8PuoK0qQY"
+      }
+    },
+    {
+      "id": "001-6ffe5a3d9852",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "Hacker News [item 8863](https://news.ycombinator.com/item?id=8863) was posted by **`dhouston`** with the exact title:\n\n> **My YC app: Dropbox - Throw away your USB drive**",
+                  "thoughtSignature": "ErgECrUEAVjVB3vHwIMYfziVOVI/Dr+SrYnztK/pU+NDVCF3uR+NsfqP2w/EDePWhELVzR84mwM05S0ATDv4wNVA4mWRkr772tCMd2YxMg60GUQwZTN3Gutl4R5pPcKIMbyPuSsdUwCROjHeCXjOoGJ3Q1qmS9fScEtVLTxjq2jWlItuyv5ooWuLnO3RaWc8tbxjwkN3eShoizSXhcc9k/aCmzWuIE2k7Dcu16BKW15q5bQXKdwzbePlK7Pp13qjmvn9AGznjJreVyJrqUDhjJrb9sjBtt9ThyqfZpLree5pnivSQbVtZs5lQLP8lGggGRQjxkRYzzXQwB4jVqJNOvFKdSeNUrMe2Do4v45ieMVBscAoE9IwVTkdbzAZ+HVhnpcrvmv2qVXk12PSGYslrVeWT65SEHHFJphwsKnFkeW9CWTw5BHSu4toL4o1U+1hywL91O2rxqQXaABPddvcRRk1g5i1MxsLY9F8Iu3II1iSeg6GzcDYD3pYc3BU9OYC1cgmOB89Ss7XYiQbPdsaK768ZU9dzxpPVdZEI9vZaEw1jz9FACGlo+/YpXrSlI0p+SnJdZrCyhmI5cG0D0wrXK/UZtvwd+oR5jPawBx3dA6bXezbylXVGBHbgUnbMAsc0jcMmMUnXeS7A2CN+J0ANqvm2oKPTcNsqzGbVQhvt6tiR/liirdAoGWG+r3xZvGezUExJT/1KVweSUeUrFxHXsEh2uhYYYe7bwBTixwF2xuMKV50uOqB4tlC8w=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3680,
+          "candidatesTokenCount": 58,
+          "totalTokenCount": 3865,
+          "cachedContentTokenCount": 753,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3680
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 753
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 58
+            }
+          ],
+          "thoughtsTokenCount": 127,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-neon",
+        "responseId": "rZ8Sa4WVDL-LkdUPyLr2oAk"
+      }
+    }
+  ]
+}

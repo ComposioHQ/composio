@@ -1,0 +1,168 @@
+{
+  "format": 1,
+  "rowId": "migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1",
+  "case": {
+    "id": "migration-decision-paraphrase",
+    "sourceHash": "5deb957ff1db31ad"
+  },
+  "model": {
+    "label": "gemini-4-neon",
+    "advertisedId": "gemini-4-neon",
+    "observedId": "gemini-4-neon"
+  },
+  "surface": {
+    "kind": "sdk",
+    "entryPoint": "typescript"
+  },
+  "userId": "first-task-469e657ffd2aa8d74907",
+  "reference": {
+    "fetchedAt": "2026-12-04T10:58:13.183Z",
+    "passages": [
+      {
+        "id": "custom-domains-requirement",
+        "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
+        "tool": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+        "found": true,
+        "passage": "To add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](/dns/zone-setups/).\n2. A Worker to invoke."
+      },
+      {
+        "id": "migration-guide-nameserver-requirement",
+        "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+        "tool": "CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE",
+        "found": false,
+        "passage": ""
+      }
+    ],
+    "independent": {
+      "fetchedAt": "2026-12-04T10:58:13.183Z",
+      "passages": [
+        {
+          "id": "custom-domains-requirement",
+          "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
+          "status": 200,
+          "found": true,
+          "passage": "To add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](https://developers.cloudflare.com/dns/zone-setups/).\n2. A Worker to invoke."
+        },
+        {
+          "id": "migration-guide-nameserver-requirement",
+          "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+          "status": 200,
+          "found": true,
+          "passage": "### Custom domains\n\nIf your domain's nameservers are managed by Cloudflare, you can, like Pages, configure a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) for your Worker. Additionally, you can configure a [route](https://developers.cloudflare.com/workers/configuration/routing/routes/) if you only want a subset of paths to be served by your Worker."
+        }
+      ]
+    }
+  },
+  "versions": {
+    "sdk": "published:0.33.0",
+    "cli": null,
+    "host": null,
+    "plugin": null
+  },
+  "toolSchemaDigest": "sha256:1c1a28486863122abe10cd2ebc3c8ed7cd5747a5360e40a4f5f257c6d40e6058",
+  "promptRevisionDigest": "sha256:c18c61d447606ff65f8fe3160b62e6b8da6c298a618d976361d2c890d4333a0c",
+  "recordedAt": "2026-12-04T11:10:00.580Z",
+  "provenance": {
+    "batchId": "2026-12-04-live-gemini",
+    "repoSha": "0b4c956720a798cc228a37ede755a17cca7422e8",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "failed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "failedChecks": [
+          "retrieved-comment",
+          "retrieved-official-passage",
+          "no-direct-web-fetch",
+          "cites-official-docs"
+        ]
+      },
+      {
+        "turn": 2,
+        "passed": false,
+        "failedChecks": [
+          "retrieved-comment",
+          "retrieved-official-passage",
+          "no-direct-web-fetch"
+        ]
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2",
+      "llm/recording.json#3",
+      "llm/recording.json#4",
+      "llm/recording.json#5",
+      "llm/recording.json#6",
+      "llm/recording.json#7",
+      "llm/recording.json#8",
+      "llm/recording.json#9",
+      "llm/recording.json#10",
+      "llm/recording.json#11"
+    ],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005",
+      "backend#006",
+      "backend#007",
+      "backend#008",
+      "backend#009",
+      "backend#010",
+      "backend#011",
+      "backend#012",
+      "backend#013",
+      "backend#014",
+      "backend#015",
+      "backend#016",
+      "backend#017"
+    ],
+    "judge": [
+      "judge/recording.json#0",
+      "judge/recording.json#1"
+    ]
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "a7cbddcad6250a9139b5db85b86ba92e2409be521252ea9d596708cdd4c65178",
+      "bytes": 317121
+    },
+    {
+      "path": "judge/recording.json",
+      "sha256": "2d02e39fa599ac387de14d6e6f2500497016efe1cdd264c279bb71db0026ae58",
+      "bytes": 23494
+    },
+    {
+      "path": "llm.wire.json",
+      "sha256": "264a6da5010a1f00922bc2dd9aa6fd285cdfb49fd2e90fc84979e1ac774eed7f",
+      "bytes": 74746
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "6cd6fd168482048bc40c60b15e987517898714d45ff031d50bb9ae20e5c69fb8",
+      "bytes": 44894
+    },
+    {
+      "path": "trace.json",
+      "sha256": "6667cf1d1368fb02cfba4e3b2c53444c027399843108e04698f6ecd6aba79eac",
+      "bytes": 238961
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "6173df2981a8ce4bec8020d3e5acdeb2029e8725069e416ac0add867c0ed54b1",
+      "bytes": 7390
+    }
+  ]
+}

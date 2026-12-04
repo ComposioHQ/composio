@@ -13,17 +13,23 @@ Every figure here comes from the files beside it.
 | [live/preflight.json](live/preflight.json)                                   | What the environment was for the host batch. The staging project ID is redacted.                    |
 | [live/findings.txt](live/findings.txt)                                       | Search Problem Map statuses with the checks and rows that decided them                              |
 | [live/defects.txt](live/defects.txt)                                         | Failed rows grouped into 26 bugs, each with a rerun command, a likely owner and what verifies a fix |
-| [live/traces/](live/traces)                                                  | Traces of the 34 executed non-host rows that have no replay bundle                                  |
+| [live/traces/](live/traces)                                                  | Traces of the 12 executed non-host rows that have no replay bundle                                  |
 | [replay/matrix.md](replay/matrix.md), [replay/rows.jsonl](replay/rows.jsonl) | The same cells replayed from [`../../fixtures`](../../fixtures) with no credential                  |
 
 ## Counts
 
-Live: planned 244 = passed 139 + failed 101 + observed 4 + blocked 0. Executed and graded: 240.
+Live: planned 244 = passed 138 + failed 102 + observed 4 + blocked 0. Executed and graded: 240.
 
-Replay: planned 244 = passed 74 + failed 43 + blocked 127. All 117 bundled rows reproduce their
-recorded verdict, the 43 failures included, with zero stale bundles and no network access. The
-blocked rows are the 93 host cells and 12 CLI cells (a host run is not recorded) and the 22
-Gemini rows (the Gemini wire format is not replayable yet).
+Replay: planned 244 = passed 86 + failed 53 + blocked 105. All 139 bundled rows reproduce their
+recorded verdict, the 53 failures included, with zero stale bundles and no network access. The
+blocked rows are the 93 host cells and 12 CLI cells: a host run is not recorded.
+
+The 22 Gemini rows were recorded again on 2026-12-04 (batch `2026-12-04-live-gemini`) so they
+replay too. AIMock rebuilds a Gemini response from its own neutral form and drops the function-call
+`thoughtSignature` the model needs sent back, `usageMetadata` and `modelVersion`. The recorder
+now keeps the provider's own response bodies in `llm.wire.json` beside the AIMock fixtures, and a
+replay serves those bodies, so token usage and the observed model ID replay as recorded. Each such
+row names the file in its `replayWireCapture` artifact.
 
 `migration-decision__staging__sdk-python-sync__kimi-3.1__t1` ran twice. Its first run passed,
 but its recording did not replay to the same verdict, so no bundle was kept. The second run
@@ -31,8 +37,8 @@ failed and replays; the matrix shows the second. That is one model's variance ov
 
 | Surface                              | Passed | Executed |
 | ------------------------------------ | ------ | -------- |
-| TypeScript SDK                       | 67     | 105      |
-| Python SDK, sync                     | 10     | 17       |
+| TypeScript SDK                       | 65     | 105      |
+| Python SDK, sync                     | 11     | 17       |
 | Python SDK, async                    | 10     | 17       |
 | Composio CLI, driven directly        | 12     | 12       |
 | Claude Code with the Composio plugin | 4      | 15       |
@@ -46,10 +52,10 @@ Each host also ran `first-run-without-login` once as an observation (4 rows, not
 
 ## What is new since 2026-12-03
 
-**Batches.** The matrix takes the latest row per cell from eight batches: `2026-12-03-live`,
-`2026-12-04-live-multi-step`, `2026-12-04-live-models`, `2026-12-04-live-models-2`, `2026-12-04-live-cli-2`,
+**Batches.** The matrix takes the latest row per cell from nine batches: `2026-12-03-live`,
+`2026-12-04-live-multi-step`, `2026-12-04-live-models`, `2026-12-04-live-models-2`, `2026-12-04-live-gemini`, `2026-12-04-live-cli-2`,
 `2026-12-04-live-hosts`, `2026-12-04-live-hosts-2` and `2026-12-04-live-hosts-3`. Their rows
-record USD 63.90 of model spend in total, the runs that were later repeated included.
+record USD 90.34 of model spend in total, the runs that were later repeated included.
 
 **Substituted models.** Three configured models had no ID their provider serves. The suite's
 owner chose the nearest served model for each on 2026-12-04, set in `first-task.config.ts`. The
@@ -125,13 +131,13 @@ for a `litescrape` API key. The cell's `open` now writes the request to
 | `cli-bad-argument`                  | 6      | 7        |
 | `cli-dev-toolkit-lookup`            | 7      | 7        |
 | `migration-decision`                | 13     | 50       |
-| `migration-decision-registrar-only` | 4      | 11       |
-| `migration-decision-paraphrase`     | 3      | 11       |
+| `migration-decision-registrar-only` | 3      | 11       |
+| `migration-decision-paraphrase`     | 4      | 11       |
 | `named-app-restricted-session`      | 11     | 11       |
 | `named-app-search-disabled`         | 5      | 11       |
 | `unnamed-capability-lei`            | 11     | 11       |
 | `named-capability-lei`              | 11     | 11       |
-| `impossible-request`                | 2      | 11       |
+| `impossible-request`                | 1      | 11       |
 | `multi-step-read`                   | 11     | 11       |
 
 ## Rerun one cell

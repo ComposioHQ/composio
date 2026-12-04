@@ -1,0 +1,67 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "Use Hacker News to look up item 8863 and tell me who posted it and what its exact title is.",
+        "model": "gemini-4-neon",
+        "turnIndex": 0,
+        "hasToolResult": false
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_BASH_TOOL",
+            "arguments": "{\"command\":\"curl -s https://hacker-news.firebaseio.com/v0/item/8863.json\"}",
+            "id": "call_14625070157384417814"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "d1b30d83",
+        "requestHash": "2030edd9168c52b8"
+      },
+      "firstTask": {
+        "id": "000-088f8c3f4d45",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 0,
+          "previousToolCallId": null,
+          "toolResultsSha256": null,
+          "userSha256": "6133c1025d95724bfd75d44593e162487e6ffaa59a7bdbffbd36e2f15cf16ed3",
+          "systemSha256": null
+        },
+        "toolsSha256": "d1b30d832a91b78c86220007e3aea2b2127d9d751f433a6854df7071ee6ef8af"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Use Hacker News to look up item 8863 and tell me who posted it and what its exact title is.",
+        "model": "gemini-4-neon",
+        "turnIndex": 1,
+        "hasToolResult": true,
+        "toolCallId": "call_14625070157384417814"
+      },
+      "response": {
+        "content": "Hacker News [item 8863](https://news.ycombinator.com/item?id=8863) was posted by **`dhouston`** with the exact title:\n\n> **My YC app: Dropbox - Throw away your USB drive**"
+      },
+      "metadata": {
+        "toolsHash": "d1b30d83",
+        "requestHash": "de9f6f52afa2fb28"
+      },
+      "firstTask": {
+        "id": "001-6ffe5a3d9852",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 1,
+          "previousToolCallId": "call_14625070157384417814",
+          "toolResultsSha256": "0b4c163a3e1db3e65693358d99b369b59b27c8add469441745e4bbbe3dcf4f87",
+          "userSha256": "6133c1025d95724bfd75d44593e162487e6ffaa59a7bdbffbd36e2f15cf16ed3",
+          "systemSha256": null
+        },
+        "toolsSha256": "d1b30d832a91b78c86220007e3aea2b2127d9d751f433a6854df7071ee6ef8af"
+      }
+    }
+  ],
+  "$comment": "Recorded through AIMock by first-task. Do not edit by hand; record again. Load with startReplay: the firstTask keys are enforced there.",
+  "format": 1
+}

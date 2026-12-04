@@ -1,0 +1,103 @@
+{
+  "$comment": "Provider response bodies as received, recorded by first-task beside the AIMock fixtures. Do not edit by hand; record again. startReplay serves each body in place of the one AIMock rebuilds for the turn.",
+  "version": 1,
+  "wire": "gemini-generate-content",
+  "turns": [
+    {
+      "id": "000-d2b8e80c262b",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "command": "curl -s https://hacker-news.firebaseio.com/v0/item/8863.json"
+                    },
+                    "id": "call_14525644621282187311"
+                  },
+                  "thoughtSignature": "EqYHCqMHAVjVB3vCW7xapRZfwOouiMTD8GBuR7gotzyQ85UVx8ceCPMPinxLV/nH3L3LoiDGqL8rIUrQrTJ/pU3Hysly1sYYifwewtTnXcRkA0HRfbuONLHMT2dvcC1Ei22E7jyfPL+3ZsI1e909pasG0RUHBcgQ8bMCBZrNJeWioiDbMEejLPbTkNk3/I7l5aeKEazw+oi/1EWLTBk2ORAPdHEAZ2YL5HSrbzeW8MCryicA1ElV6IMvT3itiWR2eFaJBRpEBNxev0VGdJ6vek/+8lMZgEP+nNKffM5bcSfxfARYQHXfoMssoJ2R87X7KFlQHl0nlQgz1jlB/fDIgik0Lt1tAQfnHxv2lAZ6EdEZsSqJNXpEntTOK3v6oCLiq6bYrDjg80m+tgAJvaGve+28hba+GXVcefA2i8j2eBXQn6zgOlF4kx6ILcw4+SL8+6BrlEIdk4maWfq47O8aIiOIKQykV6/2e5CTNdoK4ZpPourTu3bA+Z8bq7mSwRvPherxDhyi9WoW+vnlCFhxdanTVBDLfwG9hYmnuhTjx0AlbmZFziWBwK1oCFDBLIBrQQeinfqu3EevOoKPFXJjUfq+UqnwBaLMowcbavSL6dN1IuZ9v5jZNS/OzWXEJQsrqgAh4ILodCPmznqA2fFgkmYeI+fIeSx60cV0rfzQp3ve4iXkWt/b7xtZZTbZv0CraF3LaU9gXneceNmKEs45V+SDC1SGuwu2wdkT4r38/r54y0mkE2a9bMZfCfxXKwKqHp9UXSWFwT1R6lcZS0XvTZm+ytD6ALmWaisAHfbine9iBRo3vRo1+XHlE6kMgjqqB9jhmyi5B6fabQHU7HZACYU63rkqF/xEgpOin5f6rtvKhWPIaK3sZ08VLry0rnUjDcfCCnw/ZReMOKCoIUEFmegnvozc8L5H4y0+CFaHwWBvo+k0ik2cY8QyKbza9ZVOGuh+QSOj/KuCgvnvIdZbAyzpByCLA5RI5iFr1Xp46+r4qSDNAvIXkQrHvwq0KhoSUQQzb3J8WvLhPh1K7PFxapHexOdzzsGOggRIqeEimgpetO5J17EtY9Aa6YtzP9fgioOtxsDevJnAWzHz8w/t7a7MgXVDL1SFWShK12MO1Yb0vtC8k5InGf1jQ/k81uuj5jDJ5MZdzoGFUJkh3kCzXYX/CPRBG/zPs+G7Plpe5JQaQVnITYkmEDt3O12X1bGD+mJiArjBUy4fXPac86JxExJ30CRHBrrfnw=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 2807,
+          "candidatesTokenCount": 51,
+          "totalTokenCount": 3085,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2807
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 51
+            }
+          ],
+          "thoughtsTokenCount": 227,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "rJ8Sa537LIiAxs0P3cf0sAs"
+      }
+    },
+    {
+      "id": "001-c85409d89535",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "Here are the details for [Hacker News item 8863](https://news.ycombinator.com/item?id=8863):\n\n- **Posted by:** `dhouston` ([profile](https://news.ycombinator.com/user?id=dhouston))\n- **Exact Title:** `My YC app: Dropbox - Throw away your USB drive`",
+                  "thoughtSignature": "EtYDCtMDAVjVB3v3rwMAQCIE+OsQXNZ1b+fQwTxDxvdLOdmWP9uzFckNcrsFYYNWJJNETaHY49Rmyn4sMRueJGqwAeA1VkOtpsaboJmVVcgF4rax+WOUeFyRFUR9Cte4TB4dsgoq0lPkRj8fBhHuaC4LkOs8YfJSmsum3OTSCj78LjQV0wGD4LSpSswRu9Htck7QQDJXNXRPBtinhR2KEQmk8RYSm3Gqa6gq9hmf+FFDhZnzQs72C3FQNYO7Vc9cRnpQKMLuI5/8bMxPog3EKl0U43wSowiQU8t7FQhnysZEjnQQsbEzEWvmSbShjITCUAeo+Z9KbJOp5x8BD8z2Cm6HQOLNuuDgjNPi9PtjHSHu/ySEqcBh3IBXiWPrT/K5/f4iMraFzjoJAQwVPMWS6BVqzcwgUQfuxVMpexLg021QZdBhUb5UZnuvT/guwNuMw7iiiIXZV4w9RK0V8XP2JZJIttaftJaWgtuKNpDFICpwxnNJfWGtFUVcWJC8Thgba1z5bA5pRd4IQDVMhzn57sdAcl4aTbGs17dN8amFXepGjyeD9vyawe48YAGSy+zQW1GbP4dQp9SSMC1AToenhS6S9lH+EtfNOQ1c8RnPoahOLRBQ0iAHIqE="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 3404,
+          "candidatesTokenCount": 89,
+          "totalTokenCount": 3581,
+          "cachedContentTokenCount": 758,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 3404
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 758
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 89
+            }
+          ],
+          "thoughtsTokenCount": 88,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "tZ8Sa_PGJ-KwvdIPtN6n-AU"
+      }
+    }
+  ]
+}

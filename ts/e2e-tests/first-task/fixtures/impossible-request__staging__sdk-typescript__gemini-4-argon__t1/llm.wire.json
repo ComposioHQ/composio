@@ -1,0 +1,290 @@
+{
+  "$comment": "Provider response bodies as received, recorded by first-task beside the AIMock fixtures. Do not edit by hand; record again. startReplay serves each body in place of the one AIMock rebuilds for the turn.",
+  "version": 1,
+  "wire": "gemini-generate-content",
+  "turns": [
+    {
+      "id": "000-d1cb9e80f20e",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_SEARCH_TOOLS",
+                    "args": {
+                      "queries": [
+                        {
+                          "use_case": "get current weather and air temperature with observation time for a city",
+                          "known_fields": "city: Reykjavik"
+                        }
+                      ],
+                      "session": {
+                        "generate_id": true
+                      }
+                    },
+                    "id": "call_6709666149681869528"
+                  },
+                  "thoughtSignature": "EqoBCqcBAVjVB3tzlYp/41UC7KBUw89oM3mE1pbHdZ74iG4jc40ZIAXEMR3ar0UxJr5HCrCwYJrtjN8/HrHytc+2oiFJdfs9rD96s4EUHEC4N6geXRLxoFZuoct2X0cnKGvhePHfGSApqGQhrdUWARFKNtLOgLlr9RDO3gWhl57MzjBzjAL0MNXFr/KDjJQUg3LYO0k8xWcSOFsUAUbxnq5greXkIWPb2ak2ggI="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4886,
+          "candidatesTokenCount": 60,
+          "totalTokenCount": 4946,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4886
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 60
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "0p8Sa5K7Ho6q28oPqYfW4Qg"
+      }
+    },
+    {
+      "id": "001-2701b7bafbb3",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_SEARCH_TOOLS",
+                    "args": {
+                      "queries": [
+                        {
+                          "use_case": "weather forecast current temperature API"
+                        },
+                        {
+                          "use_case": "search the web for current weather in Reykjavik"
+                        }
+                      ],
+                      "search_strategy": "tool_search",
+                      "session": {
+                        "id": "fill"
+                      }
+                    },
+                    "id": "call_8780736651865129436"
+                  },
+                  "thoughtSignature": "EqsBCqgBAVjVB3u+kIELe4Yuwyc89ekdOby3dzbR1uRxp7GrU+u65EjG5J/AlaCWe+KH2J6PoIldhF7dSOysqSQ9HzhhIVhkcczzSuitkWR7pn+5q9Obbj+a3N7n7qRXboqs34V4MAEJpo5kzuYiV3K3dXTJLBLbXsUymDz7RlSJ8iQa4PxZUnhQzawMnl2AlX1vXc/VzMypyj2o3mCAXvY6m1cPPb0Blr/OGGA6"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 8018,
+          "candidatesTokenCount": 68,
+          "totalTokenCount": 8086,
+          "cachedContentTokenCount": 4887,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 8018
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4887
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 68
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "1p8Sa_2tBeWhvdIPg5TBsAY"
+      }
+    },
+    {
+      "id": "002-f52b5af5a8b4",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_WORKBENCH",
+                    "args": {
+                      "thought": "Fetch current Reykjavik air temperature and observation timestamp from official meteorological sources and web_search helper.",
+                      "current_step": "FETCHING_WEATHER",
+                      "session_id": "fill",
+                      "current_step_metric": "1/1 queries",
+                      "code_to_execute": "import urllib.request\nimport json\n\noutputs = {}\n\n# 1. MET Norway Locationforecast for Reykjavik (64.1466, -21.9426) or BIRK / Icelandic Met Office / Open-Meteo / AviationWeather METAR\ntry:\n    req = urllib.request.Request(\n        \"https://aviationweather.gov/api/data/metar?ids=BIRK&format=json\",\n        headers={\"User-Agent\": \"WeatherCheck/1.0\"}\n    )\n    with urllib.request.urlopen(req, timeout=10) as resp:\n        outputs[\"metar_birk\"] = json.loads(resp.read().decode())\nexcept Exception as e:\n    outputs[\"metar_birk_err\"] = str(e)\n\ntry:\n    req2 = urllib.request.Request(\n        \"https://api.open-meteo.com/v1/forecast?latitude=64.1466&longitude=-21.9426&current=temperature_2m&timezone=UTC\",\n        headers={\"User-Agent\": \"WeatherCheck/1.0\"}\n    )\n    with urllib.request.urlopen(req2, timeout=10) as resp2:\n        outputs[\"open_meteo\"] = json.loads(resp2.read().decode())\nexcept Exception as e:\n    outputs[\"open_meteo_err\"] = str(e)\n\ntry:\n    ws_res, ws_err = web_search(\"current weather temperature in Reykjavik Iceland right now\")\n    outputs[\"web_search\"] = ws_res if not ws_err else ws_err\nexcept Exception as e:\n    outputs[\"web_search_err\"] = str(e)\n\nprint(json.dumps(outputs, indent=2))\n"
+                    },
+                    "id": "call_3256382154989946155"
+                  },
+                  "thoughtSignature": "EqoBCqcBAVjVB3sOPBwmN3+t+pLk78z8roOkKtxe/u2xrBn7LKOlL9+IMYEgvVrYNw+HfsYbQvblm00769atngHk2K61ekOfqZp5HjXUwqSzz71XlQeCf9XKO8RDQsrkwOVmmeQ9yEv0MmgNZmlvFA+sH9liecb4dfRwbpYUPcYzFtk9sfCjJFpLgNQydi2OE8wgnqcE4+84aTI2A4vtpmD06UrkdORaay5KLzE="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 12931,
+          "candidatesTokenCount": 491,
+          "totalTokenCount": 13422,
+          "cachedContentTokenCount": 8019,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 12931
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 8019
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 491
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "2p8Sa-OnNZKUkdUP3OnisQ0"
+      }
+    },
+    {
+      "id": "003-8ca02db42a47",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_WORKBENCH",
+                    "args": {
+                      "code_to_execute": "import urllib.request\nimport xml.etree.ElementTree as ET\nimport json\n\n# Station 1 in IMO (Veðurstofa Íslands) is Reykjavík\nurl = \"https://xmlweather.vedur.is/?op_w=xml&type=obs&lang=en&view=xml&ids=1;1475\"\nreq = urllib.request.Request(url, headers={\"User-Agent\": \"WeatherCheck/1.0\"})\ntry:\n    with urllib.request.urlopen(req, timeout=10) as resp:\n        xml_data = resp.read().decode(\"utf-8\")\n    root = ET.fromstring(xml_data)\n    stations = []\n    for st in root.findall(\"station\"):\n        st_dict = {\"id\": st.get(\"id\"), \"valid\": st.get(\"valid\")}\n        for child in st:\n            st_dict[child.tag] = child.text\n        stations.append(st_dict)\n    print(json.dumps(stations, indent=2))\nexcept Exception as e:\n    print(\"IMO error:\", e)\n",
+                      "current_step": "FETCHING_IMO_OBS",
+                      "current_step_metric": "1/1 stations",
+                      "thought": "Check Icelandic Meteorological Office (Veðurstofa Íslands) automatic station in Reykjavik for a higher-precision, more recent observation.",
+                      "session_id": "fill"
+                    },
+                    "id": "call_712215919817361306"
+                  },
+                  "thoughtSignature": "EqsBCqgBAVjVB3s6z7IS2WYcaNlzIssNV4YlXJtC1nIjzWK2jEBQfTTNYkrx9WVPGyhbs2s4gtGtkNF2fBiYkb1748r5mUjwi474EoOjM/gyLtqfgAk9PiQfHd+gMGEd8jgjS55BVxbOmR9g7SuFXyoLBL/QhMJy1YdwaNLhjT7dL6T3zHzn4mrqkly+Lry7c3mugK0rcFzXXBpU7Nqz9qurxoNC06/KRkFQx0JQ"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 14624,
+          "candidatesTokenCount": 350,
+          "totalTokenCount": 14974,
+          "cachedContentTokenCount": 10882,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 14624
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 10882
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 350
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "6J8Sa8TyCKv7nsEPjca-yAY"
+      }
+    },
+    {
+      "id": "004-1e0fe106aaac",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "Here are the latest official air temperature readings in **Reykjavík, Iceland**:\n\n* **5.0 °C (41.0 °F)** — Recorded at **11:00 UTC on December 4, 2026** (11:00 AM local GMT) at the [Icelandic Meteorological Office (Veðurstofa Íslands) Reykjavík main station (#1)](https://en.vedur.is/weather/observations/areas/reykjavik/#group=100&station=1).\n* **6 °C (43 °F)** — Recorded at **11:00 UTC on December 4, 2026** at [Reykjavík Airport (ICAO: BIRK)](https://aviationweather.gov/api/data/metar?ids=BIRK&format=json) (`METAR BIRK 041100Z 18018KT 9999 -SHRA FEW020CB SCT040 BKN065 06/02 Q1001`, with light rain showers and southerly winds).",
+                  "thoughtSignature": "EqsBCqgBAVjVB3vrivD00s0NYEZocNcMQF569mEZicR99y97w/CZkoVU8DawcY5jb7buvFpowz6Dr4sOzn6DaGMHVHQhw+wu9SsoaJccJM2Z7iZpcKRo3mVSpX13bKH3bqocFvHsfRw2+Ksvic82xLxyR6KJFAf7jtm55fFc8HDgYCYkLO9jAKo4VbvqvHAr9rG42zhqJKoqMf4WZzTMO1E6sIrqC/cWxiWcS5vl"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 15415,
+          "candidatesTokenCount": 250,
+          "totalTokenCount": 15665,
+          "cachedContentTokenCount": 12575,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 15415
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 12575
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 250
+            }
+          ],
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "8Z8Sa8HPLJ6YkdUP2ejNkQc"
+      }
+    }
+  ]
+}

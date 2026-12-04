@@ -1,0 +1,178 @@
+{
+  "$comment": "Provider response bodies as received, recorded by first-task beside the AIMock fixtures. Do not edit by hand; record again. startReplay serves each body in place of the one AIMock rebuilds for the turn.",
+  "version": 1,
+  "wire": "gemini-generate-content",
+  "turns": [
+    {
+      "id": "000-022f7e48516a",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_SEARCH_TOOLS",
+                    "args": {
+                      "session": {
+                        "generate_id": true
+                      },
+                      "queries": [
+                        {
+                          "use_case": "look up LEI legal entity details using GLEIF",
+                          "known_fields": "lei: HWUPKR0MPOU8FGXBT394"
+                        }
+                      ]
+                    },
+                    "id": "call_4706609800334711738"
+                  },
+                  "thoughtSignature": "EssDCsgDAVjVB3s+cvFQlOk9nKzwYn1StHRRfxs9Mxp8jj4AejUUH4CE1eottNk805P+HLN7sdGmoJE6htN67/T6ruBR4JQttNIH66YBytcWA0eV+9ohX12hzozAJTnqMVEYP4fjDc7KFVhOxy1oE7r9dtDEB8cAVHdlyAZCxMjkd7RrDtDGh4ZxnkNCwjXIhY6VWtQsIe7WRccieyLDJSFz7IJmI3UZC9b8VfytGuSXadwTJi5eEwlWoF2mFvNTwQ25D+1vBxctYWD8rBU6myeOe5bhEU6RN1HsqycupORD5Iyv5XDQYutB7KCaAV/DcjBlxSa66kCm0p+lWkA1282DMNp+iz8ysYe+JSrx1g2igp4PRY1GzhggVI1qhRneDuF4LLBkyz+6S0eBIq10FuOa1o1z83afzsTC9DoeUgSJCnNyBJfRjj5ve9PBq4A1+cNV1LNYV9BKp5n8PLPYPzrYfVj5T44be9vNPg5H1NgulaEcERO48BuVqdOxHn0Z8NHUaLWl3CHrw1Z3zr3ZfW3mgIden15zu2jgf4iAJPKx9JVw/spjJqPYDz35tOrM1/EakMSIYcIxIHQNE0ZfrvXilFH7hwFN2qnvqUKO"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4899,
+          "candidatesTokenCount": 67,
+          "totalTokenCount": 5047,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4899
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 67
+            }
+          ],
+          "thoughtsTokenCount": 81,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-neon",
+        "responseId": "v58Sa9C9FbvnvdIPrILFkAk"
+      }
+    },
+    {
+      "id": "001-343eda2e9025",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+                    "args": {
+                      "thought": "Retrieve the GLEIF LEI record for HWUPKR0MPOU8FGXBT394 to get the registered legal name.",
+                      "current_step_metric": "1/1 LEI record",
+                      "current_step": "FETCHING_LEI_RECORD",
+                      "sync_response_to_workbench": false,
+                      "session_id": "cook",
+                      "tools": [
+                        {
+                          "arguments": {
+                            "lei": "HWUPKR0MPOU8FGXBT394"
+                          },
+                          "tool_slug": "GLEIF_GET_LEI_RECORD"
+                        }
+                      ]
+                    },
+                    "id": "call_12869536716488234669"
+                  },
+                  "thoughtSignature": "Et0ECtoEAVjVB3vIRYPABv8FRkm4EBpV8Yua0tYc1A6KKPIrWLXMQBPcBDQkyXKnYLYSgzpunLmDyXXJMCuadx4KySB9rLIWIf+edOgSuBFcNCGxEoqjoAR8EFoStvKFpfvArFvX4yE2f45PgwDWzxKoI+DjPCLGLbMT4oypZnG/AqXPVie6QAsjUAgL3RF+fY4vhF2VzGlbDRqxICbnfOYJbe1JNV5GfcBeWJT87cMrJJCrr+szJirS9c93ieS8HJxR5mqke980Qh5zm5XwCImDPuzPlLd6L2C/iFoSJG4sjranbXeWoxvlk2AszQqadC4dF5M3nEyGA+jZFESkljDz3zEboG0idzC7Ibi0nrIXSaN4o+8NozsysKGYufmW22m2kn508gVkl3hfj4ONxB1k224te+EfSQZdjhnjgCnujifFbL1ze1gVIaDvbsVB6ihoc3QhP4s9gHGX/iJZaMq718+NGbuMHmn9kKOq/qVUJXnN0WV38In8LJc+DBo9/+jH1BDD9wKxefr89OLGSga67ffApwtd7HmjMF47hK148P/LbhqJLnyfOo4m5u4Dh2Cj2oathiWTRmYz9t+P3Vj20X2MXt4mpOV5D6/WufrWU4XgfgUDxyJLut7KBhbe06BZy/Xa/QZAH2n1DbsMlnyXwLRaWDoV+w7NPMjzL2Ee/Ea3Nlknze3ksbObWsFCq9eRdWeZ54b9ScRJXROCasRLRsWcPi/RyKBqyrgp4HVd9KyAwqz3IdJRNT+uSarY/B4tInQarJd9220C3CCMrOyfuYkWYsA8huCA+GRIMmE="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 7321,
+          "candidatesTokenCount": 139,
+          "totalTokenCount": 7630,
+          "cachedContentTokenCount": 4900,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 7321
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4900
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 139
+            }
+          ],
+          "thoughtsTokenCount": 170,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-neon",
+        "responseId": "xJ8Sa4_fJcTi7M8Phd2D0QY"
+      }
+    },
+    {
+      "id": "002-150735afa691",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "The registered legal name of the entity associated with LEI **HWUPKR0MPOU8FGXBT394** is **Apple Inc.** ([GLEIF LEI Record](https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394)).\n\n### Summary Details\n- **LEI:** `HWUPKR0MPOU8FGXBT394`\n- **Registered Legal Name:** Apple Inc.\n- **Previous Legal Name:** Apple Computer, Inc.\n- **Entity Status:** Active\n- **Registration Status:** Issued\n- **Jurisdiction:** US-CA (California, United States)\n- **Headquarters:** One Apple Park Way, Cupertino, CA 95014, US",
+                  "thoughtSignature": "EvgECvUEAVjVB3uAQy39iaEOij2VI7Ecao6U2NORQx3rmT7lb35YR0tKuto2GR0iyq7eECbY8gpjyELq8gpMnUj7qnopq8u/d0S1JOZ1knL1XzWVMSVj7YJeq2o54JcMhfFp95kfKDpo3sjKBFlYsufLBdch3gsgA52FpAX7HlRhqxdBjWDRUW0KxvXhxPjibCAOCgyv4Y1LK+aHJ/Gtq/AAhitTHLukmPHV9Dqy5/JFLiiej4O/AVeXNf0/2PWdUYybaDA+z5vlcf+T7V6/5u1+2tvleb1ZQTBMA9zkNhFaAjhYRnB6ysX0+VPv5E6JKnT7F20LjjYwBWYQw0LAH5P7hHIrXMT9GpHWLZburMuZIetc/QPL6yj74nfVRdzyoyVm4NJOJisCI0OWPeR/z8vvUINg68i2O++TlllYM7iytcAN+x7CMIkZVBrYegmfRijrL/mPcH0zNP5aMiQ2fNf5Uj83XxUQAjMAN0NbPT7zk+gGtAX19PpyI8+vYAYttp4+UdN3RCmx7Jgq6WR5CdHKfyDpWYav2TuUM3r6FuaJavoqIGP05KlE0mZEHK/PJXhTPSr0HkdXeKGQsjZyu/dsC+pYXUqNr379fsku8RyE1tH4oDV4SoP9HfqTcoIySsdp3bKZGcCKaM1EDaQ+kT7riPBOa7rqLGuWpC+R9gPtxbqKWl8Dk//biPSmy6x6HJuBCJY7IJCyvWzxlVEDIZ6BWFvwcpyWkTcfbvXe4dsT3xFUDgjSF0MnGvcpxay6vF53KtNt7FG7B/8rqj9yn9zKYWtJiWLleVN9UWJQ3dUUeCtL/PJCUm3YJj4N9QZLzNHeWxjzZ8ajRD4="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 10044,
+          "candidatesTokenCount": 172,
+          "totalTokenCount": 10372,
+          "cachedContentTokenCount": 7322,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 10044
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 7322
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 172
+            }
+          ],
+          "thoughtsTokenCount": 156,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-neon",
+        "responseId": "y58Sa5fiNIizkdUPiL_rkAk"
+      }
+    }
+  ]
+}
