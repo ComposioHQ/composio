@@ -1,10 +1,12 @@
-import { Effect, Option } from 'effect';
+import { Array as Arr, Effect, Option } from 'effect';
 import { actingUser, CommandSurface } from 'src/commands/surface';
 import { normalizeFileUploadSchema } from 'src/services/tool-file-uploads';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { getOrFetchToolInputDefinition } from 'src/services/tool-input-validation';
 import { escapeTerminalLines, escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { redact } from 'src/ui/redact';
+import { printWalletRecovery, resolveWalletRecovery } from 'src/services/wallet-recovery';
+import { walletRecoveryText, type WalletRefusal } from 'src/services/wallet-refusal';
 import {
   checkPreparedCallConnection,
   previewPreparedCall,
@@ -58,6 +60,9 @@ type ParallelExecuteResult =
       readonly successful: false;
       readonly error: string;
     };
+
+/** A wallet refusal, with the org of the call it refused. */
+type RefusedInOrg = { readonly refusal: WalletRefusal; readonly orgId: string };
 
 const runParallelSchemaFetch = (params: ParallelExecuteParams) =>
   Effect.gen(function* () {
@@ -159,7 +164,7 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
 
     const ui = yield* TerminalUI;
     const verificationDisabled = params.skipChecks || params.skipToolParamsCheck;
-    const results = yield* Effect.forEach(
+    const outcomes = yield* Effect.forEach(
       calls,
       call =>
         Effect.gen(function* () {
@@ -205,25 +210,30 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
             ...result,
           };
         }).pipe(
+          Effect.map(result => ({ result, walletRefusal: Option.none<RefusedInOrg>() })),
           Effect.catch(error =>
             inspectExecuteFailure(error, {
               toolSlug: call.slug,
               surface: params.surface,
               projectScope: toolkitProjectScope(call.resolvedProject),
             }).pipe(
-              Effect.map(
-                failure =>
-                  ({
-                    slug: call.slug,
-                    successful: false,
-                    error: failure.mapped.message,
-                  }) satisfies ParallelExecuteResult
-              )
+              Effect.map(failure => ({
+                result: {
+                  slug: call.slug,
+                  successful: false,
+                  error: failure.mapped.message,
+                } satisfies ParallelExecuteResult,
+                walletRefusal: Option.map(failure.walletRefusal, (refusal): RefusedInOrg => ({
+                  refusal,
+                  orgId: call.resolvedProject.orgId,
+                })),
+              }))
             )
           )
         ),
       { concurrency: 'unbounded' }
     );
+    const results = outcomes.map(outcome => outcome.result);
 
     for (const result of results) {
       const slugLabel = escapeTerminalText(result.slug);
@@ -257,6 +267,18 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
       }
     }
 
+    // Every tool the wallet refused needs the same human action: it is resolved and shown once
+    // for the batch, while each refused tool keeps the refusal's own message.
+    const walletRefusal = Arr.findFirst(outcomes, outcome => outcome.walletRefusal);
+    const recovery = yield* Option.match(walletRefusal, {
+      onNone: () => Effect.succeed(Option.none<string>()),
+      onSome: ({ refusal, orgId }) =>
+        resolveWalletRecovery(refusal, { orgId, projectMode: params.projectMode }).pipe(
+          Effect.tap(resolved => printWalletRecovery(ui, resolved)),
+          Effect.map(resolved => Option.some(walletRecoveryText(resolved)))
+        ),
+    });
+
     const successful = results.every(result => result.successful);
     yield* ui.log.message(
       `Parallel execute completed: ${results.filter(result => result.successful).length}/${results.length} successful`
@@ -267,6 +289,10 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
         {
           successful,
           parallel: true,
+          ...Option.match(recovery, {
+            onNone: () => ({}),
+            onSome: userActionRequired => ({ userActionRequired }),
+          }),
           results,
         },
         ciRedactReplacer,

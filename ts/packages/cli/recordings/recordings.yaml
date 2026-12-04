@@ -156,6 +156,28 @@ recordings:
             --user-id jkomyno \
           | jq
 
+    # The setup line is typed with typing and output hidden, so the recording reads as the commands
+    # a user runs. It points the shell at the CLI suite's fake backend (`fixtures/`), which answers
+    # Apollo's exhausted-wallet refusal, so the demo needs no funded workspace.
+    - name: wallet-exhausted
+      description: Recover from an exhausted Instant wallet
+      setup:
+        - "source recordings/fixtures/wallet-exhausted-setup.sh"
+      command: |-
+        composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+        composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+        composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
+        composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}' | jq -r .userActionRequired
+      sleepAfterEnter: 4s
+      # The demo types long command lines and prints ~30 lines, so the shared 40ms/30fps would make
+      # the SVG mostly keystrokes (2.3MB): type faster and capture fewer frames.
+      settings:
+        TypingSpeed: 5ms
+        Framerate: 15
+      # Without this, the next command is typed into the previous one's output.
+      pauseBetweenCommands: 2s
+      height: 950
+
     - name: list-toolkit-gmail
       description: List tools in a toolkit
       command: "composio manage tools list --toolkits gmail"

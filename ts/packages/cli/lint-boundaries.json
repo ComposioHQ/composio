@@ -13,7 +13,7 @@
       "target": "import { constants, open } from 'node:fs/promises';"
     }
   ],
-  "src/services/composio-clients.ts": [
+  "src/services/composio-client-factory.ts": [
     {
       "rule": "no-restricted-imports",
       "reason": "this module is the one place the client is built",

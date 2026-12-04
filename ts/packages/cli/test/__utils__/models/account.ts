@@ -18,6 +18,8 @@ export const makeSessionInfo = (
     readonly email?: string;
     readonly name?: string;
     readonly apiKey?: string;
+    /** The org member's role in the org, as Apollo reports it (`ADMIN`, `DEVELOPER`, `VIEWER`). */
+    readonly role?: string;
   } = {}
 ): SessionRetrieveInfoResponse => {
   const orgId = params.orgId ?? 'org_default';
@@ -61,7 +63,7 @@ export const makeSessionInfo = (
       id: params.orgMemberId ?? 'member_default',
       email: params.email ?? 'cli@example.com',
       name: params.name ?? 'CLI User',
-      role: 'admin',
+      role: params.role ?? 'admin',
       metadata: {},
     },
   };

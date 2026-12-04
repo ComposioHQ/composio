@@ -9,7 +9,7 @@ import { ssrfSafeFetch } from '@composio/core/utils/ssrf-guard';
 import { ChildProcess as Command } from 'effect/process';
 import * as Path from 'effect/Path';
 import * as BunServices from '@effect/platform-bun/BunServices';
-import { Effect, Formatter, Result, ManagedRuntime, Predicate, Schema } from 'effect';
+import { Effect, Formatter, Result, ManagedRuntime, Option, Predicate, Schema } from 'effect';
 import { z } from 'zod';
 import { TerminalUI, TerminalUILive } from 'src/services/terminal-ui';
 import { NodeOs } from 'src/services/node-os';
@@ -17,6 +17,16 @@ import { collectText } from 'src/services/command-runner';
 import { debugFlagsToChildEnv } from 'src/services/runtime-flags';
 import { toolInputRequiredError } from 'src/utils/tool-input-required';
 import { RUN_STAGED_ARGUMENTS_FILE, RUN_STAGED_FILES_PREFIX } from 'src/constants';
+import { Auth } from '@composio/client/effect';
+import { FetchHttpClient, HttpClient } from 'effect/http';
+import { ApiErrorEnvelope, relayedApiError } from 'src/services/relayed-api-error';
+import { buildCliComposioClient } from 'src/services/composio-client-factory';
+import {
+  findWalletRefusal,
+  walletRecoveryText,
+  type WalletRefusal,
+} from 'src/services/wallet-refusal';
+import { walletRecoveryWith } from 'src/services/wallet-workspace';
 
 // One Bun platform runtime shared by every CLI child process this module spawns. ManagedRuntime
 // builds the layer lazily on first use, so importers that never spawn a child pay nothing, and a
@@ -27,6 +37,11 @@ export type RunHelperContext = {
   readonly apiKey?: string;
   readonly baseURL?: string;
   readonly webURL?: string;
+  /**
+   * The configured Dashboard, linked when `proxy()` reports an empty wallet. Unlike `webURL`,
+   * which selects the Dashboard transport of a spawned `composio execute`, it is never forwarded.
+   */
+  readonly dashboardURL?: string;
   readonly orgId?: string;
   readonly runId?: string;
   readonly consumerUserId?: string;
@@ -87,6 +102,64 @@ const ProxyExecuteResponse = Schema.Union([
   ProxyExecuteCompletedResponse,
 ]);
 const isProxyInputRequired = Schema.is(ProxyExecuteInputRequiredResponse);
+const decodeErrorEnvelope = Schema.decodeUnknownOption(Schema.Struct({ error: ApiErrorEnvelope }));
+
+/**
+ * Composio's refusal of a failed `proxy()` request because the org's wallet is exhausted, as
+ * `@composio/client`'s own guard reads the response.
+ */
+const proxyWalletRefusal = (params: {
+  readonly url: string;
+  readonly status: number;
+  readonly body: unknown;
+}): Option.Option<WalletRefusal> =>
+  decodeErrorEnvelope(params.body).pipe(
+    Option.map(({ error }) => relayedApiError('POST', params.url, params.status, error)),
+    Option.flatMap(findWalletRefusal)
+  );
+
+/**
+ * The recovery `proxy()` reports for a wallet refusal: the workspace and the user's role in it,
+ * verified with the run's own key, backend and org, linking the configured Dashboard. Runs only
+ * after a refusal, and never sends the refused request again; resolves to the manual direction
+ * when a lookup fails.
+ */
+const proxyWalletRecoveryText = (params: {
+  readonly refusal: WalletRefusal;
+  readonly helperContext: RunHelperContext;
+  readonly apiKey: string;
+  readonly orgId: string;
+  readonly composioBaseURL: string;
+}): Promise<string> =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const httpClient = yield* HttpClient.HttpClient;
+      const client = Result.try(() =>
+        buildCliComposioClient({
+          auth: Auth.user(params.apiKey),
+          // The standalone companion only needs the two recovery response schemas.
+          schemas: {
+            'org.list': async () =>
+              (await import('@composio/client/effect/schemas/org/list')).OrgListResponse,
+            'auth.session.retrieveInfo': async () =>
+              (await import('@composio/client/effect/schemas/auth/session/retrieve-info'))
+                .SessionRetrieveInfoResponse,
+          },
+          baseURL: params.composioBaseURL,
+          agentSessionHeaders: params.helperContext.agentSessionHeaders,
+          httpClient,
+        })
+      ).pipe(Result.getSuccess);
+      const recovery = yield* walletRecoveryWith({
+        client,
+        refusal: params.refusal,
+        // `proxy()` only runs in the consumer project.
+        context: { orgId: params.orgId, projectMode: 'consumer' },
+        webURL: params.helperContext.dashboardURL ?? '',
+      });
+      return walletRecoveryText(recovery);
+    }).pipe(Effect.provide(FetchHttpClient.layer))
+  );
 
 const proxySchema = {
   type: 'function',
@@ -771,7 +844,8 @@ const createProxyHelper = (params: {
 
   const fetchComposioJson = async (pathname: string, body: Record<string, unknown>) => {
     const auth = requireConsumerProxyContext();
-    const response = await fetchWithAgentSessionRedirects(`${composioBaseURL}${pathname}`, {
+    const url = `${composioBaseURL}${pathname}`;
+    const response = await fetchWithAgentSessionRedirects(url, {
       method: 'POST',
       headers: {
         ...cliRequestHeaders(),
@@ -786,7 +860,16 @@ const createProxyHelper = (params: {
     const raw = await response.text();
     const parsed = parseJson(raw);
     if (!response.ok) {
-      const detail = proxyFailureDetail(parsed, raw);
+      const walletRefusal = proxyWalletRefusal({ url, status: response.status, body: parsed });
+      const detail = Option.isSome(walletRefusal)
+        ? await proxyWalletRecoveryText({
+            refusal: walletRefusal.value,
+            helperContext,
+            apiKey: auth.apiKey,
+            orgId: auth.orgId,
+            composioBaseURL,
+          })
+        : proxyFailureDetail(parsed, raw);
       const error = new Error(
         `Composio proxy request failed with status ${response.status}${detail ? `: ${detail}` : ''}`
       );
