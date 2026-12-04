@@ -23,6 +23,7 @@ import {
   type Stub,
   type StubRequest,
 } from './fixtures/model/support';
+import { AMBIGUOUS_KIMI, UNLISTED_TERRA } from './unresolved-models';
 
 let stub: Stub | undefined;
 afterEach(async () => {
@@ -104,7 +105,7 @@ describe('resolveModel', () => {
   });
 
   test('an unlisted model is reported unlisted, with look-alikes and no substitute', async () => {
-    const terra = modelLabelled('gpt-6.2-terra');
+    const terra = UNLISTED_TERRA;
     const result = await run(() => resolveModel(terra), catalog);
     if (result._tag !== 'Success') throw new Error('expected a resolution');
     expect(result.success.advertised).toBe(false);
@@ -114,8 +115,8 @@ describe('resolveModel', () => {
     expect(result.success.nearest).not.toContain('text-embedding-4');
   });
 
-  test('OpenRouter is listed under its /api prefix and Kimi 3.1 stays ambiguous', async () => {
-    const result = await run(() => resolveModel(modelLabelled('kimi-3.1')), catalog);
+  test('OpenRouter is listed under its /api prefix and an unresolved Kimi 3.1 stays ambiguous', async () => {
+    const result = await run(() => resolveModel(AMBIGUOUS_KIMI), catalog);
     if (result._tag !== 'Success') throw new Error('expected a resolution');
     expect(stub?.requests[0]?.path).toBe('/api/v1/models');
     expect(result.success.advertised).toBe(false);
@@ -262,10 +263,7 @@ describe('probeToolCalling', () => {
   });
 
   test('a model with no catalog ID is not probed under any ID', async () => {
-    const result = await probe(
-      request => json(toolUse(request.body.model)),
-      modelLabelled('gpt-6.2-terra')
-    );
+    const result = await probe(request => json(toolUse(request.body.model)), UNLISTED_TERRA);
     if (result._tag !== 'Failure') throw new Error('expected a failure');
     expect(result.failure.kind).toBe('model-not-found');
     expect(stub?.requests).toHaveLength(0);

@@ -18,6 +18,7 @@ import {
   type BatchBudget,
 } from '../src/run/batch';
 import { RUN_CASES } from '../src/run/cells';
+import { UNRESOLVED_CONFIG } from './unresolved-models';
 
 const context: RowContext = {
   batchId: 'test-batch',
@@ -27,8 +28,12 @@ const context: RowContext = {
   caseSourceHash: 'test',
 };
 
-/** The shared task on the TypeScript entry point: every configured model, two of them unresolved. */
-const cells = planMatrix(describeCases(RUN_CASES).descriptors, {
+/**
+ * The shared task on the TypeScript entry point: every configured model, two of them unresolved.
+ * The live config resolves them all, so the plan is made from a config where two are not.
+ */
+const cells = planMatrix(describeCases(RUN_CASES, UNRESOLVED_CONFIG).descriptors, {
+  config: UNRESOLVED_CONFIG,
   filters: { case: ['migration-decision'], entryPoint: ['typescript'] },
 }).cells;
 
@@ -73,7 +78,7 @@ const expectOneRowPerCell = (rows: ReadonlyArray<Row>) => {
 describe('runBatch', () => {
   test('the plan under test has runnable cells and cells the config blocks', () => {
     expect(cells.filter(cell => cell.blocked === null).length).toBeGreaterThanOrEqual(4);
-    expect(cells.filter(cell => cell.blocked !== null).length).toBeGreaterThanOrEqual(1);
+    expect(cells.filter(cell => cell.blocked !== null).length).toBe(2);
   });
 
   test('one row per planned cell, and a cell the plan blocks is never started', async () => {

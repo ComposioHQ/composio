@@ -124,14 +124,15 @@ export default defineConfig({
       label: 'gpt-6.2-terra',
       provider: 'openai',
       requestedId: 'gpt-6.2-terra',
-      // The catalog lists 6.2 Sol and 6.2 Astra; Terra exists only as 6.1 and 5.6.
-      catalogId: null,
-      unresolved: {
-        reason: 'not-listed',
-        nearest: ['gpt-6.1-terra', 'gpt-5.6-terra'],
-        note: 'GET /v1/models has no gpt-6.2-terra; the literal ID returns 404 model_not_found.',
+      // The catalog lists 6.2 Sol and 6.2 Astra; Terra exists only as 6.1 and 5.6. The suite's
+      // owner chose 6.1 Terra to stand for the requested model (2026-12-04).
+      catalogId: 'gpt-6.1-terra',
+      price: {
+        input: 1,
+        output: 5,
+        source: 'price aggregators citing developers.openai.com pricing',
+        checkedOn: '2026-12-04',
       },
-      price: null,
     },
     {
       label: 'gpt-6.2-sol',
@@ -173,7 +174,9 @@ export default defineConfig({
       label: 'gemini-4-argon',
       provider: 'gemini',
       requestedId: 'gemini-4-argon',
-      catalogId: 'gemini-4-argon',
+      // Argon is closed to new users and the API points to Carbon. The suite's owner chose
+      // Carbon to stand for the requested model (2026-12-04).
+      catalogId: 'gemini-4-carbon',
       price: {
         input: 4,
         output: 20,
@@ -200,14 +203,10 @@ export default defineConfig({
       label: 'kimi-3.1',
       provider: 'openrouter',
       requestedId: 'kimi-3.1',
-      // The catalog has moonshotai/kimi-k3.1-pro and no unqualified 3.1.
-      catalogId: null,
-      unresolved: {
-        reason: 'ambiguous',
-        nearest: ['moonshotai/kimi-k3.1-pro', 'moonshotai/kimi-k3'],
-        note: 'No exact Kimi 3.1 entry; whether K3.1 Pro is the requested model is unconfirmed.',
-      },
-      price: null,
+      // The catalog has moonshotai/kimi-k3.1-pro and no unqualified 3.1. The suite's owner
+      // confirmed K3.1 Pro as the requested model (2026-12-04).
+      catalogId: 'moonshotai/kimi-k3.1-pro',
+      price: { input: 0.253, output: 8.8, source: 'openrouter catalog', checkedOn: '2026-12-04' },
     },
   ],
 
@@ -279,7 +278,8 @@ export default defineConfig({
       id: 'agy',
       title: 'Antigravity CLI',
       binary: 'agy',
-      version: '1.5.23',
+      // Antigravity updates itself in place, so the pin follows what the install reports.
+      version: '1.5.24',
       credentialEnv: 'GEMINI_API_KEY',
       models: ['gemini-4-neon', 'gemini-4-argon'],
       conditions: ['default'],

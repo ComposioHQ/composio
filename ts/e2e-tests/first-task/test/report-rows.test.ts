@@ -22,6 +22,7 @@ import {
 } from '../src/rows';
 import type { ScanOptions } from '../src/scan/index';
 import { fixtureRows } from './fixtures/report/build';
+import { UNRESOLVED_CONFIG } from './unresolved-models';
 
 const platform = Layer.mergeAll(BunFileSystem.layer, BunPath.layer);
 const BARE: ScanOptions = { credentials: [], home: null };
@@ -142,7 +143,10 @@ describe('rows.jsonl', () => {
 });
 
 describe('rows for cells that did not execute', () => {
-  const plan = planMatrix([{ id: 'hn-research', split: 'dev', needsModel: true }]);
+  // The live config resolves every model, so the blocked cell comes from a config that does not.
+  const plan = planMatrix([{ id: 'hn-research', split: 'dev', needsModel: true }], {
+    config: UNRESOLVED_CONFIG,
+  });
   const runnable = plan.cells.find(cell => cell.blocked === null);
   const blocked = plan.cells.find(cell => cell.model?.label === 'kimi-3.1');
   if (runnable === undefined || blocked === undefined) throw new Error('the plan lacks the cells');
