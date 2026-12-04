@@ -959,13 +959,12 @@ Last run 2026-12-03T19:08:13.673Z: 570 of 573 covered snippets checked, 456 clea
 - docs/content/docs/authentication/managing-multiple-connected-accounts.mdx:216 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/docs/sessions/tool-access.mdx:244 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/examples/harness-integration.mdx:108 [bash, api-curl] the request line names https://backend.composio.dev literally
-- docs/content/docs/extending-sessions/shared-connections.mdx:381 [bash, api-curl] the request line names https://backend.composio.dev literally
+- docs/content/docs/extending-sessions/shared-connections.mdx:384 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/docs/auth-configuration/connected-accounts.mdx:95 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/docs/migration-guide/slack-legacy-to-standard.mdx:45 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/docs/authentication/manually-authenticating.mdx:277 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/docs/authentication/manually-authenticating.mdx:386 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/docs/authentication/manually-authenticating.mdx:46 [bash, api-curl] the request line names https://backend.composio.dev literally
-- docs/content/docs/extending-sessions/shared-connections.mdx:323 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/docs/sessions-vs-direct-execution.mdx:129 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/docs/sessions/create-and-reuse.mdx:190 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/examples/harness-integration.mdx:512 [bash, api-curl] the request line names https://backend.composio.dev literally
@@ -1083,6 +1082,7 @@ Last run 2026-12-03T19:08:13.673Z: 570 of 573 covered snippets checked, 456 clea
 - docs/api-overviews/logs.mdx:147 (+3 more) [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/docs/auth-configuration/migrating-initiate-to-link.mdx:82 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/docs/sessions-vs-direct-execution.mdx:66 [bash, api-curl] the request line names https://backend.composio.dev literally
+- docs/content/docs/extending-sessions/shared-connections.mdx:325 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/toolkits/faq/notion.md:142 [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/api-overviews/logs.mdx:252 (+1 more) [bash, api-curl] the request line names https://backend.composio.dev literally
 - docs/content/docs/migration-guide/direct-to-sessions.mdx:69 (+2 more) [bash, api-curl] the request line names https://backend.composio.dev literally
@@ -1176,7 +1176,7 @@ Last run 2026-12-03T19:08:13.673Z: 570 of 573 covered snippets checked, 456 clea
 | /llms-full.txt | docs/app/llms-full.txt/route.ts | getLLMText(page) over docs, examples, non-v3.0 reference and toolkits: the docs-guides, docs-cli-setup and docs-reference blocks, with Tabs flattened to **Value:** labels | 0 | 0 | docs/tests/integration/semantic-parity.test.ts, docs/tests/integration/package-install-markdown.test.ts, docs/tests/integration/llm-endpoints.test.ts |
 | /<page>.md | docs/app/llms.mdx/[[...slug]]/route.ts | getLLMText(page) for one page plus the guardrail text (docs/lib/llm-guardrails) and the handler's own literal fences, both inventoried as the docs-llm-text group; request examples of API reference pages are sampled from OpenAPI at request time | 1 | 2 | docs/tests/integration/semantic-parity.test.ts, docs/tests/integration/markdown-discovery.test.ts, docs/tests/integration/agent-metadata.test.ts, docs/tests/static/markdown-negotiation.test.ts |
 
-Not held as bytes: 191 REST operations whose request examples the API reference generates from OpenAPI, and 82 PackageInstall, FileBuildup and RepoBrowser components (the sources of the last two are the docs-framework-source group).
+Not held as bytes: 193 REST operations whose request examples the API reference generates from OpenAPI, and 82 PackageInstall, FileBuildup and RepoBrowser components (the sources of the last two are the docs-framework-source group).
 
 ## Classification rules, in precedence order
 
