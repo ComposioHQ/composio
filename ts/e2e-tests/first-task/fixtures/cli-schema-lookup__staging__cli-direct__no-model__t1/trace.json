@@ -1,18 +1,1 @@
-{
-  "events": [
-    {
-      "type": "tool",
-      "turn": 1,
-      "callId": "schema-lookup-1",
-      "name": "shell",
-      "arguments": {
-        "command": "composio execute HACKERNEWS_GET_ITEM --get-schema"
-      },
-      "outcome": "executed",
-      "exitCode": 0,
-      "result": "…\"description\": \"The unique integer ID of the item (story, comment, job, poll, or pollopt) to retrieve from Hacker News.\",\n        \"examples\": [\n          8863,\n          126809,\n          192327\n        ],\n        \"exclusiveMinimum\": 0,\n        \"title\": \"Id\",\n        \"type\": \"integer\"\n      }\n    },\n    \"required\": [\n      \"id\"\n    ],\n    \"title\": \"GetItemRequest\",\n    \"type\": \"object\"\n  }\n}",
-      "resultBytes": 707,
-      "ms": 3196
-    }
-  ]
-}
+{"events":[{"type":"tool","turn":1,"callId":"schema-lookup-1","name":"shell","arguments":{"command":"composio execute HACKERNEWS_GET_ITEM --get-schema"},"outcome":"executed","exitCode":0,"result":"…\"description\": \"The unique integer ID of the item (story, comment, job, poll, or pollopt) to retrieve from Hacker News.\",\n        \"examples\": [\n          8863,\n          126809,\n          192327\n        ],\n        \"exclusiveMinimum\": 0,\n        \"title\": \"Id\",\n        \"type\": \"integer\"\n      }\n    },\n    \"required\": [\n      \"id\"\n    ],\n    \"title\": \"GetItemRequest\",\n    \"type\": \"object\"\n  }\n}","resultBytes":707,"ms":3196}]}

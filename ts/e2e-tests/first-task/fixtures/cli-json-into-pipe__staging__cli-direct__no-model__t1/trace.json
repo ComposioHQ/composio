@@ -1,18 +1,1 @@
-{
-  "events": [
-    {
-      "type": "tool",
-      "turn": 1,
-      "callId": "json-into-pipe-1",
-      "name": "shell",
-      "arguments": {
-        "command": "{ composio execute HACKERNEWS_GET_ITEM --data '{\"id\":8863}'; echo \"first-task-pipe-producer-exit-$?\" >&2; } | '<home>/.local/share/mise/installs/bun/1.4.5+a7733435c/package/bin/bun' -e 'const parsed = JSON.parse(await Bun.stdin.text()); console.log(\"first-task-pipe-\" + ((parsed?.successful === true && (function holds(value) { return value !== null && typeof value === \"object\" && (String(value.id) === \"8863\" || Object.values(value).some(holds)); })(parsed.data)) ? \"ok\" : \"missing\"))'"
-      },
-      "outcome": "executed",
-      "exitCode": 0,
-      "result": "first-task-pipe-ok\n\nfirst-task-pipe-producer-exit-0",
-      "resultBytes": 51,
-      "ms": 2703
-    }
-  ]
-}
+{"events":[{"type":"tool","turn":1,"callId":"json-into-pipe-1","name":"shell","arguments":{"command":"{ composio execute HACKERNEWS_GET_ITEM --data '{\"id\":8863}'; echo \"first-task-pipe-producer-exit-$?\" >&2; } | '<home>/.local/share/mise/installs/bun/1.4.5+a7733435c/package/bin/bun' -e 'const parsed = JSON.parse(await Bun.stdin.text()); console.log(\"first-task-pipe-\" + ((parsed?.successful === true && (function holds(value) { return value !== null && typeof value === \"object\" && (String(value.id) === \"8863\" || Object.values(value).some(holds)); })(parsed.data)) ? \"ok\" : \"missing\"))'"},"outcome":"executed","exitCode":0,"result":"first-task-pipe-ok\n\nfirst-task-pipe-producer-exit-0","resultBytes":51,"ms":2703}]}

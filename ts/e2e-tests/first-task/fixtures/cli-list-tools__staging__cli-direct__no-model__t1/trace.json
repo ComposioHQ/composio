@@ -1,18 +1,1 @@
-{
-  "events": [
-    {
-      "type": "tool",
-      "turn": 1,
-      "callId": "list-tools-1",
-      "name": "shell",
-      "arguments": {
-        "command": "composio tools list hackernews --limit 20"
-      },
-      "outcome": "executed",
-      "exitCode": 0,
-      "result": "…EWS_SEARCH_POSTS\",\n    \"name\": \"Search Hackernews Posts\",\n    \"description\": \"Search Hacker News posts using full-text search powered by Algolia. Use this action to find stories, comments, and discussions on Hacker News matching specific keywords. Supports filtering by post type (story, comment, show_hn, ask_hn) and by author.\",\n    \"tags\": [\n      \"openWorldHint\",\n      \"readOnlyHint\"\n    ]\n  }\n]",
-      "resultBytes": 5112,
-      "ms": 405
-    }
-  ]
-}
+{"events":[{"type":"tool","turn":1,"callId":"list-tools-1","name":"shell","arguments":{"command":"composio tools list hackernews --limit 20"},"outcome":"executed","exitCode":0,"result":"…EWS_SEARCH_POSTS\",\n    \"name\": \"Search Hackernews Posts\",\n    \"description\": \"Search Hacker News posts using full-text search powered by Algolia. Use this action to find stories, comments, and discussions on Hacker News matching specific keywords. Supports filtering by post type (story, comment, show_hn, ask_hn) and by author.\",\n    \"tags\": [\n      \"openWorldHint\",\n      \"readOnlyHint\"\n    ]\n  }\n]","resultBytes":5112,"ms":405}]}

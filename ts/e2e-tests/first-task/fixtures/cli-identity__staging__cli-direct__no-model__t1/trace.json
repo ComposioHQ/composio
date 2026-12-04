@@ -1,18 +1,1 @@
-{
-  "events": [
-    {
-      "type": "tool",
-      "turn": 1,
-      "callId": "identity-1",
-      "name": "shell",
-      "arguments": {
-        "command": "composio whoami"
-      },
-      "outcome": "executed",
-      "exitCode": 0,
-      "result": "output withheld: this command prints the credential",
-      "resultBytes": 125,
-      "ms": 536
-    }
-  ]
-}
+{"events":[{"type":"tool","turn":1,"callId":"identity-1","name":"shell","arguments":{"command":"composio whoami"},"outcome":"executed","exitCode":0,"result":"output withheld: this command prints the credential","resultBytes":125,"ms":536}]}

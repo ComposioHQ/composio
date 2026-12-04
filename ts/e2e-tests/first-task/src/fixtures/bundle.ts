@@ -151,6 +151,13 @@ const aimockTurnIds = (
 
 const toJsonText = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
 
+/**
+ * Recorded exchanges, traces and verdicts are written on one line: they are generated, read only
+ * by the harness, and pretty-printing them is what made a bundle cost thousands of diff lines.
+ * The manifest and the index stay indented, since those are what a reviewer reads.
+ */
+const toRecordedJsonText = (value: unknown): string => JSON.stringify(value) + '\n';
+
 const passed = (verdict: Recording['verdict']): boolean =>
   verdict.turns.length > 0 && verdict.turns.every(turn => turn.passed);
 
@@ -254,24 +261,24 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
     const body: Array<PreparedFile> = [
       ...Object.keys(clean.llm).map(name => ({
         path: 'llm/' + name,
-        text: toJsonText(clean.llm[name]),
+        text: toRecordedJsonText(clean.llm[name]),
       })),
       ...Object.keys(clean.judge).map(name => ({
         path: 'judge/' + name,
-        text: toJsonText(clean.judge[name]),
+        text: toRecordedJsonText(clean.judge[name]),
       })),
       ...AIMOCK_CHANNELS.flatMap(channel => {
         const capture = clean.wireCapture[channel];
         return capture === undefined
           ? []
-          : [{ path: wireCaptureBundleFile(channel), text: toJsonText(capture) }];
+          : [{ path: wireCaptureBundleFile(channel), text: toRecordedJsonText(capture) }];
       }),
-      { path: BACKEND_CASSETTE_FILE, text: toJsonText(clean.backend) },
+      { path: BACKEND_CASSETTE_FILE, text: toRecordedJsonText(clean.backend) },
       ...(clean.dashboard === null
         ? []
-        : [{ path: DASHBOARD_CASSETTE_FILE, text: toJsonText(clean.dashboard) }]),
-      { path: 'trace.json', text: toJsonText(trace) },
-      { path: VERDICT_FILE, text: toJsonText(verdict) },
+        : [{ path: DASHBOARD_CASSETTE_FILE, text: toRecordedJsonText(clean.dashboard) }]),
+      { path: 'trace.json', text: toRecordedJsonText(trace) },
+      { path: VERDICT_FILE, text: toRecordedJsonText(verdict) },
     ].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 
     const manifest: Manifest = {
@@ -928,7 +935,7 @@ export const prepareRegrade = (
       firstAttempt: clean.verdict.firstAttempt,
       recovered: clean.verdict.recovered,
     };
-    const verdictText = toJsonText(verdict);
+    const verdictText = toRecordedJsonText(verdict);
     const {
       lastLiveVerdict: _before,
       regradedAt: _earlier,

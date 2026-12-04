@@ -1,18 +1,1 @@
-{
-  "events": [
-    {
-      "type": "tool",
-      "turn": 1,
-      "callId": "run-file-1",
-      "name": "shell",
-      "arguments": {
-        "command": "composio run --file /private/tmp/first-task-OYhc4F/work/first-task-run.ts"
-      },
-      "outcome": "executed",
-      "exitCode": 0,
-      "result": "first-task-run-ok\n\nRUN_LOG_FILE=/private/tmp/first-task-OYhc4F/tmp/composio-run-artifacts-xEoBSm/run.log",
-      "resultBytes": 104,
-      "ms": 3742
-    }
-  ]
-}
+{"events":[{"type":"tool","turn":1,"callId":"run-file-1","name":"shell","arguments":{"command":"composio run --file /private/tmp/first-task-OYhc4F/work/first-task-run.ts"},"outcome":"executed","exitCode":0,"result":"first-task-run-ok\n\nRUN_LOG_FILE=/private/tmp/first-task-OYhc4F/tmp/composio-run-artifacts-xEoBSm/run.log","resultBytes":104,"ms":3742}]}
