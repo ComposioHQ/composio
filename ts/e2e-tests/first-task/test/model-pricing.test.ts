@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { firstTaskConfig } from '../src/config';
 import { costOf, NO_COST, sumCosts } from '../src/model/pricing';
-import { modelLabelled, modelOf } from './fixtures/model/support';
+import { modelOf } from './fixtures/model/support';
+import { UNLISTED_TERRA } from './unresolved-models';
 
 describe('costOf', () => {
   test('a reported cost wins over the price table', () => {
@@ -31,7 +32,7 @@ describe('costOf', () => {
   });
 
   test('a model with no price has no cost', () => {
-    const model = modelLabelled('gpt-6.2-terra');
+    const model = UNLISTED_TERRA;
     expect(model.price).toBeNull();
     expect(costOf({ inputTokens: 1000, outputTokens: 1000 }, model)).toEqual(NO_COST);
   });

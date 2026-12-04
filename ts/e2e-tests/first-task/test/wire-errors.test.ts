@@ -13,13 +13,13 @@ import {
   json,
   lookupTool,
   modelClient,
-  modelLabelled,
   modelOf,
   startStub,
   type Stub,
   type StubRequest,
   stubSource,
 } from './fixtures/model/support';
+import { UNLISTED_TERRA } from './unresolved-models';
 
 const OK = {
   id: 'msg_1',
@@ -160,7 +160,7 @@ describe('status mapping', () => {
   });
 
   test('a model with no catalog ID is model-not-found and nothing is sent', async () => {
-    const unresolved = modelLabelled('gpt-6.2-terra');
+    const unresolved = UNLISTED_TERRA;
     expect(unresolved.catalogId).toBeNull();
     const { error, attempts } = await failure(() => json(OK), {}, unresolved);
     expect(error.kind).toBe('model-not-found');

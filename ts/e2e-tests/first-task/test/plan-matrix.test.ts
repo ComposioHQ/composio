@@ -17,6 +17,7 @@ import {
 } from '../src/plan';
 import { RUN_CASES } from '../src/run/cells';
 import { cellOf } from './run-support';
+import { UNRESOLVED_CONFIG } from './unresolved-models';
 
 const SHARED: CaseDescriptor = { id: 'hn-research', split: 'dev', needsModel: true };
 
@@ -47,8 +48,8 @@ describe('planMatrix', () => {
       sdk: 33,
       host: 17,
       other: 0,
-      blocked: 9,
-      runnable: 41,
+      blocked: 0,
+      runnable: 50,
     });
     expect(plan.cells).toHaveLength(50);
     expect(new Set(plan.cells.map(cell => cell.rowId)).size).toBe(50);
@@ -87,6 +88,9 @@ describe('planMatrix', () => {
   });
 
   test('a model without a catalog ID stays in the plan, blocked with the config reason', () => {
+    // The live config resolves every model; this one leaves gpt-6.2-terra and kimi-3.1 unresolved.
+    const plan = planMatrix([SHARED], { config: UNRESOLVED_CONFIG });
+    expect(plan.totals).toMatchObject({ cells: 50, blocked: 9, runnable: 41 });
     const terra = plan.cells.filter(cell => cell.model?.label === 'gpt-6.2-terra');
     const kimi = plan.cells.filter(cell => cell.model?.label === 'kimi-3.1');
     expect(terra).toHaveLength(5);
@@ -242,16 +246,37 @@ describe('estimateCost', () => {
     expect(estimate.unpriced).toEqual([]);
   });
 
-  test('the whole matrix: summed per provider and in total, unpriced cells listed', () => {
+  test('the whole matrix: summed per provider and in total', () => {
     const plan = planMatrix([SHARED]);
     const estimate = estimateCost(plan, { assumptions: ASSUMPTIONS, projectTrials: [1, 3] });
+    // Every model is priced: input prices sum to 25.903 and output prices to 134.3.
+    // SDK: 3 × (7000 × 25.903e-6 + 400 × 134.3e-6) = 0.705123.
+    // Host, weighted by conditions: 27000 × 43.003e-6 + 1200 × 219.8e-6 = 1.424841.
+    // Judge: 50 runnable cells × 0.006 = 0.3.
+    expect(estimate.cells).toHaveLength(50);
+    expect(estimate.judge.gradedCells).toBe(50);
+    expect(estimate.total).toBeCloseTo(0.705123 + 1.424841 + 0.3, 10);
+    expect(estimate.unpriced).toEqual([]);
+    expect(estimate.atTrials.map(entry => entry.trials)).toEqual([1, 3]);
+    expect(estimate.budget.withinBatchBudget).toBe(true);
+    expect(estimate.budget.cellsOverCellBudget).toEqual([]);
+  });
+
+  test('unresolved models: their cells are listed as unpriced and left out of the total', () => {
+    const config = UNRESOLVED_CONFIG;
+    const plan = planMatrix([SHARED], { config });
+    const estimate = estimateCost(plan, {
+      config,
+      assumptions: ASSUMPTIONS,
+      projectTrials: [1, 3],
+    });
     // Anthropic input prices sum to 6.1 and output prices to 30.5 over haiku, sonnet and opus.
     // SDK: 3 entry points × (7000 × 6.1e-6 + 400 × 30.5e-6) = 3 × 0.0549 = 0.1647.
     // Host: 2 conditions × (27000 × 6.1e-6 + 1200 × 30.5e-6) = 2 × 0.2013 = 0.4026.
     const anthropic = estimate.perProvider.find(entry => entry.provider === 'anthropic');
     expect(anthropic?.cells).toBe(15);
     expect(anthropic?.cost).toBeCloseTo(0.5673, 10);
-    // All priced models: input prices sum to 24.65 and output prices to 120.5.
+    // The priced models: input prices sum to 24.65 and output prices to 120.5.
     // SDK: 3 × (7000 × 24.65e-6 + 400 × 120.5e-6) = 0.66225.
     // Host, weighted by conditions: 27000 × 40.75e-6 + 1200 × 201e-6 = 1.34145.
     // Judge: 41 runnable cells × 0.006 = 0.246.
@@ -311,9 +336,19 @@ describe('estimateCost', () => {
     );
   });
 
-  test('the printed estimate names the total, the unpriced cells and the projection', () => {
+  test('the printed estimate names the total and the projection', () => {
     const plan = planMatrix([SHARED]);
     const text = renderCostEstimate(plan, estimateCost(plan, { assumptions: ASSUMPTIONS }));
+    expect(text).toContain('Planned cells: 50 (SDK 33, host 17, other 0); blocked by config: 0');
+    expect(text).toContain('total: USD 2.4300 of a USD 60.0000 batch budget');
+    expect(text).toContain('Unpriced cells (cost unknown, not counted): none');
+    expect(text).toContain('3 -> USD 7.2899');
+  });
+
+  test('the printed estimate names the cells the config blocks as unpriced', () => {
+    const config = UNRESOLVED_CONFIG;
+    const plan = planMatrix([SHARED], { config });
+    const text = renderCostEstimate(plan, estimateCost(plan, { config, assumptions: ASSUMPTIONS }));
     expect(text).toContain('Planned cells: 50 (SDK 33, host 17, other 0); blocked by config: 9');
     expect(text).toContain('total: USD 2.2497 of a USD 60.0000 batch budget');
     expect(text).toContain('Expected cost (assumptions, not measurements):');
