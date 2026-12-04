@@ -634,17 +634,17 @@ export const replayHostRow = (
         dependencies,
       };
     }
+    // The tools a host offers its model are the host's own, and its prompts describe the
+    // platform it runs on (Claude Code's tool text differs between macOS and Linux). The pinned
+    // host version is what guards them, so a drift is noted on the row and does not make the
+    // bundle stale the way a changed SDK tool schema does.
     const toolDrift = [...models.llm.toolDrift, ...models.judge.toolDrift];
-    const drift =
-      mismatch === null && toolDrift.length > 0
-        ? `tool-schema-changed: the tool definitions the host sends differ from the recorded ones (${toolDrift.join(', ')})`
-        : null;
     const differences = graded
       ? verdictDifferences(bundle.verdict, { turns: row.turns })
       : ['the replay produced no verdict'];
     const equalsLive = differences.length === 0;
     const diverged =
-      mismatch === null && drift === null && !equalsLive
+      mismatch === null && !equalsLive
         ? `the replayed verdict differs from the last live verdict (${manifest.lastLiveVerdict.status}, recorded ${manifest.recordedAt}): ${differences.join('; ')}`
         : null;
     const reproducedFailure =
@@ -655,14 +655,8 @@ export const replayHostRow = (
             .join('; ')}`
         : undefined;
     const status: Row['status'] =
-      mismatch !== null
-        ? 'failed'
-        : drift !== null
-          ? 'stale'
-          : diverged !== null
-            ? 'failed'
-            : row.status;
-    const statusDetail = mismatch ?? drift ?? diverged ?? reproducedFailure ?? row.statusDetail;
+      mismatch !== null ? 'failed' : diverged !== null ? 'failed' : row.status;
+    const statusDetail = mismatch ?? diverged ?? reproducedFailure ?? row.statusDetail;
     return {
       ...row,
       status,
@@ -676,6 +670,7 @@ export const replayHostRow = (
         ...recordingFacts,
         [REPRODUCED_ARTIFACT]: String(equalsLive),
         replayIssues: String(issues.length),
+        ...(toolDrift.length === 0 ? {} : { hostToolDrift: toolDrift.join(', ') }),
         ...wireCaptureArtifact(models),
       },
     };
