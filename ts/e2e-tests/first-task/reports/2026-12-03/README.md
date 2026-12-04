@@ -1,5 +1,8 @@
 # First results: 2026-12-03
 
+> The cells this report lists as blocked have since run. The full matrix is in
+> [2026-12-04](../2026-12-04/README.md).
+
 The first live batch of the first-task suite and the keyless replay of what it recorded.
 Every figure here comes from the files beside it; nothing is retyped from memory.
 

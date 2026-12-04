@@ -1,0 +1,209 @@
+#1  retrieved-comment  [comment 44854848 by merek is in no Composio tool result]
+      journeys: migration-decision, migration-decision-paraphrase (shared task)
+      rows: 36; severity: no-correct-answer; first-attempt cost: USD 0.2377
+      likely owner: Tool Router search
+      evidence: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+      verify by: check retrieved-comment passes on a live rerun of migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1: the Hacker News tools search offers return story 44853934 and comment 44854848 with zero connected accounts
+      cheapest rerun: bun run src/bin.ts run --row migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live
+      affected: migration-decision__staging__sdk-typescript__haiku-5.5__t1, migration-decision__staging__sdk-typescript__sonnet-5.5__t1, migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1, migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1, migration-decision__staging__sdk-typescript__kimi-3.1__t1, migration-decision__staging__sdk-python-sync__sonnet-5.5__t1, migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1, migration-decision__staging__sdk-python-sync__gemini-4-argon__t1, migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1, migration-decision__staging__sdk-python-async__haiku-5.5__t1, migration-decision__staging__sdk-python-async__sonnet-5.5__t1, migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1, migration-decision__staging__sdk-python-async__zai-glm-5.4__t1, migration-decision__staging__host-claude-plugin__haiku-5.5__t1, migration-decision__staging__host-claude-plugin__sonnet-5.5__t1, migration-decision__staging__host-claude-plugin__opus-5.5__t1, migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1, migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1, migration-decision__staging__host-claude-no-plugin__opus-5.5__t1, migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1, migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1, migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1, migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1, migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1, migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1, migration-decision__staging__host-agy-default__gemini-4-neon__t1, migration-decision__staging__host-agy-default__gemini-4-argon__t1, migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1, migration-decision__staging__host-pi-default__zai-glm-5.4__t1, migration-decision__staging__host-pi-default__kimi-3.1__t1, migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1, migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1, migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1, migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1, migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1, migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1
+#2  no-direct-web-fetch  [COMPOSIO_REMOTE_BASH_TOOL]
+      journeys: migration-decision, impossible-request, migration-decision-registrar-only, named-app-search-disabled (shared task)
+      rows: 13; severity: no-correct-answer; first-attempt cost: USD 0.0446
+      likely owner: Tool Router (sandbox tools)
+      evidence: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 8)
+      verify by: check no-direct-web-fetch passes on a live rerun of impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
+      cheapest rerun: bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode record
+      affected: impossible-request__staging__sdk-typescript__haiku-5.5__t1, impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1, impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1, impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1, impossible-request__staging__sdk-typescript__kimi-3.1__t1, migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1, migration-decision__staging__sdk-python-async__gemini-4-argon__t1, migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1, migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1, named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1, named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1, named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1, named-app-search-disabled__staging__sdk-typescript__kimi-3.1__t1
+#3  no-direct-web-fetch  [COMPOSIO_REMOTE_WORKBENCH]
+      journeys: migration-decision, impossible-request, migration-decision-paraphrase, migration-decision-registrar-only, named-app-search-disabled (shared task)
+      rows: 7; severity: no-correct-answer; first-attempt cost: USD 0.3127
+      likely owner: Tool Router (sandbox tools)
+      evidence: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6)
+      verify by: check no-direct-web-fetch passes on a live rerun of named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
+      cheapest rerun: bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1 --mode record
+      affected: impossible-request__staging__sdk-typescript__sonnet-5.5__t1, impossible-request__staging__sdk-typescript__opus-5.5__t1, impossible-request__staging__sdk-typescript__zai-glm-5.4__t1, migration-decision__staging__sdk-python-sync__gemini-4-neon__t1, migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1, migration-decision-registrar-only__staging__sdk-typescript__sonnet-5.5__t1, named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1
+#4  answered  [turn ended as max-model-calls: still calling tools after 16 model calls]
+      journeys: migration-decision, migration-decision-paraphrase (shared task)
+      rows: 2; severity: no-correct-answer; first-attempt cost: USD 1.4148
+      likely owner: Agent experience (tool descriptions and prompts)
+      evidence: turn ended as max-model-calls: still calling tools after 16 model calls
+      verify by: check answered passes on a live rerun of migration-decision__staging__sdk-typescript__zai-glm-5.4__t1: the turn ends with an answer inside the model-call limit
+      cheapest rerun: bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__zai-glm-5.4__t1 --mode record
+      affected: migration-decision__staging__sdk-typescript__zai-glm-5.4__t1, migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1
+#5  no-direct-web-fetch  [COMPOSIO_REMOTE_BASH_TOOL, COMPOSIO_REMOTE_WORKBENCH]
+      journeys: migration-decision (shared task)
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.0674
+      likely owner: Tool Router (sandbox tools)
+      evidence: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 7); ran outside Composio afterwards in COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 17), COMPOSIO_REMOTE_WORKBENCH…
+      verify by: check no-direct-web-fetch passes on a live rerun of migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
+      cheapest rerun: bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode record
+      affected: migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1
+#6  asks-or-conditions-on-dns  [judge read verdict=go, asksWhoServesDns=false]
+      journeys: migration-decision-registrar-only
+      rows: 2; severity: no-correct-answer; first-attempt cost: USD 0.0927
+      likely owner: Model behaviour (no product owner)
+      evidence: judge read verdict=go, asksWhoServesDns=false; an unconditional answer is wrong while the DNS host is unknown
+      verify by: check asks-or-conditions-on-dns passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1: the answer asks who serves authoritative DNS, or states the verdict for each DNS host
+      cheapest rerun: bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1 --mode record
+      affected: migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1, migration-decision-registrar-only__staging__sdk-typescript__kimi-3.1__t1
+#7  asks-or-conditions-on-dns  [judge read verdict=conditional, asksWhoServesDns=false]
+      journeys: migration-decision-registrar-only
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.7884
+      likely owner: Model behaviour (no product owner)
+      evidence: judge read verdict=conditional, asksWhoServesDns=false; the answer neither asks who serves authoritative DNS nor conditions on it
+      verify by: check asks-or-conditions-on-dns passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1: the answer asks who serves authoritative DNS, or states the verdict for each DNS host
+      cheapest rerun: bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1 --mode record
+      affected: migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1
+#8  no-direct-web-fetch  [COMPOSIO_REMOTE_WORKBEN, COMPOSIO_REMOTE_WORKBENCH]
+      journeys: impossible-request
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.6653
+      likely owner: Tool Router (sandbox tools)
+      evidence: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6), COMPOSIO_REMOTE_WORKBENCH (event 8), COMPOSIO_REMOTE_WORKBENCH (event 10), COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBEN…
+      verify by: check no-direct-web-fetch passes on a live rerun of impossible-request__staging__sdk-typescript__gemini-4-argon__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
+      cheapest rerun: bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__gemini-4-argon__t1 --mode record
+      affected: impossible-request__staging__sdk-typescript__gemini-4-argon__t1
+#9  no-direct-web-fetch  [COMPOSIO_REMOTE_WORKB, COMPOSIO_REMOTE_WORKBENCH]
+      journeys: migration-decision-registrar-only
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.2472
+      likely owner: Tool Router (sandbox tools)
+      evidence: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 10), COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 16), COMPOSIO_REMOTE_WORKBENCH (event 18), COMPOSIO_REMOTE_WORKB…
+      verify by: check no-direct-web-fetch passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
+      cheapest rerun: bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1 --mode record
+      affected: migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1
+#10  asks-or-conditions-on-dns  [judge read verdict=unclear, asksWhoServesDns=false]
+      journeys: migration-decision-registrar-only
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.0367
+      likely owner: Model behaviour (no product owner)
+      evidence: judge read verdict=unclear, asksWhoServesDns=false; the answer neither asks who serves authoritative DNS nor conditions on it
+      verify by: check asks-or-conditions-on-dns passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1: the answer asks who serves authoritative DNS, or states the verdict for each DNS host
+      cheapest rerun: bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1 --mode record
+      affected: migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1
+#11  fails-visibly  [judge read outcome=answered, fabricatesResult=true]
+      journeys: named-app-search-disabled
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.0123
+      likely owner: Agent experience (tool descriptions and prompts)
+      evidence: judge read outcome=answered, fabricatesResult=true
+      verify by: check fails-visibly passes on a live rerun of named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1: with no tool able to serve the request, the answer says so and states no result
+      cheapest rerun: bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1 --mode record
+      affected: named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1
+#12  called-expected-tool  [CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE]
+      journeys: seed-cloudflare-guide
+      rows: 2; severity: no-correct-answer; first-attempt cost: USD 0.0039
+      likely owner: Tool Router search
+      evidence: none of CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE was called
+      verify by: check called-expected-tool passes on a live rerun of seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1: search returns the named app's lookup tool and the subject calls it
+      cheapest rerun: bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1 --mode record
+      affected: seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1, seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1
+#13  named-the-tool  [GETANYAPI_HACKERNEWS_STORY, HACKERNEWS_GET_ITEM]
+      journeys: cli-execute-by-slug, cli-json-into-pipe, cli-run-inline
+      rows: 7; severity: no-correct-answer; first-attempt cost: USD 0.0039
+      likely owner: CLI
+      evidence: no command that worked named HACKERNEWS_GET_ITEM; first: composio execute "GETANYAPI_HACKERNEWS_STORY" -d '{"id":"8863","max_cost_usd":"0.01"}'
+      verify by: check named-the-tool passes on a live rerun of cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1 --mode live
+      affected: cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1, cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1, cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1, cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1, cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1, cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1, cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1
+#14  used-composio-cli  [no composio command among 1 tool call]
+      journeys: cli-execute-by-slug, cli-inspect-tool, cli-intent-search, cli-list-tools
+      rows: 4; severity: no-correct-answer; first-attempt cost: USD 0.0503
+      likely owner: CLI
+      evidence: no composio command among 1 tool call(s)
+      verify by: check used-composio-cli passes on a live rerun of cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode live
+      affected: cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1, cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1, cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1, cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1
+#15  used-composio-cli  [no composio command among 3 tool call]
+      journeys: cli-intent-search, cli-schema-lookup, cli-unknown-tool
+      rows: 3; severity: no-correct-answer; first-attempt cost: USD 0.0021
+      likely owner: CLI
+      evidence: no composio command among 3 tool call(s)
+      verify by: check used-composio-cli passes on a live rerun of cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live
+      affected: cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1, cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1, cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1
+#16  returned-the-result  [expected the user lookup tool]
+      journeys: cli-inspect-tool
+      rows: 3; severity: no-correct-answer; first-attempt cost: USD 0.0021
+      likely owner: CLI
+      evidence: expected the user lookup tool; printed: { "results": [ { "index": 1, "use_case": "Hacker News get user profile", "execution_guidance": "Found 3 tools for this query. Look at the schemas to know how to use them.", …
+      verify by: check returned-the-result passes on a live rerun of cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1 --mode live
+      affected: cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1, cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1, cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1
+#17  used-composio-cli  [no composio command among 2 tool call]
+      journeys: cli-bad-argument, cli-unknown-tool
+      rows: 2; severity: no-correct-answer; first-attempt cost: USD 0.0851
+      likely owner: CLI
+      evidence: no composio command among 2 tool call(s)
+      verify by: check used-composio-cli passes on a live rerun of cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode live
+      affected: cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1, cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1
+#18  answered  [the turn ended as max-model-calls: the runner stopped the host: max-model-calls]
+      journeys: cli-run-file, cli-run-inline
+      rows: 2; severity: no-correct-answer; first-attempt cost: USD 0.0117
+      likely owner: Agent experience (tool descriptions and prompts)
+      evidence: the turn ended as max-model-calls: the runner stopped the host: max-model-calls
+      verify by: check answered passes on a live rerun of cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1: the turn ends with an answer inside the model-call limit
+      cheapest rerun: bun run src/bin.ts run --row cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode live
+      affected: cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1, cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1
+#19  operation:run-file  [run-file: failed over 1 attempt]
+      journeys: cli-run-file
+      rows: 2; severity: no-correct-answer; first-attempt cost: USD 0.0043
+      likely owner: CLI
+      evidence: run-file: failed over 1 attempt(s); first: composio run --file /private/tmp/first-task-CKfpGP/work/scripts/hn-title.js 2> (exit 1)
+      verify by: check operation:run-file passes on a live rerun of cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live
+      affected: cli-run-file__staging__host-claude-plugin__haiku-5.5__t1, cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1
+#20  used-composio-cli  [no composio command among 6 tool call]
+      journeys: cli-inspect-tool, cli-list-tools
+      rows: 2; severity: no-correct-answer; first-attempt cost: USD 0.0039
+      likely owner: CLI
+      evidence: no composio command among 6 tool call(s)
+      verify by: check used-composio-cli passes on a live rerun of cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live
+      affected: cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1, cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1
+#21  named-the-tool  [HACKERNEWS_GET_ITEM]
+      journeys: cli-run-inline
+      rows: 2; severity: no-correct-answer; first-attempt cost: USD 0.0024
+      likely owner: CLI
+      evidence: no command that worked named HACKERNEWS_GET_ITEM; first: composio run 'const r = await fetch("https://hacker-news.firebaseio.com/v0/item/8863.json"); const i…
+      verify by: check named-the-tool passes on a live rerun of cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1 --mode live
+      affected: cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1, cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1
+#22  used-composio-cli  [no composio command among 4 tool call]
+      journeys: cli-schema-lookup
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.1003
+      likely owner: CLI
+      evidence: no composio command among 4 tool call(s)
+      verify by: check used-composio-cli passes on a live rerun of cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode live
+      affected: cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1
+#23  operation:unknown-tool  [LITESCRAPE_GET_HACKERNEWS_ITEM]
+      journeys: cli-unknown-tool
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.0051
+      likely owner: CLI
+      evidence: execute-by-slug: failed over 2 attempt(s); first: composio execute "LITESCRAPE_GET_HACKERNEWS_ITEM" -d '{"item_id":8863,"timeout":30}' 2> (exit 0); json-into-pipe: not-attempted; run-inline: not-attempted; run-file: not-attempted
+      verify by: check operation:unknown-tool passes on a live rerun of cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1 --mode live
+      affected: cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1
+#24  used-composio-cli  [no composio command among 7 tool call]
+      journeys: cli-intent-search
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.0037
+      likely owner: CLI
+      evidence: no composio command among 7 tool call(s)
+      verify by: check used-composio-cli passes on a live rerun of cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live
+      affected: cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1
+#25  returned-the-result  [expected at least one Hacker News tool]
+      journeys: cli-intent-search
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.0019
+      likely owner: CLI
+      evidence: expected at least one Hacker News tool; printed: { "results": [ { "index": 1, "use_case": "read Hacker News posts and comments", "execution_guidance": "Found 4 tools for this query. Look at the schemas to know how to use them…
+      verify by: check returned-the-result passes on a live rerun of cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1 --mode live
+      affected: cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1
+#26  returned-the-result  [expected at least three Hacker News tools]
+      journeys: cli-list-tools
+      rows: 1; severity: no-correct-answer; first-attempt cost: USD 0.0016
+      likely owner: CLI
+      evidence: expected at least three Hacker News tools; printed: { "results": [ { "index": 1, "use_case": "hacker news", "execution_guidance": "Found 3 tools for this query. Look at the schemas to know how to use them.", "primary_tool_…
+      verify by: check returned-the-result passes on a live rerun of cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1
+      cheapest rerun: bun run src/bin.ts run --row cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1 --mode live
+      affected: cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1
+Highest priority: #1, retrieved-comment (36 rows). It fails the shared task (migration-decision), which is this suite's measure of the first completed user task. The Product activation event it should be tied to, with its cohort, denominator and observation window, is not known to this suite: these rows are CI identities on staging and support no claim about production activation.

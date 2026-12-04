@@ -1,0 +1,46 @@
+{
+  "rowId": "cli-identity__staging__cli-direct__no-model__t1",
+  "batchId": "2026-12-04-live-cli-2",
+  "mode": "live",
+  "repoSha": "7d125a87ec7fa56123d80face203784d782b934d",
+  "case": {
+    "id": "cli-identity",
+    "title": "Say which Composio account this machine is signed in to",
+    "sourceHash": "b70ad9a7ec15b325",
+    "session": {
+      "toolkits": null,
+      "search": true
+    }
+  },
+  "surface": {
+    "kind": "cli-direct"
+  },
+  "model": null,
+  "sessionTools": [],
+  "artifacts": {
+    "cliReleaseTag": "@composio/cli@0.6.5",
+    "cliVersion": "0.6.5",
+    "cliInstallCommand": "curl -fsSL https://composio.dev/install | COMPOSIO_INSTALL_PLUGINS=0 sh -s -- @composio/cli@0.6.5",
+    "cliBinaryMatchesRelease": "true",
+    "homeLayoutOf": "claude"
+  },
+  "trace": {
+    "events": [
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "identity-1",
+        "name": "shell",
+        "arguments": {
+          "command": "composio whoami"
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "output withheld: this command prints the credential",
+        "resultBytes": 129,
+        "ms": 587
+      }
+    ]
+  },
+  "verdict": null
+}
