@@ -66,6 +66,7 @@ type CoveredDetailKeys =
   | 'fields'
   | 'proxy'
   | 'auth_hint_url'
+  | 'all_scopes'
   | 'required_scopes'
   | 'is_connection_revoke_supported'
   | 'deprecated_auth_provider_details';
@@ -97,6 +98,7 @@ type MissingOnDetail = Exclude<
   | 'fields'
   | 'proxy'
   | 'authHintUrl'
+  | 'allScopes'
   | 'requiredScopes'
   | 'isConnectionRevokeSupported',
   keyof ToolkitAuthConfigDetails

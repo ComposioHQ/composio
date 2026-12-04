@@ -208,7 +208,7 @@ export const mockConnectedAccountResources = (
 
         if (params?.user_ids && params.user_ids.length > 0) {
           const userIds = new Set(params.user_ids);
-          results = results.filter(item => userIds.has(item.user_id));
+          results = results.filter(item => item.user_id !== undefined && userIds.has(item.user_id));
         }
 
         if (params?.statuses && params.statuses.length > 0) {

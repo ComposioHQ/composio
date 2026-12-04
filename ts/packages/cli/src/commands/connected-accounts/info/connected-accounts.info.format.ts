@@ -25,7 +25,7 @@ export function formatConnectedAccountInfo(item: ConnectedAccountItem): string {
   }
 
   lines.push(`${bold('Toolkit:')} ${item.toolkit.slug}`);
-  lines.push(`${bold('User Id:')} ${item.user_id}`);
+  lines.push(`${bold('User Id:')} ${item.user_id ?? '-'}`);
   lines.push(
     `${bold('Auth Config:')} ${redact({ value: item.auth_config.id, prefix: 'ac_' })} (${item.auth_config.auth_scheme})`
   );

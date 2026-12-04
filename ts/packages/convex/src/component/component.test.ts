@@ -368,7 +368,7 @@ describe('connections', () => {
   });
 });
 
-describe('connection sync and lifecycle', () => {
+describe('connection ownership', () => {
   test('syncConnection trusts the API and rejects another user', async () => {
     mockComposio({
       'GET /api/v3.1/connected_accounts/ca_1': () => ({
@@ -395,6 +395,37 @@ describe('connection sync and lifecycle', () => {
     expect(await t.query(api.connections.listConnections, { userId: 'u1' })).toHaveLength(1);
   });
 
+  test('syncConnection verifies ownership when the API omits user_id', async () => {
+    const account = { ...connectedAccountFixture('ca_shared', 'owner'), user_id: undefined };
+    const calls = mockComposio({
+      'GET /api/v3.1/connected_accounts/ca_shared': () => ({ body: account }),
+      'GET /api/v3.1/connected_accounts': call => ({
+        body: { items: call.query.get('user_ids') === 'owner' ? [account] : [] },
+      }),
+    });
+    const t = setup();
+    const sync = (userId: string) =>
+      t.action(api.connections.syncConnection, {
+        ...credentials,
+        userId,
+        connectedAccountId: account.id,
+      });
+
+    await expect(sync('other')).rejects.toThrow(/different user/);
+    await expect(sync('owner,other')).rejects.toThrow(/single user ID/);
+    await expect(sync('owner')).resolves.toMatchObject({
+      userId: 'owner',
+      connectedAccountId: account.id,
+    });
+    expect(Object.fromEntries(calls.at(-1)!.query)).toMatchObject({
+      user_ids: 'owner',
+      connected_account_ids: account.id,
+      account_type: 'ALL',
+    });
+  });
+});
+
+describe('connection sync and lifecycle', () => {
   test('syncUserConnections reconciles private and shared accounts', async () => {
     const calls = mockComposio({
       'GET /api/v3.1/connected_accounts': call => ({
@@ -405,6 +436,7 @@ describe('connection sync and lifecycle', () => {
                   ? [
                       {
                         ...connectedAccountFixture('ca_shared', 'u1'),
+                        user_id: undefined,
                         experimental: { account_type: 'SHARED' },
                       },
                     ]
