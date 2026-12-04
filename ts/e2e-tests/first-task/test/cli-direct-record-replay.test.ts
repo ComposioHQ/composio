@@ -269,8 +269,8 @@ beforeAll(async () => {
   recorded = await record(fixtures);
 });
 
-afterAll(() => {
-  server?.stop(true);
+afterAll(async () => {
+  await server?.stop(true);
   rmSync(scratch, { recursive: true, force: true });
   rmSync(`${hostsCacheRoot}/${LAYOUT_CELL}`, { recursive: true, force: true });
 });
@@ -355,7 +355,7 @@ describe('recording a cli-direct cell', () => {
 
 describe('replaying a cli-direct cell', () => {
   test('reproduces the live verdict with a placeholder key, the stand-in staging gone', async () => {
-    server?.stop(true);
+    await server?.stop(true);
     const before = readFileSync(keyLog, 'utf8').length;
     const row = await replay(fixtures);
     expect(row).toMatchObject({
