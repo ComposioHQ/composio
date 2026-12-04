@@ -320,6 +320,7 @@ When credentials expire or rotate, update them in place without recreating the c
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 from composio.client.types import connected_account_patch_params
 
 connection: connected_account_patch_params.Connection = {
@@ -378,6 +379,7 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/connected_accounts/ca_your_c
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 from composio.client.types import connected_account_patch_params
 
 connection: connected_account_patch_params.Connection = {
@@ -436,6 +438,7 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/connected_accounts/ca_your_c
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 from composio.client.types import connected_account_patch_params
 
 connection: connected_account_patch_params.Connection = {
@@ -499,6 +502,7 @@ Pass the auth config or connection ID when creating a session:
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 session = await composio.create(
     user_id="user_123",
     auth_configs={"gmail": "ac_your_auth_config"},

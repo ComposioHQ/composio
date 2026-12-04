@@ -363,3 +363,28 @@ def test_async_reference_examples_reject_changed_docstring():
         generate_docs.async_reference_example(
             "ConnectedAccounts", "refresh", "changed()"
         )
+
+
+@pytest.mark.parametrize(
+    "example",
+    [
+        "print('ok')\n ```\n<img src='x' />",
+        "print('ok')\n  ```\n<Component />",
+        "print('ok')\n   ~~~\n<Component />",
+        "this is invalid Python!",
+    ],
+)
+def test_async_reference_rejects_broken_fences_and_python(
+    tmp_path, monkeypatch, example
+):
+    import hashlib
+
+    generate_docs = load_generate_docs_module()
+    monkeypatch.setattr(generate_docs, "SCRIPT_DIR", tmp_path)
+    code = "print('sync')"
+    digest = hashlib.sha256(code.encode()).hexdigest()
+    (tmp_path / "async-reference-examples.md").write_text(
+        f"## Tools.get\n\n<!-- sync-sha256: {digest} -->\n\n```python\n{example}\n```\n"
+    )
+    with pytest.raises((ValueError, SyntaxError)):
+        generate_docs.async_reference_example("Tools", "get", code)

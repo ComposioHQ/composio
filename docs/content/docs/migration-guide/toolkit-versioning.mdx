@@ -133,6 +133,7 @@ const composio = new Composio({
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 # Specify version directly in execute call
 result = await composio.tools.execute(
     "GITHUB_LIST_STARGAZERS",
@@ -215,6 +216,7 @@ During migration, you can temporarily skip version checks (not recommended for p
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 result = await composio.tools.execute(
     "GITHUB_CREATE_AN_ISSUE",
     arguments={"owner": "composio", "repo": "composio", "title": "Bug report"},

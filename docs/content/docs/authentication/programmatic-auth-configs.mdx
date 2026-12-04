@@ -203,6 +203,7 @@ Toolkits that use API keys, bearer tokens, basic auth, or no auth follow the sam
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 auth_config = await composio.auth_configs.create(
     toolkit="perplexityai",
     options={
@@ -262,6 +263,7 @@ Creating an auth config does not change which credentials a session uses. Pass t
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the Notion example's async with block above.
 session = await composio.sessions.create(
     user_id="user_123",
     auth_configs={"notion": auth_config.id},
@@ -312,6 +314,7 @@ Filter auth configs by name or ID with `search` in either SDK or the API. Disabl
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 configs = await composio.auth_configs.list(search="github", show_disabled=True)
 
 for config in configs.items:
@@ -362,6 +365,7 @@ Different schemes need different credential fields. To build the `credentials` o
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 fields = await composio.toolkits.get_auth_config_creation_fields(
     toolkit="notion",
     auth_scheme="OAUTH2",

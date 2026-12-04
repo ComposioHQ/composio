@@ -10,6 +10,7 @@ Run: cd python && uv run --frozen --only-group docs-reference python scripts/gen
 
 from __future__ import annotations
 
+import ast
 import hashlib
 import json
 import re
@@ -536,7 +537,9 @@ def async_reference_example(class_name: str, method_name: str, code: str) -> str
         raise ValueError(
             f"Review the changed sync example and update {key} in scripts/async-reference-examples.md"
         )
-    return example
+    normalized = normalize_example(f"```python\n{example}\n```")["code"]
+    ast.parse(normalized)
+    return normalized
 
 
 def generate_class_mdx(

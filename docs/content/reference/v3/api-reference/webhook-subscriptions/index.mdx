@@ -142,34 +142,41 @@ Route on `type` to handle expiry alongside trigger events:
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
-import asyncio
+from contextlib import asynccontextmanager
 from composio import AsyncComposio, WebhookEventType
+from fastapi import FastAPI, Request
 
 
-async def main():
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     async with AsyncComposio() as composio:
-        @app.post("/webhook")
-        async def webhook_handler(request: Request):
-            payload = await request.json()
-            event_type = payload.get("type")
-
-            if event_type == WebhookEventType.CONNECTION_EXPIRED:
-                account_id = payload["data"]["id"]
-                toolkit = payload["data"]["toolkit"]["slug"]
-
-                # Look up the user and send them a re-auth link
-                session = await composio.create(user_id=lookup_user(account_id))
-                connection_request = await session.authorize(toolkit)
-                notify_user(connection_request.redirect_url)
-
-            elif event_type == WebhookEventType.TRIGGER_MESSAGE:
-                # Handle trigger events
-                pass
-
-            return {"status": "ok"}
+        app.state.composio = composio
+        yield
 
 
-asyncio.run(main())
+app = FastAPI(lifespan=lifespan)
+
+
+@app.post("/webhook")
+async def webhook_handler(request: Request):
+    composio = request.app.state.composio
+    payload = await request.json()
+    event_type = payload.get("type")
+
+    if event_type == WebhookEventType.CONNECTION_EXPIRED:
+        account_id = payload["data"]["id"]
+        toolkit = payload["data"]["toolkit"]["slug"]
+
+        # Look up the user and send them a re-auth link
+        session = await composio.create(user_id=lookup_user(account_id))
+        connection_request = await session.authorize(toolkit)
+        notify_user(connection_request.redirect_url)
+
+    elif event_type == WebhookEventType.TRIGGER_MESSAGE:
+        # Handle trigger events
+        pass
+
+    return {"status": "ok"}
 ```
 </Tab>
 <Tab value="Sync">

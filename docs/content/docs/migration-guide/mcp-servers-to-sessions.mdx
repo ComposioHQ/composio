@@ -193,6 +193,7 @@ For consumer connections, use `https://connect.composio.dev/mcp`, not this URL.
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 # Before: https://backend.composio.dev/v3/mcp/<SERVER_ID>?user_id=<USER_ID>
 # After:
 mcp_url = session.mcp.url
@@ -242,6 +243,7 @@ preset**. This preloads exactly the tools you enable and turns meta-tools off.
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 from composio import AsyncComposio, SESSION_PRESET_DIRECT_TOOLS
 
 session = await composio.create(
@@ -325,6 +327,7 @@ exact fixed tool set; by default it returns the meta-tools that drive runtime di
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 tools = await session.tools()
 ```
 </Tab>
@@ -363,6 +366,7 @@ For a deterministic, non-agent path, call a tool directly on the session.
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 result = await session.execute(
     "GITHUB_CREATE_AN_ISSUE",
     arguments={"owner": "my-org", "repo": "my-repo", "title": "Fix login bug"},

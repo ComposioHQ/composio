@@ -255,6 +255,7 @@ The model loop belongs to your application, not the Composio REST API. These are
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 session = await composio.use("session_id")
 uploaded = await session.experimental.files.upload("./sales.csv")
 print(uploaded.sandbox_mount_prefix, uploaded.mount_relative_path)
@@ -300,6 +301,7 @@ Run this after your agent has written `/mnt/files/sales-report.md` in that same 
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 report = await session.experimental.files.download("/sales-report.md")
 await report.save("./sales-report.md")
 ```

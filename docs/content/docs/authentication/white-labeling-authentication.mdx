@@ -538,6 +538,7 @@ Pass an application `callbackUrl` when starting either flow to return to your pr
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 connection_request = await session.authorize(
     "gmail",
     callback_url="https://your-app.com/callback"

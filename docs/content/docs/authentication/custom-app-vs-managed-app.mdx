@@ -164,6 +164,7 @@ You don't have to pick one approach for all toolkits. Use your own credentials f
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 session = await composio.create(
     user_id="user_123",
     auth_configs={

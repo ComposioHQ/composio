@@ -132,6 +132,7 @@ Use your own OAuth app when a tool needs a scope that Composio's managed app isn
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 import os
 from typing import cast
 from composio.client.types import auth_config_create_params as auth_types
@@ -297,6 +298,7 @@ Setting scopes on an auth config does nothing until a session uses it. Pass the 
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 session = await composio.create(
     user_id="user_123",
     auth_configs={"github": auth_config.id},

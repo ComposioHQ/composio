@@ -140,6 +140,7 @@ Hold on to two values from the response: `id` (`we_abc123` in the examples below
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 await composio.webhooks.endpoints.update(
     "we_abc123",
     data={
@@ -218,6 +219,7 @@ To rotate the signing secret or update any single field, `PATCH` it (other field
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 await composio.webhooks.endpoints.update(
     "we_abc123",
     data={"webhook_signing_secret": "<NEW_SECRET>"},
@@ -261,6 +263,7 @@ To **replace** `data` wholesale (any field you don't include is cleared), `POST`
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 await composio.webhooks.endpoints.replace(
     "we_abc123",
     data={
@@ -315,6 +318,7 @@ To inspect a single endpoint:
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 endpoint = await composio.webhooks.endpoints.get("we_abc123")
 print(endpoint)
 ```
@@ -351,6 +355,7 @@ To list every endpoint in the current project:
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 endpoints = await composio.webhooks.endpoints.list()
 print(endpoints)
 ```

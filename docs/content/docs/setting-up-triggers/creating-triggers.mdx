@@ -157,6 +157,7 @@ If a user has more than one connected account for the toolkit, Composio uses the
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 # The SDK overload omits the supported user_id + connected_account_id combination.
 trigger = await composio.triggers.create(  # type: ignore[call-overload]
     slug="GITHUB_COMMIT_EVENT",

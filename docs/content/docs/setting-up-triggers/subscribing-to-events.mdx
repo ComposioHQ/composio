@@ -101,6 +101,7 @@ async def main():
         subscription = await composio.triggers.subscribe(
             on_subscription_error=lambda error: print("Trigger subscription failed:", error)
         )
+        await subscription.wait_forever()
 
 
 asyncio.run(main())
@@ -255,34 +256,41 @@ In your handler, pass the incoming request to `parse()`. It returns the typed, n
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
-import asyncio
+from contextlib import asynccontextmanager
 import os
 from composio import AsyncComposio
+from fastapi import FastAPI, Request
 
 
-async def main():
+@asynccontextmanager
+async def lifespan(app: FastAPI):
     async with AsyncComposio() as composio:
-        @app.post("/webhooks/composio")
-        async def webhook_handler(request: Request):
-            # On async frameworks (FastAPI) read the raw body and pass body=/headers=.
-            # On sync frameworks (Flask, Django) you can pass the request directly.
-            # Use the raw body so the signature verifies. Omit verify_secret to skip it.
-            result = composio.triggers.parse(
-                body=await request.body(),
-                headers=request.headers,
-                verify_secret=os.environ["COMPOSIO_WEBHOOK_SECRET"],
-            )
-
-            if result["raw_payload"].get("type") == "composio.trigger.message":
-                event = result["payload"]
-                if event["trigger_slug"] == "GITHUB_COMMIT_EVENT":
-                    data = event["payload"]
-                    print(f"New commit by {data['author']}: {data['message']}")
-
-            return {"status": "ok"}
+        app.state.composio = composio
+        yield
 
 
-asyncio.run(main())
+app = FastAPI(lifespan=lifespan)
+
+
+@app.post("/webhooks/composio")
+async def webhook_handler(request: Request):
+    composio = request.app.state.composio
+    # On async frameworks (FastAPI) read the raw body and pass body=/headers=.
+    # On sync frameworks (Flask, Django) you can pass the request directly.
+    # Use the raw body so the signature verifies. Omit verify_secret to skip it.
+    result = composio.triggers.parse(
+        body=await request.body(),
+        headers=request.headers,
+        verify_secret=os.environ["COMPOSIO_WEBHOOK_SECRET"],
+    )
+
+    if result["raw_payload"].get("type") == "composio.trigger.message":
+        event = result["payload"]
+        if event["trigger_slug"] == "GITHUB_COMMIT_EVENT":
+            data = event["payload"]
+            print(f"New commit by {data['author']}: {data['message']}")
+
+    return {"status": "ok"}
 ```
 </Tab>
 <Tab value="Sync">

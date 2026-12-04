@@ -127,6 +127,7 @@ Instead of fetching specific tools by name, get the session's meta tools. These 
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 # Before: manually specifying which tools to fetch
 # tools = composio.tools.get(user_id="user_123", toolkits=["GITHUB"])
 
@@ -179,6 +180,7 @@ If you were manually creating connect links and waiting for connections, session
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 # Before: manual auth flow
 # connection_request = composio.connected_accounts.link(
 #     user_id="user_123",
@@ -332,6 +334,7 @@ If you were fetching tools from specific toolkits, you can restrict the session 
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 session = await composio.create(
     user_id="user_123",
     toolkits=["github", "gmail", "slack"],
@@ -400,6 +403,7 @@ If your users have multiple accounts for the same toolkit (e.g., work and person
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 session = await composio.create(
     user_id="user_123",
     auth_configs={

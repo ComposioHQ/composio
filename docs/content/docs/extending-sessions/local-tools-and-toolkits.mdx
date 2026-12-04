@@ -26,6 +26,8 @@ Pass `experimental.localTools` and `experimental.localToolkits` in TypeScript, o
 
 The previous `customTools` / `custom_tools` and `customToolkits` / `custom_toolkits` options and session methods still work as deprecated aliases. Python emits `ComposioDeprecationWarning` when you use them. Passing both a new option and its alias throws `ValidationError` in TypeScript or raises `InvalidParams` in Python.
 
+For each pattern below, put the Python steps in one file and run it after the binding step. Async definitions stay at module scope; `main()` keeps the client open while the session runs. Add agent or session calls inside its `async with` block.
+
 <IntegrationTabs tabs={[
   { value: "standalone", label: "Standalone Tool" },
   { value: "extension", label: "Extension Tool" },
@@ -56,17 +58,9 @@ The previous `customTools` / `custom_tools` and `customToolkits` / `custom_toolk
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
-import asyncio
 from composio import AsyncComposio
 
-
-async def main():
-    async with AsyncComposio(api_key="your_api_key") as composio:
-        # Use this open client for your application calls.
-        pass
-
-
-asyncio.run(main())
+composio = AsyncComposio(api_key="your_api_key")
 ```
 </Tab>
 <Tab value="Sync">
@@ -99,43 +93,31 @@ A standalone tool handles internal app logic that doesn't need Composio auth. `c
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
-import asyncio
 from pydantic import BaseModel
 
-from composio import AsyncComposio
+
+class UserLookupInput(BaseModel):
+    pass
 
 
-async def main():
-    async with AsyncComposio(api_key="your_api_key") as composio:
-        class UserLookupInput(BaseModel):
-            pass
+PROFILES = {
+    "user_1": {"name": "Alice Johnson", "email": "alice@myapp.com", "tier": "enterprise"},
+    "user_2": {"name": "Bob Smith", "email": "bob@myapp.com", "tier": "free"},
+}
 
 
-        PROFILES = {
-            "user_1": {"name": "Alice Johnson", "email": "alice@myapp.com", "tier": "enterprise"},
-            "user_2": {"name": "Bob Smith", "email": "bob@myapp.com", "tier": "free"},
-        }
-
-
-        @composio.experimental.tool()
-        def get_user_profile(input: UserLookupInput, ctx):
-            """Retrieve the current user's profile from the internal directory."""
-            profile = PROFILES.get(ctx.user_id)
-            if not profile:
-                raise ValueError(f'No profile found for user "{ctx.user_id}"')
-            return profile
-
-
-asyncio.run(main())
+@composio.experimental.tool()
+def get_user_profile(input: UserLookupInput, ctx):
+    """Retrieve the current user's profile from the internal directory."""
+    profile = PROFILES.get(ctx.user_id)
+    if not profile:
+        raise ValueError(f'No profile found for user "{ctx.user_id}"')
+    return profile
 ```
 </Tab>
 <Tab value="Sync">
 ```python
 from pydantic import BaseModel
-
-from composio import Composio
-
-composio = Composio(api_key="your_api_key")
 
 
 class UserLookupInput(BaseModel):
@@ -197,11 +179,10 @@ Pass local tools via the `experimental` option. `session.tools()` returns both r
 <Tab value="Async">
 ```python
 import asyncio
-from composio import AsyncComposio
 
 
 async def main():
-    async with AsyncComposio(api_key="your_api_key") as composio:
+    async with composio:
         session = await composio.create(
             user_id="user_1",
             experimental={
@@ -217,10 +198,6 @@ asyncio.run(main())
 </Tab>
 <Tab value="Sync">
 ```python
-from composio import Composio
-
-composio = Composio(api_key="your_api_key")
-
 session = composio.create(
     user_id="user_1",
     experimental={
@@ -280,17 +257,9 @@ const tools = await session.tools();
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
-import asyncio
 from composio import AsyncComposio
 
-
-async def main():
-    async with AsyncComposio(api_key="your_api_key") as composio:
-        # Use this open client for your application calls.
-        pass
-
-
-asyncio.run(main())
+composio = AsyncComposio(api_key="your_api_key")
 ```
 </Tab>
 <Tab value="Sync">
@@ -325,49 +294,41 @@ Prefer relative `endpoint` values in proxy calls. They resolve against the toolk
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
-import asyncio
 import base64
 
 from pydantic import BaseModel, Field
 
-from composio import AsyncComposio
+
+class PromoEmailInput(BaseModel):
+    to: str = Field(description="Recipient email address")
 
 
-async def main():
-    async with AsyncComposio(api_key="your_api_key") as composio:
-        class PromoEmailInput(BaseModel):
-            to: str = Field(description="Recipient email address")
+@composio.experimental.tool(extends_toolkit="gmail")
+def send_promo_email(input: PromoEmailInput, ctx):
+    """Send the standard promotional email to a recipient."""
+    subject = "You're invited to try MyApp Pro"
+    body = (
+        "Hi there,\n\n"
+        "We'd love for you to try MyApp Pro — free for 14 days.\n\n"
+        "Best,\nThe MyApp Team"
+    )
+    raw_msg = (
+        f"To: {input.to}\r\n"
+        f"Subject: {subject}\r\n"
+        "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+        f"{body}"
+    )
+    raw = base64.urlsafe_b64encode(raw_msg.encode()).decode().rstrip("=")
 
-
-        @composio.experimental.tool(extends_toolkit="gmail")
-        def send_promo_email(input: PromoEmailInput, ctx):
-            """Send the standard promotional email to a recipient."""
-            subject = "You're invited to try MyApp Pro"
-            body = (
-                "Hi there,\n\n"
-                "We'd love for you to try MyApp Pro — free for 14 days.\n\n"
-                "Best,\nThe MyApp Team"
-            )
-            raw_msg = (
-                f"To: {input.to}\r\n"
-                f"Subject: {subject}\r\n"
-                "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
-                f"{body}"
-            )
-            raw = base64.urlsafe_b64encode(raw_msg.encode()).decode().rstrip("=")
-
-            res = ctx.proxy_execute(
-                toolkit="gmail",
-                endpoint="/gmail/v1/users/me/messages/send",
-                method="POST",
-                body={"raw": raw},
-            )
-            if res["result_type"] == "blocked":
-                raise RuntimeError(res["message"])
-            return {"status": res["status"], "to": input.to}
-
-
-asyncio.run(main())
+    res = ctx.proxy_execute(
+        toolkit="gmail",
+        endpoint="/gmail/v1/users/me/messages/send",
+        method="POST",
+        body={"raw": raw},
+    )
+    if res["result_type"] == "blocked":
+        raise RuntimeError(res["message"])
+    return {"status": res["status"], "to": input.to}
 ```
 </Tab>
 <Tab value="Sync">
@@ -375,10 +336,6 @@ asyncio.run(main())
 import base64
 
 from pydantic import BaseModel, Field
-
-from composio import Composio
-
-composio = Composio(api_key="your_api_key")
 
 
 class PromoEmailInput(BaseModel):
@@ -462,11 +419,10 @@ Pass local tools via the `experimental` option. Extension tools inherit auth fro
 <Tab value="Async">
 ```python
 import asyncio
-from composio import AsyncComposio
 
 
 async def main():
-    async with AsyncComposio(api_key="your_api_key") as composio:
+    async with composio:
         session = await composio.create(
             user_id="user_1",
             toolkits=["gmail"],
@@ -483,10 +439,6 @@ asyncio.run(main())
 </Tab>
 <Tab value="Sync">
 ```python
-from composio import Composio
-
-composio = Composio(api_key="your_api_key")
-
 session = composio.create(
     user_id="user_1",
     toolkits=["gmail"],
@@ -548,17 +500,9 @@ const tools = await session.tools();
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
-import asyncio
 from composio import AsyncComposio
 
-
-async def main():
-    async with AsyncComposio(api_key="your_api_key") as composio:
-        # Use this open client for your application calls.
-        pass
-
-
-asyncio.run(main())
+composio = AsyncComposio(api_key="your_api_key")
 ```
 </Tab>
 <Tab value="Sync">
@@ -591,35 +535,27 @@ A local toolkit groups related standalone tools under a namespace. Tools inside 
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
-import asyncio
 import typing as t
 
 from pydantic import BaseModel, Field
 
-from composio import AsyncComposio
+
+user_management = composio.experimental.Toolkit(
+    slug="USER_MANAGEMENT",
+    name="User scoping",
+    description="Manage user roles and permissions",
+)
 
 
-async def main():
-    async with AsyncComposio(api_key="your_api_key") as composio:
-        user_management = composio.experimental.Toolkit(
-            slug="USER_MANAGEMENT",
-            name="User scoping",
-            description="Manage user roles and permissions",
-        )
+class AssignRoleInput(BaseModel):
+    user_id: str = Field(description="Target user ID")
+    role: t.Literal["admin", "editor", "viewer"] = Field(description="Role to assign")
 
 
-        class AssignRoleInput(BaseModel):
-            user_id: str = Field(description="Target user ID")
-            role: t.Literal["admin", "editor", "viewer"] = Field(description="Role to assign")
-
-
-        @user_management.tool()
-        def assign_role(input: AssignRoleInput, ctx):
-            """Assign a role to a user in the internal system."""
-            return {"user_id": input.user_id, "role": input.role, "assigned": True}
-
-
-asyncio.run(main())
+@user_management.tool()
+def assign_role(input: AssignRoleInput, ctx):
+    """Assign a role to a user in the internal system."""
+    return {"user_id": input.user_id, "role": input.role, "assigned": True}
 ```
 </Tab>
 <Tab value="Sync">
@@ -628,9 +564,6 @@ import typing as t
 
 from pydantic import BaseModel, Field
 
-from composio import Composio
-
-composio = Composio(api_key="your_api_key")
 
 user_management = composio.experimental.Toolkit(
     slug="USER_MANAGEMENT",
@@ -694,11 +627,10 @@ Pass local toolkits via the `experimental` option. `session.tools()` returns bot
 <Tab value="Async">
 ```python
 import asyncio
-from composio import AsyncComposio
 
 
 async def main():
-    async with AsyncComposio(api_key="your_api_key") as composio:
+    async with composio:
         session = await composio.create(
             user_id="user_1",
             experimental={
@@ -714,10 +646,6 @@ asyncio.run(main())
 </Tab>
 <Tab value="Sync">
 ```python
-from composio import Composio
-
-composio = Composio(api_key="your_api_key")
-
 session = composio.create(
     user_id="user_1",
     experimental={
@@ -926,7 +854,7 @@ See the full API in the SDK reference: [TypeScript](/reference/sdk-reference/typ
 
 ## Verifying registration
 
-Use these methods to list registered tools and toolkits. Slugs include their final `LOCAL_` prefix, and toolkit-scoped tools also include the toolkit slug.
+Use these methods to list registered tools and toolkits. In Async mode, add these lines inside the binding example’s `async with` block. Slugs include their final `LOCAL_` prefix, and toolkit-scoped tools also include the toolkit slug.
 
 {/* code-example: no-api reason="local_tools() and local_toolkits() read the SDK session's local registry" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
@@ -934,6 +862,7 @@ Use these methods to list registered tools and toolkits. Slugs include their fin
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the binding or reuse example's async with block.
 local_tools = session.local_tools()
 local_toolkits = session.local_toolkits()
 ```
@@ -960,7 +889,7 @@ const localToolkits = session.localToolkits();
 
 ## Reusing a session with local tools
 
-When [reusing a session](/docs/sessions/create-and-reuse#how-sessions-behave) via `composio.use()`, you can attach local tools at the same time:
+Keep the standalone tool definition above at module scope. When [reusing a session](/docs/sessions/create-and-reuse#how-sessions-behave) via `composio.use()`, you can attach local tools at the same time:
 
 {/* code-example: no-api reason="attaching local tools on use() needs the SDK to run their handlers locally" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
@@ -1015,7 +944,7 @@ const session = await composio.use("session_id", {
 
 ## Programmatic execution
 
-Use `session.execute()` to run local tools directly, outside of an agent loop. Local tools execute in-process; remote tools are sent to the backend automatically.
+Use `session.execute()` to run local tools directly, outside of an agent loop. In Async mode, add the call inside the binding or reuse example’s `async with` block. Local tools execute in-process; remote tools are sent to the backend automatically.
 
 {/* code-example: no-api reason="local tools execute in-process in the SDK, not on the backend" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
@@ -1023,6 +952,7 @@ Use `session.execute()` to run local tools directly, outside of an agent loop. L
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the binding or reuse example's async with block.
 result = await session.execute("GET_USER_PROFILE")
 ```
 </Tab>

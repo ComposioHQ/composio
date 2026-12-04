@@ -223,6 +223,7 @@ To remove the raw HTTP path from the session's sandbox for every toolkit, turn p
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 session = await composio.create(
     user_id="user_123",
     toolkits=["github"],
@@ -302,6 +303,7 @@ response is not a file, so check for it before reading:
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 if "binary_data" in response:
     print(response["binary_data"]["url"])
 ```

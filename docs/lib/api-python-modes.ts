@@ -8,7 +8,7 @@ export function asyncPythonRequest(sync: string): string {
   return `${setup.trimEnd()}
 
 async def main():
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:
 ${request.split('\n').map(line => line ? `        ${line}` : '').join('\n')}
 
 asyncio.run(main())`;

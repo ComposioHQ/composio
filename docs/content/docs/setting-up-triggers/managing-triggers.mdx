@@ -127,6 +127,7 @@ Pause a trigger temporarily without deleting it:
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 # Disable a trigger
 await composio.triggers.disable(trigger_id="ti_abcd123")
 
@@ -183,6 +184,7 @@ Permanently remove a trigger instance:
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 await composio.triggers.delete(trigger_id="ti_abcd123")
 ```
 </Tab>

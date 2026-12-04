@@ -85,6 +85,7 @@ const composio = new Composio({
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 server = await composio.mcp.create(
     name="my-gmail-server",
     toolkits=[{
@@ -166,6 +167,7 @@ echo "Server created: $SERVER_ID"
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 instance = await composio.mcp.generate(user_id="user-123", mcp_config_id=server.id)
 
 print(f"MCP Server URL: {instance['url']}")
@@ -349,6 +351,7 @@ try {
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 servers = await composio.mcp.list(limit=10, page_no=1)
 print(f"Found {len(servers['items'])} servers")
 
@@ -408,6 +411,7 @@ curl -X GET "https://backend.composio.dev/api/v3.1/mcp/servers?toolkits=gmail&li
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 server = await composio.mcp.get("mcp_server_id")
 print(f"Server: {server.name}")
 ```
@@ -444,6 +448,7 @@ curl -X GET https://backend.composio.dev/api/v3.1/mcp/mcp_server_id \
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 updated = await composio.mcp.update(
     server_id="mcp_server_id",
     name="updated-name",
@@ -490,6 +495,7 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/mcp/mcp_server_id \
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 result = await composio.mcp.delete("mcp_server_id")
 if result['deleted']:
     print("Server deleted")

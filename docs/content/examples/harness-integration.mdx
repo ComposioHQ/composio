@@ -157,6 +157,7 @@ The catalog does not belong to a user. `composio.toolkits.list()` in Python or `
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 page = await composio.toolkits.list(limit=50)
 
 for toolkit in page.items:
@@ -208,6 +209,7 @@ Filter by category or sort alphabetically. If you also need to know whether this
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 developer = await composio.toolkits.list(category="developer-tools", limit=50)
 connected = await session.toolkits(is_connected=True, limit=100)
 ```
@@ -254,6 +256,7 @@ Toolkits where `isNoAuth` is true (search, scrapers, and similar) need no connec
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 request = await session.authorize(
     "github",
     callback_url="https://your-app.com/composio/callback",
@@ -323,6 +326,7 @@ By default, `session.authorize()` uses Composio's managed OAuth app. To brand th
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 import os
 from typing import cast
 from composio.client.types import auth_config_create_params as auth_types
@@ -456,6 +460,7 @@ Your harness can consume tools in two shapes. Load raw JSON Schema and call them
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 connected = await session.toolkits(is_connected=True, limit=100)
 slugs = [toolkit.slug for toolkit in connected.items]
 
@@ -654,6 +659,7 @@ If you scoped the session to specific toolkits, that filter is what gates execut
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 await session.update(toolkits={"enable": [*slugs, "linear"]})
 ```
 </Tab>
@@ -696,6 +702,7 @@ Your planner picked a tool and produced arguments. `session.execute` runs it as 
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 result = await session.execute(
     "GITHUB_CREATE_AN_ISSUE",
     arguments={

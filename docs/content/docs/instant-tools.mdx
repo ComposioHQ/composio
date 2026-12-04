@@ -457,6 +457,7 @@ Charge reporting is off by default. To include the charge in a `session.execute(
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 session = await composio.sessions.create(
     user_id="instant_demo",
     toolkits=["firecrawl"],
@@ -522,6 +523,7 @@ To see what an Instant tool costs before you call it, set `return_prices_in_sear
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
+# Add inside the earlier async with block, before the client closes.
 session = await composio.sessions.create(
     user_id="instant_demo",
     toolkits=["firecrawl"],
