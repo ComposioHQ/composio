@@ -130,8 +130,9 @@ print("Connected Slack and Mailtrap.")
 <Tab value="TypeScript">
 ```typescript title="setup.ts"
 import { AuthScheme, Composio } from '@composio/core';
+import { existsSync } from 'node:fs';
 
-process.loadEnvFile();
+if (existsSync('.env')) process.loadEnvFile();
 
 const USER_ID = 'email-qa-agent';
 
@@ -497,13 +498,14 @@ if __name__ == "__main__":
 <Tab value="TypeScript">
 ```typescript title="email_qa.ts"
 import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { Agent, run, tool } from '@openai/agents';
 import { Composio, SessionPreset } from '@composio/core';
 import { OpenAIAgentsProvider } from '@composio/openai-agents';
 import { z } from 'zod';
 
-process.loadEnvFile();
+if (existsSync('.env')) process.loadEnvFile();
 
 const USER_ID = 'email-qa-agent';
 const DELIVERY_WAIT_SECONDS = 5;
@@ -588,8 +590,12 @@ async function request(
       headers: { 'User-Agent': 'email-qa/1.0' },
       signal: AbortSignal.timeout(10_000),
     });
-    const location = response.headers.get('location');
-    return { code: response.status, location: location ? new URL(location, url).href : null };
+    try {
+      const location = response.headers.get('location');
+      return { code: response.status, location: location ? new URL(location, url).href : null };
+    } finally {
+      await response.body?.cancel();
+    }
   } catch {
     return { code: 0, location: null };
   }

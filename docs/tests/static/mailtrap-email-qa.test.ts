@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { z } from 'zod';
 
 // Run the published script with mocked services. No accounts or network required.
@@ -9,11 +12,38 @@ if (!source) throw new Error('Missing Mailtrap TypeScript example');
 const compiled = new Bun.Transpiler({ loader: 'ts' }).transformSync(source.replace(/^import .*;\n/gm, ''));
 const runExample = new Function(
   'Composio', 'SessionPreset', 'OpenAIAgentsProvider', 'Agent', 'run', 'tool', 'z',
-  'process', 'console', 'fetch', 'randomUUID', 'sleep',
+  'process', 'console', 'fetch', 'randomUUID', 'sleep', 'existsSync',
   `return (async () => { ${compiled} })();`,
 );
 const names = ['Subject', 'CTA text', 'Image src', 'Link status'];
 const passing = () => ({ passed: true, summary: 'mock verdict', checks: names.map((name) => ({ name, passed: true, detail: '' })) });
+
+test('both TypeScript scripts accept CI environment variables without .env and load a local file when present', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'mailtrap-env-'));
+  try {
+    for (const filename of ['setup.ts', 'email_qa.ts']) {
+      const snippet = page.match(new RegExp('```typescript title="' + filename.replace('.', '\\.') + '"\\n([\\s\\S]*?)\\n```'))?.[1];
+      if (!snippet) throw new Error(`Missing ${filename}`);
+      const initialization = snippet.slice(0, snippet.indexOf('const USER_ID')).replace(/^import .*;\n/gm, '');
+      const code = `import { existsSync } from 'node:fs';\n${initialization}\nconsole.log(process.env.MAILTRAP_ENV_TEST);`;
+      for (const filePresent of [false, true]) {
+        const envFile = join(directory, '.env');
+        if (filePresent) writeFileSync(envFile, 'MAILTRAP_ENV_TEST=local-file\n');
+        else rmSync(envFile, { force: true });
+        const result = spawnSync('node', ['--input-type=module', '-e', code], {
+          cwd: directory,
+          env: { ...process.env, MAILTRAP_ENV_TEST: filePresent ? undefined : 'ci-secret' },
+          encoding: 'utf8',
+        });
+        expect(result.stderr).toBe('');
+        expect(result.status).toBe(0);
+        expect(result.stdout.trim()).toBe(filePresent ? 'local-file' : 'ci-secret');
+      }
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 const scenarios = [
   { name: 'complete verdict', verdict: passing(), exit: 0 },
@@ -96,24 +126,34 @@ async function exercise(verdict: ReturnType<typeof passing>, options: { broken?:
     if (options.failure === 'agent') throw new Error('Agent failed');
     // Exercise the real local tool with a network mock that rejects any unexpected request.
     const requests: string[] = [];
+    let openedBodies = 0;
+    let cancelledBodies = 0;
     const linkFetch = async (url: string, init: RequestInit) => {
+      expect(cancelledBodies).toBe(openedBodies);
       requests.push(url);
       expect(init.redirect).toBe('manual');
       expect(new URL(url).hostname).toBe('docs.composio.dev');
-      if (url.endsWith('/redirect')) return new Response(null, { status: 302, headers: { location: 'https://127.0.0.1/' } });
-      if (url.endsWith('/relative')) return new Response(null, { status: 302, headers: { location: '/ok' } });
-      if (url.endsWith('/loop')) return new Response(null, { status: 302, headers: { location: '/loop' } });
-      if (url.endsWith('/fallback') && init.method === 'HEAD') return new Response(null, { status: 405 });
-      return new Response(null, { status: url.endsWith('/missing') ? 404 : 200 });
+      const response = (status: number, location?: string) => {
+        openedBodies++;
+        const body = new ReadableStream({ async cancel() { await Promise.resolve(); cancelledBodies++; } });
+        return new Response(body, { status, headers: location ? { location } : undefined });
+      };
+      if (url.endsWith('/redirect')) return response(302, 'https://127.0.0.1/');
+      if (url.endsWith('/relative')) return response(302, '/ok');
+      if (url.endsWith('/loop')) return response(302, '/loop');
+      if (url.endsWith('/invalid-location')) return response(302, 'http://[');
+      if (url.endsWith('/fallback') && init.method === 'HEAD') return response(405);
+      return response(url.endsWith('/missing') ? 404 : 200);
     };
     network = linkFetch;
     const blocked = ['http://docs.composio.dev/', 'https://127.0.0.1/', 'https://docs.composio.dev.evil.test/', 'https://docs.composio.dev:8443/', 'not a URL'];
-    const urls = [...blocked, ...['ok', 'missing', 'redirect', 'relative', 'loop', 'fallback'].map((p) => `https://docs.composio.dev/${p}`)];
+    const urls = [...blocked, ...['ok', 'missing', 'redirect', 'relative', 'loop', 'fallback', 'invalid-location'].map((p) => `https://docs.composio.dev/${p}`)];
     const links = agent.tools.find((t) => t.name === 'check_links')!;
     expect(await links.execute!({ urls })).toEqual(Object.fromEntries([
       ...blocked.map((url) => [url, 'host not allowed']),
-      ...[['ok', 200], ['missing', 404], ['redirect', 'host not allowed'], ['relative', 200], ['loop', 0], ['fallback', 200]].map(([path, code]) => [`https://docs.composio.dev/${path}`, code]),
+      ...[['ok', 200], ['missing', 404], ['redirect', 'host not allowed'], ['relative', 200], ['loop', 0], ['fallback', 200], ['invalid-location', 0]].map(([path, code]) => [`https://docs.composio.dev/${path}`, code]),
     ]));
+    expect(cancelledBodies).toBe(openedBodies);
     expect(requests.filter((url) => url.endsWith('/loop'))).toHaveLength(6);
     return { finalOutput: verdict };
   };
@@ -124,7 +164,7 @@ async function exercise(verdict: ReturnType<typeof passing>, options: { broken?:
       Composio, { DIRECT_TOOLS: 'direct-tools' }, class {},
       class { constructor(config: object) { Object.assign(this, config); } }, agentRun, (t: unknown) => t, z,
       { loadEnvFile() {}, argv: options.broken ? ['--broken'] : [], env: { MAILTRAP_INBOX_ID: '123', SLACK_CHANNEL: 'C_EMAIL_QA' }, exit: (code: number) => { exit = code; } },
-      { log() {} }, (url: string, init: RequestInit) => network(url, init), () => '12345678-0000', async () => {},
+      { log() {} }, (url: string, init: RequestInit) => network(url, init), () => '12345678-0000', async () => {}, existsSync,
     );
   } catch (caught) { error = caught; }
   if (!options.failure && error) throw error;
