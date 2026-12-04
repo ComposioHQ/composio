@@ -25,6 +25,70 @@ The script opens a browser for one user, runs a small task on `https://example.c
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python title="hyperbrowser.py"
+import asyncio
+import os
+
+from composio import AsyncComposio
+
+
+async def main() -> None:
+    async with AsyncComposio() as composio:
+        session = await composio.create(
+            user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["hyperbrowser"]
+        )
+
+        async def run(slug: str, arguments: dict) -> dict:
+            result = await session.execute(
+                slug, arguments=arguments, account="instant_account"
+            )
+            if result.result_type != "completed":
+                raise RuntimeError(f"{slug} failed: {result.error}")
+            return result.data
+
+        # Once per end user: a profile keeps their sign-ins between browsers.
+        profile_id = (await run("HYPERBROWSER_CREATE_PROFILE", {}))["id"]
+        try:
+            browser = await run(
+                "HYPERBROWSER_CREATE_SESSION",
+                {
+                    "timeout_minutes": 5,
+                    "profile": {"id": profile_id, "persist_changes": True},
+                },
+            )
+            print("Live view:", browser["live_url"])
+            try:
+                task = await run(
+                    "HYPERBROWSER_START_BROWSER_USE_TASK",
+                    {
+                        "task": "Open https://example.com and return the page title.",
+                        "session_id": browser["id"],
+                        "keep_browser_open": True,
+                        "max_steps": 5,
+                    },
+                )
+                while True:
+                    status = await run(
+                        "HYPERBROWSER_GET_BROWSER_USE_TASK_STATUS",
+                        {"run_id": task["id"]},
+                    )
+                    if status["status"] in ("completed", "failed", "stopped"):
+                        break
+                    await asyncio.sleep(3)
+                print(status["status"], status["data"]["final_result"])
+            finally:
+                # Stopping the browser saves its cookies into the profile.
+                await run("HYPERBROWSER_STOP_SESSION", {"session_id": browser["id"]})
+        finally:
+            await run("HYPERBROWSER_DELETE_PROFILE", {"profile_id": profile_id})
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python title="hyperbrowser.py"
 import os
 import time
@@ -82,6 +146,8 @@ try:
 finally:
     run("HYPERBROWSER_DELETE_PROFILE", {"profile_id": profile_id})
 ```
+</Tab>
+</Tabs>
 
 </Tab>
 <Tab value="TypeScript">

@@ -106,6 +106,10 @@ to stand alone. Follow [code example coverage](../../../../docs/agent-guidance/c
 and [Twoslash guidance](../../../../docs/agent-guidance/context/twoslash.md)
 for language parity, checking scope, and hidden setup.
 
+For Composio Python SDK operations, show AsyncComposio first and Composio second.
+Use the nested mode tabs and Markdown headings defined in
+[code example coverage](../../../../docs/agent-guidance/context/code-examples.md).
+
 Show the expected result beside the example. Use observed output when available.
 Otherwise describe the expected shape or effect. Label illustrative data.
 Comments explain non-obvious behavior. Commands intended for copying omit

@@ -29,6 +29,95 @@ The script opens a browser for one user, runs a small task on `https://example.c
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python title="browserbase.py"
+import asyncio
+import os
+import time
+
+from composio import AsyncComposio
+
+
+async def main() -> None:
+    async with AsyncComposio() as composio:
+        session = await composio.create(
+            user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["browserbase_tool"]
+        )
+
+        async def run(slug: str, arguments: dict) -> dict:
+            result = await session.execute(
+                slug, arguments=arguments, account="instant_account"
+            )
+            if result.result_type != "completed":
+                raise RuntimeError(f"{slug} failed: {result.error}")
+            return result.data
+
+        # Once per end user: a profile keeps their sign-ins between runs.
+        profile_id = (await run("BROWSERBASE_TOOL_CREATE_CONTEXT", {}))["id"]
+        run_id = None
+        try:
+            started = await run(
+                "BROWSERBASE_TOOL_RUN_AGENT",
+                {
+                    "task": "Open https://example.com and return the page title.",
+                    "profile_id": profile_id,
+                    "pauseWhen": "A sign-in page that only the user can complete",
+                },
+            )
+            run_id = started["runId"]
+            live_url, resumed_at = None, None
+            while True:
+                status = await run("BROWSERBASE_TOOL_GET_RUN", {"run_id": run_id})
+                if status.get("sessionId") and live_url is None:
+                    urls = await run(
+                        "BROWSERBASE_TOOL_GET_SESSION_DEBUG_URLS",
+                        {"session_id": status["sessionId"]},
+                    )
+                    live_url = urls["live_url"]
+                    print("Live view:", live_url)
+                if status["status"] == "PAUSED":
+                    # Resume once per pause, and only after the user has signed in. A run
+                    # still paused 30 seconds after a resume has paused again: ask again.
+                    if resumed_at is None or time.monotonic() - resumed_at > 30:
+                        # Local scripts only: in your application, wait for the user to
+                        # confirm in your UI instead of reading from the terminal.
+                        await asyncio.to_thread(
+                            input, "Sign in using the live view, then press Enter: "
+                        )
+                        await run(
+                            "BROWSERBASE_TOOL_RESUME_RUN",
+                            {
+                                "run_id": run_id,
+                                "task": "The user has signed in. Carry on.",
+                            },
+                        )
+                        resumed_at = time.monotonic()
+                elif status["status"] in (
+                    "COMPLETED",
+                    "FAILED",
+                    "TIMED_OUT",
+                    "STOPPED",
+                ):
+                    run_id = None  # The run has ended: nothing to stop.
+                    break
+                else:
+                    resumed_at = None
+                await asyncio.sleep(3)
+
+            print(status["status"], (status.get("result") or {}).get("summary"))
+        finally:
+            try:
+                if run_id:
+                    await run("BROWSERBASE_TOOL_STOP_RUN", {"run_id": run_id})
+            finally:
+                await run("BROWSERBASE_TOOL_DELETE_CONTEXT", {"profile_id": profile_id})
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python title="browserbase.py"
 import os
 import time
@@ -108,6 +197,8 @@ finally:
     finally:
         run("BROWSERBASE_TOOL_DELETE_CONTEXT", {"profile_id": profile_id})
 ```
+</Tab>
+</Tabs>
 
 </Tab>
 <Tab value="TypeScript">

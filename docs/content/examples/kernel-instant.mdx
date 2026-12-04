@@ -24,6 +24,60 @@ Kernel has no agent on Instant: your code or your own model decides which page t
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python title="kernel.py"
+import asyncio
+import os
+
+from composio import AsyncComposio
+
+
+async def main() -> None:
+    async with AsyncComposio() as composio:
+        session = await composio.create(
+            user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["kernel"]
+        )
+
+        async def run(slug: str, arguments: dict) -> dict:
+            result = await session.execute(
+                slug, arguments=arguments, account="instant_account"
+            )
+            if result.result_type != "completed":
+                raise RuntimeError(f"{slug} failed: {result.error}")
+            return result.data
+
+        profile_id = (await run("KERNEL_CREATE_PROFILE", {}))["id"]
+        try:
+            browser = await run(
+                "KERNEL_CREATE_BROWSER",
+                {
+                    "timeout_seconds": 30,
+                    "profile": {"id": profile_id, "save_changes": True},
+                },
+            )
+            browser_id = browser.get("session_id") or browser["id"]
+            try:
+                page = await run(
+                    "KERNEL_BROWSER_CURL",
+                    {
+                        "id_or_name": browser_id,
+                        "url": "https://example.com",
+                        "timeout_ms": 20000,
+                    },
+                )
+                print(page["status"], page["body"][:200])
+            finally:
+                # Deleting the browser saves its cookies into the profile.
+                await run("KERNEL_DELETE_BROWSER", {"id_or_name": browser_id})
+        finally:
+            await run("KERNEL_DELETE_PROFILE", {"id_or_name": profile_id})
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python title="kernel.py"
 import os
 
@@ -70,6 +124,8 @@ try:
 finally:
     run("KERNEL_DELETE_PROFILE", {"id_or_name": profile_id})
 ```
+</Tab>
+</Tabs>
 
 </Tab>
 <Tab value="TypeScript">
