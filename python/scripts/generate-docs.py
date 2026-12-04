@@ -565,7 +565,7 @@ def generate_class_mdx(
             [
                 (
                     "Examples prefer `AsyncComposio`. Sync remains supported and is not deprecated today. "
-                    "Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). "
+                    "See the [Python async migration guide](/docs/migration-guide/python-async). "
                     "Pass your open client or session to partial example functions. Signatures on this page describe this specific class."
                 ),
                 "",
@@ -786,7 +786,7 @@ description: {escape_yaml_string("API reference for the Composio Python SDK")}
 
 Complete API reference for the `composio` Python package.
 
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to remove sync in SDK v1. Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async).
+Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to remove sync in SDK v1. See the [Python async migration guide](/docs/migration-guide/python-async).
 
 ## Installation
 

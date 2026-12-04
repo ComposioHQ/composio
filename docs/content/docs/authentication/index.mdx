@@ -4,10 +4,10 @@ description: How Composio connects each user's accounts, where their credentials
 keywords: [connect link, oauth, auth config, in-chat auth, dynamic auth, token custody, credential isolation]
 ---
 
-<Callout type="info" title="Python async preview">
+<Callout type="info" title="Python async">
 Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
 
-Async currently requires a development build. See the [async installation and migration guide](/docs/migration-guide/python-async). Stable `composio==0.35.1` supports the **Sync** option.
+See the [Python async migration guide](/docs/migration-guide/python-async).
 </Callout>
 
 Composio organizes everything around your **users**. A user is whoever your agent acts on behalf of: a person in your app, identified by a [`userID`](/docs/sessions) you choose. Authentication is always per user. Each user connects their own accounts, their Gmail, their GitHub, their Slack, and Composio stores and refreshes those credentials against that `userID`.

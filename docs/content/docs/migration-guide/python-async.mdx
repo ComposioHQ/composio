@@ -1,35 +1,27 @@
 ---
-title: Python async migration plan
+title: Migrate to async Python
 description: Move to AsyncComposio and plan for the removal of sync in SDK v1.
 ---
 
 Prefer `AsyncComposio` for new Python applications. We plan to make async the default in SDK v1 and remove the synchronous client in that release. Sync remains supported today and is not deprecated yet. There is no SDK v1 release date.
 
-<Callout type="info" title="Stable release pending">
-Native async support has merged and is available in development builds, including `1.0.0.dev10`. The **Async** examples below require such a build. The latest stable package checked on December 4, 2026, `composio==0.35.1`, supports the **Sync** option.
-</Callout>
-
 Here, **SDK v1** means the planned 1.0 release of the current `composio` package. It is separate from the legacy `composio-core` package, which older documentation also calls the v1 SDK.
 
 ## Choose a client
 
-| Stage | What to use | Sync support |
+| Client | Use it for | Sync support |
 | --- | --- | --- |
-| Development builds with native async support | Prefer `AsyncComposio` for new applications. Existing applications can continue using `Composio` during migration. | Both clients are supported during the transition. Adding async support does not itself deprecate sync. |
-| Published `composio==0.35.1` | `Composio` | Supported. Native `AsyncComposio` is not included. |
+| `AsyncComposio` | New Python applications and applications migrating to async. | Both clients are supported during the transition. |
+| `Composio` | Existing synchronous applications. | Supported and not deprecated today. |
 | Planned SDK v1 | Async is the intended default. | Sync is planned for removal. |
 
 We plan to deprecate sync before removing it in SDK v1. You can continue maintaining existing synchronous applications while you migrate to async.
 
-## Try the async preview
+## Install the SDK
 
-For preview testing in a virtual environment, install the development build checked for these examples:
+<PackageInstall ecosystem="python" packages="composio" />
 
-```bash
-pip install composio==1.0.0.dev10
-```
-
-This is a prerelease, not the stable minimum version. Install the provider package for your framework too. Async tool execution requires a compatible provider. Use its async runner, such as `await Runner.run(...)` for OpenAI Agents, instead of `Runner.run_sync(...)`.
+Install the provider package for your framework too. Async tool execution requires a compatible provider. Use its async runner, such as `await Runner.run(...)` for OpenAI Agents, instead of `Runner.run_sync(...)`.
 
 The Python tab has an **Async** and **Sync** toggle. Async is the default. Your mode choice follows you across examples and page reloads. TypeScript and API preferences keep their existing values.
 
@@ -37,7 +29,7 @@ The Python tab has an **Async** and **Sync** toggle. Async is the default. Your 
 
 The async client uses the same `composio` distribution and follows the same API key, scope, and toolkit-version configuration rules. Most API calls keep their names and arguments, with `await` for network operations.
 
-The merged client uses these calls:
+Use these calls to migrate:
 
 | Operation | Async call | Sync call |
 | --- | --- | --- |
@@ -59,10 +51,10 @@ When you migrate a framework integration, use the framework's async execution pa
 
 1. Identify where your application creates the Composio client and owns its lifecycle.
 2. Identify SDK calls that create sessions, fetch tools, authorize accounts, poll connections, or execute tools.
-3. With a build that includes `AsyncComposio`, migrate those calls inside your application's async flow and add client shutdown.
+3. Migrate those calls inside your application's async flow and add client shutdown.
 4. Verify provider callbacks, authorization, tool results, and error handling before switching the rest of your application.
 
-Follow the [SDK changelog](/reference/changelog) for stable release availability. Start with the **Async** option in the [Quickstart](/docs/quickstart) after installing an async build. The **Sync** option supports existing applications on `composio==0.35.1`.
+Start with the **Async** option in the [Quickstart](/docs/quickstart). Use the **Sync** option while maintaining an existing synchronous application.
 
 ## Partial examples
 
