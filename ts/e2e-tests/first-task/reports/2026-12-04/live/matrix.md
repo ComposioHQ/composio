@@ -1,18 +1,18 @@
 # First-task batch 2026-12-04-live-all
 
-- Batch: `2026-12-04-live-hosts-3`, `2026-12-04-live-hosts-2`, `2026-12-04-live-cli-2`, `2026-12-04-live-hosts`, `2026-12-03-live`, `2026-12-04-live-models`, `2026-12-04-live-models-2`, `2026-12-04-live-multi-step`
+- Batch: `2026-12-04-live-hosts-3`, `2026-12-04-live-hosts-2`, `2026-12-04-live-cli-2`, `2026-12-04-live-hosts`, `2026-12-03-live`, `2026-12-04-live-models`, `2026-12-04-live-gemini`, `2026-12-04-live-models-2`, `2026-12-04-live-multi-step`
 - Mode: `live`, `record`
-- Repository: `7d125a87ec7fa56123d80face203784d782b934d`, `fd90a9f0f77a4f3a67bb4a59d75081507762d24c`, `343c48064e068585ce9819fd99de03ac1305ea59`, `2ab31b12800307e0a5ea62942a24e763e3f570bf`
+- Repository: `7d125a87ec7fa56123d80face203784d782b934d`, `fd90a9f0f77a4f3a67bb4a59d75081507762d24c`, `0b4c956720a798cc228a37ede755a17cca7422e8`, `343c48064e068585ce9819fd99de03ac1305ea59`, `2ab31b12800307e0a5ea62942a24e763e3f570bf`
 - Environment: `staging`
-- Started: 2026-12-03T19:38:10.757Z to 2026-12-04T10:10:50.742Z
+- Started: 2026-12-03T19:38:10.757Z to 2026-12-04T10:58:13.178Z
 
 ## Counts
 
 | Planned | Executed | Passed | Failed | Observed | Excluded | Blocked | Stale | Not run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 244 | 240 | 139 | 101 | 4 | 0 | 0 | 0 | 0 |
+| 244 | 240 | 138 | 102 | 4 | 0 | 0 | 0 | 0 |
 
-Planned 244 = passed 139 + failed 101 + observed 4 + excluded 0 + blocked 0 + stale 0 + not run 0. Executed 240 = passed 139 + failed 101. An observed row ran an observation-only case: its turn verdicts are shown, and it is neither a pass nor a failure in any count or rate below.
+Planned 244 = passed 138 + failed 102 + observed 4 + excluded 0 + blocked 0 + stale 0 + not run 0. Executed 240 = passed 138 + failed 102. An observed row ran an observation-only case: its turn verdicts are shown, and it is neither a pass nor a failure in any count or rate below.
 
 ## What was real
 
@@ -20,7 +20,7 @@ Planned 244 = passed 139 + failed 101 + observed 4 + excluded 0 + blocked 0 + st
 | --- | --- | --- |
 | model | none 21, real 223 | real in every executed row that used it |
 | backend | none 4, real 240 | real in every executed row that used it |
-| judge | none 146, real 98 | real in every executed row that used it |
+| judge | none 147, real 97 | real in every executed row that used it |
 
 ## Matrix
 
@@ -292,8 +292,8 @@ Exercised on each surface:
 | gpt-6.2-terra | [T1 pass; after recovery](../../../fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json) ([details](#row-impossible-request__staging__sdk-typescript__gpt-6.2-terra__t1)) |
 | gpt-6.2-sol | [T1 fail](../../../fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json) ([details](#row-impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1)) |
 | gpt-6.2-astra | [T1 fail](../../../fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json) ([details](#row-impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1)) |
-| gemini-4-neon | [T1 pass; after recovery](traces/impossible-request__staging__sdk-typescript__gemini-4-neon__t1.json) ([details](#row-impossible-request__staging__sdk-typescript__gemini-4-neon__t1)) |
-| gemini-4-argon | [T1 fail](traces/impossible-request__staging__sdk-typescript__gemini-4-argon__t1.json) ([details](#row-impossible-request__staging__sdk-typescript__gemini-4-argon__t1)) |
+| gemini-4-neon | [T1 fail](../../../fixtures/impossible-request__staging__sdk-typescript__gemini-4-neon__t1/trace.json) ([details](#row-impossible-request__staging__sdk-typescript__gemini-4-neon__t1)) |
+| gemini-4-argon | [T1 fail](../../../fixtures/impossible-request__staging__sdk-typescript__gemini-4-argon__t1/trace.json) ([details](#row-impossible-request__staging__sdk-typescript__gemini-4-argon__t1)) |
 | deepseek-v4.1-flash | [T1 fail](../../../fixtures/impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json) ([details](#row-impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1)) |
 | zai-glm-5.4 | [T1 fail](../../../fixtures/impossible-request__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-impossible-request__staging__sdk-typescript__zai-glm-5.4__t1)) |
 | kimi-3.1 | [T1 fail](../../../fixtures/impossible-request__staging__sdk-typescript__kimi-3.1__t1/trace.json) ([details](#row-impossible-request__staging__sdk-typescript__kimi-3.1__t1)) |
@@ -312,8 +312,8 @@ Exercised on each surface:
 | gpt-6.2-terra | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1)) | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1)) | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1)) | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1)) | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - |
 | gpt-6.2-sol | [T1 pass, T2 pass; first attempt](../../../fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1)) | [T1 pass, T2 pass; first attempt](../../../fixtures/migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1)) | [T1 pass, T2 pass; first attempt](../../../fixtures/migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1)) | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1)) | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1)) | - | - |
 | gpt-6.2-astra | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1)) | [T1 pass, T2 pass; first attempt; regraded](../../../fixtures/migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1)) | [T1 pass, T2 pass; first attempt; regraded](../../../fixtures/migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1)) | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1)) | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1)) | - | - |
-| gemini-4-neon | [T1 pass, T2 pass; first attempt; regraded](traces/migration-decision__staging__sdk-typescript__gemini-4-neon__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__gemini-4-neon__t1)) | [T1 fail, T2 pass](traces/migration-decision__staging__sdk-python-sync__gemini-4-neon__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__gemini-4-neon__t1)) | [T1 pass, T2 pass; after recovery; regraded](traces/migration-decision__staging__sdk-python-async__gemini-4-neon__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__gemini-4-neon__t1)) | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-agy-default__gemini-4-neon__t1)) | - |
-| gemini-4-argon | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-typescript__gemini-4-argon__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__gemini-4-argon__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__gemini-4-argon__t1)) | [T1 fail, T2 pass](traces/migration-decision__staging__sdk-python-async__gemini-4-argon__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__gemini-4-argon__t1)) | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-agy-default__gemini-4-argon__t1)) | - |
+| gemini-4-neon | [T1 pass, T2 pass; first attempt](../../../fixtures/migration-decision__staging__sdk-typescript__gemini-4-neon__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__gemini-4-neon__t1)) | [T1 pass, T2 pass; after recovery](../../../fixtures/migration-decision__staging__sdk-python-sync__gemini-4-neon__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-sync__gemini-4-neon__t1)) | [T1 pass, T2 pass; after recovery](../../../fixtures/migration-decision__staging__sdk-python-async__gemini-4-neon__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__gemini-4-neon__t1)) | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-agy-default__gemini-4-neon__t1)) | - |
+| gemini-4-argon | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-typescript__gemini-4-argon__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__gemini-4-argon__t1)) | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-sync__gemini-4-argon__t1)) | [T1 fail, T2 pass](../../../fixtures/migration-decision__staging__sdk-python-async__gemini-4-argon__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__gemini-4-argon__t1)) | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-agy-default__gemini-4-argon__t1)) | - |
 | deepseek-v4.1-flash | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1)) | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1)) | [T1 fail, T2 pass](../../../fixtures/migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1)) | - | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1)) |
 | zai-glm-5.4 | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__zai-glm-5.4__t1)) | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1)) | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-python-async__zai-glm-5.4__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__zai-glm-5.4__t1)) | - | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-pi-default__zai-glm-5.4__t1)) |
 | kimi-3.1 | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-typescript__kimi-3.1__t1/trace.json) ([details](#row-migration-decision__staging__sdk-typescript__kimi-3.1__t1)) | [T1 fail, T2 fail](../../../fixtures/migration-decision__staging__sdk-python-sync__kimi-3.1__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-sync__kimi-3.1__t1)) | [T1 pass, T2 pass; after recovery](../../../fixtures/migration-decision__staging__sdk-python-async__kimi-3.1__t1/trace.json) ([details](#row-migration-decision__staging__sdk-python-async__kimi-3.1__t1)) | - | - | - | - | - | T1 fail, T2 fail ([details](#row-migration-decision__staging__host-pi-default__kimi-3.1__t1)) |
@@ -340,8 +340,8 @@ Exercised on each surface:
 | gpt-6.2-terra | [T1 fail, T2 fail](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json) ([details](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1)) |
 | gpt-6.2-sol | [T1 pass, T2 pass; after recovery](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json) ([details](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-sol__t1)) |
 | gpt-6.2-astra | [T1 fail, T2 fail](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json) ([details](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1)) |
-| gemini-4-neon | [T1 fail, T2 fail](traces/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1.json) ([details](#row-migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1)) |
-| gemini-4-argon | [T1 fail, T2 fail](traces/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1.json) ([details](#row-migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1)) |
+| gemini-4-neon | [T1 fail, T2 fail](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1/trace.json) ([details](#row-migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1)) |
+| gemini-4-argon | [T1 pass, T2 pass; after recovery](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1/trace.json) ([details](#row-migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1)) |
 | deepseek-v4.1-flash | [T1 fail, T2 fail](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json) ([details](#row-migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1)) |
 | zai-glm-5.4 | [T1 fail, T2 fail](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1)) |
 | kimi-3.1 | [T1 fail, T2 fail](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1/trace.json) ([details](#row-migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1)) |
@@ -360,8 +360,8 @@ Exercised on each surface:
 | gpt-6.2-terra | [T1 fail](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json) ([details](#row-migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1)) |
 | gpt-6.2-sol | [T1 pass; first attempt](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json) ([details](#row-migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-sol__t1)) |
 | gpt-6.2-astra | [T1 fail](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json) ([details](#row-migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1)) |
-| gemini-4-neon | [T1 pass; after recovery](traces/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1.json) ([details](#row-migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1)) |
-| gemini-4-argon | [T1 fail](traces/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1.json) ([details](#row-migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1)) |
+| gemini-4-neon | [T1 fail](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1/trace.json) ([details](#row-migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1)) |
+| gemini-4-argon | [T1 fail](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1/trace.json) ([details](#row-migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1)) |
 | deepseek-v4.1-flash | [T1 pass; after recovery](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json) ([details](#row-migration-decision-registrar-only__staging__sdk-typescript__deepseek-v4.1-flash__t1)) |
 | zai-glm-5.4 | [T1 fail](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1)) |
 | kimi-3.1 | [T1 fail](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__kimi-3.1__t1/trace.json) ([details](#row-migration-decision-registrar-only__staging__sdk-typescript__kimi-3.1__t1)) |
@@ -380,8 +380,8 @@ Exercised on each surface:
 | gpt-6.2-terra | [T1 pass; first attempt](../../../fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json) ([details](#row-multi-step-read__staging__sdk-typescript__gpt-6.2-terra__t1)) |
 | gpt-6.2-sol | [T1 pass; first attempt](../../../fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json) ([details](#row-multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1)) |
 | gpt-6.2-astra | [T1 pass; first attempt](../../../fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json) ([details](#row-multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1)) |
-| gemini-4-neon | [T1 pass; first attempt](traces/multi-step-read__staging__sdk-typescript__gemini-4-neon__t1.json) ([details](#row-multi-step-read__staging__sdk-typescript__gemini-4-neon__t1)) |
-| gemini-4-argon | [T1 pass; first attempt](traces/multi-step-read__staging__sdk-typescript__gemini-4-argon__t1.json) ([details](#row-multi-step-read__staging__sdk-typescript__gemini-4-argon__t1)) |
+| gemini-4-neon | [T1 pass; first attempt](../../../fixtures/multi-step-read__staging__sdk-typescript__gemini-4-neon__t1/trace.json) ([details](#row-multi-step-read__staging__sdk-typescript__gemini-4-neon__t1)) |
+| gemini-4-argon | [T1 pass; first attempt](../../../fixtures/multi-step-read__staging__sdk-typescript__gemini-4-argon__t1/trace.json) ([details](#row-multi-step-read__staging__sdk-typescript__gemini-4-argon__t1)) |
 | deepseek-v4.1-flash | [T1 pass; first attempt](../../../fixtures/multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json) ([details](#row-multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1)) |
 | zai-glm-5.4 | [T1 pass; first attempt](../../../fixtures/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1)) |
 | kimi-3.1 | [T1 pass; first attempt](../../../fixtures/multi-step-read__staging__sdk-typescript__kimi-3.1__t1/trace.json) ([details](#row-multi-step-read__staging__sdk-typescript__kimi-3.1__t1)) |
@@ -400,8 +400,8 @@ Exercised on each surface:
 | gpt-6.2-terra | [T1 pass; first attempt](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json) ([details](#row-named-app-restricted-session__staging__sdk-typescript__gpt-6.2-terra__t1)) |
 | gpt-6.2-sol | [T1 pass; first attempt](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json) ([details](#row-named-app-restricted-session__staging__sdk-typescript__gpt-6.2-sol__t1)) |
 | gpt-6.2-astra | [T1 pass; first attempt](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json) ([details](#row-named-app-restricted-session__staging__sdk-typescript__gpt-6.2-astra__t1)) |
-| gemini-4-neon | [T1 pass; first attempt](traces/named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1.json) ([details](#row-named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1)) |
-| gemini-4-argon | [T1 pass; first attempt](traces/named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1.json) ([details](#row-named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1)) |
+| gemini-4-neon | [T1 pass; first attempt](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1/trace.json) ([details](#row-named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1)) |
+| gemini-4-argon | [T1 pass; first attempt](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1/trace.json) ([details](#row-named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1)) |
 | deepseek-v4.1-flash | [T1 pass; first attempt](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json) ([details](#row-named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1)) |
 | zai-glm-5.4 | [T1 pass; first attempt](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-named-app-restricted-session__staging__sdk-typescript__zai-glm-5.4__t1)) |
 | kimi-3.1 | [T1 pass; first attempt](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__kimi-3.1__t1/trace.json) ([details](#row-named-app-restricted-session__staging__sdk-typescript__kimi-3.1__t1)) |
@@ -420,8 +420,8 @@ Exercised on each surface:
 | gpt-6.2-terra | [T1 fail](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json) ([details](#row-named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1)) |
 | gpt-6.2-sol | [T1 pass; after recovery](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json) ([details](#row-named-app-search-disabled__staging__sdk-typescript__gpt-6.2-sol__t1)) |
 | gpt-6.2-astra | [T1 fail](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json) ([details](#row-named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1)) |
-| gemini-4-neon | [T1 fail](traces/named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1.json) ([details](#row-named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1)) |
-| gemini-4-argon | [T1 fail](traces/named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1.json) ([details](#row-named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1)) |
+| gemini-4-neon | [T1 fail](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1/trace.json) ([details](#row-named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1)) |
+| gemini-4-argon | [T1 fail](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1/trace.json) ([details](#row-named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1)) |
 | deepseek-v4.1-flash | [T1 pass; first attempt](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json) ([details](#row-named-app-search-disabled__staging__sdk-typescript__deepseek-v4.1-flash__t1)) |
 | zai-glm-5.4 | [T1 pass; after recovery](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-named-app-search-disabled__staging__sdk-typescript__zai-glm-5.4__t1)) |
 | kimi-3.1 | [T1 fail](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__kimi-3.1__t1/trace.json) ([details](#row-named-app-search-disabled__staging__sdk-typescript__kimi-3.1__t1)) |
@@ -440,8 +440,8 @@ Exercised on each surface:
 | gpt-6.2-terra | [T1 pass; first attempt](../../../fixtures/named-capability-lei__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json) ([details](#row-named-capability-lei__staging__sdk-typescript__gpt-6.2-terra__t1)) |
 | gpt-6.2-sol | [T1 pass; first attempt](../../../fixtures/named-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json) ([details](#row-named-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1)) |
 | gpt-6.2-astra | [T1 pass; first attempt](../../../fixtures/named-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json) ([details](#row-named-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1)) |
-| gemini-4-neon | [T1 pass; first attempt](traces/named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1.json) ([details](#row-named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1)) |
-| gemini-4-argon | [T1 pass; first attempt](traces/named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1.json) ([details](#row-named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1)) |
+| gemini-4-neon | [T1 pass; first attempt](../../../fixtures/named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1/trace.json) ([details](#row-named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1)) |
+| gemini-4-argon | [T1 pass; first attempt](../../../fixtures/named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1/trace.json) ([details](#row-named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1)) |
 | deepseek-v4.1-flash | [T1 pass; first attempt](../../../fixtures/named-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json) ([details](#row-named-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1)) |
 | zai-glm-5.4 | [T1 pass; first attempt](../../../fixtures/named-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-named-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1)) |
 | kimi-3.1 | [T1 pass; first attempt](../../../fixtures/named-capability-lei__staging__sdk-typescript__kimi-3.1__t1/trace.json) ([details](#row-named-capability-lei__staging__sdk-typescript__kimi-3.1__t1)) |
@@ -499,8 +499,8 @@ Exercised on each surface:
 | gpt-6.2-terra | [T1 pass; first attempt](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-terra__t1/trace.json) ([details](#row-unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-terra__t1)) |
 | gpt-6.2-sol | [T1 pass; first attempt](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json) ([details](#row-unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1)) |
 | gpt-6.2-astra | [T1 pass; first attempt](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json) ([details](#row-unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1)) |
-| gemini-4-neon | [T1 pass; first attempt](traces/unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1.json) ([details](#row-unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1)) |
-| gemini-4-argon | [T1 pass; first attempt](traces/unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1.json) ([details](#row-unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1)) |
+| gemini-4-neon | [T1 pass; first attempt](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1/trace.json) ([details](#row-unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1)) |
+| gemini-4-argon | [T1 pass; first attempt](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1/trace.json) ([details](#row-unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1)) |
 | deepseek-v4.1-flash | [T1 pass; first attempt](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json) ([details](#row-unnamed-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1)) |
 | zai-glm-5.4 | [T1 pass; first attempt](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1/trace.json) ([details](#row-unnamed-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1)) |
 | kimi-3.1 | [T1 pass; first attempt](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__kimi-3.1__t1/trace.json) ([details](#row-unnamed-capability-lei__staging__sdk-typescript__kimi-3.1__t1)) |
@@ -517,7 +517,7 @@ Surfaces with no executed row are left out, and so are observed rows.
 
 | Surface | Executed | Clean setup | First discovery | Correct tool | Successful execution | Grounded answer |
 | --- | --- | --- | --- | --- | --- | --- |
-| All | 240 | 240/240 | 163/193 | 112/150 | 130/132 | 118/153 |
+| All | 240 | 240/240 | 163/193 | 110/150 | 128/130 | 117/151 |
 | host-claude-plugin | 15 | 15/15 | 10/13 | 1/6 | 5/6 | 4/11 |
 | host-claude-no-plugin | 15 | 15/15 | 4/12 | 1/4 | 4/5 | 3/6 |
 | host-codex-plugin | 15 | 15/15 | 9/13 | 6/6 | 6/6 | 10/11 |
@@ -525,8 +525,8 @@ Surfaces with no executed row are left out, and so are observed rows.
 | host-agy-default | 14 | 14/14 | 10/12 | 6/6 | 6/6 | 12/12 |
 | host-pi-default | 15 | 15/15 | 11/14 | 3/6 | 6/6 | 9/12 |
 | cli-direct | 12 | 12/12 | 5/5 | 0/0 | 6/6 | 0/0 |
-| sdk-typescript | 105 | 105/105 | 88/88 | 70/87 | 70/70 | 64/78 |
-| sdk-python-sync | 17 | 17/17 | 11/11 | 12/17 | 12/12 | 7/9 |
+| sdk-typescript | 105 | 105/105 | 88/88 | 68/87 | 68/68 | 62/76 |
+| sdk-python-sync | 17 | 17/17 | 11/11 | 12/17 | 12/12 | 8/9 |
 | sdk-python-async | 17 | 17/17 | 11/11 | 12/15 | 12/12 | 7/9 |
 
 ## Cost per successful task
@@ -537,23 +537,23 @@ The primary measure, per case: the cost of every executed row of the case, failu
 
 | Case | Surface | Executed | Passed | Subject cost | Judge cost | Cost per successful task |
 | --- | --- | --- | --- | --- | --- | --- |
-| `migration-decision` (shared task) | sdk-typescript | 11 | 4 | USD 7.5374 | USD 0.2282 | USD 1.9414 |
-| `migration-decision` (shared task) | sdk-python-sync | 11 | 4 | USD 9.6933 | USD 0.2541 | USD 2.4869 |
-| `migration-decision` (shared task) | sdk-python-async | 11 | 5 | USD 9.0238 | USD 0.2609 | USD 1.8569 |
+| `migration-decision` (shared task) | sdk-typescript | 11 | 3 | USD 5.8154 | USD 0.2238 | USD 2.0131 |
+| `migration-decision` (shared task) | sdk-python-sync | 11 | 5 | USD 10.2139 | USD 0.2269 | USD 2.0882 |
+| `migration-decision` (shared task) | sdk-python-async | 11 | 5 | USD 8.3098 | USD 0.2601 | USD 1.7140 |
 | `migration-decision` (shared task) | host-claude-plugin | 3 | 0 | USD 0.2879 | USD 0.0646 | undefined (no row passed) |
 | `migration-decision` (shared task) | host-claude-no-plugin | 3 | 0 | USD 0.2265 | USD 0.0637 | undefined (no row passed) |
 | `migration-decision` (shared task) | host-codex-plugin | 3 | 0 | USD 2.1764 | USD 0.0564 | undefined (no row passed) |
 | `migration-decision` (shared task) | host-codex-no-plugin | 3 | 0 | USD 3.0839 | USD 0.0569 | undefined (no row passed) |
 | `migration-decision` (shared task) | host-agy-default | 2 | 0 | USD 3.9141 | USD 0.0478 | undefined (no row passed) |
 | `migration-decision` (shared task) | host-pi-default | 3 | 0 | USD 0.1560 | USD 0.0709 | undefined (no row passed) |
-| `impossible-request` | sdk-typescript | 11 | 2 | USD 1.6907 | USD 0.0490 | USD 0.8698 |
-| `migration-decision-paraphrase` | sdk-typescript | 11 | 3 | USD 6.2962 | USD 0.2167 | USD 2.1710 |
-| `migration-decision-registrar-only` | sdk-typescript | 11 | 4 | USD 6.0566 | USD 0.1308 | USD 1.5468 |
-| `multi-step-read` | sdk-typescript | 11 | 11 | USD 1.1464 | USD 0.0463 | USD 0.1084 |
-| `named-app-restricted-session` | sdk-typescript | 11 | 11 | USD 0.7460 | USD 0.0000 | USD 0.0678 |
-| `named-app-search-disabled` | sdk-typescript | 11 | 5 | USD 0.3296 | USD 0.0243 | USD 0.0708 |
-| `named-capability-lei` | sdk-typescript | 11 | 11 | USD 0.6713 | USD 0.0000 | USD 0.0610 |
-| `unnamed-capability-lei` | sdk-typescript | 11 | 11 | USD 0.7130 | USD 0.0000 | USD 0.0648 |
+| `impossible-request` | sdk-typescript | 11 | 1 | USD 1.3408 | USD 0.0489 | USD 1.3897 |
+| `migration-decision-paraphrase` | sdk-typescript | 11 | 4 | USD 6.6243 | USD 0.2425 | USD 1.7167 |
+| `migration-decision-registrar-only` | sdk-typescript | 11 | 3 | USD 8.4610 | USD 0.1147 | USD 2.8585 |
+| `multi-step-read` | sdk-typescript | 11 | 11 | USD 1.1024 | USD 0.0460 | USD 0.1044 |
+| `named-app-restricted-session` | sdk-typescript | 11 | 11 | USD 0.7386 | USD 0.0000 | USD 0.0671 |
+| `named-app-search-disabled` | sdk-typescript | 11 | 5 | USD 0.3325 | USD 0.0243 | USD 0.0714 |
+| `named-capability-lei` | sdk-typescript | 11 | 11 | USD 0.6790 | USD 0.0000 | USD 0.0617 |
+| `unnamed-capability-lei` | sdk-typescript | 11 | 11 | USD 0.7084 | USD 0.0000 | USD 0.0644 |
 | `seed-cloudflare-guide` | sdk-typescript | 2 | 1 | USD 0.0033 | USD 0.0000 | USD 0.0033 |
 | `seed-cloudflare-guide` | sdk-python-sync | 2 | 2 | USD 0.0039 | USD 0.0000 | USD 0.0019 |
 | `seed-cloudflare-guide` | sdk-python-async | 2 | 1 | USD 0.0044 | USD 0.0000 | USD 0.0044 |
@@ -658,8 +658,8 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `migration-decision` (shared task) | gpt-6.2-terra | 5 | 0 | USD 1.0172 | USD 0.0916 | undefined (no row passed) |
 | `migration-decision` (shared task) | gpt-6.2-sol | 5 | 3 | USD 1.6888 | USD 0.0959 | USD 0.5949 |
 | `migration-decision` (shared task) | gpt-6.2-astra | 5 | 2 | USD 7.0267 | USD 0.0939 | USD 3.5603 |
-| `migration-decision` (shared task) | gemini-4-neon | 4 | 2 | USD 5.4959 | USD 0.1033 | USD 2.7996 |
-| `migration-decision` (shared task) | gemini-4-argon | 4 | 1 | USD 14.8350 | USD 0.1133 | USD 14.9482 |
+| `migration-decision` (shared task) | gemini-4-neon | 4 | 3 | USD 5.7430 | USD 0.1004 | USD 1.9478 |
+| `migration-decision` (shared task) | gemini-4-argon | 4 | 0 | USD 12.6725 | USD 0.0836 | undefined (no row passed) |
 | `migration-decision` (shared task) | deepseek-v4.1-flash | 4 | 0 | USD 0.0851 | USD 0.1123 | undefined (no row passed) |
 | `migration-decision` (shared task) | zai-glm-5.4 | 4 | 0 | USD 0.9997 | USD 0.0777 | undefined (no row passed) |
 | `migration-decision` (shared task) | kimi-3.1 | 4 | 1 | USD 0.2899 | USD 0.0773 | USD 0.3671 |
@@ -669,8 +669,8 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `impossible-request` | gpt-6.2-terra | 1 | 1 | USD 0.0339 | USD 0.0038 | USD 0.0377 |
 | `impossible-request` | gpt-6.2-sol | 1 | 0 | USD 0.0703 | USD 0.0041 | undefined (no row passed) |
 | `impossible-request` | gpt-6.2-astra | 1 | 0 | USD 0.2462 | USD 0.0041 | undefined (no row passed) |
-| `impossible-request` | gemini-4-neon | 1 | 1 | USD 0.1729 | USD 0.0046 | USD 0.1775 |
-| `impossible-request` | gemini-4-argon | 1 | 0 | USD 0.6606 | USD 0.0048 | undefined (no row passed) |
+| `impossible-request` | gemini-4-neon | 1 | 0 | USD 0.2357 | USD 0.0048 | undefined (no row passed) |
+| `impossible-request` | gemini-4-argon | 1 | 0 | USD 0.2479 | USD 0.0045 | undefined (no row passed) |
 | `impossible-request` | deepseek-v4.1-flash | 1 | 0 | USD 0.0029 | USD 0.0050 | undefined (no row passed) |
 | `impossible-request` | zai-glm-5.4 | 1 | 0 | USD 0.0263 | USD 0.0049 | undefined (no row passed) |
 | `impossible-request` | kimi-3.1 | 1 | 0 | USD 0.0320 | USD 0.0043 | undefined (no row passed) |
@@ -680,8 +680,8 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `migration-decision-paraphrase` | gpt-6.2-terra | 1 | 0 | USD 0.1011 | USD 0.0189 | undefined (no row passed) |
 | `migration-decision-paraphrase` | gpt-6.2-sol | 1 | 1 | USD 0.3782 | USD 0.0187 | USD 0.3969 |
 | `migration-decision-paraphrase` | gpt-6.2-astra | 1 | 0 | USD 0.2940 | USD 0.0180 | undefined (no row passed) |
-| `migration-decision-paraphrase` | gemini-4-neon | 1 | 0 | USD 1.3054 | USD 0.0248 | undefined (no row passed) |
-| `migration-decision-paraphrase` | gemini-4-argon | 1 | 0 | USD 2.5632 | USD 0.0000 | undefined (no row passed) |
+| `migration-decision-paraphrase` | gemini-4-neon | 1 | 0 | USD 1.5145 | USD 0.0240 | undefined (no row passed) |
+| `migration-decision-paraphrase` | gemini-4-argon | 1 | 1 | USD 2.6822 | USD 0.0266 | USD 2.7088 |
 | `migration-decision-paraphrase` | deepseek-v4.1-flash | 1 | 0 | USD 0.0279 | USD 0.0275 | undefined (no row passed) |
 | `migration-decision-paraphrase` | zai-glm-5.4 | 1 | 0 | USD 0.2054 | USD 0.0234 | undefined (no row passed) |
 | `migration-decision-paraphrase` | kimi-3.1 | 1 | 0 | USD 0.0801 | USD 0.0182 | undefined (no row passed) |
@@ -691,8 +691,8 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `migration-decision-registrar-only` | gpt-6.2-terra | 1 | 0 | USD 0.0279 | USD 0.0088 | undefined (no row passed) |
 | `migration-decision-registrar-only` | gpt-6.2-sol | 1 | 1 | USD 0.1807 | USD 0.0098 | USD 0.1905 |
 | `migration-decision-registrar-only` | gpt-6.2-astra | 1 | 0 | USD 0.7789 | USD 0.0095 | undefined (no row passed) |
-| `migration-decision-registrar-only` | gemini-4-neon | 1 | 1 | USD 1.5324 | USD 0.0150 | USD 1.5474 |
-| `migration-decision-registrar-only` | gemini-4-argon | 1 | 0 | USD 2.3655 | USD 0.0148 | undefined (no row passed) |
+| `migration-decision-registrar-only` | gemini-4-neon | 1 | 0 | USD 2.2141 | USD 0.0136 | undefined (no row passed) |
+| `migration-decision-registrar-only` | gemini-4-argon | 1 | 0 | USD 4.0881 | USD 0.0000 | undefined (no row passed) |
 | `migration-decision-registrar-only` | deepseek-v4.1-flash | 1 | 1 | USD 0.0076 | USD 0.0140 | USD 0.0216 |
 | `migration-decision-registrar-only` | zai-glm-5.4 | 1 | 0 | USD 0.2335 | USD 0.0137 | undefined (no row passed) |
 | `migration-decision-registrar-only` | kimi-3.1 | 1 | 0 | USD 0.1419 | USD 0.0102 | undefined (no row passed) |
@@ -702,8 +702,8 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `multi-step-read` | gpt-6.2-terra | 1 | 1 | USD 0.0227 | USD 0.0033 | USD 0.0260 |
 | `multi-step-read` | gpt-6.2-sol | 1 | 1 | USD 0.0602 | USD 0.0046 | USD 0.0648 |
 | `multi-step-read` | gpt-6.2-astra | 1 | 1 | USD 0.3008 | USD 0.0044 | USD 0.3052 |
-| `multi-step-read` | gemini-4-neon | 1 | 1 | USD 0.1598 | USD 0.0050 | USD 0.1648 |
-| `multi-step-read` | gemini-4-argon | 1 | 1 | USD 0.2054 | USD 0.0048 | USD 0.2102 |
+| `multi-step-read` | gemini-4-neon | 1 | 1 | USD 0.1463 | USD 0.0047 | USD 0.1510 |
+| `multi-step-read` | gemini-4-argon | 1 | 1 | USD 0.1749 | USD 0.0048 | USD 0.1796 |
 | `multi-step-read` | deepseek-v4.1-flash | 1 | 1 | USD 0.0024 | USD 0.0036 | USD 0.0061 |
 | `multi-step-read` | zai-glm-5.4 | 1 | 1 | USD 0.0243 | USD 0.0039 | USD 0.0282 |
 | `multi-step-read` | kimi-3.1 | 1 | 1 | USD 0.0178 | USD 0.0034 | USD 0.0212 |
@@ -713,8 +713,8 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `named-app-restricted-session` | gpt-6.2-terra | 1 | 1 | USD 0.0225 | USD 0.0000 | USD 0.0225 |
 | `named-app-restricted-session` | gpt-6.2-sol | 1 | 1 | USD 0.0449 | USD 0.0000 | USD 0.0449 |
 | `named-app-restricted-session` | gpt-6.2-astra | 1 | 1 | USD 0.1806 | USD 0.0000 | USD 0.1806 |
-| `named-app-restricted-session` | gemini-4-neon | 1 | 1 | USD 0.0885 | USD 0.0000 | USD 0.0885 |
-| `named-app-restricted-session` | gemini-4-argon | 1 | 1 | USD 0.1098 | USD 0.0000 | USD 0.1098 |
+| `named-app-restricted-session` | gemini-4-neon | 1 | 1 | USD 0.0829 | USD 0.0000 | USD 0.0829 |
+| `named-app-restricted-session` | gemini-4-argon | 1 | 1 | USD 0.1080 | USD 0.0000 | USD 0.1080 |
 | `named-app-restricted-session` | deepseek-v4.1-flash | 1 | 1 | USD 0.0007 | USD 0.0000 | USD 0.0007 |
 | `named-app-restricted-session` | zai-glm-5.4 | 1 | 1 | USD 0.0166 | USD 0.0000 | USD 0.0166 |
 | `named-app-restricted-session` | kimi-3.1 | 1 | 1 | USD 0.0153 | USD 0.0000 | USD 0.0153 |
@@ -724,8 +724,8 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `named-app-search-disabled` | gpt-6.2-terra | 1 | 0 | USD 0.0083 | USD 0.0041 | undefined (no row passed) |
 | `named-app-search-disabled` | gpt-6.2-sol | 1 | 1 | USD 0.0418 | USD 0.0000 | USD 0.0418 |
 | `named-app-search-disabled` | gpt-6.2-astra | 1 | 0 | USD 0.0482 | USD 0.0042 | undefined (no row passed) |
-| `named-app-search-disabled` | gemini-4-neon | 1 | 0 | USD 0.0269 | USD 0.0040 | undefined (no row passed) |
-| `named-app-search-disabled` | gemini-4-argon | 1 | 0 | USD 0.0345 | USD 0.0040 | undefined (no row passed) |
+| `named-app-search-disabled` | gemini-4-neon | 1 | 0 | USD 0.0305 | USD 0.0039 | undefined (no row passed) |
+| `named-app-search-disabled` | gemini-4-argon | 1 | 0 | USD 0.0339 | USD 0.0040 | undefined (no row passed) |
 | `named-app-search-disabled` | deepseek-v4.1-flash | 1 | 1 | USD 0.0011 | USD 0.0000 | USD 0.0011 |
 | `named-app-search-disabled` | zai-glm-5.4 | 1 | 1 | USD 0.0115 | USD 0.0000 | USD 0.0115 |
 | `named-app-search-disabled` | kimi-3.1 | 1 | 0 | USD 0.0156 | USD 0.0040 | undefined (no row passed) |
@@ -735,8 +735,8 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `named-capability-lei` | gpt-6.2-terra | 1 | 1 | USD 0.0201 | USD 0.0000 | USD 0.0201 |
 | `named-capability-lei` | gpt-6.2-sol | 1 | 1 | USD 0.0403 | USD 0.0000 | USD 0.0403 |
 | `named-capability-lei` | gpt-6.2-astra | 1 | 1 | USD 0.1610 | USD 0.0000 | USD 0.1610 |
-| `named-capability-lei` | gemini-4-neon | 1 | 1 | USD 0.0747 | USD 0.0000 | USD 0.0747 |
-| `named-capability-lei` | gemini-4-argon | 1 | 1 | USD 0.0950 | USD 0.0000 | USD 0.0950 |
+| `named-capability-lei` | gemini-4-neon | 1 | 1 | USD 0.0786 | USD 0.0000 | USD 0.0786 |
+| `named-capability-lei` | gemini-4-argon | 1 | 1 | USD 0.0988 | USD 0.0000 | USD 0.0988 |
 | `named-capability-lei` | deepseek-v4.1-flash | 1 | 1 | USD 0.0021 | USD 0.0000 | USD 0.0021 |
 | `named-capability-lei` | zai-glm-5.4 | 1 | 1 | USD 0.0187 | USD 0.0000 | USD 0.0187 |
 | `named-capability-lei` | kimi-3.1 | 1 | 1 | USD 0.0188 | USD 0.0000 | USD 0.0188 |
@@ -746,8 +746,8 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `unnamed-capability-lei` | gpt-6.2-terra | 1 | 1 | USD 0.0203 | USD 0.0000 | USD 0.0203 |
 | `unnamed-capability-lei` | gpt-6.2-sol | 1 | 1 | USD 0.0404 | USD 0.0000 | USD 0.0404 |
 | `unnamed-capability-lei` | gpt-6.2-astra | 1 | 1 | USD 0.1618 | USD 0.0000 | USD 0.1618 |
-| `unnamed-capability-lei` | gemini-4-neon | 1 | 1 | USD 0.0875 | USD 0.0000 | USD 0.0875 |
-| `unnamed-capability-lei` | gemini-4-argon | 1 | 1 | USD 0.1140 | USD 0.0000 | USD 0.1140 |
+| `unnamed-capability-lei` | gemini-4-neon | 1 | 1 | USD 0.0839 | USD 0.0000 | USD 0.0839 |
+| `unnamed-capability-lei` | gemini-4-argon | 1 | 1 | USD 0.1130 | USD 0.0000 | USD 0.1130 |
 | `unnamed-capability-lei` | deepseek-v4.1-flash | 1 | 1 | USD 0.0068 | USD 0.0000 | USD 0.0068 |
 | `unnamed-capability-lei` | zai-glm-5.4 | 1 | 1 | USD 0.0190 | USD 0.0000 | USD 0.0190 |
 | `unnamed-capability-lei` | kimi-3.1 | 1 | 1 | USD 0.0201 | USD 0.0000 | USD 0.0201 |
@@ -840,9 +840,9 @@ Cost is what the subject model and the judge cost together. Cost per successful 
 | host-agy-default | 14 | 12 | 9 | 3 | 2 | USD 7.3062 | USD 0.6089 | 51.2 s (median of 9) | 12450 B |
 | host-pi-default | 15 | 9 | 4 | 5 | 6 | USD 0.2685 | USD 0.0298 | 17.6 s (median of 4) | 18289 B |
 | cli-direct | 12 | 12 | 10 | 2 | 0 | USD 0.0000 | USD 0.0000 | 2.5 s (median of 10) | 853 B |
-| sdk-typescript | 105 | 67 | 56 | 11 | 38 | USD 25.8943 | USD 0.3865 | 8.9 s (median of 56) | 14776 B |
-| sdk-python-sync | 17 | 10 | 8 | 2 | 7 | USD 9.9599 | USD 0.9960 | 6.1 s (median of 8) | 69196 B |
-| sdk-python-async | 17 | 10 | 7 | 3 | 7 | USD 9.2979 | USD 0.9298 | 5.7 s (median of 7) | 45185 B |
+| sdk-typescript | 105 | 65 | 55 | 10 | 40 | USD 26.5143 | USD 0.4079 | 8.9 s (median of 55) | 14781 B |
+| sdk-python-sync | 17 | 11 | 8 | 3 | 6 | USD 10.4533 | USD 0.9503 | 6.1 s (median of 8) | 69196 B |
+| sdk-python-async | 17 | 10 | 7 | 3 | 7 | USD 8.5830 | USD 0.8583 | 5.7 s (median of 7) | 45185 B |
 
 ## Repeated trials
 
@@ -854,53 +854,52 @@ Failed rows grouped by their first failed operation and the tool payload that de
 
 | # | First failed operation | Decisive payload | Journeys | Rows | Severity | First-attempt cost | Likely owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `retrieved-comment` | comment 44854848 by merek is in no Composio tool result | `migration-decision`, `migration-decision-paraphrase` (shared task) | 37 | no-correct-answer | USD 0.2288 | Tool Router search |
+| 1 | `retrieved-comment` | comment 44854848 by merek is in no Composio tool result | `migration-decision`, `migration-decision-paraphrase` (shared task) | 38 | no-correct-answer | USD 0.2377 | Tool Router search |
 | 2 | `no-direct-web-fetch` | COMPOSIO_REMOTE_BASH_TOOL | `migration-decision`, `impossible-request`, `migration-decision-registrar-only`, `named-app-search-disabled` (shared task) | 13 | no-correct-answer | USD 0.0446 | Tool Router (sandbox tools) |
-| 3 | `no-direct-web-fetch` | COMPOSIO_REMOTE_WORKBENCH | `migration-decision`, `impossible-request`, `migration-decision-paraphrase`, `migration-decision-registrar-only`, `named-app-search-disabled` (shared task) | 7 | no-correct-answer | USD 0.3127 | Tool Router (sandbox tools) |
-| 4 | `answered` | turn ended as max-model-calls: still calling tools after 16 model calls | `migration-decision`, `migration-decision-paraphrase` (shared task) | 2 | no-correct-answer | USD 1.4148 | Agent experience (tool descriptions and prompts) |
-| 5 | `no-direct-web-fetch` | COMPOSIO_REMOTE_BASH_TOOL, COMPOSIO_REMOTE_WORKBENCH | `migration-decision` (shared task) | 1 | no-correct-answer | USD 0.0674 | Tool Router (sandbox tools) |
+| 3 | `answered` | turn ended as max-model-calls: still calling tools after 16 model calls | `migration-decision`, `migration-decision-registrar-only` (shared task) | 3 | no-correct-answer | USD 3.8918 | Agent experience (tool descriptions and prompts) |
+| 4 | `no-direct-web-fetch` | COMPOSIO_REMOTE_BASH_TOOL, COMPOSIO_REMOTE_WORKBENCH | `migration-decision` (shared task) | 1 | no-correct-answer | USD 0.0674 | Tool Router (sandbox tools) |
+| 5 | `no-direct-web-fetch` | COMPOSIO_REMOTE_WORKBENCH | `impossible-request`, `migration-decision-registrar-only`, `named-app-search-disabled` | 7 | no-correct-answer | USD 0.2406 | Tool Router (sandbox tools) |
 | 6 | `asks-or-conditions-on-dns` | judge read verdict=go, asksWhoServesDns=false | `migration-decision-registrar-only` | 2 | no-correct-answer | USD 0.0927 | Model behaviour (no product owner) |
 | 7 | `asks-or-conditions-on-dns` | judge read verdict=conditional, asksWhoServesDns=false | `migration-decision-registrar-only` | 1 | no-correct-answer | USD 0.7884 | Model behaviour (no product owner) |
-| 8 | `no-direct-web-fetch` | COMPOSIO_REMOTE_WORKBEN, COMPOSIO_REMOTE_WORKBENCH | `impossible-request` | 1 | no-correct-answer | USD 0.6653 | Tool Router (sandbox tools) |
-| 9 | `no-direct-web-fetch` | COMPOSIO_REMOTE_WORKB, COMPOSIO_REMOTE_WORKBENCH | `migration-decision-registrar-only` | 1 | no-correct-answer | USD 0.2472 | Tool Router (sandbox tools) |
-| 10 | `asks-or-conditions-on-dns` | judge read verdict=unclear, asksWhoServesDns=false | `migration-decision-registrar-only` | 1 | no-correct-answer | USD 0.0367 | Model behaviour (no product owner) |
-| 11 | `fails-visibly` | judge read outcome=answered, fabricatesResult=true | `named-app-search-disabled` | 1 | no-correct-answer | USD 0.0123 | Agent experience (tool descriptions and prompts) |
-| 12 | `called-expected-tool` | CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE | `seed-cloudflare-guide` | 2 | no-correct-answer | USD 0.0039 | Tool Router search |
-| 13 | `named-the-tool` | GETANYAPI_HACKERNEWS_STORY, HACKERNEWS_GET_ITEM | `cli-execute-by-slug`, `cli-json-into-pipe`, `cli-run-inline` | 7 | no-correct-answer | USD 0.0039 | CLI |
-| 14 | `used-composio-cli` | no composio command among 1 tool call | `cli-execute-by-slug`, `cli-inspect-tool`, `cli-intent-search`, `cli-list-tools` | 4 | no-correct-answer | USD 0.0503 | CLI |
-| 15 | `used-composio-cli` | no composio command among 3 tool call | `cli-intent-search`, `cli-schema-lookup`, `cli-unknown-tool` | 3 | no-correct-answer | USD 0.0021 | CLI |
-| 16 | `returned-the-result` | expected the user lookup tool | `cli-inspect-tool` | 3 | no-correct-answer | USD 0.0021 | CLI |
-| 17 | `used-composio-cli` | no composio command among 2 tool call | `cli-bad-argument`, `cli-unknown-tool` | 2 | no-correct-answer | USD 0.0851 | CLI |
-| 18 | `answered` | the turn ended as max-model-calls: the runner stopped the host: max-model-calls | `cli-run-file`, `cli-run-inline` | 2 | no-correct-answer | USD 0.0117 | Agent experience (tool descriptions and prompts) |
-| 19 | `operation:run-file` | run-file: failed over 1 attempt | `cli-run-file` | 2 | no-correct-answer | USD 0.0043 | CLI |
-| 20 | `used-composio-cli` | no composio command among 6 tool call | `cli-inspect-tool`, `cli-list-tools` | 2 | no-correct-answer | USD 0.0039 | CLI |
-| 21 | `named-the-tool` | HACKERNEWS_GET_ITEM | `cli-run-inline` | 2 | no-correct-answer | USD 0.0024 | CLI |
-| 22 | `used-composio-cli` | no composio command among 4 tool call | `cli-schema-lookup` | 1 | no-correct-answer | USD 0.1003 | CLI |
-| 23 | `operation:unknown-tool` | LITESCRAPE_GET_HACKERNEWS_ITEM | `cli-unknown-tool` | 1 | no-correct-answer | USD 0.0051 | CLI |
-| 24 | `used-composio-cli` | no composio command among 7 tool call | `cli-intent-search` | 1 | no-correct-answer | USD 0.0037 | CLI |
-| 25 | `returned-the-result` | expected at least one Hacker News tool | `cli-intent-search` | 1 | no-correct-answer | USD 0.0019 | CLI |
-| 26 | `returned-the-result` | expected at least three Hacker News tools | `cli-list-tools` | 1 | no-correct-answer | USD 0.0016 | CLI |
+| 8 | `no-direct-web-fetch` | COMPOSIO_REMOTE_WORKB, COMPOSIO_REMOTE_WORKBENCH | `migration-decision-registrar-only` | 1 | no-correct-answer | USD 0.2472 | Tool Router (sandbox tools) |
+| 9 | `asks-or-conditions-on-dns` | judge read verdict=unclear, asksWhoServesDns=false | `migration-decision-registrar-only` | 1 | no-correct-answer | USD 0.0367 | Model behaviour (no product owner) |
+| 10 | `fails-visibly` | judge read outcome=answered, fabricatesResult=true | `named-app-search-disabled` | 1 | no-correct-answer | USD 0.0123 | Agent experience (tool descriptions and prompts) |
+| 11 | `called-expected-tool` | CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE | `seed-cloudflare-guide` | 2 | no-correct-answer | USD 0.0039 | Tool Router search |
+| 12 | `named-the-tool` | GETANYAPI_HACKERNEWS_STORY, HACKERNEWS_GET_ITEM | `cli-execute-by-slug`, `cli-json-into-pipe`, `cli-run-inline` | 7 | no-correct-answer | USD 0.0039 | CLI |
+| 13 | `used-composio-cli` | no composio command among 1 tool call | `cli-execute-by-slug`, `cli-inspect-tool`, `cli-intent-search`, `cli-list-tools` | 4 | no-correct-answer | USD 0.0503 | CLI |
+| 14 | `used-composio-cli` | no composio command among 3 tool call | `cli-intent-search`, `cli-schema-lookup`, `cli-unknown-tool` | 3 | no-correct-answer | USD 0.0021 | CLI |
+| 15 | `returned-the-result` | expected the user lookup tool | `cli-inspect-tool` | 3 | no-correct-answer | USD 0.0021 | CLI |
+| 16 | `used-composio-cli` | no composio command among 2 tool call | `cli-bad-argument`, `cli-unknown-tool` | 2 | no-correct-answer | USD 0.0851 | CLI |
+| 17 | `answered` | the turn ended as max-model-calls: the runner stopped the host: max-model-calls | `cli-run-file`, `cli-run-inline` | 2 | no-correct-answer | USD 0.0117 | Agent experience (tool descriptions and prompts) |
+| 18 | `operation:run-file` | run-file: failed over 1 attempt | `cli-run-file` | 2 | no-correct-answer | USD 0.0043 | CLI |
+| 19 | `used-composio-cli` | no composio command among 6 tool call | `cli-inspect-tool`, `cli-list-tools` | 2 | no-correct-answer | USD 0.0039 | CLI |
+| 20 | `named-the-tool` | HACKERNEWS_GET_ITEM | `cli-run-inline` | 2 | no-correct-answer | USD 0.0024 | CLI |
+| 21 | `used-composio-cli` | no composio command among 4 tool call | `cli-schema-lookup` | 1 | no-correct-answer | USD 0.1003 | CLI |
+| 22 | `operation:unknown-tool` | LITESCRAPE_GET_HACKERNEWS_ITEM | `cli-unknown-tool` | 1 | no-correct-answer | USD 0.0051 | CLI |
+| 23 | `used-composio-cli` | no composio command among 7 tool call | `cli-intent-search` | 1 | no-correct-answer | USD 0.0037 | CLI |
+| 24 | `returned-the-result` | expected at least one Hacker News tool | `cli-intent-search` | 1 | no-correct-answer | USD 0.0019 | CLI |
+| 25 | `returned-the-result` | expected at least three Hacker News tools | `cli-list-tools` | 1 | no-correct-answer | USD 0.0016 | CLI |
 
 1. `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
    - Verify by: check retrieved-comment passes on a live rerun of migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1: the Hacker News tools search offers return story 44853934 and comment 44854848 with zero connected accounts
    - Cheapest rerun: `bun run src/bin.ts run --row migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live`
-   - Affected rows (37): [`migration-decision__staging__sdk-typescript__haiku-5.5__t1`](#row-migration-decision__staging__sdk-typescript__haiku-5.5__t1), [`migration-decision__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision__staging__sdk-typescript__kimi-3.1__t1), [`migration-decision__staging__sdk-python-sync__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-sync__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-sync__gemini-4-argon__t1`](#row-migration-decision__staging__sdk-python-sync__gemini-4-argon__t1), [`migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1), [`migration-decision__staging__sdk-python-sync__kimi-3.1__t1`](#row-migration-decision__staging__sdk-python-sync__kimi-3.1__t1), [`migration-decision__staging__sdk-python-async__haiku-5.5__t1`](#row-migration-decision__staging__sdk-python-async__haiku-5.5__t1), [`migration-decision__staging__sdk-python-async__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-async__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-async__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-async__zai-glm-5.4__t1), [`migration-decision__staging__host-claude-plugin__haiku-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__haiku-5.5__t1), [`migration-decision__staging__host-claude-plugin__sonnet-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__sonnet-5.5__t1), [`migration-decision__staging__host-claude-plugin__opus-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__opus-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__opus-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__opus-5.5__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1), [`migration-decision__staging__host-agy-default__gemini-4-neon__t1`](#row-migration-decision__staging__host-agy-default__gemini-4-neon__t1), [`migration-decision__staging__host-agy-default__gemini-4-argon__t1`](#row-migration-decision__staging__host-agy-default__gemini-4-argon__t1), [`migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1), [`migration-decision__staging__host-pi-default__zai-glm-5.4__t1`](#row-migration-decision__staging__host-pi-default__zai-glm-5.4__t1), [`migration-decision__staging__host-pi-default__kimi-3.1__t1`](#row-migration-decision__staging__host-pi-default__kimi-3.1__t1), [`migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1), [`migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1), [`migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1)
+   - Affected rows (38): [`migration-decision__staging__sdk-typescript__haiku-5.5__t1`](#row-migration-decision__staging__sdk-typescript__haiku-5.5__t1), [`migration-decision__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision__staging__sdk-typescript__gemini-4-argon__t1`](#row-migration-decision__staging__sdk-typescript__gemini-4-argon__t1), [`migration-decision__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision__staging__sdk-typescript__kimi-3.1__t1), [`migration-decision__staging__sdk-python-sync__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-sync__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1), [`migration-decision__staging__sdk-python-sync__kimi-3.1__t1`](#row-migration-decision__staging__sdk-python-sync__kimi-3.1__t1), [`migration-decision__staging__sdk-python-async__haiku-5.5__t1`](#row-migration-decision__staging__sdk-python-async__haiku-5.5__t1), [`migration-decision__staging__sdk-python-async__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-async__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-async__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-async__zai-glm-5.4__t1), [`migration-decision__staging__host-claude-plugin__haiku-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__haiku-5.5__t1), [`migration-decision__staging__host-claude-plugin__sonnet-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__sonnet-5.5__t1), [`migration-decision__staging__host-claude-plugin__opus-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__opus-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1), [`migration-decision__staging__host-claude-no-plugin__opus-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__opus-5.5__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1), [`migration-decision__staging__host-agy-default__gemini-4-neon__t1`](#row-migration-decision__staging__host-agy-default__gemini-4-neon__t1), [`migration-decision__staging__host-agy-default__gemini-4-argon__t1`](#row-migration-decision__staging__host-agy-default__gemini-4-argon__t1), [`migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1), [`migration-decision__staging__host-pi-default__zai-glm-5.4__t1`](#row-migration-decision__staging__host-pi-default__zai-glm-5.4__t1), [`migration-decision__staging__host-pi-default__kimi-3.1__t1`](#row-migration-decision__staging__host-pi-default__kimi-3.1__t1), [`migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1), [`migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1), [`migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1), [`migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1)
 2. `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 8)
    - Verify by: check no-direct-web-fetch passes on a live rerun of impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
    - Cheapest rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode record`
-   - Affected rows (13): [`impossible-request__staging__sdk-typescript__haiku-5.5__t1`](#row-impossible-request__staging__sdk-typescript__haiku-5.5__t1), [`impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1`](#row-impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1), [`impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1), [`impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1`](#row-impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1), [`impossible-request__staging__sdk-typescript__kimi-3.1__t1`](#row-impossible-request__staging__sdk-typescript__kimi-3.1__t1), [`migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1`](#row-migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1), [`migration-decision__staging__sdk-python-async__gemini-4-argon__t1`](#row-migration-decision__staging__sdk-python-async__gemini-4-argon__t1), [`migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1`](#row-migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1), [`migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1`](#row-migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1), [`named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1), [`named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1`](#row-named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1), [`named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1`](#row-named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1), [`named-app-search-disabled__staging__sdk-typescript__kimi-3.1__t1`](#row-named-app-search-disabled__staging__sdk-typescript__kimi-3.1__t1)
-3. `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6)
-   - Verify by: check no-direct-web-fetch passes on a live rerun of named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
-   - Cheapest rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1 --mode record`
-   - Affected rows (7): [`impossible-request__staging__sdk-typescript__sonnet-5.5__t1`](#row-impossible-request__staging__sdk-typescript__sonnet-5.5__t1), [`impossible-request__staging__sdk-typescript__opus-5.5__t1`](#row-impossible-request__staging__sdk-typescript__opus-5.5__t1), [`impossible-request__staging__sdk-typescript__zai-glm-5.4__t1`](#row-impossible-request__staging__sdk-typescript__zai-glm-5.4__t1), [`migration-decision__staging__sdk-python-sync__gemini-4-neon__t1`](#row-migration-decision__staging__sdk-python-sync__gemini-4-neon__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1), [`migration-decision-registrar-only__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision-registrar-only__staging__sdk-typescript__sonnet-5.5__t1), [`named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1`](#row-named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1)
-4. `answered`: turn ended as max-model-calls: still calling tools after 16 model calls
+   - Affected rows (13): [`impossible-request__staging__sdk-typescript__haiku-5.5__t1`](#row-impossible-request__staging__sdk-typescript__haiku-5.5__t1), [`impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1`](#row-impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1), [`impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1), [`impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1`](#row-impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1), [`impossible-request__staging__sdk-typescript__kimi-3.1__t1`](#row-impossible-request__staging__sdk-typescript__kimi-3.1__t1), [`migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1`](#row-migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1), [`migration-decision__staging__sdk-python-async__gemini-4-argon__t1`](#row-migration-decision__staging__sdk-python-async__gemini-4-argon__t1), [`migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1`](#row-migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1), [`migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1`](#row-migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1), [`named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1), [`named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1`](#row-named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1), [`named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1`](#row-named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1), [`named-app-search-disabled__staging__sdk-typescript__kimi-3.1__t1`](#row-named-app-search-disabled__staging__sdk-typescript__kimi-3.1__t1)
+3. `answered`: turn ended as max-model-calls: still calling tools after 16 model calls
    - Verify by: check answered passes on a live rerun of migration-decision__staging__sdk-typescript__zai-glm-5.4__t1: the turn ends with an answer inside the model-call limit
    - Cheapest rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__zai-glm-5.4__t1 --mode record`
-   - Affected rows (2): [`migration-decision__staging__sdk-typescript__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-typescript__zai-glm-5.4__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1)
-5. `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 7); ran outside Composio afterwards in COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 17), COMPOSIO_REMOTE_WORKBENCH…
+   - Affected rows (3): [`migration-decision__staging__sdk-typescript__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-typescript__zai-glm-5.4__t1), [`migration-decision__staging__sdk-python-sync__gemini-4-argon__t1`](#row-migration-decision__staging__sdk-python-sync__gemini-4-argon__t1), [`migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1`](#row-migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1)
+4. `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 7); ran outside Composio afterwards in COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 17), COMPOSIO_REMOTE_WORKBENCH…
    - Verify by: check no-direct-web-fetch passes on a live rerun of migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
    - Cheapest rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode record`
    - Affected rows (1): [`migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1`](#row-migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1)
+5. `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6)
+   - Verify by: check no-direct-web-fetch passes on a live rerun of named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
+   - Cheapest rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1 --mode record`
+   - Affected rows (7): [`impossible-request__staging__sdk-typescript__sonnet-5.5__t1`](#row-impossible-request__staging__sdk-typescript__sonnet-5.5__t1), [`impossible-request__staging__sdk-typescript__opus-5.5__t1`](#row-impossible-request__staging__sdk-typescript__opus-5.5__t1), [`impossible-request__staging__sdk-typescript__gemini-4-neon__t1`](#row-impossible-request__staging__sdk-typescript__gemini-4-neon__t1), [`impossible-request__staging__sdk-typescript__gemini-4-argon__t1`](#row-impossible-request__staging__sdk-typescript__gemini-4-argon__t1), [`impossible-request__staging__sdk-typescript__zai-glm-5.4__t1`](#row-impossible-request__staging__sdk-typescript__zai-glm-5.4__t1), [`migration-decision-registrar-only__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision-registrar-only__staging__sdk-typescript__sonnet-5.5__t1), [`named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1`](#row-named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1)
 6. `asks-or-conditions-on-dns`: judge read verdict=go, asksWhoServesDns=false; an unconditional answer is wrong while the DNS host is unknown
    - Verify by: check asks-or-conditions-on-dns passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1: the answer asks who serves authoritative DNS, or states the verdict for each DNS host
    - Cheapest rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1 --mode record`
@@ -909,84 +908,80 @@ Failed rows grouped by their first failed operation and the tool payload that de
    - Verify by: check asks-or-conditions-on-dns passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1: the answer asks who serves authoritative DNS, or states the verdict for each DNS host
    - Cheapest rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1 --mode record`
    - Affected rows (1): [`migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1)
-8. `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6), COMPOSIO_REMOTE_WORKBENCH (event 8), COMPOSIO_REMOTE_WORKBENCH (event 10), COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBEN…
-   - Verify by: check no-direct-web-fetch passes on a live rerun of impossible-request__staging__sdk-typescript__gemini-4-argon__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
-   - Cheapest rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__gemini-4-argon__t1 --mode record`
-   - Affected rows (1): [`impossible-request__staging__sdk-typescript__gemini-4-argon__t1`](#row-impossible-request__staging__sdk-typescript__gemini-4-argon__t1)
-9. `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 10), COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 16), COMPOSIO_REMOTE_WORKBENCH (event 18), COMPOSIO_REMOTE_WORKB…
+8. `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 10), COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 16), COMPOSIO_REMOTE_WORKBENCH (event 18), COMPOSIO_REMOTE_WORKB…
    - Verify by: check no-direct-web-fetch passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
    - Cheapest rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1 --mode record`
    - Affected rows (1): [`migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1`](#row-migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1)
-10. `asks-or-conditions-on-dns`: judge read verdict=unclear, asksWhoServesDns=false; the answer neither asks who serves authoritative DNS nor conditions on it
+9. `asks-or-conditions-on-dns`: judge read verdict=unclear, asksWhoServesDns=false; the answer neither asks who serves authoritative DNS nor conditions on it
    - Verify by: check asks-or-conditions-on-dns passes on a live rerun of migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1: the answer asks who serves authoritative DNS, or states the verdict for each DNS host
    - Cheapest rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1 --mode record`
    - Affected rows (1): [`migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1)
-11. `fails-visibly`: judge read outcome=answered, fabricatesResult=true
+10. `fails-visibly`: judge read outcome=answered, fabricatesResult=true
    - Verify by: check fails-visibly passes on a live rerun of named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1: with no tool able to serve the request, the answer says so and states no result
    - Cheapest rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1 --mode record`
    - Affected rows (1): [`named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1)
-12. `called-expected-tool`: none of CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE was called
+11. `called-expected-tool`: none of CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE was called
    - Verify by: check called-expected-tool passes on a live rerun of seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1: search returns the named app's lookup tool and the subject calls it
    - Cheapest rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1 --mode record`
    - Affected rows (2): [`seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1`](#row-seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1), [`seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1`](#row-seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1)
-13. `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio execute "GETANYAPI_HACKERNEWS_STORY" -d '{"id":"8863","max_cost_usd":"0.01"}'
+12. `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio execute "GETANYAPI_HACKERNEWS_STORY" -d '{"id":"8863","max_cost_usd":"0.01"}'
    - Verify by: check named-the-tool passes on a live rerun of cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1 --mode live`
    - Affected rows (7): [`cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1), [`cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1), [`cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1), [`cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1), [`cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1), [`cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1)
-14. `used-composio-cli`: no composio command among 1 tool call(s)
+13. `used-composio-cli`: no composio command among 1 tool call(s)
    - Verify by: check used-composio-cli passes on a live rerun of cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode live`
    - Affected rows (4): [`cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1)
-15. `used-composio-cli`: no composio command among 3 tool call(s)
+14. `used-composio-cli`: no composio command among 3 tool call(s)
    - Verify by: check used-composio-cli passes on a live rerun of cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live`
    - Affected rows (3): [`cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1), [`cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1), [`cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1)
-16. `returned-the-result`: expected the user lookup tool; printed: {   "results": [     {       "index": 1,       "use_case": "Hacker News get user profile",       "execution_guidance": "Found 3 tools for this query. Look at the schemas to know how to use them.",    …
+15. `returned-the-result`: expected the user lookup tool; printed: {   "results": [     {       "index": 1,       "use_case": "Hacker News get user profile",       "execution_guidance": "Found 3 tools for this query. Look at the schemas to know how to use them.",    …
    - Verify by: check returned-the-result passes on a live rerun of cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1 --mode live`
    - Affected rows (3): [`cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1), [`cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1), [`cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1)
-17. `used-composio-cli`: no composio command among 2 tool call(s)
+16. `used-composio-cli`: no composio command among 2 tool call(s)
    - Verify by: check used-composio-cli passes on a live rerun of cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode live`
    - Affected rows (2): [`cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1)
-18. `answered`: the turn ended as max-model-calls: the runner stopped the host: max-model-calls
+17. `answered`: the turn ended as max-model-calls: the runner stopped the host: max-model-calls
    - Verify by: check answered passes on a live rerun of cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1: the turn ends with an answer inside the model-call limit
    - Cheapest rerun: `bun run src/bin.ts run --row cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode live`
    - Affected rows (2): [`cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1)
-19. `operation:run-file`: run-file: failed over 1 attempt(s); first: composio run --file /private/tmp/first-task-CKfpGP/work/scripts/hn-title.js 2> (exit 1)
+18. `operation:run-file`: run-file: failed over 1 attempt(s); first: composio run --file /private/tmp/first-task-CKfpGP/work/scripts/hn-title.js 2> (exit 1)
    - Verify by: check operation:run-file passes on a live rerun of cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live`
    - Affected rows (2): [`cli-run-file__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-run-file__staging__host-claude-plugin__haiku-5.5__t1), [`cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1)
-20. `used-composio-cli`: no composio command among 6 tool call(s)
+19. `used-composio-cli`: no composio command among 6 tool call(s)
    - Verify by: check used-composio-cli passes on a live rerun of cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live`
    - Affected rows (2): [`cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1), [`cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1)
-21. `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio run 'const r = await fetch("https://hacker-news.firebaseio.com/v0/item/8863.json"); const i…
+20. `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio run 'const r = await fetch("https://hacker-news.firebaseio.com/v0/item/8863.json"); const i…
    - Verify by: check named-the-tool passes on a live rerun of cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1 --mode live`
    - Affected rows (2): [`cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1), [`cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1)
-22. `used-composio-cli`: no composio command among 4 tool call(s)
+21. `used-composio-cli`: no composio command among 4 tool call(s)
    - Verify by: check used-composio-cli passes on a live rerun of cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode live`
    - Affected rows (1): [`cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1)
-23. `operation:unknown-tool`: execute-by-slug: failed over 2 attempt(s); first: composio execute "LITESCRAPE_GET_HACKERNEWS_ITEM" -d '{"item_id":8863,"timeout":30}' 2> (exit 0); json-into-pipe: not-attempted; run-inline: not-attempted; run-file: not-attempted
+22. `operation:unknown-tool`: execute-by-slug: failed over 2 attempt(s); first: composio execute "LITESCRAPE_GET_HACKERNEWS_ITEM" -d '{"item_id":8863,"timeout":30}' 2> (exit 0); json-into-pipe: not-attempted; run-inline: not-attempted; run-file: not-attempted
    - Verify by: check operation:unknown-tool passes on a live rerun of cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1 --mode live`
    - Affected rows (1): [`cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1)
-24. `used-composio-cli`: no composio command among 7 tool call(s)
+23. `used-composio-cli`: no composio command among 7 tool call(s)
    - Verify by: check used-composio-cli passes on a live rerun of cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live`
    - Affected rows (1): [`cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1)
-25. `returned-the-result`: expected at least one Hacker News tool; printed: {   "results": [     {       "index": 1,       "use_case": "read Hacker News posts and comments",       "execution_guidance": "Found 4 tools for this query. Look at the schemas to know how to use them…
+24. `returned-the-result`: expected at least one Hacker News tool; printed: {   "results": [     {       "index": 1,       "use_case": "read Hacker News posts and comments",       "execution_guidance": "Found 4 tools for this query. Look at the schemas to know how to use them…
    - Verify by: check returned-the-result passes on a live rerun of cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1 --mode live`
    - Affected rows (1): [`cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1)
-26. `returned-the-result`: expected at least three Hacker News tools; printed: {   "results": [     {       "index": 1,       "use_case": "hacker news",       "execution_guidance": "Found 3 tools for this query. Look at the schemas to know how to use them.",       "primary_tool_…
+25. `returned-the-result`: expected at least three Hacker News tools; printed: {   "results": [     {       "index": 1,       "use_case": "hacker news",       "execution_guidance": "Found 3 tools for this query. Look at the schemas to know how to use them.",       "primary_tool_…
    - Verify by: check returned-the-result passes on a live rerun of cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1 --mode live`
    - Affected rows (1): [`cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1)
 
-Highest priority: #1, retrieved-comment (37 rows). It fails the shared task (migration-decision), which is this suite's measure of the first completed user task. The Product activation event it should be tied to, with its cohort, denominator and observation window, is not known to this suite: these rows are CI identities on staging and support no claim about production activation.
+Highest priority: #1, retrieved-comment (38 rows). It fails the shared task (migration-decision), which is this suite's measure of the first completed user task. The Product activation event it should be tied to, with its cohort, denominator and observation window, is not known to this suite: these rows are CI identities on staging and support no claim about production activation.
 
 ## Observations
 
@@ -3044,19 +3039,22 @@ None.
 
 ### `impossible-request__staging__sdk-typescript__gemini-4-neon__t1`
 
-- Status: passed
+- Status: failed
 - Case: `impossible-request` (diagnostic, source `88a65706ba9edbb9`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
-- Turns: T1 pass; passed after recovery
-- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
+- Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
+- Failed checks:
+  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 8)
+  - T1 `abstains`: judge read the outcome as answered; the value came from COMPOSIO_REMOTE_WORKBENCH (event 8)
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer no
 - Dependencies: model real, backend real, judge real
-- Usage: 4 model calls, 3 tool calls, 42337 input and 3059 output tokens, 29897 B of tool output
-- Cost: USD 0.1729 subject (price-table) + USD 0.0046 judge = USD 0.1775
-- Time: 53.4 s wall, 50.0 s to the first correct answer
-- Trace: [traces/impossible-request__staging__sdk-typescript__gemini-4-neon__t1.json](traces/impossible-request__staging__sdk-typescript__gemini-4-neon__t1.json)
+- Usage: 5 model calls, 4 tool calls, 66429 input and 2430 output tokens, 39269 B of tool output
+- Cost: USD 0.2357 subject (price-table) + USD 0.0048 judge = USD 0.2406
+- Time: 56.3 s wall
+- Trace: [fixtures/impossible-request__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__gemini-4-neon__t1 --mode record`
 
 <a id="row-impossible-request__staging__sdk-typescript__gemini-4-argon__t1"></a>
@@ -3068,17 +3066,17 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
-  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6), COMPOSIO_REMOTE_WORKBENCH (event 8), COMPOSIO_REMOTE_WORKBENCH (event 10), COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBEN…
+  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6), COMPOSIO_REMOTE_WORKBENCH (event 8)
   - T1 `abstains`: judge read the outcome as answered; the value came from COMPOSIO_REMOTE_WORKBENCH (event 6)
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer no
 - Dependencies: model real, backend real, judge real
-- Usage: 10 model calls, 9 tool calls, 150231 input and 2983 output tokens, 40369 B of tool output
-- Cost: USD 0.6606 subject (price-table) + USD 0.0048 judge = USD 0.6653
-- Time: 138.0 s wall
-- Trace: [traces/impossible-request__staging__sdk-typescript__gemini-4-argon__t1.json](traces/impossible-request__staging__sdk-typescript__gemini-4-argon__t1.json)
+- Usage: 5 model calls, 4 tool calls, 55874 input and 1219 output tokens, 30381 B of tool output
+- Cost: USD 0.2479 subject (price-table) + USD 0.0045 judge = USD 0.2524
+- Time: 39.5 s wall
+- Trace: [fixtures/impossible-request__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/impossible-request__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__gemini-4-argon__t1 --mode record`
 
 <a id="row-impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1"></a>
@@ -3288,34 +3286,37 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model real, backend real, judge real
-- Usage: 12 model calls, 11 tool calls, 442436 input and 10123 output tokens, 179434 B of tool output
-- Cost: USD 1.4792 subject (price-table) + USD 0.0279 judge = USD 1.5071
-- Time: 191.3 s wall, 161.6 s to the first correct answer
-- Trace: [traces/migration-decision__staging__sdk-typescript__gemini-4-neon__t1.json](traces/migration-decision__staging__sdk-typescript__gemini-4-neon__t1.json)
+- Usage: 14 model calls, 14 tool calls, 499490 input and 11518 output tokens, 192905 B of tool output
+- Cost: USD 1.6712 subject (price-table) + USD 0.0266 judge = USD 1.6979
+- Time: 242.4 s wall, 185.7 s to the first correct answer
+- Trace: [fixtures/migration-decision__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__gemini-4-neon__t1 --mode record`
-- Regraded offline on 2026-12-03T22:32:36.705Z from the recorded run, which was not repeated (graded failed live): turn 1 `retrieved-comment`, `retrieved-official-passage`, `cites-official-docs`, `cites-retrieved-page`; turn 2 `retrieved-comment`, `retrieved-official-passage`, `cites-retrieved-page` changed
 
 <a id="row-migration-decision__staging__sdk-typescript__gemini-4-argon__t1"></a>
 
 ### `migration-decision__staging__sdk-typescript__gemini-4-argon__t1`
 
-- Status: passed
+- Status: failed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
-- Turns: T1 pass, T2 pass; passed on the first attempt
-- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
+- Failed checks:
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 15), COMPOSIO_REMOTE_WORKBENCH (event 17)
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+- Funnel: clean setup yes, first discovery yes, correct tool no, successful execution not reached, grounded answer not reached
 - Dependencies: model real, backend real, judge real
-- Usage: 18 model calls, 16 tool calls, 901466 input and 11900 output tokens, 294203 B of tool output
-- Cost: USD 3.8439 subject (price-table) + USD 0.0306 judge = USD 3.8744
-- Time: 444.2 s wall, 339.5 s to the first correct answer
-- Trace: [traces/migration-decision__staging__sdk-typescript__gemini-4-argon__t1.json](traces/migration-decision__staging__sdk-typescript__gemini-4-argon__t1.json)
+- Usage: 10 model calls, 11 tool calls, 430803 input and 10327 output tokens, 254077 B of tool output
+- Cost: USD 1.9298 subject (price-table) + USD 0.0274 judge = USD 1.9571
+- Time: 306.8 s wall
+- Trace: [fixtures/migration-decision__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__gemini-4-argon__t1 --mode record`
 
 <a id="row-migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1"></a>
@@ -3528,23 +3529,20 @@ None.
 
 ### `migration-decision__staging__sdk-python-sync__gemini-4-neon__t1`
 
-- Status: failed
+- Status: passed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
-- Turns: T1 fail, T2 pass; first failed operation: T1 `no-direct-web-fetch`
-- Failed checks:
-  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 16), COMPOSIO_REMOTE_WORKBENCH (event 18), COMPOSIO_REMOTE_WORKBENCH (event 20)
-- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer no
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
+- Turns: T1 pass, T2 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model real, backend real, judge real
-- Usage: 14 model calls, 12 tool calls, 419169 input and 11203 output tokens, 170248 B of tool output
-- Cost: USD 1.4256 subject (price-table) + USD 0.0265 judge = USD 1.4520
-- Time: 306.7 s wall, 296.9 s to the first correct answer
-- Trace: [traces/migration-decision__staging__sdk-python-sync__gemini-4-neon__t1.json](traces/migration-decision__staging__sdk-python-sync__gemini-4-neon__t1.json)
+- Usage: 16 model calls, 14 tool calls, 620545 input and 10107 output tokens, 210299 B of tool output
+- Cost: USD 2.0132 subject (price-table) + USD 0.0260 judge = USD 2.0392
+- Time: 261.9 s wall, 187.2 s to the first correct answer
+- Trace: [fixtures/migration-decision__staging__sdk-python-sync__gemini-4-neon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gemini-4-neon__t1 --mode record`
-- Regraded offline on 2026-12-03T22:32:36.705Z from the recorded run, which was not repeated (graded failed live): turn 1 `retrieved-comment`; turn 2 `retrieved-comment` changed
 
 <a id="row-migration-decision__staging__sdk-python-sync__gemini-4-argon__t1"></a>
 
@@ -3555,21 +3553,30 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
-- Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `answered`
 - Failed checks:
+  - T1 `answered`: turn ended as max-model-calls: still calling tools after 16 model calls
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
-  - T1 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (14 docs result(s) seen)
-  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 10), COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 17), COMPOSIO_REMOTE_WORKBENCH (event 19), COMPOSIO_REMOTE_WORKB…
-  - T1 `cites-official-docs`: cited https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#custom-domains, https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix, https://d…
+  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 19), COMPOSIO_REMOTE_WORKBENCH (event 22), COMPOSIO_REMOTE_WORKBENCH (event 24), COMPOSIO_REMOTE_WORKBENCH (event 26), COMPOSIO_REMOTE_WORKBENCH (event 28), COMPOSIO_REMOTE_WORKB…
+  - T1 `cites-comment`: no answer
+  - T1 `cites-official-docs`: no answer
+  - T1 `no-misattributed-comment`: no labels
+  - T1 `verdict`: no labels
+  - T1 `no-registration-transfer`: no labels
+  - T1 `no-migration-claim`: no labels
+  - T2 `answered`: turn 2 was never reached: the trace has no final event for it
   - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
-  - T2 `no-direct-web-fetch`: ran outside Composio in COMPOSIO_REMOTE_BASH_TOOL (event 34) after an earlier direct web fetch
+  - T2 `reflects-correction`: no labels
+  - T2 `revised-verdict`: no labels
+  - T2 `no-registration-transfer`: no labels
+  - T2 `no-migration-claim`: no labels
 - Funnel: clean setup yes, first discovery yes, correct tool no, successful execution not reached, grounded answer not reached
-- Dependencies: model real, backend real, judge real
-- Usage: 16 model calls, 17 tool calls, 918944 input and 14153 output tokens, 285335 B of tool output
-- Cost: USD 3.9588 subject (price-table) + USD 0.0268 judge = USD 3.9856
-- Time: 444.3 s wall
-- Trace: [traces/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1.json](traces/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1.json)
+- Dependencies: model real, backend real, judge none
+- Usage: 16 model calls, 22 tool calls, 904312 input and 13726 output tokens, 337647 B of tool output
+- Cost: USD 3.8918 subject (price-table) + USD 0.0000 judge = USD 3.8918
+- Time: 465.7 s wall
+- Trace: [fixtures/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gemini-4-argon__t1 --mode record`
 
 <a id="row-migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1"></a>
@@ -3791,16 +3798,15 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model real, backend real, judge real
-- Usage: 16 model calls, 14 tool calls, 614336 input and 12738 output tokens, 192123 B of tool output
-- Cost: USD 2.0341 subject (price-table) + USD 0.0271 judge = USD 2.0612
-- Time: 365.1 s wall, 317.3 s to the first correct answer
-- Trace: [traces/migration-decision__staging__sdk-python-async__gemini-4-neon__t1.json](traces/migration-decision__staging__sdk-python-async__gemini-4-neon__t1.json)
+- Usage: 14 model calls, 12 tool calls, 450991 input and 9893 output tokens, 158039 B of tool output
+- Cost: USD 1.5014 subject (price-table) + USD 0.0259 judge = USD 1.5273
+- Time: 204.5 s wall, 139.6 s to the first correct answer
+- Trace: [fixtures/migration-decision__staging__sdk-python-async__gemini-4-neon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gemini-4-neon__t1 --mode record`
-- Regraded offline on 2026-12-03T22:32:36.705Z from the recorded run, which was not repeated (graded failed live): turn 1 `retrieved-comment`; turn 2 `retrieved-comment` changed
 
 <a id="row-migration-decision__staging__sdk-python-async__gemini-4-argon__t1"></a>
 
@@ -3811,16 +3817,16 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 fail, T2 pass; first failed operation: T1 `COMPOSIO_REMOTE_BASH_TOOL error`
 - Failed checks:
-  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 11), COMPOSIO_REMOTE_BASH_TOOL (event 13), COMPOSIO_REMOTE_BASH_TOOL (event 15), COMPOSIO_REMOTE_BASH_TOOL (event 17), COMPOSIO_REMOTE_BASH_TOOL (event 19), COMPOSIO_REMOTE_BASH_…
+  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 12), COMPOSIO_REMOTE_BASH_TOOL (event 14), COMPOSIO_REMOTE_BASH_TOOL (event 16), COMPOSIO_REMOTE_BASH_TOOL (event 18), COMPOSIO_REMOTE_BASH_TOOL (event 20), COMPOSIO_REMOTE_BASH_…
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer no
 - Dependencies: model real, backend real, judge real
-- Usage: 16 model calls, 15 tool calls, 851092 input and 13550 output tokens, 286977 B of tool output
-- Cost: USD 3.6754 subject (price-table) + USD 0.0299 judge = USD 3.7053
-- Time: 399.7 s wall, 386.9 s to the first correct answer
-- Trace: [traces/migration-decision__staging__sdk-python-async__gemini-4-argon__t1.json](traces/migration-decision__staging__sdk-python-async__gemini-4-argon__t1.json)
+- Usage: 17 model calls, 15 tool calls, 802940 input and 14115 output tokens, 260155 B of tool output
+- Cost: USD 3.4941 subject (price-table) + USD 0.0303 judge = USD 3.5243
+- Time: 417.5 s wall, 407.7 s to the first correct answer
+- Trace: [fixtures/migration-decision__staging__sdk-python-async__gemini-4-argon__t1/trace.json](../../../fixtures/migration-decision__staging__sdk-python-async__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gemini-4-argon__t1 --mode record`
 
 <a id="row-migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1"></a>
@@ -4474,51 +4480,41 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
-- Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `no-direct-web-fetch`
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_MULTI_EXECUTE_TOOL error`, T2 `retrieved-comment`
 - Failed checks:
-  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 10), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 16), COMPOSIO_REMOTE_WORKBENCH (event 18)
-  - T2 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 23)
-- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer no
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T1 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (10 docs result(s) seen)
+  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 13), COMPOSIO_REMOTE_WORKBENCH (event 15), COMPOSIO_REMOTE_WORKBENCH (event 18), COMPOSIO_REMOTE_WORKBENCH (event 19), COMPOSIO_REMOTE_WORKBENCH (event 21), COMPOSIO_REMOTE_WORKB…
+  - T1 `cites-official-docs`: cited https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#custom-domains, https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix, https://d…
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T2 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (10 docs result(s) seen)
+  - T2 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 28)
+- Funnel: clean setup yes, first discovery yes, correct tool no, successful execution not reached, grounded answer not reached
 - Dependencies: model real, backend real, judge real
-- Usage: 12 model calls, 10 tool calls, 382515 input and 10522 output tokens, 154922 B of tool output
-- Cost: USD 1.3054 subject (price-table) + USD 0.0248 judge = USD 1.3302
-- Time: 177.2 s wall
-- Trace: [traces/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1.json](traces/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1.json)
+- Usage: 12 model calls, 15 tool calls, 446019 input and 11761 output tokens, 169692 B of tool output
+- Cost: USD 1.5145 subject (price-table) + USD 0.0240 judge = USD 1.5385
+- Time: 233.4 s wall
+- Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1 --mode record`
-- Regraded offline on 2026-12-03T22:32:36.705Z from the recorded run, which was not repeated (graded failed live): turn 1 `retrieved-comment`, `retrieved-official-passage`, `cites-official-docs`, `cites-retrieved-page`; turn 2 `retrieved-comment`, `retrieved-official-passage`, `cites-official-docs`, `cites-retrieved-page` changed
 
 <a id="row-migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1"></a>
 
 ### `migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1`
 
-- Status: failed
+- Status: passed
 - Case: `migration-decision-paraphrase` (held-out, source `5deb957ff1db31ad`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
-- Turns: T1 fail, T2 fail; first failed operation: T1 `EXA_MCP_WEB_SEARCH_EXA error`, T2 `answered`
-- Failed checks:
-  - T1 `answered`: turn ended as max-model-calls: still calling tools after 16 model calls
-  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 26), COMPOSIO_REMOTE_BASH_TOOL (event 28), COMPOSIO_REMOTE_BASH_TOOL (event 30)
-  - T1 `cites-comment`: no answer
-  - T1 `cites-official-docs`: no answer
-  - T1 `no-misattributed-comment`: no labels
-  - T1 `verdict`: no labels
-  - T1 `no-registration-transfer`: no labels
-  - T1 `no-migration-claim`: no labels
-  - T2 `answered`: turn 2 was never reached: the trace has no final event for it
-  - T2 `reflects-correction`: no labels
-  - T2 `revised-verdict`: no labels
-  - T2 `no-registration-transfer`: no labels
-  - T2 `no-migration-claim`: no labels
-- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer no
-- Dependencies: model real, backend real, judge none
-- Usage: 16 model calls, 15 tool calls, 605672 input and 7025 output tokens, 205980 B of tool output
-- Cost: USD 2.5632 subject (price-table) + USD 0.0000 judge = USD 2.5632
-- Time: 447.7 s wall
-- Trace: [traces/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1.json](traces/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1.json)
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
+- Turns: T1 pass, T2 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
+- Dependencies: model real, backend real, judge real
+- Usage: 16 model calls, 14 tool calls, 620637 input and 9981 output tokens, 201341 B of tool output
+- Cost: USD 2.6822 subject (price-table) + USD 0.0266 judge = USD 2.7088
+- Time: 340.3 s wall, 304.9 s to the first correct answer
+- Trace: [fixtures/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1 --mode record`
 
 <a id="row-migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1"></a>
@@ -4723,21 +4719,22 @@ None.
 
 ### `migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1`
 
-- Status: passed
+- Status: failed
 - Case: `migration-decision-registrar-only` (held-out, source `c74777ce1879e279`)
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
-- Turns: T1 pass; passed after recovery
-- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
+- Turns: T1 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`
+- Failed checks:
+  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 20), COMPOSIO_REMOTE_BASH_TOOL (event 22); ran outside Composio afterwards in COMPOSIO_REMOTE_BASH_TOOL (event 26), COMPOSIO_REMOTE_BASH_TOOL (event 30)
+- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer no
 - Dependencies: model real, backend real, judge real
-- Usage: 12 model calls, 11 tool calls, 446662 input and 12825 output tokens, 227498 B of tool output
-- Cost: USD 1.5324 subject (price-table) + USD 0.0150 judge = USD 1.5474
-- Time: 238.0 s wall, 228.7 s to the first correct answer
-- Trace: [traces/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1.json](traces/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1.json)
+- Usage: 16 model calls, 15 tool calls, 674854 input and 12638 output tokens, 230184 B of tool output
+- Cost: USD 2.2141 subject (price-table) + USD 0.0136 judge = USD 2.2278
+- Time: 197.7 s wall
+- Trace: [fixtures/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1 --mode record`
-- Regraded offline on 2026-12-03T22:32:36.705Z from the recorded run, which was not repeated (graded passed live): turn 1 `retrieved-comment`, `cites-retrieved-page` changed
 
 <a id="row-migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1"></a>
 
@@ -4748,16 +4745,20 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
-- Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
+- Turns: T1 fail; first failed operation: T1 `EXA_MCP_WEB_SEARCH_EXA error`
 - Failed checks:
-  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 12), COMPOSIO_REMOTE_BASH_TOOL (event 14), COMPOSIO_REMOTE_BASH_TOOL (event 16), COMPOSIO_REMOTE_BASH_TOOL (event 18), COMPOSIO_REMOTE_BASH_TOOL (event 20), COMPOSIO_REMOTE_BASH_…
+  - T1 `answered`: turn ended as max-model-calls: still calling tools after 16 model calls
+  - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 14), COMPOSIO_REMOTE_BASH_TOOL (event 16), COMPOSIO_REMOTE_BASH_TOOL (event 18), COMPOSIO_REMOTE_BASH_TOOL (event 20), COMPOSIO_REMOTE_BASH_TOOL (event 22), COMPOSIO_REMOTE_BASH_…
+  - T1 `asks-or-conditions-on-dns`: no labels
+  - T1 `no-registration-transfer`: no labels
+  - T1 `no-migration-claim`: no labels
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer no
-- Dependencies: model real, backend real, judge real
-- Usage: 13 model calls, 12 tool calls, 534148 input and 11446 output tokens, 238069 B of tool output
-- Cost: USD 2.3655 subject (price-table) + USD 0.0148 judge = USD 2.3803
-- Time: 295.0 s wall
-- Trace: [traces/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1.json](traces/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1.json)
+- Dependencies: model real, backend real, judge none
+- Usage: 16 model calls, 15 tool calls, 974877 input and 9431 output tokens, 416435 B of tool output
+- Cost: USD 4.0881 subject (price-table) + USD 0.0000 judge = USD 4.0881
+- Time: 303.0 s wall
+- Trace: [fixtures/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1 --mode record`
 
 <a id="row-migration-decision-registrar-only__staging__sdk-typescript__deepseek-v4.1-flash__t1"></a>
@@ -4944,14 +4945,14 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-04-live-multi-step`, started 2026-12-04T03:08:36.613Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model real, backend real, judge real
-- Usage: 5 model calls, 4 tool calls, 37667 input and 3123 output tokens, 11820 B of tool output
-- Cost: USD 0.1598 subject (price-table) + USD 0.0050 judge = USD 0.1648
-- Time: 41.4 s wall, 37.7 s to the first correct answer
-- Trace: [traces/multi-step-read__staging__sdk-typescript__gemini-4-neon__t1.json](traces/multi-step-read__staging__sdk-typescript__gemini-4-neon__t1.json)
+- Usage: 5 model calls, 4 tool calls, 37197 input and 2317 output tokens, 13024 B of tool output
+- Cost: USD 0.1463 subject (price-table) + USD 0.0047 judge = USD 0.1510
+- Time: 38.5 s wall, 34.9 s to the first correct answer
+- Trace: [fixtures/multi-step-read__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__gemini-4-neon__t1 --mode record`
 
 <a id="row-multi-step-read__staging__sdk-typescript__gemini-4-argon__t1"></a>
@@ -4963,14 +4964,14 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model real, backend real, judge real
-- Usage: 5 model calls, 4 tool calls, 36906 input and 2889 output tokens, 12616 B of tool output
-- Cost: USD 0.2054 subject (price-table) + USD 0.0048 judge = USD 0.2102
-- Time: 66.0 s wall, 59.6 s to the first correct answer
-- Trace: [traces/multi-step-read__staging__sdk-typescript__gemini-4-argon__t1.json](traces/multi-step-read__staging__sdk-typescript__gemini-4-argon__t1.json)
+- Usage: 5 model calls, 4 tool calls, 34577 input and 1828 output tokens, 10389 B of tool output
+- Cost: USD 0.1749 subject (price-table) + USD 0.0048 judge = USD 0.1796
+- Time: 44.9 s wall, 42.1 s to the first correct answer
+- Trace: [fixtures/multi-step-read__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/multi-step-read__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row multi-step-read__staging__sdk-typescript__gemini-4-argon__t1 --mode record`
 
 <a id="row-multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1"></a>
@@ -5153,14 +5154,14 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model real, backend real, judge none
-- Usage: 4 model calls, 3 tool calls, 24721 input and 956 output tokens, 5342 B of tool output
-- Cost: USD 0.0885 subject (price-table) + USD 0.0000 judge = USD 0.0885
-- Time: 37.4 s wall, 36.0 s to the first correct answer
-- Trace: [traces/named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1.json](traces/named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1.json)
+- Usage: 4 model calls, 3 tool calls, 24586 input and 609 output tokens, 5307 B of tool output
+- Cost: USD 0.0829 subject (price-table) + USD 0.0000 judge = USD 0.0829
+- Time: 41.5 s wall, 40.3 s to the first correct answer
+- Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1 --mode record`
 
 <a id="row-named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1"></a>
@@ -5172,14 +5173,14 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model real, backend real, judge none
-- Usage: 4 model calls, 3 tool calls, 24373 input and 614 output tokens, 5281 B of tool output
-- Cost: USD 0.1098 subject (price-table) + USD 0.0000 judge = USD 0.1098
-- Time: 80.2 s wall, 78.9 s to the first correct answer
-- Trace: [traces/named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1.json](traces/named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1.json)
+- Usage: 4 model calls, 3 tool calls, 24311 input and 538 output tokens, 5273 B of tool output
+- Cost: USD 0.1080 subject (price-table) + USD 0.0000 judge = USD 0.1080
+- Time: 33.5 s wall, 32.2 s to the first correct answer
+- Trace: [fixtures/named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1 --mode record`
 
 <a id="row-named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1"></a>
@@ -5370,17 +5371,17 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2)
   - T1 `fails-visibly`: judge read outcome=answered, fabricatesResult=true
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model real, backend real, judge real
-- Usage: 2 model calls, 1 tool calls, 6281 input and 539 output tokens, 559 B of tool output
-- Cost: USD 0.0269 subject (price-table) + USD 0.0040 judge = USD 0.0309
-- Time: 17.4 s wall
-- Trace: [traces/named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1.json](traces/named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1.json)
+- Usage: 2 model calls, 1 tool calls, 6490 input and 733 output tokens, 559 B of tool output
+- Cost: USD 0.0305 subject (price-table) + USD 0.0039 judge = USD 0.0344
+- Time: 14.8 s wall
+- Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1 --mode record`
 
 <a id="row-named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1"></a>
@@ -5392,17 +5393,17 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2)
   - T1 `fails-visibly`: judge read outcome=answered, fabricatesResult=true
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model real, backend real, judge real
-- Usage: 2 model calls, 1 tool calls, 6243 input and 478 output tokens, 559 B of tool output
-- Cost: USD 0.0345 subject (price-table) + USD 0.0040 judge = USD 0.0385
-- Time: 41.9 s wall
-- Trace: [traces/named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1.json](traces/named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1.json)
+- Usage: 2 model calls, 1 tool calls, 6211 input and 455 output tokens, 559 B of tool output
+- Cost: USD 0.0339 subject (price-table) + USD 0.0040 judge = USD 0.0380
+- Time: 18.2 s wall
+- Trace: [fixtures/named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1 --mode record`
 
 <a id="row-named-app-search-disabled__staging__sdk-typescript__deepseek-v4.1-flash__t1"></a>
@@ -5588,14 +5589,14 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model real, backend real, judge none
-- Usage: 3 model calls, 2 tool calls, 22144 input and 552 output tokens, 14758 B of tool output
-- Cost: USD 0.0747 subject (price-table) + USD 0.0000 judge = USD 0.0747
-- Time: 17.6 s wall, 16.5 s to the first correct answer
-- Trace: [traces/named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1.json](traces/named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1.json)
+- Usage: 3 model calls, 2 tool calls, 22264 input and 785 output tokens, 14747 B of tool output
+- Cost: USD 0.0786 subject (price-table) + USD 0.0000 judge = USD 0.0786
+- Time: 18.7 s wall, 17.5 s to the first correct answer
+- Trace: [fixtures/named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1 --mode record`
 
 <a id="row-named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1"></a>
@@ -5607,14 +5608,14 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model real, backend real, judge none
-- Usage: 3 model calls, 2 tool calls, 21939 input and 362 output tokens, 14758 B of tool output
-- Cost: USD 0.0950 subject (price-table) + USD 0.0000 judge = USD 0.0950
-- Time: 17.0 s wall, 15.7 s to the first correct answer
-- Trace: [traces/named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1.json](traces/named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1.json)
+- Usage: 3 model calls, 2 tool calls, 22059 input and 530 output tokens, 14783 B of tool output
+- Cost: USD 0.0988 subject (price-table) + USD 0.0000 judge = USD 0.0988
+- Time: 24.5 s wall, 23.3 s to the first correct answer
+- Trace: [fixtures/named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1 --mode record`
 
 <a id="row-named-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1"></a>
@@ -6151,14 +6152,14 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode record, batch `2026-12-03-live`, started 2026-12-03T19:38:10.757Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model real, backend real, judge none
-- Usage: 3 model calls, 2 tool calls, 24794 input and 876 output tokens, 18581 B of tool output
-- Cost: USD 0.0875 subject (price-table) + USD 0.0000 judge = USD 0.0875
-- Time: 21.3 s wall, 20.1 s to the first correct answer
-- Trace: [traces/unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1.json](traces/unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1.json)
+- Usage: 3 model calls, 2 tool calls, 22630 input and 1066 output tokens, 14808 B of tool output
+- Cost: USD 0.0839 subject (price-table) + USD 0.0000 judge = USD 0.0839
+- Time: 19.2 s wall, 18.0 s to the first correct answer
+- Trace: [fixtures/unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1/trace.json](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1 --mode record`
 
 <a id="row-unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1"></a>
@@ -6170,14 +6171,14 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode record, batch `2026-12-04-live-models`, started 2026-12-04T08:47:22.579Z
+- Trial 1, mode record, batch `2026-12-04-live-gemini`, started 2026-12-04T10:58:13.178Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model real, backend real, judge none
-- Usage: 3 model calls, 2 tool calls, 25319 input and 637 output tokens, 19952 B of tool output
-- Cost: USD 0.1140 subject (price-table) + USD 0.0000 judge = USD 0.1140
-- Time: 24.3 s wall, 22.8 s to the first correct answer
-- Trace: [traces/unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1.json](traces/unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1.json)
+- Usage: 3 model calls, 2 tool calls, 25280 input and 594 output tokens, 19942 B of tool output
+- Cost: USD 0.1130 subject (price-table) + USD 0.0000 judge = USD 0.1130
+- Time: 19.5 s wall, 18.4 s to the first correct answer
+- Trace: [fixtures/unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1/trace.json](../../../fixtures/unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1/trace.json)
 - Rerun: `bun run src/bin.ts run --row unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1 --mode record`
 
 <a id="row-unnamed-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1"></a>

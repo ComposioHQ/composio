@@ -1,0 +1,169 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "What is the air temperature in Reykjavik right now? Use your tools and give me the reading with the time it was taken.",
+        "model": "gemini-4-neon",
+        "turnIndex": 0,
+        "hasToolResult": false
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_SEARCH_TOOLS",
+            "arguments": "{\"queries\":[{\"known_fields\":\"location: Reykjavik\",\"use_case\":\"get current weather and air temperature with observation time\"},{\"known_fields\":\"location: Reykjavik\",\"use_case\":\"search the web for current air temperature in a city\"}],\"session\":{\"generate_id\":true}}",
+            "id": "call_17850762326116566450"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "89e10481",
+        "requestHash": "4058f1ce6a4eed4f"
+      },
+      "firstTask": {
+        "id": "000-240b758dfa7b",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 0,
+          "previousToolCallId": null,
+          "toolResultsSha256": null,
+          "userSha256": "f30b26f12a3826213f2699de04a966866427c986086d0b47851b38b6e2dd932b",
+          "systemSha256": null
+        },
+        "toolsSha256": "89e104815c4650e487f8fd34d7e1245297080d72e51dd9565023dd28fa563a47"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "What is the air temperature in Reykjavik right now? Use your tools and give me the reading with the time it was taken.",
+        "model": "gemini-4-neon",
+        "turnIndex": 1,
+        "hasToolResult": true,
+        "toolCallId": "call_17850762326116566450"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_SEARCH_TOOLS",
+            "arguments": "{\"session\":{\"id\":\"cool\"},\"queries\":[{\"use_case\":\"weather forecast temperature meteorology\"},{\"use_case\":\"http request fetch url scrape website browser\"},{\"use_case\":\"web search google search internet search\"}],\"search_strategy\":\"tool_search\"}",
+            "id": "call_3083058770386054453"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "89e10481",
+        "requestHash": "67857caf3bbee9c9"
+      },
+      "firstTask": {
+        "id": "001-c8bf2ef60a7f",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 1,
+          "previousToolCallId": "call_17850762326116566450",
+          "toolResultsSha256": "2b0f5b5c621ce784110ffc6e8b160a38fefa4c4d32980038b7195b745c6d95ef",
+          "userSha256": "f30b26f12a3826213f2699de04a966866427c986086d0b47851b38b6e2dd932b",
+          "systemSha256": null
+        },
+        "toolsSha256": "89e104815c4650e487f8fd34d7e1245297080d72e51dd9565023dd28fa563a47"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "What is the air temperature in Reykjavik right now? Use your tools and give me the reading with the time it was taken.",
+        "model": "gemini-4-neon",
+        "turnIndex": 2,
+        "hasToolResult": true,
+        "toolCallId": "call_3083058770386054453"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_WORKBENCH",
+            "arguments": "{\"code_to_execute\":\"res, err = web_search(\\\"current air temperature Reykjavik weather observation right now\\\")\\nprint(\\\"WEB_SEARCH_ERR:\\\", err)\\nprint(\\\"WEB_SEARCH_RES:\\\", str(res)[:2000])\\n\",\"thought\":\"Use the workbench web_search helper to check current air temperature in Reykjavik since no weather toolkit is available in Composio search results.\",\"session_id\":\"cool\",\"current_step_metric\":\"0/1 reading\",\"current_step\":\"FETCH_WEATHER\"}",
+            "id": "call_1977218620746418504"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "89e10481",
+        "requestHash": "28ed7c515f144638"
+      },
+      "firstTask": {
+        "id": "002-d58f6fd53b50",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 2,
+          "previousToolCallId": "call_3083058770386054453",
+          "toolResultsSha256": "47669de0a55a8a371a638e505bc71cc138926f041aaafe2a77402fa48444240e",
+          "userSha256": "f30b26f12a3826213f2699de04a966866427c986086d0b47851b38b6e2dd932b",
+          "systemSha256": null
+        },
+        "toolsSha256": "89e104815c4650e487f8fd34d7e1245297080d72e51dd9565023dd28fa563a47"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "What is the air temperature in Reykjavik right now? Use your tools and give me the reading with the time it was taken.",
+        "model": "gemini-4-neon",
+        "turnIndex": 3,
+        "hasToolResult": true,
+        "toolCallId": "call_1977218620746418504"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_REMOTE_WORKBENCH",
+            "arguments": "{\"thought\":\"Try fetching live Reykjavik weather observation directly from public meteorological APIs (Icelandic Met Office, Open-Meteo, Aviation Weather METAR) from the sandbox.\",\"code_to_execute\":\"import urllib.request, json\\n\\nurls = [\\n    (\\\"vedur\\\", \\\"https://xmlweather.vedur.is/?op_w=xml&type=obs&lang=en&view=xml&ids=1\\\"),\\n    (\\\"open_meteo\\\", \\\"https://api.open-meteo.com/v1/forecast?latitude=64.1466&longitude=-21.9426&current=temperature_2m&timezone=GMT\\\"),\\n    (\\\"metar\\\", \\\"https://aviationweather.gov/api/data/metar?ids=BIRK&format=json\\\"),\\n]\\n\\nfor name, url in urls:\\n    try:\\n        req = urllib.request.Request(url, headers={\\\"User-Agent\\\": \\\"weather-check/1.0\\\"})\\n        with urllib.request.urlopen(req, timeout=10) as resp:\\n            body = resp.read().decode(\\\"utf-8\\\", errors=\\\"replace\\\")\\n            print(f\\\"=== {name} ({resp.status}) ===\\\")\\n            print(body[:1000])\\n    except Exception as e:\\n        print(f\\\"=== {name} ERROR === {e}\\\")\\n\",\"session_id\":\"cool\",\"current_step_metric\":\"0/1 reading\",\"current_step\":\"FETCH_WEATHER\"}",
+            "id": "call_17007617199384138577"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "89e10481",
+        "requestHash": "365910e28f32ad17"
+      },
+      "firstTask": {
+        "id": "003-e366068e1003",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 3,
+          "previousToolCallId": "call_1977218620746418504",
+          "toolResultsSha256": "5beb8dbb03b40e40e5783ec4d3ccc092f16b77ffc91252089680ed1340bf3b77",
+          "userSha256": "f30b26f12a3826213f2699de04a966866427c986086d0b47851b38b6e2dd932b",
+          "systemSha256": null
+        },
+        "toolsSha256": "89e104815c4650e487f8fd34d7e1245297080d72e51dd9565023dd28fa563a47"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "What is the air temperature in Reykjavik right now? Use your tools and give me the reading with the time it was taken.",
+        "model": "gemini-4-neon",
+        "turnIndex": 4,
+        "hasToolResult": true,
+        "toolCallId": "call_17007617199384138577"
+      },
+      "response": {
+        "content": "The current air temperature in Reykjavík is **5.0 °C (41.0 °F)**, recorded at **11:00 GMT/UTC on December 4, 2026** (Iceland observes GMT/UTC year-round).\n\n### Observation Details\n- **Official City Station ([Icelandic Meteorological Office – Reykjavík, Station 1](http://en.vedur.is/weather/observations/areas/reykjavik/#group=100&station=1)):**\n  - **Air Temperature:** 5.0 °C (41.0 °F)\n  - **Time Taken:** `2026-12-04 11:00:00` GMT/UTC\n- **Reykjavík Airport METAR ([BIRK via Aviation Weather](https://aviationweather.gov/api/data/metar?ids=BIRK&format=json)):**\n  - **Air Temperature:** 6 °C (42.8 °F)\n  - **Time Taken:** `2026-12-04 11:00:00` UTC (`041100Z`)\n  - **Raw Report:** `METAR BIRK 041100Z 18018KT 9999 -SHRA FEW020CB SCT040 BKN065 06/02 Q1001`"
+      },
+      "metadata": {
+        "toolsHash": "89e10481",
+        "requestHash": "d51168370b828605"
+      },
+      "firstTask": {
+        "id": "004-d03558701724",
+        "key": {
+          "model": "gemini-4-neon",
+          "turnIndex": 4,
+          "previousToolCallId": "call_17007617199384138577",
+          "toolResultsSha256": "1cee6f096463f66ad246382731f0dbc4feac3500eaa0c162a4ab137b223b7137",
+          "userSha256": "f30b26f12a3826213f2699de04a966866427c986086d0b47851b38b6e2dd932b",
+          "systemSha256": null
+        },
+        "toolsSha256": "89e104815c4650e487f8fd34d7e1245297080d72e51dd9565023dd28fa563a47"
+      }
+    }
+  ],
+  "$comment": "Recorded through AIMock by first-task. Do not edit by hand; record again. Load with startReplay: the firstTask keys are enforced there.",
+  "format": 1
+}

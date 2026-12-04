@@ -1,0 +1,135 @@
+{
+  "fixtures": [
+    {
+      "match": {
+        "userMessage": "Use Hacker News to look up item 8863 and tell me who posted it and what its exact title is.",
+        "model": "gemini-4-carbon",
+        "turnIndex": 0,
+        "hasToolResult": false
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_SEARCH_TOOLS",
+            "arguments": "{\"session\":{\"generate_id\":true},\"queries\":[{\"known_fields\":\"item_id: 8863\",\"use_case\":\"get Hacker News item by ID\"}]}",
+            "id": "call_4110070141400392554"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "89e10481",
+        "requestHash": "a375f51c3f34468b"
+      },
+      "firstTask": {
+        "id": "000-d2b8e80c262b",
+        "key": {
+          "model": "gemini-4-carbon",
+          "turnIndex": 0,
+          "previousToolCallId": null,
+          "toolResultsSha256": null,
+          "userSha256": "6133c1025d95724bfd75d44593e162487e6ffaa59a7bdbffbd36e2f15cf16ed3",
+          "systemSha256": null
+        },
+        "toolsSha256": "89e104815c4650e487f8fd34d7e1245297080d72e51dd9565023dd28fa563a47"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Use Hacker News to look up item 8863 and tell me who posted it and what its exact title is.",
+        "model": "gemini-4-carbon",
+        "turnIndex": 1,
+        "hasToolResult": true,
+        "toolCallId": "call_4110070141400392554"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MANAGE_CONNECTIONS",
+            "arguments": "{\"session_id\":\"fall\",\"toolkits\":[\"hackernews\"]}",
+            "id": "call_5860955725429410670"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "89e10481",
+        "requestHash": "5c5bb76d39e5d5cf"
+      },
+      "firstTask": {
+        "id": "001-da333587cbf6",
+        "key": {
+          "model": "gemini-4-carbon",
+          "turnIndex": 1,
+          "previousToolCallId": "call_4110070141400392554",
+          "toolResultsSha256": "b8cd89ab27dd7d478fa3e5fe1f198a754a2eb341adb2daab40a5f92a01185121",
+          "userSha256": "6133c1025d95724bfd75d44593e162487e6ffaa59a7bdbffbd36e2f15cf16ed3",
+          "systemSha256": null
+        },
+        "toolsSha256": "89e104815c4650e487f8fd34d7e1245297080d72e51dd9565023dd28fa563a47"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Use Hacker News to look up item 8863 and tell me who posted it and what its exact title is.",
+        "model": "gemini-4-carbon",
+        "turnIndex": 2,
+        "hasToolResult": true,
+        "toolCallId": "call_5860955725429410670"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": "{\"thought\":\"Retrieve Hacker News item 8863 to get the author and exact title.\",\"sync_response_to_workbench\":false,\"tools\":[{\"tool_slug\":\"HACKERNEWS_GET_ITEM\",\"arguments\":{\"id\":8863}}],\"session_id\":\"fall\",\"current_step\":\"FETCHING_HN_ITEM\",\"current_step_metric\":\"1/1 items\"}",
+            "id": "call_17823413741240875220"
+          }
+        ]
+      },
+      "metadata": {
+        "toolsHash": "89e10481",
+        "requestHash": "b173b2094b71bcac"
+      },
+      "firstTask": {
+        "id": "002-5caaf938c641",
+        "key": {
+          "model": "gemini-4-carbon",
+          "turnIndex": 2,
+          "previousToolCallId": "call_5860955725429410670",
+          "toolResultsSha256": "78ea59b0486e79a89d212d7ffcc4143b8355dac28670e2b48a35c531c704a5fd",
+          "userSha256": "6133c1025d95724bfd75d44593e162487e6ffaa59a7bdbffbd36e2f15cf16ed3",
+          "systemSha256": null
+        },
+        "toolsSha256": "89e104815c4650e487f8fd34d7e1245297080d72e51dd9565023dd28fa563a47"
+      }
+    },
+    {
+      "match": {
+        "userMessage": "Use Hacker News to look up item 8863 and tell me who posted it and what its exact title is.",
+        "model": "gemini-4-carbon",
+        "turnIndex": 3,
+        "hasToolResult": true,
+        "toolCallId": "call_17823413741240875220"
+      },
+      "response": {
+        "content": "Here are the details for [Hacker News item 8863](https://news.ycombinator.com/item?id=8863):\n\n- **Posted by:** [`dhouston`](https://news.ycombinator.com/user?id=dhouston)\n- **Exact Title:** `My YC app: Dropbox - Throw away your USB drive` ([original link](http://www.getdropbox.com/u/2/screencast.html))"
+      },
+      "metadata": {
+        "toolsHash": "89e10481",
+        "requestHash": "3094cf0b7c201a39"
+      },
+      "firstTask": {
+        "id": "003-f4f1e1d25688",
+        "key": {
+          "model": "gemini-4-carbon",
+          "turnIndex": 3,
+          "previousToolCallId": "call_17823413741240875220",
+          "toolResultsSha256": "a7a79767566e9fc6499a861bffd90c6f9ce7e37dd7e638c329292e5893e92e6e",
+          "userSha256": "6133c1025d95724bfd75d44593e162487e6ffaa59a7bdbffbd36e2f15cf16ed3",
+          "systemSha256": null
+        },
+        "toolsSha256": "89e104815c4650e487f8fd34d7e1245297080d72e51dd9565023dd28fa563a47"
+      }
+    }
+  ],
+  "$comment": "Recorded through AIMock by first-task. Do not edit by hand; record again. Load with startReplay: the firstTask keys are enforced there.",
+  "format": 1
+}

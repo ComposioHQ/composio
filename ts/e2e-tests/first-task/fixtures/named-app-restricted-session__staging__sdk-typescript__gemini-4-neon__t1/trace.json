@@ -1,0 +1,172 @@
+{
+  "events": [
+    {
+      "type": "user",
+      "turn": 1,
+      "text": "Use Hacker News to look up item 8863 and tell me who posted it and what its exact title is."
+    },
+    {
+      "type": "model",
+      "turn": 1,
+      "index": 0,
+      "text": "",
+      "toolCalls": [
+        {
+          "id": "call_10517848313742171074",
+          "name": "COMPOSIO_SEARCH_TOOLS",
+          "arguments": {
+            "queries": [
+              {
+                "known_fields": "item_id: 8863",
+                "use_case": "look up a Hacker News item by ID to get its author and title"
+              }
+            ],
+            "session": {
+              "generate_id": true
+            }
+          }
+        }
+      ],
+      "stop": "tool_use",
+      "observedModelId": "gemini-4-neon",
+      "inputTokens": 4888,
+      "outputTokens": 128,
+      "ms": 3416
+    },
+    {
+      "type": "tool",
+      "turn": 1,
+      "callId": "call_10517848313742171074",
+      "name": "COMPOSIO_SEARCH_TOOLS",
+      "arguments": {
+        "queries": [
+          {
+            "known_fields": "item_id: 8863",
+            "use_case": "look up a Hacker News item by ID to get its author and title"
+          }
+        ],
+        "session": {
+          "generate_id": true
+        }
+      },
+      "outcome": "executed",
+      "result": "{\"data\":{\"error\":null,\"next_steps_guidance\":[\"Follow these steps carefully to begin the task:\",\"1) CALL COMPOSIO_MANAGE_CONNECTIONS: Use manage connections to initiate connections for toolkits that are not active\"],\"results\":[{\"execution_guidance\":\"Found 4 tools for this query. Look at the schemas to know how to use them.\",\"index\":1,\"primary_tool_slugs\":[\"HACKERNEWS_GET_ITEM\"],\"related_tool_slugs\":[\"HACKERNEWS_GET_ITEM_WITH_ID\",\"HACKERNEWS_GET_TOP_STORIES\",\"HACKERNEWS_GET_NEW_STORIES\"],\"toolkits\":[\"hackernews\"],\"use_case\":\"look up a Hacker News item by ID to get its author and title\"}],\"session\":{\"generate_id\":true,\"id\":\"soft\",\"instructions\":\"REQUIRED: Pass session_id \\\"soft\\\" in ALL subsequent meta tool calls for this workflow.\"},\"success\":true,\"time_info\":{\"current_time_utc\":\"2026-12-04T11:09:51.228Z\",\"current_time_utc_epoch_seconds\":1796382591,\"message\":\"\\n          - This is time in UTC timezone. Get timezone from user if you needed.\\n          - Always use this time info to construct parameters for tool calls appropriately even when the tool call requires relative times like 'last week', 'last 24 hours', 'today', 'tomorrow' etc.\\n          - Do not hallucinate the time or timezone by yourself.\\n        \"},\"tool_schemas\":{\"HACKERNEWS_GET_ITEM\":{\"description\":\"Tool to get a Hacker News item by its unique ID from the Firebase API. Use when you need to retrieve details about a specific story, comment, job, poll, or pollopt.\",\"hasFullSchema\":true,\"input_schema\":{\"properties\":{\"id\":{\"description\":\"The unique integer ID of the item (story, comment, job, poll, or pollopt) to retrieve from Hacker News.\",\"examples\":[8863,126809,192327],\"exclusiveMinimum\":0,\"type\":\"integer\"}},\"required\":[\"id\"],\"type\":\"object\"},\"tool_slug\":\"HACKERNEWS_GET_ITEM\",\"toolkit\":\"HACKERNEWS\"},\"HACKERNEWS_GET_ITEM_WITH_ID\":{\"description\":\"Get a specific item from Hacker News using its ID. Limits response size to prevent context overflow.\",\"hasFullSchema\":true,\"input_schema\":{\"properties\":{\"item_id\":{\"description\":\"The unique numeric ID of the Hacker News item (story, comment, job, poll, or pollopt). Can be obtained from other HN API endpoints like search or front page.\",\"type\":\"string\"},\"max_children\":{\"default\":10,\"description\":\"Maximum number of direct child comments to include in the response. Higher values return more comments but increase response size. Default is 10.\",\"maximum\":100,\"minimum\":0,\"type\":\"integer\"},\"max_depth\":{\"default\":2,\"description\":\"Maximum depth of nested comment replies to include. 0 means no children, 1 means direct replies only, 2 means replies to replies, etc. Default is 2.\",\"maximum\":10,\"minimum\":0,\"type\":\"integer\"},\"truncate_text\":{\"default\":true,\"description\":\"Whether to truncate long text content (comments, story text) to 500 characters. Set to False to get full text. Default is True to prevent context overflow.\",\"type\":\"boolean\"}},\"required\":[\"item_id\"],\"type\":\"object\"},\"tool_slug\":\"HACKERNEWS_GET_ITEM_WITH_ID\",\"toolkit\":\"HACKERNEWS\"},\"HACKERNEWS_GET_NEW_STORIES\":{\"description\":\"Get up to 500 newest story IDs from Hacker News. Returns an array of item IDs sorted by recency (mos...\",\"hasFullSchema\":false,\"schemaRef\":{\"args\":{\"tool_slugs\":[\"HACKERNEWS_GET_NEW_STORIES\"]},\"tool\":\"COMPOSIO_GET_TOOL_SCHEMAS\"},\"tool_slug\":\"HACKERNEWS_GET_NEW_STORIES\",\"toolkit\":\"HACKERNEWS\"},\"HACKERNEWS_GET_TOP_STORIES\":{\"description\":\"Get up to 500 top story IDs from HackerNews including jobs. Returns story IDs sorted by front page position. Use the returned IDs with get_item_with_id action to fetch full story details.\",\"hasFullSchema\":true,\"input_schema\":{\"properties\":{\"print\":{\"description\":\"Output formatting options for the API response.\",\"enum\":[\"pretty\"],\"type\":\"string\"}},\"type\":\"object\"},\"tool_slug\":\"HACKERNEWS_GET_TOP_STORIES\",\"toolkit\":\"HACKERNEWS\"}},\"toolkit_connection_statuses\":[{\"description\":\"hackernews toolkit\",\"has_active_connection\":false,\"status_message\":\"No Active connection for toolkit=hackernews. You MUST call COMPOSIO_MANAGE_CONNECTIONS (toolkit=\\\"hackernews\\\") to create a connection BEFORE executing any hackernews tools.\",\"toolkit\":\"hackernews\"}]},\"error\":null,\"logId\":\"log_Wi9lYtuuDWUh\",\"resultType\":\"completed\"}",
+      "resultBytes": 4187,
+      "ms": 897
+    },
+    {
+      "type": "model",
+      "turn": 1,
+      "index": 1,
+      "text": "",
+      "toolCalls": [
+        {
+          "id": "call_7662560290354849719",
+          "name": "COMPOSIO_MANAGE_CONNECTIONS",
+          "arguments": {
+            "session_id": "soft",
+            "toolkits": [
+              "hackernews"
+            ]
+          }
+        }
+      ],
+      "stop": "tool_use",
+      "observedModelId": "gemini-4-neon",
+      "inputTokens": 6212,
+      "outputTokens": 119,
+      "ms": 4107
+    },
+    {
+      "type": "tool",
+      "turn": 1,
+      "callId": "call_7662560290354849719",
+      "name": "COMPOSIO_MANAGE_CONNECTIONS",
+      "arguments": {
+        "session_id": "soft",
+        "toolkits": [
+          "hackernews"
+        ]
+      },
+      "outcome": "executed",
+      "result": "{\"data\":{\"message\":\"All connections are active\",\"results\":{\"hackernews\":{\"instruction\":\"hackernews does not require authentication\",\"status\":\"active\",\"toolkit\":\"hackernews\",\"was_reinitiated\":false}},\"session\":{\"id\":\"soft\",\"instructions\":\"REQUIRED: Pass session_id \\\"soft\\\" in ALL subsequent meta tool calls for this workflow.\"}},\"error\":null,\"logId\":\"log_JK3O5OV133jP\",\"resultType\":\"completed\"}",
+      "resultBytes": 394,
+      "ms": 251
+    },
+    {
+      "type": "model",
+      "turn": 1,
+      "index": 2,
+      "text": "",
+      "toolCalls": [
+        {
+          "id": "call_8064693860048593738",
+          "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+          "arguments": {
+            "thought": "Fetch Hacker News item 8863 to retrieve its author and exact title.",
+            "session_id": "soft",
+            "sync_response_to_workbench": false,
+            "tools": [
+              {
+                "arguments": {
+                  "id": 8863
+                },
+                "tool_slug": "HACKERNEWS_GET_ITEM"
+              }
+            ],
+            "current_step_metric": "0/1 items",
+            "current_step": "FETCHING_ITEM"
+          }
+        }
+      ],
+      "stop": "tool_use",
+      "observedModelId": "gemini-4-neon",
+      "inputTokens": 6454,
+      "outputTokens": 200,
+      "ms": 4590
+    },
+    {
+      "type": "tool",
+      "turn": 1,
+      "callId": "call_8064693860048593738",
+      "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+      "arguments": {
+        "thought": "Fetch Hacker News item 8863 to retrieve its author and exact title.",
+        "session_id": "soft",
+        "sync_response_to_workbench": false,
+        "tools": [
+          {
+            "arguments": {
+              "id": 8863
+            },
+            "tool_slug": "HACKERNEWS_GET_ITEM"
+          }
+        ],
+        "current_step_metric": "0/1 items",
+        "current_step": "FETCHING_ITEM"
+      },
+      "outcome": "executed",
+      "result": "{\"data\":{\"error_count\":0,\"results\":[{\"index\":0,\"response\":{\"data\":{\"by\":\"dhouston\",\"descendants\":71,\"id\":8863,\"kids\":[9224,8917,8884,8887,8952,8869,8873,8958,8940,8908,9005,9671,9067,9055,8865,8881,8872,8955,10403,8903,8928,9125,8998,8901,8902,8907,8894,8870,8878,8980,8934,8943,8876],\"score\":104,\"time\":1175714200,\"title\":\"My YC app: Dropbox - Throw away your USB drive\",\"type\":\"story\",\"url\":\"http://www.getdropbox.com/u/2/screencast.html\"},\"successful\":true},\"tool_slug\":\"HACKERNEWS_GET_ITEM\"}],\"session\":{\"id\":\"soft\",\"instructions\":\"REQUIRED: Pass session_id \\\"soft\\\" in ALL subsequent meta tool calls for this workflow.\"},\"success_count\":1,\"total_count\":1},\"error\":null,\"logId\":\"log_o9iM8GUu6Dju\",\"resultType\":\"completed\"}",
+      "resultBytes": 726,
+      "ms": 532
+    },
+    {
+      "type": "model",
+      "turn": 1,
+      "index": 3,
+      "text": "Hacker News [item 8863](https://news.ycombinator.com/item?id=8863) was posted by **`dhouston`**.\n\n- **Posted by:** `dhouston`\n- **Exact title:** `My YC app: Dropbox - Throw away your USB drive`",
+      "toolCalls": [],
+      "stop": "end",
+      "observedModelId": "gemini-4-neon",
+      "inputTokens": 7032,
+      "outputTokens": 162,
+      "ms": 26502
+    },
+    {
+      "type": "final",
+      "turn": 1,
+      "text": "Hacker News [item 8863](https://news.ycombinator.com/item?id=8863) was posted by **`dhouston`**.\n\n- **Posted by:** `dhouston`\n- **Exact title:** `My YC app: Dropbox - Throw away your USB drive`",
+      "ended": "answered"
+    }
+  ]
+}

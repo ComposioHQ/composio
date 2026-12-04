@@ -1,0 +1,178 @@
+{
+  "$comment": "Provider response bodies as received, recorded by first-task beside the AIMock fixtures. Do not edit by hand; record again. startReplay serves each body in place of the one AIMock rebuilds for the turn.",
+  "version": 1,
+  "wire": "gemini-generate-content",
+  "turns": [
+    {
+      "id": "000-7f4e8788bd47",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_SEARCH_TOOLS",
+                    "args": {
+                      "queries": [
+                        {
+                          "known_fields": "lei: HWUPKR0MPOU8FGXBT394",
+                          "use_case": "look up an LEI record using GLEIF to get the registered legal name of the entity"
+                        }
+                      ],
+                      "session": {
+                        "generate_id": true
+                      }
+                    },
+                    "id": "call_13585920611710471480"
+                  },
+                  "thoughtSignature": "Ev0BCvoBAVjVB3tWeamkw9Fla2CkfutVja2okvpoAM9tfzVT+fXPOONzMK4uNytUt7Mwbm9MWPQhSE9q+Fyz94vkTCzw+dleBE7bHwFmSBgB01C9vyCPGbL9rqvo3oe59KZ41WlHUvNL+8LkozxLFER9gh4V2OCMNnb3oF9wTko077BY6NoqfhvQJ4CcGhKI4tS0lNKuIn6QT/m32xgduvtaEpn1auLTmMXbyEkGcdq8qUm5rs9I8rY2qIatucistGOEpSL7Cc4zVxCGHtkkMRegaA2seLxstamjJR35tY77FTGZsslTnD3ozewXN5JQ1UzbTQqjhBUfGyO0UUSo8A=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4896,
+          "candidatesTokenCount": 78,
+          "totalTokenCount": 4999,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4896
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 78
+            }
+          ],
+          "thoughtsTokenCount": 25,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "yJ8Sa6zeBrDnvdIP-Pe5iAc"
+      }
+    },
+    {
+      "id": "001-d08c8b3a2c61",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+                    "args": {
+                      "tools": [
+                        {
+                          "tool_slug": "GLEIF_GET_LEI_RECORD",
+                          "arguments": {
+                            "lei": "HWUPKR0MPOU8FGXBT394"
+                          }
+                        }
+                      ],
+                      "thought": "Fetch the LEI record for HWUPKR0MPOU8FGXBT394 using GLEIF_GET_LEI_RECORD.",
+                      "current_step_metric": "1/1 LEI record",
+                      "current_step": "FETCHING_LEI_RECORD",
+                      "session_id": "full",
+                      "sync_response_to_workbench": false
+                    },
+                    "id": "call_7579575537422397752"
+                  },
+                  "thoughtSignature": "EsQCCsECAVjVB3vCHGgT0CwhB+XzGuZhMh7t3KJUufD4e1nsvgHjozCmg2EfdcouacByIOvXkdNDALs/a05UrpXI3K7H1btC+5/AuSjosNC4TEl3KxZYIkCtX6y8REniWXrRjJUKyza4c4Kwa6yCbpbXxxQ1uAhgNDTl0Whc0v9GmS5SfH0G9qonYpiG7QsUTBH6R8uCB29qR3s22Ctm4KrFhFvsi3ujFVHTt39LJYoFZ//C7ilpsu+admQRnZhZxNzYEst7x9dpV+Ji+pUIsl4BBOsNCjeZ5T2TM3AGDn+67F38cs658XcQxTP+kyLPuPVlD+Qg3ct+J0FwVxorZJXmXrehANtcX+xxhUseY/JrU6mruBlT2iKLJx66ZSPmeMRoqH7Y7wSkzPJxoRteWfqfeHXbX0x9fFREzcC39zbQP79Iuwlm"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 7275,
+          "candidatesTokenCount": 144,
+          "totalTokenCount": 7475,
+          "cachedContentTokenCount": 4897,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 7275
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4897
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 144
+            }
+          ],
+          "thoughtsTokenCount": 56,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "z58Sa6TnFJGBxs0P1dCiuQk"
+      }
+    },
+    {
+      "id": "002-85ba7edcaae4",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "The registered legal name of the entity behind LEI **HWUPKR0MPOU8FGXBT394** is **Apple Inc.** ([GLEIF LEI Record](https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394)).\n\n### Summary Details\n- **Registered Legal Name:** Apple Inc. *(Previous Legal Name: Apple Computer, Inc.)*\n- **Entity Status:** Active\n- **Registration Status:** Issued\n- **Jurisdiction:** US-CA\n- **Headquarters Address:** One Apple Park Way, Cupertino, CA 95014, US\n- **Legal Address:** C/O C T Corporation System, 330 N. Brand Blvd, Suite 700, Glendale, CA 91203, US",
+                  "thoughtSignature": "EoYDCoMDAVjVB3uHCSB3i1csKqXBGCj0qlKWKqXYgKOghMUafgupN8LBxd1A66XPbRUiVr12GhtLUbxQ1J+mvrTR/qByshMNfKrBmKXEyHrtFGXJkyoDJQQWRnWGAvBKsSi1iRLycUXiEKtozpB/4CPPtAbCsWRSLr8vlNH32rFdbfjnnRz6c8fVrjTiW5b4Z3zASF0MAyvHbDVtnkC1kQWTAMhutNgWv7/B8tfqbEaTnbPhmat4npsIRHnIxkkwve1mZFlhqVp5wiBZTv4satExJMhbMJhrDeiPxLDasQc+Iy9rV+nOWOL4x6WZGlF2Rh6dyPl9LBrt2AMfto7cslDnqjzpsX1KyAIyFsHVsOcHrSR4mgbrfmPo2wZsyRJBvGRgiJcJWj5+LrbbTV/uLm79nzxe/MB4tk5/cQIfZ3eNc+2W62xodeLhdxwn70tuVFuSpm/zaliG44HkS9vr+KcFuWqtPB+gN7Kd1T1vKzN6kccShWF3i89und94ckJHqJN5b/Uj2hsn"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 9888,
+          "candidatesTokenCount": 186,
+          "totalTokenCount": 10115,
+          "cachedContentTokenCount": 7276,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 9888
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 7276
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 186
+            }
+          ],
+          "thoughtsTokenCount": 41,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "158Sa--dBtGQ3boPnbPD6AU"
+      }
+    }
+  ]
+}

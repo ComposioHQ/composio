@@ -1,0 +1,328 @@
+{
+  "$comment": "Provider response bodies as received, recorded by first-task beside the AIMock fixtures. Do not edit by hand; record again. startReplay serves each body in place of the one AIMock rebuilds for the turn.",
+  "version": 1,
+  "wire": "gemini-generate-content",
+  "turns": [
+    {
+      "id": "000-b16af96401a1",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_SEARCH_TOOLS",
+                    "args": {
+                      "session": {
+                        "generate_id": true
+                      },
+                      "queries": [
+                        {
+                          "use_case": "get Hacker News item by ID and its replies",
+                          "known_fields": "item_id: 8863"
+                        }
+                      ]
+                    },
+                    "id": "call_6931221073339847003"
+                  },
+                  "thoughtSignature": "EoYCCoMCAVjVB3u7srdMu9Qsrhz2R8t3EroVSRBSUG/ILSYJDmEovV01X2tvzwsHPsNtrde+P1ZP+dSfVC7hy8IaX27i8xDbybz3n4B6LAmC6LUaPkWOIZQNs7PHPWHN/4NTzAxeOKoEq/9U0vtH+WSZE1Kp1nnfdXEDlIRn7i5FhE5jYF+VO+D2ZmCt1S0RU883n3tkWQYfRafcxoDQZ+oXiPy89rm3J+cTMOoCL6PaiAVH8+JT0f0TUQN6nnP9bR2bUL92vJ3NnuvS9JoIi/0m09on9msUumUaSkjiKNbD46gOYNuZjHL3VVQRPMOQsFeAQdPH7ujrGuLjOy+JJ7Il+M4Ql07gLQ=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4891,
+          "candidatesTokenCount": 62,
+          "totalTokenCount": 4977,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4891
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 62
+            }
+          ],
+          "thoughtsTokenCount": 24,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "-p8Sa_S5Mb-tkdUPvf7b-Qk"
+      }
+    },
+    {
+      "id": "001-b0cf38489f34",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_MANAGE_CONNECTIONS",
+                    "args": {
+                      "session_id": "rise",
+                      "toolkits": [
+                        "hackernews"
+                      ]
+                    },
+                    "id": "call_4523649999969736464"
+                  },
+                  "thoughtSignature": "EqsDCqgDAVjVB3tm+3AzcoViCUba5qBw5YpCS0m2LHrtNl0oQP/QUy8+82TlUMeVwdolikr6h3cFHgWXF+OK3mlDqudV7m7wLYfVM0UyEvIZxvlLBvWT91wWuOlmffAxV1uxB+mayTnDxvAfUizDw+1cMhp7dUiApdvEa11bYTbW5JJpqDiKyP1pr1KIOKr4QFPfvQ2N6Ib0L8db2iYlkh/HpjCLkoOYVhSmRC4RQPd1IUoRw6X5JTuDxw4wJImmQU/pULpiXj7c4e3Hu3Uzd/hMzmmxLQ7aWYUOslOxgY/TgPPI3e7nXRDaeWIztSJnfjtOFpw/Nm4fqfCCmMckQiH7rEDAMF90F2pFGH+mLC2iAra3wEjzf+qGpbcCM5eKD3ryElUqrfI2NFh2nbtRYRVN85nrBcWp6cN60WX1yZ1a1fli7vr7NLPL0O22VWISniZJZQNP2BdcyViSdVmb+37JE32GZn3e3f3GLore+gKakMO3olk5DAwHN90dLL2WTwkNJK9rX2EMPtfuQyLVcO3egm1kUmj0JiaZX9VROAtPGlP/Q4djqg9SZ8bXMA=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 6164,
+          "candidatesTokenCount": 35,
+          "totalTokenCount": 6270,
+          "cachedContentTokenCount": 2842,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 6164
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 2842
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 35
+            }
+          ],
+          "thoughtsTokenCount": 71,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "_58Sa5S5Ov2E28oP89SYsQY"
+      }
+    },
+    {
+      "id": "002-e412ab1fba39",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+                    "args": {
+                      "current_step_metric": "1/2 items",
+                      "tools": [
+                        {
+                          "tool_slug": "HACKERNEWS_GET_ITEM",
+                          "arguments": {
+                            "id": 8863
+                          }
+                        },
+                        {
+                          "arguments": {
+                            "item_id": "8863",
+                            "max_depth": 1,
+                            "max_children": 5,
+                            "truncate_text": false
+                          },
+                          "tool_slug": "HACKERNEWS_GET_ITEM_WITH_ID"
+                        }
+                      ],
+                      "thought": "Fetch Hacker News item 8863 using both Firebase and item_with_id endpoints to verify exact display order of replies and content.",
+                      "current_step": "FETCH_HN_ITEM",
+                      "sync_response_to_workbench": false,
+                      "session_id": "rise"
+                    },
+                    "id": "call_3864872110780466665"
+                  },
+                  "thoughtSignature": "ErkFCrYFAVjVB3tJ6++o3KM5QI/4/ud3wXExYIb0WmJfQA7zQrDwkeY/ZoUKaxzOaVy4Ek9JxFO+N2BOijllqSOpbEYZmAQ5E5W65tXeSQ47THzvF6PWPkL8b2Jan3vYelOsJPS6zksqVqrYWIsTdnL2gAiMor8LXzym4hyb4jy7qF2dSSbajyhknpN/siQ6r9hxnC2hcOK2f8ohH9ILOglJccMHGZ0IcXDBH6BElr3GmkwdWKIPu2OBvrwSu7WfHorEXd2QExHsg/X8l4DH3jJ5b4dPyxc2jQNenkkqz3R6ZXZ2TB4TZX8fg7/nNZUux/NQHlAGGWndahgJQ5/eGlSjE6b2msOdS7Slt6/hqO4xr0qosEAlYPQB7dR5TCjSS6KRu1BOUaN2jssDTLwS5KPlkhCsRtAAzH/yMBex2gl6HrrAj4pgheYiN/lfOODOFFtlINAlmvKsK3Igs/chZ+Njw2L6HqGMoAERnbeZfHSugYv5pKYPQ2NsxCXMw8s6HcZd1IWgIwiSXBeCXZLDjgmvnYd2n0upnDBFtgOnVxqE3FesHRSmzTZwm4OjZGzmzAqodwkoDZl5o83/0M53hI8frCVxWolR1PPFTU47DEjqLSe741ecv3HdOoMfmQJDSMyO+UMyx4WiQbpCZhDdnm6Nx5sdfbDx3JCkITNOtXtEuh/KU228LeHd9cfWyiH2tkVFpaBrzOo14biukkvifmj6++oogDr+a5jzROm5OUq0QGkDLhQEvO1fmB+86+ezz3UP9QHVxjvOQtr5Ao9swqs9VFFqckc5zJuQA9VjI5ko+zrxtdYoTuMagITpN+ZZvJ6Z5d/9qnO50AdaRaH8Cdxj8jP/lB+NqEgyGIZwmLd7M6KL/XR+wQK7UtTDugEvSvcesPx/0oK+68iveIFsWzJ2DAuhb9KyB+ZbXg=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 6389,
+          "candidatesTokenCount": 173,
+          "totalTokenCount": 6701,
+          "cachedContentTokenCount": 4300,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 6389
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4300
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 173
+            }
+          ],
+          "thoughtsTokenCount": 139,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "BaASa66VKpyG28oPz_2BwQE"
+      }
+    },
+    {
+      "id": "003-4dfa45950aa4",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+                    "args": {
+                      "tools": [
+                        {
+                          "arguments": {
+                            "id": 9224
+                          },
+                          "tool_slug": "HACKERNEWS_GET_ITEM"
+                        },
+                        {
+                          "tool_slug": "HACKERNEWS_GET_ITEM",
+                          "arguments": {
+                            "id": 8917
+                          }
+                        }
+                      ],
+                      "current_step_metric": "2/2 items",
+                      "session_id": "rise",
+                      "thought": "Fetch the top-listed reply IDs (9224 and 8917) from the official Hacker News API kids array.",
+                      "sync_response_to_workbench": false,
+                      "current_step": "FETCH_FIRST_REPLY"
+                    },
+                    "id": "call_16728888283913154054"
+                  },
+                  "thoughtSignature": "EuIFCt8FAVjVB3tH5ThyV7eY5x2b5LeTaeGUi6NEUCildcuVAcs7aCDCvmt7E9e3EPVnSY5oCTsaNXzwh9OijRlAwoQAjHjfn6FKwfjL16gYauQay6lyZrUsuN4qcgrpmqYLFwS6sgwFQv12lLvyaUUFyUhk6y5PbvYfX0UyYxAOou79WggnxbtsT6H9vjoOTljqPro7H6PULB4gkKJpahdOPZJPohxKyMkRxwwNoqkw4/VNwJbv3I37lbg1vQGTFgtrDSSiLtMXVvim8yJrzfjnMx32zwpll49yV3lQduDwG+S51/vz3Js+abCVB111CyKtH1UKR7bUWbdMTRJWTybc6VU94meCi+SjzHpUMvtRigaK7VyJED+N5viMHaUrWDXh1c6duq0bWbGIPgzLFur2TCbd2THsK4PJt3qv8459Q9YjRSAJ592HbFveIxHnA/GHNjXzIIyQp7jQFInS6AELpVjRLmn8Qu85qIUFvvx+LRWU05ZneZx22MkhUpFXWIr4TTvtvwiPsWEMeI7C7/ruapcVo62ie3QbsFKOX6UiXK4GIWJJuhs5EYTMKjtj2KL0PjP2wuOprHlDkg67AwggEVIozhlWaesxmFJB4MaRo4FZHof8L2MYGq/A3F4R8byXFXJkJuC3m0j1nTOtALHGuk1caKzfeaDAOD5UR3AKqiulMtOlosllRChsqnKzII7S7+uqDPmTNREXxAKn28gMfdSUy0YFfdZetCvg1w9IWOsKnbpqVqBHk+nDi8UaHClQcsFC4HSZajdqEpPvg2jl8cItXQZ8i7yF1jhK2EhonVCrxWDHY3jBs5DLvw5dB3/ATJYTECPfJy0bbt6UiHhblnR6lT1KpgoehyysCCJdnv88zG35UV4rrIG5+XzeG01fpYBLUzByy/IC4gOnXpBFj0Vt+dldvBGUIYfpmLmlByDFWFaz1WlHM3ULetr/dUs/ornApehZEVNQXQ5+Rm/8NCZ1"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 8129,
+          "candidatesTokenCount": 147,
+          "totalTokenCount": 8491,
+          "cachedContentTokenCount": 4851,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 8129
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4851
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 147
+            }
+          ],
+          "thoughtsTokenCount": 215,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "DqASa4fSI5bPvdIP2dWBOQ"
+      }
+    },
+    {
+      "id": "004-ef4f52a9d5b1",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "text": "On Hacker News, [item 8863](https://news.ycombinator.com/item?id=8863) is Drew Houston's (`dhouston`) launch post, **\"My YC app: Dropbox - Throw away your USB drive.\"**\n\nThe first reply listed under it ([item 9224](https://news.ycombinator.com/item?id=9224)) was written by **[BrandonM](https://news.ycombinator.com/user?id=BrandonM)**, and it says:\n\n> I have a few qualms with this app:\n>\n> 1. For a Linux user, you can already build such a system yourself quite trivially by getting an FTP account, mounting it locally with curlftpfs, and then using SVN or CVS on the mounted filesystem. From Windows or Mac, this FTP account could be accessed through built-in software.\n>\n> 2. It doesn't actually replace a USB drive. Most people I know e-mail files to themselves or host them somewhere online to be able to perform presentations, but they still carry a USB drive in case there are connectivity problems. This does not solve the connectivity issue.\n>\n> 3. It does not seem very \"viral\" or income-generating. I know this is premature at this point, but without charging users for the service, is it reasonable to expect to make money off of this?",
+                  "thoughtSignature": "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"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "citationMetadata": {
+              "citationSources": [
+                {
+                  "startIndex": 353,
+                  "endIndex": 1145,
+                  "uri": "",
+                  "license": ""
+                }
+              ]
+            }
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 9004,
+          "candidatesTokenCount": 311,
+          "totalTokenCount": 9966,
+          "cachedContentTokenCount": 6702,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 9004
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 6702
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 311
+            }
+          ],
+          "thoughtsTokenCount": 651,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "FqASa_2UJqGH28oPzIqRqQI"
+      }
+    }
+  ]
+}

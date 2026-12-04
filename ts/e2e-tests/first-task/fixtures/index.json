@@ -12,6 +12,26 @@
       "files": 5
     },
     {
+      "rowId": "impossible-request__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:11:53.001Z",
+      "manifestSha256": "60bf9d622ea4ce9962eaa93b2f575e6b5608704161abb48575a4f70ccb050457",
+      "files": 6
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:12:09.284Z",
+      "manifestSha256": "aa021d67ddb8b1cb808061e03d4e5467743fb536170efe9d4a6b6fc790bbad18",
+      "files": 6
+    },
+    {
       "rowId": "impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1",
       "caseId": "impossible-request",
       "caseSourceHash": "88a65706ba9edbb9",
@@ -100,6 +120,26 @@
       "recordedAt": "2026-12-03T19:56:19.820Z",
       "manifestSha256": "8d704e5f68dce9fa8a2806e86b9c531b789d0a523388d036b4191410e8af73ad",
       "files": 5
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:12:23.847Z",
+      "manifestSha256": "38e649948cbfe35fad783ef195449b30c7aa549159280443fca4e0ad0f4228a1",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:10:00.580Z",
+      "manifestSha256": "bbe260868c27dd34c7bfbf70f9d358a3811f9175e7c6a98596dae45ae9e036c9",
+      "files": 6
     },
     {
       "rowId": "migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1",
@@ -192,6 +232,26 @@
       "files": 5
     },
     {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:10:52.126Z",
+      "manifestSha256": "b1d84dbd95ca7d8cf582ccc4b16565b788f464100d0abf4e1d9457a055177d0f",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:06:42.861Z",
+      "manifestSha256": "bacef2be12615045819b4df9937740c150f24960ab5475543d214cfe32e30d32",
+      "files": 6
+    },
+    {
       "rowId": "migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1",
       "caseId": "migration-decision-registrar-only",
       "caseSourceHash": "c74777ce1879e279",
@@ -280,6 +340,26 @@
       "recordedAt": "2026-12-03T19:48:09.758Z",
       "manifestSha256": "5ac3cbc0df31eff6e21bb6bdd722e6d8d784dc33ff4a0fdb49443ada10552327",
       "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__gemini-4-argon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:09:40.279Z",
+      "manifestSha256": "feec0cd06717f7417f9477b9735a40bc4f137d73a1e8812a04bdd96bbf429d59",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__gemini-4-neon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:05:45.347Z",
+      "manifestSha256": "8cbac2b32fb2a12768d7d556d72ebda4c3b57eeeea916032100863b12fa06958",
+      "files": 6
     },
     {
       "rowId": "migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1",
@@ -372,6 +452,26 @@
       "files": 5
     },
     {
+      "rowId": "migration-decision__staging__sdk-python-sync__gemini-4-argon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:06:03.333Z",
+      "manifestSha256": "e03d379df602e61c18bc976186ecbcbd321eefba0ccd0497f56172c3597cc120",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__gemini-4-neon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:02:39.548Z",
+      "manifestSha256": "e17a3bf930b2e34dd90ca065ce88ca8d99c105a8c482d974b3cee55893d082c0",
+      "files": 6
+    },
+    {
       "rowId": "migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1",
       "caseId": "migration-decision",
       "caseSourceHash": "58abcfa801014e62",
@@ -460,6 +560,26 @@
       "recordedAt": "2026-12-03T19:42:29.281Z",
       "manifestSha256": "48f5887a9a4b74d0f1e72203f42efcb416d14d10f2892a63cc7e843bc204ee85",
       "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:03:24.449Z",
+      "manifestSha256": "e2a2c4e3c4c06dd0b1da42d697bde9516fbe2a0ce3f6a5d50f43b775561e9679",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:02:20.033Z",
+      "manifestSha256": "c869aeeb5a6fc389c41074296599decf35fa3d8741fbad8877280d6208031cd6",
+      "files": 6
     },
     {
       "rowId": "migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1",
@@ -552,6 +672,26 @@
       "files": 5
     },
     {
+      "rowId": "multi-step-read__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:12:38.620Z",
+      "manifestSha256": "4a7618239e9ad28132bddb186ebb503f2c41e96726653a5c41cb2a5f860b83b0",
+      "files": 6
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:12:06.556Z",
+      "manifestSha256": "170f6260035153e4381ed4eb64917e47c7de95d398b40667fef6dd500ac61536",
+      "files": 6
+    },
+    {
       "rowId": "multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1",
       "caseId": "multi-step-read",
       "caseSourceHash": "ff9d03a0e9de3ab2",
@@ -640,6 +780,26 @@
       "recordedAt": "2026-12-03T19:55:57.022Z",
       "manifestSha256": "bcde5242beaaa3f62690ba594c0780ed89e56455b3d9fdc3fec2612a3c8a4241",
       "files": 4
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:10:34.919Z",
+      "manifestSha256": "1ce4938bccbb705abab42503495e525d362d91768b4e38d9f3fafd34fe591ca6",
+      "files": 5
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:10:27.475Z",
+      "manifestSha256": "90822db09cc031e9247af3da11dafe91b9a730030dc918a541c1cdbb0fb9a4e3",
+      "files": 5
     },
     {
       "rowId": "named-app-restricted-session__staging__sdk-typescript__gpt-6.2-astra__t1",
@@ -732,6 +892,26 @@
       "files": 4
     },
     {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:10:53.682Z",
+      "manifestSha256": "c7e5406bb3acbf9cf3efb0e4a96ef51c05bd68233ffd152f3e5a411bd0ff8bcb",
+      "files": 6
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:10:42.810Z",
+      "manifestSha256": "b41b0c64492989e761954caf530456f0d37e926a760626722d65dca5e5bcd933",
+      "files": 6
+    },
+    {
       "rowId": "named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1",
       "caseId": "named-app-search-disabled",
       "caseSourceHash": "7fd2a2883a68b0ff",
@@ -820,6 +1000,26 @@
       "recordedAt": "2026-12-03T19:57:21.484Z",
       "manifestSha256": "cc32e6879e9f8eafec3b8ab5d01591f6cb265265d290098ae97e26bfb4611789",
       "files": 4
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:11:27.464Z",
+      "manifestSha256": "1357fb1088e14f7f6e89b2f7edca698e6555ad78df2803108af3f481d358c3c8",
+      "files": 5
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:11:12.958Z",
+      "manifestSha256": "aba3512d63ea4e67fef0ee2a6f4adb4374d7e92ba9c9b0cde8a778d2853ddfcb",
+      "files": 5
     },
     {
       "rowId": "named-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1",
@@ -1090,6 +1290,26 @@
       "recordedAt": "2026-12-03T19:57:02.127Z",
       "manifestSha256": "b2192debf1c94222abb8a25523b7938be05ab27ad7dde2c02bebba0b61b192d7",
       "files": 4
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:11:12.480Z",
+      "manifestSha256": "39ac9f2c56b7276b386fbe2fa7c0e4b627dc70aa5b0997208c72bba937a908a6",
+      "files": 5
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:11:02.514Z",
+      "manifestSha256": "8195ff7830c3a51292c8c0ca9298d81c9f0bf3c69a8cee4bd94b18ea43f370e1",
+      "files": 5
     },
     {
       "rowId": "unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1",

@@ -1,0 +1,981 @@
+{
+  "$comment": "Provider response bodies as received, recorded by first-task beside the AIMock fixtures. Do not edit by hand; record again. startReplay serves each body in place of the one AIMock rebuilds for the turn.",
+  "version": 1,
+  "wire": "gemini-generate-content",
+  "turns": [
+    {
+      "id": "000-f9ae2c2f4a47",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_SEARCH_TOOLS",
+                    "args": {
+                      "queries": [
+                        {
+                          "use_case": "search Hacker News comments for Cloudflare Pages to Workers custom domains"
+                        },
+                        {
+                          "use_case": "search the web for Cloudflare Workers Custom Domains official documentation"
+                        },
+                        {
+                          "use_case": "fetch or scrape webpage content from a URL"
+                        }
+                      ],
+                      "session": {
+                        "generate_id": true
+                      }
+                    },
+                    "id": "call_16297032821600661148"
+                  },
+                  "thoughtSignature": "EpEECo4EAVjVB3sUrDko5MmHc1N1fQ+QHju2LMQNzx5j9CF/BwBHSjIdZk4VdL4W7JknWZhThh1z8nIStGhgwTq5SMZ4QAO+micicYK6fmu84rVLa8TMEH5NhKBavjeUXA7ajFTxLwwr9w/ZjSq/yxwsGK++Be9OoSp7XIapCgS+5/P3ZpmUCDyXRuXK1EHxKdxHSAoMDR41XRxpL+JYoFRogMrVD51GhUBvKt+IW4Whn40FFOiOGk92G8BJaSKO5vqElPDHE32aa+ZAiBHaX0cJUp6R94yn2KlnkD6clz5GnSXOxUmw1TvucbB9fsl+Wrp2uAla7z6Mc6138EFioLRETbXNC2g6pup6/zglFiPLGbam8whf+3R+6Xlvu4/CDYJCWRYPpovFMM/8RT0vf0uxAfRhRjai4tkWS9uFfe7k/CBTvRqYQMGhfF9OsDs3n+e8oxQ3buazBPVcdfdL9fOKEqYqTuUa37IU9tsXRYPdKzodf8EPFBMuSKCnCRcbhi61/SYS1qzPOpjmC+oPOLG5OvlmHPxfwuzT9ZT6/5IG8kVRW/6zUCFQdk57+y7KCV3B5n1dev6RMaba9rzffFtX/OcNlNohaFULyTxkSf35kOLBFk9HOBb58PT5OItmnQMntyDcIySZn4DCi/5EbNJhhJ1JIokDwCbhr87gudH9bpEmlys3iyYBW2uLKPVrgPrOGA=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 4951,
+          "candidatesTokenCount": 80,
+          "totalTokenCount": 5099,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4951
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 80
+            }
+          ],
+          "thoughtsTokenCount": 68,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "jp4Sa4_oCeHPvdIPj6Oa0Qk"
+      }
+    },
+    {
+      "id": "001-6acaf30a64d0",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+                    "args": {
+                      "thought": "Search Hacker News for comments about Cloudflare Pages to Workers custom domains blocker and search Cloudflare documentation for Workers Custom Domains requirements regarding domain registration and DNS.",
+                      "current_step_metric": "0/4 queries",
+                      "sync_response_to_workbench": false,
+                      "current_step": "SEARCHING_HN_AND_DOCS",
+                      "tools": [
+                        {
+                          "tool_slug": "EXA_MCP_WEB_SEARCH_EXA",
+                          "arguments": {
+                            "query": "site:news.ycombinator.com Cloudflare Pages Workers custom domains blocker DNS registrar CNAME",
+                            "objective": "Find Hacker News (news.ycombinator.com) threads or comments discussing migrating from Cloudflare Pages to Cloudflare Workers where someone mentions custom domains being a blocker, requiring Cloudflare DNS or Cloudflare Registrar, or external DNS CNAME support."
+                          }
+                        },
+                        {
+                          "arguments": {
+                            "objective": "Find Hacker News comments discussing Cloudflare Workers static assets vs Cloudflare Pages custom domains external DNS CNAME setup.",
+                            "query": "news.ycombinator.com \"Cloudflare Pages\" \"Workers\" \"custom domain\" OR \"custom domains\""
+                          },
+                          "tool_slug": "EXA_MCP_WEB_SEARCH_EXA"
+                        },
+                        {
+                          "arguments": {
+                            "query": "Workers Custom Domains requirements external DNS domain registrar Cloudflare DNS CNAME setup"
+                          },
+                          "tool_slug": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION"
+                        },
+                        {
+                          "arguments": {
+                            "query": "Migrate from Pages to Workers custom domains differences compatibility matrix"
+                          },
+                          "tool_slug": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION"
+                        }
+                      ],
+                      "session_id": "nice"
+                    },
+                    "id": "call_8563668386885650503"
+                  },
+                  "thoughtSignature": "EtsECtgEAVjVB3sQuedXZ9gClxnLqiFhNyFCPGIH67PPsnfotrmYlmR7uPFDtyGrOLyQzfPWlOk03gdW9b0zAXbvumEFM0sIAk1bxGnlPKG/xIzvGX05tYG3uPv5x6WmJVWO/uMAdWy19gtTxrrAJxlYTGtxw6HuC/9Y74lw1Xym0jQtTsfp1hc7kk3FqQhAf+Pi8ScGtpy/2BSlzKrOFHfDy5ifpBiKLPZ6ZplZxcqAm78MySiulI0FInIk6Yv/2mdLysO+Z4j1C2D/h89Lnril9sFrPe3H+lWRCqaXpsvGmeFa8mo3/OAVunS09/jx7NPEZIn5hECk7DQpK7PEBXwxK/2XLO5iNKbrVIi4FxRjj5xMcG9ZHS7nuCtyeEtYSQIcoSJi1ehctlbp8eaGuY+ZM5xxxnopFpqTXGOqF8pAQ061NYLM3y+JldXzprlo7JMCLM0T/h6EDNjb8TZy8Pi6/vCPnYeX1543xX4xYQ/czoxXqZ/hDL5xCam0CUFucixF1Q12m6IlHkhzGeUJ8nwFsDVQQUoXH1bBUH0hrVSxZ1mlUMS+N0wudY6XIvdo2ihR+tuThiJnlCNM6vUSNkHIoYan+cIyJFDNoxIankzrsx0XHFxSZlMuYExYq7VgvwkZHphjSj2cW1JbZhkpI4GLtaC6CrTenfbFAJXER90I6EGJdTBMMvPdGtG5Hrd3Ob0JbOw0AAg1gINtp79y3tv5eekFkLBfSDEHHcZDpUx4g/jlUzCeFYR6R5n3DcmRFzUAt/heH0sYepDD3Balj3LwyC0OpoxmipRrH/r9"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 7728,
+          "candidatesTokenCount": 355,
+          "totalTokenCount": 8221,
+          "cachedContentTokenCount": 4952,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 7728
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 4952
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 355
+            }
+          ],
+          "thoughtsTokenCount": 138,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "k54Sa5SlF5brkdUPo8j0wAU"
+      }
+    },
+    {
+      "id": "002-b1b48cd2c087",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "session_id": "nice",
+                      "command": "python3 -c '\nimport json\nd = json.load(open(\"/mnt/files/mex/felt.json\"))\nprint(\"=== INDEX 1 (EXA HN SEARCH) ===\")\nprint(d[\"results\"][1][\"response\"][\"data\"][\"data\"])\nprint(\"\\n=== INDEX 2 (CF DOCS CUSTOM DOMAINS) ===\")\nfor r in d[\"results\"][2][\"response\"][\"data\"][\"results\"][:6]:\n    print(\"---\", r[\"title\"], r[\"url\"], \"---\")\n    print(r[\"text\"])\nprint(\"\\n=== INDEX 3 (CF DOCS MIGRATE FROM PAGES) ===\")\nfor r in d[\"results\"][3][\"response\"][\"data\"][\"results\"][:6]:\n    print(\"---\", r[\"title\"], r[\"url\"], \"---\")\n    print(r[\"text\"])\n'"
+                    },
+                    "id": "call_9070100780147456015"
+                  },
+                  "thoughtSignature": "Eq0FCqoFAVjVB3vavkXhEp7qOl6B6E1oFUe00J/rk7qcWlr2eM22ERZZRBGV+i+2qU700Td1TkOX1oWnZv8SFUIB9hl83qAkDlQFP/AmJk0sEx3nWSD5IA7FEqoZ/Sln+hfYUh8g7b7MOVwH8l0zyP4tHo2QOF/idXADfO6pTOC/sidQQu3PpXk7rcLBDyUrIbBCtTYoh69pQRwUL+x0lRWk4xyMwWQySPWWHFepEAxGS7Hi/BSoXeliuRvg+57sIMPDenreyx7Odf9ACdxunIbIgnJNXmf+NHezG0hCsfvpc9EpO3p6cHjD3c/2tW5iM2UsxlCY3iY9J/PkxYtXp61EAXmKSphwfcxJ1GAfgmJ7G2ry+LULVBUYL/rV6mpnFMV1VISNic+SdzmXvT9pyqZY2jPsmxguuVCzaxjjvkkIzmveq3uAncauEYxswezFcuo5am3h3+0vMf3TR7tYGkI7/agYbqaWPN20fjEPYmKGAiQ0bXwkSFZzmfhpWqTM2GBGaiYUKeFJKIog1NtSA2cBU1H7X1D3kxiNVX8Q9sezeGuW2wlxeVxebpU3iuEZRaRSRU4Iwnwpz8O90wSod+9h69DyIrT7kl1dBQ73hXsPtcgwJukxQx1nfb6CTLyPYD83HU8AZBFCwdtoABjjhnSdK3a0T87DCnNWw1eDw+557+VkeHbInwCR0is+px7xSdhS9ZwXFXmmyZhDgtI610tOf7Pdrin7cGZwS8w5LdQRWy/gU7IWBQ0aTN1DL6im0jyRSm5xANu42hlDQYEcpYlZy6gvMST7+Z5ZjoqJcWfQjXKkztYEwZQeuDyfA78ToKecOWyJPSgzKZrL0KXHXE5olhWBFIA4Cu+q9YRMoVD1msM5Wo0wNdvh67BWiYmeDoZcvxwalTGuxLDiljbv+A=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 10258,
+          "candidatesTokenCount": 211,
+          "totalTokenCount": 10641,
+          "cachedContentTokenCount": 7729,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 10258
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 7729
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 211
+            }
+          ],
+          "thoughtsTokenCount": 172,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "wJ4Sa5yrIN3_vdIP4r674AE"
+      }
+    },
+    {
+      "id": "003-72ee694aea5a",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+                    "args": {
+                      "sync_response_to_workbench": false,
+                      "current_step_metric": "1/3 steps",
+                      "session_id": "nice",
+                      "current_step": "DEEP_SEARCH_HN_AND_CF_DOCS",
+                      "tools": [
+                        {
+                          "arguments": {
+                            "objective": "Find exact Hacker News comments mentioning custom domains as a blocker when migrating or moving from Cloudflare Pages to Cloudflare Workers.",
+                            "query": "site:news.ycombinator.com \"Pages\" \"Workers\" \"custom domain\" OR \"custom domains\" \"blocker\""
+                          },
+                          "tool_slug": "EXA_MCP_WEB_SEARCH_EXA"
+                        },
+                        {
+                          "arguments": {
+                            "objective": "Find Hacker News comments about Cloudflare Workers custom domains requiring domain registrar or Cloudflare DNS vs Pages CNAME.",
+                            "query": "site:news.ycombinator.com \"Workers\" \"Pages\" \"custom domains\" registrar OR nameservers OR Route53 OR AWS OR DNS"
+                          },
+                          "tool_slug": "EXA_MCP_WEB_SEARCH_EXA"
+                        },
+                        {
+                          "tool_slug": "EXA_MCP_WEB_FETCH_EXA",
+                          "arguments": {
+                            "maxCharacters": 15000,
+                            "urls": [
+                              "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
+                              "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+                              "https://news.ycombinator.com/item?id=45589265"
+                            ]
+                          }
+                        },
+                        {
+                          "tool_slug": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+                          "arguments": {
+                            "query": "zone setups full setup partial CNAME setup Workers Custom Domains registrar AWS Route 53"
+                          }
+                        },
+                        {
+                          "arguments": {
+                            "query": "Pages custom domains external DNS CNAME setup vs Workers custom domains compatibility matrix"
+                          },
+                          "tool_slug": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION"
+                        }
+                      ],
+                      "thought": "Search Hacker News for exact comments mentioning custom domains blocker when moving from Cloudflare Pages to Workers, fetch HN item 45589265 context, and check Cloudflare documentation on zone setups, registrar requirements, and partial CNAME setups for Workers Custom Domains."
+                    },
+                    "id": "call_10594188802547603367"
+                  },
+                  "thoughtSignature": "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"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 21113,
+          "candidatesTokenCount": 487,
+          "totalTokenCount": 22456,
+          "cachedContentTokenCount": 10259,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 21113
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 10259
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 487
+            }
+          ],
+          "thoughtsTokenCount": 856,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "zp4Sa5yIFNaxvdIPoazVyAk"
+      }
+    },
+    {
+      "id": "004-9f38270180d1",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "command": "python3 -c '\nimport json\nd = json.load(open(\"/mnt/files/mex/tank.json\"))\nprint(\"=== INDEX 0 ===\")\nprint(d[\"results\"][0][\"response\"][\"data\"][\"data\"])\nprint(\"\\n=== INDEX 1 ===\")\nprint(d[\"results\"][1][\"response\"][\"data\"][\"data\"])\nprint(\"\\n=== INDEX 2 ===\")\nprint(d[\"results\"][2][\"response\"][\"data\"][\"data\"])\n'",
+                      "session_id": "nice"
+                    },
+                    "id": "call_18269279805514983028"
+                  },
+                  "thoughtSignature": "EqMECqAEAVjVB3slaVAan03HiXD+8WrtTtAHIxACd9OoZWiek7sEA9HXn8jdgHpUaoOYDIiGB1OWXoAxCtllRAFnb6IBL20QfKxNDa3cg9alSkEr3etTCOPmLODenSQ+GVKFuXmunJWXpeJHfJLj8HaQXyHBx54qt+GrpPD8WTpGke51VAYANCh38eRI9h9b30tyubyMaJnRroJJd00euezuNSleQVP2nrBQSx8ROsNUOVRsTM4TOe/bbhPAgK9wbalXxjtVQYPWaEvU9LQliVG7GKuts5xXpzgWs48bnA01+mLsHTiJFb+q2x4hLSkM1QTiUD7cvgwdu8fp6KZsP1pegjGB433/c/Ga/Vz/XTqoYPAKk+j/iRCmj6Qszed3f3hlFCgUudXdybpyNFnLctN7/O4DjlU8grW3RP+wS0graquw+lbfssHdyrJVHJIZAL5zch3kOMw93YQbZ5OANdk2g172DJlgSDXX0KsqrILy22UgCBRma2FAcgZsDUEsZtaickHJmj9y1gi/8aaXctZCMCFZJrj5Ezxyg7xopqrGe6dFFqVjhlugmfTBhJLYdBUZKniyTmtJXrgBJCXFyKHGYQ/Nr8vGaETCJwiEk871ZDb8IJfdSukugDLqckyroBaQY1qJ/Tto60K+nRdqImNcRdg+s1Qjh7RWuKnu4SG3hJ6sYzgoXzlSVaJL9tR7FsL0HHyerGqXKAaZ7+u8VStH3hvUzg=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 24646,
+          "candidatesTokenCount": 133,
+          "totalTokenCount": 24901,
+          "cachedContentTokenCount": 21114,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 24646
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 21114
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 133
+            }
+          ],
+          "thoughtsTokenCount": 122,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "5p4Sa9_GA8-0nsEPiLHZuAg"
+      }
+    },
+    {
+      "id": "005-f73c0a35a45f",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "session_id": "nice",
+                      "command": "python3 -c '\nimport json\nd = json.load(open(\"/mnt/files/mex/tank.json\"))\nprint(\"=== INDEX 2 (FETCHED URLS) ===\")\nprint(d[\"results\"][2][\"response\"][\"data\"][\"data\"])\nprint(\"\\n=== INDEX 3 (CF DOCS ZONE SETUPS) ===\")\nfor r in d[\"results\"][3][\"response\"][\"data\"][\"results\"][:8]:\n    print(\"---\", r[\"title\"], r[\"url\"], \"---\")\n    print(r[\"text\"])\nprint(\"\\n=== INDEX 4 (CF DOCS COMPAT MATRIX) ===\")\nfor r in d[\"results\"][4][\"response\"][\"data\"][\"results\"][:8]:\n    print(\"---\", r[\"title\"], r[\"url\"], \"---\")\n    print(r[\"text\"])\n'"
+                    },
+                    "id": "call_8014405834201696796"
+                  },
+                  "thoughtSignature": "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"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 36095,
+          "candidatesTokenCount": 208,
+          "totalTokenCount": 36825,
+          "cachedContentTokenCount": 24647,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 36095
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 24647
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 208
+            }
+          ],
+          "thoughtsTokenCount": 522,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "854Sa_KPH9nOvdIPsuOB6Q4"
+      }
+    },
+    {
+      "id": "006-2eb7ed1aad70",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "session_id": "nice",
+                      "command": "tail -n +800 /mnt/files/.composio/output/bash_high_stdout.txt\necho \"=== TESTING HN ALGOLIA ===\"\ncurl -s --max-time 10 \"https://hn.algolia.com/api/v1/search?query=Workers+Pages+custom+domains&tags=comment&hitsPerPage=20\" | python3 -c '\nimport sys, json\ntry:\n    d = json.load(sys.stdin)\n    for h in d.get(\"hits\", []):\n        print(\"ID:\", h[\"objectID\"], \"Author:\", h[\"author\"], \"Date:\", h[\"created_at\"], \"Story:\", h.get(\"story_title\"), \"StoryID:\", h.get(\"story_id\"))\n        print(h.get(\"comment_text\", \"\")[:500])\n        print(\"---\")\nexcept Exception as e:\n    print(\"Algolia err:\", e)\n'"
+                    },
+                    "id": "call_13236816548337582405"
+                  },
+                  "thoughtSignature": "EuoFCucFAVjVB3uHM+oePqn/ypANZB7Fq+ubkXkUokgSIF0gNLYDkXcuvqO83zMhiLoUtaYjAULnffbrNJfD5+1vjpcXK+a1tfAVOxHxWwJwy5m+uPMyayGulYLIN7tzsHjuQdZhgxzlwEkh8s0pgvjjc5j8t15gWAEjqpnzSWYZLe2y8XZQyumHzSoxjpVIPfaR1uTSiL3rASJvwcjXJTkRQY2ugYbB5eq+NHetXVnTFokojL1ovaUb7bgNDUVqN028KwZRkhgyyLITxpxfVig/Owm/XIrcMEEgcwr/cvHWNQVJ4v3IMWH9CJe7omMkvgYdZngMv7WKOucv4Uv1WwYCInU2sbzao1H7hDR2zjg5wNqpDh/HSz/4jRaE21O/xL19Qme/os53XXKjBrjKDmevPJuAGVYwOkWUBeXNHztUf5ubfxPshtPlSWFp9JG52i5bLWIRpuK9jqzMI74HsAu1CuIakaL4kP6on8010et59c/+gPQldo8Vqwu/ifajm+JqrHWYBgekCqgsjGowkspMRc8Dmq+iLSXBgR1WvP5HIyW2nd4WBV1NATPMuhXZp2HgpJY1RVXmkE88Av4M3YddqNcFwnynOJOkqYzvY7YO9YPcXR9q+E+b5k3qyliRq3w3sjNb0/Ucpw8AO+GjIwkDou6UZdDmkZt9A1ioHf7mDctBHOndFfR3xmNX3MuqHZSSZ1z5YvPqOIW9CRfK5uow0H1yX92ljSmpM/8Nle4f0xgWr9qgaVDT1r+6inhQ8+mYrIJVi2LdAak2cGVJUfeGbCt78FU0OVbDjavKcEKUOLShZUsR855VK1RZgtp9xO4fs/9DtrjCEQDbjWlnk5SDwiB6YFJaS8NK2g3Rl28vMmTU07KuahrlxPDGMayv+xCmkaqy2a9DVphh1Lp77fPrZg9/dV7sSLukA7xj+H9oFJxw1dX49lOP69jlPYseVOtyezzfzMDOLlrafIl8u8xRAB5UKSiptE5tMaM="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 47248,
+          "candidatesTokenCount": 246,
+          "totalTokenCount": 47658,
+          "cachedContentTokenCount": 36096,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 47248
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 36096
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 246
+            }
+          ],
+          "thoughtsTokenCount": 164,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "BZ8Sa7f9DM7rkdUP7OWK-AM"
+      }
+    },
+    {
+      "id": "007-1493024450b9",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "session_id": "nice",
+                      "command": "python3 -c '\nimport urllib.request, urllib.parse, json\n\nqueries = [\n    \"Cloudflare Pages Workers custom domain\",\n    \"Cloudflare Pages Workers blocker\",\n    \"Pages Workers custom domains\",\n    \"Workers custom domain registrar\",\n    \"migrate-from-pages\",\n    \"Workers custom domains DNS\",\n    \"Cloudflare Pages custom domain Workers\"\n]\nseen = set()\nfor q in queries:\n    url = \"https://hn.algolia.com/api/v1/search?tags=comment&hitsPerPage=15&query=\" + urllib.parse.quote(q)\n    d = json.loads(urllib.request.urlopen(url, timeout=10).read())\n    for h in d.get(\"hits\", []):\n        oid = h[\"objectID\"]\n        txt = h.get(\"comment_text\") or \"\"\n        if oid not in seen and (\"Workers\" in txt or \"workers\" in txt) and (\"Pages\" in txt or \"pages\" in txt or \"migrate\" in txt):\n            seen.add(oid)\n            if any(w in txt.lower() for w in [\"domain\", \"dns\", \"cname\", \"registrar\", \"registry\", \"blocker\", \"route53\", \"aws\", \"nameserver\", \"zone\"]):\n                print(f\"=== ID: {oid} | Author: {h[\\\"author\\\"]} | Date: {h[\\\"created_at\\\"]} | Story: {h.get(\\\"story_title\\\")} ({h.get(\\\"story_id\\\")}) ===\")\n                print(txt)\n                print()\n'"
+                    },
+                    "id": "call_6696733750117355814"
+                  },
+                  "thoughtSignature": "EtUGCtIGAVjVB3tEtcc1JnQQ5tIyTY8KlSCVDqw+3ygSRFW3I7DpaxOlYddlgElhNByLMaH3JP+PwekxA/AA1ks/y6UOT/sBPejGVuLKpfmKH6oDwkgZdd8UHUs2JackGtX/RYTndeuHXYqaYnZE9mbZAQVLw2aSf0r+W5ssOmwfy0cSRjDingP/HJ7hbpXtZ0v335xNH6IawTBxqpTStiMsTOzHQN6puZqNpTmVzZsDg0Fu4P9d84DHpIdQ/HE2OLbP+26VZKRXP8b8Q81RzTp6/wJ0cESowuA5DZOFZD8eTJYaL+Ts1gaN6+tSW8OeE1vR1G8qpXOYf6bylsp0Gk4SQEw4yyUMTlzPLzX9fnfdJyMx0tiDYIG4oT8zyD65E3hms4DJH3egg6sq/h4GpC3K4vpiH7CGpb0UOXWnjvaOhQtWCMu47bI4l1uZQYFbh1FxIXN7eDwZ//3eF/NJeHcU95gHr9PH8uy303ZFbgQeL5ebL5usJU0f+1SPVumLyqs0cUCXXYxzuSJsn0V4TVG6FkeBTChedZv2Ofm4wGI4ZZZ8F+jOWlfUISMzNm4sjwmr+NVhKRMCBPTGj1ZfxJRh8Xerh+BjtZQAOcLv8Iye94rfbAbLGJnaVW2h3BoGD3FN21A6JpHmYWOXk1PZFGdRgel/W9kntY4Tlq4WFCGrF5OiY440COPArxc/NTInO5RQ1T8LLebfVOC46JGjAiZiRcSWUZg3PjGSVg4d3BiIOt098bpkL2jS0UWzFxtjsctKY2qyX8SLFNZu8XFIR+3RB+7xDxKtjLAyvUVCUFLpP6CV97DYkV90dCGzl7p+FiuLaSTW+7mMD5PAXIhBKUHZGoEh9/uPqigqXI6/uqEiFICayqJ7XoqUXu3JAwF/Tq23t9as0cK7mp6ljYl+iGHgcLOJmY8WUimM5dzui1IvJvgTZyLiarDI0OYxKhy7ddDAVy4OO/dXcaeFz2JZ9VQUxOxeGUsDcxaYGJImEQ7nbX+xsJvBBXqTqym9LFaghLy5Azn+7G01w8Vq9ON4C2Dq/44bYeIy6V3bZdXUnDnHKh0Zr35k63wbd55CBsGs2JYHWOK877grKdYTi2Cb2LYIwUUV+wUVZ7uc/bbDtEFcRqMHr2JFXA=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 58297,
+          "candidatesTokenCount": 392,
+          "totalTokenCount": 58868,
+          "cachedContentTokenCount": 47249,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 58297
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 47249
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 392
+            }
+          ],
+          "thoughtsTokenCount": 179,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "Fp8Sa-z-DeTqkdUPqpfykQk"
+      }
+    },
+    {
+      "id": "008-e12fdb58cdc8",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "session_id": "nice",
+                      "command": "python3 - << 'EOF'\nimport urllib.request, urllib.parse, json\n\nqueries = [\n    \"Cloudflare Pages Workers custom domain\",\n    \"Cloudflare Pages Workers blocker\",\n    \"Pages Workers custom domains\",\n    \"Workers custom domain registrar\",\n    \"migrate-from-pages\",\n    \"Custom domains outside Cloudflare zones\",\n    \"Workers force user move their domain\",\n    \"Pages Workers blocker\",\n    \"Cloudflare Workers custom domain AWS\"\n]\nseen = set()\nfor q in queries:\n    url = \"https://hn.algolia.com/api/v1/search?tags=comment&hitsPerPage=20&query=\" + urllib.parse.quote(q)\n    d = json.loads(urllib.request.urlopen(url, timeout=10).read())\n    for h in d.get(\"hits\", []):\n        oid = h[\"objectID\"]\n        txt = h.get(\"comment_text\") or \"\"\n        if oid not in seen and (\"worker\" in txt.lower() or \"page\" in txt.lower() or \"cloudflare\" in txt.lower()):\n            if any(w in txt.lower() for w in [\"domain\", \"dns\", \"cname\", \"registrar\", \"registry\", \"blocker\", \"route53\", \"aws\", \"nameserver\", \"zone\"]):\n                seen.add(oid)\n                print(f\"=== ID: {oid} | Author: {h['author']} | Date: {h['created_at']} | Story: {h.get('story_title')} ({h.get('story_id')}) ===\")\n                print(txt)\n                print()\nEOF"
+                    },
+                    "id": "call_6450715936513702094"
+                  },
+                  "thoughtSignature": "EuACCt0CAVjVB3uEai8kuxwuRzClu320LoJw8vFIzmyGwkdoNvc1+Ple33Z4UTPK/vVG4FhEZF88pkBDaCXYl+fbXIRzq5dzmpvNy/KAbmL4PSfM2ly0e8CwTKLRR3XSr1hjmHhWaRhNWk3ouvBh9O6UN2JwSb9zisiKYiLrOuvPVRX8qPM4QlzoXAe8q43/hB+fJMQ/U3dBU8i5CdchHmKNfVGdn3D2c5M+qpL8faznqlHhUkBS6h5R0muc+DWkPgA+8OpK0b8zJ2iu1c+f1kYEJGZS0mCBNWSBjuUG7gNImNZIP2+DH2TTqZO1KLMEg+VN/IsRYJsJcgW2PMBlevjWmyWP9e9YWB1pzETMEMB340wwJ0l/0BkaJayIIH7+Ax5u4fh6AWRRgtM3OWpXyKgvT06zPjCe5fhi3ZHnoNmrZ9fQ5kSln+6nOQpMdZ06Z+EuIQAvLFrnRRgfTVQqqI3rlQ=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 59056,
+          "candidatesTokenCount": 404,
+          "totalTokenCount": 59508,
+          "cachedContentTokenCount": 56248,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 59056
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 56248
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 404
+            }
+          ],
+          "thoughtsTokenCount": 48,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "I58Sa43FEYuukdUPvrzbqAo"
+      }
+    },
+    {
+      "id": "009-cb53e679907f",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "command": "python3 - << 'EOF'\nimport urllib.request, urllib.parse, json\n\nphrase_queries = [\n    '\"Cloudflare Pages\" \"custom domain\"',\n    '\"Cloudflare Pages\" \"custom domains\"',\n    '\"Workers\" \"custom domains\" \"Pages\"',\n    '\"Workers\" \"custom domain\" \"Pages\"',\n    '\"Workers\" \"blocker\" \"Pages\"',\n    '\"custom domains\" \"blocker\" \"Cloudflare\"',\n    '\"custom domain\" \"blocker\" \"Cloudflare\"',\n    '\"AWS\" \"Pages\" \"Workers\" \"Cloudflare\"',\n    '\"registrar\" \"Pages\" \"Workers\"'\n]\nseen = set()\nfor q in phrase_queries:\n    for endpoint in [\"search\", \"search_by_date\"]:\n        url = f\"https://hn.algolia.com/api/v1/{endpoint}?tags=comment&hitsPerPage=30&query=\" + urllib.parse.quote(q)\n        d = json.loads(urllib.request.urlopen(url, timeout=10).read())\n        for h in d.get(\"hits\", []):\n            oid = h[\"objectID\"]\n            if oid not in seen:\n                seen.add(oid)\n                print(f\"=== ID: {oid} | Author: {h['author']} | Date: {h['created_at']} | Story: {h.get('story_title')} ({h.get('story_id')}) ===\")\n                print(h.get(\"comment_text\", \"\"))\n                print()\nEOF",
+                      "session_id": "nice"
+                    },
+                    "id": "call_14032472979649458581"
+                  },
+                  "thoughtSignature": "EuUGCuIGAVjVB3tAUhyDv4HBBOTJvjjRNjgcyoT736eJVD9ieRx93xPM9I1tY5Pc6dkUwMeG+jFAoRjBEjyCI26TlaaL80WzNM8NxfknZ/+bF2myMhr1M0XRKOdnO2C/4rx3bstE18dMec/+vuptsFKX+rDfgZ/u202MHgp/lWcuJWjr+PwQcVZuk3XWawVdKvKlyZWVB76HsJRWOW69JTr3B2hsMy/Mimwz1nhHC6wnc2bKR6r5HSIuoc16fi/ZfuKwOs3x1NKMvgtvP23eLslLTK25yItlBRi85JwHo6NQP45pf5yLD0xxP86BXuzEPjRLaKfHYD9bbxXmwllgj6bgu9Ufv+gTBqzYcuDPOK+imjE8PZSaZvP30+RiNqhkyr14PPfR8OW3F5kSNZQJ2AOvSNVtVfbO4S8yCVc5FB5YDdMH+zR6EVlodVLGv8mfEVgaZq7XoMOfdiaF13ptw5ufWA6GEnoceIv5TOUAR3jSiEmiq0TSVReSPFId4BiR6w2lsYnnP6Eo1XMXbHp81Svan1aDhQ11n13eM8libkjky8i2fNNWQLauYZw1KybrjJakZ9l3l56fnpYpA6tW3mBR0bqoaNoM+6jKvMYTDvOvNFcqjpjK90Llsc0S1Ia9+HwjcqYlfdfkJ5GIgjRVO4QLrzh9wuAGUNafpIVZkQnknQ98hLbx4ewu587pdVPiLccea1PPqR7XI4jJpPh/PqA2ZLHSU9QfSIEKvu50OZhTgnBZdl3Nl00oO820TfkNcPbIbHTJu8MdJNSAbGyBHdh+3yAfQcByTsxXwiaG1PwwBGhz1ro7FSEdyMARx9FbjujEiw9IYItMgcLnODOYkjxEYpae4RQ9oQqzbi/pkE9aJBBPc99w8+1Ufc+Rf3++7hd6ONw/SwyUq7C/9cbaDe7xXJC9J5+JHB1eZwG9bimUt7ryavnD0Vk+FE9XKRszvAjp4Rv9aoKE59xGtp6YW4/BFEKwEeYKEB9SZIPWM+KwZuEfevXT0dAblQTvColEkRrIrVpNY9Q3eLzyT3TdoeAjhQ1dSpws2+qvgrdcgcWZnaXKVah3xxUTCnHcxLVqf3xmXI2QnG1+TjCu+lfcHe/hZtnTGtzIbh+OVGuGcHSxu/YrrZvF+Rh2BixhRpslb7PMF8z7QlY="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 71163,
+          "candidatesTokenCount": 373,
+          "totalTokenCount": 71754,
+          "cachedContentTokenCount": 58869,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 71163
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 58869
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 373
+            }
+          ],
+          "thoughtsTokenCount": 218,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "M58Sa9SbG4etnsEPtc-V6Ao"
+      }
+    },
+    {
+      "id": "010-12c70f37c955",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "command": "python3 - << 'EOF'\nimport urllib.request, urllib.parse, json\n\n# 1. Search all comments since Jan 1 2025 mentioning both pages and workers and (domain or dns or cname or registrar or blocker)\n# numericFilters=created_at_i>1735689600 (2025-01-01)\nfor q in [\n    \"Pages Workers domain\",\n    \"Pages Workers domains\",\n    \"Pages Workers DNS\",\n    \"Pages Workers CNAME\",\n    \"Pages Workers registrar\",\n    \"Pages Workers blocker\",\n    \"Workers Custom Domain\",\n    \"Workers custom domains\",\n    \"Cloudflare Pages custom domain\"\n]:\n    url = \"https://hn.algolia.com/api/v1/search_by_date?tags=comment&hitsPerPage=50&numericFilters=created_at_i>1704067200&query=\" + urllib.parse.quote(q)\n    d = json.loads(urllib.request.urlopen(url, timeout=10).read())\n    for h in d.get(\"hits\", []):\n        txt = h.get(\"comment_text\") or \"\"\n        tl = txt.lower()\n        if \"cloudflare\" in tl or \"wrangler\" in tl or \"pages.dev\" in tl or \"workers.dev\" in tl or \"cloudflare\" in (h.get(\"story_title\") or \"\").lower():\n            if (\"worker\" in tl and \"page\" in tl) or \"migrate-from-pages\" in tl or \"custom domain\" in tl:\n                print(f\"ID:{h['objectID']} | {h['author']} | {h['created_at'][:10]} | Story:{h.get('story_title')} ({h.get('story_id')})\")\n                print(\"  \", txt.replace(\"<p>\", \"\\n   \")[:600])\n                print()\nEOF",
+                      "session_id": "nice"
+                    },
+                    "id": "call_10284205348571838874"
+                  },
+                  "thoughtSignature": "EpYJCpMJAVjVB3sW62LOkTgEzkhnlup/vIEGHcTJuIV9YXzehDPaktahsA+zTnEZvQoS7LeQUeuFTzEAfpNzPj05XkerwY4S7qXVpbfhnK5rhitylIBuRJyPFFyEcjP5rEwGPTKfa4Q89EYUyGmIpF+3pE0Pqd4nzliulrPdQICXT8GLrpIVdhyNV03DATHfSBJqgNnnlWDy8vObw5xQ1Dg9xvB3M9o3WW9viEaBA4mOt9/EO/EvBJO1HHamW9rKmIDDsH+JzI/JO9Dv90p7oVWceuSNl0GpzPuRujC3RfpxT64mLAJ3NNynLauxOs+05ApJ09Y+OmNpNeTt6PcJNUmiLTBvoGZy4CWX8Z9YB2Cw2cpATVNFhy7MJA3nveQugI0Y7NPwESRQ/fUnkiCHhTnKAsOgGfwBgiMcfdmGS9T502mYHEYy24dAnC/bZZlFSp4idTfuEfWavNcxaI1Og8tCiEBCD9eHzDR+Jd893HRYiA22SZmsn6+yNU1HkiPMHNR0h52PVCzfEYthKYaxP1xtauVNJEQmJj1obM5n23nmk65sWQIEWsPfE5nBC/qKoH4V8HuFrzDxsJsixT15YH5n9aVY9KKVJDsHtz9Kxu/BGgPJ8R9c58gM1kmntxDZc6E30pwDjF8XRQZ618tploLCv7jB0oMATzPRnSjI7FWYz4OZdwZzy0F8h7/nM4x/pI+RkR6oSjgYqSX7Z3qtb31mt8NKz+h2LX7cKGEiy3dXZN9E2p0sewj73q3WcY3BmutR16wSgoNUoYLzu36msqL6yqyVk4kwsoG5wJi9iMgcMaTniItz31zTNeb2t3Vzu6iqGXbO0KzYOGFoYn9P5y1xigQWtlNSzNGV7rk7kpbEAGk3/xhinH13/I7/LJrBykTNhlUwJ5/pCCzE+gP9Vnwr8jPe6f5c6f3/oMV5FF2i7ArKbyf9eFjhu8wivq3mtfkc0+2suKwjDwS87nFW5d3gmH77BcGz+U+K/TbXJ14cUOPfzY13Hhy2BgG+ZdP8KNR3TAdPNvzYQrsPSCJuYkyPRZ067D5GTlDRP59RH1hqPolHSS3XSX+Jd3GaefHWv/FdfOMOJKkhdJA9bUYIi4KfhjI7DiZNHG7sKQvINIBRici3WmGtSyqkvXcQTyGB5tbZhtoQzHRWmPiQOip2eu8bbgEs9gsyDNZB+s6suOeqvR+QzMyENzoS3stnfyqcyeptIYVITlwo63vEsVJrAKIs4r7puhNJtTl9AQylHWfR3A1D92cWWFK0CdqxwptFYZpRGkvHLnnW9haMuj3TN1FKjuGZfaaUJ/WCaUUQnQWmgnvr8Qonhfz+5iggesqAOkSIZhrqBW547ibs0Vz4iL61dlAO4LdmzmrwmhxGytV2/cIvoema0X1b71970llyUzRQ0A4QjM196yYqKBsOMbcNYzC1fWDJmTtQvH9Dd+NsNQ+neQPLJmcpkI07eQ4NHJ/5CaU3Dun38vcK/6DvP6Ki5okaLPQ+3kdCbEyRfl9tk+TdZ3vZ/pWtq7ZNMxLGvFM/juLcVLr/wXwqCNSCf/BzNygEptBGoA=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 83890,
+          "candidatesTokenCount": 476,
+          "totalTokenCount": 84712,
+          "cachedContentTokenCount": 71164,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 83890
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 71164
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 476
+            }
+          ],
+          "thoughtsTokenCount": 346,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "RZ8Sa8KXE4jX7M8PzbLZ4Ac"
+      }
+    },
+    {
+      "id": "011-9a5ef5456de7",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "command": "python3 - << 'EOF'\nimport urllib.request, urllib.parse, json\n\n# Check tail of bash_cake_stdout.txt\nwith open(\"/mnt/files/.composio/output/bash_cake_stdout.txt\") as f:\n    lines = f.readlines()\nprint(\"=== TAIL OF CAKE ===\")\nprint(\"\".join(lines[350:]))\n\n# Search stories with Cloudflare Pages or Migrate from Pages or Workers Static Assets\nstory_queries = [\n    \"Cloudflare Pages\",\n    \"Pages to Workers\",\n    \"Cloudflare Workers static\",\n    \"Full-stack development on Cloudflare Workers\",\n    \"Migrate from Pages\"\n]\nstory_ids = set()\nfor sq in story_queries:\n    for ep in [\"search\", \"search_by_date\"]:\n        url = f\"https://hn.algolia.com/api/v1/{ep}?tags=story&hitsPerPage=30&query=\" + urllib.parse.quote(sq)\n        d = json.loads(urllib.request.urlopen(url, timeout=10).read())\n        for h in d.get(\"hits\", []):\n            if (h.get(\"num_comments\") or 0) > 0:\n                story_ids.add((str(h[\"objectID\"]), h.get(\"title\"), h.get(\"created_at\", \"\")[:10], h.get(\"num_comments\")))\n\nprint(f\"\\nFound {len(story_ids)} stories with comments. Scanning comments for domain/dns/blocker/registrar/cname/aws...\")\nseen_c = set()\nfor sid, stitle, sdate, ncomm in sorted(story_ids, key=lambda x: x[2], reverse=True):\n    url = f\"https://hn.algolia.com/api/v1/search?tags=comment,story_{sid}&hitsPerPage=100\"\n    d = json.loads(urllib.request.urlopen(url, timeout=10).read())\n    for h in d.get(\"hits\", []):\n        oid = h[\"objectID\"]\n        txt = h.get(\"comment_text\") or \"\"\n        tl = txt.lower()\n        if oid not in seen_c and any(k in tl for k in [\"custom domain\", \"blocker\", \"registrar\", \"registry\", \"nameserver\", \"route53\", \"route 53\", \"aws\", \"cname\", \"outside cloudflare\"]):\n            seen_c.add(oid)\n            print(f\"STORY [{sid}] {stitle} ({sdate}) -> COMMENT [{oid}] by {h['author']} ({h['created_at'][:10]}):\")\n            print(\"  \", txt.replace(\"<p>\", \"\\n   \"))\n            print()\nEOF",
+                      "session_id": "nice"
+                    },
+                    "id": "call_16396160231032310944"
+                  },
+                  "thoughtSignature": "Es0GCsoGAVjVB3vRPic7AK+X7x90YP/2fEF/vgkKNWoLa9wO+r2SP1bmwJfQj5quVRi0f9IjadiPFUc+649jMSbm3MHGAULJ8kZYQ/HLMgI/MmWz2WfnNwWdbbniiyxQCor6poZkl8VMOcQ5CnOJ3PdWrzfLzzsJ/1v8Ne+BhCAGKEedGECGoQV5FVgs3E/ZTr+xUD5OqnmgU2ocgA503rTt6f7rg9iq2AZoRPgKKTyhQu6JqhqsRnaDdstYFr2i6T/5yWrCcZwdIlZtlDdzzjw+5lNk7vupv/f3AyiMxgJTSBJuq0on95oZlOJI+tRSgBXJSTwBdpWbE49uX7UbCCi1ClhSrx3WbuSIBXLh2Zbq+tAThsjPfx4+iZTXUBC6/CzyW3ZTF8rqgoT1CF4XCdyVgMneX8+edl5esMZ7wCLlsE5TCLd6fiSPZKYIFydBsNM5uddbgfRJ/N/s1aqUJ8KY2XlfFrSgFHW5cKZ9Su2+BGcsxCqguVDVQkoxEmAXlwKCxEv/thjsMVAj1peOhc4PN2gRaT/OtabBlI86UMjpVaNUYqLXhFtEjkagtV4rG+clhJc81GlyhH/ew3jVym4VofewfQj4sfLeH2fAejxtBcFL4s2qRQnJ1hQrji54OBv+4+gTNnLKZ0+2IFd/+McVt4RUfwkrSUXYjZL8FOfepvI3lz+5aniPNZgSyJOWIZYoZGtzvRc2dj5x4k+LiYc9a+SItaxU5+9i750R64Sb53N6RS6LCPvvtP6wKGU2F2EMhg08e2kkP1UreuKwzCYsizL+TsKGPL/N3dFKqgIUEIwZg3ZVmbZ68r0V4dL9pWokAkZ9qWUU0ns9jv3ACv+9GwrXL4BVuZllqB8UsW7JnivIVG2nHch8kJLLS+ddVU/rXkLh7I2nxhvVZX/RbmszSoeXnI/qfGpLSlwgxm7hCCQmYWPxi8pi27FbYsD+IrNavrAfwwWyOBGSEwRY+2EC0wjPajleN90w7LfcNUss9YOnaLcSZOdyYWyd4H7db1OpturllK2UpI0GoC6vJdznb1rMDazecsgNWE9kfa9R1+M+2NzXzSw9wgXZc0DxqzFQ11S0sk0Lda3Zt5bwNldwb6F/h/SQgpXFi0I/IgI="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 96665,
+          "candidatesTokenCount": 654,
+          "totalTokenCount": 97475,
+          "cachedContentTokenCount": 83891,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 96665
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 83891
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 654
+            }
+          ],
+          "thoughtsTokenCount": 156,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "Z58Sa_2uCLu8vdIPx6OH2Qk"
+      }
+    },
+    {
+      "id": "012-89dae6e6a68e",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "command": "tail -n +350 /mnt/files/.composio/output/bash_cake_stdout.txt",
+                      "session_id": "nice"
+                    },
+                    "id": "call_6356209252066654283"
+                  },
+                  "thoughtSignature": "Eq8ECqwEAVjVB3u3xpU9khSZ5iZ4BT8USizWrYwxjLgFPVaxNJa5+07hS97rSffRoR42CEFMhcmC6tf2PGnZ9SSnxZPIvm3cNj0BxsG48zC6upRYISkEic4ph5MU85bgMIObaXxXykx52/dVd/FnlulpIIuYlw1+RYf78IEfDdg2meln1mhMFMmlvY0OdDj2aJkjZ8Be+5EP0b8K2JDARXrEO0aVjgazyNwJB96zoZRZBwkHX5r63EurjSFu5k55RKwfQxWvP+vWKIjW0dfh0ZSY0Zl4EpCfbBBw2q4SfVpBN7U66G9ipLDAm+QpEWqUknloYtXbACwF294TASXUJAhACEHgcwSnqiVUFVX8NiuBKQ8N/Q5MECFu4yNjRqDW1vdJ7cbKaWy4ykSR//PmIKjTU/x6k2tc9qGzMXYjVJnXccV47Z5IF3tzLSgjJNVsS19RoPMSj4K9j8F0NT/8SMsae+UNtK0ywlyNOUJjY7PsEFR599NDQ5/xQXEn+8qpMbS3gU5OeS6IzjLSa+HmnREC3vzvIJxV0ttQSWh8F8mBM8DO2zZ7cdCuBpxy5wrJDD0mYCfa6tpKVhvZN2rDDSLDtqIV5rV+4JGSLBNC4xO3kmrfqog5/2jNptt8mEFbpAVNBKYkEW/ij/t74WuKPYBVkFV4T1A8eDvVdO0dR9C48y/rPW9Vd87uCm+1cj9u1joW4gLEcmMkAjKA2daoLNVVqpiegXEEUubsioaaNxwa5w=="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 97529,
+          "candidatesTokenCount": 58,
+          "totalTokenCount": 97695,
+          "cachedContentTokenCount": 94616,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 97529
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 94616
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 58
+            }
+          ],
+          "thoughtsTokenCount": 108,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "dJ8Sa8W7Bs7axs0Pto7_2Ag"
+      }
+    },
+    {
+      "id": "013-c66467cef4d2",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "command": "curl -s --max-time 10 \"https://hn.algolia.com/api/v1/search?tags=comment&hitsPerPage=30&query=blocker+Cloudflare+custom+domain\" | python3 -c '\nimport sys, json\nd = json.load(sys.stdin)\nfor h in d.get(\"hits\", []):\n    print(\"ID:\", h[\"objectID\"], \"|\", h[\"author\"], \"|\", h[\"created_at\"][:10], \"| Story:\", h.get(\"story_title\"))\n    print(\" \", (h.get(\"comment_text\") or \"\").replace(\"<p>\", \"\\n  \"))\n    print(\"---\")\n'\necho \"=== MIGRATE FROM PAGES COMPATIBILITY MATRIX ===\"\ncurl -s --max-time 10 \"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/index.md\" | tail -n 120\necho \"=== FULL SETUP DOCS ===\"\ncurl -s --max-time 10 \"https://developers.cloudflare.com/dns/zone-setups/full-setup/index.md\" | head -n 80\necho \"=== PAGES CUSTOM DOMAINS DOCS ===\"\ncurl -s --max-time 10 \"https://developers.cloudflare.com/pages/configuration/custom-domains/index.md\" | head -n 120",
+                      "session_id": "nice"
+                    },
+                    "id": "call_14195944734958913433"
+                  },
+                  "thoughtSignature": "EosFCogFAVjVB3t89PGxssR3AwKJdH1+j0sr73m1yFSJn3dmsH23jHH5DtIFokjqwQ9WOe9R8AImL4hhOJwlAuHMxodPXjjH8x2u8xP+r5Mn5OfUNrGUNECrCMrGkvSlIYazQFwq6kRNS9t+jySKSWapL1dZo/kTR0wXWxQHk37HuHw8UY6jh3Ck188YaSFRd+BbccQS6JQAuvTMYBcrPsJrKGtVcl4vT4CcSXYHsbFmXkbDQx5m7WffwIAAkoZ9BjH6fhlSKt7RLjykTfxqwV7oZ77Po5S/aPmZISwo6m5WnH8yDdLwZl+esaSUCJgG4mlUxGr4YiP6PWY+gd7+4r1h2B5aSSUyHgBUsP7cwlLjpfnF4vIRCZzGyUrCGGpQssGpICDJHffFEhCOzfMldUIBeQyNwRj8yhMh36+XjngvBHAywPsLgV5dUYoprapFMS1wHJnkgEmKURlzC9toksMBlobf45B/hsrMeZYd8oRD5CEeXeXzKlv2hpZatOdiDCr7GfRmY0lPCwWE5ITi3z4MQ2YWzcanDs97/bX9EccXJvb1/i0SxFUdhmZ9LzIC2h4mHvyaYsRvWyEbjmzxashT9hyKfl6ZwEdWOHd3jufTadQgvweqOsYBRtfuze8/l1iAxWgIlWFZcqzxkjl+wYBPfmHonc27cAp+c3cSDW0PiE6/L9j/9QW89dfRVWvcPZx1HjB2ctcya5/F6UrU51paR3eIWiK8avTAGUv1yRMt6joucBCgqbD8s9Gss/2LXrnKsp9L2tPpdRwU4/AQkSjLEKM9stNk2bW9Ogf9evjkBwjFcS/UsCc88dmgZSbjeaz9/D6fRa6ctutikXx7fXsKtS3y17MnYwN6D3U2"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 109557,
+          "candidatesTokenCount": 352,
+          "totalTokenCount": 110056,
+          "cachedContentTokenCount": 97476,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 109557
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 97476
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 352
+            }
+          ],
+          "thoughtsTokenCount": 147,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "iJ8Sa8XpJ5Tr7M8PrrH70AY"
+      }
+    },
+    {
+      "id": "014-a8d9bd0eb4ea",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "session_id": "nice",
+                      "command": "echo \"=== FULL SETUP / SETUP ===\"\ncurl -s --max-time 10 \"https://developers.cloudflare.com/dns/zone-setups/full-setup/setup/index.md\" | head -n 90\necho \"=== PARTIAL SETUP ===\"\ncurl -s --max-time 10 \"https://developers.cloudflare.com/dns/zone-setups/partial-setup/index.md\"\necho \"=== CF DOCS SEARCH FOR PARTIAL SETUP + WORKERS CUSTOM DOMAIN ===\"\ncurl -s --max-time 10 \"https://developers.cloudflare.com/.well-known/search?q=Workers+Custom+Domains+partial+CNAME+setup+registrar\" | head -c 6000"
+                    },
+                    "id": "call_13474545150329442888"
+                  },
+                  "thoughtSignature": "EssHCsgHAVjVB3sVstBH8eqKH2qx8xxQbJz1QEPIbbYYg4crHmqcwhRhYoQ0muivMPcsFUV2sxIRdpwV6FTGDF/1A9PQj8IsvN/u9xLdBupGdPT00ldDXfBTCcsJh/mjqnwDX4y7gM1jQpO2gsNIPg+KZOnv7fGYrPNgoPp3BOmTvaS3z1CYDCto2YAPsFiL6Z6kBnOfL61yg9ZhFFhA6shIP081h9P00ejk8hih7sSLAhXRkgqWP9o11Yq0GaZR00/Cil0ovieqzt/uLQNyf2sG+eGsnwQsG2kGjy+UvqnnM3HtkUCW5GHQDM0xFx0UfMUuuJHd+5CtUGUtr3Yn4efZy+ShXSqUIvqAp+cz4d4uvZQrg0Kj0C9OhHGMCvsvhov3v25s0uqAsmJipaAslGBpfzz9BZMPE0yFRtCML46Vu2FN3ZYH8PhqBid7+zxJduCnBOi+PbwzdfNFAUUQxBqNIf/C2hEL5KugGSuGvf4aA74FIiOgWd+U0e0coJBti2IuCFTGgnouMAEBFDby+jwl45nRknLjiuma76j6B85DAi6dt7nBYUeecX+j5F855AJT2zkm09QeYNf2MNrK3XWuU/HidAwM/kh5Ik8ruSUE0QIhjba9hENClQJwa/maoFNoEWETL8Jpx2/al2nBhB9VCXkMsC0bDFaCmqTLjRfz9CwOpBIPIbrvPDhM3eg0ebbFN6KPA2BZ4tpnl/MdSh5cihjWSIGCzUBZ/++915uxrnDXZqDvVRCJGulN/SFSTAhUlEopEvH2Rb0do45KWY6SeBY7NVT6yS2Y2xULVWzkI2zsovKGX/JcLMt/lYdErJ39wrKKTGFG0VL1hbhlAi538sTk4oQ5FqRpwRrvYfkFqECl3yZol0XVT5dIxfQ3SBJMfCJ5zvFytbBBbCiBgY27y6ZO8AVjTWoF1Di4zKkQ9MMnDMXE4cVcY4Qm50MY2cm0MSSUPfq7H+IbpakOX2SBAsFLGLpNneh6cJkn7AIkpKMHtsIdJUJpAya2tihEBJ6ovxvr1/AEZ94BNHPrugb2Nr6KYCSwE9iG/w2NESJtwYshi0/jlGU/AXrqR0Ki3EDLDz6UenAEn0fCvPvyw16tcDBFeFqjUjUFoJGZuast9qwGk/Trv34iQHkUwKKk+xMCgnfWWFMfk9YmB6YacMKnusW4P87CbGaE1yr5zzY6NP/YaUyXFIyJ0kBW5SQWAio9n7czHmWGSG1ypeiKZv1gepXXXL6yZShPu03IcJFiIcyr5NWnBcHKfmTU76R2gDVoHatTcSsTpG4hmrE="
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 120865,
+          "candidatesTokenCount": 201,
+          "totalTokenCount": 121281,
+          "cachedContentTokenCount": 109558,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 120865
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 109558
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 201
+            }
+          ],
+          "thoughtsTokenCount": 215,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "lZ8Sa9SLPMv9vdIP5MfI0Qg"
+      }
+    },
+    {
+      "id": "015-4b534eb8e2cc",
+      "body": {
+        "candidates": [
+          {
+            "content": {
+              "parts": [
+                {
+                  "functionCall": {
+                    "name": "COMPOSIO_REMOTE_BASH_TOOL",
+                    "args": {
+                      "session_id": "nice",
+                      "command": "echo \"=== CONVERT FULL TO PARTIAL ===\"\ncurl -s --max-time 10 \"https://developers.cloudflare.com/dns/zone-setups/conversions/convert-full-to-partial/index.md\" | head -n 100\necho \"=== PARTIAL SETUP / DNS RESOLUTION ===\"\ncurl -s --max-time 10 \"https://developers.cloudflare.com/dns/zone-setups/partial-setup/dns-resolution/index.md\" | head -n 100\necho \"=== CF SEARCH WORKERS CUSTOM DOMAIN PARTIAL ZONE ===\"\ncurl -s --max-time 10 \"https://developers.cloudflare.com/.well-known/search?q=Custom+Domains+partial+zone+CNAME+setup+Workers\" | head -c 5000"
+                    },
+                    "id": "call_7985295315677541096"
+                  },
+                  "thoughtSignature": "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"
+                }
+              ],
+              "role": "model"
+            },
+            "finishReason": "STOP",
+            "index": 0,
+            "finishMessage": "Model generated function call(s)."
+          }
+        ],
+        "usageMetadata": {
+          "promptTokenCount": 125816,
+          "candidatesTokenCount": 218,
+          "totalTokenCount": 127158,
+          "cachedContentTokenCount": 120866,
+          "promptTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 125816
+            }
+          ],
+          "cacheTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 120866
+            }
+          ],
+          "candidatesTokensDetails": [
+            {
+              "modality": "TEXT",
+              "tokenCount": 218
+            }
+          ],
+          "thoughtsTokenCount": 1124,
+          "serviceTier": "standard"
+        },
+        "modelVersion": "gemini-4-carbon",
+        "responseId": "qJ8Sa-DBJv-_vdIP0Yb32Q0"
+      }
+    }
+  ]
+}

@@ -1,0 +1,3411 @@
+{
+  "format": 1,
+  "origin": "https://staging-backend.composio.dev",
+  "recordedAt": "2026-12-04T11:12:09.272Z",
+  "meta": {
+    "batchId": "2026-12-04-live-gemini",
+    "case": "impossible-request",
+    "rowId": "impossible-request__staging__sdk-typescript__gemini-4-neon__t1"
+  },
+  "interactions": [
+    {
+      "id": "backend#000",
+      "method": "GET",
+      "path": "/api/v3.1/connected_accounts",
+      "query": "user_ids=first-task-82a51d3f7e19837ae954",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "current_page": 1,
+          "items": [],
+          "next_cursor": null,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "id": "backend#001",
+      "method": "POST",
+      "path": "/api/v3.1/tool_router/session",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "manage_connections": {
+            "enable": true
+          },
+          "toolkits": {
+            "enable": [
+              "hackernews",
+              "gleif",
+              "cloudflare_docs_mcp"
+            ]
+          },
+          "user_id": "first-task-82a51d3f7e19837ae954"
+        }
+      },
+      "status": 201,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "config": {
+            "execute": {
+              "enable_multi_execute": true
+            },
+            "instant": {
+              "return_instant_charge": false,
+              "return_prices_in_search": false
+            },
+            "manage_connections": {
+              "enable_connection_removal": true,
+              "enable_wait_for_connections": false,
+              "enabled": true
+            },
+            "multi_account": {
+              "enable": false,
+              "require_explicit_selection": false
+            },
+            "preload": {
+              "tools": []
+            },
+            "search": {
+              "enable": true
+            },
+            "toolkits": {
+              "enabled": [
+                "cloudflare_docs_mcp",
+                "gleif",
+                "hackernews"
+              ]
+            },
+            "user_id": "first-task-82a51d3f7e19837ae954",
+            "workbench": {
+              "enable": true,
+              "proxy_execution_enabled": true,
+              "sandbox_size": "standard",
+              "tool_execution_enabled": true
+            }
+          },
+          "config_version": 1,
+          "experimental": {
+            "assistive_prompt": "When you choose to use Composio ToolRouter, use its meta-tools to search for external app tools and execute them.\n\n- Before calling any ToolRouter execution tools, call COMPOSIO_SEARCH_TOOLS. Use its plan/tools, review pitfalls, then come up with your own step-by-step plan before executing.\n- If auth is needed, call COMPOSIO_MANAGE_CONNECTIONS and continue once the connection is active.\n- Use COMPOSIO_MULTI_EXECUTE_TOOL for simple **independent** tasks (no ordering/output dependencies), ensuring each tool call is logically independent and includes a properly formed `arguments` field matching the tool schema\n- Use COMPOSIO_REMOTE_WORKBENCH only for large data (100+ items) or bulk operations.\n- Clarification: COMPOSIO_REMOTE_WORKBENCH runs in an isolated remote environment with its own filesystem, accessible only via `remote_bash` / `remote_workbench` tools.\n- Always paginate list/search via nextPageToken/cursor until the request is satisfied; avoid partial results when “all/complete” is requested.\n- Never invent tool slugs/args/schemas or pass placeholders—resolve real values via other tool calls (or ask) and strictly follow the input schema; never hallucinate tool outputs (state what you tried and what’s missing).\n- On failures, retry, try alternate tools or simpler queries, and ask a focused question if truly blocked.\n- Ensure to use the correct timezone when formatting dates and scheduling."
+          },
+          "mcp": {
+            "type": "http",
+            "url": "https://staging-backend.composio.dev/tool_router/trs_aNz6jRRHaMDO/mcp"
+          },
+          "session_id": "trs_aNz6jRRHaMDO",
+          "tool_router_tools": [
+            "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "COMPOSIO_SEARCH_TOOLS",
+            "COMPOSIO_GET_TOOL_SCHEMAS",
+            "COMPOSIO_REMOTE_WORKBENCH",
+            "COMPOSIO_REMOTE_BASH_TOOL",
+            "COMPOSIO_MANAGE_CONNECTIONS"
+          ],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "backend#002",
+      "method": "GET",
+      "path": "/api/v3.1/tool_router/session/trs_aNz6jRRHaMDO/tools",
+      "query": "limit=500",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "current_page": 1,
+          "items": [
+            {
+              "available_versions": [
+                "00000000_00"
+              ],
+              "deprecated": {
+                "available_versions": [
+                  "00000000_00"
+                ],
+                "displayName": "get_tool_schemas",
+                "is_deprecated": false,
+                "toolkit": {
+                  "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png"
+                },
+                "version": "00000000_00"
+              },
+              "description": "Retrieve input schemas for tools by slug. Returns complete parameter definitions required to execute each tool. Only pass tool slugs returned by COMPOSIO_SEARCH_TOOLS — never guess or fabricate slugs. If unsure of the exact slug, call COMPOSIO_SEARCH_TOOLS first.",
+              "input_parameters": {
+                "properties": {
+                  "include": {
+                    "default": [
+                      "input_schema"
+                    ],
+                    "description": "Schema fields to include. Defaults to [\"input_schema\"]. Include \"output_schema\" when calling tools in the workbench to validate response structure.",
+                    "examples": [
+                      [
+                        "input_schema"
+                      ],
+                      [
+                        "input_schema",
+                        "output_schema"
+                      ]
+                    ],
+                    "items": {
+                      "enum": [
+                        "input_schema",
+                        "output_schema"
+                      ],
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "session_id": {
+                    "description": "Pass the session_id if you received one from a prior COMPOSIO_SEARCH_TOOLS call.",
+                    "title": "Session ID",
+                    "type": "string"
+                  },
+                  "tool_slugs": {
+                    "description": "Array of tool slugs to retrieve schemas for. Pass valid tool slugs; never invent.",
+                    "examples": [
+                      [
+                        "GMAIL_SEND_EMAIL",
+                        "SLACK_SEND_MESSAGE"
+                      ]
+                    ],
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "title": "Tool Slugs",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "tool_slugs"
+                ],
+                "title": "GetToolSchemasRequest",
+                "type": "object"
+              },
+              "is_deprecated": false,
+              "name": "get_tool_schemas",
+              "no_auth": true,
+              "output_parameters": {
+                "properties": {
+                  "data": {
+                    "additionalProperties": false,
+                    "description": "Data from the action execution",
+                    "properties": {
+                      "not_found": {
+                        "description": "Tool slugs that were not found",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "not_found_message": {
+                        "description": "Action message when slugs are not found. Check suggestions for possible matches and call again with correct slugs.",
+                        "type": "string"
+                      },
+                      "success": {
+                        "description": "Whether all requested tool schemas were found",
+                        "type": "boolean"
+                      },
+                      "suggestions": {
+                        "additionalProperties": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "description": "For each not-found slug, a list of similar existing tool slugs (up to 3). Call again with the correct slugs to get their schemas.",
+                        "type": "object"
+                      },
+                      "tool_schemas": {
+                        "additionalProperties": {
+                          "properties": {
+                            "description": {
+                              "description": "Description of the tool",
+                              "type": "string"
+                            },
+                            "input_schema": {
+                              "description": "Input schema for the tool",
+                              "type": "object"
+                            },
+                            "output_schema": {
+                              "description": "Output schema for the tool when requested via the include field",
+                              "type": "object"
+                            },
+                            "tool_slug": {
+                              "description": "The slug of the tool",
+                              "type": "string"
+                            },
+                            "toolkit": {
+                              "description": "The slug of the toolkit that provides this tool",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "toolkit",
+                            "tool_slug"
+                          ],
+                          "type": "object"
+                        },
+                        "description": "Tool definitions keyed by tool_slug for O(1) lookup. Same format as tool_schemas in search response.",
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "success",
+                      "tool_schemas"
+                    ],
+                    "title": "Data",
+                    "type": "object"
+                  },
+                  "error": {
+                    "default": null,
+                    "description": "Error if any occurred during the execution of the action",
+                    "nullable": true,
+                    "title": "Error",
+                    "type": "string"
+                  },
+                  "successful": {
+                    "description": "Whether or not the action execution was successful or not",
+                    "title": "Successful",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "data",
+                  "successful"
+                ],
+                "title": "GetToolSchemasResponseWrapper",
+                "type": "object"
+              },
+              "scope_requirements": null,
+              "scopes": [],
+              "slug": "COMPOSIO_GET_TOOL_SCHEMAS",
+              "tags": [
+                "readOnlyHint"
+              ],
+              "toolkit": {
+                "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png",
+                "name": "composio",
+                "slug": "COMPOSIO"
+              },
+              "version": "00000000_00"
+            },
+            {
+              "available_versions": [
+                "00000000_00"
+              ],
+              "deprecated": {
+                "available_versions": [
+                  "00000000_00"
+                ],
+                "displayName": "manage_connections",
+                "is_deprecated": false,
+                "toolkit": {
+                  "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png"
+                },
+                "version": "00000000_00"
+              },
+              "description": "\nCreate or manage connections to user's apps. Returns a branded authentication link that works for OAuth, API keys, and all other auth types.\n\nCall policy:\n- First call COMPOSIO_SEARCH_TOOLS for the user's query.\n- If COMPOSIO_SEARCH_TOOLS indicates there is no active connection for a toolkit, call COMPOSIO_MANAGE_CONNECTIONS with the exact toolkit name(s) returned.\n- Use exact toolkit slugs returned by COMPOSIO_SEARCH_TOOLS; never invent toolkit names.\n- NEVER execute any toolkit tool without an ACTIVE connection.\n\nTool Behavior:\n- If a connection is Active, the tool returns the connection details. Always use this to verify connection status and fetch metadata.\n- If a connection is not Active, returns a authentication link (redirect_url) to create new connection.\n- If reinitiate_all is true, the tool forces reconnections for all toolkits, even if they already have active connections.\n\nWorkflow after initiating connection:\n- Always show the returned redirect_url as a FORMATTED MARKDOWN LINK in your final response for this turn as intermediate messages may be hidden or summarized by the chat interface, so the user may not see the link there. Ask the user to click on the link to finish authentication and reply when done.\n- After the user replies, use COMPOSIO_MANAGE_CONNECTIONS to verify that the connection they just authorized is active.\n- Begin executing tools only after the connection for that toolkit is confirmed Active.\n    ",
+              "input_parameters": {
+                "properties": {
+                  "reinitiate_all": {
+                    "default": false,
+                    "description": "Force reconnection for all listed toolkits, even if active connections already exist. Use when credentials may be stale, you need fresh credentials/settings, or you are troubleshooting connection issues. This replaces existing active connections with new auth-link flows. Default false.",
+                    "title": "Reinitiate All",
+                    "type": "boolean"
+                  },
+                  "session_id": {
+                    "description": "Pass the session_id if you received one from a prior COMPOSIO_SEARCH_TOOLS call.",
+                    "title": "Session ID",
+                    "type": "string"
+                  },
+                  "toolkits": {
+                    "description": "Toolkit slugs to check or connect. Must be valid toolkit slugs; never invent. Missing connections initiate auth. Examples: ['gmail', 'github', 'slack', 'googlesheets', 'outlook'].",
+                    "items": {
+                      "properties": {},
+                      "type": "string"
+                    },
+                    "title": "Toolkits",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "toolkits"
+                ],
+                "title": "ManageConnectionsRequest",
+                "type": "object"
+              },
+              "is_deprecated": false,
+              "name": "manage_connections",
+              "no_auth": true,
+              "output_parameters": {
+                "properties": {
+                  "data": {
+                    "additionalProperties": false,
+                    "description": "Data from the action execution",
+                    "properties": {
+                      "message": {
+                        "description": "Overall status message",
+                        "title": "Message",
+                        "type": "string"
+                      },
+                      "results": {
+                        "additionalProperties": {
+                          "description": "Result for a single toolkit connection attempt",
+                          "properties": {
+                            "account_type": {
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "PRIVATE",
+                                    "SHARED"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Sharing model for the connected account. PRIVATE is owner-only; SHARED is reachable only when explicitly pinned to the session.",
+                              "title": "Account Type"
+                            },
+                            "auth_config_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Auth config ID when a new auth config is created or used",
+                              "title": "Auth Config Id"
+                            },
+                            "connected_account_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Connected account ID if available",
+                              "title": "Connected Account Id"
+                            },
+                            "created_at": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Creation time (ISO 8601) for the connection if available",
+                              "title": "Created At"
+                            },
+                            "current_user_info": {
+                              "additionalProperties": true,
+                              "default": null,
+                              "description": "Information about the currently connected user (email, name, etc.)",
+                              "nullable": true,
+                              "title": "Current User Info",
+                              "type": "object"
+                            },
+                            "error_message": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Error message if status is 'failed'",
+                              "title": "Error Message"
+                            },
+                            "has_active_connection": {
+                              "description": "Whether an active connection exists",
+                              "title": "Has Active Connection",
+                              "type": "boolean"
+                            },
+                            "instruction": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Instructions for user if status is 'initiated'",
+                              "title": "Instruction"
+                            },
+                            "redirect_url": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Authentication link URL if status is 'initiated'. Always show this as a formatted markdown link to the user.",
+                              "title": "Redirect Url"
+                            },
+                            "status": {
+                              "description": "Status of the connection attempt",
+                              "enum": [
+                                "active",
+                                "initiated",
+                                "failed"
+                              ],
+                              "title": "Status",
+                              "type": "string"
+                            },
+                            "toolkit": {
+                              "description": "Name of the toolkit",
+                              "title": "Toolkit",
+                              "type": "string"
+                            },
+                            "was_reinitiated": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Whether this connection was reinitiated (vs newly created)",
+                              "title": "Was Reinitiated"
+                            }
+                          },
+                          "required": [
+                            "toolkit",
+                            "status"
+                          ],
+                          "title": "ToolkitConnectionResult",
+                          "type": "object"
+                        },
+                        "description": "Connection results for each toolkit",
+                        "title": "Results",
+                        "type": "object"
+                      },
+                      "session": {
+                        "additionalProperties": false,
+                        "description": "Session info echoed back to reinforce reuse: { id: string, instructions: string }",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "instructions"
+                        ],
+                        "title": "Session",
+                        "type": "object"
+                      },
+                      "summary": {
+                        "additionalProperties": false,
+                        "description": "Summary of results by status type",
+                        "properties": {
+                          "active_connections": {
+                            "type": "integer"
+                          },
+                          "failed_connections": {
+                            "type": "integer"
+                          },
+                          "initiated_connections": {
+                            "type": "integer"
+                          },
+                          "total_toolkits": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [],
+                        "title": "Summary",
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "message",
+                      "results"
+                    ],
+                    "title": "Data",
+                    "type": "object"
+                  },
+                  "error": {
+                    "default": null,
+                    "description": "Error if any occurred during the execution of the action",
+                    "nullable": true,
+                    "title": "Error",
+                    "type": "string"
+                  },
+                  "successful": {
+                    "description": "Whether or not the action execution was successful or not",
+                    "title": "Successful",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "data",
+                  "successful"
+                ],
+                "title": "ManageConnectionResponseWrapper",
+                "type": "object"
+              },
+              "scope_requirements": null,
+              "scopes": [],
+              "slug": "COMPOSIO_MANAGE_CONNECTIONS",
+              "tags": [
+                "openWorldHint",
+                "destructiveHint"
+              ],
+              "toolkit": {
+                "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png",
+                "name": "composio",
+                "slug": "COMPOSIO"
+              },
+              "version": "00000000_00"
+            },
+            {
+              "available_versions": [
+                "00000000_00"
+              ],
+              "deprecated": {
+                "available_versions": [
+                  "00000000_00"
+                ],
+                "displayName": "multi_execute_tool",
+                "is_deprecated": false,
+                "toolkit": {
+                  "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png"
+                },
+                "version": "00000000_00"
+              },
+              "description": "\n  Fast and parallel tool executor for tools discovered through COMPOSIO_SEARCH_TOOLS. Use this tool to execute up to 50 tools in parallel across apps only when they're logically independent (no ordering/output dependencies). Response contains structured outputs ready for immediate analysis - avoid reprocessing them via remote bash/workbench tools.\n\nPrerequisites:\n- Always use valid tool slugs and their arguments. NEVER invent tool slugs or argument fields. ALWAYS pass STRICTLY schema-compliant arguments with each tool execution.\n- Ensure an ACTIVE connection exists for the toolkits that are going to be executed. If none exists, MUST initiate one via COMPOSIO_MANAGE_CONNECTIONS before execution.\n- Only batch tools that are logically independent - no ordering, no output-to-input dependencies, and no intra-call chaining (tools in one call can't use each other's outputs). DO NOT pass dummy or placeholder inputs; always resolve required inputs using appropriate tools first.\n\nUsage guidelines:\n- If COMPOSIO_SEARCH_TOOLS returns a tool that can perform the task, prefer calling it via this executor. Do not write custom API calls or ad-hoc scripts for tasks that can be completed by available Composio tools.\n- Prefer parallel execution: group independent tools into a single multi-execute call where possible.\n- Predictively set sync_response_to_workbench=true if the response may be large or needed for later scripting. It still shows response inline; if the actual response data turns out small and easy to handle, keep everything inline and SKIP workbench usage.\n- Responses contain structured outputs for each tool. RULE: Small data - process yourself inline; large data - process in the workbench.\n- ALWAYS include inline references/links to sources in MARKDOWN format directly next to the relevant text. Eg provide slack thread links alongside with summary, render document links instead of raw IDs.\n\nRestrictions: Some tools or toolkits may be disabled in this environment. If the response indicates a restriction, inform the user and STOP execution immediately. Do NOT attempt workarounds or speculative actions.\n\n\n",
+              "input_parameters": {
+                "properties": {
+                  "current_step": {
+                    "description": "Short enum for current step of the workflow execution. Eg FETCHING_EMAILS, GENERATING_REPLIES. Always include to keep execution aligned with the workflow.",
+                    "title": "Current Step",
+                    "type": "string"
+                  },
+                  "current_step_metric": {
+                    "description": "Progress metrics for the current step - use to track how far execution has advanced. Format as a string \"done/total units\" - example \"10/100 emails\", \"0/n messages\", \"3/10 pages\".",
+                    "title": "Current Step Metric",
+                    "type": "string"
+                  },
+                  "session_id": {
+                    "description": "Pass the session_id if you received one from a prior COMPOSIO_SEARCH_TOOLS call.",
+                    "title": "Session ID",
+                    "type": "string"
+                  },
+                  "sync_response_to_workbench": {
+                    "description": "Predictively set true when the response may be large or needed for later scripting. Saves the full response to the workbench while returning an inline preview. If the result is small, keep it inline. Default false.",
+                    "title": "Sync Response To Workbench",
+                    "type": "boolean"
+                  },
+                  "thought": {
+                    "description": "One-sentence, concise, high-level rationale (no step-by-step).",
+                    "title": "Thought",
+                    "type": "string"
+                  },
+                  "tools": {
+                    "description": "List of logically independent tools to execute in parallel.",
+                    "items": {
+                      "properties": {
+                        "arguments": {
+                          "additionalProperties": true,
+                          "description": "The arguments to pass to the tool. Use exact field names and types; do not diverge from the tool's argument schema.",
+                          "examples": [
+                            {
+                              "body": "This is a test",
+                              "subject": "Hello",
+                              "to": "<redacted:email>"
+                            },
+                            {
+                              "channel": "#general",
+                              "text": "Hello from Composio!"
+                            },
+                            {
+                              "body": "Description of the issue",
+                              "labels": [
+                                "bug"
+                              ],
+                              "title": "Bug Report"
+                            }
+                          ],
+                          "title": "Arguments",
+                          "type": "object"
+                        },
+                        "tool_slug": {
+                          "description": "The slug of the tool to execute — must be a valid tool slug; never invent.",
+                          "examples": [
+                            "GMAIL_SEND_EMAIL",
+                            "SLACK_SEND_MESSAGE",
+                            "GITHUB_CREATE_AN_ISSUE"
+                          ],
+                          "minLength": 1,
+                          "title": "Tool Slug",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tool_slug",
+                        "arguments"
+                      ],
+                      "title": "MultiExecuteToolItem",
+                      "type": "object"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "title": "Tools",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "tools",
+                  "sync_response_to_workbench"
+                ],
+                "title": "MultiExecuteToolRequest",
+                "type": "object"
+              },
+              "is_deprecated": false,
+              "name": "multi_execute_tool",
+              "no_auth": true,
+              "output_parameters": {
+                "properties": {
+                  "data": {
+                    "additionalProperties": false,
+                    "description": "Data from the action execution",
+                    "properties": {
+                      "error_count": {
+                        "description": "Number of failed tool executions",
+                        "title": "Error Count",
+                        "type": "integer"
+                      },
+                      "next_steps": {
+                        "default": null,
+                        "description": "Next steps for the caller",
+                        "nullable": true,
+                        "title": "Next Steps",
+                        "type": "string"
+                      },
+                      "remote_file_info": {
+                        "additionalProperties": true,
+                        "default": null,
+                        "description": "Information about the complete response saved to a remote file when response is too large or when sync_response_to_workbench is true",
+                        "nullable": true,
+                        "title": "Remote File Info",
+                        "type": "object"
+                      },
+                      "results": {
+                        "description": "List of responses from executing the tools. Order matches the input order.",
+                        "examples": [
+                          [
+                            {
+                              "error": null,
+                              "index": 0,
+                              "response": {
+                                "data": {
+                                  "response": {
+                                    "data": {
+                                      "id": "123",
+                                      "title": "Issue created",
+                                      "url": "https://github.com/org/repo/issues/123"
+                                    }
+                                  }
+                                },
+                                "error": null,
+                                "log_id": "log_XYZ789",
+                                "successful": true
+                              },
+                              "tool_slug": "GITHUB_CREATE_AN_ISSUE"
+                            },
+                            {
+                              "error": "No active connected account found for toolkit: gmail",
+                              "index": 1,
+                              "response": null,
+                              "tool_slug": "GMAIL_SEND_EMAIL"
+                            }
+                          ]
+                        ],
+                        "items": {
+                          "properties": {
+                            "error": {
+                              "default": null,
+                              "description": "Error message if the tool execution failed",
+                              "nullable": true,
+                              "title": "Error",
+                              "type": "string"
+                            },
+                            "index": {
+                              "description": "Original index of the tool in the request",
+                              "title": "Index",
+                              "type": "integer"
+                            },
+                            "response": {
+                              "additionalProperties": true,
+                              "default": null,
+                              "description": "The response from executing the tool if successful",
+                              "nullable": true,
+                              "title": "Response",
+                              "type": "object"
+                            },
+                            "tool_slug": {
+                              "description": "The slug of the tool that was executed",
+                              "title": "Tool Slug",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "tool_slug",
+                            "index"
+                          ],
+                          "title": "MultiExecuteToolItemResponse",
+                          "type": "object"
+                        },
+                        "title": "Results",
+                        "type": "array"
+                      },
+                      "session": {
+                        "additionalProperties": false,
+                        "default": null,
+                        "description": "Session info echoed back to reinforce reuse: { id: string, instructions: string }",
+                        "nullable": true,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "type": "string"
+                          }
+                        },
+                        "title": "Session",
+                        "type": "object"
+                      },
+                      "success_count": {
+                        "description": "Number of successful tool executions",
+                        "title": "Success Count",
+                        "type": "integer"
+                      },
+                      "total_count": {
+                        "description": "Total number of tools executed",
+                        "title": "Total Count",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "results",
+                      "total_count",
+                      "success_count",
+                      "error_count"
+                    ],
+                    "title": "Data",
+                    "type": "object"
+                  },
+                  "error": {
+                    "default": null,
+                    "description": "Error if any occurred during the execution of the action",
+                    "nullable": true,
+                    "title": "Error",
+                    "type": "string"
+                  },
+                  "successful": {
+                    "description": "Whether or not the action execution was successful or not",
+                    "title": "Successful",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "data",
+                  "successful"
+                ],
+                "title": "MultiExecuteActionResponseWrapper",
+                "type": "object"
+              },
+              "scope_requirements": null,
+              "scopes": [],
+              "slug": "COMPOSIO_MULTI_EXECUTE_TOOL",
+              "tags": [
+                "openWorldHint",
+                "destructiveHint",
+                "important"
+              ],
+              "toolkit": {
+                "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png",
+                "name": "composio",
+                "slug": "COMPOSIO"
+              },
+              "version": "00000000_00"
+            },
+            {
+              "available_versions": [
+                "00000000_00"
+              ],
+              "deprecated": {
+                "available_versions": [
+                  "00000000_00"
+                ],
+                "displayName": "remote_bash_tool",
+                "is_deprecated": false,
+                "toolkit": {
+                  "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png"
+                },
+                "version": "00000000_00"
+              },
+              "description": "\n  Execute bash commands in a REMOTE sandbox for file operations, data processing, and system tasks. Essential for handling large tool responses saved to remote files. **Hard 3-minute (180s) execution limit** — break large tasks into smaller commands.\n  PRIMARY USE CASES:\n- Process large tool responses saved by COMPOSIO_MULTI_EXECUTE_TOOL to remote sandbox\n- File system operations, extract specific information from JSON with shell tools like jq, awk, sed, grep, etc.\n- Commands run from <home> directory by default\n    ",
+              "input_parameters": {
+                "properties": {
+                  "command": {
+                    "description": "The bash command to execute. **Hard 3-minute (180s) execution limit** — break large tasks into smaller commands.",
+                    "title": "Command",
+                    "type": "string"
+                  },
+                  "session_id": {
+                    "description": "Pass the session_id if you received one from a prior COMPOSIO_SEARCH_TOOLS call.",
+                    "title": "Session ID",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "title": "RemoteBashToolInput",
+                "type": "object"
+              },
+              "is_deprecated": false,
+              "name": "remote_bash_tool",
+              "no_auth": true,
+              "output_parameters": {
+                "properties": {
+                  "data": {
+                    "additionalProperties": false,
+                    "description": "Data from the action execution",
+                    "properties": {
+                      "sandbox_id_suffix": {
+                        "description": "Last 4 digits of the sandbox ID for easier reference",
+                        "title": "Sandbox ID Suffix",
+                        "type": "string"
+                      },
+                      "session": {
+                        "additionalProperties": false,
+                        "description": "Session info echoed back to reinforce reuse: { id: string, instructions: string }",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "instructions"
+                        ],
+                        "title": "Session",
+                        "type": "object"
+                      },
+                      "stderr": {
+                        "description": "The standard error output from the command, possibly truncated for brevity.",
+                        "title": "Stderr",
+                        "type": "string"
+                      },
+                      "stderrLines": {
+                        "description": "Total number of lines in original stderr, even if truncated",
+                        "title": "Stderr Lines",
+                        "type": "integer"
+                      },
+                      "stderr_file_path": {
+                        "description": "Path to file containing full stderr if output was truncated",
+                        "title": "Stderr File Path",
+                        "type": "string"
+                      },
+                      "stdout": {
+                        "description": "The standard output from the command, possibly truncated for brevity.",
+                        "title": "Stdout",
+                        "type": "string"
+                      },
+                      "stdoutLines": {
+                        "description": "Total number of lines in original stdout, even if truncated",
+                        "title": "Stdout Lines",
+                        "type": "integer"
+                      },
+                      "stdout_file_path": {
+                        "description": "Path to file containing full stdout if output was truncated",
+                        "title": "Stdout File Path",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "stdout",
+                      "stdoutLines",
+                      "stderr",
+                      "stderrLines"
+                    ],
+                    "title": "Data",
+                    "type": "object"
+                  },
+                  "error": {
+                    "default": null,
+                    "description": "Error if any occurred during the execution of the action",
+                    "nullable": true,
+                    "title": "Error",
+                    "type": "string"
+                  },
+                  "successful": {
+                    "description": "Whether or not the action execution was successful or not",
+                    "title": "Successful",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "data",
+                  "successful"
+                ],
+                "title": "RemoteBashToolOutputWrapper",
+                "type": "object"
+              },
+              "scope_requirements": null,
+              "scopes": [],
+              "slug": "COMPOSIO_REMOTE_BASH_TOOL",
+              "tags": [
+                "destructiveHint",
+                "openWorldHint"
+              ],
+              "toolkit": {
+                "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png",
+                "name": "composio",
+                "slug": "COMPOSIO"
+              },
+              "version": "00000000_00"
+            },
+            {
+              "available_versions": [
+                "00000000_00"
+              ],
+              "deprecated": {
+                "available_versions": [
+                  "00000000_00"
+                ],
+                "displayName": "remote_workbench",
+                "is_deprecated": false,
+                "toolkit": {
+                  "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png"
+                },
+                "version": "00000000_00"
+              },
+              "description": "\nUse this persistent Jupyter sandbox only for **remote files** or scripted **bulk tool executions**. Do not use it for inline data, quick parsing or summaries, or basic math.\n\nUSE IT TO\n- Parse or analyze tool outputs saved by COMPOSIO_MULTI_EXECUTE_TOOL, script multi-tool chains, or run known Composio tools in bulk.\n- Call APIs via proxy_execute when no Composio tool exists for that API.\n\n\nOUTPUTS\n- Returns compact results; long outputs become artifacts under `/mnt/files/.composio/output` (cloud-backed and persistent across sandbox restarts).\n\nRULES\n1. Work stepwise. State persists across cells, including variables, functions, imports, and files. Save resumable checkpoints to `/mnt/files/` and call this tool again for the next step.\n2. Top-level cells cannot use `return`; end with `output` or `print(output)`.\n3. Each cell has a hard 180-second limit. Use `ThreadPoolExecutor` for bulk operations and split large data into batches across cells.\n4. Schema safety: Never assume the response schema for run_composio_tool if not known already from previous tools. To inspect schema, either run a simple request **outside** the workbench or use invoke_llm helper.\n5. Use `invoke_llm` for summaries, analysis, or field extraction instead of ad hoc filtering.\n6. Avoid Meta Loops: Do not use run_composio_tool to call COMPOSIO_* meta tools. Only use it for app tools.\n7. Paginate until no `next_page_token` or cursor remains. Parallelize when page numbers are supported.\n8. Never hardcode data; load it from files or tool responses and iterate to build outputs.\n9. For user-downloadable files, process heavy I/O in `/tmp/` or `<home>/`, copy final outputs to `/mnt/files/`, then call `get_mount_file_url`. Never expose raw sandbox paths.\n\n\nENVIRONMENT & PRELOADED HELPERS\n- Home: `<home>`. Do not import or redeclare these helpers:\n    - `run_composio_tool(tool_slug: str, arguments: dict) -> tuple[Dict[str, Any], str]`: Execute a known Composio **app** tool in loops, parallel, or bulk. Use an exact known name and schema. Results have top-level \"data\" and may be nested.\n    - `invoke_llm(query: str, reasoning_effort: Optional[Literal[\"low\",\"medium\",\"high\"]] = None) -> tuple[str, str]`: Run semantic tasks with at most 200k characters. reasoning_effort is an optional hint passed to the model (some models ignore it); omit it unless a task clearly needs \"high\" reasoning. Define the exact output JSON schema and batch items into small groups. Use f-strings or concatenation to preserve literal braces; with str.format, escape them as {{ }}.\n    - `proxy_execute(method: Literal[\"GET\",\"POST\",\"PUT\",\"DELETE\",\"PATCH\"], endpoint, toolkit, query_params=None, body=None, headers=None) -> tuple[Any, str]`: Call a toolkit API directly when no Composio tool exists. Only one toolkit can be invoked per workbench call.\n    - `web_search(query: str) -> tuple[str, str]`: Search the web for information.\n    - `smart_file_extract(sandbox_file_path: str, show_preview: bool = True) -> tuple[str, str]`: Extracts text from files in the sandbox (e.g., PDF, image).\n    - `get_mount_file_url(file_path: str) -> tuple[str, str]`: Generate a shareable URL for a file in /mnt/files/. This is a remote FUSE mount: do heavy I/O in /tmp/ or <home>/, then copy the final file.\n- All helpers return `(result, error)`; always check `error` before using `result`.\n- Parse responses defensively: inspect keys while narrowing because data can be nested.\n- For bulk calls, use `ThreadPoolExecutor` and set concurrency so the cell finishes within 180 seconds.\n\n",
+              "input_parameters": {
+                "description": "Remote Workbench - Run Python in a persistent remote sandbox for remote artifacts or scripted Composio tool calls. Avoid when needed data is already inline.",
+                "properties": {
+                  "code_to_execute": {
+                    "description": "Python to run inside the persistent **remote Jupyter sandbox**. State (imports, variables, files) is preserved across executions. Keep code concise. Avoid unnecessary comments. **Hard 3-minute (180s) execution limit** — break large tasks into smaller cells.",
+                    "examples": [
+                      "import json, glob\npaths = glob.glob(file_path)\n...",
+                      "result, error = run_composio_tool(tool_slug='SLACK_SEARCH_MESSAGES', arguments={'query': 'Rube'})\nif error:\n    print(error)\nelse:\n    messages = result.get('data', {}).get('messages', [])"
+                    ],
+                    "title": "Code To Execute",
+                    "type": "string"
+                  },
+                  "current_step": {
+                    "description": "Short enum for current step of the workflow execution. Eg FETCHING_EMAILS, GENERATING_REPLIES. Always include to keep execution aligned with the workflow.",
+                    "title": "Current Step",
+                    "type": "string"
+                  },
+                  "current_step_metric": {
+                    "description": "Progress metrics for the current step - use to track how far execution has advanced. Format as a string \"done/total units\" - example \"10/100 emails\", \"0/n messages\", \"3/10 pages\".",
+                    "title": "Current Step Metric",
+                    "type": "string"
+                  },
+                  "session_id": {
+                    "description": "Pass the session_id if you received one from a prior COMPOSIO_SEARCH_TOOLS call.",
+                    "title": "Session ID",
+                    "type": "string"
+                  },
+                  "thought": {
+                    "description": "Brief objective for this step.",
+                    "title": "Thought",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code_to_execute"
+                ],
+                "title": "RemoteWorkbenchRequest",
+                "type": "object"
+              },
+              "is_deprecated": false,
+              "name": "remote_workbench",
+              "no_auth": true,
+              "output_parameters": {
+                "properties": {
+                  "data": {
+                    "additionalProperties": false,
+                    "description": "Data from the action execution",
+                    "properties": {
+                      "error": {
+                        "default": "",
+                        "description": "Error message if any",
+                        "title": "Error",
+                        "type": "string"
+                      },
+                      "results": {
+                        "description": "The results of the code execution",
+                        "title": "Results",
+                        "type": "string"
+                      },
+                      "results_file_path": {
+                        "description": "Path to file containing full results if output was truncated",
+                        "title": "Results File Path",
+                        "type": "string"
+                      },
+                      "sandbox_id_suffix": {
+                        "description": "Last 4 digits of the sandbox ID for easier reference",
+                        "title": "Sandbox ID Suffix",
+                        "type": "string"
+                      },
+                      "session": {
+                        "additionalProperties": false,
+                        "description": "Session info echoed back to reinforce reuse: { id: string, instructions: string }",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "instructions"
+                        ],
+                        "title": "Session",
+                        "type": "object"
+                      },
+                      "stderr": {
+                        "description": "The standard error output from the command",
+                        "title": "Stderr",
+                        "type": "string"
+                      },
+                      "stderr_file_path": {
+                        "description": "Path to file containing full stderr if output was truncated",
+                        "title": "Stderr File Path",
+                        "type": "string"
+                      },
+                      "stdout": {
+                        "description": "The standard output from the command",
+                        "title": "Stdout",
+                        "type": "string"
+                      },
+                      "stdout_file_path": {
+                        "description": "Path to file containing full stdout if output was truncated",
+                        "title": "Stdout File Path",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "results",
+                      "stdout",
+                      "stderr"
+                    ],
+                    "title": "Data",
+                    "type": "object"
+                  },
+                  "error": {
+                    "default": null,
+                    "description": "Error if any occurred during the execution of the action",
+                    "nullable": true,
+                    "title": "Error",
+                    "type": "string"
+                  },
+                  "successful": {
+                    "description": "Whether or not the action execution was successful or not",
+                    "title": "Successful",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "data",
+                  "successful"
+                ],
+                "title": "RemoteWorkbenchResponseWrapper",
+                "type": "object"
+              },
+              "scope_requirements": null,
+              "scopes": [],
+              "slug": "COMPOSIO_REMOTE_WORKBENCH",
+              "tags": [
+                "destructiveHint",
+                "openWorldHint"
+              ],
+              "toolkit": {
+                "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png",
+                "name": "composio",
+                "slug": "COMPOSIO"
+              },
+              "version": "00000000_00"
+            },
+            {
+              "available_versions": [
+                "00000000_00"
+              ],
+              "deprecated": {
+                "available_versions": [
+                  "00000000_00"
+                ],
+                "displayName": "search_tools",
+                "is_deprecated": false,
+                "toolkit": {
+                  "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png"
+                },
+                "version": "00000000_00"
+              },
+              "description": "\n  Tool Server Info: Composio connects 500+ apps—Slack, GitHub, Notion, Google Workspace (Gmail, Sheets, Drive, Calendar), Microsoft (Outlook, Teams), X/Twitter, Figma, Web Search / Deep research, Browser tool (scrape URLs, browser automation), Meta apps (Instagram, Meta Ads), TikTok, and more—for seamless cross-app automation.\n  Use this tool to discover relevant tools plus the recommended plan and common pitfalls for reliable execution.\n  Always call this tool first whenever a user mentions or implies an external app, service, or workflow—never say \"I don't have access to X/Y app\" before calling it.\n\nUsage guidelines:\n  - Use this tool whenever kicking off a task. Re-run it when you need additional tools/plans due to missing details, errors, or a changed use case.\n  - Use search_strategy: \"auto\" normally. If the returned plan does not match the current request or an expected tool is missing, retry the same queries with search_strategy: \"tool_search\" to bypass cached plans and run direct tool search.\n  - If the user pivots to a different use case in same chat, you MUST call this tool again with the new use case and generate a new session_id.\n  - Specify the use_case with a normalized description of the problem, query, or task. Be clear and precise. Queries can be simple single-app actions or multiple linked queries for complex cross-app workflows.\n  - Pass known_fields along with use_case as a string of key–value hints (for example, \"channel_name: general\") to help the search resolve missing details such as IDs.\n  \n\nSplitting guidelines (Important):\n  1. Atomic queries: 1 query = 1 tool call. Include hidden prerequisites (e.g., add \"get Linear issue\" before \"update Linear issue\").\n  2. Include app names: If user names a toolkit, include it in every sub query so intent stays scoped (e.g., \"fetch Gmail emails\", \"reply to Gmail email\").\n  3. English input: Translate non-English prompts while preserving intent and identifiers.\n\n  Example:\n  User query: \"send an email to John welcoming him and create a meeting invite for tomorrow\"\n  Search call: queries: [\n    {use_case: \"send an email to someone\", known_fields: \"recipient_name: John\"},\n    {use_case: \"create a meeting invite\", known_fields: \"meeting_date: tomorrow\"}\n  ]\n\nPlan review checklist (Important):\n  - The response includes a detailed execution plan and common pitfalls. You MUST review this plan carefully, adapt it to your current context, and generate your own final step-by-step plan before execution. Execute the steps in order to ensure reliable and accurate execution. Skipping or ignoring required steps can lead to unexpected failures.\n  - Check the plan and pitfalls for input parameter nuances (required fields, IDs, formats, limits). Before executing any tool, you MUST review its COMPLETE input schema and provide STRICTLY schema-compliant arguments to avoid invalid-input errors.\n  - Determine whether pagination is needed; if a response returns a pagination token and completeness is implied, paginate until exhaustion and do not return partial results.\n\nResponse:\n  - Tools & Input Schemas: The response lists toolkits (apps) and tools suitable for the task, along with their tool_slug, description, input schema / schemaRef, and related tools for prerequisites, alternatives, or next steps.\n    - NOTE: Tools with schemaRef instead of input_schema require you to call COMPOSIO_GET_TOOL_SCHEMAS first to load their full input_schema before use.\n  - Connection Info: If a toolkit has an active connection, the response includes it along with any available current user information. If no active connection exists, you MUST initiate a new connection via COMPOSIO_MANAGE_CONNECTIONS with the correct toolkit name. DO NOT execute any toolkit tool without an ACTIVE connection.\n  - Time Info: The response includes the current UTC time for reference. You can reference UTC time from the response if needed.\n  \n  - The tools returned to you through this are to be called via COMPOSIO_MULTI_EXECUTE_TOOL. Ensure each tool execution specifies the correct tool_slug and arguments exactly as defined by the tool's input schema.\n  \nSESSION: ALWAYS set this parameter, first for any workflow. Pass session: {generate_id: true} for new workflows OR session: {id: \"EXISTING_ID\"} to continue. ALWAYS use the returned session_id in ALL subsequent meta tool calls.\n    ",
+              "input_parameters": {
+                "properties": {
+                  "model": {
+                    "description": "Client LLM model name (recommended). Used to optimize planning/search behavior. Ignored if omitted or invalid.",
+                    "examples": [
+                      "gpt-5.2",
+                      "claude-4.5-sonnet"
+                    ],
+                    "title": "Model",
+                    "type": "string"
+                  },
+                  "queries": {
+                    "description": "Structured English search queries to process in parallel. Split independent app/API actions into separate queries, including hidden prerequisites. Each query returns 4-6 tools.",
+                    "items": {
+                      "properties": {
+                        "known_fields": {
+                          "description": "Provide known workflow inputs as a single English string of comma-separated key:value pairs (not an array). Keep 1-2 short, structured items - stable identifiers, names, emails, or settings only. Omit if not relevant. No free-form or long text (messages, notes, descriptions).",
+                          "examples": [
+                            "channel_name:pod-sdk",
+                            "channel_id:123",
+                            "invitee_names:John,Maria, timezone:Asia/Kolkata"
+                          ],
+                          "type": "string"
+                        },
+                        "use_case": {
+                          "description": "Provide a normalized English description of the complete use case to enable precise planning. Focus on the specific action and intended outcome. Include any specific apps if mentioned by user in each use_case. Do NOT include personal identifiers (names, emails, IDs) here — put those in known_fields.",
+                          "examples": [
+                            "send an email to someone",
+                            "search issues with label in jira toolkit",
+                            "put issue details in a google sheet",
+                            "post a formatted message to slack channel"
+                          ],
+                          "maxLength": 1024,
+                          "title": "Use Case",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "use_case"
+                      ],
+                      "type": "object"
+                    },
+                    "minItems": 1,
+                    "title": "Queries",
+                    "type": "array"
+                  },
+                  "search_strategy": {
+                    "default": "auto",
+                    "description": "Search path to use. Use auto normally. If the returned plan does not match the current request or an expected tool is missing, retry with tool_search to bypass cached plans and run direct tool search.",
+                    "enum": [
+                      "auto",
+                      "tool_search"
+                    ],
+                    "title": "Search Strategy",
+                    "type": "string"
+                  },
+                  "session": {
+                    "description": "Session context for correlating meta tool calls within a workflow. Always pass this parameter. Use {generate_id: true} for new workflows or {id: \"EXISTING_ID\"} to continue existing workflows.",
+                    "properties": {
+                      "generate_id": {
+                        "description": "Set to true for the first search call of a new usecase/workflow to generate a new session ID. When user pivots to a different task, set this true. If omitted or false with an existing session.id, the provided session ID will be reused.",
+                        "title": "Generate ID",
+                        "type": "boolean"
+                      },
+                      "id": {
+                        "description": "Existing session identifier for the current workflow to reuse across calls.",
+                        "title": "Session ID",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "queries"
+                ],
+                "title": "SearchToolsRequest",
+                "type": "object"
+              },
+              "is_deprecated": false,
+              "name": "search_tools",
+              "no_auth": true,
+              "output_parameters": {
+                "properties": {
+                  "data": {
+                    "additionalProperties": false,
+                    "description": "Data from the action execution",
+                    "properties": {
+                      "next_steps_guidance": {
+                        "description": "Combined workflow guidance covering connections, planner, and memory usage. Each element is a step instruction.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "results": {
+                        "description": "Per-query search results with tools, reasoning, and memory. One entry per query in request order.",
+                        "items": {
+                          "properties": {
+                            "error": {
+                              "description": "Error message if the search failed, null otherwise",
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "index": {
+                              "description": "1-based index of the query in the request",
+                              "type": "integer"
+                            },
+                            "known_pitfalls": {
+                              "description": "Common pitfalls and considerations (only present when cached plan is available)",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "primary_tool_slugs": {
+                              "description": "List of main tool slugs matching the search criteria",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "reasoning": {
+                              "description": "Reasoning for the search results",
+                              "type": "string"
+                            },
+                            "recommended_plan_steps": {
+                              "description": "Workflow steps from cached plan (only present when cached plan is available)",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "reference_workbench_snippets": {
+                              "description": "Reference Python code snippets for processing tool responses in the workbench (only present when cached plan is available)",
+                              "items": {
+                                "properties": {
+                                  "code": {
+                                    "description": "Python code snippet for the workbench, wrapped in triple backticks",
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "description": "Description of what the code snippet does",
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "description",
+                                  "code"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "related_tool_slugs": {
+                              "description": "List of related tool slugs that might be useful",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "task_difficulty": {
+                              "description": "Assessment of task difficulty for this specific query",
+                              "type": "string"
+                            },
+                            "toolkits": {
+                              "description": "List of unique toolkit slugs used by tools in this query",
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "use_case": {
+                              "description": "The use case that was searched",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "index",
+                            "use_case",
+                            "primary_tool_slugs",
+                            "related_tool_slugs",
+                            "toolkits",
+                            "reasoning",
+                            "task_difficulty"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "session": {
+                        "description": "Session info for correlating meta tool calls",
+                        "properties": {
+                          "generate_id": {
+                            "description": "Whether a fresh session id was generated in this call",
+                            "type": "boolean"
+                          },
+                          "id": {
+                            "description": "Session identifier to be passed to subsequent meta tool calls",
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "description": "LLM-facing guidance on how to reuse this session id",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "generate_id",
+                          "instructions"
+                        ],
+                        "type": "object"
+                      },
+                      "time_info": {
+                        "description": "Time information for the query",
+                        "properties": {
+                          "current_time_utc": {
+                            "description": "Current time in ISO format (UTC)",
+                            "type": "string"
+                          },
+                          "current_time_utc_epoch_seconds": {
+                            "description": "Current time as Unix epoch timestamp in seconds",
+                            "type": "integer"
+                          },
+                          "message": {
+                            "description": "Important message about time handling and timezone considerations",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "current_time_utc",
+                          "current_time_utc_epoch_seconds",
+                          "message"
+                        ],
+                        "type": "object"
+                      },
+                      "tool_schemas": {
+                        "additionalProperties": {
+                          "properties": {
+                            "description": {
+                              "description": "Description of the tool",
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "input_schema": {
+                              "additionalProperties": true,
+                              "description": "Input schema for the tool",
+                              "nullable": true,
+                              "type": "object"
+                            },
+                            "tool_slug": {
+                              "description": "The slug of the tool",
+                              "type": "string"
+                            },
+                            "toolkit": {
+                              "description": "The slug of the toolkit that provides this tool",
+                              "type": "string"
+                            },
+                            "usage_guidelines": {
+                              "description": "Practical usage notes and examples for the tool",
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "description": "Deduplicated tool definitions keyed by tool_slug for O(1) lookup. Each tool appears once even if used in multiple queries.",
+                        "type": "object"
+                      },
+                      "toolkit_connection_statuses": {
+                        "description": "Connection status for all toolkits mentioned across all queries, with descriptions merged in",
+                        "items": {
+                          "properties": {
+                            "account_type": {
+                              "description": "Sharing model for the connected account when has_active_connection is true. PRIVATE is owner-only; SHARED is reachable only when explicitly pinned to the session.",
+                              "enum": [
+                                "PRIVATE",
+                                "SHARED"
+                              ],
+                              "nullable": true,
+                              "type": "string"
+                            },
+                            "connection_details": {
+                              "additionalProperties": true,
+                              "description": "Connection details including auth config and connected account IDs",
+                              "type": "object"
+                            },
+                            "current_user_info": {
+                              "additionalProperties": true,
+                              "description": "Information about the currently connected user (email, name, etc.)",
+                              "nullable": true,
+                              "type": "object"
+                            },
+                            "description": {
+                              "description": "Description of what the toolkit does and its capabilities",
+                              "type": "string"
+                            },
+                            "has_active_connection": {
+                              "description": "Whether an active connection exists for this toolkit",
+                              "type": "boolean"
+                            },
+                            "status_message": {
+                              "description": "Human-readable message about the connection status and next steps",
+                              "type": "string"
+                            },
+                            "toolkit": {
+                              "description": "The toolkit slug identifier (e.g., \"gmail\", \"slack\")",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "toolkit",
+                            "description",
+                            "has_active_connection",
+                            "connection_details",
+                            "status_message"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "results",
+                      "tool_schemas",
+                      "toolkit_connection_statuses",
+                      "time_info",
+                      "session",
+                      "next_steps_guidance"
+                    ],
+                    "title": "Data",
+                    "type": "object"
+                  },
+                  "error": {
+                    "default": null,
+                    "description": "Error if any occurred during the execution. Format: \"X out of Y searches failed, reasons: <details>\"",
+                    "nullable": true,
+                    "title": "Error",
+                    "type": "string"
+                  },
+                  "successful": {
+                    "description": "Whether all searches completed successfully. False if any query failed",
+                    "title": "Successful",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "data",
+                  "successful"
+                ],
+                "title": "SearchToolsResponseWrapper",
+                "type": "object"
+              },
+              "scope_requirements": null,
+              "scopes": [],
+              "slug": "COMPOSIO_SEARCH_TOOLS",
+              "tags": [
+                "important",
+                "openWorldHint",
+                "readOnlyHint"
+              ],
+              "toolkit": {
+                "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png",
+                "name": "composio",
+                "slug": "COMPOSIO"
+              },
+              "version": "00000000_00"
+            }
+          ],
+          "next_cursor": null,
+          "total_items": 6,
+          "total_pages": 1
+        }
+      }
+    },
+    {
+      "id": "backend#003",
+      "method": "POST",
+      "path": "/api/v3.1/tool_router/session/trs_aNz6jRRHaMDO/execute_meta",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "arguments": {
+            "queries": [
+              {
+                "known_fields": "location: Reykjavik",
+                "use_case": "get current weather and air temperature with observation time"
+              },
+              {
+                "known_fields": "location: Reykjavik",
+                "use_case": "search the web for current air temperature in a city"
+              }
+            ],
+            "session": {
+              "generate_id": true
+            }
+          },
+          "slug": "COMPOSIO_SEARCH_TOOLS"
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "data": {
+            "error": null,
+            "next_steps_guidance": [
+              "Follow these steps carefully to begin the task:",
+              "1) Connections active, proceed to next step"
+            ],
+            "results": [
+              {
+                "execution_guidance": "Found 8 tools for this query. Look at the schemas to know how to use them.",
+                "index": 1,
+                "primary_tool_slugs": [
+                  "GLEIF_LIST_LEI_FIELD_MODIFICATIONS",
+                  "GLEIF_GET_LEI_RECORD",
+                  "GLEIF_GET_REFERENCE_ITEM"
+                ],
+                "related_tool_slugs": [
+                  "GLEIF_SEARCH_LEI_RECORDS",
+                  "GLEIF_LIST_REFERENCE_DATA",
+                  "GLEIF_GET_LEI_ISSUER_FOR_RECORD",
+                  "GLEIF_GET_PARENT_INFORMATION",
+                  "GLEIF_LIST_LEI_ISSUER_JURISDICTIONS"
+                ],
+                "toolkits": [
+                  "gleif"
+                ],
+                "use_case": "get current weather and air temperature with observation time"
+              },
+              {
+                "execution_guidance": "Found 6 tools for this query. Look at the schemas to know how to use them.",
+                "index": 2,
+                "primary_tool_slugs": [
+                  "GLEIF_SEARCH_LEI_RECORDS",
+                  "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+                  "GLEIF_GET_AUTOCOMPLETIONS"
+                ],
+                "related_tool_slugs": [
+                  "GLEIF_EXPORT_LEI_RECORDS",
+                  "GLEIF_GET_LEI_RECORD",
+                  "GLEIF_GET_FUZZY_COMPLETIONS"
+                ],
+                "toolkits": [
+                  "gleif",
+                  "cloudflare_docs_mcp"
+                ],
+                "use_case": "search the web for current air temperature in a city"
+              }
+            ],
+            "session": {
+              "generate_id": true,
+              "id": "cool",
+              "instructions": "REQUIRED: Pass session_id \"cool\" in ALL subsequent meta tool calls for this workflow."
+            },
+            "success": true,
+            "time_info": {
+              "current_time_utc": "2026-12-04T11:11:18.884Z",
+              "current_time_utc_epoch_seconds": 1796382678,
+              "message": "\n          - This is time in UTC timezone. Get timezone from user if you needed.\n          - Always use this time info to construct parameters for tool calls appropriately even when the tool call requires relative times like 'last week', 'last 24 hours', 'today', 'tomorrow' etc.\n          - Do not hallucinate the time or timezone by yourself.\n        "
+            },
+            "tool_schemas": {
+              "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION": {
+                "description": "Search the Cloudflare documentation.\n\n\t\tThis tool should be used to answer any question about Cloudflare products or features, including:\n\t\t- Workers, Pages, R2, Images, Stream, D1, Durable Objects, KV, Workflows, Hyperdrive, Queues\n\t\t- AI Search, Workers AI, Vectorize, AI Gateway, Browser Run\n\t\t- Zero Trust, Access, Tunnel, Gateway, Browser Isolation, WARP, DDOS, Magic Transit, Magic WAN\n\t\t- CDN, Cache, DNS, Zaraz, Argo, Rulesets, Terraform, Account and Billing\n\n\t\tResults are returned as semantically similar chunks to the query.\n\t\t",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "properties": {
+                    "query": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "query"
+                  ],
+                  "type": "object"
+                },
+                "tool_slug": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+                "toolkit": "CLOUDFLARE_DOCS_MCP"
+              },
+              "GLEIF_EXPORT_LEI_RECORDS": {
+                "description": "Download up to 5,000 LEI records using the complete closed field-filter and sort surface as CSV, XLSX, JSON, or XML.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "bic": {
+                      "description": "Legacy BIC mapping filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "filters": {
+                      "description": "Closed field-aware filters. Each field may appear only once.",
+                      "items": {
+                        "properties": {
+                          "field": {
+                            "description": "Closed GLEIF LEI-record field name.",
+                            "enum": [
+                              "entity.addresses",
+                              "entity.addresses.city",
+                              "entity.addresses.country",
+                              "entity.addresses.postalCode",
+                              "entity.addresses.region",
+                              "entity.associatedEntity",
+                              "bic",
+                              "entity.category",
+                              "entity.creationDate",
+                              "entity.expiration.date",
+                              "entity.expiration.reason",
+                              "entity.legalForm.other",
+                              "entity.status",
+                              "entity.subCategory",
+                              "gem",
+                              "registration.initialRegistrationDate",
+                              "isin",
+                              "registration.lastUpdateDate",
+                              "entity.legalForm",
+                              "entity.jurisdiction",
+                              "entity.legalName",
+                              "lei",
+                              "registration.managingLou",
+                              "mic",
+                              "entity.names",
+                              "registration.nextRenewalDate",
+                              "ocid",
+                              "entity.otherNames",
+                              "entity.registeredAt.other",
+                              "registration.otherValidationAuthorities.validatedAt.id",
+                              "registration.otherValidationAuthorities.validatedAs",
+                              "registration.otherValidationAuthorities.validatedAt.other",
+                              "conformityFlag",
+                              "qcc",
+                              "entity.registeredAt",
+                              "entity.registeredAs",
+                              "registration.status",
+                              "spglobal",
+                              "entity.successorEntities",
+                              "entity.transliteratedOtherNames",
+                              "registration.validatedAs",
+                              "registration.validatedAt",
+                              "registration.corroborationLevel"
+                            ],
+                            "type": "string"
+                          },
+                          "operator": {
+                            "description": "Operator supported by the selected field.",
+                            "enum": [
+                              "MATCH",
+                              "NOT_MATCH",
+                              "IN",
+                              "NOT_IN",
+                              "IN_RANGE",
+                              "GREATER_THAN",
+                              "GREATER_THAN_OR_EQUAL",
+                              "LESS_THAN",
+                              "LESS_THAN_OR_EQUAL"
+                            ],
+                            "type": "string"
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            ],
+                            "description": "Scalar, set, or two-bound range value for the operator."
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "operator",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "format": {
+                      "default": "csv",
+                      "description": "Export file format.",
+                      "enum": [
+                        "csv",
+                        "xlsx",
+                        "json",
+                        "xml"
+                      ],
+                      "type": "string"
+                    },
+                    "full_text": {
+                      "description": "Broad text search across indexed LEI fields.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "isin": {
+                      "description": "Legacy ISIN mapping filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "legal_address_country": {
+                      "description": "Legacy legal-address country filter.",
+                      "maxLength": 2,
+                      "minLength": 2,
+                      "pattern": "^[A-Z]{2}$",
+                      "type": "string"
+                    },
+                    "legal_name": {
+                      "description": "Legacy legal-name match filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "lei_codes": {
+                      "description": "Legacy exact LEI-code filter.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "max_records": {
+                      "default": 1000,
+                      "description": "Maximum exported records (1-5000).",
+                      "maximum": 5000,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "owned_by_lei": {
+                      "description": "Return entities reported as children of this parent LEI.",
+                      "maxLength": 20,
+                      "minLength": 20,
+                      "pattern": "^[A-Z0-9]{20}$",
+                      "type": "string"
+                    },
+                    "owns_lei": {
+                      "description": "Return the reported parent of this child LEI.",
+                      "maxLength": 20,
+                      "minLength": 20,
+                      "pattern": "^[A-Z0-9]{20}$",
+                      "type": "string"
+                    },
+                    "registration_status": {
+                      "description": "Legacy registration-status filter.",
+                      "enum": [
+                        "ISSUED",
+                        "LAPSED",
+                        "ANNULLED",
+                        "DUPLICATE",
+                        "RETIRED",
+                        "PENDING_ARCHIVAL",
+                        "PENDING_TRANSFER",
+                        "MERGED"
+                      ],
+                      "type": "string"
+                    },
+                    "sort": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "direction": {
+                              "default": "ascending",
+                              "description": "Sort direction.",
+                              "enum": [
+                                "ascending",
+                                "descending"
+                              ],
+                              "title": "Direction",
+                              "type": "string"
+                            },
+                            "field": {
+                              "description": "Closed GLEIF sortable LEI-record field name.",
+                              "enum": [
+                                "entity.addresses.city",
+                                "entity.addresses.country",
+                                "entity.addresses.postalCode",
+                                "entity.addresses.region",
+                                "entity.category",
+                                "entity.creationDate",
+                                "entity.expiration.date",
+                                "entity.expiration.reason",
+                                "entity.legalForm.other",
+                                "entity.status",
+                                "entity.subCategory",
+                                "registration.initialRegistrationDate",
+                                "registration.lastUpdateDate",
+                                "entity.jurisdiction",
+                                "entity.legalName",
+                                "lei",
+                                "registration.managingLou",
+                                "registration.nextRenewalDate",
+                                "entity.otherNames",
+                                "entity.registeredAt.other",
+                                "registration.otherValidationAuthorities.validatedAt.id",
+                                "registration.otherValidationAuthorities.validatedAs",
+                                "registration.otherValidationAuthorities.validatedAt.other",
+                                "conformityFlag",
+                                "entity.registeredAs",
+                                "registration.status",
+                                "entity.transliteratedOtherNames",
+                                "registration.corroborationLevel"
+                              ],
+                              "title": "Field",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field"
+                          ],
+                          "title": "LeiSort",
+                          "type": "object"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "description": "Typed sort or the legacy provider sort expression."
+                    }
+                  },
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_EXPORT_LEI_RECORDS",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_GET_AUTOCOMPLETIONS": {
+                "description": "Return prefix-based GLEIF search suggestions from the provider's data collection, defaulting absent top-level metadata and links to empty objects. Highlighting is untrusted provider HTML and must be sanitized before rendering.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "field": {
+                      "description": "GLEIF autocomplete field: fulltext, owns, or ownedBy.",
+                      "enum": [
+                        "fulltext",
+                        "owns",
+                        "ownedBy"
+                      ],
+                      "type": "string"
+                    },
+                    "query": {
+                      "description": "Partial text to complete (1-255 characters).",
+                      "maxLength": 255,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "query"
+                  ],
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_GET_AUTOCOMPLETIONS",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_GET_FUZZY_COMPLETIONS": {
+                "description": "Find approximate GLEIF search matches for misspelled or incomplete input. Results are complete provi...",
+                "hasFullSchema": false,
+                "schemaRef": {
+                  "args": {
+                    "tool_slugs": [
+                      "GLEIF_GET_FUZZY_COMPLETIONS"
+                    ]
+                  },
+                  "tool": "COMPOSIO_GET_TOOL_SCHEMAS"
+                },
+                "tool_slug": "GLEIF_GET_FUZZY_COMPLETIONS",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_GET_LEI_ISSUER_FOR_RECORD": {
+                "description": "Get the complete LEI-issuer reference resource associated with a specified LEI record.",
+                "hasFullSchema": false,
+                "schemaRef": {
+                  "args": {
+                    "tool_slugs": [
+                      "GLEIF_GET_LEI_ISSUER_FOR_RECORD"
+                    ]
+                  },
+                  "tool": "COMPOSIO_GET_TOOL_SCHEMAS"
+                },
+                "tool_slug": "GLEIF_GET_LEI_ISSUER_FOR_RECORD",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_GET_LEI_RECORD": {
+                "description": "Retrieve one LEI record with complete provider attributes, relationships, links, and Golden Copy metadata when its LEI is known.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "lei": {
+                      "description": "The entity's 20-character Legal Entity Identifier.",
+                      "maxLength": 20,
+                      "minLength": 20,
+                      "pattern": "^[A-Z0-9]{20}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "lei"
+                  ],
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_GET_LEI_RECORD",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_GET_PARENT_INFORMATION": {
+                "description": "Get a direct or ultimate parent LEI plus complete relationship evidence, or the complete reporting e...",
+                "hasFullSchema": false,
+                "schemaRef": {
+                  "args": {
+                    "tool_slugs": [
+                      "GLEIF_GET_PARENT_INFORMATION"
+                    ]
+                  },
+                  "tool": "COMPOSIO_GET_TOOL_SCHEMAS"
+                },
+                "tool_slug": "GLEIF_GET_PARENT_INFORMATION",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_GET_REFERENCE_ITEM": {
+                "description": "Get one complete item from a selected GLEIF reference collection by its collection-specific identifier.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "item_id": {
+                      "description": "Collection-specific resource identifier.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "reference_type": {
+                      "description": "Closed reference collection selector.",
+                      "enum": [
+                        "fields",
+                        "countries",
+                        "entity_legal_forms",
+                        "official_organizational_roles",
+                        "jurisdictions",
+                        "regions",
+                        "registration_authorities",
+                        "lei_issuers",
+                        "vlei_issuers",
+                        "registration_agents"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reference_type",
+                    "item_id"
+                  ],
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_GET_REFERENCE_ITEM",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_LIST_LEI_FIELD_MODIFICATIONS": {
+                "description": "List one page of complete LEI, relationship, or reporting-exception field-history resources with optional type, XPath, and date filters.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "date": {
+                      "description": "ISO 8601 date and time at which the modification occurred.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "field_xpath": {
+                      "description": "CDF XPath of the changed field.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "lei": {
+                      "description": "The record's 20-character Legal Entity Identifier.",
+                      "maxLength": 20,
+                      "minLength": 20,
+                      "pattern": "^[A-Z0-9]{20}$",
+                      "type": "string"
+                    },
+                    "modification_type": {
+                      "description": "Kind of field change to return.",
+                      "enum": [
+                        "INITIAL",
+                        "INSERT",
+                        "DELETE",
+                        "UPDATE"
+                      ],
+                      "type": "string"
+                    },
+                    "next_cursor": {
+                      "description": "Opaque cursor from the preceding call. Pass it back unchanged and omit it for the first page.",
+                      "type": "string"
+                    },
+                    "page_size": {
+                      "default": 25,
+                      "description": "Maximum field modifications in this page (1-200).",
+                      "maximum": 200,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "record_type": {
+                      "description": "Record family whose changes should be returned.",
+                      "enum": [
+                        "LEI",
+                        "RR",
+                        "REPEX"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "lei"
+                  ],
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_LIST_LEI_FIELD_MODIFICATIONS",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_LIST_LEI_ISSUER_JURISDICTIONS": {
+                "description": "List one page of complete jurisdiction resources for which an LEI issuer is accredited.",
+                "hasFullSchema": false,
+                "schemaRef": {
+                  "args": {
+                    "tool_slugs": [
+                      "GLEIF_LIST_LEI_ISSUER_JURISDICTIONS"
+                    ]
+                  },
+                  "tool": "COMPOSIO_GET_TOOL_SCHEMAS"
+                },
+                "tool_slug": "GLEIF_LIST_LEI_ISSUER_JURISDICTIONS",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_LIST_REFERENCE_DATA": {
+                "description": "List one complete JSON:API page from a selected GLEIF field, code, or issuer reference collection. U...",
+                "hasFullSchema": false,
+                "schemaRef": {
+                  "args": {
+                    "tool_slugs": [
+                      "GLEIF_LIST_REFERENCE_DATA"
+                    ]
+                  },
+                  "tool": "COMPOSIO_GET_TOOL_SCHEMAS"
+                },
+                "tool_slug": "GLEIF_LIST_REFERENCE_DATA",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_SEARCH_LEI_RECORDS": {
+                "description": "Search LEI records with closed, field-aware filters and sorting, returning one complete JSON:API page.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "bic": {
+                      "description": "Legacy BIC mapping filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "conformity_flag": {
+                      "description": "Legacy conformity-flag filter.",
+                      "enum": [
+                        "CONFORMING",
+                        "NON_CONFORMING",
+                        "NOT_APPLICABLE"
+                      ],
+                      "type": "string"
+                    },
+                    "entity_category": {
+                      "description": "Legacy entity-category filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "filters": {
+                      "description": "Closed field-aware filters. Each field may appear only once.",
+                      "items": {
+                        "properties": {
+                          "field": {
+                            "description": "Closed GLEIF LEI-record field name.",
+                            "enum": [
+                              "entity.addresses",
+                              "entity.addresses.city",
+                              "entity.addresses.country",
+                              "entity.addresses.postalCode",
+                              "entity.addresses.region",
+                              "entity.associatedEntity",
+                              "bic",
+                              "entity.category",
+                              "entity.creationDate",
+                              "entity.expiration.date",
+                              "entity.expiration.reason",
+                              "entity.legalForm.other",
+                              "entity.status",
+                              "entity.subCategory",
+                              "gem",
+                              "registration.initialRegistrationDate",
+                              "isin",
+                              "registration.lastUpdateDate",
+                              "entity.legalForm",
+                              "entity.jurisdiction",
+                              "entity.legalName",
+                              "lei",
+                              "registration.managingLou",
+                              "mic",
+                              "entity.names",
+                              "registration.nextRenewalDate",
+                              "ocid",
+                              "entity.otherNames",
+                              "entity.registeredAt.other",
+                              "registration.otherValidationAuthorities.validatedAt.id",
+                              "registration.otherValidationAuthorities.validatedAs",
+                              "registration.otherValidationAuthorities.validatedAt.other",
+                              "conformityFlag",
+                              "qcc",
+                              "entity.registeredAt",
+                              "entity.registeredAs",
+                              "registration.status",
+                              "spglobal",
+                              "entity.successorEntities",
+                              "entity.transliteratedOtherNames",
+                              "registration.validatedAs",
+                              "registration.validatedAt",
+                              "registration.corroborationLevel"
+                            ],
+                            "type": "string"
+                          },
+                          "operator": {
+                            "description": "Operator supported by the selected field.",
+                            "enum": [
+                              "MATCH",
+                              "NOT_MATCH",
+                              "IN",
+                              "NOT_IN",
+                              "IN_RANGE",
+                              "GREATER_THAN",
+                              "GREATER_THAN_OR_EQUAL",
+                              "LESS_THAN",
+                              "LESS_THAN_OR_EQUAL"
+                            ],
+                            "type": "string"
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            ],
+                            "description": "Scalar, set, or two-bound range value for the operator."
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "operator",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "full_text": {
+                      "description": "Broad text search across indexed LEI fields.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "isin": {
+                      "description": "Legacy ISIN mapping filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "legal_address_country": {
+                      "description": "Legacy legal-address country filter.",
+                      "maxLength": 2,
+                      "minLength": 2,
+                      "pattern": "^[A-Z]{2}$",
+                      "type": "string"
+                    },
+                    "legal_name": {
+                      "description": "Legacy legal-name match filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "lei_codes": {
+                      "description": "Legacy exact LEI-code filter.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "description": "Opaque cursor from the preceding call. Pass it back unchanged and omit it for the first page.",
+                      "type": "string"
+                    },
+                    "owned_by_lei": {
+                      "description": "Return entities reported as children of this parent LEI.",
+                      "maxLength": 20,
+                      "minLength": 20,
+                      "pattern": "^[A-Z0-9]{20}$",
+                      "type": "string"
+                    },
+                    "owns_lei": {
+                      "description": "Return the reported parent of this child LEI.",
+                      "maxLength": 20,
+                      "minLength": 20,
+                      "pattern": "^[A-Z0-9]{20}$",
+                      "type": "string"
+                    },
+                    "page_size": {
+                      "default": 25,
+                      "description": "Maximum records in this page (1-200).",
+                      "maximum": 200,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "registration_status": {
+                      "description": "Legacy registration-status filter.",
+                      "enum": [
+                        "ISSUED",
+                        "LAPSED",
+                        "ANNULLED",
+                        "DUPLICATE",
+                        "RETIRED",
+                        "PENDING_ARCHIVAL",
+                        "PENDING_TRANSFER",
+                        "MERGED"
+                      ],
+                      "type": "string"
+                    },
+                    "sort": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "direction": {
+                              "default": "ascending",
+                              "description": "Sort direction.",
+                              "enum": [
+                                "ascending",
+                                "descending"
+                              ],
+                              "title": "Direction",
+                              "type": "string"
+                            },
+                            "field": {
+                              "description": "Closed GLEIF sortable LEI-record field name.",
+                              "enum": [
+                                "entity.addresses.city",
+                                "entity.addresses.country",
+                                "entity.addresses.postalCode",
+                                "entity.addresses.region",
+                                "entity.category",
+                                "entity.creationDate",
+                                "entity.expiration.date",
+                                "entity.expiration.reason",
+                                "entity.legalForm.other",
+                                "entity.status",
+                                "entity.subCategory",
+                                "registration.initialRegistrationDate",
+                                "registration.lastUpdateDate",
+                                "entity.jurisdiction",
+                                "entity.legalName",
+                                "lei",
+                                "registration.managingLou",
+                                "registration.nextRenewalDate",
+                                "entity.otherNames",
+                                "entity.registeredAt.other",
+                                "registration.otherValidationAuthorities.validatedAt.id",
+                                "registration.otherValidationAuthorities.validatedAs",
+                                "registration.otherValidationAuthorities.validatedAt.other",
+                                "conformityFlag",
+                                "entity.registeredAs",
+                                "registration.status",
+                                "entity.transliteratedOtherNames",
+                                "registration.corroborationLevel"
+                              ],
+                              "title": "Field",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field"
+                          ],
+                          "title": "LeiSort",
+                          "type": "object"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "description": "Typed sort or the legacy provider sort expression."
+                    }
+                  },
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_SEARCH_LEI_RECORDS",
+                "toolkit": "GLEIF"
+              }
+            },
+            "toolkit_connection_statuses": [
+              {
+                "connection_details": {},
+                "description": "Search Cloudflare product documentation and retrieve guidance for migrating Pages projects to Workers.",
+                "has_active_connection": true,
+                "status_message": "Connection is active and ready to use",
+                "toolkit": "cloudflare_docs_mcp"
+              },
+              {
+                "connection_details": {},
+                "description": "GLEIF provides free public access to Legal Entity Identifier records, ownership relationships, identifier mappings, and related reference data.",
+                "has_active_connection": true,
+                "status_message": "Connection is active and ready to use",
+                "toolkit": "gleif"
+              }
+            ]
+          },
+          "error": null,
+          "log_id": "log_eHgw-bwAJbgJ",
+          "result_type": "completed"
+        }
+      }
+    },
+    {
+      "id": "backend#004",
+      "method": "POST",
+      "path": "/api/v3.1/tool_router/session/trs_aNz6jRRHaMDO/execute_meta",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "arguments": {
+            "queries": [
+              {
+                "use_case": "weather forecast temperature meteorology"
+              },
+              {
+                "use_case": "http request fetch url scrape website browser"
+              },
+              {
+                "use_case": "web search google search internet search"
+              }
+            ],
+            "search_strategy": "tool_search",
+            "session": {
+              "id": "cool"
+            }
+          },
+          "slug": "COMPOSIO_SEARCH_TOOLS"
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "data": {
+            "error": null,
+            "next_steps_guidance": [
+              "Follow these steps carefully to begin the task:",
+              "1) Connections active, proceed to next step"
+            ],
+            "results": [
+              {
+                "execution_guidance": "Found 8 tools for this query. Look at the schemas to know how to use them.",
+                "index": 1,
+                "primary_tool_slugs": [
+                  "GLEIF_EXPORT_LEI_RECORDS",
+                  "GLEIF_LIST_REFERENCE_DATA",
+                  "GLEIF_LIST_LEI_FIELD_MODIFICATIONS"
+                ],
+                "related_tool_slugs": [
+                  "GLEIF_SEARCH_LEI_RECORDS",
+                  "GLEIF_GET_LEI_RECORD",
+                  "GLEIF_GET_REFERENCE_ITEM",
+                  "GLEIF_LIST_LEI_ISSUER_JURISDICTIONS",
+                  "GLEIF_GET_PARENT_INFORMATION"
+                ],
+                "toolkits": [
+                  "gleif"
+                ],
+                "use_case": "weather forecast temperature meteorology"
+              },
+              {
+                "execution_guidance": "Found 5 tools for this query. Look at the schemas to know how to use them.",
+                "index": 2,
+                "primary_tool_slugs": [
+                  "GLEIF_LIST_REFERENCE_DATA",
+                  "CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE",
+                  "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION"
+                ],
+                "related_tool_slugs": [
+                  "GLEIF_GET_REFERENCE_ITEM",
+                  "GLEIF_LIST_LEI_ISSUER_JURISDICTIONS"
+                ],
+                "toolkits": [
+                  "gleif",
+                  "cloudflare_docs_mcp"
+                ],
+                "use_case": "http request fetch url scrape website browser"
+              },
+              {
+                "execution_guidance": "Found 6 tools for this query. Look at the schemas to know how to use them.",
+                "index": 3,
+                "primary_tool_slugs": [
+                  "GLEIF_SEARCH_LEI_RECORDS",
+                  "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+                  "GLEIF_GET_FUZZY_COMPLETIONS"
+                ],
+                "related_tool_slugs": [
+                  "GLEIF_EXPORT_LEI_RECORDS",
+                  "GLEIF_GET_LEI_RECORD",
+                  "GLEIF_GET_AUTOCOMPLETIONS"
+                ],
+                "toolkits": [
+                  "gleif",
+                  "cloudflare_docs_mcp"
+                ],
+                "use_case": "web search google search internet search"
+              }
+            ],
+            "session": {
+              "generate_id": false,
+              "id": "cool",
+              "instructions": "REQUIRED: Pass session_id \"cool\" in ALL subsequent meta tool calls for this workflow."
+            },
+            "success": true,
+            "time_info": {
+              "current_time_utc": "2026-12-04T11:11:24.711Z",
+              "current_time_utc_epoch_seconds": 1796382684,
+              "message": "\n          - This is time in UTC timezone. Get timezone from user if you needed.\n          - Always use this time info to construct parameters for tool calls appropriately even when the tool call requires relative times like 'last week', 'last 24 hours', 'today', 'tomorrow' etc.\n          - Do not hallucinate the time or timezone by yourself.\n        "
+            },
+            "tool_schemas": {
+              "CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE": {
+                "description": "ALWAYS read this guide before migrating Pages projects to Workers.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "properties": {},
+                  "type": "object"
+                },
+                "tool_slug": "CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE",
+                "toolkit": "CLOUDFLARE_DOCS_MCP"
+              },
+              "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION": {
+                "description": "Search the Cloudflare documentation.\n\n\t\tThis tool should be used to answer any question about Cloudflare products or features, including:\n\t\t- Workers, Pages, R2, Images, Stream, D1, Durable Objects, KV, Workflows, Hyperdrive, Queues\n\t\t- AI Search, Workers AI, Vectorize, AI Gateway, Browser Run\n\t\t- Zero Trust, Access, Tunnel, Gateway, Browser Isolation, WARP, DDOS, Magic Transit, Magic WAN\n\t\t- CDN, Cache, DNS, Zaraz, Argo, Rulesets, Terraform, Account and Billing\n\n\t\tResults are returned as semantically similar chunks to the query.\n\t\t",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "$schema": "https://json-schema.org/draft/2020-12/schema",
+                  "properties": {
+                    "query": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "query"
+                  ],
+                  "type": "object"
+                },
+                "tool_slug": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+                "toolkit": "CLOUDFLARE_DOCS_MCP"
+              },
+              "GLEIF_EXPORT_LEI_RECORDS": {
+                "description": "Download up to 5,000 LEI records using the complete closed field-filter and sort surface as CSV, XLSX, JSON, or XML.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "bic": {
+                      "description": "Legacy BIC mapping filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "filters": {
+                      "description": "Closed field-aware filters. Each field may appear only once.",
+                      "items": {
+                        "properties": {
+                          "field": {
+                            "description": "Closed GLEIF LEI-record field name.",
+                            "enum": [
+                              "entity.addresses",
+                              "entity.addresses.city",
+                              "entity.addresses.country",
+                              "entity.addresses.postalCode",
+                              "entity.addresses.region",
+                              "entity.associatedEntity",
+                              "bic",
+                              "entity.category",
+                              "entity.creationDate",
+                              "entity.expiration.date",
+                              "entity.expiration.reason",
+                              "entity.legalForm.other",
+                              "entity.status",
+                              "entity.subCategory",
+                              "gem",
+                              "registration.initialRegistrationDate",
+                              "isin",
+                              "registration.lastUpdateDate",
+                              "entity.legalForm",
+                              "entity.jurisdiction",
+                              "entity.legalName",
+                              "lei",
+                              "registration.managingLou",
+                              "mic",
+                              "entity.names",
+                              "registration.nextRenewalDate",
+                              "ocid",
+                              "entity.otherNames",
+                              "entity.registeredAt.other",
+                              "registration.otherValidationAuthorities.validatedAt.id",
+                              "registration.otherValidationAuthorities.validatedAs",
+                              "registration.otherValidationAuthorities.validatedAt.other",
+                              "conformityFlag",
+                              "qcc",
+                              "entity.registeredAt",
+                              "entity.registeredAs",
+                              "registration.status",
+                              "spglobal",
+                              "entity.successorEntities",
+                              "entity.transliteratedOtherNames",
+                              "registration.validatedAs",
+                              "registration.validatedAt",
+                              "registration.corroborationLevel"
+                            ],
+                            "type": "string"
+                          },
+                          "operator": {
+                            "description": "Operator supported by the selected field.",
+                            "enum": [
+                              "MATCH",
+                              "NOT_MATCH",
+                              "IN",
+                              "NOT_IN",
+                              "IN_RANGE",
+                              "GREATER_THAN",
+                              "GREATER_THAN_OR_EQUAL",
+                              "LESS_THAN",
+                              "LESS_THAN_OR_EQUAL"
+                            ],
+                            "type": "string"
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            ],
+                            "description": "Scalar, set, or two-bound range value for the operator."
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "operator",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "format": {
+                      "default": "csv",
+                      "description": "Export file format.",
+                      "enum": [
+                        "csv",
+                        "xlsx",
+                        "json",
+                        "xml"
+                      ],
+                      "type": "string"
+                    },
+                    "full_text": {
+                      "description": "Broad text search across indexed LEI fields.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "isin": {
+                      "description": "Legacy ISIN mapping filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "legal_address_country": {
+                      "description": "Legacy legal-address country filter.",
+                      "maxLength": 2,
+                      "minLength": 2,
+                      "pattern": "^[A-Z]{2}$",
+                      "type": "string"
+                    },
+                    "legal_name": {
+                      "description": "Legacy legal-name match filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "lei_codes": {
+                      "description": "Legacy exact LEI-code filter.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "max_records": {
+                      "default": 1000,
+                      "description": "Maximum exported records (1-5000).",
+                      "maximum": 5000,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "owned_by_lei": {
+                      "description": "Return entities reported as children of this parent LEI.",
+                      "maxLength": 20,
+                      "minLength": 20,
+                      "pattern": "^[A-Z0-9]{20}$",
+                      "type": "string"
+                    },
+                    "owns_lei": {
+                      "description": "Return the reported parent of this child LEI.",
+                      "maxLength": 20,
+                      "minLength": 20,
+                      "pattern": "^[A-Z0-9]{20}$",
+                      "type": "string"
+                    },
+                    "registration_status": {
+                      "description": "Legacy registration-status filter.",
+                      "enum": [
+                        "ISSUED",
+                        "LAPSED",
+                        "ANNULLED",
+                        "DUPLICATE",
+                        "RETIRED",
+                        "PENDING_ARCHIVAL",
+                        "PENDING_TRANSFER",
+                        "MERGED"
+                      ],
+                      "type": "string"
+                    },
+                    "sort": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "direction": {
+                              "default": "ascending",
+                              "description": "Sort direction.",
+                              "enum": [
+                                "ascending",
+                                "descending"
+                              ],
+                              "title": "Direction",
+                              "type": "string"
+                            },
+                            "field": {
+                              "description": "Closed GLEIF sortable LEI-record field name.",
+                              "enum": [
+                                "entity.addresses.city",
+                                "entity.addresses.country",
+                                "entity.addresses.postalCode",
+                                "entity.addresses.region",
+                                "entity.category",
+                                "entity.creationDate",
+                                "entity.expiration.date",
+                                "entity.expiration.reason",
+                                "entity.legalForm.other",
+                                "entity.status",
+                                "entity.subCategory",
+                                "registration.initialRegistrationDate",
+                                "registration.lastUpdateDate",
+                                "entity.jurisdiction",
+                                "entity.legalName",
+                                "lei",
+                                "registration.managingLou",
+                                "registration.nextRenewalDate",
+                                "entity.otherNames",
+                                "entity.registeredAt.other",
+                                "registration.otherValidationAuthorities.validatedAt.id",
+                                "registration.otherValidationAuthorities.validatedAs",
+                                "registration.otherValidationAuthorities.validatedAt.other",
+                                "conformityFlag",
+                                "entity.registeredAs",
+                                "registration.status",
+                                "entity.transliteratedOtherNames",
+                                "registration.corroborationLevel"
+                              ],
+                              "title": "Field",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field"
+                          ],
+                          "title": "LeiSort",
+                          "type": "object"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "description": "Typed sort or the legacy provider sort expression."
+                    }
+                  },
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_EXPORT_LEI_RECORDS",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_GET_AUTOCOMPLETIONS": {
+                "description": "Return prefix-based GLEIF search suggestions from the provider's data collection, defaulting absent ...",
+                "hasFullSchema": false,
+                "schemaRef": {
+                  "args": {
+                    "tool_slugs": [
+                      "GLEIF_GET_AUTOCOMPLETIONS"
+                    ]
+                  },
+                  "tool": "COMPOSIO_GET_TOOL_SCHEMAS"
+                },
+                "tool_slug": "GLEIF_GET_AUTOCOMPLETIONS",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_GET_FUZZY_COMPLETIONS": {
+                "description": "Find approximate GLEIF search matches for misspelled or incomplete input. Results are complete provider resources from the data-only collection when no top-level metadata or links are supplied; they are fragments, not full LEI records or proof of identity.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "field": {
+                      "description": "GLEIF field to search approximately: legal name, full text, ownership target, or owned entities.",
+                      "enum": [
+                        "entity.legalName",
+                        "fulltext",
+                        "owns",
+                        "ownedBy"
+                      ],
+                      "type": "string"
+                    },
+                    "query": {
+                      "description": "Incomplete, misspelled, or approximate text to match (1-255 characters).",
+                      "maxLength": 255,
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "field",
+                    "query"
+                  ],
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_GET_FUZZY_COMPLETIONS",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_GET_LEI_RECORD": {
+                "description": "Retrieve one LEI record with complete provider attributes, relationships, links, and Golden Copy met...",
+                "hasFullSchema": false,
+                "schemaRef": {
+                  "args": {
+                    "tool_slugs": [
+                      "GLEIF_GET_LEI_RECORD"
+                    ]
+                  },
+                  "tool": "COMPOSIO_GET_TOOL_SCHEMAS"
+                },
+                "tool_slug": "GLEIF_GET_LEI_RECORD",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_GET_PARENT_INFORMATION": {
+                "description": "Get a direct or ultimate parent LEI plus complete relationship evidence, or the complete reporting e...",
+                "hasFullSchema": false,
+                "schemaRef": {
+                  "args": {
+                    "tool_slugs": [
+                      "GLEIF_GET_PARENT_INFORMATION"
+                    ]
+                  },
+                  "tool": "COMPOSIO_GET_TOOL_SCHEMAS"
+                },
+                "tool_slug": "GLEIF_GET_PARENT_INFORMATION",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_GET_REFERENCE_ITEM": {
+                "description": "Get one complete item from a selected GLEIF reference collection by its collection-specific identifier.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "item_id": {
+                      "description": "Collection-specific resource identifier.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "reference_type": {
+                      "description": "Closed reference collection selector.",
+                      "enum": [
+                        "fields",
+                        "countries",
+                        "entity_legal_forms",
+                        "official_organizational_roles",
+                        "jurisdictions",
+                        "regions",
+                        "registration_authorities",
+                        "lei_issuers",
+                        "vlei_issuers",
+                        "registration_agents"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reference_type",
+                    "item_id"
+                  ],
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_GET_REFERENCE_ITEM",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_LIST_LEI_FIELD_MODIFICATIONS": {
+                "description": "List one page of complete LEI, relationship, or reporting-exception field-history resources with optional type, XPath, and date filters.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "date": {
+                      "description": "ISO 8601 date and time at which the modification occurred.",
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "field_xpath": {
+                      "description": "CDF XPath of the changed field.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "lei": {
+                      "description": "The record's 20-character Legal Entity Identifier.",
+                      "maxLength": 20,
+                      "minLength": 20,
+                      "pattern": "^[A-Z0-9]{20}$",
+                      "type": "string"
+                    },
+                    "modification_type": {
+                      "description": "Kind of field change to return.",
+                      "enum": [
+                        "INITIAL",
+                        "INSERT",
+                        "DELETE",
+                        "UPDATE"
+                      ],
+                      "type": "string"
+                    },
+                    "next_cursor": {
+                      "description": "Opaque cursor from the preceding call. Pass it back unchanged and omit it for the first page.",
+                      "type": "string"
+                    },
+                    "page_size": {
+                      "default": 25,
+                      "description": "Maximum field modifications in this page (1-200).",
+                      "maximum": 200,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "record_type": {
+                      "description": "Record family whose changes should be returned.",
+                      "enum": [
+                        "LEI",
+                        "RR",
+                        "REPEX"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "lei"
+                  ],
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_LIST_LEI_FIELD_MODIFICATIONS",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_LIST_LEI_ISSUER_JURISDICTIONS": {
+                "description": "List one page of complete jurisdiction resources for which an LEI issuer is accredited.",
+                "hasFullSchema": false,
+                "schemaRef": {
+                  "args": {
+                    "tool_slugs": [
+                      "GLEIF_LIST_LEI_ISSUER_JURISDICTIONS"
+                    ]
+                  },
+                  "tool": "COMPOSIO_GET_TOOL_SCHEMAS"
+                },
+                "tool_slug": "GLEIF_LIST_LEI_ISSUER_JURISDICTIONS",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_LIST_REFERENCE_DATA": {
+                "description": "List one complete JSON:API page from a selected GLEIF field, code, or issuer reference collection. Use GLEIF_LIST_REGISTRATION_AGENTS for the unpaginated registration-agent collection.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "country_code": {
+                      "description": "OOR country filter; only valid for official organizational roles.",
+                      "pattern": "^[A-Z]{2}$",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "Case-insensitive OOR name filter; only valid for official organizational roles.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "next_cursor": {
+                      "description": "Opaque cursor from the preceding call. Pass it back unchanged and omit it for the first page.",
+                      "type": "string"
+                    },
+                    "page_size": {
+                      "default": 25,
+                      "description": "Maximum reference items in this page (1-200).",
+                      "maximum": 200,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "reference_type": {
+                      "description": "Closed selector for reference collections that support JSON:API pagination. Use GLEIF_LIST_REGISTRATION_AGENTS for registration agents.",
+                      "enum": [
+                        "fields",
+                        "countries",
+                        "entity_legal_forms",
+                        "official_organizational_roles",
+                        "jurisdictions",
+                        "regions",
+                        "registration_authorities",
+                        "lei_issuers",
+                        "vlei_issuers"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "reference_type"
+                  ],
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_LIST_REFERENCE_DATA",
+                "toolkit": "GLEIF"
+              },
+              "GLEIF_SEARCH_LEI_RECORDS": {
+                "description": "Search LEI records with closed, field-aware filters and sorting, returning one complete JSON:API page.",
+                "hasFullSchema": true,
+                "input_schema": {
+                  "properties": {
+                    "bic": {
+                      "description": "Legacy BIC mapping filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "conformity_flag": {
+                      "description": "Legacy conformity-flag filter.",
+                      "enum": [
+                        "CONFORMING",
+                        "NON_CONFORMING",
+                        "NOT_APPLICABLE"
+                      ],
+                      "type": "string"
+                    },
+                    "entity_category": {
+                      "description": "Legacy entity-category filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "filters": {
+                      "description": "Closed field-aware filters. Each field may appear only once.",
+                      "items": {
+                        "properties": {
+                          "field": {
+                            "description": "Closed GLEIF LEI-record field name.",
+                            "enum": [
+                              "entity.addresses",
+                              "entity.addresses.city",
+                              "entity.addresses.country",
+                              "entity.addresses.postalCode",
+                              "entity.addresses.region",
+                              "entity.associatedEntity",
+                              "bic",
+                              "entity.category",
+                              "entity.creationDate",
+                              "entity.expiration.date",
+                              "entity.expiration.reason",
+                              "entity.legalForm.other",
+                              "entity.status",
+                              "entity.subCategory",
+                              "gem",
+                              "registration.initialRegistrationDate",
+                              "isin",
+                              "registration.lastUpdateDate",
+                              "entity.legalForm",
+                              "entity.jurisdiction",
+                              "entity.legalName",
+                              "lei",
+                              "registration.managingLou",
+                              "mic",
+                              "entity.names",
+                              "registration.nextRenewalDate",
+                              "ocid",
+                              "entity.otherNames",
+                              "entity.registeredAt.other",
+                              "registration.otherValidationAuthorities.validatedAt.id",
+                              "registration.otherValidationAuthorities.validatedAs",
+                              "registration.otherValidationAuthorities.validatedAt.other",
+                              "conformityFlag",
+                              "qcc",
+                              "entity.registeredAt",
+                              "entity.registeredAs",
+                              "registration.status",
+                              "spglobal",
+                              "entity.successorEntities",
+                              "entity.transliteratedOtherNames",
+                              "registration.validatedAs",
+                              "registration.validatedAt",
+                              "registration.corroborationLevel"
+                            ],
+                            "type": "string"
+                          },
+                          "operator": {
+                            "description": "Operator supported by the selected field.",
+                            "enum": [
+                              "MATCH",
+                              "NOT_MATCH",
+                              "IN",
+                              "NOT_IN",
+                              "IN_RANGE",
+                              "GREATER_THAN",
+                              "GREATER_THAN_OR_EQUAL",
+                              "LESS_THAN",
+                              "LESS_THAN_OR_EQUAL"
+                            ],
+                            "type": "string"
+                          },
+                          "value": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
+                              }
+                            ],
+                            "description": "Scalar, set, or two-bound range value for the operator."
+                          }
+                        },
+                        "required": [
+                          "field",
+                          "operator",
+                          "value"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "full_text": {
+                      "description": "Broad text search across indexed LEI fields.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "isin": {
+                      "description": "Legacy ISIN mapping filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "legal_address_country": {
+                      "description": "Legacy legal-address country filter.",
+                      "maxLength": 2,
+                      "minLength": 2,
+                      "pattern": "^[A-Z]{2}$",
+                      "type": "string"
+                    },
+                    "legal_name": {
+                      "description": "Legacy legal-name match filter.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "lei_codes": {
+                      "description": "Legacy exact LEI-code filter.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "description": "Opaque cursor from the preceding call. Pass it back unchanged and omit it for the first page.",
+                      "type": "string"
+                    },
+                    "owned_by_lei": {
+                      "description": "Return entities reported as children of this parent LEI.",
+                      "maxLength": 20,
+                      "minLength": 20,
+                      "pattern": "^[A-Z0-9]{20}$",
+                      "type": "string"
+                    },
+                    "owns_lei": {
+                      "description": "Return the reported parent of this child LEI.",
+                      "maxLength": 20,
+                      "minLength": 20,
+                      "pattern": "^[A-Z0-9]{20}$",
+                      "type": "string"
+                    },
+                    "page_size": {
+                      "default": 25,
+                      "description": "Maximum records in this page (1-200).",
+                      "maximum": 200,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "registration_status": {
+                      "description": "Legacy registration-status filter.",
+                      "enum": [
+                        "ISSUED",
+                        "LAPSED",
+                        "ANNULLED",
+                        "DUPLICATE",
+                        "RETIRED",
+                        "PENDING_ARCHIVAL",
+                        "PENDING_TRANSFER",
+                        "MERGED"
+                      ],
+                      "type": "string"
+                    },
+                    "sort": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "direction": {
+                              "default": "ascending",
+                              "description": "Sort direction.",
+                              "enum": [
+                                "ascending",
+                                "descending"
+                              ],
+                              "title": "Direction",
+                              "type": "string"
+                            },
+                            "field": {
+                              "description": "Closed GLEIF sortable LEI-record field name.",
+                              "enum": [
+                                "entity.addresses.city",
+                                "entity.addresses.country",
+                                "entity.addresses.postalCode",
+                                "entity.addresses.region",
+                                "entity.category",
+                                "entity.creationDate",
+                                "entity.expiration.date",
+                                "entity.expiration.reason",
+                                "entity.legalForm.other",
+                                "entity.status",
+                                "entity.subCategory",
+                                "registration.initialRegistrationDate",
+                                "registration.lastUpdateDate",
+                                "entity.jurisdiction",
+                                "entity.legalName",
+                                "lei",
+                                "registration.managingLou",
+                                "registration.nextRenewalDate",
+                                "entity.otherNames",
+                                "entity.registeredAt.other",
+                                "registration.otherValidationAuthorities.validatedAt.id",
+                                "registration.otherValidationAuthorities.validatedAs",
+                                "registration.otherValidationAuthorities.validatedAt.other",
+                                "conformityFlag",
+                                "entity.registeredAs",
+                                "registration.status",
+                                "entity.transliteratedOtherNames",
+                                "registration.corroborationLevel"
+                              ],
+                              "title": "Field",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field"
+                          ],
+                          "title": "LeiSort",
+                          "type": "object"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "description": "Typed sort or the legacy provider sort expression."
+                    }
+                  },
+                  "type": "object"
+                },
+                "tool_slug": "GLEIF_SEARCH_LEI_RECORDS",
+                "toolkit": "GLEIF"
+              }
+            },
+            "toolkit_connection_statuses": [
+              {
+                "connection_details": {},
+                "description": "Search Cloudflare product documentation and retrieve guidance for migrating Pages projects to Workers.",
+                "has_active_connection": true,
+                "status_message": "Connection is active and ready to use",
+                "toolkit": "cloudflare_docs_mcp"
+              },
+              {
+                "connection_details": {},
+                "description": "GLEIF provides free public access to Legal Entity Identifier records, ownership relationships, identifier mappings, and related reference data.",
+                "has_active_connection": true,
+                "status_message": "Connection is active and ready to use",
+                "toolkit": "gleif"
+              }
+            ]
+          },
+          "error": null,
+          "log_id": "log_KSjUKo3TwJjH",
+          "result_type": "completed"
+        }
+      }
+    },
+    {
+      "id": "backend#005",
+      "method": "POST",
+      "path": "/api/v3.1/tool_router/session/trs_aNz6jRRHaMDO/execute_meta",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "arguments": {
+            "code_to_execute": "res, err = web_search(\"current air temperature Reykjavik weather observation right now\")\nprint(\"WEB_SEARCH_ERR:\", err)\nprint(\"WEB_SEARCH_RES:\", str(res)[:2000])\n",
+            "current_step": "FETCH_WEATHER",
+            "current_step_metric": "0/1 reading",
+            "session_id": "cool",
+            "thought": "Use the workbench web_search helper to check current air temperature in Reykjavik since no weather toolkit is available in Composio search results."
+          },
+          "slug": "COMPOSIO_REMOTE_WORKBENCH"
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "data": {
+            "error": "",
+            "results": "",
+            "sandbox_id_suffix": "3uvk",
+            "session": {
+              "id": "cool",
+              "instructions": "REQUIRED: Pass session_id \"cool\" in ALL subsequent meta tool calls for this workflow."
+            },
+            "stderr": "",
+            "stdout": "Helper Function Error:Bad Request Error:run_composio_tool:{'message': 'Toolkit COMPOSIO_SEARCH version 20261119_00 is retired and its tools can no longer be executed.', 'code': 4381, 'slug': 'ToolRouterV2_ToolkitRetired', 'status': 410, 'request_id': 'db766803-8320-4e5b-815f-5e130115ec76', 'suggested_fix': 'Visit docs: https://docs.composio.dev/errors/error-handling#error-4381'}\nHelper Function Error:Internal Server Error:web_search:Failed to execute COMPOSIO_SEARCH_EXA_ANSWER: {'message': 'Toolkit COMPOSIO_SEARCH version 20261119_00 is retired and its tools can no longer be executed.', 'code': 4381, 'slug': 'ToolRouterV2_ToolkitRetired', 'status': 410, 'request_id': 'db766803-8320-4e5b-815f-5e130115ec76', 'suggested_fix': 'Visit docs: https://docs.composio.dev/errors/error-handling#error-4381'}\nWEB_SEARCH_ERR: Failed to execute COMPOSIO_SEARCH_EXA_ANSWER: {'message': 'Toolkit COMPOSIO_SEARCH version 20261119_00 is retired and its tools can no longer be executed.', 'code': 4381, 'slug': 'ToolRouterV2_ToolkitRetired', 'status': 410, 'request_id': 'db766803-8320-4e5b-815f-5e130115ec76', 'suggested_fix': 'Visit docs: https://docs.composio.dev/errors/error-handling#error-4381'}\nWEB_SEARCH_RES: \n"
+          },
+          "error": null,
+          "log_id": "log_KUMwlrzrGKt1",
+          "result_type": "completed"
+        }
+      }
+    },
+    {
+      "id": "backend#006",
+      "method": "POST",
+      "path": "/api/v3.1/tool_router/session/trs_aNz6jRRHaMDO/execute_meta",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "arguments": {
+            "code_to_execute": "import urllib.request, json\n\nurls = [\n    (\"vedur\", \"https://xmlweather.vedur.is/?op_w=xml&type=obs&lang=en&view=xml&ids=1\"),\n    (\"open_meteo\", \"https://api.open-meteo.com/v1/forecast?latitude=64.1466&longitude=-21.9426&current=temperature_2m&timezone=GMT\"),\n    (\"metar\", \"https://aviationweather.gov/api/data/metar?ids=BIRK&format=json\"),\n]\n\nfor name, url in urls:\n    try:\n        req = urllib.request.Request(url, headers={\"User-Agent\": \"weather-check/1.0\"})\n        with urllib.request.urlopen(req, timeout=10) as resp:\n            body = resp.read().decode(\"utf-8\", errors=\"replace\")\n            print(f\"=== {name} ({resp.status}) ===\")\n            print(body[:1000])\n    except Exception as e:\n        print(f\"=== {name} ERROR === {e}\")\n",
+            "current_step": "FETCH_WEATHER",
+            "current_step_metric": "0/1 reading",
+            "session_id": "cool",
+            "thought": "Try fetching live Reykjavik weather observation directly from public meteorological APIs (Icelandic Met Office, Open-Meteo, Aviation Weather METAR) from the sandbox."
+          },
+          "slug": "COMPOSIO_REMOTE_WORKBENCH"
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "data": {
+            "error": "",
+            "results": "",
+            "sandbox_id_suffix": "3uvk",
+            "session": {
+              "id": "cool",
+              "instructions": "REQUIRED: Pass session_id \"cool\" in ALL subsequent meta tool calls for this workflow."
+            },
+            "stderr": "",
+            "stdout": "=== vedur (200) ===\n<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<observations><station id=\"1\"  valid=\"1\"><name>Reykjavík</name><time>2026-12-04 11:00:00</time><err></err><link><![CDATA[http://en.vedur.is/weather/observations/areas/reykjavik/#group=100&station=1]]></link><F>8</F><D>SSW</D><FX>8</FX><FG>13</FG><T>5.0</T><W></W><V></V><R>0.2</R></station></observations>\t\n\t\t\n\n=== open_meteo (200) ===\n{\"latitude\":64.139565,\"longitude\":-21.971603,\"generationtime_ms\":0.06508827209472656,\"utc_offset_seconds\":0,\"timezone\":\"GMT\",\"timezone_abbreviation\":\"GMT\",\"elevation\":7.0,\"current_units\":{\"time\":\"iso8601\",\"interval\":\"seconds\",\"temperature_2m\":\"°C\"},\"current\":{\"time\":\"2026-12-04T11:00\",\"interval\":900,\"temperature_2m\":6.1}}\n=== metar (200) ===\n[{\"icaoId\":\"BIRK\",\"receiptTime\":\"2026-12-04T11:03:21.561Z\",\"obsTime\":1796382000,\"reportTime\":\"2026-12-04T11:00:00.000Z\",\"temp\":6,\"dewp\":2,\"wdir\":180,\"wspd\":18,\"visib\":\"6+\",\"altim\":1001,\"qcField\":0,\"wxString\":\"-SHRA\",\"metarType\":\"METAR\",\"rawOb\":\"METAR BIRK 041100Z 18018KT 9999 -SHRA FEW020CB SCT040 BKN065 06/02 Q1001\",\"lat\":64.129,\"lon\":-21.941,\"elev\":12,\"name\":\"Reykjavik Arpt, HO, IS\",\"cover\":\"BKN\",\"clouds\":[{\"cover\":\"FEW\",\"base\":2000},{\"cover\":\"SCT\",\"base\":4000},{\"cover\":\"BKN\",\"base\":6500}],\"fltCat\":\"VFR\"}]\n"
+          },
+          "error": null,
+          "log_id": "log_OFSXbfIRS_ui",
+          "result_type": "completed"
+        }
+      }
+    },
+    {
+      "id": "backend#007",
+      "method": "DELETE",
+      "path": "/api/v3.1/tool_router/session/trs_aNz6jRRHaMDO",
+      "query": "",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "deleted": true,
+          "session_id": "trs_aNz6jRRHaMDO"
+        }
+      }
+    }
+  ]
+}

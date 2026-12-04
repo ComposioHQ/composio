@@ -1,0 +1,1104 @@
+{
+  "format": 1,
+  "origin": "https://staging-backend.composio.dev",
+  "recordedAt": "2026-12-04T11:10:42.803Z",
+  "meta": {
+    "batchId": "2026-12-04-live-gemini",
+    "case": "named-app-search-disabled",
+    "rowId": "named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1"
+  },
+  "interactions": [
+    {
+      "id": "backend#000",
+      "method": "GET",
+      "path": "/api/v3.1/connected_accounts",
+      "query": "user_ids=first-task-f435b12948907573b92b",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "current_page": 1,
+          "items": [],
+          "next_cursor": null,
+          "total_items": 0,
+          "total_pages": 0
+        }
+      }
+    },
+    {
+      "id": "backend#001",
+      "method": "POST",
+      "path": "/api/v3.1/tool_router/session",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "manage_connections": {
+            "enable": true
+          },
+          "toolkits": {
+            "enable": [
+              "hackernews"
+            ]
+          },
+          "user_id": "first-task-f435b12948907573b92b"
+        }
+      },
+      "status": 201,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "config": {
+            "execute": {
+              "enable_multi_execute": true
+            },
+            "instant": {
+              "return_instant_charge": false,
+              "return_prices_in_search": false
+            },
+            "manage_connections": {
+              "enable_connection_removal": true,
+              "enable_wait_for_connections": false,
+              "enabled": true
+            },
+            "multi_account": {
+              "enable": false,
+              "require_explicit_selection": false
+            },
+            "preload": {
+              "tools": []
+            },
+            "search": {
+              "enable": true
+            },
+            "toolkits": {
+              "enabled": [
+                "hackernews"
+              ]
+            },
+            "user_id": "first-task-f435b12948907573b92b",
+            "workbench": {
+              "enable": true,
+              "proxy_execution_enabled": true,
+              "sandbox_size": "standard",
+              "tool_execution_enabled": true
+            }
+          },
+          "config_version": 1,
+          "experimental": {
+            "assistive_prompt": "When you choose to use Composio ToolRouter, use its meta-tools to search for external app tools and execute them.\n\n- Before calling any ToolRouter execution tools, call COMPOSIO_SEARCH_TOOLS. Use its plan/tools, review pitfalls, then come up with your own step-by-step plan before executing.\n- If auth is needed, call COMPOSIO_MANAGE_CONNECTIONS and continue once the connection is active.\n- Use COMPOSIO_MULTI_EXECUTE_TOOL for simple **independent** tasks (no ordering/output dependencies), ensuring each tool call is logically independent and includes a properly formed `arguments` field matching the tool schema\n- Use COMPOSIO_REMOTE_WORKBENCH only for large data (100+ items) or bulk operations.\n- Clarification: COMPOSIO_REMOTE_WORKBENCH runs in an isolated remote environment with its own filesystem, accessible only via `remote_bash` / `remote_workbench` tools.\n- Always paginate list/search via nextPageToken/cursor until the request is satisfied; avoid partial results when “all/complete” is requested.\n- Never invent tool slugs/args/schemas or pass placeholders—resolve real values via other tool calls (or ask) and strictly follow the input schema; never hallucinate tool outputs (state what you tried and what’s missing).\n- On failures, retry, try alternate tools or simpler queries, and ask a focused question if truly blocked.\n- Ensure to use the correct timezone when formatting dates and scheduling."
+          },
+          "mcp": {
+            "type": "http",
+            "url": "https://staging-backend.composio.dev/tool_router/trs_ULPgTbkljyV2/mcp"
+          },
+          "session_id": "trs_ULPgTbkljyV2",
+          "tool_router_tools": [
+            "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "COMPOSIO_SEARCH_TOOLS",
+            "COMPOSIO_GET_TOOL_SCHEMAS",
+            "COMPOSIO_REMOTE_WORKBENCH",
+            "COMPOSIO_REMOTE_BASH_TOOL",
+            "COMPOSIO_MANAGE_CONNECTIONS"
+          ],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "backend#002",
+      "method": "PATCH",
+      "path": "/api/v3.1/tool_router/session/trs_ULPgTbkljyV2",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "search": {
+            "enable": false
+          }
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "config": {
+            "execute": {
+              "enable_multi_execute": true
+            },
+            "instant": {
+              "return_instant_charge": false,
+              "return_prices_in_search": false
+            },
+            "manage_connections": {
+              "enable_connection_removal": true,
+              "enable_wait_for_connections": false,
+              "enabled": true
+            },
+            "multi_account": {
+              "enable": false,
+              "require_explicit_selection": false
+            },
+            "preload": {
+              "tools": []
+            },
+            "search": {
+              "enable": false
+            },
+            "toolkits": {
+              "enabled": [
+                "hackernews"
+              ]
+            },
+            "user_id": "first-task-f435b12948907573b92b",
+            "workbench": {
+              "enable": true,
+              "proxy_execution_enabled": true,
+              "sandbox_size": "standard",
+              "tool_execution_enabled": true
+            }
+          },
+          "config_version": 2,
+          "mcp": {
+            "type": "http",
+            "url": "https://staging-backend.composio.dev/tool_router/trs_ULPgTbkljyV2/mcp"
+          },
+          "session_id": "trs_ULPgTbkljyV2",
+          "tool_router_tools": [
+            "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "COMPOSIO_REMOTE_WORKBENCH",
+            "COMPOSIO_REMOTE_BASH_TOOL",
+            "COMPOSIO_MANAGE_CONNECTIONS"
+          ],
+          "warnings": []
+        }
+      }
+    },
+    {
+      "id": "backend#003",
+      "method": "GET",
+      "path": "/api/v3.1/tool_router/session/trs_ULPgTbkljyV2/tools",
+      "query": "limit=500",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "current_page": 1,
+          "items": [
+            {
+              "available_versions": [
+                "00000000_00"
+              ],
+              "deprecated": {
+                "available_versions": [
+                  "00000000_00"
+                ],
+                "displayName": "manage_connections",
+                "is_deprecated": false,
+                "toolkit": {
+                  "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png"
+                },
+                "version": "00000000_00"
+              },
+              "description": "\nCreate or manage connections to user's apps. Returns a branded authentication link that works for OAuth, API keys, and all other auth types.\n\nCall policy:\n- Use this tool only with valid toolkit slugs already known in this session; never invent names.\n- NEVER execute any toolkit tool without an ACTIVE connection.\n- Executing a tool without an active connection will fail with a connection error — when that happens, use this tool to connect and retry.\n\nTool Behavior:\n- If a connection is Active, the tool returns the connection details. Always use this to verify connection status and fetch metadata.\n- If a connection is not Active, returns a authentication link (redirect_url) to create new connection.\n- If reinitiate_all is true, the tool forces reconnections for all toolkits, even if they already have active connections.\n\nWorkflow after initiating connection:\n- Always show the returned redirect_url as a FORMATTED MARKDOWN LINK in your final response for this turn as intermediate messages may be hidden or summarized by the chat interface, so the user may not see the link there. Ask the user to click on the link to finish authentication and reply when done.\n- After the user replies, use COMPOSIO_MANAGE_CONNECTIONS to verify that the connection they just authorized is active.\n- Begin executing tools only after the connection for that toolkit is confirmed Active.\n    ",
+              "input_parameters": {
+                "properties": {
+                  "reinitiate_all": {
+                    "default": false,
+                    "description": "Force reconnection for all listed toolkits, even if active connections already exist. Use when credentials may be stale, you need fresh credentials/settings, or you are troubleshooting connection issues. This replaces existing active connections with new auth-link flows. Default false.",
+                    "title": "Reinitiate All",
+                    "type": "boolean"
+                  },
+                  "toolkits": {
+                    "description": "Toolkit slugs to check or connect. Must be valid toolkit slugs; never invent. Missing connections initiate auth. Examples: ['gmail', 'github', 'slack', 'googlesheets', 'outlook'].",
+                    "items": {
+                      "properties": {},
+                      "type": "string"
+                    },
+                    "title": "Toolkits",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "toolkits"
+                ],
+                "title": "ManageConnectionsRequest",
+                "type": "object"
+              },
+              "is_deprecated": false,
+              "name": "manage_connections",
+              "no_auth": true,
+              "output_parameters": {
+                "properties": {
+                  "data": {
+                    "additionalProperties": false,
+                    "description": "Data from the action execution",
+                    "properties": {
+                      "message": {
+                        "description": "Overall status message",
+                        "title": "Message",
+                        "type": "string"
+                      },
+                      "results": {
+                        "additionalProperties": {
+                          "description": "Result for a single toolkit connection attempt",
+                          "properties": {
+                            "account_type": {
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "PRIVATE",
+                                    "SHARED"
+                                  ],
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Sharing model for the connected account. PRIVATE is owner-only; SHARED is reachable only when explicitly pinned to the session.",
+                              "title": "Account Type"
+                            },
+                            "auth_config_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Auth config ID when a new auth config is created or used",
+                              "title": "Auth Config Id"
+                            },
+                            "connected_account_id": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Connected account ID if available",
+                              "title": "Connected Account Id"
+                            },
+                            "created_at": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Creation time (ISO 8601) for the connection if available",
+                              "title": "Created At"
+                            },
+                            "current_user_info": {
+                              "additionalProperties": true,
+                              "default": null,
+                              "description": "Information about the currently connected user (email, name, etc.)",
+                              "nullable": true,
+                              "title": "Current User Info",
+                              "type": "object"
+                            },
+                            "error_message": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Error message if status is 'failed'",
+                              "title": "Error Message"
+                            },
+                            "has_active_connection": {
+                              "description": "Whether an active connection exists",
+                              "title": "Has Active Connection",
+                              "type": "boolean"
+                            },
+                            "instruction": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Instructions for user if status is 'initiated'",
+                              "title": "Instruction"
+                            },
+                            "redirect_url": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Authentication link URL if status is 'initiated'. Always show this as a formatted markdown link to the user.",
+                              "title": "Redirect Url"
+                            },
+                            "status": {
+                              "description": "Status of the connection attempt",
+                              "enum": [
+                                "active",
+                                "initiated",
+                                "failed"
+                              ],
+                              "title": "Status",
+                              "type": "string"
+                            },
+                            "toolkit": {
+                              "description": "Name of the toolkit",
+                              "title": "Toolkit",
+                              "type": "string"
+                            },
+                            "was_reinitiated": {
+                              "anyOf": [
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null,
+                              "description": "Whether this connection was reinitiated (vs newly created)",
+                              "title": "Was Reinitiated"
+                            }
+                          },
+                          "required": [
+                            "toolkit",
+                            "status"
+                          ],
+                          "title": "ToolkitConnectionResult",
+                          "type": "object"
+                        },
+                        "description": "Connection results for each toolkit",
+                        "title": "Results",
+                        "type": "object"
+                      },
+                      "session": {
+                        "additionalProperties": false,
+                        "description": "Session info echoed back to reinforce reuse: { id: string, instructions: string }",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "instructions"
+                        ],
+                        "title": "Session",
+                        "type": "object"
+                      },
+                      "summary": {
+                        "additionalProperties": false,
+                        "description": "Summary of results by status type",
+                        "properties": {
+                          "active_connections": {
+                            "type": "integer"
+                          },
+                          "failed_connections": {
+                            "type": "integer"
+                          },
+                          "initiated_connections": {
+                            "type": "integer"
+                          },
+                          "total_toolkits": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [],
+                        "title": "Summary",
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "message",
+                      "results"
+                    ],
+                    "title": "Data",
+                    "type": "object"
+                  },
+                  "error": {
+                    "default": null,
+                    "description": "Error if any occurred during the execution of the action",
+                    "nullable": true,
+                    "title": "Error",
+                    "type": "string"
+                  },
+                  "successful": {
+                    "description": "Whether or not the action execution was successful or not",
+                    "title": "Successful",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "data",
+                  "successful"
+                ],
+                "title": "ManageConnectionResponseWrapper",
+                "type": "object"
+              },
+              "scope_requirements": null,
+              "scopes": [],
+              "slug": "COMPOSIO_MANAGE_CONNECTIONS",
+              "tags": [
+                "openWorldHint",
+                "destructiveHint"
+              ],
+              "toolkit": {
+                "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png",
+                "name": "composio",
+                "slug": "COMPOSIO"
+              },
+              "version": "00000000_00"
+            },
+            {
+              "available_versions": [
+                "00000000_00"
+              ],
+              "deprecated": {
+                "available_versions": [
+                  "00000000_00"
+                ],
+                "displayName": "multi_execute_tool",
+                "is_deprecated": false,
+                "toolkit": {
+                  "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png"
+                },
+                "version": "00000000_00"
+              },
+              "description": "\n  Fast and parallel tool executor for tools known in this session. Use this tool to execute up to 50 tools in parallel across apps only when they're logically independent (no ordering/output dependencies). Response contains structured outputs ready for immediate analysis - avoid reprocessing them via remote bash/workbench tools.\n\nPrerequisites:\n- Always use valid tool slugs and their arguments. NEVER invent tool slugs or argument fields. ALWAYS pass STRICTLY schema-compliant arguments with each tool execution.\n- Ensure an ACTIVE connection exists for the toolkits that are going to be executed. If none exists, MUST initiate one via COMPOSIO_MANAGE_CONNECTIONS before execution.\n- Only batch tools that are logically independent - no ordering, no output-to-input dependencies, and no intra-call chaining (tools in one call can't use each other's outputs). DO NOT pass dummy or placeholder inputs; always resolve required inputs using appropriate tools first.\n\nUsage guidelines:\n- Prefer parallel execution: group independent tools into a single multi-execute call where possible.\n- Predictively set sync_response_to_workbench=true if the response may be large or needed for later scripting. It still shows response inline; if the actual response data turns out small and easy to handle, keep everything inline and SKIP workbench usage.\n- Responses contain structured outputs for each tool. RULE: Small data - process yourself inline; large data - process in the workbench.\n- ALWAYS include inline references/links to sources in MARKDOWN format directly next to the relevant text. Eg provide slack thread links alongside with summary, render document links instead of raw IDs.\n\nRestrictions: Some tools or toolkits may be disabled in this environment. If the response indicates a restriction, inform the user and STOP execution immediately. Do NOT attempt workarounds or speculative actions.\n\n\n",
+              "input_parameters": {
+                "properties": {
+                  "current_step": {
+                    "description": "Short enum for current step of the workflow execution. Eg FETCHING_EMAILS, GENERATING_REPLIES. Always include to keep execution aligned with the workflow.",
+                    "title": "Current Step",
+                    "type": "string"
+                  },
+                  "current_step_metric": {
+                    "description": "Progress metrics for the current step - use to track how far execution has advanced. Format as a string \"done/total units\" - example \"10/100 emails\", \"0/n messages\", \"3/10 pages\".",
+                    "title": "Current Step Metric",
+                    "type": "string"
+                  },
+                  "sync_response_to_workbench": {
+                    "description": "Predictively set true when the response may be large or needed for later scripting. Saves the full response to the workbench while returning an inline preview. If the result is small, keep it inline. Default false.",
+                    "title": "Sync Response To Workbench",
+                    "type": "boolean"
+                  },
+                  "thought": {
+                    "description": "One-sentence, concise, high-level rationale (no step-by-step).",
+                    "title": "Thought",
+                    "type": "string"
+                  },
+                  "tools": {
+                    "description": "List of logically independent tools to execute in parallel.",
+                    "items": {
+                      "properties": {
+                        "arguments": {
+                          "additionalProperties": true,
+                          "description": "The arguments to pass to the tool. Use exact field names and types; do not diverge from the tool's argument schema.",
+                          "examples": [
+                            {
+                              "body": "This is a test",
+                              "subject": "Hello",
+                              "to": "<redacted:email>"
+                            },
+                            {
+                              "channel": "#general",
+                              "text": "Hello from Composio!"
+                            },
+                            {
+                              "body": "Description of the issue",
+                              "labels": [
+                                "bug"
+                              ],
+                              "title": "Bug Report"
+                            }
+                          ],
+                          "title": "Arguments",
+                          "type": "object"
+                        },
+                        "tool_slug": {
+                          "description": "The slug of the tool to execute — must be a valid tool slug; never invent.",
+                          "examples": [
+                            "GMAIL_SEND_EMAIL",
+                            "SLACK_SEND_MESSAGE",
+                            "GITHUB_CREATE_AN_ISSUE"
+                          ],
+                          "minLength": 1,
+                          "title": "Tool Slug",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "tool_slug",
+                        "arguments"
+                      ],
+                      "title": "MultiExecuteToolItem",
+                      "type": "object"
+                    },
+                    "maxItems": 50,
+                    "minItems": 1,
+                    "title": "Tools",
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "tools",
+                  "sync_response_to_workbench"
+                ],
+                "title": "MultiExecuteToolRequest",
+                "type": "object"
+              },
+              "is_deprecated": false,
+              "name": "multi_execute_tool",
+              "no_auth": true,
+              "output_parameters": {
+                "properties": {
+                  "data": {
+                    "additionalProperties": false,
+                    "description": "Data from the action execution",
+                    "properties": {
+                      "error_count": {
+                        "description": "Number of failed tool executions",
+                        "title": "Error Count",
+                        "type": "integer"
+                      },
+                      "next_steps": {
+                        "default": null,
+                        "description": "Next steps for the caller",
+                        "nullable": true,
+                        "title": "Next Steps",
+                        "type": "string"
+                      },
+                      "remote_file_info": {
+                        "additionalProperties": true,
+                        "default": null,
+                        "description": "Information about the complete response saved to a remote file when response is too large or when sync_response_to_workbench is true",
+                        "nullable": true,
+                        "title": "Remote File Info",
+                        "type": "object"
+                      },
+                      "results": {
+                        "description": "List of responses from executing the tools. Order matches the input order.",
+                        "examples": [
+                          [
+                            {
+                              "error": null,
+                              "index": 0,
+                              "response": {
+                                "data": {
+                                  "response": {
+                                    "data": {
+                                      "id": "123",
+                                      "title": "Issue created",
+                                      "url": "https://github.com/org/repo/issues/123"
+                                    }
+                                  }
+                                },
+                                "error": null,
+                                "log_id": "log_XYZ789",
+                                "successful": true
+                              },
+                              "tool_slug": "GITHUB_CREATE_AN_ISSUE"
+                            },
+                            {
+                              "error": "No active connected account found for toolkit: gmail",
+                              "index": 1,
+                              "response": null,
+                              "tool_slug": "GMAIL_SEND_EMAIL"
+                            }
+                          ]
+                        ],
+                        "items": {
+                          "properties": {
+                            "error": {
+                              "default": null,
+                              "description": "Error message if the tool execution failed",
+                              "nullable": true,
+                              "title": "Error",
+                              "type": "string"
+                            },
+                            "index": {
+                              "description": "Original index of the tool in the request",
+                              "title": "Index",
+                              "type": "integer"
+                            },
+                            "response": {
+                              "additionalProperties": true,
+                              "default": null,
+                              "description": "The response from executing the tool if successful",
+                              "nullable": true,
+                              "title": "Response",
+                              "type": "object"
+                            },
+                            "tool_slug": {
+                              "description": "The slug of the tool that was executed",
+                              "title": "Tool Slug",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "tool_slug",
+                            "index"
+                          ],
+                          "title": "MultiExecuteToolItemResponse",
+                          "type": "object"
+                        },
+                        "title": "Results",
+                        "type": "array"
+                      },
+                      "session": {
+                        "additionalProperties": false,
+                        "default": null,
+                        "description": "Session info echoed back to reinforce reuse: { id: string, instructions: string }",
+                        "nullable": true,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "type": "string"
+                          }
+                        },
+                        "title": "Session",
+                        "type": "object"
+                      },
+                      "success_count": {
+                        "description": "Number of successful tool executions",
+                        "title": "Success Count",
+                        "type": "integer"
+                      },
+                      "total_count": {
+                        "description": "Total number of tools executed",
+                        "title": "Total Count",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "results",
+                      "total_count",
+                      "success_count",
+                      "error_count"
+                    ],
+                    "title": "Data",
+                    "type": "object"
+                  },
+                  "error": {
+                    "default": null,
+                    "description": "Error if any occurred during the execution of the action",
+                    "nullable": true,
+                    "title": "Error",
+                    "type": "string"
+                  },
+                  "successful": {
+                    "description": "Whether or not the action execution was successful or not",
+                    "title": "Successful",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "data",
+                  "successful"
+                ],
+                "title": "MultiExecuteActionResponseWrapper",
+                "type": "object"
+              },
+              "scope_requirements": null,
+              "scopes": [],
+              "slug": "COMPOSIO_MULTI_EXECUTE_TOOL",
+              "tags": [
+                "openWorldHint",
+                "destructiveHint",
+                "important"
+              ],
+              "toolkit": {
+                "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png",
+                "name": "composio",
+                "slug": "COMPOSIO"
+              },
+              "version": "00000000_00"
+            },
+            {
+              "available_versions": [
+                "00000000_00"
+              ],
+              "deprecated": {
+                "available_versions": [
+                  "00000000_00"
+                ],
+                "displayName": "remote_bash_tool",
+                "is_deprecated": false,
+                "toolkit": {
+                  "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png"
+                },
+                "version": "00000000_00"
+              },
+              "description": "\n  Execute bash commands in a REMOTE sandbox for file operations, data processing, and system tasks. Essential for handling large tool responses saved to remote files. **Hard 3-minute (180s) execution limit** — break large tasks into smaller commands.\n  PRIMARY USE CASES:\n- Process large tool responses saved by COMPOSIO_MULTI_EXECUTE_TOOL to remote sandbox\n- File system operations, extract specific information from JSON with shell tools like jq, awk, sed, grep, etc.\n- Commands run from <home> directory by default\n    ",
+              "input_parameters": {
+                "properties": {
+                  "command": {
+                    "description": "The bash command to execute. **Hard 3-minute (180s) execution limit** — break large tasks into smaller commands.",
+                    "title": "Command",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "command"
+                ],
+                "title": "RemoteBashToolInput",
+                "type": "object"
+              },
+              "is_deprecated": false,
+              "name": "remote_bash_tool",
+              "no_auth": true,
+              "output_parameters": {
+                "properties": {
+                  "data": {
+                    "additionalProperties": false,
+                    "description": "Data from the action execution",
+                    "properties": {
+                      "sandbox_id_suffix": {
+                        "description": "Last 4 digits of the sandbox ID for easier reference",
+                        "title": "Sandbox ID Suffix",
+                        "type": "string"
+                      },
+                      "session": {
+                        "additionalProperties": false,
+                        "description": "Session info echoed back to reinforce reuse: { id: string, instructions: string }",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "instructions"
+                        ],
+                        "title": "Session",
+                        "type": "object"
+                      },
+                      "stderr": {
+                        "description": "The standard error output from the command, possibly truncated for brevity.",
+                        "title": "Stderr",
+                        "type": "string"
+                      },
+                      "stderrLines": {
+                        "description": "Total number of lines in original stderr, even if truncated",
+                        "title": "Stderr Lines",
+                        "type": "integer"
+                      },
+                      "stderr_file_path": {
+                        "description": "Path to file containing full stderr if output was truncated",
+                        "title": "Stderr File Path",
+                        "type": "string"
+                      },
+                      "stdout": {
+                        "description": "The standard output from the command, possibly truncated for brevity.",
+                        "title": "Stdout",
+                        "type": "string"
+                      },
+                      "stdoutLines": {
+                        "description": "Total number of lines in original stdout, even if truncated",
+                        "title": "Stdout Lines",
+                        "type": "integer"
+                      },
+                      "stdout_file_path": {
+                        "description": "Path to file containing full stdout if output was truncated",
+                        "title": "Stdout File Path",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "stdout",
+                      "stdoutLines",
+                      "stderr",
+                      "stderrLines"
+                    ],
+                    "title": "Data",
+                    "type": "object"
+                  },
+                  "error": {
+                    "default": null,
+                    "description": "Error if any occurred during the execution of the action",
+                    "nullable": true,
+                    "title": "Error",
+                    "type": "string"
+                  },
+                  "successful": {
+                    "description": "Whether or not the action execution was successful or not",
+                    "title": "Successful",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "data",
+                  "successful"
+                ],
+                "title": "RemoteBashToolOutputWrapper",
+                "type": "object"
+              },
+              "scope_requirements": null,
+              "scopes": [],
+              "slug": "COMPOSIO_REMOTE_BASH_TOOL",
+              "tags": [
+                "destructiveHint",
+                "openWorldHint"
+              ],
+              "toolkit": {
+                "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png",
+                "name": "composio",
+                "slug": "COMPOSIO"
+              },
+              "version": "00000000_00"
+            },
+            {
+              "available_versions": [
+                "00000000_00"
+              ],
+              "deprecated": {
+                "available_versions": [
+                  "00000000_00"
+                ],
+                "displayName": "remote_workbench",
+                "is_deprecated": false,
+                "toolkit": {
+                  "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png"
+                },
+                "version": "00000000_00"
+              },
+              "description": "\nUse this persistent Jupyter sandbox only for **remote files** or scripted **bulk tool executions**. Do not use it for inline data, quick parsing or summaries, or basic math.\n\nUSE IT TO\n- Parse or analyze tool outputs saved by COMPOSIO_MULTI_EXECUTE_TOOL, script multi-tool chains, or run known Composio tools in bulk.\n- Call APIs via proxy_execute when no Composio tool exists for that API.\n\n\nOUTPUTS\n- Returns compact results; long outputs become artifacts under `/mnt/files/.composio/output` (cloud-backed and persistent across sandbox restarts).\n\nRULES\n1. Work stepwise. State persists across cells, including variables, functions, imports, and files. Save resumable checkpoints to `/mnt/files/` and call this tool again for the next step.\n2. Top-level cells cannot use `return`; end with `output` or `print(output)`.\n3. Each cell has a hard 180-second limit. Use `ThreadPoolExecutor` for bulk operations and split large data into batches across cells.\n4. Schema safety: Never assume the response schema for run_composio_tool if not known already from previous tools. To inspect schema, either run a simple request **outside** the workbench or use invoke_llm helper.\n5. Use `invoke_llm` for summaries, analysis, or field extraction instead of ad hoc filtering.\n6. Avoid Meta Loops: Do not use run_composio_tool to call COMPOSIO_* meta tools. Only use it for app tools.\n7. Paginate until no `next_page_token` or cursor remains. Parallelize when page numbers are supported.\n8. Never hardcode data; load it from files or tool responses and iterate to build outputs.\n9. For user-downloadable files, process heavy I/O in `/tmp/` or `<home>/`, copy final outputs to `/mnt/files/`, then call `get_mount_file_url`. Never expose raw sandbox paths.\n\n\nENVIRONMENT & PRELOADED HELPERS\n- Home: `<home>`. Do not import or redeclare these helpers:\n    - `run_composio_tool(tool_slug: str, arguments: dict) -> tuple[Dict[str, Any], str]`: Execute a known Composio **app** tool in loops, parallel, or bulk. Use an exact known name and schema. Results have top-level \"data\" and may be nested.\n    - `invoke_llm(query: str, reasoning_effort: Optional[Literal[\"low\",\"medium\",\"high\"]] = None) -> tuple[str, str]`: Run semantic tasks with at most 200k characters. reasoning_effort is an optional hint passed to the model (some models ignore it); omit it unless a task clearly needs \"high\" reasoning. Define the exact output JSON schema and batch items into small groups. Use f-strings or concatenation to preserve literal braces; with str.format, escape them as {{ }}.\n    - `proxy_execute(method: Literal[\"GET\",\"POST\",\"PUT\",\"DELETE\",\"PATCH\"], endpoint, toolkit, query_params=None, body=None, headers=None) -> tuple[Any, str]`: Call a toolkit API directly when no Composio tool exists. Only one toolkit can be invoked per workbench call.\n    - `web_search(query: str) -> tuple[str, str]`: Search the web for information.\n    - `smart_file_extract(sandbox_file_path: str, show_preview: bool = True) -> tuple[str, str]`: Extracts text from files in the sandbox (e.g., PDF, image).\n    - `get_mount_file_url(file_path: str) -> tuple[str, str]`: Generate a shareable URL for a file in /mnt/files/. This is a remote FUSE mount: do heavy I/O in /tmp/ or <home>/, then copy the final file.\n- All helpers return `(result, error)`; always check `error` before using `result`.\n- Parse responses defensively: inspect keys while narrowing because data can be nested.\n- For bulk calls, use `ThreadPoolExecutor` and set concurrency so the cell finishes within 180 seconds.\n\n",
+              "input_parameters": {
+                "description": "Remote Workbench - Run Python in a persistent remote sandbox for remote artifacts or scripted Composio tool calls. Avoid when needed data is already inline.",
+                "properties": {
+                  "code_to_execute": {
+                    "description": "Python to run inside the persistent **remote Jupyter sandbox**. State (imports, variables, files) is preserved across executions. Keep code concise. Avoid unnecessary comments. **Hard 3-minute (180s) execution limit** — break large tasks into smaller cells.",
+                    "examples": [
+                      "import json, glob\npaths = glob.glob(file_path)\n...",
+                      "result, error = run_composio_tool(tool_slug='SLACK_SEARCH_MESSAGES', arguments={'query': 'Rube'})\nif error:\n    print(error)\nelse:\n    messages = result.get('data', {}).get('messages', [])"
+                    ],
+                    "title": "Code To Execute",
+                    "type": "string"
+                  },
+                  "current_step": {
+                    "description": "Short enum for current step of the workflow execution. Eg FETCHING_EMAILS, GENERATING_REPLIES. Always include to keep execution aligned with the workflow.",
+                    "title": "Current Step",
+                    "type": "string"
+                  },
+                  "current_step_metric": {
+                    "description": "Progress metrics for the current step - use to track how far execution has advanced. Format as a string \"done/total units\" - example \"10/100 emails\", \"0/n messages\", \"3/10 pages\".",
+                    "title": "Current Step Metric",
+                    "type": "string"
+                  },
+                  "thought": {
+                    "description": "Brief objective for this step.",
+                    "title": "Thought",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code_to_execute"
+                ],
+                "title": "RemoteWorkbenchRequest",
+                "type": "object"
+              },
+              "is_deprecated": false,
+              "name": "remote_workbench",
+              "no_auth": true,
+              "output_parameters": {
+                "properties": {
+                  "data": {
+                    "additionalProperties": false,
+                    "description": "Data from the action execution",
+                    "properties": {
+                      "error": {
+                        "default": "",
+                        "description": "Error message if any",
+                        "title": "Error",
+                        "type": "string"
+                      },
+                      "results": {
+                        "description": "The results of the code execution",
+                        "title": "Results",
+                        "type": "string"
+                      },
+                      "results_file_path": {
+                        "description": "Path to file containing full results if output was truncated",
+                        "title": "Results File Path",
+                        "type": "string"
+                      },
+                      "sandbox_id_suffix": {
+                        "description": "Last 4 digits of the sandbox ID for easier reference",
+                        "title": "Sandbox ID Suffix",
+                        "type": "string"
+                      },
+                      "session": {
+                        "additionalProperties": false,
+                        "description": "Session info echoed back to reinforce reuse: { id: string, instructions: string }",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "instructions": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "instructions"
+                        ],
+                        "title": "Session",
+                        "type": "object"
+                      },
+                      "stderr": {
+                        "description": "The standard error output from the command",
+                        "title": "Stderr",
+                        "type": "string"
+                      },
+                      "stderr_file_path": {
+                        "description": "Path to file containing full stderr if output was truncated",
+                        "title": "Stderr File Path",
+                        "type": "string"
+                      },
+                      "stdout": {
+                        "description": "The standard output from the command",
+                        "title": "Stdout",
+                        "type": "string"
+                      },
+                      "stdout_file_path": {
+                        "description": "Path to file containing full stdout if output was truncated",
+                        "title": "Stdout File Path",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "results",
+                      "stdout",
+                      "stderr"
+                    ],
+                    "title": "Data",
+                    "type": "object"
+                  },
+                  "error": {
+                    "default": null,
+                    "description": "Error if any occurred during the execution of the action",
+                    "nullable": true,
+                    "title": "Error",
+                    "type": "string"
+                  },
+                  "successful": {
+                    "description": "Whether or not the action execution was successful or not",
+                    "title": "Successful",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "data",
+                  "successful"
+                ],
+                "title": "RemoteWorkbenchResponseWrapper",
+                "type": "object"
+              },
+              "scope_requirements": null,
+              "scopes": [],
+              "slug": "COMPOSIO_REMOTE_WORKBENCH",
+              "tags": [
+                "destructiveHint",
+                "openWorldHint"
+              ],
+              "toolkit": {
+                "logo": "https://cdn.jsdelivr.net/gh/ComposioHQ/open-logos@master/composio-logo.png",
+                "name": "composio",
+                "slug": "COMPOSIO"
+              },
+              "version": "00000000_00"
+            }
+          ],
+          "next_cursor": null,
+          "total_items": 4,
+          "total_pages": 1
+        }
+      }
+    },
+    {
+      "id": "backend#004",
+      "method": "POST",
+      "path": "/api/v3.1/tool_router/session/trs_ULPgTbkljyV2/execute_meta",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "arguments": {
+            "command": "curl -s https://hacker-news.firebaseio.com/v0/item/8863.json"
+          },
+          "slug": "COMPOSIO_REMOTE_BASH_TOOL"
+        }
+      },
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "data": {
+            "sandbox_id_suffix": "66my",
+            "stderr": "",
+            "stderrLines": 0,
+            "stdout": "{\"by\":\"dhouston\",\"descendants\":71,\"id\":8863,\"kids\":[9224,8917,8884,8887,8952,8869,8873,8958,8940,8908,9005,9671,9067,9055,8865,8881,8872,8955,10403,8903,8928,9125,8998,8901,8902,8907,8894,8870,8878,8980,8934,8943,8876],\"score\":104,\"time\":1175714200,\"title\":\"My YC app: Dropbox - Throw away your USB drive\",\"type\":\"story\",\"url\":\"http://www.getdropbox.com/u/2/screencast.html\"}",
+            "stdoutLines": 1
+          },
+          "error": null,
+          "log_id": "log_V_ipxaLrgMf6",
+          "result_type": "completed"
+        }
+      }
+    },
+    {
+      "id": "backend#005",
+      "method": "DELETE",
+      "path": "/api/v3.1/tool_router/session/trs_ULPgTbkljyV2",
+      "query": "",
+      "requestBody": null,
+      "status": 200,
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "responseBody": {
+        "json": {
+          "deleted": true,
+          "session_id": "trs_ULPgTbkljyV2"
+        }
+      }
+    }
+  ]
+}
