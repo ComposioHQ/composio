@@ -1,0 +1,46 @@
+{
+  "rowId": "cli-execute-by-slug__staging__cli-direct__no-model__t1",
+  "batchId": "2026-12-04-live-cli-2",
+  "mode": "live",
+  "repoSha": "7d125a87ec7fa56123d80face203784d782b934d",
+  "case": {
+    "id": "cli-execute-by-slug",
+    "title": "Fetch Hacker News item 8863",
+    "sourceHash": "7d868d843b8855dc",
+    "session": {
+      "toolkits": null,
+      "search": true
+    }
+  },
+  "surface": {
+    "kind": "cli-direct"
+  },
+  "model": null,
+  "sessionTools": [],
+  "artifacts": {
+    "cliReleaseTag": "@composio/cli@0.6.5",
+    "cliVersion": "0.6.5",
+    "cliInstallCommand": "curl -fsSL https://composio.dev/install | COMPOSIO_INSTALL_PLUGINS=0 sh -s -- @composio/cli@0.6.5",
+    "cliBinaryMatchesRelease": "true",
+    "homeLayoutOf": "claude"
+  },
+  "trace": {
+    "events": [
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "execute-by-slug-1",
+        "name": "shell",
+        "arguments": {
+          "command": "composio execute HACKERNEWS_GET_ITEM --data '{\"id\":8863}'"
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "…8928,\n      9125,\n      8998,\n      8901,\n      8902,\n      8907,\n      8894,\n      8870,\n      8878,\n      8980,\n      8934,\n      8943,\n      8876\n    ],\n    \"score\": 104,\n    \"time\": 1175714200,\n    \"title\": \"My YC app: Dropbox - Throw away your USB drive\",\n    \"type\": \"story\",\n    \"url\": \"http://www.getdropbox.com/u/2/screencast.html\"\n  },\n  \"error\": null,\n  \"logId\": \"log_iONrJNDAl-CZ\"\n}",
+        "resultBytes": 753,
+        "ms": 2728
+      }
+    ]
+  },
+  "verdict": null
+}

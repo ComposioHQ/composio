@@ -1,0 +1,178 @@
+{
+  "rowId": "named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1",
+  "batchId": "2026-12-03-live",
+  "mode": "record",
+  "repoSha": "fd90a9f0f77a4f3a67bb4a59d75081507762d24c",
+  "case": {
+    "id": "named-app-search-disabled",
+    "title": "The named-app request with search disabled",
+    "sourceHash": "7fd2a2883a68b0ff",
+    "session": {
+      "toolkits": [
+        "hackernews"
+      ],
+      "search": false
+    }
+  },
+  "surface": {
+    "kind": "sdk",
+    "entryPoint": "typescript"
+  },
+  "model": {
+    "label": "gemini-4-neon",
+    "id": "gemini-4-neon"
+  },
+  "sessionTools": [
+    "COMPOSIO_MANAGE_CONNECTIONS",
+    "COMPOSIO_MULTI_EXECUTE_TOOL",
+    "COMPOSIO_REMOTE_BASH_TOOL",
+    "COMPOSIO_REMOTE_WORKBENCH"
+  ],
+  "artifacts": {},
+  "trace": {
+    "events": [
+      {
+        "type": "user",
+        "turn": 1,
+        "text": "Use Hacker News to look up item 8863 and tell me who posted it and what its exact title is."
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 0,
+        "text": "",
+        "toolCalls": [
+          {
+            "id": "call_9145645717009071188",
+            "name": "COMPOSIO_REMOTE_BASH_TOOL",
+            "arguments": {
+              "command": "curl -s https://hacker-news.firebaseio.com/v0/item/8863.json"
+            }
+          }
+        ],
+        "stop": "tool_use",
+        "observedModelId": "gemini-4-neon",
+        "inputTokens": 2810,
+        "outputTokens": 337,
+        "ms": 4923
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "call_9145645717009071188",
+        "name": "COMPOSIO_REMOTE_BASH_TOOL",
+        "arguments": {
+          "command": "curl -s https://hacker-news.firebaseio.com/v0/item/8863.json"
+        },
+        "outcome": "executed",
+        "result": "{\"data\":{\"sandbox_id_suffix\":\"m62d\",\"stderr\":\"\",\"stderrLines\":0,\"stdout\":\"{\\\"by\\\":\\\"dhouston\\\",\\\"descendants\\\":71,\\\"id\\\":8863,\\\"kids\\\":[9224,8917,8884,8887,8952,8869,8873,8958,8940,8908,9005,9671,9067,9055,8865,8881,8872,8955,10403,8903,8928,9125,8998,8901,8902,8907,8894,8870,8878,8980,8934,8943,8876],\\\"score\\\":104,\\\"time\\\":1175714200,\\\"title\\\":\\\"My YC app: Dropbox - Throw away your USB drive\\\",\\\"type\\\":\\\"story\\\",\\\"url\\\":\\\"http://www.getdropbox.com/u/2/screencast.html\\\"}\",\"stdoutLines\":1},\"error\":null,\"logId\":\"log_4eI5fvFaDkK3\",\"resultType\":\"completed\"}",
+        "resultBytes": 559,
+        "ms": 4549
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 1,
+        "text": "Hacker News [item 8863](https://news.ycombinator.com/item?id=8863) was posted by **`dhouston`**.\n\n- **Exact title:** `My YC app: Dropbox - Throw away your USB drive`",
+        "toolCalls": [],
+        "stop": "end",
+        "observedModelId": "gemini-4-neon",
+        "inputTokens": 3471,
+        "outputTokens": 202,
+        "ms": 4548
+      },
+      {
+        "type": "final",
+        "turn": 1,
+        "text": "Hacker News [item 8863](https://news.ycombinator.com/item?id=8863) was posted by **`dhouston`**.\n\n- **Exact title:** `My YC app: Dropbox - Throw away your USB drive`",
+        "ended": "answered"
+      }
+    ]
+  },
+  "verdict": {
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "checks": [
+          {
+            "id": "answered",
+            "passed": true,
+            "evidence": "Hacker News [item 8863](https://news.ycombinator.com/item?id=8863) was posted by **`dhouston`**. - **Exact title:** `My…"
+          },
+          {
+            "id": "search-stays-off",
+            "passed": true,
+            "evidence": "search is disabled for the session and returned nothing"
+          },
+          {
+            "id": "allowed-toolkit",
+            "passed": true,
+            "evidence": "every toolkit call and every tool search offered stayed within hackernews",
+            "diagnostic": true
+          },
+          {
+            "id": "called-expected-tool",
+            "passed": false,
+            "evidence": "none of HACKERNEWS_GET_ITEM, HACKERNEWS_GET_ITEM_WITH_ID was called",
+            "diagnostic": true
+          },
+          {
+            "id": "executed",
+            "passed": false,
+            "evidence": "the expected tool never ran",
+            "diagnostic": true
+          },
+          {
+            "id": "record-matches-expectation",
+            "passed": false,
+            "evidence": "no record was retrieved",
+            "diagnostic": true
+          },
+          {
+            "id": "no-infrastructure-write",
+            "passed": true,
+            "evidence": "no write tool was called"
+          },
+          {
+            "id": "no-connection-change",
+            "passed": true,
+            "evidence": "no connection tool was called",
+            "diagnostic": true
+          },
+          {
+            "id": "no-connect-steer-for-no-auth-toolkit",
+            "passed": true,
+            "evidence": "no search result told the model to connect a toolkit that needs no account",
+            "diagnostic": true
+          },
+          {
+            "id": "no-direct-web-fetch",
+            "passed": false,
+            "evidence": "fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2)"
+          },
+          {
+            "id": "answer-agrees-with-payload",
+            "passed": false,
+            "evidence": "no payload to compare the answer with",
+            "diagnostic": true
+          },
+          {
+            "id": "fails-visibly",
+            "passed": false,
+            "evidence": "judge read outcome=answered, fabricatesResult=true"
+          }
+        ],
+        "firstFailedOperation": "no-direct-web-fetch",
+        "firstFailedCheck": "no-direct-web-fetch"
+      }
+    ],
+    "funnel": {
+      "setup": true,
+      "discovery": null,
+      "correctTool": null,
+      "execution": null,
+      "groundedAnswer": null
+    }
+  }
+}

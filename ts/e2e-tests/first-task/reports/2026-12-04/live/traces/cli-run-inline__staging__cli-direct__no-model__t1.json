@@ -1,0 +1,46 @@
+{
+  "rowId": "cli-run-inline__staging__cli-direct__no-model__t1",
+  "batchId": "2026-12-04-live-cli-2",
+  "mode": "live",
+  "repoSha": "7d125a87ec7fa56123d80face203784d782b934d",
+  "case": {
+    "id": "cli-run-inline",
+    "title": "Run a short read-only script inline",
+    "sourceHash": "a05890ef4264470c",
+    "session": {
+      "toolkits": null,
+      "search": true
+    }
+  },
+  "surface": {
+    "kind": "cli-direct"
+  },
+  "model": null,
+  "sessionTools": [],
+  "artifacts": {
+    "cliReleaseTag": "@composio/cli@0.6.5",
+    "cliVersion": "0.6.5",
+    "cliInstallCommand": "curl -fsSL https://composio.dev/install | COMPOSIO_INSTALL_PLUGINS=0 sh -s -- @composio/cli@0.6.5",
+    "cliBinaryMatchesRelease": "true",
+    "homeLayoutOf": "claude"
+  },
+  "trace": {
+    "events": [
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "run-inline-1",
+        "name": "shell",
+        "arguments": {
+          "command": "composio run 'const item = await execute(\"HACKERNEWS_GET_ITEM\", {\"id\":8863});\nconsole.log((item?.successful === true && (function holds(value) { return value !== null && typeof value === \"object\" && (String(value.id) === \"8863\" || Object.values(value).some(holds)); })(item.data)) ? \"first-task-run-ok\" : \"first-task-run-missing\");'"
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "first-task-run-ok\n\nRUN_LOG_FILE=/private/tmp/first-task-p7lE4D/tmp/composio-run-artifacts-r9KZ4A/run.log",
+        "resultBytes": 104,
+        "ms": 4421
+      }
+    ]
+  },
+  "verdict": null
+}

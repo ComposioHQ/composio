@@ -1,0 +1,46 @@
+{
+  "rowId": "cli-run-file__staging__cli-direct__no-model__t1",
+  "batchId": "2026-12-04-live-cli-2",
+  "mode": "live",
+  "repoSha": "7d125a87ec7fa56123d80face203784d782b934d",
+  "case": {
+    "id": "cli-run-file",
+    "title": "Run a short read-only script from a file",
+    "sourceHash": "b1930a1e5f6d7c57",
+    "session": {
+      "toolkits": null,
+      "search": true
+    }
+  },
+  "surface": {
+    "kind": "cli-direct"
+  },
+  "model": null,
+  "sessionTools": [],
+  "artifacts": {
+    "cliReleaseTag": "@composio/cli@0.6.5",
+    "cliVersion": "0.6.5",
+    "cliInstallCommand": "curl -fsSL https://composio.dev/install | COMPOSIO_INSTALL_PLUGINS=0 sh -s -- @composio/cli@0.6.5",
+    "cliBinaryMatchesRelease": "true",
+    "homeLayoutOf": "claude"
+  },
+  "trace": {
+    "events": [
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "run-file-1",
+        "name": "shell",
+        "arguments": {
+          "command": "composio run --file /private/tmp/first-task-y8708R/work/first-task-run.ts"
+        },
+        "outcome": "executed",
+        "exitCode": 0,
+        "result": "first-task-run-ok\n\nRUN_LOG_FILE=/private/tmp/first-task-y8708R/tmp/composio-run-artifacts-3JwpcI/run.log",
+        "resultBytes": 104,
+        "ms": 3810
+      }
+    ]
+  },
+  "verdict": null
+}
