@@ -259,22 +259,32 @@ export const resolveSkillReleaseTag = ({
     }
 
     const resolvedChannel = channel ?? inferSkillReleaseChannel(APP_VERSION);
-    // The metadata branch tracks stable releases of the official source only.
-    const metadataTag =
-      resolvedChannel === 'stable' && isOfficialReleaseSource(githubConfig)
-        ? yield* fetchLatestStableTagFromMetadata(httpClient)
-        : Option.none<string>();
-    return yield* Option.match(metadataTag, {
-      onSome: Effect.succeed,
-      onNone: () =>
-        fetchLatestCliRelease({
-          assetDescription: SKILL_ASSET_NAME,
-          channel: resolvedChannel,
+    if (resolvedChannel === 'stable' && isOfficialReleaseSource(githubConfig)) {
+      const advertisedTag = yield* fetchLatestStableTagFromMetadata(httpClient);
+      if (Option.isSome(advertisedTag)) {
+        const url = releaseAssetDownloadUrl({
+          assetName: SKILL_ASSET_NAME,
           githubConfig,
-          hasRequiredAsset: hasSkillAsset,
-          httpClient,
-        }).pipe(Effect.map(latest => latest.tag_name)),
+          tag: advertisedTag.value,
+        });
+        const available = yield* httpClient.head(url).pipe(
+          Effect.match({
+            onFailure: () => false,
+            onSuccess: response => response.status >= 200 && response.status < 300,
+          })
+        );
+        if (available) return advertisedTag.value;
+      }
+    }
+
+    const latest = yield* fetchLatestCliRelease({
+      assetDescription: SKILL_ASSET_NAME,
+      channel: resolvedChannel,
+      githubConfig,
+      hasRequiredAsset: hasSkillAsset,
+      httpClient,
     });
+    return latest.tag_name;
   });
 
 /**

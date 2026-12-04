@@ -72,10 +72,14 @@ type CannedResponse = {
  * the official source never reach GitHub.
  */
 const cannedGitHub = (routes: Record<string, CannedResponse>) => {
-  const requests: Array<{ url: string; authorization: string | undefined }> = [];
+  const requests: Array<{ method: string; url: string; authorization: string | undefined }> = [];
   const httpClient = HttpClient.make(request =>
     Effect.sync(() => {
-      requests.push({ url: request.url, authorization: request.headers.authorization });
+      requests.push({
+        method: request.method,
+        url: request.url,
+        authorization: request.headers.authorization,
+      });
       const route = routes[request.url] ?? { status: 404, body: '{"message":"Not Found"}' };
       return HttpClientResponse.fromWeb(
         request,
@@ -650,6 +654,7 @@ describe('install-skill', () => {
           });
 
           expect(requests.find(request => request.url === OFFICIAL_RELEASE_API_URL)).toEqual({
+            method: 'GET',
             url: OFFICIAL_RELEASE_API_URL,
             authorization: 'Bearer test-token',
           });
@@ -721,10 +726,13 @@ describe('install-skill', () => {
     const METADATA_URL =
       'https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt';
     const RELEASES_URL = 'https://api.github.com/repos/ComposioHQ/composio/releases?per_page=100';
+    const advertisedTag = '@composio/cli@0.6.5';
+    const skillUrl = `https://github.com/ComposioHQ/composio/releases/download/${encodeURIComponent(advertisedTag)}/composio-skill.zip`;
     const releasesRoute = {
       [RELEASES_URL]: {
         status: 200,
         body: JSON.stringify([
+          { tag_name: advertisedTag, prerelease: false, assets: [] },
           {
             tag_name: '@composio/cli@0.6.4',
             prerelease: false,
@@ -752,13 +760,38 @@ describe('install-skill', () => {
     it.effect('reads the latest stable tag from the metadata branch', () =>
       Effect.gen(function* () {
         const { httpClient, requests } = cannedGitHub({
-          [METADATA_URL]: { status: 200, body: '@composio/cli@0.6.5\n' },
-          ...releasesRoute,
+          [METADATA_URL]: { status: 200, body: advertisedTag },
+          [skillUrl]: { status: 200, body: '' },
         });
 
         expect(yield* resolveWith(httpClient, 'stable')).toBe('@composio/cli@0.6.5');
-        expect(requests.map(request => request.url)).toEqual([METADATA_URL]);
+        expect(requests).toEqual([
+          { method: 'GET', url: METADATA_URL, authorization: undefined },
+          { method: 'HEAD', url: skillUrl, authorization: undefined },
+        ]);
       })
+    );
+
+    it.effect(
+      'selects the latest stable release with a skill when the advertised ZIP is missing',
+      () =>
+        Effect.gen(function* () {
+          const { httpClient, requests } = cannedGitHub({
+            [METADATA_URL]: { status: 200, body: advertisedTag },
+            ...releasesRoute,
+          });
+
+          expect(
+            yield* resolveWith(httpClient, 'stable', {
+              COMPOSIO_GITHUB_ACCESS_TOKEN: 'test-token',
+            })
+          ).toBe('@composio/cli@0.6.4');
+          expect(requests).toEqual([
+            { method: 'GET', url: METADATA_URL, authorization: undefined },
+            { method: 'HEAD', url: skillUrl, authorization: undefined },
+            { method: 'GET', url: RELEASES_URL, authorization: 'Bearer test-token' },
+          ]);
+        })
     );
 
     it.effect('falls back to the authenticated releases API when the metadata is missing', () =>
@@ -771,8 +804,8 @@ describe('install-skill', () => {
 
         expect(tag).toBe('@composio/cli@0.6.4');
         expect(requests).toEqual([
-          { url: METADATA_URL, authorization: undefined },
-          { url: RELEASES_URL, authorization: 'Bearer test-token' },
+          { method: 'GET', url: METADATA_URL, authorization: undefined },
+          { method: 'GET', url: RELEASES_URL, authorization: 'Bearer test-token' },
         ]);
       })
     );
