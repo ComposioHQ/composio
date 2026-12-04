@@ -154,8 +154,12 @@ export const DOCS_PRODUCTS = {
         label: 'Get started',
         items: [
           { type: 'folder', path: 'agent-setup' },
+        ],
+      },
+      {
+        label: 'Getting started',
+        items: [
           { type: 'page', url: '/docs/quickstart' },
-          { type: 'folder', path: 'providers', label: 'SDKs and frameworks' },
         ],
       },
       {
@@ -220,6 +224,12 @@ export const DOCS_PRODUCTS = {
         ],
       },
       {
+        label: 'Frameworks',
+        items: [
+          { type: 'folder', path: 'providers', label: 'SDKs and frameworks' },
+        ],
+      },
+      {
         label: 'Customize',
         items: [
           {
@@ -231,15 +241,14 @@ export const DOCS_PRODUCTS = {
             ],
           },
           { type: 'folder', path: 'sandbox' },
-          {
-            type: 'group',
-            label: 'Agent guides',
-            links: [
-              { url: '/docs/consumer-agents' },
-              { url: '/docs/b2b-agents' },
-              { type: 'link', url: '/examples', label: 'Examples' },
-            ],
-          },
+        ],
+      },
+      {
+        label: 'Agent guides',
+        items: [
+          { type: 'page', url: '/docs/consumer-agents' },
+          { type: 'page', url: '/docs/b2b-agents' },
+          { type: 'link', url: '/examples', label: 'Examples' },
         ],
       },
       {

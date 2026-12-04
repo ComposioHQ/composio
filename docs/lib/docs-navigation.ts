@@ -1,4 +1,4 @@
-export type DocsNavId = 'start' | 'build' | 'learn' | 'ship' | 'reference' | 'resources';
+export type DocsNavId = 'start' | 'guides' | 'ship' | 'reference' | 'resources';
 
 export interface DocsNavLink {
   text: string;
@@ -16,21 +16,7 @@ export const PLAYGROUND_URL =
 
 export const DOCS_NAVIGATION: readonly DocsNavSection[] = [
   { id: 'start', type: 'link', text: 'Get Started', url: '/docs' },
-  { id: 'build', type: 'link', text: 'Build', url: '/docs/quickstart' },
-  {
-    id: 'learn',
-    type: 'menu',
-    text: 'Learn',
-    links: [
-      { text: 'Tools & toolkits', url: '/docs/toolkits' },
-      { text: 'Authentication', url: '/docs/authentication' },
-      { text: 'Sessions', url: '/docs/sessions' },
-      { text: 'Triggers', url: '/docs/triggers' },
-      { text: 'Instant', url: '/docs/instant-tools' },
-      { text: 'Governance', url: '/docs/governance/action-permissions' },
-    ],
-    footerLinks: [{ text: 'Browse toolkit catalog', url: '/toolkits' }],
-  },
+  { id: 'guides', type: 'link', text: 'Guides', url: '/docs/quickstart' },
   { id: 'ship', type: 'link', text: 'Ship & Scale', url: '/docs/production-readiness' },
   {
     id: 'reference',
@@ -51,6 +37,7 @@ export const DOCS_NAVIGATION: readonly DocsNavSection[] = [
     text: 'Resources',
     links: [
       { text: 'Examples', url: '/examples' },
+      { text: 'Browse toolkit catalog', url: '/toolkits' },
     ],
     footerLinks: [
       { text: 'GitHub', url: 'https://github.com/composiohq/composio', external: true },
@@ -90,16 +77,6 @@ export function activeDocsSection(pathname: string): DocsNavId {
   )
     return 'reference';
   if (
-    [
-      '/docs/quickstart',
-      '/docs/providers',
-      '/docs/sessions-via-mcp',
-      '/docs/consumer-agents',
-      '/docs/b2b-agents',
-    ].some(prefix => within(pathname, prefix))
-  )
-    return 'build';
-  if (
     pathname === '/' ||
     pathname === '/docs' ||
     [
@@ -112,5 +89,6 @@ export function activeDocsSection(pathname: string): DocsNavId {
     ].some(prefix => within(pathname, prefix))
   )
     return 'start';
-  return 'learn';
+  if (within(pathname, '/toolkits')) return 'resources';
+  return 'guides';
 }

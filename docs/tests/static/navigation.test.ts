@@ -128,18 +128,18 @@ describe("Navigation - meta.json validity", () => {
   });
 
   test("active section follows the guide, including routes inside another capability", () => {
-    expect(activeDocsSection("/docs/providers/openai")).toBe("build");
-    expect(activeDocsSection("/docs/quickstart")).toBe("build");
-    expect(activeDocsSection("/docs/sessions/tool-access")).toBe("learn");
+    expect(activeDocsSection("/docs/providers/openai")).toBe("guides");
+    expect(activeDocsSection("/docs/quickstart")).toBe("guides");
+    expect(activeDocsSection("/docs/sessions/tool-access")).toBe("guides");
     expect(activeDocsSection("/docs/authentication/white-labeling-authentication")).toBe("ship");
-    expect(activeDocsSection("/docs/authentication")).toBe("learn");
+    expect(activeDocsSection("/docs/authentication")).toBe("guides");
     expect(activeDocsSection("/docs/security/overview")).toBe("ship");
-    expect(activeDocsSection("/docs/security-not-a-section")).toBe("learn");
+    expect(activeDocsSection("/docs/security-not-a-section")).toBe("guides");
     expect(activeDocsSection("/reference/v3/api-reference/tools")).toBe("reference");
     expect(activeDocsSection("/docs/tools-direct/executing-tools")).toBe("reference");
     expect(activeDocsSection("/docs/changelog/2026/11/20")).toBe("reference");
     expect(activeDocsSection("/examples")).toBe("resources");
-    expect(activeDocsSection("/toolkits/gmail")).toBe("learn");
+    expect(activeDocsSection("/toolkits/gmail")).toBe("resources");
   });
 
   test("global search uses canonical knowledge URLs and shared source labels", async () => {

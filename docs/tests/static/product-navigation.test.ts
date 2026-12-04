@@ -142,13 +142,11 @@ describe('Docs product navigation', () => {
     expect(platformUrls).not.toContain('/docs/agent-plugins');
     expect(platformUrls).toContain('/docs/agent-setup');
 
-    const agentGuides = platformTree.children.find(
-      node => node.type === 'folder' && node.name === 'Agent guides',
+    const agentGuides = platformTree.children.findIndex(
+      node => node.type === 'separator' && node.name === 'Agent guides',
     );
-    expect(agentGuides?.type).toBe('folder');
-    if (agentGuides?.type !== 'folder') throw new Error('Agent guides group is missing');
-    expect(agentGuides.index?.url).toBe('/docs/consumer-agents');
-    expect(agentGuides.children.map(node => node.type === 'page' ? node.url : null)).toEqual(
+    expect(agentGuides).toBeGreaterThan(-1);
+    expect(platformTree.children.slice(agentGuides + 1, agentGuides + 4).map(node => node.type === 'page' ? node.url : null)).toEqual(
       ['/docs/consumer-agents', '/docs/b2b-agents', '/examples'],
     );
     expect(platformUrls.filter(url => url === '/docs/consumer-agents')).toHaveLength(1);

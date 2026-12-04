@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { searchPath } from 'fumadocs-core/breadcrumb';
 import type { Folder, Root } from 'fumadocs-core/page-tree';
-import { activeDocsSection } from '../../lib/docs-navigation';
+import { activeDocsSection, DOCS_NAVIGATION } from '../../lib/docs-navigation';
 import { prepareTree } from '../../lib/filter-api-version';
 import { buildProductPageTree, pageTreeUrls } from '../../lib/product-page-tree';
 import { buildReferencePageTree, buildSectionPageTree, selectSectionPageTree } from '../../lib/section-page-tree';
@@ -21,23 +21,28 @@ function rootFor(tree: Root, url: string): Folder {
 describe('Independent documentation sections', () => {
   test('Fumadocs selects different roots after switching header sections', () => {
     const start = rootFor(tree, '/docs');
-    const build = rootFor(tree, '/docs/quickstart');
-    const learn = rootFor(tree, '/docs/authentication');
+    const guides = rootFor(tree, '/docs/quickstart');
     const ship = rootFor(tree, '/docs/production-readiness');
-    expect(new Set([start.$id, build.$id, learn.$id, ship.$id]).size).toBe(4);
+    expect(DOCS_NAVIGATION.map(section => section.text)).toEqual([
+      'Get Started', 'Guides', 'Ship & Scale', 'Reference', 'Resources',
+    ]);
+    expect(new Set([start.$id, guides.$id, ship.$id]).size).toBe(3);
     for (const url of [
       '/docs/quickstart', '/docs/providers/openai', '/docs/providers/anthropic',
       '/docs/sessions-via-mcp', '/docs/consumer-agents', '/docs/b2b-agents',
+      '/docs/sessions', '/docs/authentication', '/docs/triggers',
     ]) {
-      expect(pageTreeUrls(build)).toContain(url);
-      expect(rootFor(tree, url)).toBe(build);
+      expect(pageTreeUrls(guides)).toContain(url);
+      expect(rootFor(tree, url)).toBe(guides);
       expect(pageTreeUrls(start)).not.toContain(url);
-      expect(pageTreeUrls(learn)).not.toContain(url);
     }
-    expect(pageTreeUrls(learn)).toContain('/docs/sessions');
-    expect(pageTreeUrls(learn)).not.toContain('/docs/quickstart');
-    expect(pageTreeUrls(learn)).not.toContain('/docs/production-readiness');
-    expect(pageTreeUrls(learn)).not.toContain('/reference');
+    expect(guides.name).toBe('Guides');
+    expect(guides.children.filter(node => node.type === 'separator').map(node => node.name)).toEqual([
+      'Getting started', 'Core concepts', 'Frameworks', 'Customize', 'Agent guides',
+    ]);
+    expect(pageTreeUrls(guides)).not.toContain('/docs/production-readiness');
+    expect(pageTreeUrls(guides)).not.toContain('/reference');
+    expect(pageTreeUrls(guides)).not.toContain('/examples');
     expect(pageTreeUrls(ship)).toContain('/docs/security/overview');
     expect(pageTreeUrls(ship)).not.toContain('/docs/authentication');
   });
