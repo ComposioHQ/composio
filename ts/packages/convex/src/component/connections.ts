@@ -186,13 +186,13 @@ export const getConnectionRow = internalQuery({
 
 type RemoteAccount = Awaited<ReturnType<ComposioApi['connectedAccounts']['retrieve']>>;
 
-type AccountSummary = Pick<RemoteAccount, 'id' | 'user_id' | 'status'> & {
+type AccountSummary = Pick<RemoteAccount, 'id' | 'status'> & {
   toolkit: { slug: string };
   auth_config: { id: string };
 };
 
-const remoteFields = (account: AccountSummary) => ({
-  userId: account.user_id,
+const remoteFields = (account: AccountSummary, userId: string) => ({
+  userId,
   connectedAccountId: account.id,
   toolkitSlug: account.toolkit.slug,
   authConfigId: account.auth_config.id,
@@ -223,6 +223,15 @@ export const assertOwnedAccount = async (
   }
 };
 
+// The API trims and comma-splits each user_ids query value. Ownership checks
+// require the filter to name exactly the supplied user.
+const ownerFilter = (userId: string) => {
+  if (!userId || userId !== userId.trim() || userId.includes(',')) {
+    throw new ConvexError({ code: 'INVALID_ARGUMENT', message: 'Expected a single user ID' });
+  }
+  return { user_ids: [userId], account_type: 'ALL' as const };
+};
+
 export const retrieveOwnedAccount = async (
   client: ComposioApi,
   userId: string,
@@ -231,13 +240,26 @@ export const retrieveOwnedAccount = async (
   const account = await composioCall('connectedAccounts.retrieve', () =>
     client.connectedAccounts.retrieve(connectedAccountId)
   );
-  if (account.user_id !== userId) {
-    throw new ConvexError({
-      code: 'FORBIDDEN',
-      message: 'Connected account belongs to a different user',
-    });
+  if (account.user_id === userId) return account;
+  if (account.user_id === undefined) {
+    const page = await composioCall('connectedAccounts.list', () =>
+      client.connectedAccounts.list({
+        ...ownerFilter(userId),
+        connected_account_ids: [connectedAccountId],
+        auth_config_ids: [account.auth_config.id],
+      })
+    );
+    if (
+      page.items.some(item => item.id === connectedAccountId && (item.user_id ?? userId) === userId)
+    ) {
+      return account;
+    }
   }
-  return account;
+
+  throw new ConvexError({
+    code: 'FORBIDDEN',
+    message: 'Connected account belongs to a different user',
+  });
 };
 
 /**
@@ -307,7 +329,7 @@ export const createConnectLink = action({
     const account = await retrieveOwnedAccount(client, args.userId, link.connected_account_id);
     const saved: Connection | null = await ctx.runMutation(internal.connections.upsertConnection, {
       snapshotStartedAt,
-      ...remoteFields(account),
+      ...remoteFields(account, args.userId),
       redirectUrl: link.redirect_url,
     });
     if (!saved) throw accountRemoved();
@@ -335,7 +357,7 @@ export const syncConnection = action({
     const account = await retrieveOwnedAccount(client, args.userId, args.connectedAccountId);
     const saved: Connection | null = await ctx.runMutation(internal.connections.upsertConnection, {
       snapshotStartedAt,
-      ...remoteFields(account),
+      ...remoteFields(account, args.userId),
       createdAt: parseTimestamp(account.created_at, Date.now()),
     });
     if (!saved) throw accountRemoved();
@@ -405,8 +427,7 @@ export const syncUserConnections = action({
     const { items: accounts, capped } = await collectPages(cursor =>
       composioCall('connectedAccounts.list', () =>
         client.connectedAccounts.list({
-          user_ids: [args.userId],
-          account_type: 'ALL',
+          ...ownerFilter(args.userId),
           ...(args.toolkitSlugs !== undefined && { toolkit_slugs: args.toolkitSlugs }),
           ...(args.statuses !== undefined && { statuses: args.statuses }),
           ...(cursor !== undefined && { cursor }),
@@ -417,7 +438,7 @@ export const syncUserConnections = action({
       snapshotStartedAt,
       userId: args.userId,
       accounts: accounts.map(account => ({
-        ...remoteFields(account),
+        ...remoteFields(account, account.user_id ?? args.userId),
         createdAt: parseTimestamp(account.created_at, Date.now()),
       })),
       removeMissing: args.statuses === undefined && !capped,

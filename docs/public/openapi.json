@@ -3937,38 +3937,74 @@
                   "filters": {
                     "type": "array",
                     "items": {
-                      "type": "object",
-                      "properties": {
-                        "field": {
-                          "type": "string",
-                          "enum": [
-                            "tool_slug",
-                            "toolkit_slug",
-                            "connected_account_id",
-                            "auth_config_id",
-                            "status",
-                            "user_id",
-                            "session_id",
-                            "sandbox_id",
-                            "request_id",
-                            "log_id"
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "tool_slug",
+                                "toolkit_slug",
+                                "connected_account_id",
+                                "auth_config_id",
+                                "status",
+                                "user_id",
+                                "session_id",
+                                "sandbox_id",
+                                "request_id",
+                                "log_id"
+                              ]
+                            },
+                            "operator": {
+                              "type": "string",
+                              "enum": [
+                                "==",
+                                "!="
+                              ]
+                            },
+                            "value": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "operator",
+                            "value"
                           ]
                         },
-                        "operator": {
-                          "type": "string",
-                          "enum": [
-                            "==",
-                            "!="
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "enum": [
+                                "toolkit_slug",
+                                "tool_slug"
+                              ]
+                            },
+                            "operator": {
+                              "type": "string",
+                              "enum": [
+                                "in"
+                              ]
+                            },
+                            "value": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "minItems": 1,
+                              "maxItems": 100,
+                              "description": "Toolkit or tool slugs, matching `field`; a log matches when its toolkit or tool is any of them"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "operator",
+                            "value"
                           ]
-                        },
-                        "value": {
-                          "type": "string"
                         }
-                      },
-                      "required": [
-                        "field",
-                        "operator",
-                        "value"
                       ]
                     },
                     "default": []
@@ -4054,6 +4090,14 @@
                               "instant_charge": {
                                 "type": "string",
                                 "description": "Instant charge in USD for this tool, as an exact decimal string. Omitted when no charge was recorded; zero is returned as the string 0."
+                              },
+                              "auth_config_id": {
+                                "type": "string",
+                                "description": "Auth config of the connected account the execution used. Omitted when it used none."
+                              },
+                              "session_id": {
+                                "type": "string",
+                                "description": "Tool router session the execution ran in. Omitted when it ran outside a session."
                               }
                             },
                             "additionalProperties": {}
@@ -4076,6 +4120,18 @@
                             "required": [
                               "log_id",
                               "tool_slug"
+                            ]
+                          },
+                          "timings": {
+                            "type": "object",
+                            "properties": {
+                              "start_time": {
+                                "type": "number",
+                                "description": "When the execution began, in epoch milliseconds"
+                              }
+                            },
+                            "required": [
+                              "start_time"
                             ]
                           }
                         },
@@ -4218,6 +4274,14 @@
                         "instant_charge": {
                           "type": "string",
                           "description": "Instant charge in USD for this tool, as an exact decimal string. Omitted when no charge was recorded; zero is returned as the string 0."
+                        },
+                        "auth_config_id": {
+                          "type": "string",
+                          "description": "Auth config of the connected account the execution used. Omitted when it used none."
+                        },
+                        "session_id": {
+                          "type": "string",
+                          "description": "Tool router session the execution ran in. Omitted when it ran outside a session."
                         }
                       },
                       "additionalProperties": {}
@@ -7694,6 +7758,281 @@
         "x-api-version": "3.1"
       }
     },
+    "/api/v3.1/toolkits/{toolkit_slug}/scopes/coverage": {
+      "post": {
+        "summary": "Get tools unlocked by scopes",
+        "description": "Experimental: this endpoint is in beta and its contract may change.\n\nReturns the tools a set of scopes unlocks: tools that work for every input, and tools that work except for some inputs, with the scopes each of those inputs still needs. Deprecated and retired tools are left out.",
+        "tags": [
+          "Toolkits"
+        ],
+        "operationId": "getToolkitScopeCoverage",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Toolkit to evaluate the scopes against."
+            },
+            "required": true,
+            "description": "Toolkit to evaluate the scopes against.",
+            "name": "toolkit_slug",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 512
+                    },
+                    "maxItems": 500,
+                    "description": "Scopes to evaluate, matched exactly by name: a scope the toolkit does not define unlocks nothing. An empty list returns the tools that need no scopes."
+                  },
+                  "auth_scheme": {
+                    "type": "string",
+                    "enum": [
+                      "OAUTH2",
+                      "OAUTH1",
+                      "API_KEY",
+                      "BASIC",
+                      "BILLCOM_AUTH",
+                      "BEARER_TOKEN",
+                      "GOOGLE_SERVICE_ACCOUNT",
+                      "NO_AUTH",
+                      "BASIC_WITH_JWT",
+                      "CALCOM_AUTH",
+                      "SERVICE_ACCOUNT",
+                      "SAML",
+                      "DCR_OAUTH",
+                      "CIMD_OAUTH",
+                      "S2S_OAUTH2"
+                    ],
+                    "default": "OAUTH2",
+                    "description": "Auth scheme the connection will use. Defaults to OAUTH2."
+                  },
+                  "toolkit_version": {
+                    "type": "string",
+                    "minLength": 1,
+                    "default": "latest",
+                    "description": "Toolkit version to compute from; defaults to the latest published version. Pass a concrete version to pin."
+                  }
+                },
+                "required": [
+                  "scopes"
+                ],
+                "x-experimental": true
+              },
+              "examples": {
+                "googlecalendar": {
+                  "summary": "Google Calendar: events scope only",
+                  "value": {
+                    "scopes": [
+                      "https://www.googleapis.com/auth/calendar.events"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successfully evaluated which tools the scopes unlock",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "auth_scheme": {
+                      "type": "string",
+                      "description": "Auth scheme the coverage was computed under."
+                    },
+                    "toolkit_version": {
+                      "type": "string",
+                      "description": "Concrete toolkit version the answer was computed from; pass it back as toolkit_version to pin."
+                    },
+                    "covered_tools": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "Tools that work with the given scopes for every input."
+                    },
+                    "partially_covered_tools": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "slug": {
+                            "type": "string",
+                            "description": "Tool slug."
+                          },
+                          "limitations": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "when": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "description": "Condition under which the tool still needs more scopes: input field name to qualifying values."
+                                },
+                                "missing": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "any_of": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "description": "Scopes that each satisfy this requirement; adding any one of them removes it."
+                                      }
+                                    },
+                                    "required": [
+                                      "any_of"
+                                    ]
+                                  },
+                                  "description": "Requirements the given scopes leave unmet under this condition; each needs one of its scopes."
+                                }
+                              },
+                              "required": [
+                                "when",
+                                "missing"
+                              ]
+                            },
+                            "description": "Conditions under which the tool does not work with the given scopes, and what each needs."
+                          }
+                        },
+                        "required": [
+                          "slug",
+                          "limitations"
+                        ]
+                      },
+                      "description": "Tools that work with the given scopes except for some inputs, listed in limitations."
+                    }
+                  },
+                  "required": [
+                    "auth_scheme",
+                    "toolkit_version",
+                    "covered_tools",
+                    "partially_covered_tools"
+                  ],
+                  "x-experimental": true
+                },
+                "examples": {
+                  "googlecalendar": {
+                    "summary": "Google Calendar: events scope only",
+                    "value": {
+                      "auth_scheme": "OAUTH2",
+                      "toolkit_version": "20260915_00",
+                      "covered_tools": [
+                        "GOOGLECALENDAR_EVENTS_LIST"
+                      ],
+                      "partially_covered_tools": [
+                        {
+                          "slug": "GOOGLECALENDAR_CREATE_EVENT",
+                          "limitations": [
+                            {
+                              "when": {
+                                "param.eventType": [
+                                  "default"
+                                ],
+                                "param.exclude_organizer": [
+                                  "falsy"
+                                ]
+                              },
+                              "missing": [
+                                {
+                                  "any_of": [
+                                    "https://www.googleapis.com/auth/calendar",
+                                    "https://www.googleapis.com/auth/calendar.calendars.readonly"
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (validation_error)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Toolkit or toolkit_version not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "The toolkit does not support scope coverage yet (not_supported)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      }
+    },
     "/api/v3.1/toolkits/{toolkit_slug}/scopes/grant_context": {
       "get": {
         "summary": "List grant contexts",
@@ -7878,6 +8217,221 @@
           },
           "500": {
             "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      }
+    },
+    "/api/v3.1/toolkits/{toolkit_slug}/scopes": {
+      "get": {
+        "summary": "List toolkit scopes",
+        "description": "Experimental: this endpoint is in beta and its contract may change.\n\nLists every scope an auth scheme of the toolkit supports, with what each scope grants, whether it is deprecated, the grant contexts that can grant it and the scopes that already imply it.",
+        "tags": [
+          "Toolkits"
+        ],
+        "operationId": "listToolkitScopes",
+        "security": [
+          {
+            "ApiKeyAuth": []
+          },
+          {
+            "UserApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Toolkit to list scopes for."
+            },
+            "required": true,
+            "description": "Toolkit to list scopes for.",
+            "name": "toolkit_slug",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "OAUTH2",
+                "S2S_OAUTH2"
+              ],
+              "default": "OAUTH2",
+              "description": "Auth scheme whose scopes to list: OAUTH2 or S2S_OAUTH2, the auth schemes that carry scopes. Defaults to OAUTH2."
+            },
+            "required": false,
+            "description": "Auth scheme whose scopes to list: OAUTH2 or S2S_OAUTH2, the auth schemes that carry scopes. Defaults to OAUTH2.",
+            "name": "auth_scheme",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "default": "latest",
+              "description": "Toolkit version to read the scopes from; defaults to the latest published version. Pass a concrete version to pin."
+            },
+            "required": false,
+            "description": "Toolkit version to read the scopes from; defaults to the latest published version. Pass a concrete version to pin.",
+            "name": "toolkit_version",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successfully listed the auth scheme's scopes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "auth_scheme": {
+                      "type": "string",
+                      "description": "Auth scheme whose scope catalog is listed."
+                    },
+                    "toolkit_version": {
+                      "type": "string",
+                      "description": "Concrete toolkit version the catalog was read from; pass it back as toolkit_version to pin."
+                    },
+                    "scopes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "scope": {
+                            "type": "string",
+                            "description": "Scope name exactly as the provider spells it."
+                          },
+                          "description": {
+                            "type": "string",
+                            "description": "What the scope grants, in the provider's wording."
+                          },
+                          "deprecated": {
+                            "type": "boolean",
+                            "description": "Whether the provider has deprecated this scope."
+                          },
+                          "grantable_when": {
+                            "type": "object",
+                            "additionalProperties": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            "description": "Grant contexts in which the provider grants this scope: dimension to its allowed values, using the dimensions listed by GET /api/v3.1/toolkits/{toolkit_slug}/scopes/grant_context. {} means every grant context can grant it."
+                          },
+                          "implied_by": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Scopes that directly imply this one: granting any of them also grants this scope. Direct impliers only, not transitive: follow implied_by of each implier for chains."
+                          }
+                        },
+                        "required": [
+                          "scope",
+                          "description",
+                          "deprecated",
+                          "grantable_when",
+                          "implied_by"
+                        ]
+                      },
+                      "description": "Every scope in the auth scheme's catalog, in catalog order; [] only when the catalog has no scopes."
+                    }
+                  },
+                  "required": [
+                    "auth_scheme",
+                    "toolkit_version",
+                    "scopes"
+                  ],
+                  "x-experimental": true
+                },
+                "examples": {
+                  "outlook": {
+                    "summary": "Outlook: a scope any account can grant and one only work or school accounts can",
+                    "value": {
+                      "auth_scheme": "OAUTH2",
+                      "toolkit_version": "20261201_00",
+                      "scopes": [
+                        {
+                          "scope": "Mail.Read",
+                          "description": "Allows the app to read the signed-in user's mailbox.",
+                          "deprecated": false,
+                          "grantable_when": {},
+                          "implied_by": [
+                            "Mail.ReadWrite"
+                          ]
+                        },
+                        {
+                          "scope": "Mail.Read.Shared",
+                          "description": "Allows the app to read mail a user can access, including their own and shared mail.",
+                          "deprecated": false,
+                          "grantable_when": {
+                            "account_type": [
+                              "work or school"
+                            ]
+                          },
+                          "implied_by": [
+                            "Mail.ReadWrite.Shared"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad request (auth_scheme other than OAUTH2 or S2S_OAUTH2, or not defined by the toolkit)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Toolkit or toolkit_version not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "501": {
+            "description": "The scope catalog for this toolkit and auth scheme is not available yet (not_supported)",
             "content": {
               "application/json": {
                 "schema": {
@@ -19870,19 +20424,21 @@
                                     "type": "array",
                                     "items": {
                                       "type": "string"
-                                    }
+                                    },
+                                    "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                                    "deprecated": true
                                   },
                                   "not_allowed_user_ids": {
                                     "type": "array",
                                     "items": {
                                       "type": "string"
-                                    }
+                                    },
+                                    "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                                    "deprecated": true
                                   }
                                 },
                                 "required": [
-                                  "allow_all_users",
-                                  "allowed_user_ids",
-                                  "not_allowed_user_ids"
+                                  "allow_all_users"
                                 ],
                                 "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                                 "x-experimental": true
@@ -20081,7 +20637,6 @@
                           "id",
                           "word_id",
                           "alias",
-                          "user_id",
                           "status",
                           "created_at",
                           "updated_at",
@@ -20662,19 +21217,21 @@
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             },
                             "not_allowed_user_ids": {
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             }
                           },
                           "required": [
-                            "allow_all_users",
-                            "allowed_user_ids",
-                            "not_allowed_user_ids"
+                            "allow_all_users"
                           ],
                           "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                           "x-experimental": true
@@ -20944,19 +21501,21 @@
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             },
                             "not_allowed_user_ids": {
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             }
                           },
                           "required": [
-                            "allow_all_users",
-                            "allowed_user_ids",
-                            "not_allowed_user_ids"
+                            "allow_all_users"
                           ],
                           "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                           "x-experimental": true
@@ -21175,7 +21734,6 @@
                     "id",
                     "word_id",
                     "alias",
-                    "user_id",
                     "status",
                     "created_at",
                     "updated_at",
@@ -22231,19 +22789,21 @@
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             },
                             "not_allowed_user_ids": {
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             }
                           },
                           "required": [
-                            "allow_all_users",
-                            "allowed_user_ids",
-                            "not_allowed_user_ids"
+                            "allow_all_users"
                           ],
                           "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                           "x-experimental": true
@@ -26691,6 +27251,19 @@
                             "type": "boolean",
                             "description": "Whether a connection made with this authentication method can be revoked at the provider"
                           },
+                          "all_scopes": {
+                            "type": "array",
+                            "nullable": true,
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Every scope in this auth scheme's scope catalog. Null when the auth scheme has no scope catalog: not added for this toolkit yet, or the auth scheme has no scopes. An empty array means the catalog has no scopes. GET /api/v3.1/toolkits/{toolkit_slug}/scopes returns each scope's description and grant conditions.",
+                            "example": [
+                              "Mail.Read",
+                              "Mail.Read.Shared",
+                              "Mail.ReadWrite"
+                            ]
+                          },
                           "deprecated_auth_provider_details": {
                             "type": "object",
                             "properties": {
@@ -26710,7 +27283,8 @@
                           "required_scopes",
                           "fields",
                           "name",
-                          "is_connection_revoke_supported"
+                          "is_connection_revoke_supported",
+                          "all_scopes"
                         ],
                         "description": "Detailed configuration for an authentication method"
                       },
@@ -32217,19 +32791,21 @@
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             },
                             "not_allowed_user_ids": {
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             }
                           },
                           "required": [
-                            "allow_all_users",
-                            "allowed_user_ids",
-                            "not_allowed_user_ids"
+                            "allow_all_users"
                           ],
                           "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                           "x-experimental": true
