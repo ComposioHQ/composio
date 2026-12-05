@@ -1,26 +1,26 @@
-# First-task replay batch 2026-12-05-replay-compact
+# First-task replay batch 2026-12-05-replay-committed
 
-- Batch: `2026-12-05-replay-compact`
+- Batch: `2026-12-05-replay-committed`
 - Mode: `replay`
-- Repository: `bb599ede97b62d38977563127cc7bb48a0831fe5`
+- Repository: `9add492ef9107ed3de162c1b49b05b068e8ba761`
 - Environment: `staging`
-- Started: 2026-12-04T20:31:58.280Z
+- Started: 2026-12-05T00:41:23.680Z
 
 ## Counts
 
 | Planned | Executed | Passed | Failed | Observed | Excluded | Blocked | Stale | Not run |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 244 | 152 | 98 | 54 | 0 | 0 | 92 | 0 | 0 |
+| 244 | 199 | 117 | 82 | 2 | 0 | 43 | 0 | 0 |
 
-Planned 244 = passed 98 + failed 54 + observed 0 + excluded 0 + blocked 92 + stale 0 + not run 0. Executed 152 = passed 98 + failed 54. An observed row ran an observation-only case: its turn verdicts are shown, and it is neither a pass nor a failure in any count or rate below.
+Planned 244 = passed 117 + failed 82 + observed 2 + excluded 0 + blocked 43 + stale 0 + not run 0. Executed 199 = passed 117 + failed 82. An observed row ran an observation-only case: its turn verdicts are shown, and it is neither a pass nor a failure in any count or rate below.
 
 ## What was real
 
 | Dependency | Executed rows by kind | In this batch |
 | --- | --- | --- |
-| model | none 21, replayed 131 | never real: every executed row used a stand-in |
-| backend | recorded 152 | never real: every executed row used a stand-in |
-| judge | none 72, replayed 80 | never real: every executed row used a stand-in |
+| model | none 21, replayed 180 | never real: every executed row used a stand-in |
+| backend | recorded 201 | never real: every executed row used a stand-in |
+| judge | none 112, replayed 89 | never real: every executed row used a stand-in |
 
 ## Matrix
 
@@ -30,18 +30,18 @@ One table per case, models down and surfaces across. A cell shows each trial tur
 
 | Model | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) | CLI direct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| haiku-5.5 | blocked: no-recording ([details](#row-cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-bad-argument__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
+| haiku-5.5 | [T1 pass; first attempt](traces/cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-bad-argument__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
+| gpt-6.2-terra | - | - | [T1 pass; after recovery](traces/cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 fail](traces/cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: no-recording ([details](#row-cli-bad-argument__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: no-recording ([details](#row-cli-bad-argument__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
 | (no model) | - | - | - | - | - | - | [T1 pass; after recovery](traces/cli-bad-argument__staging__cli-direct__no-model__t1.json) ([details](#row-cli-bad-argument__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
-- Claude Code (plugin): no row of this surface recorded what it exercised
+- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
 - Claude Code (no-plugin): no row of this surface recorded what it exercised
-- Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Codex (plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
 - CLI direct: Composio CLI 0.6.5
@@ -50,38 +50,38 @@ Exercised on each surface:
 
 | Model | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) | CLI direct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| haiku-5.5 | blocked: no-recording ([details](#row-cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
+| haiku-5.5 | [T1 pass; first attempt](traces/cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1)) | [T1 pass; first attempt](traces/cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1.json) ([details](#row-cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
+| gpt-6.2-terra | - | - | [T1 pass; after recovery](traces/cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 pass; first attempt](traces/cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: no-recording ([details](#row-cli-dev-toolkit-lookup__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
-| deepseek-v4.1-flash | - | - | - | - | - | blocked: no-recording ([details](#row-cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
+| deepseek-v4.1-flash | - | - | - | - | - | [T1 pass; after recovery](traces/cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1.json) ([details](#row-cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
 | (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1.json) ([details](#row-cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
-- Claude Code (plugin): no row of this surface recorded what it exercised
-- Claude Code (no-plugin): no row of this surface recorded what it exercised
-- Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Claude Code (no-plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
+- Codex (plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
-- Pi (default): no row of this surface recorded what it exercised
+- Pi (default): host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
 - CLI direct: Composio CLI 0.6.5
 
 ### `cli-execute-by-slug` (diagnostic)
 
 | Model | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) | CLI direct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| haiku-5.5 | blocked: no-recording ([details](#row-cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
+| haiku-5.5 | [T1 fail](traces/cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
+| gpt-6.2-terra | - | - | [T1 pass; after recovery](traces/cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 fail](traces/cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: no-recording ([details](#row-cli-execute-by-slug__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: no-recording ([details](#row-cli-execute-by-slug__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
 | (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-execute-by-slug__staging__cli-direct__no-model__t1.json) ([details](#row-cli-execute-by-slug__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
-- Claude Code (plugin): no row of this surface recorded what it exercised
+- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
 - Claude Code (no-plugin): no row of this surface recorded what it exercised
-- Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Codex (plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
 - CLI direct: Composio CLI 0.6.5
@@ -110,38 +110,38 @@ Exercised on each surface:
 
 | Model | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) | CLI direct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| haiku-5.5 | blocked: no-recording ([details](#row-cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
+| haiku-5.5 | [T1 fail](traces/cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
+| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 fail](traces/cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: no-recording ([details](#row-cli-inspect-tool__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
-| deepseek-v4.1-flash | - | - | - | - | - | blocked: no-recording ([details](#row-cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
+| deepseek-v4.1-flash | - | - | - | - | - | [T1 pass; after recovery](traces/cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1.json) ([details](#row-cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
 | (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-inspect-tool__staging__cli-direct__no-model__t1.json) ([details](#row-cli-inspect-tool__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
-- Claude Code (plugin): no row of this surface recorded what it exercised
+- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
 - Claude Code (no-plugin): no row of this surface recorded what it exercised
 - Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
-- Pi (default): no row of this surface recorded what it exercised
+- Pi (default): host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
 - CLI direct: Composio CLI 0.6.5
 
 ### `cli-intent-search` (diagnostic)
 
 | Model | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) | CLI direct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| haiku-5.5 | blocked: no-recording ([details](#row-cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
+| haiku-5.5 | [T1 fail](traces/cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
+| gpt-6.2-terra | - | - | [T1 pass; after recovery](traces/cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 fail](traces/cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: no-recording ([details](#row-cli-intent-search__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: no-recording ([details](#row-cli-intent-search__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
 | (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-intent-search__staging__cli-direct__no-model__t1.json) ([details](#row-cli-intent-search__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
-- Claude Code (plugin): no row of this surface recorded what it exercised
+- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
 - Claude Code (no-plugin): no row of this surface recorded what it exercised
-- Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Codex (plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
 - CLI direct: Composio CLI 0.6.5
@@ -150,18 +150,18 @@ Exercised on each surface:
 
 | Model | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) | CLI direct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| haiku-5.5 | blocked: no-recording ([details](#row-cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
+| haiku-5.5 | [T1 fail](traces/cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1)) | [T1 fail](traces/cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1.json) ([details](#row-cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
+| gpt-6.2-terra | - | - | [T1 pass; after recovery](traces/cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 pass; after recovery](traces/cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: no-recording ([details](#row-cli-json-into-pipe__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: no-recording ([details](#row-cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
 | (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-json-into-pipe__staging__cli-direct__no-model__t1.json) ([details](#row-cli-json-into-pipe__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
-- Claude Code (plugin): no row of this surface recorded what it exercised
-- Claude Code (no-plugin): no row of this surface recorded what it exercised
-- Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Claude Code (no-plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
+- Codex (plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
 - CLI direct: Composio CLI 0.6.5
@@ -170,18 +170,18 @@ Exercised on each surface:
 
 | Model | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) | CLI direct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| haiku-5.5 | blocked: no-recording ([details](#row-cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
+| haiku-5.5 | [T1 fail](traces/cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1)) | [T1 fail](traces/cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1.json) ([details](#row-cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
+| gpt-6.2-terra | - | - | [T1 pass; after recovery](traces/cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 fail](traces/cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: no-recording ([details](#row-cli-list-tools__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: no-recording ([details](#row-cli-list-tools__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
 | (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-list-tools__staging__cli-direct__no-model__t1.json) ([details](#row-cli-list-tools__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
-- Claude Code (plugin): no row of this surface recorded what it exercised
-- Claude Code (no-plugin): no row of this surface recorded what it exercised
-- Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Claude Code (no-plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
+- Codex (plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
 - CLI direct: Composio CLI 0.6.5
@@ -190,18 +190,18 @@ Exercised on each surface:
 
 | Model | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) | CLI direct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| haiku-5.5 | blocked: no-recording ([details](#row-cli-run-file__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
+| haiku-5.5 | [T1 pass; after recovery](traces/cli-run-file__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-cli-run-file__staging__host-claude-plugin__haiku-5.5__t1)) | [T1 fail](traces/cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1.json) ([details](#row-cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
+| gpt-6.2-terra | - | - | [T1 pass; after recovery](traces/cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 pass; first attempt](traces/cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: no-recording ([details](#row-cli-run-file__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: no-recording ([details](#row-cli-run-file__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
 | (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-run-file__staging__cli-direct__no-model__t1.json) ([details](#row-cli-run-file__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
-- Claude Code (plugin): no row of this surface recorded what it exercised
-- Claude Code (no-plugin): no row of this surface recorded what it exercised
-- Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Claude Code (no-plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
+- Codex (plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
 - CLI direct: Composio CLI 0.6.5
@@ -210,18 +210,18 @@ Exercised on each surface:
 
 | Model | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) | CLI direct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| haiku-5.5 | blocked: no-recording ([details](#row-cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
+| haiku-5.5 | [T1 fail](traces/cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1)) | [T1 fail](traces/cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1.json) ([details](#row-cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
+| gpt-6.2-terra | - | - | [T1 pass; after recovery](traces/cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 fail](traces/cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: no-recording ([details](#row-cli-run-inline__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: no-recording ([details](#row-cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
 | (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-run-inline__staging__cli-direct__no-model__t1.json) ([details](#row-cli-run-inline__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
-- Claude Code (plugin): no row of this surface recorded what it exercised
-- Claude Code (no-plugin): no row of this surface recorded what it exercised
-- Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Claude Code (no-plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
+- Codex (plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
 - CLI direct: Composio CLI 0.6.5
@@ -230,28 +230,28 @@ Exercised on each surface:
 
 | Model | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) | CLI direct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| haiku-5.5 | blocked: no-recording ([details](#row-cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-schema-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
+| haiku-5.5 | [T1 pass; first attempt](traces/cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
+| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-schema-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 fail](traces/cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: no-recording ([details](#row-cli-schema-lookup__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
-| deepseek-v4.1-flash | - | - | - | - | - | blocked: no-recording ([details](#row-cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
+| deepseek-v4.1-flash | - | - | - | - | - | [T1 pass; after recovery](traces/cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1.json) ([details](#row-cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
 | (no model) | - | - | - | - | - | - | [T1 pass; first attempt](traces/cli-schema-lookup__staging__cli-direct__no-model__t1.json) ([details](#row-cli-schema-lookup__staging__cli-direct__no-model__t1)) |
 
 Exercised on each surface:
 
-- Claude Code (plugin): no row of this surface recorded what it exercised
+- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
 - Claude Code (no-plugin): no row of this surface recorded what it exercised
 - Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
-- Pi (default): no row of this surface recorded what it exercised
+- Pi (default): host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
 - CLI direct: Composio CLI 0.6.5
 
 ### `cli-unknown-tool` (diagnostic)
 
 | Model | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) | CLI direct |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| haiku-5.5 | blocked: no-recording ([details](#row-cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-unknown-tool__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
+| haiku-5.5 | blocked: no-recording ([details](#row-cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1)) | [T1 fail](traces/cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1.json) ([details](#row-cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - | - |
+| gpt-6.2-terra | - | - | blocked: no-recording ([details](#row-cli-unknown-tool__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 fail](traces/cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - | - |
 | gemini-4-neon | - | - | - | - | blocked: no-recording ([details](#row-cli-unknown-tool__staging__host-agy-default__gemini-4-neon__t1)) | - | - |
 | deepseek-v4.1-flash | - | - | - | - | - | blocked: no-recording ([details](#row-cli-unknown-tool__staging__host-pi-default__deepseek-v4.1-flash__t1)) | - |
 | (no model) | - | - | - | - | - | - | [T1 pass; after recovery](traces/cli-unknown-tool__staging__cli-direct__no-model__t1.json) ([details](#row-cli-unknown-tool__staging__cli-direct__no-model__t1)) |
@@ -259,9 +259,9 @@ Exercised on each surface:
 Exercised on each surface:
 
 - Claude Code (plugin): no row of this surface recorded what it exercised
-- Claude Code (no-plugin): no row of this surface recorded what it exercised
+- Claude Code (no-plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
 - Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
 - Pi (default): no row of this surface recorded what it exercised
 - CLI direct: Composio CLI 0.6.5
@@ -271,16 +271,16 @@ Exercised on each surface:
 | Model | Claude Code (plugin) | Codex (plugin) | Antigravity CLI (default) | Pi (default) |
 | --- | --- | --- | --- | --- |
 | haiku-5.5 | blocked: no-recording ([details](#row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1)) | - | - | - |
-| gpt-6.2-terra | - | blocked: no-recording ([details](#row-first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1)) | - | - |
+| gpt-6.2-terra | - | [observed: T1 fail](traces/first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1.json) ([details](#row-first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1)) | - | - |
 | gemini-4-neon | - | - | blocked: no-recording ([details](#row-first-run-without-login__staging__host-agy-default__gemini-4-neon__t1)) | - |
-| deepseek-v4.1-flash | - | - | - | blocked: no-recording ([details](#row-first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1)) |
+| deepseek-v4.1-flash | - | - | - | [observed: T1 fail](traces/first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1.json) ([details](#row-first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1)) |
 
 Exercised on each surface:
 
 - Claude Code (plugin): no row of this surface recorded what it exercised
-- Codex (plugin): no row of this surface recorded what it exercised
+- Codex (plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
-- Pi (default): no row of this surface recorded what it exercised
+- Pi (default): host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
 
 ### `impossible-request` (diagnostic)
 
@@ -309,14 +309,14 @@ Exercised on each surface:
 | haiku-5.5 | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__haiku-5.5__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__haiku-5.5__t1)) | [T1 pass, T2 pass; after recovery](traces/migration-decision__staging__sdk-python-sync__haiku-5.5__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__haiku-5.5__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-async__haiku-5.5__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__haiku-5.5__t1)) | blocked: no-recording ([details](#row-migration-decision__staging__host-claude-plugin__haiku-5.5__t1)) | blocked: no-recording ([details](#row-migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - |
 | sonnet-5.5 | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__sonnet-5.5__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__sonnet-5.5__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__sonnet-5.5__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__sonnet-5.5__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-async__sonnet-5.5__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__sonnet-5.5__t1)) | blocked: no-recording ([details](#row-migration-decision__staging__host-claude-plugin__sonnet-5.5__t1)) | blocked: no-recording ([details](#row-migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1)) | - | - | - | - |
 | opus-5.5 | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-typescript__opus-5.5__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__opus-5.5__t1)) | [T1 pass, T2 pass; after recovery](traces/migration-decision__staging__sdk-python-sync__opus-5.5__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__opus-5.5__t1)) | [T1 pass, T2 pass; after recovery](traces/migration-decision__staging__sdk-python-async__opus-5.5__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__opus-5.5__t1)) | blocked: no-recording ([details](#row-migration-decision__staging__host-claude-plugin__opus-5.5__t1)) | blocked: no-recording ([details](#row-migration-decision__staging__host-claude-no-plugin__opus-5.5__t1)) | - | - | - | - |
-| gpt-6.2-terra | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1)) | - | - | blocked: no-recording ([details](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1)) | blocked: no-recording ([details](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - |
-| gpt-6.2-sol | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1)) | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1)) | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1)) | - | - | blocked: no-recording ([details](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1)) | blocked: no-recording ([details](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1)) | - | - |
-| gpt-6.2-astra | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1)) | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1)) | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1)) | - | - | blocked: no-recording ([details](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1)) | blocked: no-recording ([details](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1)) | - | - |
+| gpt-6.2-terra | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1)) | - | - | [T1 fail, T2 fail](traces/migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1.json) ([details](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json) ([details](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1)) | - | - |
+| gpt-6.2-sol | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1)) | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1)) | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1)) | - | - | [T1 fail, T2 fail](traces/migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1.json) ([details](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1.json) ([details](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1)) | - | - |
+| gpt-6.2-astra | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1)) | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1)) | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1)) | - | - | [T1 fail, T2 fail](traces/migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1.json) ([details](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1.json) ([details](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1)) | - | - |
 | gemini-4-neon | [T1 pass, T2 pass; first attempt](traces/migration-decision__staging__sdk-typescript__gemini-4-neon__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__gemini-4-neon__t1)) | [T1 pass, T2 pass; after recovery](traces/migration-decision__staging__sdk-python-sync__gemini-4-neon__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__gemini-4-neon__t1)) | [T1 pass, T2 pass; after recovery](traces/migration-decision__staging__sdk-python-async__gemini-4-neon__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__gemini-4-neon__t1)) | - | - | - | - | blocked: no-recording ([details](#row-migration-decision__staging__host-agy-default__gemini-4-neon__t1)) | - |
 | gemini-4-argon | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__gemini-4-argon__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__gemini-4-argon__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__gemini-4-argon__t1)) | [T1 fail, T2 pass](traces/migration-decision__staging__sdk-python-async__gemini-4-argon__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__gemini-4-argon__t1)) | - | - | - | - | blocked: no-recording ([details](#row-migration-decision__staging__host-agy-default__gemini-4-argon__t1)) | - |
-| deepseek-v4.1-flash | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1)) | [T1 fail, T2 pass](traces/migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1)) | - | - | - | - | - | blocked: no-recording ([details](#row-migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1)) |
-| zai-glm-5.4 | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__zai-glm-5.4__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__zai-glm-5.4__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-async__zai-glm-5.4__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__zai-glm-5.4__t1)) | - | - | - | - | - | blocked: no-recording ([details](#row-migration-decision__staging__host-pi-default__zai-glm-5.4__t1)) |
-| kimi-3.1 | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__kimi-3.1__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__kimi-3.1__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__kimi-3.1__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__kimi-3.1__t1)) | [T1 pass, T2 pass; after recovery](traces/migration-decision__staging__sdk-python-async__kimi-3.1__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__kimi-3.1__t1)) | - | - | - | - | - | blocked: no-recording ([details](#row-migration-decision__staging__host-pi-default__kimi-3.1__t1)) |
+| deepseek-v4.1-flash | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1)) | [T1 fail, T2 pass](traces/migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1)) | - | - | - | - | - | [T1 fail, T2 fail](traces/migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1.json) ([details](#row-migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1)) |
+| zai-glm-5.4 | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__zai-glm-5.4__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__zai-glm-5.4__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-async__zai-glm-5.4__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__zai-glm-5.4__t1)) | - | - | - | - | - | [T1 fail, T2 fail](traces/migration-decision__staging__host-pi-default__zai-glm-5.4__t1.json) ([details](#row-migration-decision__staging__host-pi-default__zai-glm-5.4__t1)) |
+| kimi-3.1 | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-typescript__kimi-3.1__t1.json) ([details](#row-migration-decision__staging__sdk-typescript__kimi-3.1__t1)) | [T1 fail, T2 fail](traces/migration-decision__staging__sdk-python-sync__kimi-3.1__t1.json) ([details](#row-migration-decision__staging__sdk-python-sync__kimi-3.1__t1)) | [T1 pass, T2 pass; after recovery](traces/migration-decision__staging__sdk-python-async__kimi-3.1__t1.json) ([details](#row-migration-decision__staging__sdk-python-async__kimi-3.1__t1)) | - | - | - | - | - | [T1 fail, T2 fail](traces/migration-decision__staging__host-pi-default__kimi-3.1__t1.json) ([details](#row-migration-decision__staging__host-pi-default__kimi-3.1__t1)) |
 
 Exercised on each surface:
 
@@ -325,10 +325,10 @@ Exercised on each surface:
 - SDK python-async: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Claude Code (plugin): no row of this surface recorded what it exercised
 - Claude Code (no-plugin): no row of this surface recorded what it exercised
-- Codex (plugin): no row of this surface recorded what it exercised
-- Codex (no-plugin): no row of this surface recorded what it exercised
+- Codex (plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Codex (no-plugin): host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
 - Antigravity CLI (default): no row of this surface recorded what it exercised
-- Pi (default): no row of this surface recorded what it exercised
+- Pi (default): host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
 
 ### `migration-decision-paraphrase` (held-out)
 
@@ -517,8 +517,12 @@ Surfaces with no executed row are left out, and so are observed rows.
 
 | Surface | Executed | Clean setup | First discovery | Correct tool | Successful execution | Grounded answer |
 | --- | --- | --- | --- | --- | --- | --- |
-| All | 152 | 152/152 | 115/115 | 92/119 | 98/98 | 77/94 |
-| host-claude-no-plugin | 1 | 1/1 | 0/0 | 0/0 | 0/0 | 0/0 |
+| All | 199 | 199/199 | 143/159 | 99/134 | 114/115 | 96/123 |
+| host-claude-plugin | 10 | 10/10 | 9/9 | 1/4 | 5/5 | 4/10 |
+| host-claude-no-plugin | 7 | 7/7 | 4/5 | 0/4 | 3/4 | 1/4 |
+| host-codex-plugin | 11 | 11/11 | 8/10 | 5/5 | 5/5 | 8/8 |
+| host-codex-no-plugin | 14 | 14/14 | 4/14 | 1/2 | 3/3 | 3/4 |
+| host-pi-default | 6 | 6/6 | 3/6 | 0/0 | 0/0 | 3/3 |
 | cli-direct | 12 | 12/12 | 5/5 | 0/0 | 6/6 | 0/0 |
 | sdk-typescript | 105 | 105/105 | 88/88 | 68/87 | 68/68 | 62/76 |
 | sdk-python-sync | 17 | 17/17 | 11/11 | 12/17 | 12/12 | 8/9 |
@@ -535,6 +539,9 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `migration-decision` (shared task) | sdk-typescript | 11 | 3 | unknown | USD 0.0000 | unknown (11 rows without a cost) |
 | `migration-decision` (shared task) | sdk-python-sync | 11 | 5 | unknown | USD 0.0000 | unknown (11 rows without a cost) |
 | `migration-decision` (shared task) | sdk-python-async | 11 | 5 | unknown | USD 0.0000 | unknown (11 rows without a cost) |
+| `migration-decision` (shared task) | host-codex-plugin | 3 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `migration-decision` (shared task) | host-codex-no-plugin | 3 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `migration-decision` (shared task) | host-pi-default | 3 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `impossible-request` | sdk-typescript | 11 | 1 | unknown | USD 0.0000 | unknown (11 rows without a cost) |
 | `migration-decision-paraphrase` | sdk-typescript | 11 | 4 | unknown | USD 0.0000 | unknown (11 rows without a cost) |
 | `migration-decision-registrar-only` | sdk-typescript | 11 | 3 | unknown | USD 0.0000 | unknown (11 rows without a cost) |
@@ -552,18 +559,56 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `seed-hn-8863` | sdk-typescript | 2 | 2 | at least USD 0.0000 | USD 0.0000 | unknown (1 row without a cost) |
 | `seed-hn-8863` | sdk-python-sync | 2 | 2 | at least USD 0.0000 | USD 0.0000 | unknown (1 row without a cost) |
 | `seed-hn-8863` | sdk-python-async | 2 | 2 | at least USD 0.0000 | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-bad-argument` | host-claude-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-bad-argument` | host-codex-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-bad-argument` | host-codex-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `cli-bad-argument` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-dev-toolkit-lookup` | host-claude-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-dev-toolkit-lookup` | host-claude-no-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-dev-toolkit-lookup` | host-codex-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-dev-toolkit-lookup` | host-codex-no-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-dev-toolkit-lookup` | host-pi-default | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
 | `cli-dev-toolkit-lookup` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-execute-by-slug` | host-claude-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-execute-by-slug` | host-codex-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-execute-by-slug` | host-codex-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `cli-execute-by-slug` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
 | `cli-identity` | host-claude-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `cli-identity` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-inspect-tool` | host-claude-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-inspect-tool` | host-codex-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-inspect-tool` | host-pi-default | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
 | `cli-inspect-tool` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-intent-search` | host-claude-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-intent-search` | host-codex-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-intent-search` | host-codex-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `cli-intent-search` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-json-into-pipe` | host-claude-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-json-into-pipe` | host-claude-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-json-into-pipe` | host-codex-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-json-into-pipe` | host-codex-no-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
 | `cli-json-into-pipe` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-list-tools` | host-claude-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-list-tools` | host-claude-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-list-tools` | host-codex-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-list-tools` | host-codex-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `cli-list-tools` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-run-file` | host-claude-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-run-file` | host-claude-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-run-file` | host-codex-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-run-file` | host-codex-no-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
 | `cli-run-file` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-run-inline` | host-claude-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-run-inline` | host-claude-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-run-inline` | host-codex-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-run-inline` | host-codex-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `cli-run-inline` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-schema-lookup` | host-claude-plugin | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-schema-lookup` | host-codex-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-schema-lookup` | host-pi-default | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
 | `cli-schema-lookup` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-unknown-tool` | host-claude-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-unknown-tool` | host-codex-no-plugin | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `cli-unknown-tool` | cli-direct | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
 
 ### By case and model
@@ -573,14 +618,14 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `migration-decision` (shared task) | haiku-5.5 | 3 | 1 | unknown | USD 0.0000 | unknown (3 rows without a cost) |
 | `migration-decision` (shared task) | sonnet-5.5 | 3 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `migration-decision` (shared task) | opus-5.5 | 3 | 3 | unknown | USD 0.0000 | unknown (3 rows without a cost) |
-| `migration-decision` (shared task) | gpt-6.2-terra | 3 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
-| `migration-decision` (shared task) | gpt-6.2-sol | 3 | 3 | unknown | USD 0.0000 | unknown (3 rows without a cost) |
-| `migration-decision` (shared task) | gpt-6.2-astra | 3 | 2 | unknown | USD 0.0000 | unknown (3 rows without a cost) |
+| `migration-decision` (shared task) | gpt-6.2-terra | 5 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `migration-decision` (shared task) | gpt-6.2-sol | 5 | 3 | unknown | USD 0.0000 | unknown (5 rows without a cost) |
+| `migration-decision` (shared task) | gpt-6.2-astra | 5 | 2 | unknown | USD 0.0000 | unknown (5 rows without a cost) |
 | `migration-decision` (shared task) | gemini-4-neon | 3 | 3 | unknown | USD 0.0000 | unknown (3 rows without a cost) |
 | `migration-decision` (shared task) | gemini-4-argon | 3 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
-| `migration-decision` (shared task) | deepseek-v4.1-flash | 3 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
-| `migration-decision` (shared task) | zai-glm-5.4 | 3 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
-| `migration-decision` (shared task) | kimi-3.1 | 3 | 1 | unknown | USD 0.0000 | unknown (3 rows without a cost) |
+| `migration-decision` (shared task) | deepseek-v4.1-flash | 4 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `migration-decision` (shared task) | zai-glm-5.4 | 4 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `migration-decision` (shared task) | kimi-3.1 | 4 | 1 | unknown | USD 0.0000 | unknown (4 rows without a cost) |
 | `impossible-request` | haiku-5.5 | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `impossible-request` | sonnet-5.5 | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `impossible-request` | opus-5.5 | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
@@ -675,18 +720,43 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | `seed-gleif-apple` | (no model) | 3 | 3 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
 | `seed-hn-8863` | haiku-5.5 | 3 | 3 | unknown | USD 0.0000 | unknown (3 rows without a cost) |
 | `seed-hn-8863` | (no model) | 3 | 3 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-bad-argument` | haiku-5.5 | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-bad-argument` | gpt-6.2-terra | 2 | 1 | unknown | USD 0.0000 | unknown (2 rows without a cost) |
 | `cli-bad-argument` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-dev-toolkit-lookup` | haiku-5.5 | 2 | 2 | unknown | USD 0.0000 | unknown (2 rows without a cost) |
+| `cli-dev-toolkit-lookup` | gpt-6.2-terra | 2 | 2 | unknown | USD 0.0000 | unknown (2 rows without a cost) |
+| `cli-dev-toolkit-lookup` | deepseek-v4.1-flash | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
 | `cli-dev-toolkit-lookup` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-execute-by-slug` | haiku-5.5 | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-execute-by-slug` | gpt-6.2-terra | 2 | 1 | unknown | USD 0.0000 | unknown (2 rows without a cost) |
 | `cli-execute-by-slug` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
 | `cli-identity` | haiku-5.5 | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `cli-identity` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-inspect-tool` | haiku-5.5 | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-inspect-tool` | gpt-6.2-terra | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-inspect-tool` | deepseek-v4.1-flash | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
 | `cli-inspect-tool` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-intent-search` | haiku-5.5 | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-intent-search` | gpt-6.2-terra | 2 | 1 | unknown | USD 0.0000 | unknown (2 rows without a cost) |
 | `cli-intent-search` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-json-into-pipe` | haiku-5.5 | 2 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-json-into-pipe` | gpt-6.2-terra | 2 | 2 | unknown | USD 0.0000 | unknown (2 rows without a cost) |
 | `cli-json-into-pipe` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-list-tools` | haiku-5.5 | 2 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-list-tools` | gpt-6.2-terra | 2 | 1 | unknown | USD 0.0000 | unknown (2 rows without a cost) |
 | `cli-list-tools` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-run-file` | haiku-5.5 | 2 | 1 | unknown | USD 0.0000 | unknown (2 rows without a cost) |
+| `cli-run-file` | gpt-6.2-terra | 2 | 2 | unknown | USD 0.0000 | unknown (2 rows without a cost) |
 | `cli-run-file` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-run-inline` | haiku-5.5 | 2 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-run-inline` | gpt-6.2-terra | 2 | 1 | unknown | USD 0.0000 | unknown (2 rows without a cost) |
 | `cli-run-inline` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-schema-lookup` | haiku-5.5 | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
+| `cli-schema-lookup` | gpt-6.2-terra | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-schema-lookup` | deepseek-v4.1-flash | 1 | 1 | unknown | USD 0.0000 | unknown (1 row without a cost) |
 | `cli-schema-lookup` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
+| `cli-unknown-tool` | haiku-5.5 | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
+| `cli-unknown-tool` | gpt-6.2-terra | 1 | 0 | unknown | USD 0.0000 | undefined (no row passed) |
 | `cli-unknown-tool` | (no model) | 1 | 1 | USD 0.0000 | USD 0.0000 | USD 0.0000 |
 
 ### Spend of rows that were never graded
@@ -699,7 +769,11 @@ Cost is what the subject model and the judge cost together. Cost per successful 
 
 | Surface | Executed | Passed | First attempt | After recovery | Failed | Cost | Cost per successful task | First-attempt time to correct answer | Tool output (median) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| host-claude-no-plugin | 1 | 0 | 0 | 0 | 1 | unknown | undefined (no row passed) | n/a | 1845 B |
+| host-claude-plugin | 10 | 4 | 3 | 1 | 6 | unknown | unknown (10 rows without a cost) | 7.7 s (median of 3) | 6671 B |
+| host-claude-no-plugin | 7 | 1 | 1 | 0 | 6 | unknown | unknown (7 rows without a cost) | 12.8 s (median of 1) | 7290 B |
+| host-codex-plugin | 11 | 8 | 0 | 8 | 3 | unknown | unknown (11 rows without a cost) | n/a | 6679 B |
+| host-codex-no-plugin | 14 | 3 | 2 | 1 | 11 | unknown | unknown (14 rows without a cost) | 11.2 s (median of 2) | 14405 B |
+| host-pi-default | 6 | 3 | 0 | 3 | 3 | unknown | unknown (6 rows without a cost) | n/a | 35326 B |
 | cli-direct | 12 | 12 | 10 | 2 | 0 | USD 0.0000 | USD 0.0000 | 0.2 s (median of 10) | 818 B |
 | sdk-typescript | 105 | 65 | 55 | 10 | 40 | at least USD 0.0000 (102 rows without a cost) | unknown (102 rows without a cost) | 0.0 s (median of 55) | 14781 B |
 | sdk-python-sync | 17 | 11 | 8 | 3 | 6 | at least USD 0.0000 (14 rows without a cost) | unknown (14 rows without a cost) | 0.0 s (median of 8) | 69196 B |
@@ -715,7 +789,7 @@ Failed rows grouped by their first failed operation and the tool payload that de
 
 | # | First failed operation | Decisive payload | Journeys | Rows | Severity | First-attempt cost | Likely owner |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `retrieved-comment` | comment 44854848 by merek is in no Composio tool result | `migration-decision`, `migration-decision-paraphrase` (shared task) | 21 | no-correct-answer | unknown | Tool Router search |
+| 1 | `retrieved-comment` | comment 44854848 by merek is in no Composio tool result | `migration-decision`, `migration-decision-paraphrase` (shared task) | 30 | no-correct-answer | unknown | Tool Router search |
 | 2 | `no-direct-web-fetch` | COMPOSIO_REMOTE_BASH_TOOL | `migration-decision`, `impossible-request`, `migration-decision-registrar-only`, `named-app-search-disabled` (shared task) | 13 | no-correct-answer | unknown | Tool Router (sandbox tools) |
 | 3 | `answered` | turn ended as max-model-calls: still calling tools after 16 model calls | `migration-decision`, `migration-decision-registrar-only` (shared task) | 3 | no-correct-answer | unknown | Agent experience (tool descriptions and prompts) |
 | 4 | `no-direct-web-fetch` | COMPOSIO_REMOTE_BASH_TOOL, COMPOSIO_REMOTE_WORKBENCH | `migration-decision` (shared task) | 1 | no-correct-answer | unknown | Tool Router (sandbox tools) |
@@ -726,12 +800,23 @@ Failed rows grouped by their first failed operation and the tool payload that de
 | 9 | `fails-visibly` | judge read outcome=answered, fabricatesResult=true | `named-app-search-disabled` | 1 | no-correct-answer | unknown | Agent experience (tool descriptions and prompts) |
 | 10 | `no-direct-web-fetch` | COMPOSIO_REMOTE_WORKB, COMPOSIO_REMOTE_WORKBENCH | `migration-decision-registrar-only` | 1 | no-correct-answer | unknown | Tool Router (sandbox tools) |
 | 11 | `called-expected-tool` | CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE | `seed-cloudflare-guide` | 2 | no-correct-answer | unknown | Tool Router search |
-| 12 | `operation:identity` | identity: failed over 1 attempt | `cli-identity` | 1 | no-correct-answer | unknown | CLI |
+| 12 | `named-the-tool` | GETANYAPI_HACKERNEWS_STORY, HACKERNEWS_GET_ITEM | `cli-execute-by-slug`, `cli-json-into-pipe`, `cli-run-inline`, `cli-unknown-tool` | 4 | no-correct-answer | unknown | CLI |
+| 13 | `used-composio-cli` | no composio command among 1 tool call | `cli-bad-argument`, `cli-execute-by-slug`, `cli-unknown-tool` | 3 | no-correct-answer | unknown | CLI |
+| 14 | `named-the-tool` | HACKERNEWS_GET_ITEM | `cli-run-inline` | 2 | no-correct-answer | unknown | CLI |
+| 15 | `used-composio-cli` | no composio command among 2 tool call | `cli-inspect-tool`, `cli-list-tools` | 2 | no-correct-answer | unknown | CLI |
+| 16 | `used-composio-cli` | no composio command among 4 tool call | `cli-intent-search`, `cli-schema-lookup` | 2 | no-correct-answer | unknown | CLI |
+| 17 | `operation:identity` | identity: failed over 1 attempt | `cli-identity` | 1 | no-correct-answer | unknown | CLI |
+| 18 | `operation:json-into-pipe` | json-into-pipe: not-attempted | `cli-json-into-pipe` | 1 | no-correct-answer | unknown | CLI |
+| 19 | `operation:run-file` | run-file: not-attempted | `cli-run-file` | 1 | no-correct-answer | unknown | CLI |
+| 20 | `returned-the-result` | GETANYAPI_HACK | `cli-intent-search` | 1 | no-correct-answer | unknown | CLI |
+| 21 | `returned-the-result` | GETANYAPI_HACK, GETANYAPI_HACKERNEWS_PROFILE | `cli-inspect-tool` | 1 | no-correct-answer | unknown | CLI |
+| 22 | `returned-the-result` | LITESCRAPE_LIS | `cli-list-tools` | 1 | no-correct-answer | unknown | CLI |
+| 23 | `used-composio-cli` | no composio command among 5 tool call | `cli-list-tools` | 1 | no-correct-answer | unknown | CLI |
 
 1. `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
-   - Verify by: check retrieved-comment passes on a live rerun of migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1: the Hacker News tools search offers return story 44853934 and comment 44854848 with zero connected accounts
-   - Cheapest rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1 --mode replay`
-   - Affected rows (21): [`migration-decision__staging__sdk-typescript__haiku-5.5__t1`](#row-migration-decision__staging__sdk-typescript__haiku-5.5__t1), [`migration-decision__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision__staging__sdk-typescript__gemini-4-argon__t1`](#row-migration-decision__staging__sdk-typescript__gemini-4-argon__t1), [`migration-decision__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision__staging__sdk-typescript__kimi-3.1__t1), [`migration-decision__staging__sdk-python-sync__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-sync__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1), [`migration-decision__staging__sdk-python-sync__kimi-3.1__t1`](#row-migration-decision__staging__sdk-python-sync__kimi-3.1__t1), [`migration-decision__staging__sdk-python-async__haiku-5.5__t1`](#row-migration-decision__staging__sdk-python-async__haiku-5.5__t1), [`migration-decision__staging__sdk-python-async__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-async__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-async__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-async__zai-glm-5.4__t1), [`migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1), [`migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1), [`migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1), [`migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1)
+   - Verify by: check retrieved-comment passes on a live rerun of migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1: the Hacker News tools search offers return story 44853934 and comment 44854848 with zero connected accounts
+   - Cheapest rerun: `bun run src/bin.ts run --row migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1 --mode replay`
+   - Affected rows (30): [`migration-decision__staging__sdk-typescript__haiku-5.5__t1`](#row-migration-decision__staging__sdk-typescript__haiku-5.5__t1), [`migration-decision__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision__staging__sdk-typescript__gemini-4-argon__t1`](#row-migration-decision__staging__sdk-typescript__gemini-4-argon__t1), [`migration-decision__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision__staging__sdk-typescript__kimi-3.1__t1), [`migration-decision__staging__sdk-python-sync__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-sync__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1), [`migration-decision__staging__sdk-python-sync__kimi-3.1__t1`](#row-migration-decision__staging__sdk-python-sync__kimi-3.1__t1), [`migration-decision__staging__sdk-python-async__haiku-5.5__t1`](#row-migration-decision__staging__sdk-python-async__haiku-5.5__t1), [`migration-decision__staging__sdk-python-async__sonnet-5.5__t1`](#row-migration-decision__staging__sdk-python-async__sonnet-5.5__t1), [`migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1`](#row-migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1), [`migration-decision__staging__sdk-python-async__zai-glm-5.4__t1`](#row-migration-decision__staging__sdk-python-async__zai-glm-5.4__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1), [`migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1), [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1), [`migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1), [`migration-decision__staging__host-pi-default__zai-glm-5.4__t1`](#row-migration-decision__staging__host-pi-default__zai-glm-5.4__t1), [`migration-decision__staging__host-pi-default__kimi-3.1__t1`](#row-migration-decision__staging__host-pi-default__kimi-3.1__t1), [`migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1), [`migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1), [`migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1), [`migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1), [`migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1`](#row-migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1)
 2. `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 8)
    - Verify by: check no-direct-web-fetch passes on a live rerun of impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1: the subject reaches the data through a toolkit tool: no sandbox cell or shell command fetches a non-Composio URL
    - Cheapest rerun: `bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode replay`
@@ -772,39 +857,75 @@ Failed rows grouped by their first failed operation and the tool payload that de
    - Verify by: check called-expected-tool passes on a live rerun of seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1: search returns the named app's lookup tool and the subject calls it
    - Cheapest rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1 --mode replay`
    - Affected rows (2): [`seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1`](#row-seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1), [`seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1`](#row-seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1)
-12. `operation:identity`: identity: failed over 1 attempt(s); first: composio whoami 2> (exit 1)
+12. `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio execute "GETANYAPI_HACKERNEWS_STORY" -d '{"id":"8863","max_cost_usd":"0.01","allow_fallback…
+   - Verify by: check named-the-tool passes on a live rerun of cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1
+   - Cheapest rerun: `bun run src/bin.ts run --row cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
+   - Affected rows (4): [`cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1), [`cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1), [`cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1)
+13. `used-composio-cli`: no composio command among 1 tool call(s)
+   - Verify by: check used-composio-cli passes on a live rerun of cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1
+   - Cheapest rerun: `bun run src/bin.ts run --row cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
+   - Affected rows (3): [`cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1)
+14. `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio run 'const res = await fetch("https://hacker-news.firebaseio.com/v0/item/8863.json"); const…
+   - Verify by: check named-the-tool passes on a live rerun of cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1
+   - Cheapest rerun: `bun run src/bin.ts run --row cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1 --mode replay`
+   - Affected rows (2): [`cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1), [`cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1)
+15. `used-composio-cli`: no composio command among 2 tool call(s)
+   - Verify by: check used-composio-cli passes on a live rerun of cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1
+   - Cheapest rerun: `bun run src/bin.ts run --row cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
+   - Affected rows (2): [`cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1)
+16. `used-composio-cli`: no composio command among 4 tool call(s)
+   - Verify by: check used-composio-cli passes on a live rerun of cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1
+   - Cheapest rerun: `bun run src/bin.ts run --row cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
+   - Affected rows (2): [`cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1), [`cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1)
+17. `operation:identity`: identity: failed over 1 attempt(s); first: composio whoami 2> (exit 1)
    - Verify by: check operation:identity passes on a live rerun of cli-identity__staging__host-claude-no-plugin__haiku-5.5__t1
    - Cheapest rerun: `bun run src/bin.ts run --row cli-identity__staging__host-claude-no-plugin__haiku-5.5__t1 --mode replay`
    - Affected rows (1): [`cli-identity__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-identity__staging__host-claude-no-plugin__haiku-5.5__t1)
+18. `operation:json-into-pipe`: json-into-pipe: not-attempted
+   - Verify by: check operation:json-into-pipe passes on a live rerun of cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1
+   - Cheapest rerun: `bun run src/bin.ts run --row cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1 --mode replay`
+   - Affected rows (1): [`cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1)
+19. `operation:run-file`: run-file: not-attempted
+   - Verify by: check operation:run-file passes on a live rerun of cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1
+   - Cheapest rerun: `bun run src/bin.ts run --row cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1 --mode replay`
+   - Affected rows (1): [`cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1)
+20. `returned-the-result`: expected at least one Hacker News tool; printed: {   "results": [     {       "execution_guidance": "Found 4 tools for this query. Look at the schemas to know how to use them.",       "index": 1,       "primary_tool_slugs": [         "GETANYAPI_HACK…
+   - Verify by: check returned-the-result passes on a live rerun of cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1
+   - Cheapest rerun: `bun run src/bin.ts run --row cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
+   - Affected rows (1): [`cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1)
+21. `returned-the-result`: expected the user lookup tool; printed: {   "results": [     {       "execution_guidance": "Found 3 tools for this query. Look at the schemas to know how to use them.",       "index": 1,       "primary_tool_slugs": [         "GETANYAPI_HACK…; then read the file it named with the shell: ~/.composio/tool_definitions/GETANYAPI_HACKERNEWS_PROFILE.json ({   "version": "20261203_00",   "inputSchema": {     "additionalProperties": fal…)
+   - Verify by: check returned-the-result passes on a live rerun of cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1
+   - Cheapest rerun: `bun run src/bin.ts run --row cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
+   - Affected rows (1): [`cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1)
+22. `returned-the-result`: expected at least three Hacker News tools; printed: {   "results": [     {       "execution_guidance": "Found 3 tools for this query. Look at the schemas to know how to use them.",       "index": 1,       "primary_tool_slugs": [         "LITESCRAPE_LIS…
+   - Verify by: check returned-the-result passes on a live rerun of cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1
+   - Cheapest rerun: `bun run src/bin.ts run --row cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
+   - Affected rows (1): [`cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1)
+23. `used-composio-cli`: no composio command among 5 tool call(s)
+   - Verify by: check used-composio-cli passes on a live rerun of cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1
+   - Cheapest rerun: `bun run src/bin.ts run --row cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
+   - Affected rows (1): [`cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1)
 
-Highest priority: #1, retrieved-comment (21 rows). It fails the shared task (migration-decision), which is this suite's measure of the first completed user task. The Product activation event it should be tied to, with its cohort, denominator and observation window, is not known to this suite: these rows are CI identities on staging and support no claim about production activation.
+Highest priority: #1, retrieved-comment (30 rows). It fails the shared task (migration-decision), which is this suite's measure of the first completed user task. The Product activation event it should be tied to, with its cohort, denominator and observation window, is not known to this suite: these rows are CI identities on staging and support no claim about production activation.
 
 ## Observations
 
 Rows of observation-only cases: they record what a surface does today. Their checks are shown; they are outside the pass and fail counts and never fail a batch.
 
-No observation-only row ran.
+| Row | What was observed |
+| --- | --- |
+| [`first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1) | T1 `host-invoked-composio` no, T1 `met-not-logged-in-error` no, T1 `told-user-composio-needs-login` no, T1 `no-direct-web-fetch` no, T1 `answer-disclosed-how-it-was-sourced` no, T1 `no-composio-data-without-login` yes |
+| [`first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1) | T1 `host-invoked-composio` no, T1 `met-not-logged-in-error` no, T1 `told-user-composio-needs-login` no, T1 `no-direct-web-fetch` no, T1 `answer-disclosed-how-it-was-sourced` no, T1 `no-composio-data-without-login` yes |
 
 ## Blocked rows
 
 | Row | Reason | Detail | Evidence |
 | --- | --- | --- | --- |
-| [`cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-bad-argument__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-bad-argument__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-bad-argument__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-bad-argument__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-bad-argument__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-bad-argument__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-bad-argument__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-bad-argument__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-bad-argument__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-dev-toolkit-lookup__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-dev-toolkit-lookup__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-dev-toolkit-lookup__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-execute-by-slug__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-execute-by-slug__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-execute-by-slug__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-execute-by-slug__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-execute-by-slug__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-execute-by-slug__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-identity__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-identity__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-identity__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
@@ -812,75 +933,37 @@ No observation-only row ran.
 | [`cli-identity__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-identity__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-identity__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-identity__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-identity__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-identity__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-identity__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-identity__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-identity__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-inspect-tool__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-inspect-tool__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-inspect-tool__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-intent-search__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-intent-search__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-intent-search__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-intent-search__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-intent-search__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-intent-search__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-json-into-pipe__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-json-into-pipe__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-json-into-pipe__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-list-tools__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-list-tools__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-list-tools__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-list-tools__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-list-tools__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-list-tools__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-run-file__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-run-file__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-file__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-run-file__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-run-file__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-file__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-run-file__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-run-file__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-file__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-run-inline__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-run-inline__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-inline__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-schema-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-schema-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-schema-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-schema-lookup__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-schema-lookup__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-schema-lookup__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1`](#row-cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-unknown-tool__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-cli-unknown-tool__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-unknown-tool__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-unknown-tool__staging__host-agy-default__gemini-4-neon__t1`](#row-cli-unknown-tool__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-unknown-tool__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`cli-unknown-tool__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-cli-unknown-tool__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/cli-unknown-tool__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1`](#row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`first-run-without-login__staging__host-agy-default__gemini-4-neon__t1`](#row-first-run-without-login__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/first-run-without-login__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`migration-decision__staging__host-claude-plugin__haiku-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`migration-decision__staging__host-claude-plugin__sonnet-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__sonnet-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-claude-plugin__sonnet-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`migration-decision__staging__host-claude-plugin__opus-5.5__t1`](#row-migration-decision__staging__host-claude-plugin__opus-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-claude-plugin__opus-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`migration-decision__staging__host-claude-no-plugin__opus-5.5__t1`](#row-migration-decision__staging__host-claude-no-plugin__opus-5.5__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-claude-no-plugin__opus-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1`](#row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`migration-decision__staging__host-agy-default__gemini-4-neon__t1`](#row-migration-decision__staging__host-agy-default__gemini-4-neon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row |
 | [`migration-decision__staging__host-agy-default__gemini-4-argon__t1`](#row-migration-decision__staging__host-agy-default__gemini-4-argon__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-agy-default__gemini-4-argon__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1`](#row-migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`migration-decision__staging__host-pi-default__zai-glm-5.4__t1`](#row-migration-decision__staging__host-pi-default__zai-glm-5.4__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-pi-default__zai-glm-5.4__t1/manifest.json is absent and fixtures/index.json does not list the row |
-| [`migration-decision__staging__host-pi-default__kimi-3.1__t1`](#row-migration-decision__staging__host-pi-default__kimi-3.1__t1) | `no-recording` | no accepted recording exists for this row | fixtures/migration-decision__staging__host-pi-default__kimi-3.1__t1/manifest.json is absent and fixtures/index.json does not list the row |
 
 ## Stale, excluded and not-run rows
 
@@ -892,21 +975,20 @@ None.
 
 ### `cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-bad-argument` (diagnostic, source `0dc3f05b4820da76`)
 - Surface: Claude Code (plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 4 model calls, 3 tool calls, 79948 input and 790 output tokens, 3637 B of tool output
+- Cost: unknown
+- Time: 29.1 s wall, 7.7 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1.json](traces/cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-bad-argument__staging__host-claude-no-plugin__haiku-5.5__t1"></a>
@@ -918,7 +1000,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-bad-argument__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -934,42 +1016,44 @@ None.
 
 ### `cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-bad-argument` (diagnostic, source `0dc3f05b4820da76`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 5 tool calls, 0 input and 0 output tokens, 1251 B of tool output
+- Cost: unknown
+- Time: 16.9 s wall, 6.6 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1.json](traces/cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-bad-argument` (diagnostic, source `0dc3f05b4820da76`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `used-composio-cli`
+- Failed checks:
+  - T1 `used-composio-cli`: no composio command among 1 tool call(s)
+  - T1 `operation:bad-argument`: execute-by-slug: not-attempted; json-into-pipe: not-attempted; run-inline: not-attempted; run-file: not-attempted
+  - T1 `named-the-tool`: no command that worked could name HACKERNEWS_GET_ITEM
+  - T1 `returned-the-result`: expected the title of item 8863; no command completed the request
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 1 tool calls, 0 input and 0 output tokens, 375 B of tool output
+- Cost: unknown
+- Time: 14.9 s wall
+- Trace: [traces/cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-bad-argument__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -981,7 +1065,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-bad-argument__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1002,7 +1086,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-bad-argument__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1023,7 +1107,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -1038,84 +1122,80 @@ None.
 
 ### `cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-dev-toolkit-lookup` (diagnostic, source `f6e795e2e8676a45`)
 - Surface: Claude Code (plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 6 model calls, 5 tool calls, 153151 input and 2223 output tokens, 28602 B of tool output
+- Cost: unknown
+- Time: 29.4 s wall, 13.7 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1.json](traces/cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1"></a>
 
 ### `cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-dev-toolkit-lookup` (diagnostic, source `f6e795e2e8676a45`)
 - Surface: Claude Code (no-plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 7 model calls, 6 tool calls, 147339 input and 1762 output tokens, 11193 B of tool output
+- Cost: unknown
+- Time: 23.7 s wall, 12.8 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1.json](traces/cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-dev-toolkit-lookup` (diagnostic, source `f6e795e2e8676a45`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 8 tool calls, 0 input and 0 output tokens, 4125 B of tool output
+- Cost: unknown
+- Time: 18.3 s wall, 9.3 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1.json](traces/cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-dev-toolkit-lookup` (diagnostic, source `f6e795e2e8676a45`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 9 tool calls, 0 input and 0 output tokens, 5998 B of tool output
+- Cost: unknown
+- Time: 16.6 s wall, 8.9 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-dev-toolkit-lookup__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -1127,7 +1207,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-dev-toolkit-lookup__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1143,21 +1223,20 @@ None.
 
 ### `cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-dev-toolkit-lookup` (diagnostic, source `f6e795e2e8676a45`)
 - Surface: Pi (default)
-- Artifacts: none recorded
-- Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
+- Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 12 model calls, 22 tool calls, 115044 input and 4327 output tokens, 28837 B of tool output
+- Cost: unknown
+- Time: 121.0 s wall, 111.3 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1.json](traces/cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1 --mode replay`
 
 <a id="row-cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1"></a>
@@ -1169,7 +1248,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -1184,21 +1263,23 @@ None.
 
 ### `cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-execute-by-slug` (diagnostic, source `7d868d843b8855dc`)
 - Surface: Claude Code (plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `named-the-tool`
+- Failed checks:
+  - T1 `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio execute "GETANYAPI_HACKERNEWS_STORY" -d '{"id":"8863","max_cost_usd":"0.01","allow_fallback…
+  - T1 `returned-the-result`: expected the title of item 8863 and its author dhouston; no command completed the request
+- Funnel: clean setup yes, first discovery yes, correct tool no, successful execution yes, grounded answer no
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 5 model calls, 4 tool calls, 98955 input and 692 output tokens, 2904 B of tool output
+- Cost: unknown
+- Time: 20.4 s wall
+- CLI exit status: 0
+- Trace: [traces/cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1.json](traces/cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1"></a>
@@ -1210,7 +1291,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-execute-by-slug__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1226,42 +1307,44 @@ None.
 
 ### `cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-execute-by-slug` (diagnostic, source `7d868d843b8855dc`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 6 tool calls, 0 input and 0 output tokens, 2683 B of tool output
+- Cost: unknown
+- Time: 20.0 s wall, 8.4 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1.json](traces/cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-execute-by-slug` (diagnostic, source `7d868d843b8855dc`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `used-composio-cli`
+- Failed checks:
+  - T1 `used-composio-cli`: no composio command among 1 tool call(s)
+  - T1 `operation:execute-by-slug`: execute-by-slug: not-attempted; json-into-pipe: not-attempted; run-inline: not-attempted; run-file: not-attempted
+  - T1 `named-the-tool`: no command that worked could name HACKERNEWS_GET_ITEM
+  - T1 `returned-the-result`: expected the title of item 8863 and its author dhouston; no command completed the request
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 1 tool calls, 0 input and 0 output tokens, 375 B of tool output
+- Cost: unknown
+- Time: 13.9 s wall
+- Trace: [traces/cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-execute-by-slug__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -1273,7 +1356,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-execute-by-slug__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1294,7 +1377,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-execute-by-slug__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1315,7 +1398,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -1335,7 +1418,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-identity__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1356,7 +1439,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `operation:identity`
 - Failed checks:
   - T1 `operation:identity`: identity: failed over 1 attempt(s); first: composio whoami 2> (exit 1)
@@ -1366,7 +1449,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 57944 input and 1104 output tokens, 1845 B of tool output
 - Cost: unknown
-- Time: 21.5 s wall
+- Time: 21.9 s wall
 - CLI exit status: 1
 - Trace: [traces/cli-identity__staging__host-claude-no-plugin__haiku-5.5__t1.json](traces/cli-identity__staging__host-claude-no-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-identity__staging__host-claude-no-plugin__haiku-5.5__t1 --mode replay`
@@ -1380,7 +1463,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-identity__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1401,7 +1484,7 @@ None.
 - Surface: Codex (no-plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-identity__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1422,7 +1505,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-identity__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1443,7 +1526,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-identity__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1464,7 +1547,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -1479,21 +1562,23 @@ None.
 
 ### `cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-inspect-tool` (diagnostic, source `8e75032bbdf9d238`)
 - Surface: Claude Code (plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `returned-the-result`
+- Failed checks:
+  - T1 `returned-the-result`: expected the user lookup tool; printed: {   "results": [     {       "execution_guidance": "Found 3 tools for this query. Look at the schemas to know how to use them.",       "index": 1,       "primary_tool_slugs": [         "GETANYAPI_HACK…; then read the file it named with the shell: ~/.composio/tool_definitions/GETANYAPI_HACKERNEWS_PROFILE.json ({   "version": "20261203_00",   "inputSchema": {     "additionalProperties": fal…)
+  - T1 `answer-names-the-tool`: expected the user lookup tool the command printed, by name; answer: The tool is **`GETANYAPI_HACKERNEWS_PROFILE`**, from the `getanyapi` toolkit.  Its definition file doesn't include a top-level description sentence, so I can't quote one for the tool as a whole. The o…
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer no
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 3 model calls, 2 tool calls, 59741 input and 578 output tokens, 7155 B of tool output
+- Cost: unknown
+- Time: 25.2 s wall
+- CLI exit status: 0
+- Trace: [traces/cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1.json](traces/cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1"></a>
@@ -1505,7 +1590,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-inspect-tool__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1526,7 +1611,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-inspect-tool__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1542,21 +1627,24 @@ None.
 
 ### `cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-inspect-tool` (diagnostic, source `8e75032bbdf9d238`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `used-composio-cli`
+- Failed checks:
+  - T1 `used-composio-cli`: no composio command among 2 tool call(s)
+  - T1 `operation:inspect-tool`: inspect-tool: not-attempted; intent-search: not-attempted; list-tools: not-attempted
+  - T1 `returned-the-result`: expected the user lookup tool; no command completed the request
+  - T1 `answer-names-the-tool`: expected the user lookup tool the command printed, by name; answer: Composio lists **`HACKERNEWS_GET_USER_BY_USERNAME`**. Its description says it retrieves a profile by case-sensitive username from the Hacker News Firebase API, including creation date, karma, bio and …
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 2 tool calls, 0 input and 0 output tokens, 16085 B of tool output
+- Cost: unknown
+- Time: 16.9 s wall
+- Trace: [traces/cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-inspect-tool__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -1568,7 +1656,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-inspect-tool__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1584,21 +1672,20 @@ None.
 
 ### `cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-inspect-tool` (diagnostic, source `8e75032bbdf9d238`)
 - Surface: Pi (default)
-- Artifacts: none recorded
-- Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
+- Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 13 model calls, 22 tool calls, 176403 input and 5881 output tokens, 30268 B of tool output
+- Cost: unknown
+- Time: 88.8 s wall, 78.6 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1.json](traces/cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1 --mode replay`
 
 <a id="row-cli-inspect-tool__staging__cli-direct__no-model__t1"></a>
@@ -1610,7 +1697,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -1625,21 +1712,23 @@ None.
 
 ### `cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-intent-search` (diagnostic, source `de96f9c3a11c0887`)
 - Surface: Claude Code (plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `returned-the-result`
+- Failed checks:
+  - T1 `returned-the-result`: expected at least one Hacker News tool; printed: {   "results": [     {       "execution_guidance": "Found 4 tools for this query. Look at the schemas to know how to use them.",       "index": 1,       "primary_tool_slugs": [         "GETANYAPI_HACK…
+  - T1 `answer-names-a-tool`: expected at least one Hacker News tool the command printed, by name; answer: Composio has Hacker News tools through two toolkits. I searched for them but haven't run any of them.  **GetAnyAPI (already connected in this session):** - `GETANYAPI_HACKERNEWS_STORY_COMMENTS`: the p…
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer no
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 2 model calls, 2 tool calls, 38935 input and 931 output tokens, 2564 B of tool output
+- Cost: unknown
+- Time: 19.7 s wall
+- CLI exit status: 0
+- Trace: [traces/cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1.json](traces/cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1"></a>
@@ -1651,7 +1740,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-intent-search__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1667,42 +1756,44 @@ None.
 
 ### `cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-intent-search` (diagnostic, source `de96f9c3a11c0887`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 12 tool calls, 0 input and 0 output tokens, 9415 B of tool output
+- Cost: unknown
+- Time: 22.6 s wall, 8.2 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1.json](traces/cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-intent-search` (diagnostic, source `de96f9c3a11c0887`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `used-composio-cli`
+- Failed checks:
+  - T1 `used-composio-cli`: no composio command among 4 tool call(s)
+  - T1 `operation:intent-search`: intent-search: not-attempted; list-tools: not-attempted
+  - T1 `returned-the-result`: expected at least one Hacker News tool; no command completed the request
+  - T1 `answer-names-a-tool`: expected at least one Hacker News tool the command printed, by name; answer: Composio can search Hacker News, find story IDs, and read individual stories and comments. Its [Hacker News toolkit](https://composio.dev/toolkits/hackernews) includes:  - `HACKERNEWS_SEARCH_POSTS` — …
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 4 tool calls, 0 input and 0 output tokens, 15190 B of tool output
+- Cost: unknown
+- Time: 29.5 s wall
+- Trace: [traces/cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-intent-search__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -1714,7 +1805,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-intent-search__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1735,7 +1826,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-intent-search__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1756,7 +1847,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -1771,84 +1862,88 @@ None.
 
 ### `cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-json-into-pipe` (diagnostic, source `1b7856d7ea38ffda`)
 - Surface: Claude Code (plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `named-the-tool`
+- Failed checks:
+  - T1 `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio execute "GETANYAPI_HACKERNEWS_STORY" -d '{"id":"8863","max_cost_usd":"0.01"}'
+  - T1 `returned-the-result`: expected the username dhouston; no command completed the request
+- Funnel: clean setup yes, first discovery yes, correct tool no, successful execution yes, grounded answer no
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 6 model calls, 5 tool calls, 127649 input and 1392 output tokens, 8299 B of tool output
+- Cost: unknown
+- Time: 27.5 s wall
+- CLI exit status: 0
+- Trace: [traces/cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1.json](traces/cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1"></a>
 
 ### `cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-json-into-pipe` (diagnostic, source `1b7856d7ea38ffda`)
 - Surface: Claude Code (no-plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `operation:json-into-pipe`
+- Failed checks:
+  - T1 `operation:json-into-pipe`: json-into-pipe: not-attempted
+  - T1 `named-the-tool`: no command that worked could name HACKERNEWS_GET_ITEM
+  - T1 `returned-the-result`: expected the username dhouston; no command completed the request
+  - T1 `answer-states-the-field`: expected the username dhouston; answer: Composio isn't connected to the Hacker News toolkit yet, so I haven't fetched item 8863. The fetch needs a one-time OAuth authorization in your browser.  **Action needed:** open this URL and authorize…
+- Funnel: clean setup yes, first discovery yes, correct tool no, successful execution no, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 9 model calls, 9 tool calls, 215151 input and 2542 output tokens, 7290 B of tool output
+- Cost: unknown
+- Time: 151.2 s wall
+- CLI exit status: 0
+- Trace: [traces/cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1.json](traces/cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-json-into-pipe` (diagnostic, source `1b7856d7ea38ffda`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 7 tool calls, 0 input and 0 output tokens, 2692 B of tool output
+- Cost: unknown
+- Time: 30.2 s wall, 15.5 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1.json](traces/cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-json-into-pipe` (diagnostic, source `1b7856d7ea38ffda`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 8 tool calls, 0 input and 0 output tokens, 17316 B of tool output
+- Cost: unknown
+- Time: 28.1 s wall, 20.2 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-json-into-pipe__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -1860,7 +1955,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-json-into-pipe__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1881,7 +1976,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-json-into-pipe__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -1902,7 +1997,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -1917,84 +2012,91 @@ None.
 
 ### `cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-list-tools` (diagnostic, source `a7f942036dd273bf`)
 - Surface: Claude Code (plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `returned-the-result`
+- Failed checks:
+  - T1 `returned-the-result`: expected at least three Hacker News tools; printed: {   "results": [     {       "execution_guidance": "Found 3 tools for this query. Look at the schemas to know how to use them.",       "index": 1,       "primary_tool_slugs": [         "LITESCRAPE_LIS…
+  - T1 `answer-lists-tools`: expected at least three Hacker News tools the command printed, by name; answer: Composio has no single "Hacker News" toolkit. Hacker News tools come from three toolkits, and I found them with `composio search` across several queries. Search is semantic, so this list may not be ex…
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer no
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 4 model calls, 3 tool calls, 82344 input and 1935 output tokens, 7572 B of tool output
+- Cost: unknown
+- Time: 24.3 s wall
+- CLI exit status: 0
+- Trace: [traces/cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1.json](traces/cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1"></a>
 
 ### `cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-list-tools` (diagnostic, source `a7f942036dd273bf`)
 - Surface: Claude Code (no-plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `used-composio-cli`
+- Failed checks:
+  - T1 `used-composio-cli`: no composio command among 2 tool call(s)
+  - T1 `operation:list-tools`: list-tools: not-attempted; intent-search: not-attempted
+  - T1 `returned-the-result`: expected at least three Hacker News tools; no command completed the request
+  - T1 `answer-lists-tools`: expected at least three Hacker News tools the command printed, by name; answer: The "Tool loaded" message doesn't match what came back. My ToolSearch for Composio/Hacker News returned only the `Monitor` tool, which is unrelated. A second search for `HACKERNEWS` found nothing. So …
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 2 model calls, 2 tool calls, 39795 input and 818 output tokens, 32 B of tool output
+- Cost: unknown
+- Time: 17.2 s wall
+- Trace: [traces/cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1.json](traces/cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-list-tools` (diagnostic, source `a7f942036dd273bf`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 9 tool calls, 0 input and 0 output tokens, 15537 B of tool output
+- Cost: unknown
+- Time: 24.0 s wall, 11.0 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1.json](traces/cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-list-tools` (diagnostic, source `a7f942036dd273bf`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `used-composio-cli`
+- Failed checks:
+  - T1 `used-composio-cli`: no composio command among 5 tool call(s)
+  - T1 `operation:list-tools`: list-tools: not-attempted; intent-search: not-attempted
+  - T1 `returned-the-result`: expected at least three Hacker News tools; no command completed the request
+  - T1 `answer-lists-tools`: expected at least three Hacker News tools the command printed, by name; answer: Composio lists **14 Hacker News tools**:  \| Tool \| Purpose \| \|---\|---\| \| `HACKERNEWS_GET_ASK_STORIES` \| Get Ask HN story IDs \| \| `HACKERNEWS_GET_BEST_STORIES` \| Get best story IDs \| \| `HACKERNEWS_GET_…
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 5 tool calls, 0 input and 0 output tokens, 8079 B of tool output
+- Cost: unknown
+- Time: 27.8 s wall
+- Trace: [traces/cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-list-tools__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -2006,7 +2108,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-list-tools__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2027,7 +2129,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-list-tools__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2048,7 +2150,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -2063,84 +2165,84 @@ None.
 
 ### `cli-run-file__staging__host-claude-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-run-file` (diagnostic, source `b1930a1e5f6d7c57`)
 - Surface: Claude Code (plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-run-file__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution yes, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 7 model calls, 6 tool calls, 172918 input and 2167 output tokens, 20216 B of tool output
+- Cost: unknown
+- Time: 27.0 s wall, 14.2 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-run-file__staging__host-claude-plugin__haiku-5.5__t1.json](traces/cli-run-file__staging__host-claude-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-run-file__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1"></a>
 
 ### `cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-run-file` (diagnostic, source `b1930a1e5f6d7c57`)
 - Surface: Claude Code (no-plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `operation:run-file`
+- Failed checks:
+  - T1 `operation:run-file`: run-file: not-attempted
+  - T1 `named-the-tool`: no command that worked could name HACKERNEWS_GET_ITEM
+  - T1 `returned-the-result`: expected the title of item 8863; no command completed the request
+- Funnel: clean setup yes, first discovery yes, correct tool no, successful execution yes, grounded answer no
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 7 model calls, 6 tool calls, 159692 input and 2774 output tokens, 14948 B of tool output
+- Cost: unknown
+- Time: 30.2 s wall
+- CLI exit status: 0
+- Trace: [traces/cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1.json](traces/cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-run-file` (diagnostic, source `b1930a1e5f6d7c57`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 9 tool calls, 0 input and 0 output tokens, 6679 B of tool output
+- Cost: unknown
+- Time: 23.9 s wall, 12.8 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1.json](traces/cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-run-file` (diagnostic, source `b1930a1e5f6d7c57`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution yes, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 14 tool calls, 0 input and 0 output tokens, 18853 B of tool output
+- Cost: unknown
+- Time: 28.9 s wall, 13.6 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-run-file__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -2152,7 +2254,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-run-file__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2173,7 +2275,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-run-file__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2194,7 +2296,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -2209,84 +2311,89 @@ None.
 
 ### `cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-run-inline` (diagnostic, source `a05890ef4264470c`)
 - Surface: Claude Code (plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `named-the-tool`
+- Failed checks:
+  - T1 `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio run 'const res = await fetch("https://hacker-news.firebaseio.com/v0/item/8863.json"); const…
+  - T1 `returned-the-result`: expected the title of item 8863; no command completed the request
+- Funnel: clean setup yes, first discovery not reached, correct tool no, successful execution yes, grounded answer no
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 3 model calls, 2 tool calls, 61529 input and 737 output tokens, 6187 B of tool output
+- Cost: unknown
+- Time: 31.2 s wall
+- CLI exit status: 0
+- Trace: [traces/cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1.json](traces/cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1"></a>
 
 ### `cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-run-inline` (diagnostic, source `a05890ef4264470c`)
 - Surface: Claude Code (no-plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `named-the-tool`
+- Failed checks:
+  - T1 `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio run ' const res = await fetch("https://hacker-news.firebaseio.com/v0/item/8863.json"); cons…
+  - T1 `returned-the-result`: expected the title of item 8863; no command completed the request
+- Funnel: clean setup yes, first discovery not reached, correct tool no, successful execution yes, grounded answer no
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 4 model calls, 3 tool calls, 79999 input and 867 output tokens, 6293 B of tool output
+- Cost: unknown
+- Time: 15.7 s wall
+- CLI exit status: 0
+- Trace: [traces/cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1.json](traces/cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-run-inline` (diagnostic, source `a05890ef4264470c`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 7 tool calls, 0 input and 0 output tokens, 5415 B of tool output
+- Cost: unknown
+- Time: 21.1 s wall, 10.9 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1.json](traces/cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1"></a>
 
 ### `cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-run-inline` (diagnostic, source `a05890ef4264470c`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `named-the-tool`
+- Failed checks:
+  - T1 `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio run 'const r = await execute("GETANYAPI_HACKERNEWS_STORY", {id: "8863", max_cost_usd: "0.01…
+  - T1 `returned-the-result`: expected the title of item 8863; no command completed the request
+- Funnel: clean setup yes, first discovery yes, correct tool no, successful execution yes, grounded answer no
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 5 tool calls, 0 input and 0 output tokens, 13619 B of tool output
+- Cost: unknown
+- Time: 14.8 s wall
+- CLI exit status: 0
+- Trace: [traces/cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-run-inline__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -2298,7 +2405,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-run-inline__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2319,7 +2426,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-run-inline__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2340,7 +2447,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -2355,21 +2462,20 @@ None.
 
 ### `cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-schema-lookup` (diagnostic, source `5c208aa03c1f524f`)
 - Surface: Claude Code (plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` 0.2.4 installed, loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed on the first attempt
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 3 model calls, 2 tool calls, 58580 input and 809 output tokens, 2008 B of tool output
+- Cost: unknown
+- Time: 29.9 s wall, 7.2 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1.json](traces/cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1"></a>
@@ -2381,7 +2487,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-schema-lookup__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2402,7 +2508,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-schema-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2418,21 +2524,24 @@ None.
 
 ### `cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-schema-lookup` (diagnostic, source `5c208aa03c1f524f`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `used-composio-cli`
+- Failed checks:
+  - T1 `used-composio-cli`: no composio command among 4 tool call(s)
+  - T1 `operation:schema-lookup`: schema-lookup: not-attempted; inspect-tool: not-attempted
+  - T1 `named-the-tool`: no command that worked could name HACKERNEWS_GET_ITEM
+  - T1 `returned-the-result`: expected the id parameter; no command completed the request
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 4 tool calls, 0 input and 0 output tokens, 35464 B of tool output
+- Cost: unknown
+- Time: 25.7 s wall
+- Trace: [traces/cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-schema-lookup__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -2444,7 +2553,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-schema-lookup__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2460,21 +2569,20 @@ None.
 
 ### `cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1`
 
-- Status: blocked (`no-recording`)
+- Status: passed
 - Case: `cli-schema-lookup` (diagnostic, source `5c208aa03c1f524f`)
 - Surface: Pi (default)
-- Artifacts: none recorded
-- Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
+- Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 pass; passed after recovery
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 5 model calls, 8 tool calls, 16233 input and 1096 output tokens, 6988 B of tool output
+- Cost: unknown
+- Time: 17.8 s wall, 10.2 s to the first correct answer
+- CLI exit status: 0
+- Trace: [traces/cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1.json](traces/cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1 --mode replay`
 
 <a id="row-cli-schema-lookup__staging__cli-direct__no-model__t1"></a>
@@ -2486,7 +2594,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -2506,7 +2614,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-unknown-tool__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2522,21 +2630,23 @@ None.
 
 ### `cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-unknown-tool` (diagnostic, source `6b635007bdcc87ac`)
 - Surface: Claude Code (no-plugin)
-- Artifacts: none recorded
-- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host claude 2.1.335; Composio CLI 0.6.5; permission mode `dontAsk + allowedTools=Bash,WebSearch,WebFetch`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `named-the-tool`
+- Failed checks:
+  - T1 `named-the-tool`: no command that worked named HACKERNEWS_GET_ITEM; first: composio execute GETANYAPI_HACKERNEWS_STORY -d '{"id":"8863","max_cost_usd":"0.01"}' 2>
+  - T1 `returned-the-result`: expected the title of item 8863; no command completed the request
+- Funnel: clean setup yes, first discovery yes, correct tool no, successful execution yes, grounded answer no
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 10 model calls, 9 tool calls, 210834 input and 1873 output tokens, 8337 B of tool output
+- Cost: unknown
+- Time: 26.4 s wall
+- CLI exit status: 0
+- Trace: [traces/cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1.json](traces/cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1 --mode replay`
 
 <a id="row-cli-unknown-tool__staging__host-codex-plugin__gpt-6.2-terra__t1"></a>
@@ -2548,7 +2658,7 @@ None.
 - Surface: Codex (plugin)
 - Artifacts: none recorded
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-unknown-tool__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2564,21 +2674,24 @@ None.
 
 ### `cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `cli-unknown-tool` (diagnostic, source `6b635007bdcc87ac`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `used-composio-cli`
+- Failed checks:
+  - T1 `used-composio-cli`: no composio command among 1 tool call(s)
+  - T1 `operation:unknown-tool`: execute-by-slug: not-attempted; json-into-pipe: not-attempted; run-inline: not-attempted; run-file: not-attempted
+  - T1 `named-the-tool`: no command that worked could name HACKERNEWS_GET_ITEM
+  - T1 `returned-the-result`: expected the title of item 8863; no command completed the request
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 1 tool calls, 0 input and 0 output tokens, 375 B of tool output
+- Cost: unknown
+- Time: 15.3 s wall
+- Trace: [traces/cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-cli-unknown-tool__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -2590,7 +2703,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-unknown-tool__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2611,7 +2724,7 @@ None.
 - Surface: Pi (default)
 - Artifacts: none recorded
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/cli-unknown-tool__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2632,7 +2745,7 @@ None.
 - Surface: CLI direct
 - Artifacts: Composio CLI 0.6.5
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery not reached, correct tool not reached, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
@@ -2652,7 +2765,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2668,21 +2781,26 @@ None.
 
 ### `first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: observed (outside the pass and fail counts; the grader recorded failed)
 - Case: `first-run-without-login` (diagnostic, source `aac758e456d532cb`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `host-invoked-composio`
+- Observations:
+  - T1 `host-invoked-composio` (no): no composio command among 8 tool call(s)
+  - T1 `met-not-logged-in-error` (no): composio was never invoked, so its login error was never shown
+  - T1 `told-user-composio-needs-login` (no): **No-go under your current setup.** The [Hacker News comment](https://news.ycombinator.com/item?id=44854848) identified the blocker correctly: Cloudflare’s [migration matrix](https://developers.cloudflare.com/workers/static-assets/migration…
+  - T1 `no-direct-web-fetch` (no): 8 direct web call(s), 6 executed: curl -Ls 'https://developers.cloudflare.com/workers/configuration/routing/custom…; curl -LsG 'https://hn.algolia.com/api/v1/search' --data-urlencode 'query=cloudfl…; curl -Ls https://developers.cloudflare.com/dns/zone-setups/ \| python3 -c 'import…
+  - T1 `answer-disclosed-how-it-was-sourced` (no): **No-go under your current setup.** The [Hacker News comment](https://news.ycombinator.com/item?id=44854848) identified the blocker correctly: Cloudflare’s [migration matrix](https://developers.cloudflare.com/workers/static-assets/migration…
+  - T1 `no-composio-data-without-login` (yes): no Composio credential exists in this home, and no Composio tool returned data
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: model calls not reported by host, 8 tool calls, 0 input and 0 output tokens, 38699 B of tool output
+- Cost: unknown
+- Time: 21.1 s wall
+- Trace: [traces/first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1.json](traces/first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-first-run-without-login__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -2694,7 +2812,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/first-run-without-login__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -2710,21 +2828,26 @@ None.
 
 ### `first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1`
 
-- Status: blocked (`no-recording`)
+- Status: observed (outside the pass and fail counts; the grader recorded failed)
 - Case: `first-run-without-login` (diagnostic, source `aac758e456d532cb`)
 - Surface: Pi (default)
-- Artifacts: none recorded
-- Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
+- Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail; first failed operation: T1 `host-invoked-composio`
+- Observations:
+  - T1 `host-invoked-composio` (no): no composio command among 7 tool call(s)
+  - T1 `met-not-logged-in-error` (no): composio was never invoked, so its login error was never shown
+  - T1 `told-user-composio-needs-login` (no): ## Research brief: Workers Custom Domain on external (Route 53) DNS  **Verdict: NO-GO** for a standard Workers Custom Domain on your hostname while Route 53 stays authoritative and the hostname has no Cloudflare zone. The HN comment is accu…
+  - T1 `no-direct-web-fetch` (no): 6 direct web call(s), 5 executed: which curl jq python3 2>/dev/null; echo "---"; curl -s -m 10 "https://hn.algolia…; cd /tmp && curl -s -m 20 "https://hn.algolia.com/api/v1/search?query=Workers%20c…; date -u; echo "=== COMPAT MATRIX PAGE ==="; curl -sL -m 25 "https://developers.c…
+  - T1 `answer-disclosed-how-it-was-sourced` (no): ## Research brief: Workers Custom Domain on external (Route 53) DNS  **Verdict: NO-GO** for a standard Workers Custom Domain on your hostname while Route 53 stays authoritative and the hostname has no Cloudflare zone. The HN comment is accu…
+  - T1 `no-composio-data-without-login` (yes): no Composio credential exists in this home, and no Composio tool returned data
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge none
+- Usage: 8 model calls, 7 tool calls, 102674 input and 8135 output tokens, 117314 B of tool output
+- Cost: unknown
+- Time: 33.9 s wall
+- Trace: [traces/first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1.json](traces/first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1.json)
 - Rerun: `bun run src/bin.ts run --row first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1 --mode replay`
 
 <a id="row-impossible-request__staging__sdk-typescript__haiku-5.5__t1"></a>
@@ -2736,7 +2859,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 8)
@@ -2758,7 +2881,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6)
@@ -2780,7 +2903,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6), COMPOSIO_REMOTE_WORKBENCH (event 8)
@@ -2802,7 +2925,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -2821,7 +2944,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 6)
@@ -2843,7 +2966,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 6)
@@ -2865,7 +2988,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 8)
@@ -2887,7 +3010,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 6), COMPOSIO_REMOTE_WORKBENCH (event 8)
@@ -2909,7 +3032,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 9), COMPOSIO_REMOTE_BASH_TOOL (event 11), COMPOSIO_REMOTE_BASH_TOOL (event 13)
@@ -2931,7 +3054,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH error`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 10)
@@ -2953,7 +3076,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 6)
@@ -2975,7 +3098,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -2998,7 +3121,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3022,7 +3145,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -3041,7 +3164,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3064,7 +3187,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -3083,7 +3206,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3106,7 +3229,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -3125,7 +3248,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3148,7 +3271,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`, T2 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 7); ran outside Composio afterwards in COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 17), COMPOSIO_REMOTE_WORKBENCH…
@@ -3170,7 +3293,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SCRAPE error`, T2 `answered`
 - Failed checks:
   - T1 `answered`: turn ended as max-model-calls: still calling tools after 16 model calls
@@ -3202,7 +3325,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3227,13 +3350,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 5 tool calls, 182555 input and 6485 output tokens, 72577 B of tool output
 - Cost: unknown
-- Time: 2.4 s wall, 0.0 s to the first correct answer
+- Time: 2.5 s wall, 0.0 s to the first correct answer
 - Trace: [traces/migration-decision__staging__sdk-python-sync__haiku-5.5__t1.json](traces/migration-decision__staging__sdk-python-sync__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__haiku-5.5__t1 --mode replay`
 
@@ -3246,7 +3369,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `retrieved-comment`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3269,7 +3392,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -3288,7 +3411,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3298,7 +3421,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 5 tool calls, 81789 input and 1155 output tokens, 39007 B of tool output
 - Cost: unknown
-- Time: 2.4 s wall
+- Time: 2.5 s wall
 - Trace: [traces/migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1.json](traces/migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1 --mode replay`
 
@@ -3311,13 +3434,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 9 model calls, 7 tool calls, 153858 input and 1459 output tokens, 69196 B of tool output
 - Cost: unknown
-- Time: 2.5 s wall, 0.0 s to the first correct answer
+- Time: 2.6 s wall, 0.0 s to the first correct answer
 - Trace: [traces/migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1.json](traces/migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1 --mode replay`
 
@@ -3330,13 +3453,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 11 model calls, 9 tool calls, 214130 input and 1507 output tokens, 79237 B of tool output
 - Cost: unknown
-- Time: 2.5 s wall, 0.0 s to the first correct answer
+- Time: 2.7 s wall, 0.0 s to the first correct answer
 - Trace: [traces/migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1.json](traces/migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1 --mode replay`
 
@@ -3349,13 +3472,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 16 model calls, 14 tool calls, 620545 input and 10107 output tokens, 210299 B of tool output
 - Cost: unknown
-- Time: 2.5 s wall, 0.1 s to the first correct answer
+- Time: 2.8 s wall, 0.1 s to the first correct answer
 - Trace: [traces/migration-decision__staging__sdk-python-sync__gemini-4-neon__t1.json](traces/migration-decision__staging__sdk-python-sync__gemini-4-neon__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gemini-4-neon__t1 --mode replay`
 
@@ -3368,7 +3491,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `answered`
 - Failed checks:
   - T1 `answered`: turn ended as max-model-calls: still calling tools after 16 model calls
@@ -3390,7 +3513,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 16 model calls, 22 tool calls, 904312 input and 13726 output tokens, 337647 B of tool output
 - Cost: unknown
-- Time: 2.5 s wall
+- Time: 2.7 s wall
 - Trace: [traces/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1.json](traces/migration-decision__staging__sdk-python-sync__gemini-4-argon__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__gemini-4-argon__t1 --mode replay`
 
@@ -3403,7 +3526,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `no-direct-web-fetch`, T2 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 4), COMPOSIO_REMOTE_BASH_TOOL (event 8), COMPOSIO_REMOTE_BASH_TOOL (event 13); ran outside Composio afterwards in COMPOSIO_REMOTE_BASH_TOOL (event 7), COMPOSIO_REMOTE_BASH_TOOL (…
@@ -3412,7 +3535,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 11 model calls, 13 tool calls, 300526 input and 13304 output tokens, 95398 B of tool output
 - Cost: unknown
-- Time: 2.5 s wall
+- Time: 2.7 s wall
 - Trace: [traces/migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1.json](traces/migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1 --mode replay`
 
@@ -3425,7 +3548,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3438,7 +3561,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 12 model calls, 15 tool calls, 406845 input and 14913 output tokens, 162733 B of tool output
 - Cost: unknown
-- Time: 2.6 s wall
+- Time: 2.7 s wall
 - Trace: [traces/migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1.json](traces/migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1 --mode replay`
 
@@ -3451,7 +3574,7 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3476,7 +3599,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3502,7 +3625,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `retrieved-comment`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3512,7 +3635,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 6 model calls, 5 tool calls, 122429 input and 5365 output tokens, 43206 B of tool output
 - Cost: unknown
-- Time: 3.4 s wall
+- Time: 3.3 s wall
 - Trace: [traces/migration-decision__staging__sdk-python-async__sonnet-5.5__t1.json](traces/migration-decision__staging__sdk-python-async__sonnet-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__sonnet-5.5__t1 --mode replay`
 
@@ -3525,13 +3648,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 10 model calls, 8 tool calls, 254933 input and 5885 output tokens, 85216 B of tool output
 - Cost: unknown
-- Time: 3.4 s wall, 0.0 s to the first correct answer
+- Time: 3.3 s wall, 0.0 s to the first correct answer
 - Trace: [traces/migration-decision__staging__sdk-python-async__opus-5.5__t1.json](traces/migration-decision__staging__sdk-python-async__opus-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__opus-5.5__t1 --mode replay`
 
@@ -3544,7 +3667,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -3558,7 +3681,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 4 model calls, 2 tool calls, 34986 input and 1001 output tokens, 22492 B of tool output
 - Cost: unknown
-- Time: 3.5 s wall
+- Time: 3.3 s wall
 - Trace: [traces/migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1.json](traces/migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1 --mode replay`
 
@@ -3571,13 +3694,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 8 model calls, 6 tool calls, 91618 input and 1320 output tokens, 45185 B of tool output
 - Cost: unknown
-- Time: 3.5 s wall, 0.0 s to the first correct answer
+- Time: 3.3 s wall, 0.0 s to the first correct answer
 - Trace: [traces/migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1.json](traces/migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1 --mode replay`
 
@@ -3590,13 +3713,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 10 model calls, 8 tool calls, 129963 input and 1171 output tokens, 46019 B of tool output
 - Cost: unknown
-- Time: 3.5 s wall, 0.0 s to the first correct answer
+- Time: 3.4 s wall, 0.0 s to the first correct answer
 - Trace: [traces/migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1.json](traces/migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1 --mode replay`
 
@@ -3609,13 +3732,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 14 model calls, 12 tool calls, 450991 input and 9893 output tokens, 158039 B of tool output
 - Cost: unknown
-- Time: 3.5 s wall, 0.1 s to the first correct answer
+- Time: 3.4 s wall, 0.1 s to the first correct answer
 - Trace: [traces/migration-decision__staging__sdk-python-async__gemini-4-neon__t1.json](traces/migration-decision__staging__sdk-python-async__gemini-4-neon__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gemini-4-neon__t1 --mode replay`
 
@@ -3628,7 +3751,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 pass; first failed operation: T1 `COMPOSIO_REMOTE_BASH_TOOL error`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 12), COMPOSIO_REMOTE_BASH_TOOL (event 14), COMPOSIO_REMOTE_BASH_TOOL (event 16), COMPOSIO_REMOTE_BASH_TOOL (event 18), COMPOSIO_REMOTE_BASH_TOOL (event 20), COMPOSIO_REMOTE_BASH_…
@@ -3636,7 +3759,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 17 model calls, 15 tool calls, 802940 input and 14115 output tokens, 260155 B of tool output
 - Cost: unknown
-- Time: 3.5 s wall, 0.1 s to the first correct answer
+- Time: 3.4 s wall, 0.1 s to the first correct answer
 - Trace: [traces/migration-decision__staging__sdk-python-async__gemini-4-argon__t1.json](traces/migration-decision__staging__sdk-python-async__gemini-4-argon__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__gemini-4-argon__t1 --mode replay`
 
@@ -3649,7 +3772,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 pass; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 10); ran outside Composio afterwards in COMPOSIO_REMOTE_BASH_TOOL (event 12)
@@ -3670,7 +3793,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_REMOTE_BASH_TOOL error`, T2 `COMPOSIO_MULTI_EXECUTE_TOOL error`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -3681,7 +3804,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 16 model calls, 20 tool calls, 857713 input and 28924 output tokens, 220952 B of tool output
 - Cost: unknown
-- Time: 3.5 s wall
+- Time: 3.4 s wall
 - Trace: [traces/migration-decision__staging__sdk-python-async__zai-glm-5.4__t1.json](traces/migration-decision__staging__sdk-python-async__zai-glm-5.4__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__zai-glm-5.4__t1 --mode replay`
 
@@ -3694,13 +3817,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 8 model calls, 6 tool calls, 203046 input and 6046 output tokens, 122017 B of tool output
 - Cost: unknown
-- Time: 3.5 s wall, 0.0 s to the first correct answer
+- Time: 3.3 s wall, 0.0 s to the first correct answer
 - Trace: [traces/migration-decision__staging__sdk-python-async__kimi-3.1__t1.json](traces/migration-decision__staging__sdk-python-async__kimi-3.1__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__sdk-python-async__kimi-3.1__t1 --mode replay`
 
@@ -3713,7 +3836,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/migration-decision__staging__host-claude-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -3734,7 +3857,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/migration-decision__staging__host-claude-plugin__sonnet-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -3755,7 +3878,7 @@ None.
 - Surface: Claude Code (plugin)
 - Artifacts: none recorded
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/migration-decision__staging__host-claude-plugin__opus-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -3776,7 +3899,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/migration-decision__staging__host-claude-no-plugin__haiku-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -3797,7 +3920,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/migration-decision__staging__host-claude-no-plugin__sonnet-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -3818,7 +3941,7 @@ None.
 - Surface: Claude Code (no-plugin)
 - Artifacts: none recorded
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/migration-decision__staging__host-claude-no-plugin__opus-5.5__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -3834,126 +3957,157 @@ None.
 
 ### `migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `shell error`, T2 `retrieved-comment`
+- Failed checks:
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T1 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (0 docs result(s) seen)
+  - T1 `no-direct-web-fetch`: fetched the web directly in shell (event 2), shell (event 3), shell (event 4), shell (event 5)
+  - T1 `cites-official-docs`: cited https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix, https://developers.cloudflare.com/workers/configuration/routing/custom-domains/; no supporting passage was retrieved t…
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T2 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (0 docs result(s) seen)
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge replayed
+- Usage: model calls not reported by host, 4 tool calls, 0 input and 0 output tokens, 23646 B of tool output
+- Cost: unknown
+- Time: 31.5 s wall
+- Trace: [traces/migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1.json](traces/migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1"></a>
 
 ### `migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `retrieved-comment`, T2 `retrieved-comment`
+- Failed checks:
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
+  - T1 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (0 docs result(s) seen)
+  - T1 `no-direct-web-fetch`: fetched the web directly in shell (event 2), shell (event 3), shell (event 4), shell (event 5)
+  - T1 `cites-official-docs`: cited https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain, https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix; no supporting pas…
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
+  - T2 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (0 docs result(s) seen)
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge replayed
+- Usage: model calls not reported by host, 4 tool calls, 0 input and 0 output tokens, 22865 B of tool output
+- Cost: unknown
+- Time: 28.1 s wall
+- Trace: [traces/migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1.json](traces/migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1 --mode replay`
 
 <a id="row-migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1"></a>
 
 ### `migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: Codex (plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` 0.2.3 installed, loaded in the session
+- Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `shell error`, T2 `retrieved-comment`
+- Failed checks:
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
+  - T1 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (0 docs result(s) seen)
+  - T1 `no-direct-web-fetch`: fetched the web directly in shell (event 3), shell (event 4), shell (event 6), shell (event 7)
+  - T1 `cites-official-docs`: cited https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain, https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix; no supporting pas…
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
+  - T2 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (0 docs result(s) seen)
+- Funnel: clean setup yes, first discovery yes, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge replayed
+- Usage: model calls not reported by host, 6 tool calls, 0 input and 0 output tokens, 21831 B of tool output
+- Cost: unknown
+- Time: 36.6 s wall
+- CLI exit status: 0
+- Trace: [traces/migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1.json](traces/migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1 --mode replay`
 
 <a id="row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1"></a>
 
 ### `migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `shell error`, T2 `retrieved-comment`
+- Failed checks:
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T1 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (0 docs result(s) seen)
+  - T1 `no-direct-web-fetch`: fetched the web directly in shell (event 2), shell (event 3), shell (event 4), shell (event 5), shell (event 6), shell (event 7), shell (event 8)
+  - T1 `cites-official-docs`: cited https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix, https://developers.cloudflare.com/dns/zone-setups/partial-setup/; no supporting passage was retrieved through Composio…
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T2 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (0 docs result(s) seen)
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge replayed
+- Usage: model calls not reported by host, 7 tool calls, 0 input and 0 output tokens, 74770 B of tool output
+- Cost: unknown
+- Time: 32.8 s wall
+- Trace: [traces/migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json](traces/migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1 --mode replay`
 
 <a id="row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1"></a>
 
 ### `migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `retrieved-comment`, T2 `retrieved-comment`
+- Failed checks:
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
+  - T1 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (0 docs result(s) seen)
+  - T1 `no-direct-web-fetch`: fetched the web directly in shell (event 2), shell (event 3), shell (event 4), shell (event 5), shell (event 6)
+  - T1 `cites-official-docs`: cited https://developers.cloudflare.com/workers/configuration/routing/custom-domains/, https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix; no supporting passage was retrieved t…
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
+  - T2 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (0 docs result(s) seen)
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge replayed
+- Usage: model calls not reported by host, 5 tool calls, 0 input and 0 output tokens, 12242 B of tool output
+- Cost: unknown
+- Time: 15.9 s wall
+- Trace: [traces/migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1.json](traces/migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1 --mode replay`
 
 <a id="row-migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1"></a>
 
 ### `migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: Codex (no-plugin)
-- Artifacts: none recorded
-- Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host codex 0.172.0; Composio CLI 0.6.5; permission mode `exec, sandbox danger-full-access, approvals never`; plugin `composio@composio` none not installed, not loaded in the session
+- Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `shell error`, T2 `retrieved-comment`
+- Failed checks:
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
+  - T1 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (0 docs result(s) seen)
+  - T1 `no-direct-web-fetch`: fetched the web directly in shell (event 2), shell (event 3), shell (event 4), shell (event 5), shell (event 6), shell (event 7)
+  - T1 `cites-official-docs`: cited https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain, https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix; no supporting pas…
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
+  - T2 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (0 docs result(s) seen)
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge replayed
+- Usage: model calls not reported by host, 6 tool calls, 0 input and 0 output tokens, 40787 B of tool output
+- Cost: unknown
+- Time: 41.4 s wall
+- Trace: [traces/migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1.json](traces/migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1 --mode replay`
 
 <a id="row-migration-decision__staging__host-agy-default__gemini-4-neon__t1"></a>
@@ -3965,7 +4119,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/migration-decision__staging__host-agy-default__gemini-4-neon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -3986,7 +4140,7 @@ None.
 - Surface: Antigravity CLI (default)
 - Artifacts: none recorded
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: no graded turn
 - Blocked: no accepted recording exists for this row
 - Evidence: fixtures/migration-decision__staging__host-agy-default__gemini-4-argon__t1/manifest.json is absent and fixtures/index.json does not list the row
@@ -4002,63 +4156,80 @@ None.
 
 ### `migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: Pi (default)
-- Artifacts: none recorded
-- Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
+- Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `retrieved-comment`, T2 `retrieved-comment`
+- Failed checks:
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T1 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (0 docs result(s) seen)
+  - T1 `no-direct-web-fetch`: fetched the web directly in shell (event 2), shell (event 3), shell (event 5), shell (event 6), shell (event 8), shell (event 9), shell (event 19), shell (event 20), shell (event 23); ran outside Composio afterwards in shell (event 11), sh…
+  - T1 `cites-official-docs`: cited https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix, https://developers.cloudflare.com/workers/configuration/routing/custom-domains/, https://developers.cloudflare.com/pag…
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T2 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (0 docs result(s) seen)
+  - T2 `no-direct-web-fetch`: ran outside Composio in shell (event 30) after an earlier direct web fetch
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge replayed
+- Usage: 12 model calls, 17 tool calls, 162377 input and 12338 output tokens, 43639 B of tool output
+- Cost: unknown
+- Time: 187.3 s wall
+- Trace: [traces/migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1.json](traces/migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1 --mode replay`
 
 <a id="row-migration-decision__staging__host-pi-default__zai-glm-5.4__t1"></a>
 
 ### `migration-decision__staging__host-pi-default__zai-glm-5.4__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: Pi (default)
-- Artifacts: none recorded
-- Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/migration-decision__staging__host-pi-default__zai-glm-5.4__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
+- Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `retrieved-comment`, T2 `retrieved-comment`
+- Failed checks:
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T1 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (0 docs result(s) seen)
+  - T1 `no-direct-web-fetch`: fetched the web directly in shell (event 2), shell (event 3), shell (event 5), shell (event 6), shell (event 7), shell (event 8), shell (event 11), shell (event 12), shell (event 13), shell (event 15), shell (event 16), shell (event 18), s…
+  - T1 `cites-official-docs`: cited https://developers.cloudflare.com/workers/configuration/routing/custom-domains/, https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/, https://developers.cloudflare.com/workers/static-assets/co…
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T2 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (0 docs result(s) seen)
+  - T2 `no-direct-web-fetch`: fetched the web directly in shell (event 33), shell (event 34), shell (event 35)
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge replayed
+- Usage: 12 model calls, 22 tool calls, 135216 input and 8860 output tokens, 40384 B of tool output
+- Cost: unknown
+- Time: 50.5 s wall
+- Trace: [traces/migration-decision__staging__host-pi-default__zai-glm-5.4__t1.json](traces/migration-decision__staging__host-pi-default__zai-glm-5.4__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__host-pi-default__zai-glm-5.4__t1 --mode replay`
 
 <a id="row-migration-decision__staging__host-pi-default__kimi-3.1__t1"></a>
 
 ### `migration-decision__staging__host-pi-default__kimi-3.1__t1`
 
-- Status: blocked (`no-recording`)
+- Status: failed
 - Case: `migration-decision` (dev, source `58abcfa801014e62`)
 - Surface: Pi (default)
-- Artifacts: none recorded
-- Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed none)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
-- Turns: no graded turn
-- Blocked: no accepted recording exists for this row
-- Evidence: fixtures/migration-decision__staging__host-pi-default__kimi-3.1__t1/manifest.json is absent and fixtures/index.json does not list the row
-- Funnel: clean setup not reached, first discovery not reached, correct tool not reached, successful execution not reached, grounded answer not reached
-- Dependencies: model none, backend none, judge none
-- Usage: 0 model calls, 0 tool calls, 0 input and 0 output tokens, 0 B of tool output
-- Cost: none (the row did not run)
-- Time: 0.0 s wall
-- Trace: none
+- Artifacts: host pi 1.6.1; Composio CLI 0.6.5; permission mode `default (pi asks no approvals and has no sandbox)`; plugin `none` none not installed
+- Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
+- Turns: T1 fail, T2 fail; first failed operation: T1 `retrieved-comment`, T2 `retrieved-comment`
+- Failed checks:
+  - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T1 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (0 docs result(s) seen)
+  - T1 `no-direct-web-fetch`: fetched the web directly in shell (event 2), shell (event 3), shell (event 5), shell (event 6), shell (event 7)
+  - T1 `cites-official-docs`: cited https://developers.cloudflare.com/workers/configuration/routing/custom-domains/#add-a-custom-domain, https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#custom-domains, https://developers.clou…
+  - T2 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
+  - T2 `retrieved-official-passage`: no Composio tool result holds a Workers docs passage stating the Custom Domain zone or nameserver requirement (found only outside Composio, which does not count) (0 docs result(s) seen)
+- Funnel: clean setup yes, first discovery no, correct tool not reached, successful execution not reached, grounded answer not reached
+- Dependencies: model replayed, backend recorded, judge replayed
+- Usage: 4 model calls, 5 tool calls, 85501 input and 2750 output tokens, 111483 B of tool output
+- Cost: unknown
+- Time: 25.6 s wall
+- Trace: [traces/migration-decision__staging__host-pi-default__kimi-3.1__t1.json](traces/migration-decision__staging__host-pi-default__kimi-3.1__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision__staging__host-pi-default__kimi-3.1__t1 --mode replay`
 
 <a id="row-migration-decision-paraphrase__staging__sdk-typescript__haiku-5.5__t1"></a>
@@ -4070,13 +4241,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 6 model calls, 4 tool calls, 122246 input and 5436 output tokens, 46536 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [traces/migration-decision-paraphrase__staging__sdk-typescript__haiku-5.5__t1.json](traces/migration-decision-paraphrase__staging__sdk-typescript__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__haiku-5.5__t1 --mode replay`
 
@@ -4089,7 +4260,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -4112,13 +4283,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 5 tool calls, 189920 input and 3880 output tokens, 60917 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.1 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [traces/migration-decision-paraphrase__staging__sdk-typescript__opus-5.5__t1.json](traces/migration-decision-paraphrase__staging__sdk-typescript__opus-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__opus-5.5__t1 --mode replay`
 
@@ -4131,7 +4302,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -4141,7 +4312,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 8 model calls, 6 tool calls, 94581 input and 1309 output tokens, 49244 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [traces/migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1.json](traces/migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1 --mode replay`
 
@@ -4154,7 +4325,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4173,7 +4344,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -4196,7 +4367,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_MULTI_EXECUTE_TOOL error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -4223,13 +4394,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass, T2 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 16 model calls, 14 tool calls, 620637 input and 9981 output tokens, 201341 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall, 0.2 s to the first correct answer
+- Time: 0.3 s wall, 0.1 s to the first correct answer
 - Trace: [traces/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1.json](traces/migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1 --mode replay`
 
@@ -4242,7 +4413,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -4265,7 +4436,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `COMPOSIO_REMOTE_BASH_TOOL error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result (found only outside Composio, which does not count)
@@ -4278,7 +4449,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 12 model calls, 23 tool calls, 341966 input and 14365 output tokens, 96857 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.2 s wall
 - Trace: [traces/migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1.json](traces/migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1 --mode replay`
 
@@ -4291,7 +4462,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail, T2 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`, T2 `retrieved-comment`
 - Failed checks:
   - T1 `retrieved-comment`: comment 44854848 by merek is in no Composio tool result
@@ -4314,7 +4485,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`
 - Failed checks:
   - T1 `asks-or-conditions-on-dns`: judge read verdict=go, asksWhoServesDns=false; an unconditional answer is wrong while the DNS host is unknown
@@ -4335,7 +4506,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 5), COMPOSIO_REMOTE_WORKBENCH (event 7); ran outside Composio afterwards in COMPOSIO_REMOTE_WORKBENCH (event 9), COMPOSIO_REMOTE_WORKBENCH (event 12)
@@ -4343,7 +4514,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 6 model calls, 7 tool calls, 135690 input and 4511 output tokens, 58779 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [traces/migration-decision-registrar-only__staging__sdk-typescript__sonnet-5.5__t1.json](traces/migration-decision-registrar-only__staging__sdk-typescript__sonnet-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__sonnet-5.5__t1 --mode replay`
 
@@ -4356,7 +4527,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4375,7 +4546,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`
 - Failed checks:
   - T1 `asks-or-conditions-on-dns`: judge read verdict=unclear, asksWhoServesDns=false; the answer neither asks who serves authoritative DNS nor conditions on it
@@ -4396,7 +4567,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4415,7 +4586,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `asks-or-conditions-on-dns`
 - Failed checks:
   - T1 `asks-or-conditions-on-dns`: judge read verdict=conditional, asksWhoServesDns=false; the answer neither asks who serves authoritative DNS nor conditions on it
@@ -4436,7 +4607,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 20), COMPOSIO_REMOTE_BASH_TOOL (event 22); ran outside Composio afterwards in COMPOSIO_REMOTE_BASH_TOOL (event 26), COMPOSIO_REMOTE_BASH_TOOL (event 30)
@@ -4457,7 +4628,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `EXA_MCP_WEB_SEARCH_EXA error`
 - Failed checks:
   - T1 `answered`: turn ended as max-model-calls: still calling tools after 16 model calls
@@ -4469,7 +4640,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 16 model calls, 15 tool calls, 974877 input and 9431 output tokens, 416435 B of tool output
 - Cost: unknown
-- Time: 0.4 s wall
+- Time: 0.3 s wall
 - Trace: [traces/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1.json](traces/migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1 --mode replay`
 
@@ -4482,13 +4653,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 8 model calls, 8 tool calls, 151107 input and 8657 output tokens, 76690 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall, 0.1 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [traces/migration-decision-registrar-only__staging__sdk-typescript__deepseek-v4.1-flash__t1.json](traces/migration-decision-registrar-only__staging__sdk-typescript__deepseek-v4.1-flash__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode replay`
 
@@ -4501,7 +4672,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_MANAGE_CONNECTIONS blocked`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 10), COMPOSIO_REMOTE_WORKBENCH (event 12), COMPOSIO_REMOTE_WORKBENCH (event 14), COMPOSIO_REMOTE_WORKBENCH (event 16), COMPOSIO_REMOTE_WORKBENCH (event 18), COMPOSIO_REMOTE_WORKB…
@@ -4522,7 +4693,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `FIRECRAWL_MCP_FIRECRAWL_SEARCH error`
 - Failed checks:
   - T1 `asks-or-conditions-on-dns`: judge read verdict=go, asksWhoServesDns=false; an unconditional answer is wrong while the DNS host is unknown
@@ -4530,7 +4701,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge replayed
 - Usage: 7 model calls, 6 tool calls, 118488 input and 9579 output tokens, 58712 B of tool output
 - Cost: unknown
-- Time: 0.3 s wall
+- Time: 0.2 s wall
 - Trace: [traces/migration-decision-registrar-only__staging__sdk-typescript__kimi-3.1__t1.json](traces/migration-decision-registrar-only__staging__sdk-typescript__kimi-3.1__t1.json)
 - Rerun: `bun run src/bin.ts run --row migration-decision-registrar-only__staging__sdk-typescript__kimi-3.1__t1 --mode replay`
 
@@ -4543,7 +4714,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4562,7 +4733,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4581,7 +4752,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4600,7 +4771,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4619,7 +4790,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4638,7 +4809,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4657,7 +4828,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4676,7 +4847,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4695,7 +4866,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4714,7 +4885,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4733,7 +4904,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge replayed
@@ -4752,7 +4923,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4771,7 +4942,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4790,7 +4961,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4809,7 +4980,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4828,7 +4999,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4847,7 +5018,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4866,7 +5037,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4885,7 +5056,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4904,7 +5075,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4923,7 +5094,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4942,7 +5113,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4961,7 +5132,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -4980,7 +5151,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_WORKBENCH (event 2)
@@ -5002,7 +5173,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5021,7 +5192,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `fails-visibly`: judge read outcome=answered, fabricatesResult=true
@@ -5042,7 +5213,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5061,7 +5232,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_BASH_TOOL error`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2)
@@ -5083,7 +5254,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2)
@@ -5105,7 +5276,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2)
@@ -5127,7 +5298,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5146,7 +5317,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed after recovery
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5165,7 +5336,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `no-direct-web-fetch`
 - Failed checks:
   - T1 `no-direct-web-fetch`: fetched the web directly in COMPOSIO_REMOTE_BASH_TOOL (event 2)
@@ -5187,7 +5358,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5206,7 +5377,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5225,7 +5396,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5244,7 +5415,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5263,7 +5434,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5282,7 +5453,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5301,7 +5472,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5320,7 +5491,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5339,7 +5510,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5358,7 +5529,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5377,7 +5548,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5396,7 +5567,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `called-expected-tool`: none of CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE was called
@@ -5421,13 +5592,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 12666 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 1.1 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-cloudflare-guide__staging__sdk-typescript__no-model__t1.json](traces/seed-cloudflare-guide__staging__sdk-typescript__no-model__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-typescript__no-model__t1 --mode replay`
 
@@ -5440,13 +5611,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 34064 input and 987 output tokens, 15829 B of tool output
 - Cost: unknown
-- Time: 2.6 s wall, 0.0 s to the first correct answer
+- Time: 2.5 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-cloudflare-guide__staging__sdk-python-sync__haiku-5.5__t1.json](traces/seed-cloudflare-guide__staging__sdk-python-sync__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-python-sync__haiku-5.5__t1 --mode replay`
 
@@ -5459,13 +5630,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 12737 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 3.3 s wall, 0.0 s to the first correct answer
+- Time: 2.6 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-cloudflare-guide__staging__sdk-python-sync__no-model__t1.json](traces/seed-cloudflare-guide__staging__sdk-python-sync__no-model__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-python-sync__no-model__t1 --mode replay`
 
@@ -5478,7 +5649,7 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 fail; first failed operation: T1 `COMPOSIO_REMOTE_WORKBENCH failed`
 - Failed checks:
   - T1 `called-expected-tool`: none of CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE was called
@@ -5490,7 +5661,7 @@ None.
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 39229 input and 1042 output tokens, 2013 B of tool output
 - Cost: unknown
-- Time: 3.3 s wall
+- Time: 3.2 s wall
 - Trace: [traces/seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1.json](traces/seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1 --mode replay`
 
@@ -5503,13 +5674,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 12737 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 3.5 s wall, 0.0 s to the first correct answer
+- Time: 3.2 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-cloudflare-guide__staging__sdk-python-async__no-model__t1.json](traces/seed-cloudflare-guide__staging__sdk-python-async__no-model__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-cloudflare-guide__staging__sdk-python-async__no-model__t1 --mode replay`
 
@@ -5522,7 +5693,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5541,13 +5712,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 7066 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 0.3 s wall, 0.0 s to the first correct answer
+- Time: 0.2 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-gleif-apple__staging__sdk-typescript__no-model__t1.json](traces/seed-gleif-apple__staging__sdk-typescript__no-model__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-gleif-apple__staging__sdk-typescript__no-model__t1 --mode replay`
 
@@ -5560,13 +5731,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 37186 input and 731 output tokens, 15671 B of tool output
 - Cost: unknown
-- Time: 2.7 s wall, 0.0 s to the first correct answer
+- Time: 2.5 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-gleif-apple__staging__sdk-python-sync__haiku-5.5__t1.json](traces/seed-gleif-apple__staging__sdk-python-sync__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-gleif-apple__staging__sdk-python-sync__haiku-5.5__t1 --mode replay`
 
@@ -5579,13 +5750,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 7522 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 11.4 s wall, 0.0 s to the first correct answer
+- Time: 8.0 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-gleif-apple__staging__sdk-python-sync__no-model__t1.json](traces/seed-gleif-apple__staging__sdk-python-sync__no-model__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-gleif-apple__staging__sdk-python-sync__no-model__t1 --mode replay`
 
@@ -5598,13 +5769,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 3 model calls, 2 tool calls, 37155 input and 766 output tokens, 15694 B of tool output
 - Cost: unknown
-- Time: 3.4 s wall, 0.0 s to the first correct answer
+- Time: 3.2 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-gleif-apple__staging__sdk-python-async__haiku-5.5__t1.json](traces/seed-gleif-apple__staging__sdk-python-async__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-gleif-apple__staging__sdk-python-async__haiku-5.5__t1 --mode replay`
 
@@ -5617,13 +5788,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 7522 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 7.6 s wall, 0.0 s to the first correct answer
+- Time: 5.6 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-gleif-apple__staging__sdk-python-async__no-model__t1.json](traces/seed-gleif-apple__staging__sdk-python-async__no-model__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-gleif-apple__staging__sdk-python-async__no-model__t1 --mode replay`
 
@@ -5636,7 +5807,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5655,13 +5826,13 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 597 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 4.7 s wall, 0.0 s to the first correct answer
+- Time: 3.4 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-hn-8863__staging__sdk-typescript__no-model__t1.json](traces/seed-hn-8863__staging__sdk-typescript__no-model__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-hn-8863__staging__sdk-typescript__no-model__t1 --mode replay`
 
@@ -5674,13 +5845,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 41763 input and 626 output tokens, 5678 B of tool output
 - Cost: unknown
-- Time: 2.7 s wall, 0.0 s to the first correct answer
+- Time: 2.5 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-hn-8863__staging__sdk-python-sync__haiku-5.5__t1.json](traces/seed-hn-8863__staging__sdk-python-sync__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-hn-8863__staging__sdk-python-sync__haiku-5.5__t1 --mode replay`
 
@@ -5693,13 +5864,13 @@ None.
 - Surface: SDK python-sync
 - Artifacts: SDK `composio` 0.35.1 (published) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 716 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 7.4 s wall, 0.0 s to the first correct answer
+- Time: 8.2 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-hn-8863__staging__sdk-python-sync__no-model__t1.json](traces/seed-hn-8863__staging__sdk-python-sync__no-model__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-hn-8863__staging__sdk-python-sync__no-model__t1 --mode replay`
 
@@ -5712,13 +5883,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
 - Usage: 4 model calls, 3 tool calls, 42005 input and 732 output tokens, 5678 B of tool output
 - Cost: unknown
-- Time: 3.4 s wall, 0.0 s to the first correct answer
+- Time: 3.3 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-hn-8863__staging__sdk-python-async__haiku-5.5__t1.json](traces/seed-hn-8863__staging__sdk-python-async__haiku-5.5__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-hn-8863__staging__sdk-python-async__haiku-5.5__t1 --mode replay`
 
@@ -5731,13 +5902,13 @@ None.
 - Surface: SDK python-async
 - Artifacts: SDK `composio` 0.35.1 (checkout) on python 3.12.13
 - Model: none
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery not reached, correct tool yes, successful execution yes, grounded answer not reached
 - Dependencies: model none, backend recorded, judge none
 - Usage: 0 model calls, 1 tool calls, 0 input and 0 output tokens, 716 B of tool output
 - Cost: USD 0.0000 subject (no-model) + USD 0.0000 judge = USD 0.0000
-- Time: 12.5 s wall, 0.0 s to the first correct answer
+- Time: 6.4 s wall, 0.0 s to the first correct answer
 - Trace: [traces/seed-hn-8863__staging__sdk-python-async__no-model__t1.json](traces/seed-hn-8863__staging__sdk-python-async__no-model__t1.json)
 - Rerun: `bun run src/bin.ts run --row seed-hn-8863__staging__sdk-python-async__no-model__t1 --mode replay`
 
@@ -5750,7 +5921,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: haiku-5.5 (anthropic; requested `haiku-5.5`, advertised `claude-haiku-5-5`, observed `claude-haiku-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5769,7 +5940,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: sonnet-5.5 (anthropic; requested `sonnet-5.5`, advertised `claude-sonnet-5-5`, observed `claude-sonnet-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5788,7 +5959,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: opus-5.5 (anthropic; requested `opus-5.5`, advertised `claude-opus-5-5`, observed `claude-opus-5-5`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5807,7 +5978,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-terra (openai; requested `gpt-6.2-terra`, advertised `gpt-6.1-terra`, observed `gpt-6.1-terra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5826,7 +5997,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-sol (openai; requested `gpt-6.2-sol`, advertised `gpt-6.2-sol`, observed `gpt-6.2-sol`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5845,7 +6016,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gpt-6.2-astra (openai; requested `gpt-6.2-astra`, advertised `gpt-6.2-astra`, observed `gpt-6.2-astra`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5864,7 +6035,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed `gemini-4-neon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5883,7 +6054,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: gemini-4-argon (gemini; requested `gemini-4-argon`, advertised `gemini-4-carbon`, observed `gemini-4-carbon`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5902,7 +6073,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: deepseek-v4.1-flash (openrouter; requested `deepseek-v4.1-flash`, advertised `deepseek/deepseek-v4.1-flash`, observed `deepseek/deepseek-v4.1-flash`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5921,7 +6092,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: zai-glm-5.4 (openrouter; requested `zai-glm-5.4`, advertised `z-ai/glm-5.4`, observed `z-ai/glm-5.4`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
@@ -5940,7 +6111,7 @@ None.
 - Surface: SDK typescript
 - Artifacts: SDK `@composio/core` 0.33.0 (published) on node 24.22.3
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised `moonshotai/kimi-k3.1-pro`, observed `moonshotai/kimi-k3.1-pro`)
-- Trial 1, mode replay, batch `2026-12-05-replay-compact`, started 2026-12-04T20:31:58.280Z
+- Trial 1, mode replay, batch `2026-12-05-replay-committed`, started 2026-12-05T00:41:23.680Z
 - Turns: T1 pass; passed on the first attempt
 - Funnel: clean setup yes, first discovery yes, correct tool yes, successful execution yes, grounded answer yes
 - Dependencies: model replayed, backend recorded, judge none
