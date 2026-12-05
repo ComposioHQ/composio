@@ -261,7 +261,12 @@ export const locateHostBinary = (
     // An earlier run's mise install is reused without starting mise again.
     const installed = `${toolsRoot}/mise-data/installs/${host.binary}/${host.version}`;
     for (const candidate of [`${installed}/${host.binary}`, `${installed}/bin/${host.binary}`]) {
-      if (yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false))) {
+      // On Linux, mise's npm layout has a directory named after the tool next to `bin/`.
+      const isFile = yield* fs.stat(candidate).pipe(
+        Effect.map(info => info.type === 'File'),
+        Effect.orElseSucceed(() => false)
+      );
+      if (isFile) {
         return { path: candidate, source: 'mise' as const };
       }
     }
