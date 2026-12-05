@@ -1,0 +1,112 @@
+{
+  "format": 1,
+  "rowId": "migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1",
+  "case": {
+    "id": "migration-decision",
+    "sourceHash": "58abcfa801014e62"
+  },
+  "model": {
+    "label": "gpt-6.2-astra",
+    "advertisedId": "gpt-6.2-astra",
+    "observedId": "gpt-6.2-astra"
+  },
+  "surface": {
+    "kind": "host",
+    "host": "codex",
+    "condition": "plugin"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": "0.172.0",
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:c18c61d447606ff65f8fe3160b62e6b8da6c298a618d976361d2c890d4333a0c",
+  "recordedAt": "2026-12-04T22:55:03.955Z",
+  "provenance": {
+    "batchId": "2026-12-05-live-hosts-rec",
+    "repoSha": "9add492ef9107ed3de162c1b49b05b068e8ba761",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "failed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "failedChecks": [
+          "retrieved-comment",
+          "retrieved-official-passage",
+          "no-direct-web-fetch",
+          "cites-official-docs"
+        ]
+      },
+      {
+        "turn": 2,
+        "passed": false,
+        "failedChecks": [
+          "retrieved-comment",
+          "retrieved-official-passage"
+        ]
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2",
+      "llm/recording.json#3",
+      "llm/recording.json#4",
+      "llm/recording.json#5"
+    ],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005"
+    ],
+    "judge": [
+      "judge/recording.json#0",
+      "judge/recording.json#1"
+    ],
+    "dashboard": []
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "110457c6ec2c9773f0d90133ca9c411f183ef69eb861c965449c93c676429211",
+      "bytes": 6482
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "9f0539c976e92c96832e990bdfefc027b258fdc56c21b7ed48c5b4549fd28642",
+      "bytes": 300
+    },
+    {
+      "path": "judge/recording.json",
+      "sha256": "0443fa00e25594e5c1a65ac55242bebbdbd8131e60bf2cb58bb1a6060812ac35",
+      "bytes": 2954
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "d52297c2b2e26c183f88a8b6b82b588e4d69f62e1ed9e8153bdc7171a4d3e139",
+      "bytes": 9842
+    },
+    {
+      "path": "trace.json",
+      "sha256": "3f9598b69f5e9264e36204980a36b37e694917f8b210c56fb85e1bf45ebf44ae",
+      "bytes": 36214
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "e4c119956dd8a5e2df8c9f29109b344fcfa91504dab289f25006c37b34a75bc2",
+      "bytes": 4779
+    }
+  ]
+}

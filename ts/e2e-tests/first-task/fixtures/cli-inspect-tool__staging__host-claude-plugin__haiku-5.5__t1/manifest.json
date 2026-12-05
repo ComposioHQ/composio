@@ -1,0 +1,94 @@
+{
+  "format": 1,
+  "rowId": "cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1",
+  "case": {
+    "id": "cli-inspect-tool",
+    "sourceHash": "8e75032bbdf9d238"
+  },
+  "model": {
+    "label": "haiku-5.5",
+    "advertisedId": "claude-haiku-5-5",
+    "observedId": "claude-haiku-5-5"
+  },
+  "surface": {
+    "kind": "host",
+    "host": "claude",
+    "condition": "plugin"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": "2.1.335",
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T23:06:04.654Z",
+  "provenance": {
+    "batchId": "2026-12-05-live-hosts-rec",
+    "repoSha": "9add492ef9107ed3de162c1b49b05b068e8ba761",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "failed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "failedChecks": [
+          "returned-the-result",
+          "answer-names-the-tool"
+        ]
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2"
+    ],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005",
+      "backend#006",
+      "backend#007",
+      "backend#008"
+    ],
+    "judge": [],
+    "dashboard": []
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "ac74ac32bec925656aa410d113e47d72dbef0074dd98421b42b0b7fc516b2e6c",
+      "bytes": 45763
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "8d7fb437e9509ce436ff3e8bc88b086782f2acc3881dfd90a3fc98faabaa3666",
+      "bytes": 293
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "65ea9f215d269434f86c2c2df28141f5a1d0ba91a910d9931031f153195ff9fa",
+      "bytes": 4378
+    },
+    {
+      "path": "trace.json",
+      "sha256": "cfd1a1233543f2179fce8f2460156e5b3c2f98c80bd92fdc694098c01503a4dd",
+      "bytes": 10574
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "942256eb283ab05c191e02b1f9a0b102fe4ef3c43db39cf99f3dd3748572b2d5",
+      "bytes": 1960
+    }
+  ]
+}
