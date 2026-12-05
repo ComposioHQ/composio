@@ -26,7 +26,7 @@ export function ExampleTabs({ groupId, className, label, ...props }: TabsProps) 
       {...props}
       groupId={groupId}
       data-python-mode-pending={pythonMode && props.persist && !hydrated ? '' : undefined}
-      className={cn(pythonMode && 'python-mode', className)}
+      className={cn(groupId === 'language' && 'language-tabs', pythonMode && 'python-mode', className)}
       label={pythonMode ? (
         <Link
           href="/docs/migration-guide/python-async"

@@ -1,11 +1,9 @@
 ---
 title: Migrate to async Python
-description: Move to AsyncComposio and plan for the removal of sync in SDK v1.
+description: Move to AsyncComposio and prepare for sync removal in a future major release.
 ---
 
-Prefer `AsyncComposio` for new Python applications. We plan to make async the default in SDK v1 and remove the synchronous client in that release. Sync remains supported today and is not deprecated yet. There is no SDK v1 release date.
-
-Here, **SDK v1** means the planned 1.0 release of the current `composio` package. It is separate from the legacy `composio-core` package, which older documentation also calls the v1 SDK.
+Prefer `AsyncComposio` for new Python applications. We plan to make async the default and remove the synchronous client in a future major release. Sync remains supported today and is not deprecated yet. There is no date for its removal.
 
 ## Choose a client
 
@@ -13,9 +11,9 @@ Here, **SDK v1** means the planned 1.0 release of the current `composio` package
 | --- | --- | --- |
 | `AsyncComposio` | New Python applications and applications migrating to async. | Both clients are supported during the transition. |
 | `Composio` | Existing synchronous applications. | Supported and not deprecated today. |
-| Planned SDK v1 | Async is the intended default. | Sync is planned for removal. |
+| Future major release | Async is the intended default. | Sync is planned for removal. |
 
-We plan to deprecate sync before removing it in SDK v1. You can continue maintaining existing synchronous applications while you migrate to async.
+We plan to deprecate sync before removing it in a future major release. You can continue maintaining existing synchronous applications while you migrate to async.
 
 ## Install the SDK
 

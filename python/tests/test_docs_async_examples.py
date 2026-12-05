@@ -92,6 +92,30 @@ def offline_clients(monkeypatch):
     return clients
 
 
+def test_email_cleanup_is_a_complete_program_and_closes_client(monkeypatch):
+    requests = []
+
+    def respond(request):
+        requests.append((request.method, request.url.path))
+        return httpx.Response(200, json={})
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(respond))
+    original = composio.AsyncComposio
+    monkeypatch.setattr(
+        composio,
+        "AsyncComposio",
+        lambda: original(
+            api_key="offline-test", allow_tracking=False, http_client=http
+        ),
+    )
+    monkeypatch.setenv("COMPOSIO_TRIGGER_ID", "ti_cleanup")
+    source = (DOCS / "content/examples/email-triggered-agent.mdx").read_text()
+    cleanup = next(code for code in async_examples(source) if "triggers.delete" in code)
+    exec(compile(cleanup, "<email cleanup>", "exec"), {})  # noqa: S102 - committed docs example
+    assert requests == [("DELETE", "/api/v3.1/trigger_instances/manage/ti_cleanup")]
+    assert http.is_closed
+
+
 def test_llamaindex_async_example_uses_framework_llm(offline_clients, monkeypatch):
     pytest.importorskip("composio_llamaindex")
     workflow = pytest.importorskip("llama_index.core.agent.workflow")

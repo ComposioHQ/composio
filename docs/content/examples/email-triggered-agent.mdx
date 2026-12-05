@@ -681,10 +681,17 @@ Delete the trigger when you finish testing:
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
 <Tab value="Async">
 ```python
+import asyncio
 import os
 from composio import AsyncComposio
 
-await AsyncComposio().triggers.delete(trigger_id=os.environ["COMPOSIO_TRIGGER_ID"])
+
+async def main():
+    async with AsyncComposio() as composio:
+        await composio.triggers.delete(trigger_id=os.environ["COMPOSIO_TRIGGER_ID"])
+
+
+asyncio.run(main())
 ```
 </Tab>
 <Tab value="Sync">

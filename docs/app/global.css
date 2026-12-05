@@ -1373,7 +1373,7 @@ html.docs-product-transition .docs-product-shell {
   }
 }
 
-.python-mode {
+.language-tabs > [role='tabpanel'] > .python-mode {
   margin: -1rem;
   border: 0;
   border-radius: 0;
