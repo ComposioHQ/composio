@@ -30,3 +30,16 @@ export function shouldLoadReoTracking(vercelEnv: string | undefined): boolean {
 export function writeTextWithoutReoTracking(text: string): Promise<void> {
   return Clipboard.prototype.writeText.call(navigator.clipboard, text);
 }
+
+/**
+ * Keeps text copied inside `element` away from Reo. reo.js listens for `copy`
+ * on `document` and sends the selected text to Reo. React's `onCopy` can't
+ * block that, because App Router mounts React on `document` itself, so its
+ * handler runs on the same node as Reo's. A native listener on the element
+ * stops the event before it bubbles to `document`. Returns the cleanup.
+ */
+export function stopCopyEventsReachingReo(element: HTMLElement): () => void {
+  const stop = (event: Event) => event.stopPropagation();
+  element.addEventListener('copy', stop);
+  return () => element.removeEventListener('copy', stop);
+}
