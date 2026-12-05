@@ -4,6 +4,7 @@ description: Read and patch session configuration, resolve conflicts, and inspec
 keywords: [session, tools, toolkits, configuration]
 ---
 
+
 ## Reading and updating session configuration
 
 In TypeScript, `session.config` exposes the configuration returned by the server. Call `session.update()` to change selected fields. It preserves omitted fields, updates `session.config` in place, and returns the updated configuration. See [Updating a session](/docs/sessions/create-and-reuse#how-sessions-behave) for an example.
@@ -24,11 +25,22 @@ If you implement the TypeScript `Session` interface yourself, include the requir
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.sessions.use("session_id")
+
+await session.update(toolkits={"enable": ["gmail", "github"]})
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.use("session_id")
 
 session.update(toolkits={"enable": ["gmail", "github"]})
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -73,11 +85,22 @@ The update:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+await session.update(
+    tools={"slack": {"enable": ["SLACK_SEND_MESSAGE", "SLACK_LIST_CHANNELS"]}},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session.update(
     tools={"slack": {"enable": ["SLACK_SEND_MESSAGE", "SLACK_LIST_CHANNELS"]}},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -120,9 +143,18 @@ An empty allowlist on update denies every app toolkit, exactly as it does on cre
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+await session.update(toolkits={"enable": []})
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session.update(toolkits={"enable": []})
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -149,9 +181,18 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/tool_router/session/$SESSION
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+await session.update(manage_connections={"callback_url": None})
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session.update(manage_connections={"callback_url": None})
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -179,9 +220,18 @@ Passing `null` (`None` in Python) for a whole block removes the stored override 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+await session.update(manage_connections=None, multi_account=None)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session.update(manage_connections=None, multi_account=None)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -210,12 +260,24 @@ Clearing a policy can widen access. `toolkits: null` removes the toolkit policy 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+await session.update(
+    search={"enable": False},
+    execute={"enable_multi_execute": False},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session.update(
     search={"enable": False},
     execute={"enable_multi_execute": False},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -254,12 +316,24 @@ An update that narrows `toolkits`, `tools`, or `tags` while leaving an explicitl
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+await session.update(
+    toolkits={"enable": ["slack"]},
+    preload={"tools": ["SLACK_SEND_MESSAGE"]},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session.update(
     toolkits={"enable": ["slack"]},
     preload={"tools": ["SLACK_SEND_MESSAGE"]},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -295,6 +369,28 @@ On a conflict, the SDK raises `ComposioSessionConfigConflictError` (TypeScript) 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+from composio.exceptions import SessionConfigConflictError
+
+session = await composio.sessions.use("session_id")
+
+try:
+    await session.update(
+        toolkits={"enable": ["gmail", "github"]},
+        expected_config_version=session.config_version,
+    )
+except SessionConfigConflictError:
+    # Another client changed the session first. Nothing was written.
+    session = await composio.sessions.use("session_id")
+    await session.update(
+        toolkits={"enable": ["gmail", "github"]},
+        expected_config_version=session.config_version,
+    )
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio.exceptions import SessionConfigConflictError
 
@@ -313,6 +409,8 @@ except SessionConfigConflictError:
         expected_config_version=session.config_version,
     )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -365,9 +463,18 @@ Patch the session configuration in place. See [Updating a session](/docs/session
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+config = await session.update(toolkits={"enable": ["gmail", "github"]})
+```
+</Tab>
+<Tab value="Sync">
 ```python
 config = session.update(toolkits={"enable": ["gmail", "github"]})
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

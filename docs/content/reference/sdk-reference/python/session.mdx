@@ -3,6 +3,8 @@ title: "Session"
 description: "A Composio session \u2014 the object returned by `composio.create(...)` / `composio.use(...)`. Use it to fetch session-scoped tools, authorize toolkits,..."
 ---
 
+Examples prefer `AsyncComposio`. Sync remains supported and is not deprecated today. See the [Python async migration guide](/docs/migration-guide/python-async). Pass your open client or session to partial example functions. Signatures on this page describe this specific class.
+
 ## Properties
 
 | Name | Type |
@@ -228,6 +230,21 @@ def execute_meta(slug: ToolRouterSessionMetaToolSlug, *, arguments: Dict[str, An
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio.core.models._async_sessions import AsyncToolRouterSession
+
+
+async def example(session: AsyncToolRouterSession):
+    result = await session.execute_meta(
+        "COMPOSIO_SEARCH_TOOLS",
+        arguments={"queries": [{"use_case": "send an email"}]},
+    )
+    print(result.result_type, result.data)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 result = session.execute_meta(
     "COMPOSIO_SEARCH_TOOLS",
@@ -235,6 +252,8 @@ result = session.execute_meta(
 )
 print(result.result_type, result.data)
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -322,11 +341,26 @@ def list_config_history(**query: Unpack[session_config_history_params.SessionCon
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio.core.models._async_sessions import AsyncToolRouterSession
+
+
+async def example(session: AsyncToolRouterSession):
+    history = await session.list_config_history(limit=10)
+    for entry in history.items:
+        print(entry.version, entry.is_current)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 history = session.list_config_history(limit=10)
 for entry in history.items:
     print(entry.version, entry.is_current)
 ```
+</Tab>
+</Tabs>
 
 ---
 

@@ -4,6 +4,7 @@ description: Build an application that exposes a Composio session to an MCP-comp
 keywords: [mcp, model context protocol, sessions, remote server, hosted mcp]
 ---
 
+
 Use this guide when you are building an application with Composio and want to expose one user's session over MCP. The application creates and configures the session, then passes its hosted MCP endpoint to a compatible client.
 
 By default, Composio gives your agent tools it can call directly through a [provider package](/docs/providers). That is what the [Quickstart](/docs/quickstart) uses. Set `mcp: true` when an MCP transport fits your application better. No provider package is required for this route.
@@ -24,6 +25,25 @@ Opt into MCP by passing `mcp: true` when you create the session. The session the
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.sessions.create(user_id="user_123", mcp=True)
+
+        mcp_url = session.mcp.url
+        mcp_headers = session.mcp.headers
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -33,6 +53,8 @@ session = composio.sessions.create(user_id="user_123", mcp=True)
 mcp_url = session.mcp.url
 mcp_headers = session.mcp.headers
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -98,6 +120,31 @@ Combine `mcp: true` with the [direct-tools preset](/docs/sessions/loading-tools#
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio, SESSION_PRESET_DIRECT_TOOLS
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.sessions.create(
+            user_id="user_123",
+            toolkits=["gmail"],
+            tools={"gmail": {"enable": ["GMAIL_FETCH_EMAILS", "GMAIL_CREATE_EMAIL_DRAFT"]}},
+            session_preset=SESSION_PRESET_DIRECT_TOOLS,
+            mcp=True,
+        )
+
+        # A single MCP URL that exposes just these two tools
+        print(session.mcp.url)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio, SESSION_PRESET_DIRECT_TOOLS
 
@@ -114,6 +161,8 @@ session = composio.sessions.create(
 # A single MCP URL that exposes just these two tools
 print(session.mcp.url)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -165,6 +214,38 @@ For complete CrewAI and LangChain scripts, follow the [Python MCP research agent
 {/* code-example: no-api reason="OpenAI Agents HostedMCPTool configuration runs in the framework, outside Composio's HTTP API" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from agents import Agent, HostedMCPTool
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.create(user_id="user_123", mcp=True)
+
+        agent = Agent(
+            name="Assistant",
+            tools=[
+                HostedMCPTool(
+                    tool_config={
+                        "type": "mcp",
+                        "server_label": "composio",
+                        "server_url": session.mcp.url,
+                        "headers": session.mcp.headers,
+                        "require_approval": "never",
+                    }
+                )
+            ],
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from agents import Agent, HostedMCPTool
@@ -187,6 +268,8 @@ agent = Agent(
     ],
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -212,6 +295,33 @@ const agent = new Agent({
 {/* code-example: no-api reason="Claude Agent SDK HTTP transport configuration runs in the framework, not as a Composio REST operation" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from claude_agent_sdk import ClaudeAgentOptions
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.create(user_id="user_123", mcp=True)
+
+        options = ClaudeAgentOptions(
+            mcp_servers={
+                "composio": {
+                    "type": "http",
+                    "url": session.mcp.url,
+                    "headers": session.mcp.headers,
+                }
+            },
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from claude_agent_sdk import ClaudeAgentOptions
@@ -229,6 +339,8 @@ options = ClaudeAgentOptions(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
