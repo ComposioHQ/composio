@@ -90,8 +90,10 @@ export function EveChat() {
           onClick={closeEveChat}
         />
       )}
+      {/* Stop copy events here so Reo's document-level listener never sees text selected in Ask AI replies. */}
       <aside
         aria-label="Ask AI"
+        onCopy={(event) => event.stopPropagation()}
         className={
           'fixed right-0 top-0 z-50 flex h-dvh w-full flex-col border-l border-fd-border bg-fd-background shadow-xl transition-transform duration-200 ease-out md:w-[400px] ' +
           (isOpen ? 'translate-x-0' : 'translate-x-full')

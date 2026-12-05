@@ -19,3 +19,14 @@ export const REO_SCRIPT_URL = `https://static.reo.dev/${REO_CLIENT_ID}/reo.js`;
 export function shouldLoadReoTracking(vercelEnv: string | undefined): boolean {
   return vercelEnv === 'production' || vercelEnv === 'preview';
 }
+
+/**
+ * Copies text without Reo seeing it. reo.js replaces `navigator.clipboard.writeText`
+ * on the instance and sends every copied string to Reo, so this calls the native
+ * `Clipboard.prototype.writeText` directly. Use it for copy buttons on content
+ * that isn't public docs, such as Ask AI replies, which can contain a visitor's
+ * own code or URLs.
+ */
+export function writeTextWithoutReoTracking(text: string): Promise<void> {
+  return Clipboard.prototype.writeText.call(navigator.clipboard, text);
+}

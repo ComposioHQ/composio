@@ -6,6 +6,7 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import hljs from 'highlight.js';
 import { Check, Copy, FileText, Search, Wrench } from 'lucide-react';
+import { writeTextWithoutReoTracking } from '@/lib/reo-tracking';
 
 export type EagerSource = {
   title: string;
@@ -187,7 +188,7 @@ function CodeBlock({ lang, code, className }: { lang: string; code: string; clas
         type="button"
         aria-label="Copy code"
         onClick={() => {
-          void navigator.clipboard.writeText(code).then(() => {
+          void writeTextWithoutReoTracking(code).then(() => {
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           });
