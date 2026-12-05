@@ -30,7 +30,7 @@ import { rowContextOf, userIdOf, type BatchContext } from './context';
 import { runHostRow } from './host-cell';
 import { recordHostRow, replayHostRow } from './host-recording';
 import { recordingOf, settleRecording } from './record';
-import { replayCell } from './replay';
+import { hostPlatformBlock, replayCell } from './replay';
 import { executeSdkCell, outcomeOf, rowOfExecuted, type SdkCellInput } from './sdk-cell';
 import { writeTraceFile } from './trace-file';
 
@@ -257,6 +257,8 @@ export const runPlannedCell = (
         }).pipe(Effect.provide(LiveHttpClient));
       }
       if (cell.surface.kind === 'host') {
+        const platformBlock = hostPlatformBlock(cell);
+        if (platformBlock !== null) return blockedRow(cell, rowContext, platformBlock);
         // The pinned host and CLI are installed again, so this replay reaches the network for
         // them; the model, the judge, the backend and the dashboard are the recording.
         return yield* replayHostRow({

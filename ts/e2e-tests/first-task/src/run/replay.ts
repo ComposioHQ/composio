@@ -209,8 +209,6 @@ export const replayCell = (
     const unsupported = wire !== null && unsupportedReplayWires.includes(wire) ? wire : null;
     // Only a row that was never recorded is blocked. Once a bundle is indexed or on disk,
     // whatever keeps it from replaying is reported as stale or failed.
-    const platformBlock = hostPlatformBlock(cell);
-    if (platformBlock !== null) return blockedRow(cell, rowContext, platformBlock);
     if (indexed.success === 'absent') {
       return unsupported === null
         ? blockedRow(cell, rowContext, noRecordingBlock(cell.rowId))
