@@ -154,6 +154,8 @@ export interface FirstTaskConfig {
     readonly format: number;
     readonly fixturesDir: string;
     readonly maxAgeDays: number;
+    /** `process.platform` of the machine host bundles are recorded on. */
+    readonly hostPlatform: string;
   };
 }
 

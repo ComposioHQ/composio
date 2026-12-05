@@ -22,18 +22,21 @@ import { committedFixtures, committedRowIds, readJson, replayRow } from './run-s
 const rowIds = committedRowIds();
 /**
  * A host bundle replays a real agent CLI and can take minutes, so this file replays one per
- * host (the first CLI case by row ID). The replay workflow's batch step replays every bundle,
- * host rows included, and fails on any that does not reproduce its verdict.
+ * host (the first CLI case by row ID), and only on the OS host bundles are recorded on
+ * (`recording.hostPlatform`). The replay batch replays every bundle it may and fails on any
+ * that does not reproduce its verdict.
  */
 const hostOf = (rowId: string): string | null => /__host-([a-z]+)-/.exec(rowId)?.[1] ?? null;
 const cliFirst = (rowId: string): number => (rowId.startsWith('cli-') ? 0 : 1);
+const hostsReplayHere = process.platform === firstTaskConfig.recording.hostPlatform;
 const replayedHere = rowIds.filter(
   (rowId, _, all) =>
     hostOf(rowId) === null ||
-    rowId ===
-      all
-        .filter(other => hostOf(other) === hostOf(rowId))
-        .sort((a, b) => cliFirst(a) - cliFirst(b) || a.localeCompare(b))[0]
+    (hostsReplayHere &&
+      rowId ===
+        all
+          .filter(other => hostOf(other) === hostOf(rowId))
+          .sort((a, b) => cliFirst(a) - cliFirst(b) || a.localeCompare(b))[0])
 );
 const credentialNames = [
   firstTaskConfig.environment.projectKeyEnv,

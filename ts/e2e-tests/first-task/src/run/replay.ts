@@ -161,6 +161,23 @@ export const noRecordingBlock = (rowId: string): BlockInfo => {
   };
 };
 
+/**
+ * The block of a host row replayed on an OS other than the one its bundles are recorded on,
+ * or null when it may replay here.
+ */
+export const hostPlatformBlock = (
+  cell: Pick<PlannedCell, 'surface'>,
+  platform: string = process.platform
+): BlockInfo | null => {
+  const recordedOn = firstTaskConfig.recording.hostPlatform;
+  if (cell.surface.kind !== 'host' || platform === recordedOn) return null;
+  return {
+    reason: 'replay-platform-mismatch',
+    detail: `host bundles are recorded on ${recordedOn} and this replay runs on ${platform}`,
+    evidence: `recording.hostPlatform in first-task.config.ts is ${recordedOn}: the system tools a host cell finds on PATH differ by OS`,
+  };
+};
+
 /** Why a row whose bundle the index and the disk disagree about is not replayed. */
 export const indexStateProblem = (
   rowId: string,
@@ -192,6 +209,8 @@ export const replayCell = (
     const unsupported = wire !== null && unsupportedReplayWires.includes(wire) ? wire : null;
     // Only a row that was never recorded is blocked. Once a bundle is indexed or on disk,
     // whatever keeps it from replaying is reported as stale or failed.
+    const platformBlock = hostPlatformBlock(cell);
+    if (platformBlock !== null) return blockedRow(cell, rowContext, platformBlock);
     if (indexed.success === 'absent') {
       return unsupported === null
         ? blockedRow(cell, rowContext, noRecordingBlock(cell.rowId))
@@ -433,7 +452,11 @@ export const batchProblems = (params: {
   const count = (status: Row['status']) => rows.filter(row => row.status === status).length;
   const failed = rows.filter(row => row.status === 'failed' && !reproducesLiveFailure(row));
   const blockedWithBundle = rows.filter(
-    row => mode === 'replay' && row.status === 'blocked' && indexedRowIds.includes(row.rowId)
+    row =>
+      mode === 'replay' &&
+      row.status === 'blocked' &&
+      row.blocked?.reason !== 'replay-platform-mismatch' &&
+      indexedRowIds.includes(row.rowId)
   );
   return [
     ...(failed.length === 0
