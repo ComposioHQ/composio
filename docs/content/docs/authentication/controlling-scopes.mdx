@@ -4,12 +4,6 @@ description: Override the default OAuth scopes Composio requests for a toolkit
 keywords: [oauth scopes, scopes, permissions, custom scopes, user scopes, least privilege]
 ---
 
-<Callout type="info" title="Python async">
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
-
-See the [Python async migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
-</Callout>
-
 
 Scopes are the permissions an OAuth toolkit grants your app: read email, write to a repo, manage calendar events. Composio requests a sensible set of default scopes for each toolkit, so most apps never set scopes at all. Override them when the defaults grant too much or too little: to follow least privilege, or to reach an API the defaults don't cover.
 

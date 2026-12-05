@@ -5,12 +5,6 @@ description: Ask the user before your agent runs the tools you choose
 keywords: [approval, human in the loop, elicitation, require_approval, input_required, confirmation]
 ---
 
-<Callout type="info" title="Python async">
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
-
-See the [Python async migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
-</Callout>
-
 
 By default, your agent can run any tool in a session as soon as it decides to. You can configure the session to require the user's approval before any tool runs, such as tools that send, post or delete things on their behalf. To block specific actions outright instead of asking each time, restrict the session with [per-action permissions](/docs/governance/action-permissions).
 

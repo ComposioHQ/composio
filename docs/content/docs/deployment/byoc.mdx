@@ -4,12 +4,6 @@ description: Run Composio in your own AWS, Google Cloud, or Azure account. Compo
 keywords: [BYOC, bring your own cloud, self-hosted, self-hosting, private deployment, managed VPC, data residency, enterprise, AWS, Google Cloud, Azure, security review, cross-account access, external ID, support access, encryption keys, base URL, COMPOSIO_BASE_URL, OAuth redirect URI]
 ---
 
-<Callout type="info" title="Python async">
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
-
-See the [Python async migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
-</Callout>
-
 
 Composio BYOC runs Composio in a cloud account you own. Composio deploys and operates it, and your team approves every release. Tool calls run in your account, your account stores the credentials and logs, and requests to provider APIs leave from your network.
 

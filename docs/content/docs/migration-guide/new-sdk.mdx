@@ -5,12 +5,6 @@ legacy: true
 written: "December 2025"
 ---
 
-<Callout type="info" title="Python async">
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
-
-See the [Python async migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
-</Callout>
-
 
 <Callout type="info">
 This guide covers migrating from the legacy SDK (v1) — `composio-core` on PyPI and npm — to the current SDK (v3): `composio` on PyPI, `@composio/core` on npm. Provider packages such as `composio-openai` kept their names across the rewrite: current releases work with v3, v1-era releases don't. The recommended way to use Composio is now through **sessions** — see [Migrating from Direct Tools to Sessions](/docs/migration-guide/direct-to-sessions) or [Restrict tool access](/docs/sessions/tool-access) if you're starting fresh.

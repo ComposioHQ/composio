@@ -1365,6 +1365,14 @@ html.docs-product-transition .docs-product-shell {
 }
 
 /* Option C: keep the Python execution mode inside the language tab. */
+/* Reserve space until Fumadocs restores the saved mode. Without JavaScript,
+   keep the server-rendered Async example readable. */
+@media (scripting: enabled) {
+  .python-mode[data-python-mode-pending] {
+    visibility: hidden;
+  }
+}
+
 .python-mode {
   margin: -1rem;
   border: 0;

@@ -69,8 +69,6 @@ It depends on the integration type. OAuth apps (public) let users select which p
 
 With Composio-managed Notion credentials, the webhook ingress endpoint is already provisioned, so just create the trigger. If you bring your own Notion OAuth app, the verification flow runs in reverse from Slack's: Notion sends a verification token to the ingress endpoint, and you paste that token back into Notion to finalize.
 
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to remove sync in SDK v1. See the [Python async migration guide](/docs/migration-guide/python-async).
-
 ### Create the endpoint
 
 #### Python

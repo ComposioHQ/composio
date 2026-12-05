@@ -3,6 +3,7 @@
 import re
 import socket
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -91,6 +92,26 @@ def offline_clients(monkeypatch):
     return clients
 
 
+def test_llamaindex_async_example_uses_framework_llm(offline_clients, monkeypatch):
+    pytest.importorskip("composio_llamaindex")
+    workflow = pytest.importorskip("llama_index.core.agent.workflow")
+    pytest.importorskip("llama_index.llms.openai")
+    monkeypatch.setenv("OPENAI_API_KEY", "offline-test")
+    calls = []
+
+    async def run(agent, *, user_msg):
+        # Keep the real FunctionAgent/LLM constructors; only replace the model call.
+        calls.append(user_msg)
+        return "offline response"
+
+    monkeypatch.setattr(workflow.FunctionAgent, "run", run)
+    source = (DOCS / "content/docs/providers/llamaindex.mdx").read_text()
+    (code,) = async_examples(source)
+    exec(code, {})  # noqa: S102 - execute committed docs examples
+    assert len(calls) == 1
+    assert offline_clients and all(client.is_closed for client in offline_clients)
+
+
 @pytest.mark.parametrize(
     "pattern,slug,arguments",
     [
@@ -109,11 +130,12 @@ def test_local_tool_steps_share_definitions_and_execute_before_close(
     source = (
         DOCS / "content/docs/extending-sessions/local-tools-and-toolkits.mdx"
     ).read_text()
-    section = re.search(
+    match = re.search(
         rf'<IntegrationContent value="{pattern}">([\s\S]*?)</IntegrationContent>',
         source,
-    )[1]
-    steps = async_examples(section)
+    )
+    assert match is not None, f"Missing {pattern} integration example"
+    steps = async_examples(match[1])
     # Execute the displayed steps in order, including a call inside the context
     # as directed by the page. Definitions and handlers come from the docs.
     steps[-1] = steps[-1].replace(
@@ -166,7 +188,7 @@ def test_webhook_client_lives_through_later_requests(
         example for example in async_examples(source) if "@app.post(" in example
     )
     notifications = []
-    namespace = {
+    namespace: dict[str, Any] = {
         "lookup_user": lambda account: "user_1",
         "notify_user": notifications.append,
     }

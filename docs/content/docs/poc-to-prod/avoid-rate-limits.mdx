@@ -4,12 +4,6 @@ description: Tell Composio limits from provider quotas, retry with backoff, and 
 keywords: [rate limits, "429", retry, Retry-After, exponential backoff, jitter, provider quota, concurrency, idempotency, managed auth]
 ---
 
-<Callout type="info" title="Python async">
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
-
-See the [Python async migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
-</Callout>
-
 
 A rate limit can come from Composio or from the app a tool calls. The two look different in your code and need different fixes. This guide shows how to tell them apart, retry the ones that clear on their own, and send traffic in a shape that hits fewer limits in the first place.
 

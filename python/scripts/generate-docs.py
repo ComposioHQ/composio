@@ -789,7 +789,7 @@ description: {escape_yaml_string("API reference for the Composio Python SDK")}
 
 Complete API reference for the `composio` Python package.
 
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to remove sync in SDK v1. See the [Python async migration guide](/docs/migration-guide/python-async).
+Prefer `AsyncComposio` for new Python applications. See the [Python async migration guide](/docs/migration-guide/python-async) for client selection and migration steps.
 
 ## Installation
 

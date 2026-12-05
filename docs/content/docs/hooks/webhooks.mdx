@@ -5,12 +5,6 @@ description: Allow, block, or modify your agent's tool calls from an endpoint yo
 keywords: [webhook, session webhook, tool execution webhook, hooks, before_execute, after_execute, fallback_action, timeout_ms, signing secret]
 ---
 
-<Callout type="info" title="Python async">
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
-
-See the [Python async migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
-</Callout>
-
 
 A tool execution webhook sends each tool call to an endpoint you host, before or after the tool runs. You respond to allow the tool call, block it, or modify it.
 

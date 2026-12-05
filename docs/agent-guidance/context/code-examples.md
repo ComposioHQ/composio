@@ -54,7 +54,7 @@ Converted pages keep one Python language tab and nest the existing Fumadocs tabs
 
 Async comes first and is the default. Keep `groupId="language"` and its values unchanged, including `API` for curl. The separate `python-mode` preference synchronizes both modes across converted blocks without replacing saved TypeScript or API preferences. Pages without both variants keep their existing Python tab.
 
-Check async calls against the local SDK and use the framework's async execution path. Prefer complete examples with `asyncio.run(main())` and `async with AsyncComposio(...)`. Preserve local synchronous operations, such as property access and modifier registration. Until a stable package exports `AsyncComposio`, put the release condition before the examples and keep the docs PR draft. See the [Python async migration guide](/docs/migration-guide/python-async).
+Check async calls against the local SDK and use the framework's async execution path. Prefer complete examples with `asyncio.run(main())` and `async with AsyncComposio(...)`. Preserve local synchronous operations, such as property access and modifier registration. Until a stable package exports `AsyncComposio`, record a merge gate in the PR description and verify the released wheel before merging. Write public examples for that stable release with normal package installation. The Python mode selector links to the [Python async migration guide](/docs/migration-guide/python-async); keep migration policy there instead of repeating it at the start of each page.
 
 ### Plain Markdown
 

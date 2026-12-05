@@ -4,12 +4,6 @@ description: Build an agent with LlamaIndex and enable it to use %TOOLKIT_COUNT%
 keywords: [llamaindex]
 ---
 
-<Callout type="info" title="Python async">
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
-
-See the [Python async migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
-</Callout>
-
 
 The LlamaIndex provider turns Composio tools into LlamaIndex [`FunctionTool`](https://docs.llamaindex.ai/en/stable/module_guides/deploying/agents/) objects that execute themselves. You connect an account, fetch the tools, hand them to a `FunctionAgent`, and LlamaIndex drives the calls. The provider ships for both Python and TypeScript.
 
@@ -53,12 +47,12 @@ import asyncio
 from composio import AsyncComposio
 from composio_llamaindex import LlamaIndexProvider
 from llama_index.core.agent.workflow import FunctionAgent
-from llama_index.llms.openai import AsyncOpenAI
+from llama_index.llms.openai import OpenAI
 
 
 async def main():
     async with AsyncComposio(provider=LlamaIndexProvider()) as composio:
-        llm = AsyncOpenAI(model="gpt-5.2")
+        llm = OpenAI(model="gpt-5.2")
 
         # Create a session for your user
         session = await composio.create(user_id="user_123")

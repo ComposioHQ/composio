@@ -4,12 +4,6 @@ description: Create a Slack auth config on the Standard managed app, reconnect e
 keywords: [migrate, slack, managed app, standard, legacy, managed_app_id, reconnect, slack marketplace, rate limits]
 ---
 
-<Callout type="info" title="Python async">
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
-
-See the [Python async migration guide](/docs/migration-guide/python-async). Run Async fragments inside an async function and keep the client open through tool execution.
-</Callout>
-
 
 Slack has two Composio managed apps. Slack has approved Standard, gives it higher rate limits, and shows no Marketplace warning when users connect. Legacy is not approved by Slack and gets lower rate limits, but it receives every Slack trigger. See [Slack managed apps](/toolkits/managed-auth#slack-managed-apps) for the full comparison.
 

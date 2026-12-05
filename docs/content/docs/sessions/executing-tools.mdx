@@ -4,12 +4,6 @@ description: Run tools through a session and handle results and requests for use
 keywords: [session, tools, toolkits, configuration]
 ---
 
-<Callout type="info" title="Python async">
-Prefer `AsyncComposio` for new Python applications. Sync remains supported and is not deprecated today. We plan to make async the default and remove sync in SDK v1.
-
-See the [Python async migration guide](/docs/migration-guide/python-async).
-</Callout>
-
 ## Executing session tools
 
 When your model asks to call a session tool, execute it with `session.execute()`. It routes the call through the session's tool router, which is the only place session meta-tools run:
