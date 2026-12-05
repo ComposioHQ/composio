@@ -87,7 +87,7 @@ export const ConnectedAccountItem = Schema.Struct({
     Schema.withDecodingDefaultType(Effect.succeed(null))
   ),
   is_disabled: Schema.Boolean,
-  user_id: Schema.String,
+  user_id: Schema.optional(Schema.String),
   toolkit: Schema.Struct({
     slug: Schema.String,
   }),

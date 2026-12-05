@@ -1,6 +1,6 @@
 [project]
 name = "composio-google"
-version = "0.35.0"
+version = "0.35.1"
 description = "Use Composio to get an array of tools with your Google AI Python Gemini model."
 readme = "README.md"
 requires-python = ">=3.11,<3.16"
@@ -8,13 +8,14 @@ authors = [
     { name = "Composio", email = "tech@composio.dev" }
 ]
 classifiers = [
+    "Development Status :: 7 - Inactive",
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: Apache Software License",
     "Operating System :: OS Independent",
 ]
 dependencies = [
     "google-cloud-aiplatform>=1.162.0,<3",
-    "composio",
+    "composio>=0.35.1,<1",
 ]
 
 [project.urls]

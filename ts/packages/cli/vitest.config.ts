@@ -14,6 +14,7 @@ export default defineConfig({
       src: path.resolve(__dirname, './src'),
       test: path.resolve(__dirname, './test'),
       '@composio/core/utils/ssrf-guard': path.join(coreDir, 'src/utils/ssrfGuard.node.ts'),
+      '@composio/core/utils/json-schema': path.join(coreDir, 'src/utils/json-schema.ts'),
       '@composio/core/experimental': path.join(coreDir, 'src/experimental/index.ts'),
       '@composio/core': path.join(coreDir, 'src/index.ts'),
       '@composio/ts-builders': path.join(tsBuildersDir, 'src/index.ts'),
@@ -21,6 +22,11 @@ export default defineConfig({
         jsonSchemaToEffectSchemaDir,
         'src/index.ts'
       ),
+      '@composio/json-schema-to-zod/schema-policy': path.join(
+        jsonSchemaToZodDir,
+        'src/schema-policy.ts'
+      ),
+      '@composio/json-schema-to-zod/validation': path.join(jsonSchemaToZodDir, 'src/validation.ts'),
       '@composio/json-schema-to-zod': path.join(jsonSchemaToZodDir, 'src/index.ts'),
       'effect-errors': path.resolve(__dirname, './src/effect-errors'),
       // @composio/core uses package.json "imports" (#config_defaults, #platform, etc.)

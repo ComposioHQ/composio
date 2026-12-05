@@ -36,6 +36,7 @@ export default defineConfig({
     // #ssrf_guard
     'src/utils/ssrfGuard.node.ts',
     'src/utils/ssrfGuard.workerd.ts',
+    'src/utils/ssrfGuard.convex.ts',
 
     // public utility subpaths
     'src/utils/json-schema.ts',

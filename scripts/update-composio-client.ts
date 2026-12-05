@@ -117,27 +117,40 @@ export function catalogVersion(content: string) {
   return onePin(content, catalogPattern, 'catalog');
 }
 
-export function planUpdates(
-  files: Record<string, string>,
-  targetInput: string,
-  existingCandidate?: string
-) {
-  const target = decode(stableVersion)(targetInput);
-  const current = [
+const pinPaths = ['pnpm-workspace.yaml', 'python/pyproject.toml', 'python/setup.py'] as const;
+function clientPins(files: Record<string, string>) {
+  return [
     catalogVersion(required(files, 'pnpm-workspace.yaml')),
     onePin(required(files, 'python/pyproject.toml'), pythonPattern, 'Python pyproject'),
     onePin(required(files, 'python/setup.py'), pythonPattern, 'Python setup'),
   ];
+}
+
+export function planUpdates(
+  files: Record<string, string>,
+  targetInput: string,
+  existingCandidate?: string,
+  openPrFiles?: Record<string, string>
+) {
+  const target = decode(stableVersion)(targetInput);
+  const current = clientPins(files);
+  const pending = openPrFiles ? clientPins(openPrFiles) : [];
   if (current[1] !== current[2])
     throw new Error('Python client pins disagree; reconcile metadata first');
   if (
-    [...current, ...(existingCandidate ? [decode(stableVersion)(existingCandidate)] : [])].some(
-      version => compare(version, target) > 0
-    )
+    [
+      ...current,
+      ...pending,
+      ...(existingCandidate ? [decode(stableVersion)(existingCandidate)] : []),
+    ].some(version => compare(version, target) > 0)
   ) {
     throw new Error(`Refusing to downgrade a current or pending client pin to ${target}`);
   }
   const changed: Record<string, string> = {};
+  // A repeat dispatch or schedule must preserve commits on the open PR.
+  if (openPrFiles && pending.every(version => version === target)) {
+    return { changed, typescript: false, python: false };
+  }
   const releases: string[] = [];
   if (current[0] !== target) {
     changed['pnpm-workspace.yaml'] = required(files, 'pnpm-workspace.yaml').replace(
@@ -348,6 +361,7 @@ export const prepare = (
   options: {
     eventName: string;
     event: unknown;
+    openPrHead?: string;
     registry?: (url: string) => Effect.Effect<unknown, ClientUpdateError>;
     runCommand?: (
       args: string[],
@@ -393,12 +407,7 @@ export const prepare = (
     yield* checked(() => verifyReleases(version, npmExact, pypiExact));
     const files = Object.fromEntries(
       yield* Effect.all(
-        [
-          'pnpm-workspace.yaml',
-          'python/pyproject.toml',
-          'python/setup.py',
-          'ts/packages/cli/CHANGELOG.md',
-        ].map(path =>
+        [...pinPaths, 'ts/packages/cli/CHANGELOG.md'].map(path =>
           Effect.gen(function* () {
             return [path, yield* read(resolve(root, path))];
           })
@@ -413,12 +422,25 @@ export const prepare = (
     );
     const existing =
       candidate.exitCode === 0 ? yield* checked(() => catalogVersion(candidate.stdout)) : undefined;
-    const plan = yield* checked(() => planUpdates(files, version, existing));
+    let openPrFiles: Record<string, string> | undefined;
+    if (options.openPrHead) {
+      const head = yield* checked(() => decode(sha)(options.openPrHead));
+      openPrFiles = Object.fromEntries(
+        yield* Effect.forEach(pinPaths, path =>
+          git(['show', `${head}:${path}`], root).pipe(
+            Effect.map(result => [path, result.stdout] as const)
+          )
+        )
+      );
+    }
+    const plan = yield* checked(() => planUpdates(files, version, existing, openPrFiles));
     const changed = Object.keys(plan.changed).length > 0;
     yield* setOutput('changed', String(changed));
     yield* setOutput('version', version);
     if (!changed) {
-      yield* Effect.sync(() => console.log(`All client pins already use ${version}`));
+      yield* Effect.sync(() =>
+        console.log(`Client ${version} is already pinned on next or its open update PR`)
+      );
       return;
     }
     for (const [path, content] of Object.entries(plan.changed)) {
@@ -499,6 +521,7 @@ if (import.meta.main) {
         ? yield* read(process.env.GITHUB_EVENT_PATH)
         : '{}';
       yield* prepare(root, {
+        openPrHead: process.env.OPEN_CLIENT_UPDATE_HEAD,
         eventName: process.env.GITHUB_EVENT_NAME ?? 'workflow_dispatch',
         event: yield* checked(() => JSON.parse(eventText)),
       });

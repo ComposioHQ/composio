@@ -283,16 +283,18 @@ By default `list()` returns **PRIVATE only**, so shared accounts must be request
 
 The filter is a flat query param on the wire (`?account_type=...`), so it stays flat in both SDKs, unlike the create and update surfaces, which nest under `experimental`.
 
+Use `user_ids` (`userIds` in TypeScript) to filter by connection owner. Granting a user access through the ACL lets them use the connection. Ownership stays with the original user.
+
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
 ```python
-# List every SHARED connection the caller has visibility into.
+# List SHARED connections in this project.
 shared = composio.connected_accounts.list(account_type="SHARED")
 
 for item in shared.items:
     print(item.id, item.toolkit.slug)
 
-# Scope to a single user's SHARED connections.
+# List SHARED connections owned by user_alice.
 shared_for_alice = composio.connected_accounts.list(
     account_type="SHARED",
     user_ids=["user_alice"],
@@ -305,14 +307,14 @@ shared_for_alice = composio.connected_accounts.list(
 import { Composio } from '@composio/core';
 const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
-// List every SHARED connection the caller has visibility into.
+// List SHARED connections in this project.
 const shared = await composio.connectedAccounts.list({ accountType: "SHARED" });
 
 for (const item of shared.items) {
   console.log(item.id, item.toolkit.slug);
 }
 
-// Scope to a single user's SHARED connections.
+// List SHARED connections owned by user_alice.
 const sharedForAlice = await composio.connectedAccounts.list({
   accountType: "SHARED",
   userIds: ["user_alice"],
@@ -321,11 +323,11 @@ const sharedForAlice = await composio.connectedAccounts.list({
   </Tab>
   <Tab value="API">
 ```bash
-# List every SHARED connection the caller has visibility into.
+# List SHARED connections in this project.
 curl -X GET "https://backend.composio.dev/api/v3.1/connected_accounts?account_type=SHARED" \
   -H "x-api-key: $COMPOSIO_API_KEY"
 
-# Scope to a single user's SHARED connections.
+# List SHARED connections owned by user_alice.
 curl -X GET "https://backend.composio.dev/api/v3.1/connected_accounts?account_type=SHARED&user_ids=user_alice" \
   -H "x-api-key: $COMPOSIO_API_KEY"
 ```
@@ -368,8 +370,9 @@ if (account.experimental) {
   if (account.experimental.aclConfigForShared) {
     const acl = account.experimental.aclConfigForShared;
     console.log("Allow all users:", acl.allowAllUsers);
-    console.log("Allowed:", acl.allowedUserIds);
-    console.log("Denied:", acl.notAllowedUserIds);
+    // The user lists can be omitted from the response.
+    console.log("Allowed:", acl.allowedUserIds ?? []);
+    console.log("Denied:", acl.notAllowedUserIds ?? []);
   } else {
     // You're not authorised to see the ACL on this connection.
     console.log("ACL hidden");

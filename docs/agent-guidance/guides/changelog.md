@@ -57,6 +57,10 @@ The SDK release workflow writes one entry per release to `docs/content/changelog
 
 The release PR also regenerates `docs/content/reference/sdk-reference/` from the released source. Changelog code fences are not type-checked, because they may describe APIs newer than the docs pins. The docs pin PR that follows each release keeps maintained guides checked against the released types.
 
+## CLI release entries
+
+After stable publication, the CLI changelog workflow moves the shipped notes from `ts/packages/cli/CHANGELOG.md` into a version section and publishes the same notes to `docs/content/changelog/` in one PR. Write `Unreleased` notes as Markdown that can render in MDX. Use code spans for prose type syntax such as `Array<Tool>`.
+
 ## Rules
 
 Use `good-docs-writing` for prose and sentence case. Keep this release-summary

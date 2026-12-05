@@ -440,7 +440,7 @@ def test_mutation_response_through_generated_client(
         auth=ProjectAuth("test"),
         http_client=httpx.Client(transport=httpx.MockTransport(handler)),
     ) as client:
-        auth_configs = AuthConfigs(client)
+        auth_configs = AuthConfigs(client)  # ty: ignore[invalid-argument-type]
         calls = {
             "update_custom": lambda: auth_configs.update(
                 "ac_test",
@@ -495,7 +495,7 @@ def test_create_on_named_managed_app_through_generated_client():
         auth=ProjectAuth("test"),
         http_client=httpx.Client(transport=httpx.MockTransport(handler)),
     ) as client:
-        result = AuthConfigs(client).create(
+        result = AuthConfigs(client).create(  # ty: ignore[invalid-argument-type]
             "slack",
             {"type": "use_composio_managed_auth", "managed_app_id": "ma_second00001"},
         )

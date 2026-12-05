@@ -116,13 +116,15 @@ jobs:
             "${BASE_URL}/toolkits/__definitely-not-a-toolkit__" 404
           check_url "/reference" "${BASE_URL}/reference"
 
-          # Public support knowledge
-          check_url "/kb" "${BASE_URL}/kb"
-          check_url "/kb/search" "${BASE_URL}/kb/search?q=github%20oauth"
+          # Public knowledge search (used by the published composio skill)
           check_json_url "/api/knowledge-search" \
-            "${BASE_URL}/api/knowledge-search?q=github%20oauth&filter=kb" \
-            '.query == "github oauth" and .filter == "kb" and (.results | type == "array") and .mode == "hybrid"' \
+            "${BASE_URL}/api/knowledge-search?q=github%20oauth" \
+            '.query == "github oauth" and (.results | type == "array") and .mode == "keyword"' \
             -H "Cache-Control: no-cache"
+
+          # Retired Knowledge Base URLs redirect to maintained pages
+          check_url "/kb" "${BASE_URL}/kb"
+          check_url "/kb/guide/toolkits-gmail" "${BASE_URL}/kb/guide/toolkits-gmail"
 
           # Provider pages
           check_url "/docs/providers/openai" "${BASE_URL}/docs/providers/openai"
@@ -168,7 +170,7 @@ jobs:
 
       - name: Notify Slack
         if: steps.check.outputs.has_failures == 'true'
-        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
+        uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
           webhook: ${{ secrets.SLACK_POD_DX_WEBHOOK_URL }}
           webhook-type: incoming-webhook
@@ -177,3 +179,10 @@ jobs:
       - name: Fail on unhealthy endpoints
         if: steps.check.outputs.has_failures == 'true'
         run: exit 1
+
+  report-failure:
+    needs: health-check
+    if: failure() && github.event_name == 'schedule'
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-workflow-failure.yml

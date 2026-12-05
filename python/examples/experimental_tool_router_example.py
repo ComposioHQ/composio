@@ -25,7 +25,7 @@ def basic_session_example():
 
     # Create a tool router session. mcp=True surfaces session.mcp on the
     # returned type; without it the endpoint exists but is not typed.
-    session = composio.tool_router.create(user_id=user_id, mcp=True)
+    session = composio.tool_router.create(user_id=user_id, mcp=True)  # ty: ignore[deprecated]
 
     print(f"Session ID: {session.session_id}")
     print(f"MCP Server Type: {session.mcp.type}")
@@ -46,7 +46,7 @@ def session_with_connections_example():
     print("\n=== Session with Connection Management ===")
 
     # Create a tool router session with connection management
-    session = composio.tool_router.create(user_id=user_id, manage_connections=True)
+    session = composio.tool_router.create(user_id=user_id, manage_connections=True)  # ty: ignore[deprecated]
 
     print(f"Session ID: {session.session_id}")
     print("Connection management enabled")
@@ -66,7 +66,7 @@ def authorize_toolkit_example():
     print("\n=== Authorize Toolkit Example ===")
 
     # Create a session
-    session = composio.tool_router.create(user_id=user_id)
+    session = composio.tool_router.create(user_id=user_id)  # ty: ignore[deprecated]
 
     # Authorize GitHub toolkit for the user
     try:
@@ -91,7 +91,7 @@ def get_toolkits_example():
     print("\n=== Get Toolkits Example ===")
 
     # Create a session
-    session = composio.tool_router.create(user_id=user_id)
+    session = composio.tool_router.create(user_id=user_id)  # ty: ignore[deprecated]
 
     # Get toolkit connection states
     toolkits = session.toolkits()
@@ -107,7 +107,7 @@ def full_workflow_example():
     print("\n=== Full Workflow Example ===")
 
     # 1. Create session with multiple configurations
-    session = composio.tool_router.create(
+    session = composio.tool_router.create(  # ty: ignore[deprecated]
         user_id=user_id,
         toolkits=["github", "slack"],
         manage_connections=True,
@@ -144,7 +144,7 @@ def session_with_modifiers_example():
     print("\n=== Session with Modifiers Example ===")
 
     # Create session
-    session = composio.tool_router.create(user_id=user_id)
+    session = composio.tool_router.create(user_id=user_id)  # ty: ignore[deprecated]
 
     # Modifiers are a list of before/after execute hooks; an empty list means
     # "no modifiers", which is what this example passes.

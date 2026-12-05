@@ -79,7 +79,7 @@ describe('OpenAIProvider', () => {
         function: {
           name: mockTool.slug,
           description: mockTool.description,
-          parameters: mockTool.inputParameters,
+          parameters: { ...mockTool.inputParameters, additionalProperties: false },
         },
       });
     });
@@ -135,7 +135,7 @@ describe('OpenAIProvider', () => {
         function: {
           name: mockTool.slug,
           description: mockTool.description,
-          parameters: mockTool.inputParameters,
+          parameters: { ...mockTool.inputParameters, additionalProperties: false },
         },
       });
 
@@ -144,7 +144,7 @@ describe('OpenAIProvider', () => {
         function: {
           name: anotherTool.slug,
           description: anotherTool.description,
-          parameters: anotherTool.inputParameters,
+          parameters: { ...anotherTool.inputParameters, additionalProperties: false },
         },
       });
     });

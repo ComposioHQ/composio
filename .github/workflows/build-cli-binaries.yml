@@ -173,11 +173,39 @@ jobs:
           ARTIFACT: ${{ matrix.artifact }}
         run: bash "${{ github.workspace }}/.github/scripts/cli-release/verify-archive-companions.sh"
 
+      - name: Verify tar.xz matches ZIP
+        working-directory: ts/packages/cli
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+        run: |
+          scratch="$(mktemp -d)"
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir "$scratch/zip" "$scratch/tar"
+          unzip -q "dist/binaries/$ARTIFACT.zip" -d "$scratch/zip"
+          tar -xf "dist/binaries/$ARTIFACT.tar.xz" -C "$scratch/tar"
+          diff -qr "$scratch/zip" "$scratch/tar"
+
+      # Released clients check an upgrade archive before replacing themselves, so a
+      # change to what the archive contains can break `composio upgrade` for them.
+      # linux-arm64 is cross-compiled on an x64 runner and cannot run here.
+      - name: Upgrade the latest stable release to this archive
+        if: matrix.target != 'bun-linux-arm64'
+        working-directory: ts/packages/cli
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: >-
+          bun scripts/upgrade-from-release.ts
+          --archive dist/binaries/${{ matrix.artifact }}.zip
+          --tar-xz dist/binaries/${{ matrix.artifact }}.tar.xz
+
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
-          path: ts/packages/cli/dist/binaries/${{ matrix.artifact }}.zip
+          path: |
+            ts/packages/cli/dist/binaries/${{ matrix.artifact }}.zip
+            ts/packages/cli/dist/binaries/${{ matrix.artifact }}.tar.xz
           retention-days: 7
 
   windows:
@@ -187,15 +215,23 @@ jobs:
     with:
       release_tag: ${{ needs.prepare.outputs.release_tag }}
 
+  windows_arm64:
+    name: Windows ARM64
+    needs: prepare
+    uses: ./.github/workflows/cli.windows.yml
+    with:
+      release_tag: ${{ needs.prepare.outputs.release_tag }}
+      architecture: arm64
+
   release:
     name: Release (draft → verify → publish)
-    needs: [prepare, build, windows]
+    needs: [prepare, build, windows, windows_arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: write # create/edit the GitHub Release and upload assets
     # fail-fast: false on the build matrix ⇒ this is `success` only if ALL platforms built.
     # Windows is experimental, so a failed Windows job does not block the release: it ships
-    # without the Windows archive instead (see "Drop unverified Windows archive").
+    # without that architecture's archive instead.
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     # Serialize runs that target the SAME release tag (e.g. two quick pushes, or a re-run
     # racing the original) so they cannot interleave uploads. Keyed on the resolved tag so
@@ -241,9 +277,14 @@ jobs:
           echo "::warning::Windows x64 verification did not pass. Releasing without composio-windows-x64.zip."
           rm -f ts/packages/cli/dist/binaries/composio-windows-x64.zip
 
+      - name: Drop unverified Windows ARM64 archive
+        if: needs.windows_arm64.result != 'success'
+        run: |
+          echo "::warning::Windows ARM64 verification did not pass. Releasing without composio-windows-aarch64.zip."
+          rm -f ts/packages/cli/dist/binaries/composio-windows-aarch64.zip
+
       # Package skills BEFORE generating checksums so composio-skill.zip is included in
-      # checksums.txt alongside the platform binaries (generate-checksums hashes every .zip
-      # in dist/binaries).
+      # checksums.txt alongside the platform archives.
       - name: Package skill files
         working-directory: ts/packages/cli
         env:
@@ -287,6 +328,7 @@ jobs:
       - name: Verify all release assets are present and uploaded
         env:
           WINDOWS_VERIFIED: ${{ needs.windows.result == 'success' && 'true' || 'false' }}
+          WINDOWS_ARM64_VERIFIED: ${{ needs.windows_arm64.result == 'success' && 'true' || 'false' }}
         run: bash "$RELEASE_HELPERS_DIR/verify-assets.sh"
 
       # Publishing is the ONLY step that exposes the release. Do not edit the body here: a known
@@ -305,12 +347,13 @@ jobs:
 
   test-installation:
     name: Test Installation
-    needs: [prepare, windows, release]
+    needs: [prepare, windows, windows_arm64, release]
     if: always() && !cancelled() && needs.release.result == 'success'
     uses: ./.github/workflows/cli.test-installation.yml
     with:
       version: ${{ needs.prepare.outputs.release_tag }}
       windows: ${{ needs.windows.result == 'success' && 'true' || 'false' }}
+      windows_arm64: ${{ needs.windows_arm64.result == 'success' && 'true' || 'false' }}
 
   create-install-instructions:
     name: Create Install Instructions
@@ -339,7 +382,7 @@ jobs:
           directory to `PATH` in that shell's startup file. Re-running the installer
           never duplicates the entry.
 
-          ### Windows x64 (experimental)
+          ### Windows x64 and ARM64 (experimental)
 
           Run in PowerShell:
 
@@ -347,9 +390,10 @@ jobs:
           $env:COMPOSIO_INSTALL_VERSION = "RELEASE_TAG_PLACEHOLDER"; irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
           ```
 
-          This verifies the archive, installs the complete bundle in
-          `$HOME\.composio`, and adds it to your User PATH. No administrator
-          access is needed. Keep `composio.exe` with its support files.
+          This selects your native x64 or ARM64 archive, verifies it, installs
+          the complete bundle in `$HOME\.composio`, and adds it to your User PATH.
+          No administrator access is needed. Keep `composio.exe` with its support files.
+          A failed native check can leave a release without that architecture's archive.
           Windows support is experimental: commands other than `run`,
           `upgrade`, and `setup` may not work yet.
 
@@ -410,7 +454,7 @@ jobs:
           - macOS x64 (Intel)
           - macOS ARM64 (Apple Silicon)
 
-          - Windows: x64, experimental (Windows 10 1809+), installed with PowerShell. Requires an SSE4.2-capable CPU.
+          - Windows: x64 and ARM64, experimental. x64 requires Windows 10 1809+ and SSE4.2; ARM64 requires Windows 11. Install with PowerShell.
           EOF
           sed -i.bak "s|RELEASE_TAG_PLACEHOLDER|$RELEASE_TAG|g" INSTALL.md && rm -f INSTALL.md.bak
 

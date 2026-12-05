@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
-import { Effect, Option } from 'effect';
+import { Effect, Option, Schema } from 'effect';
 import { executeReleaseRequest, type ReleaseRequestContext } from '../scripts/sdk-release/batch';
 import type { SdkReleasePlan } from '../scripts/sdk-release/plan';
 import { parseReleaseRequest, type ReleaseRequest } from '../scripts/sdk-release/request';
+import { ReleaseBatch } from '../scripts/sdk-release/source';
+import { batch } from './sdk-release-controller-fixture';
 import { readJsonRequestBody, fetchInputUrl, runRelease, type Fetch } from './sdk-release-harness';
 
 const sha = 'a'.repeat(40);
@@ -125,6 +127,20 @@ describe('release request parsing', () => {
     expect(() =>
       parseReleaseRequest('workflow_dispatch', { inputs: { typescript: 'huge' } })
     ).toThrow();
+  });
+  test('a canary cannot be requested: it publishes merges on its own, with no release PR', () => {
+    const issue = {
+      issue: { body: '### Channel\n\ncanary\n\n### TypeScript\n\nauto\n\n### Python\n\nauto\n' },
+    };
+    expect(() => parseReleaseRequest('issues', issue)).toThrow();
+    expect(() =>
+      parseReleaseRequest('workflow_dispatch', { inputs: { channel: 'canary' } })
+    ).toThrow();
+    const canary = { ...batch.plan.choices, channel: 'canary', run: '8' };
+    expect(() =>
+      Schema.decodeUnknownSync(ReleaseBatch)({ ...batch, plan: { ...batch.plan, choices: canary } })
+    ).toThrow();
+    expect(Schema.decodeUnknownSync(ReleaseBatch)(batch)).toEqual(batch);
   });
 });
 

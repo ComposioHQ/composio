@@ -57,8 +57,9 @@ describe('dereferenceJsonSchema', () => {
     expect((out as { properties: { v: unknown } }).properties.v).toEqual({ type: 'integer' });
   });
 
-  it('walks containers reflectively (items, oneOf, anyOf, allOf, not, additionalProperties, patternProperties, prefixItems)', () => {
+  it('resolves references at schema-valued keyword positions', () => {
     const out = dereferenceJsonSchema({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
       type: 'object',
       properties: {
         a: { type: 'array', items: { $ref: '#/$defs/Leaf' } },
@@ -105,7 +106,7 @@ describe('dereferenceJsonSchema', () => {
     expect((out as { properties: { v: unknown } }).properties.v).toEqual({ type: 'boolean' });
   });
 
-  it('shallow-merges sibling keywords next to $ref (Draft 2020-12 semantics; siblings win on collision)', () => {
+  it('retains reference target assertions and caller display annotations', () => {
     const out = dereferenceJsonSchema({
       type: 'object',
       properties: {
@@ -196,6 +197,25 @@ describe('dereferenceJsonSchema', () => {
       leaf = { type: 'object', properties: { x: leaf } } as Nested;
     }
     expect(() => dereferenceJsonSchema(leaf)).toThrow(JsonSchemaRefResolutionError);
+  });
+
+  it('throws JsonSchemaRefResolutionError when $ref expansion grows exponentially', () => {
+    // Each definition references the next one twice, so inlining copies x40 2^40
+    // times while the chain stays 40 refs deep, under both depth caps.
+    const $defs = Object.fromEntries(
+      Array.from({ length: 40 }, (_, i) => [
+        `x${i}`,
+        {
+          type: 'object',
+          properties: { a: { $ref: `#/$defs/x${i + 1}` }, b: { $ref: `#/$defs/x${i + 1}` } },
+        },
+      ])
+    );
+    const schema = { $defs: { ...$defs, x40: { type: 'string' } }, $ref: '#/$defs/x0' };
+    expect(() => dereferenceJsonSchema(schema)).toThrow(/node cap/);
+    expect(() => dereferenceJsonSchema(schema, { onUnresolved: 'sentinel' })).toThrow(
+      JsonSchemaRefResolutionError
+    );
   });
 
   it('breaks JS object cycles that do not flow through a $ref', () => {
@@ -669,9 +689,9 @@ describe('jsonSchemaToZodSchema', () => {
     );
 
     expect(serialized.properties).toEqual({
-      file: { type: 'string' },
-      hex: { type: 'string' },
-      encoded: { type: 'string', contentEncoding: 'base64' },
+      file: { type: 'string', format: 'binary' },
+      hex: { type: 'string', contentEncoding: 'base16' },
+      encoded: { type: 'string', contentEncoding: 'base64', pattern: expect.any(String) },
     });
   });
 });

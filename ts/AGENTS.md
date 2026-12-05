@@ -26,6 +26,7 @@ pnpm lint:packages
 pnpm test
 pnpm test:e2e:node
 pnpm test:e2e:cloudflare
+pnpm test:e2e:convex
 pnpm test:e2e:cli
 ```
 

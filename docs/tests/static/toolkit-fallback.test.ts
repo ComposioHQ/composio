@@ -80,4 +80,11 @@ describe('resolveToolkit', () => {
     expect(getToolkitBySlug).not.toHaveBeenCalled();
     expect(fetchToolkitFromProduction).not.toHaveBeenCalled();
   });
+
+  test('rejects rippling without reading the snapshot or production', async () => {
+    const { resolveToolkit, getToolkitBySlug, fetchToolkitFromProduction } = createTestResolver();
+    expect(await resolveToolkit('rippling')).toBeNull();
+    expect(getToolkitBySlug).not.toHaveBeenCalled();
+    expect(fetchToolkitFromProduction).not.toHaveBeenCalled();
+  });
 });

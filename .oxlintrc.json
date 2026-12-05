@@ -26,6 +26,7 @@
     "ts/packages/core/pack/generated/**",
     "ts/packages/slim/generated/**",
     "ts/packages/**/.generated/**",
+    "**/_generated/**",
     "node_modules/**",
     "ts/examples/**/dist-worker/**",
     "ts/examples/cloudflare-wrangler/worker-configuration.d.ts",
@@ -105,7 +106,7 @@
       // Bun's promise matchers are typed as returning void. Awaiting them
       // preserves sequencing when the matcher has to wait for a pending promise.
       "files": [
-        "test/{sdk-release-*,composio-client-update,issue-triage,provider-compatibility}.test.ts",
+        "test/{sdk-release-*,composio-client-update,issue-triage*,provider-compatibility}.test.ts",
         "ts/e2e-tests/_utils/test/image-lifecycle.test.ts",
         "ts/examples/approvals/test/approval.test.ts",
         "ts/examples/session-management/test/session-config-verification.test.ts"
@@ -143,8 +144,13 @@
       }
     },
     {
-      // Shared script helpers run on Bun with Effect platform services.
-      "files": ["scripts/lib/**/*.ts"],
+      // Scripts that run on Bun with Effect platform services only.
+      "files": [
+        "scripts/lib/**/*.ts",
+        "scripts/issue-triage/**/*.ts",
+        "ts/packages/cli/scripts/_github-releases.ts",
+        "ts/packages/cli/scripts/upgrade-from-release.ts"
+      ],
       "rules": {
         "no-restricted-imports": [
           "error",
@@ -553,9 +559,9 @@
       }
     },
     {
-      // The JSON Schema semantics of the Zod converter are written once over
-      // an opaque schema type. Only the backends, the public type aliases, and
-      // the two entry modules speak Zod.
+      // The JSON Schema semantics of the Zod converter live in its parsers,
+      // which build schemas through the backend. Only the backend and the
+      // entry module speak Zod.
       "files": [
         "ts/packages/json-schema-to-zod/src/parsers/**/*.ts",
         "ts/packages/json-schema-to-zod/src/utils/**/*.ts",
@@ -575,13 +581,13 @@
               { "name": "node:buffer", "message": "Use Uint8Array instead." },
               {
                 "name": "zod",
-                "message": "Shared converter code calls the backend on the parse context; only src/backend/** may import Zod."
+                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
               }
             ],
             "patterns": [
               {
                 "group": ["zod/*"],
-                "message": "Shared converter code calls the backend on the parse context; only src/backend/** may import Zod."
+                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
               }
             ]
           }

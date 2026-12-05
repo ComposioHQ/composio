@@ -43,6 +43,9 @@ from composio.utils.webhook_verification import (
     verify_webhook_signature,
 )
 
+if t.TYPE_CHECKING:
+    from composio.client._async import AsyncHttpClient
+
 PUSHER_AUTH_URL = "{base_url}/api/v3/internal/sdk/realtime/auth?source=python"
 
 # `(connect, read)` seconds for the channel-auth POST pysher makes on the
@@ -612,36 +615,13 @@ def _build_trigger_event_from_v3(data: WebhookPayloadV3) -> TriggerEvent:
     )
 
 
-class TriggerSubscription(Resource):
-    """Trigger subscription."""
+class _SubscriptionFrames(WithLogger):
+    """Decode, assemble and filter realtime frames for both delivery modes."""
 
-    _pusher: Pusher
-    _channel: PusherChannel
-    _connection: PusherConnection
-    _alive: bool
+    _chunks: t.Dict[str, t.Dict[int, str]]
 
-    def __init__(self, client: HttpClient) -> None:
-        """Initialize subscription object."""
-        super().__init__(client=client)
-        self.client = client
-        self._alive = False
-        self._chunks: t.Dict[str, t.Dict[int, str]] = {}
-        self._callbacks: t.List[t.Tuple[TriggerCallback, TriggerEventFilters]] = []
-        self._on_subscription_error: t.Optional[SubscriptionErrorCallback] = None
-        self._connection_error: t.Optional[Exception] = None
-
-    def handle(
-        self, **filters: te.Unpack[TriggerEventFilters]
-    ) -> t.Callable[[TriggerCallback], TriggerCallback]:
-        """Register a trigger callaback."""
-
-        def _wrap(f: TriggerCallback) -> TriggerCallback:
-            _reject_async_callback(f, "Trigger callback")
-            self.logger.debug(f"Registering callback `{f.__name__}`")
-            self._callbacks.append((f, filters))
-            return f
-
-        return _wrap
+    def _handle_event(self, event: str) -> None:
+        raise NotImplementedError
 
     def _parse_payload(self, event: str) -> t.Optional[TriggerEvent]:
         """Parse a realtime event payload into a ``TriggerEvent``.
@@ -799,6 +779,38 @@ class TriggerSubscription(Resource):
             return False
         return True
 
+
+class TriggerSubscription(Resource, _SubscriptionFrames):
+    """Trigger subscription."""
+
+    _pusher: Pusher
+    _channel: PusherChannel
+    _connection: PusherConnection
+    _alive: bool
+
+    def __init__(self, client: HttpClient) -> None:
+        """Initialize subscription object."""
+        super().__init__(client=client)
+        self.client = client
+        self._alive = False
+        self._chunks: t.Dict[str, t.Dict[int, str]] = {}
+        self._callbacks: t.List[t.Tuple[TriggerCallback, TriggerEventFilters]] = []
+        self._on_subscription_error: t.Optional[SubscriptionErrorCallback] = None
+        self._connection_error: t.Optional[Exception] = None
+
+    def handle(
+        self, **filters: te.Unpack[TriggerEventFilters]
+    ) -> t.Callable[[TriggerCallback], TriggerCallback]:
+        """Register a trigger callaback."""
+
+        def _wrap(f: TriggerCallback) -> TriggerCallback:
+            _reject_async_callback(f, "Trigger callback")
+            self.logger.debug(f"Registering callback `{f.__name__}`")  # ty: ignore[missing-attribute]
+            self._callbacks.append((f, filters))
+            return f
+
+        return _wrap
+
     def _close_returned_coroutine(self, result: t.Any, name: str) -> None:
         """Close and log a coroutine that a regular callback returned.
 
@@ -827,17 +839,17 @@ class TriggerSubscription(Resource):
         filters: TriggerEventFilters,
     ) -> t.Any:
         """Handle callback."""
-        if not self._filters_match(data, filters, callback.__name__):
+        if not self._filters_match(data, filters, callback.__name__):  # ty: ignore[missing-attribute]
             return
 
         try:
             # ``TriggerCallback`` is typed to return ``None``, but a regular
             # function can still return a coroutine at runtime.
             returned = t.cast(t.Callable[[TriggerEvent], object], callback)(data)
-            self._close_returned_coroutine(returned, callback.__name__)
+            self._close_returned_coroutine(returned, callback.__name__)  # ty: ignore[missing-attribute]
         except Exception:
             self.logger.error(
-                f"Error executing `{callback.__name__}` for "
+                f"Error executing `{callback.__name__}` for "  # ty: ignore[missing-attribute]
                 f"event `{data['metadata']['trigger_slug']}` "
                 f"with error:\n {traceback.format_exc()}"
             )
@@ -1063,7 +1075,7 @@ class _ComposioPusher(Pusher):
     def _request_channel_auth(self, request_data: t.Dict[str, t.Any]) -> str:
         try:
             response = requests.post(
-                self.auth_endpoint,
+                self.auth_endpoint,  # ty: ignore[invalid-argument-type]
                 data=request_data,
                 headers=self.auth_endpoint_headers,
                 timeout=PUSHER_AUTH_TIMEOUT,
@@ -1089,6 +1101,22 @@ class _ComposioPusher(Pusher):
                 "Realtime channel auth response did not carry an `auth` token"
             )
         return auth
+
+
+def _new_realtime_pusher(
+    client: HttpClient | AsyncHttpClient, key: str, cluster: str
+) -> Pusher:
+    """Construct the shared realtime transport with the SDK's credential policy."""
+    return _ComposioPusher(
+        key=key,
+        cluster=_validate_pusher_cluster(cluster),
+        auth_endpoint=PUSHER_AUTH_URL.format(base_url=client.base_url),
+        auth_endpoint_headers={
+            **credential_headers(client),
+            "x-request-id": str(uuid.uuid4()),
+        },
+        auto_sub=True,
+    )
 
 
 class _SubcriptionBuilder(WithLogger):
@@ -1146,17 +1174,7 @@ class _SubcriptionBuilder(WithLogger):
         return _connection_handler
 
     def _get_pusher_instance(self, key: str, cluster: str) -> Pusher:
-        """Get a pusher instance."""
-        return _ComposioPusher(
-            key=key,
-            cluster=_validate_pusher_cluster(cluster),
-            auth_endpoint=PUSHER_AUTH_URL.format(base_url=self._client.base_url),
-            auth_endpoint_headers={
-                **credential_headers(self._client),
-                "x-request-id": str(uuid.uuid4()),
-            },
-            auto_sub=True,
-        )
+        return _new_realtime_pusher(self._client, key, cluster)
 
     def connect(
         self,
@@ -1212,245 +1230,8 @@ class _SubcriptionBuilder(WithLogger):
             raise
 
 
-class Triggers(Resource):
-    """Triggers (instance) class"""
-
-    enable: t.Callable
-    """Enables a trigger given its id"""
-
-    disable: t.Callable
-    """Disables a trigger given its id"""
-
-    def __init__(
-        self,
-        client: HttpClient,
-        toolkit_versions: t.Optional[ToolkitVersionParam] = None,
-    ):
-        """
-        Initialize the triggers resource.
-
-        :param client: The client to use for the triggers resource.
-        :param toolkit_versions: The versions of the toolkits to use. Defaults to 'latest' if not provided.
-        """
-        self._client = client
-        self._toolkit_versions = toolkit_versions
-        self.list_enum = self._client.triggers_types.retrieve_enum
-        self.delete = self._client.trigger_instances.manage.delete
-        self.enable = functools.partial(
-            self._client.trigger_instances.manage.update,
-            status="enable",
-        )
-        self.disable = functools.partial(
-            self._client.trigger_instances.manage.update,
-            status="disable",
-        )
-
-    def set_webhook_subscription(
-        self,
-        *,
-        webhook_url: str,
-        enabled_events: t.Optional[t.Sequence[str]] = None,
-        version: t.Union[WebhookVersion, str] = WebhookVersion.V3,
-    ) -> WebhookSubscription:
-        """
-        Create or update the project webhook subscription used for webhook delivery.
-
-        If a subscription already exists, the first subscription is updated. Otherwise a
-        new subscription is created. By default this subscribes to V3 trigger message
-        events.
-
-        Example:
-            composio.triggers.set_webhook_subscription(
-                webhook_url="https://example.com/webhooks/composio",
-            )
-        """
-        return WebhookSubscriptions(client=self._client).set(
-            webhook_url=webhook_url,
-            enabled_events=enabled_events,
-            version=version,
-        )
-
-    def get_type(self, slug: str) -> TriggersTypeRetrieveResponse:
-        """
-        Get a trigger type by its slug
-        Uses the global toolkit version provided when initializing composio instance to fetch trigger for specific toolkit version
-
-        :param slug: The slug of the trigger type
-        :return: The trigger type
-        """
-        return self._client.triggers_types.retrieve(
-            slug=slug, toolkit_versions=none_to_omit(self._toolkit_versions)
-        )
-
-    def list_active(
-        self,
-        trigger_ids: t.Optional[list[str]] = None,
-        trigger_names: t.Optional[list[str]] = None,
-        auth_config_ids: t.Optional[list[str]] = None,
-        connected_account_ids: t.Optional[list[str]] = None,
-        show_disabled: t.Optional[bool] = None,
-        limit: t.Optional[int] = None,
-        cursor: t.Optional[str] = None,
-    ):
-        """
-        List all active triggers
-
-        :param trigger_ids: List of trigger IDs to filter by
-        :param trigger_names: List of trigger names to filter by
-        :param auth_config_ids: List of auth config IDs to filter by
-        :param connected_account_ids: List of connected account IDs to filter by
-        :param show_disabled: Whether to show disabled triggers
-        :param limit: Limit the number of triggers to return
-        :param cursor: Cursor for pagination. Use the nextCursor from the response to get the next page.
-        :return: List of active triggers
-        """
-        return self._client.trigger_instances.list_active(
-            query_trigger_ids_1=trigger_ids,
-            query_trigger_names_1=trigger_names,
-            query_auth_config_ids_1=auth_config_ids,
-            query_connected_account_ids_1=connected_account_ids,
-            query_show_disabled_1=show_disabled,
-            limit=limit if limit is not None else omit,
-            cursor=cursor if cursor is not None else omit,
-        )
-
-    def list(
-        self,
-        *,
-        cursor: t.Optional[str] = None,
-        limit: t.Optional[int] = None,
-        toolkit_slugs: t.Optional[list[str]] = None,
-    ):
-        """
-        List all the trigger types.
-
-        :param cursor: The cursor for pagination
-        :param limit: The maximum number of trigger types to return
-        :param toolkit_slugs: Filter by toolkit slugs
-        :return: The list of trigger types
-        """
-        return self._client.triggers_types.list(
-            cursor=none_to_omit(cursor),
-            limit=none_to_omit(limit),
-            toolkit_slugs=none_to_omit(toolkit_slugs),
-            toolkit_versions=none_to_omit(self._toolkit_versions),
-        )
-
-    @t.overload
-    def create(
-        self,
-        slug: str,
-        *,
-        connected_account_id: str,
-        trigger_config: t.Optional[t.Dict[str, t.Any]] = None,
-        type: t.Optional[t.Literal["webhook", "poll"]] = None,
-        polling_interval: t.Optional[int] = None,
-    ) -> trigger_instance_upsert_response.TriggerInstanceUpsertResponse: ...
-
-    @t.overload
-    def create(
-        self,
-        slug: str,
-        *,
-        user_id: str,
-        trigger_config: t.Optional[t.Dict[str, t.Any]] = None,
-        type: t.Optional[t.Literal["webhook", "poll"]] = None,
-        polling_interval: t.Optional[int] = None,
-    ) -> trigger_instance_upsert_response.TriggerInstanceUpsertResponse: ...
-
-    def create(
-        self,
-        slug: str,
-        *,
-        user_id: t.Optional[str] = None,
-        connected_account_id: t.Optional[str] = None,
-        trigger_config: t.Optional[t.Dict[str, t.Any]] = None,
-        type: t.Optional[t.Literal["webhook", "poll"]] = None,
-        polling_interval: t.Optional[int] = None,
-    ) -> trigger_instance_upsert_response.TriggerInstanceUpsertResponse:
-        """
-        Create a trigger instance
-
-        :param slug: The slug of the trigger
-        :param user_id: The ID of the user that owns the connected account. When
-            ``connected_account_id`` is omitted, the backend resolves the first
-            active connection for this user and the trigger's toolkit.
-        :param connected_account_id: The ID of the connected account to pin
-        :param trigger_config: The configuration of the trigger
-        :param type: ``webhook`` or ``poll``, for a trigger that supports both.
-            Omit it to let Composio choose.
-        :param polling_interval: Minutes between polls, for an instance that polls.
-            Wins over ``trigger_config["interval"]``.
-        :return: The trigger instance, with the ``type`` it uses, the
-            ``fallback_reason`` when it polls after a webhook was unavailable, and
-            its ``polling_interval``
-        """
-        # Treat blank strings as missing so an empty or whitespace-only
-        # `user_id` / `connected_account_id` does not slip past the guard below
-        # or reach the backend (parity with the TypeScript SDK's `userId` check).
-        if isinstance(user_id, str) and not user_id.strip():
-            user_id = None
-        if isinstance(connected_account_id, str) and not connected_account_id.strip():
-            connected_account_id = None
-
-        if user_id is None and connected_account_id is None:
-            raise exceptions.InvalidParams(
-                "please provide valid `connected_account_id` or `user_id`"
-            )
-
-        # Validate the trigger slug up-front so callers get a clear
-        # `TriggerTypeNotFound` (parity with the TypeScript SDK).
-        try:
-            self.get_type(slug=slug)
-        except APIStatusError as error:
-            if error.status_code in (400, 404):
-                raise exceptions.TriggerTypeNotFound(
-                    f"Trigger type {slug} not found"
-                ) from error
-            raise
-
-        # Pass user_id straight through: when connected_account_id is omitted the
-        # backend resolves the first active connection for this user and the
-        # trigger's toolkit (parity with tool execution). When 2FA is enabled and
-        # connected_account_id is pinned, the backend validates that user_id owns it.
-        return self._client.trigger_instances.upsert(
-            slug=slug,
-            connected_account_id=none_to_omit(connected_account_id),
-            toolkit_versions=self._toolkit_versions,
-            body_trigger_config_1=none_to_omit(trigger_config),
-            type=none_to_omit(type),
-            polling_interval=none_to_omit(polling_interval),
-            user_id=none_to_omit(user_id),
-        )
-
-    def subscribe(
-        self,
-        timeout: float = 15.0,
-        on_subscription_error: t.Optional[SubscriptionErrorCallback] = None,
-    ) -> TriggerSubscription:
-        """
-        Subscribe to a trigger and receive trigger events.
-
-        :param timeout: The timeout to wait for the subscription to be established.
-        :param on_subscription_error: Optional callback invoked when the channel
-            subscription fails: with the raw Pusher payload for asynchronous
-            ``pusher:subscription_error`` events (for example a later permission
-            rejection), or with ``{"error": ...}`` for failures raised while
-            establishing the subscription (for example an auth rejection —
-            pysher performs channel auth synchronously). Establish-time failures
-            also make ``subscribe()`` raise the underlying error promptly
-            instead of waiting out the timeout. Exceptions raised inside the
-            callback are contained and logged, never rethrown. The callback
-            must be a regular function; an ``async def`` callback raises
-            ``ValidationError``.
-        :return: The trigger subscription handler.
-        """
-        if on_subscription_error is not None:
-            _reject_async_callback(on_subscription_error, "on_subscription_error")
-        return _SubcriptionBuilder(client=self._client).connect(
-            timeout=timeout,
-            on_subscription_error=on_subscription_error,
-        )
+class _WebhookParser:
+    """Shared local parsing and verification of trigger webhook payloads."""
 
     def verify_webhook(
         self,
@@ -1462,39 +1243,7 @@ class Triggers(Resource):
         timestamp: str,
         tolerance: int = 300,
     ) -> VerifyWebhookResult:
-        """
-        Verify an incoming webhook payload and signature.
-
-        This method validates that the webhook request is authentic by:
-        1. Validating the webhook timestamp is within the tolerance window
-        2. Verifying the HMAC-SHA256 signature using the correct algorithm
-        3. Parsing the payload and detecting the webhook version (V1, V2, or V3)
-
-        :param id: The webhook message ID from the 'webhook-id' header (format: 'msg_xxx')
-        :param payload: The raw webhook payload as a string (request body)
-        :param secret: The webhook secret used to sign the payload (from Composio dashboard)
-        :param signature: The signature from the 'webhook-signature' header (format: 'v1,base64EncodedSignature')
-        :param timestamp: The webhook timestamp from the 'webhook-timestamp' header (Unix seconds)
-        :param tolerance: Maximum allowed age of the webhook in seconds (default: 300 = 5 minutes).
-                         Set to 0 to disable timestamp validation.
-        :return: VerifyWebhookResult containing version, normalized payload, and raw payload
-        :raises WebhookSignatureVerificationError: If the signature verification fails
-        :raises WebhookPayloadError: If the payload cannot be parsed or is invalid
-
-        Example:
-            from collections.abc import Mapping
-
-            def verify_trigger(body: str, headers: Mapping[str, str], secret: str):
-                # Pass the raw body and headers from your HTTP handler.
-                result = composio.triggers.verify_webhook(
-                    id=headers["webhook-id"],
-                    payload=body,
-                    signature=headers["webhook-signature"],
-                    timestamp=headers["webhook-timestamp"],
-                    secret=secret,
-                )
-                return result["payload"]
-        """
+        """Verify an incoming webhook payload and signature."""
         # Validate timestamp if tolerance is set
         if tolerance > 0:
             validate_webhook_timestamp(timestamp, tolerance)
@@ -1526,45 +1275,7 @@ class Triggers(Resource):
         verify_secret: t.Union[str, None, Omit] = omit,
         tolerance: int = 300,
     ) -> VerifyWebhookResult:
-        """
-        Parse an incoming webhook request into a typed, normalized trigger payload.
-
-        Pass a framework request object, or pass ``body=`` and ``headers=``
-        explicitly. When ``verify_secret`` is provided, the SDK verifies the
-        webhook signature before returning the normalized trigger payload. When
-        it is omitted, the SDK parses the body without verifying the signature.
-
-        ``request`` may be any object exposing the request body and headers, such
-        as a Flask, Django, or FastAPI request. The body is read from ``.body``
-        (or ``.data`` / ``.get_data()``), and the headers are read from
-        ``.headers``. Because this SDK is synchronous, async frameworks must pass
-        an already-read raw body, for example via ``body=await request.body()``.
-
-        :param request: The incoming webhook request object (Flask/Django/FastAPI)
-        :param body: The raw request body (str/bytes/parsed mapping); overrides ``request``
-        :param headers: The request headers as a mapping; overrides ``request``
-        :param verify_secret: Webhook secret; when set, the signature is verified.
-            Omit it entirely to parse without verification. Passing a present-but-empty
-            value (e.g. an unset ``COMPOSIO_WEBHOOK_SECRET``) raises rather than
-            silently skipping verification.
-        :param tolerance: Max webhook age in seconds (only used when verifying)
-        :return: VerifyWebhookResult containing version, normalized payload, and raw payload
-        :raises ValidationError: If ``verify_secret`` is empty, or is set but signature headers are missing
-        :raises WebhookSignatureVerificationError: If signature verification fails
-        :raises WebhookPayloadError: If the payload cannot be parsed
-
-        Example:
-            from collections.abc import Mapping
-
-            def parse_trigger(body: bytes, headers: Mapping[str, str], secret: str):
-                # Pass the raw body and headers from your HTTP handler.
-                result = composio.triggers.parse(
-                    body=body,
-                    headers=headers,
-                    verify_secret=secret,
-                )
-                return result["payload"]
-        """
+        """Parse an incoming webhook request into a typed, normalized trigger payload."""
         raw_body = body if body is not None else extract_request_body(request)
         raw_headers = (
             headers if headers is not None else getattr(request, "headers", None)
@@ -1760,4 +1471,353 @@ class Triggers(Resource):
                 },
                 "original_payload": None,
             },
+        )
+
+
+class Triggers(Resource, _WebhookParser):
+    """Triggers (instance) class"""
+
+    enable: t.Callable
+    """Enables a trigger given its id"""
+
+    disable: t.Callable
+    """Disables a trigger given its id"""
+
+    def __init__(
+        self,
+        client: HttpClient,
+        toolkit_versions: t.Optional[ToolkitVersionParam] = None,
+    ):
+        """
+        Initialize the triggers resource.
+
+        :param client: The client to use for the triggers resource.
+        :param toolkit_versions: The versions of the toolkits to use. Defaults to 'latest' if not provided.
+        """
+        self._client = client
+        self._toolkit_versions = toolkit_versions
+        self.list_enum = self._client.triggers_types.retrieve_enum
+        self.delete = self._client.trigger_instances.manage.delete
+        self.enable = functools.partial(
+            self._client.trigger_instances.manage.update,
+            status="enable",
+        )
+        self.disable = functools.partial(
+            self._client.trigger_instances.manage.update,
+            status="disable",
+        )
+
+    def set_webhook_subscription(
+        self,
+        *,
+        webhook_url: str,
+        enabled_events: t.Optional[t.Sequence[str]] = None,
+        version: t.Union[WebhookVersion, str] = WebhookVersion.V3,
+    ) -> WebhookSubscription:
+        """
+        Create or update the project webhook subscription used for webhook delivery.
+
+        If a subscription already exists, the first subscription is updated. Otherwise a
+        new subscription is created. By default this subscribes to V3 trigger message
+        events.
+
+        Example:
+            composio.triggers.set_webhook_subscription(
+                webhook_url="https://example.com/webhooks/composio",
+            )
+        """
+        return WebhookSubscriptions(client=self._client).set(
+            webhook_url=webhook_url,
+            enabled_events=enabled_events,
+            version=version,
+        )
+
+    def get_type(self, slug: str) -> TriggersTypeRetrieveResponse:
+        """
+        Get a trigger type by its slug
+        Uses the global toolkit version provided when initializing composio instance to fetch trigger for specific toolkit version
+
+        :param slug: The slug of the trigger type
+        :return: The trigger type
+        """
+        return self._client.triggers_types.retrieve(
+            slug=slug, toolkit_versions=none_to_omit(self._toolkit_versions)
+        )
+
+    def list_active(
+        self,
+        trigger_ids: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
+        trigger_names: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
+        auth_config_ids: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
+        connected_account_ids: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
+        show_disabled: t.Optional[bool] = None,
+        limit: t.Optional[int] = None,
+        cursor: t.Optional[str] = None,
+    ):
+        """
+        List all active triggers
+
+        :param trigger_ids: List of trigger IDs to filter by
+        :param trigger_names: List of trigger names to filter by
+        :param auth_config_ids: List of auth config IDs to filter by
+        :param connected_account_ids: List of connected account IDs to filter by
+        :param show_disabled: Whether to show disabled triggers
+        :param limit: Limit the number of triggers to return
+        :param cursor: Cursor for pagination. Use the nextCursor from the response to get the next page.
+        :return: List of active triggers
+        """
+        return self._client.trigger_instances.list_active(
+            query_trigger_ids_1=trigger_ids,
+            query_trigger_names_1=trigger_names,
+            query_auth_config_ids_1=auth_config_ids,
+            query_connected_account_ids_1=connected_account_ids,
+            query_show_disabled_1=show_disabled,
+            limit=limit if limit is not None else omit,
+            cursor=cursor if cursor is not None else omit,
+        )
+
+    def list(
+        self,
+        *,
+        cursor: t.Optional[str] = None,
+        limit: t.Optional[int] = None,
+        toolkit_slugs: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
+    ):
+        """
+        List all the trigger types.
+
+        :param cursor: The cursor for pagination
+        :param limit: The maximum number of trigger types to return
+        :param toolkit_slugs: Filter by toolkit slugs
+        :return: The list of trigger types
+        """
+        return self._client.triggers_types.list(
+            cursor=none_to_omit(cursor),
+            limit=none_to_omit(limit),
+            toolkit_slugs=none_to_omit(toolkit_slugs),
+            toolkit_versions=none_to_omit(self._toolkit_versions),
+        )
+
+    @t.overload
+    def create(
+        self,
+        slug: str,
+        *,
+        connected_account_id: str,
+        trigger_config: t.Optional[t.Dict[str, t.Any]] = None,
+        type: t.Optional[t.Literal["webhook", "poll"]] = None,
+        polling_interval: t.Optional[int] = None,
+    ) -> trigger_instance_upsert_response.TriggerInstanceUpsertResponse: ...
+
+    @t.overload
+    def create(
+        self,
+        slug: str,
+        *,
+        user_id: str,
+        trigger_config: t.Optional[t.Dict[str, t.Any]] = None,
+        type: t.Optional[t.Literal["webhook", "poll"]] = None,
+        polling_interval: t.Optional[int] = None,
+    ) -> trigger_instance_upsert_response.TriggerInstanceUpsertResponse: ...
+
+    def create(
+        self,
+        slug: str,
+        *,
+        user_id: t.Optional[str] = None,
+        connected_account_id: t.Optional[str] = None,
+        trigger_config: t.Optional[t.Dict[str, t.Any]] = None,
+        type: t.Optional[t.Literal["webhook", "poll"]] = None,
+        polling_interval: t.Optional[int] = None,
+    ) -> trigger_instance_upsert_response.TriggerInstanceUpsertResponse:
+        """
+        Create a trigger instance
+
+        :param slug: The slug of the trigger
+        :param user_id: The ID of the user that owns the connected account. When
+            ``connected_account_id`` is omitted, the backend resolves the first
+            active connection for this user and the trigger's toolkit.
+        :param connected_account_id: The ID of the connected account to pin
+        :param trigger_config: The configuration of the trigger
+        :param type: ``webhook`` or ``poll``, for a trigger that supports both.
+            Omit it to let Composio choose.
+        :param polling_interval: Minutes between polls, for an instance that polls.
+            Wins over ``trigger_config["interval"]``.
+        :return: The trigger instance, with the ``type`` it uses, the
+            ``fallback_reason`` when it polls after a webhook was unavailable, and
+            its ``polling_interval``
+        """
+        # Treat blank strings as missing so an empty or whitespace-only
+        # `user_id` / `connected_account_id` does not slip past the guard below
+        # or reach the backend (parity with the TypeScript SDK's `userId` check).
+        if isinstance(user_id, str) and not user_id.strip():
+            user_id = None
+        if isinstance(connected_account_id, str) and not connected_account_id.strip():
+            connected_account_id = None
+
+        if user_id is None and connected_account_id is None:
+            raise exceptions.InvalidParams(
+                "please provide valid `connected_account_id` or `user_id`"
+            )
+
+        # Validate the trigger slug up-front so callers get a clear
+        # `TriggerTypeNotFound` (parity with the TypeScript SDK).
+        try:
+            self.get_type(slug=slug)
+        except APIStatusError as error:
+            if error.status_code in (400, 404):
+                raise exceptions.TriggerTypeNotFound(
+                    f"Trigger type {slug} not found"
+                ) from error
+            raise
+
+        # Pass user_id straight through: when connected_account_id is omitted the
+        # backend resolves the first active connection for this user and the
+        # trigger's toolkit (parity with tool execution). When 2FA is enabled and
+        # connected_account_id is pinned, the backend validates that user_id owns it.
+        return self._client.trigger_instances.upsert(
+            slug=slug,
+            connected_account_id=none_to_omit(connected_account_id),
+            toolkit_versions=self._toolkit_versions,
+            body_trigger_config_1=none_to_omit(trigger_config),
+            type=none_to_omit(type),
+            polling_interval=none_to_omit(polling_interval),
+            user_id=none_to_omit(user_id),
+        )
+
+    def subscribe(
+        self,
+        timeout: float = 15.0,
+        on_subscription_error: t.Optional[SubscriptionErrorCallback] = None,
+    ) -> TriggerSubscription:
+        """
+        Subscribe to a trigger and receive trigger events.
+
+        :param timeout: The timeout to wait for the subscription to be established.
+        :param on_subscription_error: Optional callback invoked when the channel
+            subscription fails: with the raw Pusher payload for asynchronous
+            ``pusher:subscription_error`` events (for example a later permission
+            rejection), or with ``{"error": ...}`` for failures raised while
+            establishing the subscription (for example an auth rejection —
+            pysher performs channel auth synchronously). Establish-time failures
+            also make ``subscribe()`` raise the underlying error promptly
+            instead of waiting out the timeout. Exceptions raised inside the
+            callback are contained and logged, never rethrown. The callback
+            must be a regular function; an ``async def`` callback raises
+            ``ValidationError``.
+        :return: The trigger subscription handler.
+        """
+        if on_subscription_error is not None:
+            _reject_async_callback(on_subscription_error, "on_subscription_error")
+        return _SubcriptionBuilder(client=self._client).connect(
+            timeout=timeout,
+            on_subscription_error=on_subscription_error,
+        )
+
+    def verify_webhook(
+        self,
+        *,
+        id: str,
+        payload: str,
+        secret: str,
+        signature: str,
+        timestamp: str,
+        tolerance: int = 300,
+    ) -> VerifyWebhookResult:
+        """
+        Verify an incoming webhook payload and signature.
+
+        This method validates that the webhook request is authentic by:
+        1. Validating the webhook timestamp is within the tolerance window
+        2. Verifying the HMAC-SHA256 signature using the correct algorithm
+        3. Parsing the payload and detecting the webhook version (V1, V2, or V3)
+
+        :param id: The webhook message ID from the 'webhook-id' header (format: 'msg_xxx')
+        :param payload: The raw webhook payload as a string (request body)
+        :param secret: The webhook secret used to sign the payload (from Composio dashboard)
+        :param signature: The signature from the 'webhook-signature' header (format: 'v1,base64EncodedSignature')
+        :param timestamp: The webhook timestamp from the 'webhook-timestamp' header (Unix seconds)
+        :param tolerance: Maximum allowed age of the webhook in seconds (default: 300 = 5 minutes).
+                         Set to 0 to disable timestamp validation.
+        :return: VerifyWebhookResult containing version, normalized payload, and raw payload
+        :raises WebhookSignatureVerificationError: If the signature verification fails
+        :raises WebhookPayloadError: If the payload cannot be parsed or is invalid
+
+        Example:
+            from collections.abc import Mapping
+
+            def verify_trigger(body: str, headers: Mapping[str, str], secret: str):
+                # Pass the raw body and headers from your HTTP handler.
+                result = composio.triggers.verify_webhook(
+                    id=headers["webhook-id"],
+                    payload=body,
+                    signature=headers["webhook-signature"],
+                    timestamp=headers["webhook-timestamp"],
+                    secret=secret,
+                )
+                return result["payload"]
+        """
+        return super().verify_webhook(
+            id=id,
+            payload=payload,
+            secret=secret,
+            signature=signature,
+            timestamp=timestamp,
+            tolerance=tolerance,
+        )
+
+    def parse(
+        self,
+        request: t.Any = None,
+        *,
+        body: t.Union[str, bytes, t.Mapping[str, t.Any], None] = None,
+        headers: t.Union[t.Mapping[str, t.Any], None] = None,
+        verify_secret: t.Union[str, None, Omit] = omit,
+        tolerance: int = 300,
+    ) -> VerifyWebhookResult:
+        """
+        Parse an incoming webhook request into a typed, normalized trigger payload.
+
+        Pass a framework request object, or pass ``body=`` and ``headers=``
+        explicitly. When ``verify_secret`` is provided, the SDK verifies the
+        webhook signature before returning the normalized trigger payload. When
+        it is omitted, the SDK parses the body without verifying the signature.
+
+        ``request`` may be any object exposing the request body and headers, such
+        as a Flask, Django, or FastAPI request. The body is read from ``.body``
+        (or ``.data`` / ``.get_data()``), and the headers are read from
+        ``.headers``. Because this SDK is synchronous, async frameworks must pass
+        an already-read raw body, for example via ``body=await request.body()``.
+
+        :param request: The incoming webhook request object (Flask/Django/FastAPI)
+        :param body: The raw request body (str/bytes/parsed mapping); overrides ``request``
+        :param headers: The request headers as a mapping; overrides ``request``
+        :param verify_secret: Webhook secret; when set, the signature is verified.
+            Omit it entirely to parse without verification. Passing a present-but-empty
+            value (e.g. an unset ``COMPOSIO_WEBHOOK_SECRET``) raises rather than
+            silently skipping verification.
+        :param tolerance: Max webhook age in seconds (only used when verifying)
+        :return: VerifyWebhookResult containing version, normalized payload, and raw payload
+        :raises ValidationError: If ``verify_secret`` is empty, or is set but signature headers are missing
+        :raises WebhookSignatureVerificationError: If signature verification fails
+        :raises WebhookPayloadError: If the payload cannot be parsed
+
+        Example:
+            from collections.abc import Mapping
+
+            def parse_trigger(body: bytes, headers: Mapping[str, str], secret: str):
+                # Pass the raw body and headers from your HTTP handler.
+                result = composio.triggers.parse(
+                    body=body,
+                    headers=headers,
+                    verify_secret=secret,
+                )
+                return result["payload"]
+        """
+        return super().parse(
+            request=request,
+            body=body,
+            headers=headers,
+            verify_secret=verify_secret,
+            tolerance=tolerance,
         )

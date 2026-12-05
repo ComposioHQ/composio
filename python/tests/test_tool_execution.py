@@ -470,7 +470,7 @@ class TestToolExecution:
         tools = Tools(
             client=mock_client,
             provider=mock_provider,
-            toolkit_versions=toolkit_versions,
+            toolkit_versions=toolkit_versions,  # ty: ignore[invalid-argument-type]
         )
 
         # Create a mock GitHub tool
@@ -891,7 +891,7 @@ class TestToolExecution:
             result = tools.execute(
                 slug="GITHUB_GET_REPOS",
                 arguments={"owner": "test", "repo": "test"},
-                custom_auth_params=custom_auth,
+                custom_auth_params=custom_auth,  # ty: ignore[invalid-argument-type]
             )
 
             # Verify execution succeeded
@@ -1065,14 +1065,14 @@ class TestToolExecution:
             merge_before_file_upload,
         )
 
-        scoped = before_file_upload(tools=["OTHER_TOOL"])(lambda p, t, k: p + "_X")
+        scoped = before_file_upload(tools=["OTHER_TOOL"])(lambda p, t, k: p + "_X")  # ty: ignore[invalid-argument-type]
         fn = merge_before_file_upload([scoped], tool="MY", toolkit="gh")
         assert fn is not None
         assert (
             fn({"path": "/a", "source": "path", "tool": "MY", "toolkit": "gh"}) == "/a"
         )
 
-        all_tools = before_file_upload(lambda p, t, k: p + "_Y")
+        all_tools = before_file_upload(lambda p, t, k: p + "_Y")  # ty: ignore[invalid-argument-type]
         fn2 = merge_before_file_upload([all_tools], tool="MY", toolkit="gh")
         assert fn2 is not None
         assert (
@@ -1086,8 +1086,8 @@ class TestToolExecution:
             merge_before_file_upload,
         )
 
-        m1 = before_file_upload(lambda p, t, k: f"{p}|1")
-        m2 = before_file_upload(lambda p, t, k: f"{p}|2")
+        m1 = before_file_upload(lambda p, t, k: f"{p}|1")  # ty: ignore[invalid-argument-type]
+        m2 = before_file_upload(lambda p, t, k: f"{p}|2")  # ty: ignore[invalid-argument-type]
         fn = merge_before_file_upload([m1, m2], tool="T", toolkit="k")
         assert fn is not None
         assert (
@@ -1107,7 +1107,7 @@ class TestToolExecution:
             seen.update(ctx)
             return ctx["path"] + "!"
 
-        m = before_file_upload(hook)
+        m = before_file_upload(hook)  # ty: ignore[invalid-argument-type]
         fn = merge_before_file_upload([m], tool="T", toolkit="k")
         assert fn is not None
 
@@ -1164,7 +1164,9 @@ class TestToolExecution:
             return ctx["path"] + "|2"
 
         fn = merge_before_file_upload(
-            [before_file_upload(h1), before_file_upload(h2)], tool="T", toolkit="k"
+            [before_file_upload(h1), before_file_upload(h2)],  # ty: ignore[invalid-argument-type]
+            tool="T",
+            toolkit="k",
         )
         assert fn is not None
         out = fn({"path": "p", "source": "url", "tool": "T", "toolkit": "k"})
@@ -1181,7 +1183,9 @@ class TestToolExecution:
             return False
 
         fn = merge_before_file_upload(
-            [before_file_upload(abort)], tool="T", toolkit="k"
+            [before_file_upload(abort)],  # ty: ignore[invalid-argument-type]
+            tool="T",
+            toolkit="k",
         )
         assert fn is not None
         assert (
@@ -1229,7 +1233,7 @@ class TestToolExecution:
             with patch.object(
                 tools._file_helper, "substitute_file_uploads", side_effect=capture_sub
             ):
-                mod = before_file_upload(lambda p, t, k: f"{p}>")
+                mod = before_file_upload(lambda p, t, k: f"{p}>")  # ty: ignore[invalid-argument-type]
                 tools.execute(
                     slug="GITHUB_GET_REPOS",
                     arguments={"owner": "a", "repo": "b"},
@@ -1379,7 +1383,7 @@ class TestToolExecution:
             result = tools.execute(
                 slug="GITHUB_GET_REPOS",
                 arguments={"owner": "test", "repo": "test"},
-                custom_connection_data=custom_connection,
+                custom_connection_data=custom_connection,  # ty: ignore[invalid-argument-type]
             )
 
             # Verify execution succeeded

@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+### Patch Changes
+
+- The CLI resolves the latest stable release from the `cli-release-metadata` branch's `latest.txt` and reads release assets from the release download URL, verified against the release's `checksums.txt`, instead of GitHub's REST API, which allows 60 anonymous requests an hour per IP. This covers the background update check, `composio upgrade`, and `composio setup` and `composio setup skill`, which installs the `composio-cli` skill. The beta channel, mirrors, custom `COMPOSIO_GITHUB_*` sources, and releases those paths cannot serve still use the release API, which now sends `COMPOSIO_GITHUB_ACCESS_TOKEN` when set. A rate-limited release lookup now says so, with the reset time, instead of reporting the release as not found.
+
+- The `composio-cli` skill now recognizes everyday requests such as summarizing unread email and finding company news. It guides agents through account linking for private data and explains wallet charges for Instant web tools.
+
+- Update @composio/client to 2.4.0. Connected-account commands can display accounts whose response omits the user ID.
+
+- `composio upgrade` on macOS and Linux prefers checksummed `.tar.xz` release archives when available. ZIP remains available for Windows, existing installers, and older releases. The CLI verifies a SHA-256 checksum for every remote upgrade.
+- Update @composio/client to 2.2.0 to include the latest API changes.
+
+## 0.6.5
+
+- Windows ARM64 has a native CLI build, installed through the existing PowerShell installer. Windows support remains experimental. Each Windows architecture ships only when its native installation, execution, credential storage, upgrade and repair checks pass.
+
+- `composio generate ts --type-tools` no longer fails with "Can't resolve $ref" on toolkits such as GitHub and Gmail. References into a schema's `$defs` are inlined, so tool outputs keep their types; a reference whose target is missing, external, or recursive is typed as `unknown`. A schema whose references would expand past 100,000 nodes keeps them, typed as `unknown`, with a warning.
+
+- `composio generate ts` and `composio generate` accept `--no-comments`, which leaves out the doc comments printed from tool and trigger schemas (titles, descriptions, examples). Comments stay on by default; with `--type-tools` they are most of the output (about 4.5 MB of the 6.3 MB `github.ts`).
+
+- `composio generate ts --transpiled` writes a `.js` and a `.d.ts` file next to each generated `.ts` file. CLI 0.6.4 logged "Failed to compile TypeScript files" and wrote only the TypeScript sources.
+
+[Compare with 0.6.4](https://github.com/ComposioHQ/composio/compare/%40composio%2Fcli%400.6.4...%40composio%2Fcli%400.6.5)
+
 ## 0.6.4
 
 - `composio dev init` creates and updates `.env.local` with owner-only permissions (mode `0600`) and tightens existing regular files even when their contents stay the same. It stops with instructions if the path is a symbolic link, is another non-regular entry, or cannot be made private.

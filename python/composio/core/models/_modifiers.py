@@ -684,6 +684,52 @@ def apply_modifier_by_type(
     return result
 
 
+def apply_before_execute(
+    modifiers: t.Optional[Modifiers],
+    *,
+    tool: str,
+    toolkit: str,
+    arguments: t.Dict[str, t.Any],
+) -> t.Dict[str, t.Any]:
+    """Run every ``before_execute`` modifier over ``arguments``, in order.
+
+    One provider-facing call applies this once on its full input. The public hook
+    still receives ``(tool, toolkit, params)``, where ``params`` is the execute-params
+    mapping, so the arguments are read back out of it after the hooks run.
+    """
+    if not modifiers:
+        return arguments
+    type_before: t.Literal["before_execute"] = "before_execute"
+    modified = apply_modifier_by_type(
+        modifiers=modifiers,
+        toolkit=toolkit,
+        tool=tool,
+        type=type_before,
+        request={"arguments": arguments},
+    )
+    return modified.get("arguments", arguments)
+
+
+def apply_after_execute(
+    modifiers: t.Optional[Modifiers],
+    *,
+    tool: str,
+    toolkit: str,
+    response: ToolExecutionResponse,
+) -> ToolExecutionResponse:
+    """Run every ``after_execute`` modifier over ``response``, in order."""
+    if not modifiers:
+        return response
+    type_after: t.Literal["after_execute"] = "after_execute"
+    return apply_modifier_by_type(
+        modifiers=modifiers,
+        toolkit=toolkit,
+        tool=tool,
+        type=type_after,
+        response=response,
+    )
+
+
 class BeforeExecuteMeta(t.Protocol):
     """
     A modifier that is called before the meta tool is executed in a session context.
