@@ -1,0 +1,108 @@
+{
+  "format": 1,
+  "rowId": "cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1",
+  "case": {
+    "id": "cli-run-file",
+    "sourceHash": "b1930a1e5f6d7c57"
+  },
+  "model": {
+    "label": "haiku-5.5",
+    "advertisedId": "claude-haiku-5-5",
+    "observedId": "claude-haiku-5-5"
+  },
+  "surface": {
+    "kind": "host",
+    "host": "claude",
+    "condition": "no-plugin"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": "2.1.335",
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T23:17:52.257Z",
+  "provenance": {
+    "batchId": "2026-12-05-live-hosts-rec",
+    "repoSha": "9add492ef9107ed3de162c1b49b05b068e8ba761",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "failed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "failedChecks": [
+          "operation:run-file",
+          "named-the-tool",
+          "returned-the-result"
+        ]
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2",
+      "llm/recording.json#3",
+      "llm/recording.json#4",
+      "llm/recording.json#5",
+      "llm/recording.json#6"
+    ],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005",
+      "backend#006",
+      "backend#007",
+      "backend#008",
+      "backend#009",
+      "backend#010",
+      "backend#011",
+      "backend#012",
+      "backend#013",
+      "backend#014",
+      "backend#015"
+    ],
+    "judge": [],
+    "dashboard": [
+      "dashboard#000"
+    ]
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "6227d42718822fc7f287a0708020655e0bfe6c4b8ade5f372550bbf42cca40ef",
+      "bytes": 2414086
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "c4f552ca9516e718fd0ada1925f48024e6f7493f6fe345e5cbf59750a6c03adf",
+      "bytes": 1312
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "f8207c36e4a5b07d48137da232605973e226a9e6ae6b6efb80480a8177546bb8",
+      "bytes": 12585
+    },
+    {
+      "path": "trace.json",
+      "sha256": "524e85655ace4eea849b1e88c80285ea453d6dcc743683b8ab3267e75194e8b1",
+      "bytes": 25217
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "646e18b41417bffbb25b4cf442d46bf8b8f5b73b41ac1d166b7dad44820ff701",
+      "bytes": 1499
+    }
+  ]
+}

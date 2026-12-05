@@ -1,0 +1,498 @@
+{
+  "generatedAt": "2026-12-04T09:07:50.478Z",
+  "scope": "run",
+  "environmentName": "staging",
+  "repo": {
+    "status": "ok",
+    "detail": "7d125a87ec7fa56123d80face203784d782b934d",
+    "data": {
+      "sha": "7d125a87ec7fa56123d80face203784d782b934d"
+    }
+  },
+  "environment": {
+    "status": "ok",
+    "detail": "https://staging-backend.composio.dev answers HTTP 401 without a key; the project key authenticates (project <staging-project-id>); 2 connected account(s) in the project, 0 for a fresh user",
+    "data": {
+      "origin": "https://staging-backend.composio.dev",
+      "originAnswersWithoutKey": true,
+      "keylessStatus": 401,
+      "projectKeyAuthenticates": true,
+      "projectId": "<staging-project-id>",
+      "projectConnectedAccounts": 2,
+      "freshUserId": "first-task-preflight-1796375270838",
+      "freshUserConnectedAccounts": 0
+    }
+  },
+  "catalog": {
+    "status": "ok",
+    "detail": "3 no-auth toolkits and 5 no_auth tools present; input schemas sha256:e4470314bfeeb50010399562b761fcf7c10d2db6642abff7cfe313eae1f2786f",
+    "data": {
+      "toolkits": [
+        {
+          "slug": "hackernews",
+          "found": true,
+          "noAuth": true,
+          "authModes": [
+            "NO_AUTH"
+          ]
+        },
+        {
+          "slug": "gleif",
+          "found": true,
+          "noAuth": true,
+          "authModes": [
+            "NO_AUTH"
+          ]
+        },
+        {
+          "slug": "cloudflare_docs_mcp",
+          "found": true,
+          "noAuth": true,
+          "authModes": [
+            "NO_AUTH"
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "slug": "HACKERNEWS_GET_ITEM",
+          "toolkit": "hackernews",
+          "found": true,
+          "noAuth": true,
+          "inputSchemaDigest": "sha256:a637852eb93117c3441ad2c3aba1a29e7519afad1b5f1dbf9e9be79d227edf92"
+        },
+        {
+          "slug": "HACKERNEWS_SEARCH_POSTS",
+          "toolkit": "hackernews",
+          "found": true,
+          "noAuth": true,
+          "inputSchemaDigest": "sha256:70797ac598320664b6e61831113e1ca687f79b9294f387e491d8c9836e75a65f"
+        },
+        {
+          "slug": "GLEIF_GET_LEI_RECORD",
+          "toolkit": "gleif",
+          "found": true,
+          "noAuth": true,
+          "inputSchemaDigest": "sha256:83562f9e9aa2dea3987c6c8f385d87d37b165f1425ee689c26e82bc60ebaaacb"
+        },
+        {
+          "slug": "CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE",
+          "toolkit": "cloudflare_docs_mcp",
+          "found": true,
+          "noAuth": true,
+          "inputSchemaDigest": "sha256:93ab7499dc3c616f8db8780fed0d9f69270803cda913882ad2ef3943db8d7225"
+        },
+        {
+          "slug": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+          "toolkit": "cloudflare_docs_mcp",
+          "found": true,
+          "noAuth": true,
+          "inputSchemaDigest": "sha256:e31d79affd315385776b80806c03bfc7988472adb80a800bdd93f0aff7778b00"
+        }
+      ],
+      "inputSchemasDigest": "sha256:e4470314bfeeb50010399562b761fcf7c10d2db6642abff7cfe313eae1f2786f"
+    }
+  },
+  "reference": {
+    "status": "failed",
+    "detail": "read directly from the official pages: custom-domains-requirement: stated, migration-guide-nameserver-requirement: stated; CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION: HTTP 200 (20 results); CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE: HTTP 200 (12360 chars); not found in what the tools returned: migration-guide-nameserver-requirement",
+    "data": {
+      "fetchedAt": "2026-12-04T09:07:50.486Z",
+      "independent": {
+        "fetchedAt": "2026-12-04T09:07:50.486Z",
+        "passages": [
+          {
+            "id": "custom-domains-requirement",
+            "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
+            "status": 200,
+            "found": true,
+            "passage": "To add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](https://developers.cloudflare.com/dns/zone-setups/).\n2. A Worker to invoke."
+          },
+          {
+            "id": "migration-guide-nameserver-requirement",
+            "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+            "status": 200,
+            "found": true,
+            "passage": "### Custom domains\n\nIf your domain's nameservers are managed by Cloudflare, you can, like Pages, configure a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) for your Worker. Additionally, you can configure a [route](https://developers.cloudflare.com/workers/configuration/routing/routes/) if you only want a subset of paths to be served by your Worker."
+          }
+        ]
+      },
+      "passages": [
+        {
+          "id": "custom-domains-requirement",
+          "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/",
+          "tool": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+          "found": true,
+          "passage": "To add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](/dns/zone-setups/).\n2. A Worker to invoke."
+        },
+        {
+          "id": "migration-guide-nameserver-requirement",
+          "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+          "tool": "CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE",
+          "found": false,
+          "passage": ""
+        }
+      ]
+    }
+  },
+  "credentials": {
+    "status": "ok",
+    "detail": "all 6 present",
+    "data": [
+      {
+        "name": "COMPOSIO_API_KEY",
+        "purpose": "SDK entry points and REST",
+        "present": true
+      },
+      {
+        "name": "COMPOSIO_USER_API_KEY",
+        "purpose": "the Composio CLI inside host cells",
+        "present": true
+      },
+      {
+        "name": "ANTHROPIC_API_KEY",
+        "purpose": "anthropic models",
+        "present": true
+      },
+      {
+        "name": "OPENAI_API_KEY",
+        "purpose": "openai models",
+        "present": true
+      },
+      {
+        "name": "GEMINI_API_KEY",
+        "purpose": "gemini models",
+        "present": true
+      },
+      {
+        "name": "OPENROUTER_API_KEY",
+        "purpose": "openrouter models",
+        "present": true
+      }
+    ]
+  },
+  "models": {
+    "status": "ok",
+    "detail": "4 model(s) listed and calling tools as themselves",
+    "data": [
+      {
+        "label": "haiku-5.5",
+        "provider": "anthropic",
+        "requestedId": "haiku-5.5",
+        "catalogId": "claude-haiku-5-5",
+        "advertised": true,
+        "nearest": [],
+        "probe": {
+          "httpStatus": 200,
+          "toolCall": true,
+          "observedModelId": "claude-haiku-5-5",
+          "matchesRequested": true,
+          "inputTokens": 386,
+          "outputTokens": 48
+        },
+        "error": null,
+        "block": null
+      },
+      {
+        "label": "gpt-6.2-terra",
+        "provider": "openai",
+        "requestedId": "gpt-6.2-terra",
+        "catalogId": "gpt-6.1-terra",
+        "advertised": true,
+        "nearest": [],
+        "probe": {
+          "httpStatus": 200,
+          "toolCall": true,
+          "observedModelId": "gpt-6.1-terra",
+          "matchesRequested": true,
+          "inputTokens": 58,
+          "outputTokens": 19
+        },
+        "error": null,
+        "block": null
+      },
+      {
+        "label": "gemini-4-neon",
+        "provider": "gemini",
+        "requestedId": "gemini-4-neon",
+        "catalogId": "gemini-4-neon",
+        "advertised": true,
+        "nearest": [],
+        "probe": {
+          "httpStatus": 200,
+          "toolCall": true,
+          "observedModelId": "gemini-4-neon",
+          "matchesRequested": true,
+          "inputTokens": 103,
+          "outputTokens": 78
+        },
+        "error": null,
+        "block": null
+      },
+      {
+        "label": "deepseek-v4.1-flash",
+        "provider": "openrouter",
+        "requestedId": "deepseek-v4.1-flash",
+        "catalogId": "deepseek/deepseek-v4.1-flash",
+        "advertised": true,
+        "nearest": [],
+        "probe": {
+          "httpStatus": 200,
+          "toolCall": true,
+          "observedModelId": "deepseek/deepseek-v4.1-flash",
+          "matchesRequested": true,
+          "inputTokens": 279,
+          "outputTokens": 54
+        },
+        "error": null,
+        "block": null
+      }
+    ]
+  },
+  "sdkVersions": {
+    "status": "skipped",
+    "detail": "not checked in this scope",
+    "data": null
+  },
+  "cliRelease": {
+    "status": "skipped",
+    "detail": "not checked in this scope",
+    "data": null
+  },
+  "hosts": {
+    "status": "ok",
+    "detail": "claude/plugin: 2.1.335; claude/no-plugin: 2.1.335; codex/plugin: 0.172.0; codex/no-plugin: 0.172.0; agy/default: 1.5.24; pi/default: 1.6.1; ComposioHQ/composio-plugin-cc@7dfb14e5583c; ComposioHQ/composio-plugin-openai@3c0aab402a44",
+    "data": {
+      "hosts": [
+        {
+          "host": "claude",
+          "condition": "plugin",
+          "installed": true,
+          "source": "mise",
+          "version": "2.1.335",
+          "versionMatchesConfig": true,
+          "canRunUnattended": {
+            "ok": true,
+            "detail": "dontAsk + allowedTools=Bash"
+          },
+          "providerCredentialPresent": true,
+          "composioUserKeyPresent": true,
+          "models": [
+            {
+              "label": "haiku-5.5",
+              "requestedId": "claude-haiku-5-5",
+              "resolvable": null,
+              "detail": "claude has no model listing; an unknown ID fails on the first request"
+            },
+            {
+              "label": "sonnet-5.5",
+              "requestedId": "claude-sonnet-5-5",
+              "resolvable": null,
+              "detail": "claude has no model listing; an unknown ID fails on the first request"
+            },
+            {
+              "label": "opus-5.5",
+              "requestedId": "claude-opus-5-5",
+              "resolvable": null,
+              "detail": "claude has no model listing; an unknown ID fails on the first request"
+            }
+          ],
+          "pluginInstallable": true,
+          "pluginDetail": "composio@composio from ComposioHQ/composio-plugin-cc at 7dfb14e5583c180a7e033be5ee4a8a2d36b707eb",
+          "blocked": []
+        },
+        {
+          "host": "claude",
+          "condition": "no-plugin",
+          "installed": true,
+          "source": "mise",
+          "version": "2.1.335",
+          "versionMatchesConfig": true,
+          "canRunUnattended": {
+            "ok": true,
+            "detail": "dontAsk + allowedTools=Bash"
+          },
+          "providerCredentialPresent": true,
+          "composioUserKeyPresent": true,
+          "models": [
+            {
+              "label": "haiku-5.5",
+              "requestedId": "claude-haiku-5-5",
+              "resolvable": null,
+              "detail": "claude has no model listing; an unknown ID fails on the first request"
+            },
+            {
+              "label": "sonnet-5.5",
+              "requestedId": "claude-sonnet-5-5",
+              "resolvable": null,
+              "detail": "claude has no model listing; an unknown ID fails on the first request"
+            },
+            {
+              "label": "opus-5.5",
+              "requestedId": "claude-opus-5-5",
+              "resolvable": null,
+              "detail": "claude has no model listing; an unknown ID fails on the first request"
+            }
+          ],
+          "pluginInstallable": null,
+          "pluginDetail": "this condition installs no plugin",
+          "blocked": []
+        },
+        {
+          "host": "codex",
+          "condition": "plugin",
+          "installed": true,
+          "source": "path",
+          "version": "0.172.0",
+          "versionMatchesConfig": true,
+          "canRunUnattended": {
+            "ok": true,
+            "detail": "exec, sandbox danger-full-access, approvals never"
+          },
+          "providerCredentialPresent": true,
+          "composioUserKeyPresent": true,
+          "models": [
+            {
+              "label": "gpt-6.2-terra",
+              "requestedId": "gpt-6.1-terra",
+              "resolvable": true,
+              "detail": "listed by `codex debug models`"
+            },
+            {
+              "label": "gpt-6.2-sol",
+              "requestedId": "gpt-6.2-sol",
+              "resolvable": true,
+              "detail": "listed by `codex debug models`"
+            },
+            {
+              "label": "gpt-6.2-astra",
+              "requestedId": "gpt-6.2-astra",
+              "resolvable": true,
+              "detail": "listed by `codex debug models`"
+            }
+          ],
+          "pluginInstallable": true,
+          "pluginDetail": "composio@composio from ComposioHQ/composio-plugin-openai at 3c0aab402a44624a75ed1967489493210b529050",
+          "blocked": []
+        },
+        {
+          "host": "codex",
+          "condition": "no-plugin",
+          "installed": true,
+          "source": "path",
+          "version": "0.172.0",
+          "versionMatchesConfig": true,
+          "canRunUnattended": {
+            "ok": true,
+            "detail": "exec, sandbox danger-full-access, approvals never"
+          },
+          "providerCredentialPresent": true,
+          "composioUserKeyPresent": true,
+          "models": [
+            {
+              "label": "gpt-6.2-terra",
+              "requestedId": "gpt-6.1-terra",
+              "resolvable": true,
+              "detail": "listed by `codex debug models`"
+            },
+            {
+              "label": "gpt-6.2-sol",
+              "requestedId": "gpt-6.2-sol",
+              "resolvable": true,
+              "detail": "listed by `codex debug models`"
+            },
+            {
+              "label": "gpt-6.2-astra",
+              "requestedId": "gpt-6.2-astra",
+              "resolvable": true,
+              "detail": "listed by `codex debug models`"
+            }
+          ],
+          "pluginInstallable": null,
+          "pluginDetail": "this condition installs no plugin",
+          "blocked": []
+        },
+        {
+          "host": "agy",
+          "condition": "default",
+          "installed": true,
+          "source": "mise",
+          "version": "1.5.24",
+          "versionMatchesConfig": true,
+          "canRunUnattended": {
+            "ok": true,
+            "detail": "--dangerously-skip-permissions (session reports always-proceed)"
+          },
+          "providerCredentialPresent": true,
+          "composioUserKeyPresent": true,
+          "models": [
+            {
+              "label": "gemini-4-neon",
+              "requestedId": "gemini-4-neon",
+              "resolvable": true,
+              "detail": "listed per reasoning effort only: gemini-4-neon-high, gemini-4-neon-xhigh, gemini-4-neon-medium, gemini-4-neon-low"
+            },
+            {
+              "label": "gemini-4-argon",
+              "requestedId": "gemini-4-carbon",
+              "resolvable": true,
+              "detail": "listed per reasoning effort only: gemini-4-carbon-high, gemini-4-carbon-medium, gemini-4-carbon-low"
+            }
+          ],
+          "pluginInstallable": null,
+          "pluginDetail": "this condition installs no plugin",
+          "blocked": []
+        },
+        {
+          "host": "pi",
+          "condition": "default",
+          "installed": true,
+          "source": "path",
+          "version": "1.6.1",
+          "versionMatchesConfig": true,
+          "canRunUnattended": {
+            "ok": true,
+            "detail": "default (pi asks no approvals and has no sandbox)"
+          },
+          "providerCredentialPresent": true,
+          "composioUserKeyPresent": true,
+          "models": [
+            {
+              "label": "deepseek-v4.1-flash",
+              "requestedId": "deepseek/deepseek-v4.1-flash",
+              "resolvable": true,
+              "detail": "in pi's built-in catalog"
+            },
+            {
+              "label": "zai-glm-5.4",
+              "requestedId": "z-ai/glm-5.4",
+              "resolvable": true,
+              "detail": "not in pi's catalog; the runner declares it in models.json"
+            },
+            {
+              "label": "kimi-3.1",
+              "requestedId": "moonshotai/kimi-k3.1-pro",
+              "resolvable": true,
+              "detail": "in pi's built-in catalog"
+            }
+          ],
+          "pluginInstallable": null,
+          "pluginDetail": "this condition installs no plugin",
+          "blocked": []
+        }
+      ],
+      "plugins": [
+        {
+          "host": "claude",
+          "repository": "ComposioHQ/composio-plugin-cc",
+          "head": "7dfb14e5583c180a7e033be5ee4a8a2d36b707eb"
+        },
+        {
+          "host": "codex",
+          "repository": "ComposioHQ/composio-plugin-openai",
+          "head": "3c0aab402a44624a75ed1967489493210b529050"
+        }
+      ]
+    }
+  }
+}

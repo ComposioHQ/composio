@@ -1,0 +1,494 @@
+/**
+ * Replays one recorded cell. The recording is checked against the fixture index and for
+ * staleness first; a fresh one is served to the CURRENT loop and graders through AIMock and
+ * the backend replayer, with no key and no upstream. The replay must then have used every
+ * recorded turn exactly once and arrived at the last live verdict: a bundle whose live run
+ * failed is expected to fail again, on the same checks.
+ */
+import { Effect, FileSystem, Layer, Path, Result, type Scope } from 'effect';
+import type { PlatformError } from 'effect/PlatformError';
+import type { FirstTaskCase } from '../cases/types';
+import { firstTaskConfig, modelByLabel, providerOf } from '../config';
+import type { Row } from '../domain';
+import { endpointsReplay, LoopbackOnlyHttpClient } from '../endpoints';
+import {
+  BundleError,
+  INDEX_FILE,
+  indexStateOf,
+  isFixtureFileName,
+  readBundle,
+  readIndex,
+  type AimockFixtureFile,
+  type IndexState,
+} from '../fixtures/bundle';
+import { digestOf, toolSchemaDigest } from '../fixtures/digest';
+import { checkBundle, failedCheckIds } from '../fixtures/manifest';
+import { referenceArtifacts, restsOnReference } from '../fixtures/reference';
+import { replayIssues, verdictDifferences } from '../fixtures/replay';
+import { aimockChannelReport, backendChannelReport, cassetteFromBundle } from '../fixtures/reports';
+import {
+  replaySupport,
+  unsupportedReplayWires,
+  type ReplayReport as AimockReplayReport,
+} from '../llm/aimock';
+import {
+  isCapturedWire,
+  WIRE_CAPTURE_FILE,
+  wireCaptureBundleFile,
+  type WireCapture,
+} from '../llm/wire-capture';
+import type { BlockInfo, PlannedCell } from '../plan';
+import { blockedRow, staleRow } from '../rows';
+import { describeArtifact } from '../sdk/driver';
+import { rowContextOf, type BatchContext } from './context';
+import { executeSdkCell, outcomeOf, rowOfExecuted, type SdkCellInput } from './sdk-cell';
+import { writeTraceFile } from './trace-file';
+
+/** Digest of everything besides the case that shapes a recording: the subject prompt and the judge. */
+export const promptRevisionDigestOf = (kase: FirstTaskCase): string =>
+  digestOf({
+    system: firstTaskConfig.subject.systemPrompt,
+    judgeModel: modelByLabel(firstTaskConfig.judge.model)?.catalogId ?? null,
+    judgeMaxOutputTokens: firstTaskConfig.judge.maxOutputTokens,
+    rubrics: kase.rubrics.map(rubric => [rubric.id, rubric.revision]),
+  });
+
+/** The version of the SDK artifact a cell runs: the pinned release, or what the checkout declares. */
+export const sdkVersionOf = (cell: PlannedCell): Effect.Effect<string | null> => {
+  const surface = cell.surface;
+  if (surface.kind !== 'sdk') return Effect.succeed(null);
+  const entryPoint = firstTaskConfig.sdkEntryPoints.find(entry => entry.id === surface.entryPoint);
+  return entryPoint === undefined
+    ? Effect.succeed(null)
+    : describeArtifact(entryPoint).pipe(
+        Effect.map((label): string | null => `${label.kind}:${label.version}`),
+        Effect.orElseSucceed(() => null)
+      );
+};
+
+/**
+ * A scratch directory holding exactly the given fixture files of one channel. AIMock loads
+ * every file of the directory it is given, so it is never given a bundle's own directory,
+ * only what was read and checked against the manifest. A channel with no recorded turn still
+ * gets its (empty) directory and its replayer, so that a request on it is refused and reported.
+ * Every name must be a plain fixture file name: one with a directory part would be written
+ * outside the scratch directory, so nothing is staged when any name is not. The channel's
+ * wire capture, when the bundle has one, is staged under the name the replayer reads it by,
+ * which no fixture file may have.
+ */
+export const stageFixtureFiles = (
+  channel: 'llm' | 'judge',
+  files: Readonly<Record<string, AimockFixtureFile>>,
+  wireCapture?: WireCapture
+): Effect.Effect<
+  string,
+  PlatformError | BundleError,
+  Scope.Scope | FileSystem.FileSystem | Path.Path
+> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const invalid = Object.keys(files).find(
+      name => !isFixtureFileName(name) || name === WIRE_CAPTURE_FILE
+    );
+    if (invalid !== undefined) {
+      return yield* new BundleError({
+        kind: 'invalid-name',
+        rowId: '',
+        path: `${channel}/${invalid}`,
+        message: `${channel}/${invalid} is not a plain .json fixture file name`,
+      });
+    }
+    const directory = yield* fs.makeTempDirectoryScoped({
+      prefix: `first-task-replay-${channel}-`,
+    });
+    yield* Effect.forEach(
+      Object.entries(files),
+      ([name, content]) => fs.writeFileString(path.join(directory, name), JSON.stringify(content)),
+      { discard: true }
+    );
+    if (wireCapture !== undefined) {
+      yield* fs.writeFileString(
+        path.join(directory, WIRE_CAPTURE_FILE),
+        JSON.stringify(wireCapture)
+      );
+    }
+    return directory;
+  });
+
+export interface ReplayInput {
+  readonly cell: PlannedCell;
+  readonly kase: FirstTaskCase;
+  readonly context: BatchContext;
+  readonly caseSourceHash: string;
+  /** False when a fresh recording is replayed only to decide whether it may be promoted. */
+  readonly writeTrace: boolean;
+  /** The moment bundles are aged against. */
+  readonly now: Date;
+}
+
+/**
+ * The row artifact of a replay whose model responses were the provider's recorded bodies
+ * and not the ones AIMock rebuilds: which file they came from, and what they restore.
+ */
+export const WIRE_CAPTURE_ARTIFACT = 'replayWireCapture';
+
+export const wireCaptureArtifact = (
+  reports: Readonly<Record<'llm' | 'judge', AimockReplayReport>>
+): Readonly<Record<string, string>> => {
+  const lines = (['llm', 'judge'] as const).flatMap(channel => {
+    const used = reports[channel].wireCapture;
+    if (used === null) return [];
+    const lost = isCapturedWire(used.wire) ? replaySupport[used.wire].lost : [];
+    return [
+      `${wireCaptureBundleFile(channel)} v${used.version}: ${used.served.length} ${used.wire} response(s) served as the provider sent them when recorded, not as AIMock rebuilds them` +
+        (lost.length === 0 ? '' : `; from the recording, not from AIMock: ${lost.join('; ')}`),
+    ];
+  });
+  return lines.length === 0 ? {} : { [WIRE_CAPTURE_ARTIFACT]: lines.join(' | ') };
+};
+
+/** The row artifact that says whether a replay arrived at the last live verdict. */
+export const REPRODUCED_ARTIFACT = 'replayedVerdictEqualsLastLive';
+
+/** The block of a replay row that was never recorded. */
+export const noRecordingBlock = (rowId: string): BlockInfo => {
+  const fixtures = firstTaskConfig.recording.fixturesDir;
+  return {
+    reason: 'no-recording',
+    detail: 'no accepted recording exists for this row',
+    evidence: `${fixtures}/${rowId}/manifest.json is absent and ${fixtures}/${INDEX_FILE} does not list the row`,
+  };
+};
+
+/**
+ * The block of a host row replayed on an OS other than the one its bundles are recorded on,
+ * or null when it may replay here.
+ */
+export const hostPlatformBlock = (
+  cell: Pick<PlannedCell, 'surface'>,
+  platform: string = process.platform
+): BlockInfo | null => {
+  const recordedOn = firstTaskConfig.recording.hostPlatform;
+  if (cell.surface.kind !== 'host' || platform === recordedOn) return null;
+  return {
+    reason: 'replay-platform-mismatch',
+    detail: `host bundles are recorded on ${recordedOn} and this replay runs on ${platform}`,
+    evidence: `recording.hostPlatform in first-task.config.ts is ${recordedOn}: the system tools a host cell finds on PATH differ by OS`,
+  };
+};
+
+/** Why a row whose bundle the index and the disk disagree about is not replayed. */
+export const indexStateProblem = (
+  rowId: string,
+  state: Exclude<IndexState, 'ok' | 'absent'>
+): string => {
+  const fixtures = firstTaskConfig.recording.fixturesDir;
+  return {
+    missing: `${fixtures}/${INDEX_FILE} lists a bundle for this row and ${fixtures}/${rowId}/manifest.json is absent: restore the committed bundle`,
+    unindexed: `${fixtures}/${rowId} is on disk and ${fixtures}/${INDEX_FILE} does not list it: the bundle was added without promoting it`,
+    changed: `${fixtures}/${rowId}/manifest.json is not the manifest ${fixtures}/${INDEX_FILE} lists: the bundle was edited after it was promoted`,
+  }[state];
+};
+
+export const replayCell = (
+  input: ReplayInput
+): Effect.Effect<Row, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const { cell, kase, context } = input;
+    const rowContext = rowContextOf(context, input.caseSourceHash);
+
+    const fixtures = firstTaskConfig.recording.fixturesDir;
+    const indexed = yield* Effect.result(indexStateOf(context.fixturesRoot, cell.rowId));
+    if (Result.isFailure(indexed)) {
+      return staleRow(cell, rowContext, [
+        `${fixtures}/${INDEX_FILE} cannot be checked: ${indexed.failure.message}`,
+      ]);
+    }
+    const wire = cell.model === null ? null : providerOf(cell.model).wire;
+    const unsupported = wire !== null && unsupportedReplayWires.includes(wire) ? wire : null;
+    // Only a row that was never recorded is blocked. Once a bundle is indexed or on disk,
+    // whatever keeps it from replaying is reported as stale or failed.
+    if (indexed.success === 'absent') {
+      return unsupported === null
+        ? blockedRow(cell, rowContext, noRecordingBlock(cell.rowId))
+        : blockedRow(cell, rowContext, {
+            reason: 'replay-transport-unsupported',
+            detail: `a recording on the ${unsupported} wire does not replay what a row reports`,
+            evidence: `AIMock loses: ${replaySupport[unsupported].lost.join('; ')}`,
+          });
+    }
+    if (indexed.success !== 'ok') {
+      return staleRow(cell, rowContext, [indexStateProblem(cell.rowId, indexed.success)]);
+    }
+    if (unsupported !== null) {
+      return staleRow(cell, rowContext, [
+        `a bundle exists for the ${unsupported} wire, whose recordings do not replay what a row reports (AIMock loses: ${replaySupport[unsupported].lost.join('; ')})`,
+      ]);
+    }
+
+    const read = yield* Effect.result(readBundle(context.fixturesRoot, cell.rowId));
+    if (Result.isFailure(read)) {
+      const error = read.failure;
+      return staleRow(cell, rowContext, [
+        `the bundle cannot be read (${error.kind}${error.path === null ? '' : ` in ${error.path}`}): ${error.message}`,
+      ]);
+    }
+    const bundle = read.success;
+    const { manifest } = bundle;
+    // AIMock's fixtures alone do not replay this wire faithfully: without the provider's
+    // bodies the row would report rebuilt responses as if they were the recorded ones.
+    if (
+      wire !== null &&
+      isCapturedWire(wire) &&
+      bundle.present.llm.length > 0 &&
+      bundle.wireCapture.llm === undefined
+    ) {
+      return staleRow(cell, rowContext, [
+        `the bundle has no ${wireCaptureBundleFile('llm')}: a recording on the ${wire} wire replays only with the provider's own response bodies (AIMock loses: ${replaySupport[wire].lost.join('; ')}); record the row again`,
+      ]);
+    }
+
+    const freshness = checkBundle(manifest, {
+      now: input.now,
+      caseSourceHash: input.caseSourceHash,
+      // The tools a replayed session offers come out of the cassette, so they are compared
+      // after the replay, against what the current SDK and schema reduction make of them.
+      toolSchemaDigest: manifest.toolSchemaDigest,
+      sdkVersion: yield* sdkVersionOf(cell),
+      modelAdvertisedId: cell.model?.catalogId ?? null,
+      promptRevisionDigest: promptRevisionDigestOf(kase),
+    });
+    if (freshness.status === 'stale') {
+      return staleRow(
+        cell,
+        rowContext,
+        freshness.reasons.map(reason => `${reason.code}: ${reason.detail}`)
+      );
+    }
+    if (manifest.userId === undefined) {
+      return staleRow(cell, rowContext, ['the manifest records no user ID to replay as']);
+    }
+
+    const sdkInput: SdkCellInput = {
+      cell,
+      kase,
+      context,
+      userId: manifest.userId,
+      caseSourceHash: input.caseSourceHash,
+    };
+    const replayed = yield* Effect.gen(function* () {
+      const cassette = yield* cassetteFromBundle(cell.rowId, bundle.backend);
+      return yield* executeSdkCell(sdkInput).pipe(
+        Effect.provide(
+          Layer.merge(
+            endpointsReplay({
+              llmDirectory: yield* stageFixtureFiles('llm', bundle.llm, bundle.wireCapture.llm),
+              judgeDirectory: yield* stageFixtureFiles(
+                'judge',
+                bundle.judge,
+                bundle.wireCapture.judge
+              ),
+              cassette,
+            }),
+            LoopbackOnlyHttpClient
+          )
+        )
+      );
+    }).pipe(Effect.scoped, Effect.result);
+
+    const recordingFacts = {
+      recordedAt: manifest.recordedAt,
+      recordedInBatch: manifest.provenance.batchId,
+      recordedAtRepoSha: manifest.provenance.repoSha,
+      recordingFormat: String(manifest.format),
+      lastLiveVerdict: manifest.lastLiveVerdict.status,
+      ...(restsOnReference(kase) ? referenceArtifacts(manifest.reference) : {}),
+    };
+    if (Result.isFailure(replayed)) {
+      const error = replayed.failure;
+      const detail =
+        error._tag === 'first-task/CellBlocked'
+          ? `${error.block.reason}: ${error.block.detail} (${error.block.evidence})`
+          : error.message;
+      return {
+        ...staleRow(cell, rowContext, []),
+        status: 'failed',
+        statusDetail: `the recording could not be replayed: ${detail}`,
+        artifacts: recordingFacts,
+        dependencies: {
+          model: cell.model === null ? 'none' : 'replayed',
+          backend: 'recorded',
+          judge: 'none',
+        },
+      };
+    }
+    const executed = replayed.success;
+    if (executed.captured.mode !== 'replay') {
+      return {
+        ...staleRow(cell, rowContext, []),
+        status: 'failed',
+        statusDetail: `the replayers could not report what they served: ${
+          executed.captured.mode === 'unfinished'
+            ? executed.captured.message
+            : executed.captured.mode
+        }`,
+        artifacts: recordingFacts,
+        dependencies: {
+          model: cell.model === null ? 'none' : 'replayed',
+          backend: 'recorded',
+          judge: 'none',
+        },
+      };
+    }
+    const issues = replayIssues(bundle, {
+      llm: aimockChannelReport(bundle.present.llm, executed.captured.llm),
+      judge: aimockChannelReport(bundle.present.judge, executed.captured.judge),
+      backend: backendChannelReport(bundle.present.backend, executed.captured.backend),
+    });
+    const toolDrift = [...executed.captured.llm.toolDrift, ...executed.captured.judge.toolDrift];
+    const digestNow = toolSchemaDigest(executed.subject.tools);
+    const outcome = outcomeOf(sdkInput, executed);
+    const verdict = Result.isSuccess(executed.graded) ? executed.graded.success : null;
+    const differences = verdictDifferences(bundle.verdict, verdict);
+    const equalsLive = differences.length === 0;
+
+    const mismatch =
+      issues.length === 0
+        ? null
+        : 'the replay did not match its recording: ' +
+          issues.map(issue => `${issue.kind} ${issue.channel} turn ${issue.turn}`).join('; ');
+    const drift =
+      mismatch === null && (toolDrift.length > 0 || digestNow !== manifest.toolSchemaDigest)
+        ? `tool-schema-changed: the tool definitions the subject is given differ from the recorded ones (digest ${manifest.toolSchemaDigest ?? 'none'} when recorded, ${digestNow} now)`
+        : null;
+    // A verdict that is not the live one fails whichever way it differs: a bundle recorded
+    // from a failed live run that now passes is as wrong as a passing one that now fails.
+    const diverged =
+      mismatch === null && drift === null && verdict !== null && !equalsLive
+        ? `the replayed verdict differs from the last live verdict (${manifest.lastLiveVerdict.status}, recorded ${manifest.recordedAt}): ${differences.join('; ')}`
+        : null;
+    const reproducedFailure =
+      verdict !== null && equalsLive && outcome.status === 'failed'
+        ? `reproduces the last live verdict, which failed on ${manifest.recordedAt}: ${verdict.turns
+            .filter(turn => !turn.passed)
+            .map(turn => `turn ${turn.turn} (${failedCheckIds(turn).join(', ')})`)
+            .join('; ')}`
+        : undefined;
+    const status: Row['status'] =
+      mismatch !== null
+        ? 'failed'
+        : drift !== null
+          ? 'stale'
+          : diverged !== null
+            ? 'failed'
+            : outcome.status;
+    const statusDetail = mismatch ?? drift ?? diverged ?? reproducedFailure ?? outcome.statusDetail;
+
+    const traceRef = input.writeTrace
+      ? yield* writeTraceFile({
+          cell,
+          kase,
+          context,
+          caseSourceHash: input.caseSourceHash,
+          trace: executed.subject.trace,
+          verdict,
+          tools: executed.subject.tools,
+          artifacts: recordingFacts,
+        })
+      : Result.fail('not kept: a verification replay');
+    return rowOfExecuted(sdkInput, executed, {
+      status,
+      ...(statusDetail === undefined ? {} : { statusDetail }),
+      blocked: status === 'blocked' ? outcome.blocked : null,
+      dependencies: {
+        model: cell.model === null ? 'none' : 'replayed',
+        backend: 'recorded',
+        judge: bundle.present.judge.length === 0 ? 'none' : 'replayed',
+      },
+      traceRef: Result.isSuccess(traceRef) ? traceRef.success : null,
+      spent: false,
+      extraArtifacts: {
+        ...recordingFacts,
+        [REPRODUCED_ARTIFACT]: String(equalsLive),
+        replayIssues: String(issues.length),
+        ...wireCaptureArtifact(executed.captured),
+        ...(Result.isFailure(traceRef) && input.writeTrace ? { traceNote: traceRef.failure } : {}),
+      },
+    });
+  });
+
+/** A row that ran to a verdict of its own, whichever it was. */
+const ranToVerdict = (row: Row): boolean => row.status === 'passed' || row.status === 'failed';
+
+/**
+ * A failed replay row that is the expected outcome: the bundle was recorded from a live run
+ * that failed, and the replay used every recorded turn once and failed on the same checks.
+ */
+export const reproducesLiveFailure = (row: Row): boolean =>
+  row.mode === 'replay' &&
+  row.status === 'failed' &&
+  row.artifacts.lastLiveVerdict === 'failed' &&
+  row.artifacts[REPRODUCED_ARTIFACT] === 'true' &&
+  row.artifacts.replayIssues === '0';
+
+/**
+ * Why a finished batch must not be reported as green; empty when it may be.
+ *
+ * - A failed, stale or not-run row. In replay a failed row counts only when it is not the
+ *   reproduction of a failed live verdict: the model failing the case is what the matrix
+ *   shows, and the replay doing so again is the replay working.
+ * - No row ran at all: a batch in which everything is blocked proves nothing.
+ * - In replay, a blocked row that `indexedRowIds` (the committed bundles) holds a bundle for.
+ */
+export const batchProblems = (params: {
+  readonly mode: Row['mode'];
+  readonly rows: ReadonlyArray<Row>;
+  readonly indexedRowIds: ReadonlyArray<string>;
+}): ReadonlyArray<string> => {
+  const { mode, rows, indexedRowIds } = params;
+  const count = (status: Row['status']) => rows.filter(row => row.status === status).length;
+  const failed = rows.filter(row => row.status === 'failed' && !reproducesLiveFailure(row));
+  const blockedWithBundle = rows.filter(
+    row =>
+      mode === 'replay' &&
+      row.status === 'blocked' &&
+      row.blocked?.reason !== 'replay-platform-mismatch' &&
+      indexedRowIds.includes(row.rowId)
+  );
+  return [
+    ...(failed.length === 0
+      ? []
+      : [
+          `${failed.length} row(s) failed${mode === 'replay' ? ' other than by reproducing a failed live verdict' : ''}: ${failed.map(row => row.rowId).join(', ')}`,
+        ]),
+    ...(['stale', 'not-run'] as const).flatMap(status =>
+      count(status) === 0
+        ? []
+        : [
+            `${count(status)} row(s) are ${status}: ${rows
+              .filter(row => row.status === status)
+              .map(row => row.rowId)
+              .join(', ')}`,
+          ]
+    ),
+    ...(rows.some(ranToVerdict)
+      ? []
+      : [
+          `no row was executed: ${rows.length} planned, ${count('blocked')} blocked, ${count('excluded')} excluded`,
+        ]),
+    ...blockedWithBundle.map(
+      row =>
+        `${row.rowId} has a committed bundle and was blocked (${row.blocked?.reason ?? 'no reason given'})`
+    ),
+  ];
+};
+
+/** Row IDs of the committed bundles, as `index.json` lists them. Empty when it cannot be read. */
+export const committedBundleRowIds = (
+  fixturesRoot: string
+): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> =>
+  readIndex(fixturesRoot).pipe(
+    Effect.map(index => index.bundles.map(entry => entry.rowId)),
+    Effect.orElseSucceed((): ReadonlyArray<string> => [])
+  );

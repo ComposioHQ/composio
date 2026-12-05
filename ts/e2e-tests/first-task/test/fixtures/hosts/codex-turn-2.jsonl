@@ -1,0 +1,4 @@
+{"type":"thread.started","thread_id":"01a23cdd-c037-7dc2-9615-b6f1a098eb2a"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"`ls /nonexistent-first-task` failed with exit status 1."}}
+{"type":"turn.completed","usage":{"input_tokens":75335,"cached_input_tokens":60112,"cache_write_input_tokens":15208,"output_tokens":205,"reasoning_output_tokens":0}}

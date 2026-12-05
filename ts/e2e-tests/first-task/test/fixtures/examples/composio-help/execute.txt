@@ -1,0 +1,47 @@
+DESCRIPTION
+  Execute a tool by slug. Validates inputs against cached schemas and checks connections
+automatically — just try it and it will tell you what to fix.
+
+USAGE
+  composio execute [flags] <slug> [<additional-slugs...>]
+
+ARGUMENTS
+  slug string              Tool slug (e.g. "GITHUB_CREATE_ISSUE")
+  additional-slugs... string Additional tool slugs for --parallel (optional)
+
+FLAGS
+  --parallel, -p              Execute repeated tool slug/data groups concurrently
+  --data, -d string           JSON arguments, @file under the current directory, or - for stdin
+  --file string               Inject a local file path, under the current directory, into the single file_uploadable input
+  --account string            Connected account selector for the inferred toolkit. Matches alias, word_id, or connected account id.
+  --get-schema                Fetch and print the CLI-facing input schema without executing
+  --dry-run                   Validate and preview the tool call without executing
+  --skip-connection-check     Skip the connected-account check
+  --skip-tool-params-check    Skip input validation against cached schema
+  --skip-checks               Skip both connection and input validation checks
+
+INHERITED FLAGS
+  --log-level choice    Define log level (choices: All, Fatal, Error, Warn, Info, Debug, Trace, None)
+
+GLOBAL FLAGS
+  --help, -h       Show help information
+  --version, -v    Show version information
+
+EXAMPLES
+  # Send an email
+  composio execute GMAIL_SEND_EMAIL -d '{ recipient_email: "a@b.com", subject: "Hello", body: "World" }'
+
+  # Create a GitHub issue with a named account
+  composio execute GITHUB_CREATE_ISSUE --account work -d '{ owner: "acme", repo: "app", title: "Bug report", body: "Steps to reproduce..." }'
+
+  # Preview what a tool call would send without executing
+  composio execute SLACK_SEND_MESSAGE --dry-run -d '{ channel: "general", markdown_text: "Hello team" }'
+
+  # Print the tool input schema as JSON (--help shows command options)
+  composio execute GMAIL_SEND_EMAIL --get-schema
+
+  # Read arguments from a file
+  composio execute GITHUB_CREATE_ISSUE -d @issue.json
+
+  # Execute multiple tools concurrently
+  composio execute -p GMAIL_SEND_EMAIL -d '{ recipient_email: "a@b.com" }' GITHUB_CREATE_AN_ISSUE -d '{ owner: "acme", repo: "app", title: "Bug" }'

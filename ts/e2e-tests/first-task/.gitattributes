@@ -1,0 +1,7 @@
+# Recorded and rendered outputs: collapsed in diffs, left out of language statistics.
+fixtures/** linguist-generated=true
+reports/** linguist-generated=true
+examples/inventory.lock.json linguist-generated=true
+examples/run-summary.json linguist-generated=true
+examples/coverage.md linguist-generated=true
+examples/existing-checks.md linguist-generated=true

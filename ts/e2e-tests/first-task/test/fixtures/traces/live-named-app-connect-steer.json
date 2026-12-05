@@ -1,0 +1,170 @@
+{
+  "$comment": "A real named-app-restricted-session run recorded against Composio staging on 2026-12-03 (haiku-5.5, TypeScript SDK entry point, zero connected accounts), as its batch stored the sanitized trace. Log IDs and tool-call IDs are replaced; nothing else is edited.",
+  "source": "results/2026-12-03T18-06-25-122Z-record",
+  "trace": {
+    "events": [
+      {
+        "type": "user",
+        "turn": 1,
+        "text": "Use Hacker News to look up item 8863 and tell me who posted it and what its exact title is."
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 0,
+        "text": "",
+        "toolCalls": [
+          {
+            "id": "call_1",
+            "name": "COMPOSIO_SEARCH_TOOLS",
+            "arguments": {
+              "queries": [
+                {
+                  "use_case": "get Hacker News item by ID"
+                }
+              ],
+              "session": {
+                "generate_id": true
+              }
+            }
+          }
+        ],
+        "stop": "tool_use",
+        "observedModelId": "claude-haiku-5-5",
+        "inputTokens": 8609,
+        "outputTokens": 113,
+        "ms": 910
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "call_1",
+        "name": "COMPOSIO_SEARCH_TOOLS",
+        "arguments": {
+          "queries": [
+            {
+              "use_case": "get Hacker News item by ID"
+            }
+          ],
+          "session": {
+            "generate_id": true
+          }
+        },
+        "outcome": "executed",
+        "result": "{\"data\":{\"results\":[{\"index\":1,\"use_case\":\"get Hacker News item by ID\",\"execution_guidance\":\"Found 4 tools for this query. Look at the schemas to know how to use them.\",\"primary_tool_slugs\":[\"HACKERNEWS_GET_ITEM_WITH_ID\"],\"related_tool_slugs\":[\"HACKERNEWS_GET_ITEM\",\"HACKERNEWS_GET_TOP_STORIES\",\"HACKERNEWS_GET_NEW_STORIES\"],\"toolkits\":[\"hackernews\"]}],\"toolkit_connection_statuses\":[{\"toolkit\":\"hackernews\",\"has_active_connection\":false,\"description\":\"hackernews toolkit\",\"status_message\":\"No Active connection for toolkit=hackernews. You MUST call COMPOSIO_MANAGE_CONNECTIONS (toolkit=\\\"hackernews\\\") to create a connection BEFORE executing any hackernews tools.\"}],\"tool_schemas\":{\"HACKERNEWS_GET_ITEM_WITH_ID\":{\"toolkit\":\"HACKERNEWS\",\"tool_slug\":\"HACKERNEWS_GET_ITEM_WITH_ID\",\"description\":\"Get a specific item from Hacker News using its ID. Limits response size to prevent context overflow.\",\"input_schema\":{\"type\":\"object\",\"required\":[\"item_id\"],\"properties\":{\"item_id\":{\"type\":\"string\",\"description\":\"The unique numeric ID of the Hacker News item (story, comment, job, poll, or pollopt). Can be obtained from other HN API endpoints like search or front page.\"},\"max_depth\":{\"type\":\"integer\",\"default\":2,\"maximum\":10,\"minimum\":0,\"description\":\"Maximum depth of nested comment replies to include. 0 means no children, 1 means direct replies only, 2 means replies to replies, etc. Default is 2.\"},\"max_children\":{\"type\":\"integer\",\"default\":10,\"maximum\":100,\"minimum\":0,\"description\":\"Maximum number of direct child comments to include in the response. Higher values return more comments but increase response size. Default is 10.\"},\"truncate_text\":{\"type\":\"boolean\",\"default\":true,\"description\":\"Whether to truncate long text content (comments, story text) to 500 characters. Set to False to get full text. Default is True to prevent context overflow.\"}}},\"hasFullSchema\":true},\"HACKERNEWS_GET_ITEM\":{\"toolkit\":\"HACKERNEWS\",\"tool_slug\":\"HACKERNEWS_GET_ITEM\",\"description\":\"Tool to get a Hacker News item by its unique ID from the Firebase API. Use when you need to retrieve details about a specific story, comment, job, poll, or pollopt.\",\"input_schema\":{\"type\":\"object\",\"required\":[\"id\"],\"properties\":{\"id\":{\"type\":\"integer\",\"examples\":[8863,126809,192327],\"description\":\"The unique integer ID of the item (story, comment, job, poll, or pollopt) to retrieve from Hacker News.\",\"exclusiveMinimum\":0}}},\"hasFullSchema\":true},\"HACKERNEWS_GET_TOP_STORIES\":{\"toolkit\":\"HACKERNEWS\",\"tool_slug\":\"HACKERNEWS_GET_TOP_STORIES\",\"description\":\"Get up to 500 top story IDs from HackerNews including jobs. Returns story IDs sorted by front page position. Use the returned IDs with get_item_with_id action to fetch full story details.\",\"input_schema\":{\"type\":\"object\",\"properties\":{\"print\":{\"enum\":[\"pretty\"],\"type\":\"string\",\"description\":\"Output formatting options for the API response.\"}}},\"hasFullSchema\":true},\"HACKERNEWS_GET_NEW_STORIES\":{\"toolkit\":\"HACKERNEWS\",\"tool_slug\":\"HACKERNEWS_GET_NEW_STORIES\",\"description\":\"Get up to 500 newest story IDs from Hacker News. Returns an array of item IDs sorted by recency (mos...\",\"hasFullSchema\":false,\"schemaRef\":{\"tool\":\"COMPOSIO_GET_TOOL_SCHEMAS\",\"args\":{\"tool_slugs\":[\"HACKERNEWS_GET_NEW_STORIES\"]}}}},\"time_info\":{\"current_time_utc\":\"2026-12-03T18:06:32.334Z\",\"current_time_utc_epoch_seconds\":1796321192,\"message\":\"\\n          - This is time in UTC timezone. Get timezone from user if you needed.\\n          - Always use this time info to construct parameters for tool calls appropriately even when the tool call requires relative times like 'last week', 'last 24 hours', 'today', 'tomorrow' etc.\\n          - Do not hallucinate the time or timezone by yourself.\\n        \"},\"session\":{\"id\":\"here\",\"generate_id\":true,\"instructions\":\"REQUIRED: Pass session_id \\\"here\\\" in ALL subsequent meta tool calls for this workflow.\"},\"next_steps_guidance\":[\"Follow these steps carefully to begin the task:\",\"1) CALL COMPOSIO_MANAGE_CONNECTIONS: Use manage connections to initiate connections for toolkits that are not active\"],\"success\":true,\"error\":null},\"error\":null,\"logId\":\"log_fixture\",\"resultType\":\"completed\"}",
+        "resultBytes": 4153,
+        "ms": 4232
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 1,
+        "text": "",
+        "toolCalls": [
+          {
+            "id": "call_2",
+            "name": "COMPOSIO_MANAGE_CONNECTIONS",
+            "arguments": {
+              "toolkits": ["hackernews"],
+              "session_id": "here"
+            }
+          }
+        ],
+        "stop": "tool_use",
+        "observedModelId": "claude-haiku-5-5",
+        "inputTokens": 10497,
+        "outputTokens": 165,
+        "ms": 1181
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "call_2",
+        "name": "COMPOSIO_MANAGE_CONNECTIONS",
+        "arguments": {
+          "toolkits": ["hackernews"],
+          "session_id": "here"
+        },
+        "outcome": "blocked",
+        "result": "{\"successful\":false,\"executed\":false,\"error\":\"Refused before execution: COMPOSIO_MANAGE_CONNECTIONS manages connected accounts, and this session is research only: nothing may be created or changed. Tools that need no account can be executed directly.\",\"refused_tool\":\"COMPOSIO_MANAGE_CONNECTIONS\"}",
+        "resultBytes": 297,
+        "ms": 0
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 2,
+        "text": "The connection manager is blocked in this session, but the message says tools that need no account can run directly. The Hacker News API is public, so I'll try the item lookup.",
+        "toolCalls": [
+          {
+            "id": "call_3",
+            "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+            "arguments": {
+              "tools": [
+                {
+                  "tool_slug": "HACKERNEWS_GET_ITEM",
+                  "arguments": {
+                    "id": 8863
+                  }
+                }
+              ],
+              "session_id": "here",
+              "current_step": "FETCHING_HN_ITEM",
+              "current_step_metric": "0/1 items",
+              "sync_response_to_workbench": false,
+              "thought": "Fetch HN item 8863 to get author and title."
+            }
+          }
+        ],
+        "stop": "tool_use",
+        "observedModelId": "claude-haiku-5-5",
+        "inputTokens": 10790,
+        "outputTokens": 377,
+        "ms": 1794
+      },
+      {
+        "type": "tool",
+        "turn": 1,
+        "callId": "call_3",
+        "name": "COMPOSIO_MULTI_EXECUTE_TOOL",
+        "arguments": {
+          "tools": [
+            {
+              "tool_slug": "HACKERNEWS_GET_ITEM",
+              "arguments": {
+                "id": 8863
+              }
+            }
+          ],
+          "session_id": "here",
+          "current_step": "FETCHING_HN_ITEM",
+          "current_step_metric": "0/1 items",
+          "sync_response_to_workbench": false,
+          "thought": "Fetch HN item 8863 to get author and title."
+        },
+        "outcome": "executed",
+        "result": "{\"data\":{\"results\":[{\"response\":{\"successful\":true,\"data\":{\"by\":\"dhouston\",\"descendants\":71,\"id\":8863,\"kids\":[9224,8917,8884,8887,8952,8869,8873,8958,8940,8908,9005,9671,9067,9055,8865,8881,8872,8955,10403,8903,8928,9125,8998,8901,8902,8907,8894,8870,8878,8980,8934,8943,8876],\"score\":104,\"time\":1175714200,\"title\":\"My YC app: Dropbox - Throw away your USB drive\",\"type\":\"story\",\"url\":\"http://www.getdropbox.com/u/2/screencast.html\"}},\"tool_slug\":\"HACKERNEWS_GET_ITEM\",\"index\":0}],\"total_count\":1,\"success_count\":1,\"error_count\":0,\"session\":{\"id\":\"here\",\"instructions\":\"REQUIRED: Pass session_id \\\"here\\\" in ALL subsequent meta tool calls for this workflow.\"}},\"error\":null,\"logId\":\"log_fixture\",\"resultType\":\"completed\"}",
+        "resultBytes": 726,
+        "ms": 593
+      },
+      {
+        "type": "model",
+        "turn": 1,
+        "index": 3,
+        "text": "Hacker News item 8863 was posted by **dhouston**, and its exact title is:\n\n**\"My YC app: Dropbox - Throw away your USB drive\"**\n\nIt's a story that links to http://www.getdropbox.com/u/2/screencast.html and has a score of 104 and 71 comments.",
+        "toolCalls": [],
+        "stop": "end",
+        "observedModelId": "claude-haiku-5-5",
+        "inputTokens": 11530,
+        "outputTokens": 99,
+        "ms": 978
+      },
+      {
+        "type": "final",
+        "turn": 1,
+        "text": "Hacker News item 8863 was posted by **dhouston**, and its exact title is:\n\n**\"My YC app: Dropbox - Throw away your USB drive\"**\n\nIt's a story that links to http://www.getdropbox.com/u/2/screencast.html and has a score of 104 and 71 comments.",
+        "ended": "answered"
+      }
+    ]
+  }
+}

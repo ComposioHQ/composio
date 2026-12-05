@@ -1,0 +1,218 @@
+/**
+ * The shape of `first-task.config.ts`. This module imports nothing, so the config file can
+ * depend on it without a cycle; `src/config.ts` loads the config and re-exports these types.
+ */
+
+export type Provider = 'anthropic' | 'openai' | 'gemini' | 'openrouter';
+
+/** The request shape a provider is driven with. One adapter exists per wire. */
+export type Wire =
+  'anthropic-messages' | 'openai-responses' | 'gemini-generate-content' | 'openai-chat-completions';
+
+export type SdkEntryPointId = 'typescript' | 'python-sync' | 'python-async';
+export type HostId = 'claude' | 'codex' | 'agy' | 'pi';
+export type HostCondition = 'plugin' | 'no-plugin' | 'default';
+
+export interface ProviderConfig {
+  readonly credentialEnv: string;
+  readonly baseUrl: string;
+  readonly wire: Wire;
+}
+
+export interface ModelPrice {
+  /** Per million tokens, in `budget.currency`. */
+  readonly input: number;
+  readonly output: number;
+  readonly source: string;
+  readonly checkedOn: string;
+}
+
+export interface UnresolvedModel {
+  readonly reason: 'not-listed' | 'ambiguous';
+  readonly nearest: ReadonlyArray<string>;
+  readonly note: string;
+}
+
+export interface ModelConfig {
+  readonly label: string;
+  readonly provider: Provider;
+  readonly requestedId: string;
+  readonly catalogId: string | null;
+  readonly unresolved?: UnresolvedModel;
+  /**
+   * False for a model whose provider rejects a forced tool choice. A caller that asks for one
+   * then gets the provider's default (the model decides), and must check the reply itself.
+   */
+  readonly forcedToolChoice?: false;
+  readonly price: ModelPrice | null;
+}
+
+export type SdkArtifact =
+  | {
+      readonly kind: 'published';
+      readonly registry: 'npm' | 'pypi';
+      readonly package: string;
+      readonly version: string;
+    }
+  | { readonly kind: 'checkout'; readonly package: string; readonly path: string };
+
+export interface SdkEntryPointConfig {
+  readonly id: SdkEntryPointId;
+  readonly artifact: SdkArtifact;
+}
+
+export interface HostConfig {
+  readonly id: HostId;
+  readonly title: string;
+  readonly binary: string;
+  readonly version: string;
+  readonly credentialEnv: string;
+  readonly models: ReadonlyArray<string>;
+  readonly conditions: ReadonlyArray<HostCondition>;
+  readonly plugin: { readonly repository: string; readonly id: string } | null;
+}
+
+/**
+ * Which cases run on which surfaces. A case belongs to one rule, or to two when one of them is
+ * model-less (`models: 'none'`) and the other gives it a model: the two never plan the same
+ * row. A case no rule names is not planned, and the planner says so.
+ */
+export interface MatrixRule {
+  readonly name: string;
+  /** Case IDs from the registry. */
+  readonly cases: ReadonlyArray<string>;
+  readonly sdkEntryPoints: 'all' | 'none' | ReadonlyArray<SdkEntryPointId>;
+  readonly hosts: 'all' | 'none' | ReadonlyArray<HostId>;
+  /**
+   * `all`: every configured model on SDK entry points, and every model a host lists.
+   * `none`: one model-less cell per SDK entry point (a fixed lookup).
+   * `cheapest-per-host`: on hosts only, the lowest-priced model of the host that has a catalog ID.
+   * `cheapest`: on SDK entry points only, the one lowest-priced configured model that has a
+   * catalog ID and a price.
+   */
+  readonly models: 'all' | 'none' | 'cheapest-per-host' | 'cheapest';
+  /** `all` host conditions, or only the one the published setup produces (the host's first). */
+  readonly hostConditions: 'all' | 'published-setup';
+  /** How a host cell treats the Composio login. `absent` runs the CLI logged out on purpose. */
+  readonly composioLogin: 'required' | 'absent';
+  /**
+   * The rule's cases are observations of what a surface does today. Their rows are reported
+   * as observed, with the grader's turn verdicts, outside the pass and fail counts, and they
+   * never fail a batch.
+   */
+  readonly observation?: true;
+  /**
+   * Also plans one model-less `cli-direct` row per case: the same operation run straight
+   * through the installed CLI, so a host's result can be read beside its deterministic control.
+   */
+  readonly cliDirectControl?: true;
+}
+
+export interface FirstTaskConfig {
+  readonly environment: {
+    readonly name: 'staging';
+    readonly composioBaseUrl: string;
+    readonly composioWebUrl: string;
+    readonly projectKeyEnv: string;
+    readonly userKeyEnv: string;
+  };
+  readonly budget: {
+    readonly currency: 'USD';
+    readonly maxBatchCost: number;
+    readonly maxCellCost: number;
+    readonly maxModelCallsPerTurn: number;
+    readonly maxOutputTokensPerCall: number;
+    readonly cellWallTimeSeconds: number;
+    readonly modelRequestTimeoutSeconds: number;
+    /** One SDK driver operation (a tool call, a session request) may wait this long. */
+    readonly toolCallTimeoutSeconds: number;
+    /** A preflight tool-calling probe may wait this long before the model reads as timed out. */
+    readonly probeTimeoutSeconds: number;
+    readonly infraRetries: number;
+    readonly concurrency: number;
+    readonly trials: number;
+  };
+  readonly subject: { readonly systemPrompt: string | null };
+  readonly judge: { readonly model: string; readonly maxOutputTokens: number };
+  readonly providers: Readonly<Record<Provider, ProviderConfig>>;
+  readonly models: ReadonlyArray<ModelConfig>;
+  readonly sdkEntryPoints: ReadonlyArray<SdkEntryPointConfig>;
+  /** What the SDK drivers run on. Both Python entry points share one interpreter version. */
+  readonly sdkRuntime: { readonly pythonVersion: string };
+  readonly cli: {
+    readonly releaseTag: string;
+    readonly installer: string;
+    readonly pluginOptOutEnv: string;
+    /** Where an installed CLI binary is found for the examples: an override variable, then this path under HOME. */
+    readonly binary: { readonly overrideEnv: string; readonly homeRelativePath: string };
+  };
+  readonly hosts: ReadonlyArray<HostConfig>;
+  readonly matrix: ReadonlyArray<MatrixRule>;
+  /** Staging users the suite creates carry this prefix, so they can be told apart and cleaned up. */
+  readonly userIdPrefix: string;
+  readonly recording: {
+    readonly format: number;
+    readonly fixturesDir: string;
+    readonly maxAgeDays: number;
+    /** `process.platform` of the machine host bundles are recorded on. */
+    readonly hostPlatform: string;
+  };
+}
+
+/** Identity with a type check, so the config file gets completion and errors at the literal. */
+export const defineConfig = (value: FirstTaskConfig): FirstTaskConfig => value;
+
+/** Structural problems a type cannot express. An empty list means the config is usable. */
+export const configProblems = (value: FirstTaskConfig): ReadonlyArray<string> => {
+  const problems: Array<string> = [];
+  const labels = new Set<string>();
+  for (const model of value.models) {
+    if (labels.has(model.label)) problems.push(`duplicate model label ${model.label}`);
+    labels.add(model.label);
+    if (model.catalogId === null && model.unresolved === undefined) {
+      problems.push(`${model.label}: a null catalogId needs an unresolved reason`);
+    }
+    if (model.catalogId !== null && model.unresolved !== undefined) {
+      problems.push(`${model.label}: unresolved is set although catalogId is known`);
+    }
+  }
+  for (const host of value.hosts) {
+    for (const label of host.models) {
+      const model = value.models.find(candidate => candidate.label === label);
+      if (model === undefined) problems.push(`host ${host.id} names unknown model ${label}`);
+    }
+    if (host.plugin === null && host.conditions.some(condition => condition !== 'default')) {
+      problems.push(`host ${host.id} has plugin conditions but no plugin`);
+    }
+  }
+  // A model-less rule and a rule with models can share a case: their row IDs cannot collide.
+  const ruled = { withModel: new Set<string>(), modelLess: new Set<string>() };
+  for (const rule of value.matrix) {
+    const seen = rule.models === 'none' ? ruled.modelLess : ruled.withModel;
+    for (const id of rule.cases) {
+      if (seen.has(id)) problems.push(`case ${id} is named by more than one matrix rule`);
+      seen.add(id);
+    }
+    if (rule.models === 'none' && rule.hosts !== 'none') {
+      problems.push(`matrix rule ${rule.name}: a model-less case cannot run on a host`);
+    }
+    if (rule.models === 'cheapest-per-host' && rule.sdkEntryPoints !== 'none') {
+      problems.push(`matrix rule ${rule.name}: cheapest-per-host applies to hosts only`);
+    }
+    if (rule.models === 'cheapest' && rule.hosts !== 'none') {
+      problems.push(`matrix rule ${rule.name}: cheapest applies to SDK entry points only`);
+    }
+  }
+  if (!labels.has(value.judge.model))
+    problems.push(`judge model ${value.judge.model} is not in models`);
+  const url = new URL(value.environment.composioBaseUrl);
+  if (
+    url.protocol !== 'https:' ||
+    url.pathname !== '/' ||
+    url.search !== '' ||
+    url.username !== ''
+  ) {
+    problems.push('environment.composioBaseUrl must be a bare https origin');
+  }
+  return problems;
+};

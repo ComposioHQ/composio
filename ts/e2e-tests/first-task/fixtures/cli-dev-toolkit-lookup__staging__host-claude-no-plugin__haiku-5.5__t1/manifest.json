@@ -1,0 +1,92 @@
+{
+  "format": 1,
+  "rowId": "cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1",
+  "case": {
+    "id": "cli-dev-toolkit-lookup",
+    "sourceHash": "f6e795e2e8676a45"
+  },
+  "model": {
+    "label": "haiku-5.5",
+    "advertisedId": "claude-haiku-5-5",
+    "observedId": "claude-haiku-5-5"
+  },
+  "surface": {
+    "kind": "host",
+    "host": "claude",
+    "condition": "no-plugin"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": "2.1.335",
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T23:26:55.484Z",
+  "provenance": {
+    "batchId": "2026-12-05-live-hosts-rec",
+    "repoSha": "9add492ef9107ed3de162c1b49b05b068e8ba761",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "passed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": true,
+        "failedChecks": []
+      }
+    ],
+    "firstAttempt": true,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2",
+      "llm/recording.json#3",
+      "llm/recording.json#4",
+      "llm/recording.json#5",
+      "llm/recording.json#6"
+    ],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005"
+    ],
+    "judge": [],
+    "dashboard": []
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "17eb55816bf66d78c7bb7d35878d64ed3544a7c9991a23314e4b9eb99f60157b",
+      "bytes": 44042
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "260d934e0f9bc56130be475240f7957dcd2411201e5bddc54f8e66b198f7cb7b",
+      "bytes": 308
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "cc53bdafec4abd25ccbfe94138ce89c4ba93e8786253c13b6b2db106041a2f43",
+      "bytes": 10410
+    },
+    {
+      "path": "trace.json",
+      "sha256": "1d02a016937f16fa570086c2d185c4f8dd53ec1f0e27dc6b1a0ffc30285a31c5",
+      "bytes": 18823
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "40a5e7f3cea2b65412fb15848249b3f0257efda87d8ebadbac61a6313394c594",
+      "bytes": 1801
+    }
+  ]
+}

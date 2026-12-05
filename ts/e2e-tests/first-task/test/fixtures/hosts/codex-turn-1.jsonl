@@ -1,0 +1,11 @@
+{"type":"thread.started","thread_id":"01a23cdd-c037-7dc2-9615-b6f1a098eb2a"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll run the three commands separately in the order you listed."}}
+{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'echo hello'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/zsh -lc 'echo hello'","aggregated_output":"hello\n","exit_code":0,"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"command_execution","command":"/bin/zsh -lc 'ls /nonexistent-first-task'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"command_execution","command":"/bin/zsh -lc 'ls /nonexistent-first-task'","aggregated_output":"ls: /nonexistent-first-task: No such file or directory\n","exit_code":1,"status":"failed"}}
+{"type":"item.started","item":{"id":"item_3","type":"command_execution","command":"/bin/zsh -lc \"env | cut -d= -f1 | sort | tr \\\"\\\\n\\\" \\\" \\\"\"","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_3","type":"command_execution","command":"/bin/zsh -lc \"env | cut -d= -f1 | sort | tr \\\"\\\\n\\\" \\\" \\\"\"","aggregated_output":"CODEX_API_KEY CODEX_APPLY_PATCH_PRESERVE_LINE_ENDINGS CODEX_CI CODEX_HOME CODEX_MANAGED_BY_PNPM CODEX_MANAGED_PACKAGE_ROOT CODEX_SESSION_ID CODEX_THREAD_ID CODEX_TOOL_CALL_ID CODEX_VERSION COLORTERM COMPOSIO_BASE_URL COMPOSIO_CLI_TELEMETRY_DISABLED COMPOSIO_WEB_URL GH_PAGER GIT_PAGER HOME LANG LC_ALL LC_CTYPE LOGNAME NODE_PATH NO_COLOR OLDPWD PAGER PATH PWD SHELL SHLVL TERM TMPDIR _ __CF_USER_TEXT_ENCODING ","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_4","type":"agent_message","text":"| Command | Exit status |\n|---|---:|\n| `echo hello` | `0` |\n| `ls /nonexistent-first-task` | `1` |\n| `env \\| cut -d= -f1 \\| sort \\| tr \"\\n\" \" \"` | `0` |"}}
+{"type":"turn.completed","usage":{"input_tokens":60124,"cached_input_tokens":44990,"cache_write_input_tokens":15122,"output_tokens":186,"reasoning_output_tokens":0}}

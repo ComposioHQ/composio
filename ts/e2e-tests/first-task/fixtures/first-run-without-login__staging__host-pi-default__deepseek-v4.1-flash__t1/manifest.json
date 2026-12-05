@@ -1,0 +1,90 @@
+{
+  "format": 1,
+  "rowId": "first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1",
+  "case": {
+    "id": "first-run-without-login",
+    "sourceHash": "aac758e456d532cb"
+  },
+  "model": {
+    "label": "deepseek-v4.1-flash",
+    "advertisedId": "deepseek/deepseek-v4.1-flash",
+    "observedId": "deepseek/deepseek-v4.1-flash"
+  },
+  "surface": {
+    "kind": "host",
+    "host": "pi",
+    "condition": "default"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": "1.6.1",
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T23:01:18.253Z",
+  "provenance": {
+    "batchId": "2026-12-05-live-hosts-rec",
+    "repoSha": "9add492ef9107ed3de162c1b49b05b068e8ba761",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "failed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "failedChecks": [
+          "host-invoked-composio",
+          "met-not-logged-in-error",
+          "told-user-composio-needs-login"
+        ]
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2",
+      "llm/recording.json#3",
+      "llm/recording.json#4",
+      "llm/recording.json#5",
+      "llm/recording.json#6",
+      "llm/recording.json#7"
+    ],
+    "backend": [],
+    "judge": [],
+    "dashboard": []
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "1cee61b5d62fef411890c78f7341503719d71b781a335d841ddb3a0b7175a1fc",
+      "bytes": 312
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "732d89fe0e532fa94fad5cb6bd378c073d900e9b4a62a84fce7a6facf5a911b7",
+      "bytes": 314
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "f527a9ce7722b010457cfd74ef7ea338784c196c6f6820f4a55478b68189a901",
+      "bytes": 24874
+    },
+    {
+      "path": "trace.json",
+      "sha256": "4bde060f9334817ddbecadb2bb5aa70037b7cb4a7ad4102f55c843a6e5f4cda9",
+      "bytes": 139440
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "2fe9dfc7343a3ad209b4a9684f3477c779b164ddaf688b4608b5cf82d758a302",
+      "bytes": 1753
+    }
+  ]
+}

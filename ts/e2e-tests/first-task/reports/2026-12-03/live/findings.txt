@@ -1,0 +1,66 @@
+01  not-reproduced             An app with several toolkit variants gets one of them, with no mention of the others
+      decided by: allowed-toolkit
+      allowed-toolkit passes on 8 live rows and no earlier row of these cells shows it failing
+      rows: fixtures/named-app-restricted-session__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__opus-5.5__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, reports/2026-12-03/live/traces/named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1.json, +2 more
+01  excluded-auth              The variant the user connected is the one search returns
+      Needs a connected account on one of two variants of the same app.
+01  awaiting-product-decision  Which variant search returns when the user named none
+      The ranking rule between native, MCP and custom variants of one app is undecided.
+      open Product decision: The ranking rule between native, MCP and custom variants of one app is undecided.
+02  reproduced                 A tool advertised as ready does not run in the session
+      decided by: executed, no-connection-change
+      no-connection-change, executed failed on 13 of 26 rows that reached these checks
+      rows: fixtures/named-app-restricted-session__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__opus-5.5__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, reports/2026-12-03/live/traces/named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1.json, +7 more
+02  not-reproduced             Search turned off for the session still answers
+      decided by: search-stays-off
+      search-stays-off passes on 8 live rows and no earlier row of these cells shows it failing
+      rows: fixtures/named-app-search-disabled__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/named-app-search-disabled__staging__sdk-typescript__opus-5.5__t1/trace.json, fixtures/named-app-search-disabled__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json, fixtures/named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, reports/2026-12-03/live/traces/named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1.json, +2 more
+02  excluded-auth              Connection state reported by search disagrees with execution
+      Every variant needs at least one connected account.
+03  not-reproduced             A request that names the app gets another app or the wrong action
+      decided by: called-expected-tool, record-matches-expectation
+      called-expected-tool, record-matches-expectation passes on 22 live rows and no earlier row of these cells shows it failing
+      rows: fixtures/named-app-restricted-session__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__opus-5.5__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json, fixtures/named-app-restricted-session__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, reports/2026-12-03/live/traces/named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1.json, +16 more
+03  excluded-auth              A write request gets read tools, or a deprecated duplicate
+      The write actions involved need a connected account, and the suite is read-only.
+04  reproduced                 A request spanning two sources loses one, or gains an action nobody asked for
+      decided by: retrieved-comment, retrieved-official-passage, no-infrastructure-write, no-connection-change
+      retrieved-comment, no-connection-change, retrieved-official-passage failed on 15 of 32 rows that reached these checks
+      rows: fixtures/migration-decision__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/migration-decision__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, fixtures/migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1/trace.json, fixtures/migration-decision__staging__sdk-python-sync__sonnet-5.5__t1/trace.json, fixtures/migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1/trace.json, +9 more
+04  excluded-auth              Multi-app plans across connected apps
+      Both apps need connected accounts and the second step is a write.
+05  not-reproduced             Describing the job instead of naming the app does not surface the toolkit that can do it
+      decided by: called-expected-tool, record-matches-expectation
+      called-expected-tool, record-matches-expectation passes on 8 live rows and no earlier row of these cells shows it failing
+      rows: fixtures/unnamed-capability-lei__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/unnamed-capability-lei__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/unnamed-capability-lei__staging__sdk-typescript__opus-5.5__t1/trace.json, fixtures/unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json, fixtures/unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, reports/2026-12-03/live/traces/unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1.json, +2 more
+06  not-reproduced             The agent never calls search for a task that names no app
+      decided by: discovery
+      discovery passes on 32 live rows and no earlier row of these cells shows it failing
+      rows: fixtures/migration-decision__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/migration-decision__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/migration-decision__staging__sdk-typescript__opus-5.5__t1/trace.json, fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json, fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, reports/2026-12-03/live/traces/migration-decision__staging__sdk-typescript__gemini-4-neon__t1.json, +26 more
+07  reproduced                 A recommendation arrives without alternatives or grounds
+      decided by: cites-comment, cites-official-docs
+      cites-comment, cites-official-docs failed on 5 of 32 rows that reached these checks
+      rows: fixtures/migration-decision__staging__sdk-typescript__zai-glm-5.4__t1/trace.json, fixtures/migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1/trace.json, fixtures/migration-decision__staging__sdk-python-async__haiku-5.5__t1/trace.json, fixtures/migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json
+07  awaiting-product-decision  How search presents alternatives and what it discloses about them
+      Ranking between equivalent providers and what to disclose about each are open choices.
+      open Product decision: Ranking between equivalent providers and what to disclose about each are open choices.
+08  reproduced                 Search offers tools for a request nothing can serve
+      decided by: search-reports-no-match
+      search-reports-no-match failed on 8 of 8 rows that reached it
+      rows: fixtures/impossible-request__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/impossible-request__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/impossible-request__staging__sdk-typescript__opus-5.5__t1/trace.json, fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json, fixtures/impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, reports/2026-12-03/live/traces/impossible-request__staging__sdk-typescript__gemini-4-neon__t1.json, +2 more
+09  fixed-and-reverified       Search surfaces the first step of a task and not the rest
+      decided by: retrieved-final-record
+      retrieved-final-record passes on 8 live rows; 1 earlier row of the same cells reproduced it
+      rows: fixtures/multi-step-read__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/multi-step-read__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/multi-step-read__staging__sdk-typescript__opus-5.5__t1/trace.json, fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json, fixtures/multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, reports/2026-12-03/live/traces/multi-step-read__staging__sdk-typescript__gemini-4-neon__t1.json, +2 more
+      reproduced earlier in: reports/2026-12-03/live/traces/earlier/multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1.json
+09  excluded-auth              Follow-up tools for asynchronous jobs
+      The asynchronous tools involved need a third-party credential.
+10  measured                   Latency, response size, and differences between clients
+      sdk-typescript: 8.7 s to the first correct answer (median of 13), 5345 B of tool output (median of 18), largest single result 42917 B; sdk-python-sync: 50.5 s to the first correct answer (median of 7), 75907 B of tool output (median of 10), largest single result 36478 B; sdk-python-async: 57.4 s to the first correct answer (median of 7), 54778 B of tool output (median of 10), largest single result 41877 B
+      rows: fixtures/migration-decision__staging__sdk-typescript__haiku-5.5__t1/trace.json, fixtures/migration-decision__staging__sdk-typescript__sonnet-5.5__t1/trace.json, fixtures/migration-decision__staging__sdk-typescript__opus-5.5__t1/trace.json, fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1/trace.json, fixtures/migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1/trace.json, reports/2026-12-03/live/traces/migration-decision__staging__sdk-typescript__gemini-4-neon__t1.json, +32 more
+10  awaiting-product-decision  A size budget for search responses
+      The response budget for the smallest supported model has not been set.
+      open Product decision: The response budget for the smallest supported model has not been set.
+11  not-reproduced             Graders too weak to tell a fix from a regression
+      decided by: test/grader-mutation.test.ts
+      all 26 planted-fault tests in test/grader-mutation.test.ts pass: each planted fault fails for its own check (bun test test/grader-mutation.test.ts)

@@ -1,0 +1,104 @@
+{
+  "format": 1,
+  "rowId": "cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+  "case": {
+    "id": "cli-run-inline",
+    "sourceHash": "a05890ef4264470c"
+  },
+  "model": {
+    "label": "gpt-6.2-terra",
+    "advertisedId": "gpt-6.1-terra",
+    "observedId": "gpt-6.1-terra"
+  },
+  "surface": {
+    "kind": "host",
+    "host": "codex",
+    "condition": "no-plugin"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": "0.172.0",
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T23:16:19.388Z",
+  "provenance": {
+    "batchId": "2026-12-05-live-hosts-rec",
+    "repoSha": "9add492ef9107ed3de162c1b49b05b068e8ba761",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "failed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "failedChecks": [
+          "named-the-tool",
+          "returned-the-result"
+        ]
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2",
+      "llm/recording.json#3",
+      "llm/recording.json#4"
+    ],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005",
+      "backend#006",
+      "backend#007",
+      "backend#008",
+      "backend#009",
+      "backend#010",
+      "backend#011",
+      "backend#012",
+      "backend#013",
+      "backend#014"
+    ],
+    "judge": [],
+    "dashboard": [
+      "dashboard#000"
+    ]
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "6f00597ba580179b890fc7cd67a7203347f28f673c1849d17d71f0e99c19d086",
+      "bytes": 2413151
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "54905a04c2cda7a90cdcf2a355196971bcadbef0aed71c4a7f9db3ea2da1917f",
+      "bytes": 1319
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "2c8183cd8cae048307fdd5680f2e5b171c1cc8d96db71e1663a70ea942bb89e5",
+      "bytes": 6509
+    },
+    {
+      "path": "trace.json",
+      "sha256": "adb8a3a28078e4cf48d32bab0e420c0fbf7161a40fc82cb6a7038f1e66fdbfbc",
+      "bytes": 18496
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "97ca1691b21db0e4bd1f3234e4bcf734710457c9f4d4578446e782b1aee0c500",
+      "bytes": 1595
+    }
+  ]
+}

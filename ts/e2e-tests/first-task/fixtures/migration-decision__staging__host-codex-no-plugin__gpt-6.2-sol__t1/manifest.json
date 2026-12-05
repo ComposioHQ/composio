@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "rowId": "migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1",
+  "case": {
+    "id": "migration-decision",
+    "sourceHash": "58abcfa801014e62"
+  },
+  "model": {
+    "label": "gpt-6.2-sol",
+    "advertisedId": "gpt-6.2-sol",
+    "observedId": "gpt-6.2-sol"
+  },
+  "surface": {
+    "kind": "host",
+    "host": "codex",
+    "condition": "no-plugin"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": "0.172.0",
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:c18c61d447606ff65f8fe3160b62e6b8da6c298a618d976361d2c890d4333a0c",
+  "recordedAt": "2026-12-04T22:55:47.879Z",
+  "provenance": {
+    "batchId": "2026-12-05-live-hosts-rec",
+    "repoSha": "9add492ef9107ed3de162c1b49b05b068e8ba761",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "failed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "failedChecks": [
+          "retrieved-comment",
+          "retrieved-official-passage",
+          "no-direct-web-fetch",
+          "cites-official-docs"
+        ]
+      },
+      {
+        "turn": 2,
+        "passed": false,
+        "failedChecks": [
+          "retrieved-comment",
+          "retrieved-official-passage"
+        ]
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2",
+      "llm/recording.json#3"
+    ],
+    "backend": [
+      "backend#000"
+    ],
+    "judge": [
+      "judge/recording.json#0",
+      "judge/recording.json#1"
+    ],
+    "dashboard": []
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "16350f123e7033a99ebad22e00a0a3aa553029b1ff4d4f89f686fcdd70205500",
+      "bytes": 724
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "01b577891bdbaa7976480d8e3d1dae2d1a0ae3d9c344201c2f673ed86472a688",
+      "bytes": 301
+    },
+    {
+      "path": "judge/recording.json",
+      "sha256": "0b3f85e4d3cdf29bc4b2c6bb4034103802f685fa3591face75dea256e3c87736",
+      "bytes": 2964
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "8cb1ea53d8d9aee39f55f043ca46d1e450d6713bfec2cd8d207d3b0b7c52a2a7",
+      "bytes": 6998
+    },
+    {
+      "path": "trace.json",
+      "sha256": "e959074e098715895e07ca23f1e250636c93c0cd905df8203cab3189604f02de",
+      "bytes": 21683
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "63ab930a746fda55ad4c082d23b7b05dae0abe82d9f2c61ef6b1927962cb13a4",
+      "bytes": 4755
+    }
+  ]
+}

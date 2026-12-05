@@ -1,0 +1,437 @@
+import { describe, expect, test } from 'bun:test';
+import { firstTaskConfig } from '../src/config';
+import { configProblems } from '../src/config-schema';
+import {
+  cellTokens,
+  cheapestRunnableModel,
+  DEFAULT_COST_ASSUMPTIONS,
+  describeCases,
+  estimateCost,
+  observationCaseIds,
+  planMatrix,
+  renderCostEstimate,
+  rerunCommand,
+  surfaceKey,
+  type CaseDescriptor,
+  type CostAssumptions,
+} from '../src/plan';
+import { RUN_CASES } from '../src/run/cells';
+import { cellOf } from './run-support';
+import { UNRESOLVED_CONFIG } from './unresolved-models';
+
+const SHARED: CaseDescriptor = { id: 'hn-research', split: 'dev', needsModel: true };
+
+/** Small round numbers, so the expected costs below can be checked by hand. */
+const ASSUMPTIONS: CostAssumptions = {
+  userTurns: 2,
+  sdk: {
+    modelCallsPerTurn: 2,
+    firstCallInputTokens: 1_000,
+    inputGrowthPerCall: 500,
+    outputTokensPerCall: 100,
+  },
+  host: {
+    modelCallsPerTurn: 3,
+    firstCallInputTokens: 2_000,
+    inputGrowthPerCall: 1_000,
+    outputTokensPerCall: 200,
+  },
+  judge: { callsPerTurn: 1, inputTokensPerCall: 1_000, outputTokensPerCall: 100 },
+};
+
+describe('planMatrix', () => {
+  const plan = planMatrix([SHARED]);
+
+  test('plans 33 SDK cells and 17 host cells for the shared task', () => {
+    expect(plan.totals).toEqual({
+      cells: 50,
+      sdk: 33,
+      host: 17,
+      other: 0,
+      blocked: 0,
+      runnable: 50,
+    });
+    expect(plan.cells).toHaveLength(50);
+    expect(new Set(plan.cells.map(cell => cell.rowId)).size).toBe(50);
+  });
+
+  test('SDK cells are every entry point with every model', () => {
+    const sdk = plan.cells.filter(cell => cell.surface.kind === 'sdk');
+    expect(sdk).toHaveLength(firstTaskConfig.models.length * firstTaskConfig.sdkEntryPoints.length);
+    for (const entryPoint of firstTaskConfig.sdkEntryPoints) {
+      const models = sdk
+        .filter(cell => cell.surface.kind === 'sdk' && cell.surface.entryPoint === entryPoint.id)
+        .map(cell => cell.model?.label);
+      expect(models).toEqual(firstTaskConfig.models.map(model => model.label));
+    }
+  });
+
+  test('host cells are each host with its own models and conditions', () => {
+    const count = (host: string) =>
+      plan.cells.filter(cell => cell.surface.kind === 'host' && cell.surface.host === host).length;
+    expect({
+      claude: count('claude'),
+      codex: count('codex'),
+      agy: count('agy'),
+      pi: count('pi'),
+    }).toEqual({
+      claude: 6,
+      codex: 6,
+      agy: 2,
+      pi: 3,
+    });
+    const expected = firstTaskConfig.hosts.reduce(
+      (sum, host) => sum + host.models.length * host.conditions.length,
+      0
+    );
+    expect(plan.totals.host).toBe(expected);
+  });
+
+  test('a model without a catalog ID stays in the plan, blocked with the config reason', () => {
+    // The live config resolves every model; this one leaves gpt-6.2-terra and kimi-3.1 unresolved.
+    const plan = planMatrix([SHARED], { config: UNRESOLVED_CONFIG });
+    expect(plan.totals).toMatchObject({ cells: 50, blocked: 9, runnable: 41 });
+    const terra = plan.cells.filter(cell => cell.model?.label === 'gpt-6.2-terra');
+    const kimi = plan.cells.filter(cell => cell.model?.label === 'kimi-3.1');
+    expect(terra).toHaveLength(5);
+    expect(kimi).toHaveLength(4);
+    expect(new Set(terra.map(cell => cell.blocked?.reason))).toEqual(new Set(['model-not-listed']));
+    expect(new Set(kimi.map(cell => cell.blocked?.reason))).toEqual(new Set(['model-ambiguous']));
+    expect(terra[0]?.blocked?.detail).toContain('gpt-6.2-terra');
+    expect(terra[0]?.blocked?.evidence).toContain('gpt-6.1-terra');
+    const others = plan.cells.filter(
+      cell => cell.model?.label !== 'gpt-6.2-terra' && cell.model?.label !== 'kimi-3.1'
+    );
+    expect(others.every(cell => cell.blocked === null)).toBe(true);
+    expect(plan.diagnostics.some(line => line.includes('kimi-3.1 is ambiguous'))).toBe(true);
+  });
+
+  test('row IDs follow rowIdOf and trials count from 1', () => {
+    expect(plan.cells[0]?.rowId).toBe('hn-research__staging__sdk-typescript__haiku-5.5__t1');
+    expect(plan.cells[0]?.cellKey).toBe('hn-research__staging__sdk-typescript__haiku-5.5');
+    expect(plan.cells.at(-1)?.rowId).toBe('hn-research__staging__host-pi-default__kimi-3.1__t1');
+    const repeated = planMatrix([SHARED], { trials: 3 });
+    expect(repeated.totals.cells).toBe(150);
+    expect(new Set(repeated.cells.map(cell => cell.trial))).toEqual(new Set([1, 2, 3]));
+    expect(new Set(repeated.cells.map(cell => cell.cellKey)).size).toBe(50);
+  });
+
+  test('filters select by case, model, surface, entry point, host, condition, trial and row', () => {
+    const count = (filters: Parameters<typeof planMatrix>[1]) =>
+      planMatrix([SHARED], filters).totals;
+    expect(count({ filters: { case: ['other'] } }).cells).toBe(0);
+    expect(count({ filters: { model: ['haiku-5.5'] } })).toMatchObject({ sdk: 3, host: 2 });
+    expect(count({ filters: { surface: ['sdk'] } })).toMatchObject({ sdk: 33, host: 0 });
+    expect(count({ filters: { surface: ['host-codex-plugin'] } })).toMatchObject({
+      sdk: 0,
+      host: 3,
+    });
+    expect(count({ filters: { entryPoint: ['typescript'] } })).toMatchObject({ sdk: 11, host: 0 });
+    expect(count({ filters: { host: ['claude'] } })).toMatchObject({ sdk: 0, host: 6 });
+    expect(count({ filters: { host: ['claude'], condition: ['plugin'] } })).toMatchObject({
+      sdk: 0,
+      host: 3,
+    });
+    expect(count({ filters: { condition: ['default'] } })).toMatchObject({ sdk: 0, host: 5 });
+    expect(count({ filters: { entryPoint: ['python-async'], host: ['pi'] } })).toMatchObject({
+      sdk: 11,
+      host: 3,
+    });
+    expect(count({ trials: 3, filters: { trial: [2] } }).cells).toBe(50);
+    const one = planMatrix([SHARED], {
+      filters: { row: 'hn-research__staging__host-agy-default__gemini-4-neon__t1' },
+    });
+    expect(one.cells.map(cell => surfaceKey(cell.surface))).toEqual(['host-agy-default']);
+  });
+
+  test('a row filter plans the trial its row ID names, whatever the trial count', () => {
+    // What a rerun command carries: the row and no `--trials`.
+    const rowId = 'hn-research__staging__sdk-typescript__haiku-5.5__t2';
+    const second = planMatrix([SHARED], { filters: { row: rowId } });
+    expect(second.cells.map(cell => [cell.rowId, cell.trial, cell.cellKey])).toEqual([
+      [rowId, 2, 'hn-research__staging__sdk-typescript__haiku-5.5'],
+    ]);
+    expect(second.diagnostics.filter(line => line.includes('--row'))).toEqual([]);
+    expect(second.trials).toBe(1);
+
+    const ninth = planMatrix([SHARED], {
+      trials: 3,
+      filters: { row: 'HN-research__staging__host-agy-default__gemini-4-neon__T9' },
+    });
+    expect(ninth.cells.map(cell => [cell.rowId, cell.trial])).toEqual([
+      ['hn-research__staging__host-agy-default__gemini-4-neon__t9', 9],
+    ]);
+
+    // A trial inside the count is planned once, and a row that names no cell is still reported.
+    const within = planMatrix([SHARED], { trials: 3, filters: { row: rowId } });
+    expect(within.cells.map(cell => cell.rowId)).toEqual([rowId]);
+    expect(within.diagnostics.filter(line => line.includes('planned twice'))).toEqual([]);
+    for (const row of [
+      'hn-research__staging__sdk-typescript__haiku-55__t2',
+      'hn-research__staging__sdk-typescript__haiku-5.5__t0',
+      'hn-research__staging__sdk-typescript__haiku-5.5__t99999999999999999999',
+    ]) {
+      const none = planMatrix([SHARED], { filters: { row } });
+      expect([row, none.totals.cells]).toEqual([row, 0]);
+      expect(none.diagnostics).toContain('--row ' + row + ' matches no planned cell');
+    }
+    // Without a row filter the trial count alone decides.
+    expect(planMatrix([SHARED]).cells.every(cell => cell.trial === 1)).toBe(true);
+    // An invalid trial count still plans nothing.
+    expect(planMatrix([SHARED], { trials: 0, filters: { row: rowId } }).totals.cells).toBe(0);
+  });
+
+  test('the replay helper finds the cell of a second-trial row', () => {
+    const first =
+      RUN_CASES.length > 0 ? planMatrix(describeCases(RUN_CASES).descriptors).cells[0] : undefined;
+    expect(first).toBeDefined();
+    const rowId = (first?.rowId ?? '').replace(/__t1$/, '__t2');
+    expect(cellOf(rowId)).toMatchObject({ rowId, trial: 2, cellKey: first?.cellKey });
+  });
+
+  test('a filter value that matches nothing is named', () => {
+    const typo = planMatrix([SHARED], { filters: { model: ['haiku-55'], host: ['claud'] } });
+    expect(typo.totals.cells).toBe(0);
+    expect(typo.diagnostics).toContain('--model haiku-55 matches no planned cell');
+    expect(typo.diagnostics).toContain('--host claud matches no planned cell');
+  });
+
+  test('a case that needs no model gets one model-less cell per SDK entry point', () => {
+    const probe = planMatrix([{ id: 'session-probe', split: 'diagnostic', needsModel: false }]);
+    expect(probe.totals).toMatchObject({ cells: 3, sdk: 3, host: 0, blocked: 0 });
+    expect(probe.cells.every(cell => cell.model === null)).toBe(true);
+    expect(probe.cells[0]?.rowId).toBe('session-probe__staging__sdk-typescript__no-model__t1');
+  });
+
+  test('the rerun command names the row and the mode', () => {
+    expect(rerunCommand('hn-research__staging__sdk-typescript__haiku-5.5__t1', 'replay')).toBe(
+      'bun run src/bin.ts run --row hn-research__staging__sdk-typescript__haiku-5.5__t1 --mode replay'
+    );
+  });
+});
+
+describe('estimateCost', () => {
+  test('the transcript grows with every call', () => {
+    // 4 calls: 1000 + 1500 + 2000 + 2500 input tokens, 100 output tokens each.
+    expect(cellTokens(ASSUMPTIONS.sdk, 2)).toEqual({
+      modelCalls: 4,
+      inputTokens: 7_000,
+      outputTokens: 400,
+    });
+    // 6 calls: 2000 + 3000 + ... + 7000.
+    expect(cellTokens(ASSUMPTIONS.host, 2)).toEqual({
+      modelCalls: 6,
+      inputTokens: 27_000,
+      outputTokens: 1_200,
+    });
+  });
+
+  test('one cell: tokens times the price table, plus the judge', () => {
+    const plan = planMatrix([SHARED], {
+      filters: { model: ['haiku-5.5'], entryPoint: ['typescript'] },
+    });
+    const estimate = estimateCost(plan, { assumptions: ASSUMPTIONS });
+    // haiku-5.5 at 0.10 / 0.50 per million: 7000 × 0.10e-6 + 400 × 0.50e-6 = 0.0007 + 0.0002.
+    expect(estimate.cells).toHaveLength(1);
+    expect(estimate.cells[0]?.cost).toBeCloseTo(0.0009, 10);
+    // The judge, sonnet-5.5 at 2 / 10: 2 calls × (1000 × 2e-6 + 100 × 10e-6) = 0.006.
+    expect(estimate.judge).toMatchObject({
+      model: 'sonnet-5.5',
+      provider: 'anthropic',
+      gradedCells: 1,
+    });
+    expect(estimate.judge.cost).toBeCloseTo(0.006, 10);
+    expect(estimate.total).toBeCloseTo(0.0069, 10);
+    expect(estimate.currency).toBe(firstTaskConfig.budget.currency);
+    expect(estimate.unpriced).toEqual([]);
+  });
+
+  test('the whole matrix: summed per provider and in total', () => {
+    const plan = planMatrix([SHARED]);
+    const estimate = estimateCost(plan, { assumptions: ASSUMPTIONS, projectTrials: [1, 3] });
+    // Every model is priced: input prices sum to 25.903 and output prices to 134.3.
+    // SDK: 3 × (7000 × 25.903e-6 + 400 × 134.3e-6) = 0.705123.
+    // Host, weighted by conditions: 27000 × 43.003e-6 + 1200 × 219.8e-6 = 1.424841.
+    // Judge: 50 runnable cells × 0.006 = 0.3.
+    expect(estimate.cells).toHaveLength(50);
+    expect(estimate.judge.gradedCells).toBe(50);
+    expect(estimate.total).toBeCloseTo(0.705123 + 1.424841 + 0.3, 10);
+    expect(estimate.unpriced).toEqual([]);
+    expect(estimate.atTrials.map(entry => entry.trials)).toEqual([1, 3]);
+    expect(estimate.budget.withinBatchBudget).toBe(true);
+    expect(estimate.budget.cellsOverCellBudget).toEqual([]);
+  });
+
+  test('unresolved models: their cells are listed as unpriced and left out of the total', () => {
+    const config = UNRESOLVED_CONFIG;
+    const plan = planMatrix([SHARED], { config });
+    const estimate = estimateCost(plan, {
+      config,
+      assumptions: ASSUMPTIONS,
+      projectTrials: [1, 3],
+    });
+    // Anthropic input prices sum to 6.1 and output prices to 30.5 over haiku, sonnet and opus.
+    // SDK: 3 entry points × (7000 × 6.1e-6 + 400 × 30.5e-6) = 3 × 0.0549 = 0.1647.
+    // Host: 2 conditions × (27000 × 6.1e-6 + 1200 × 30.5e-6) = 2 × 0.2013 = 0.4026.
+    const anthropic = estimate.perProvider.find(entry => entry.provider === 'anthropic');
+    expect(anthropic?.cells).toBe(15);
+    expect(anthropic?.cost).toBeCloseTo(0.5673, 10);
+    // The priced models: input prices sum to 24.65 and output prices to 120.5.
+    // SDK: 3 × (7000 × 24.65e-6 + 400 × 120.5e-6) = 0.66225.
+    // Host, weighted by conditions: 27000 × 40.75e-6 + 1200 × 201e-6 = 1.34145.
+    // Judge: 41 runnable cells × 0.006 = 0.246.
+    expect(estimate.cells).toHaveLength(41);
+    expect(estimate.judge.gradedCells).toBe(41);
+    expect(estimate.total).toBeCloseTo(0.66225 + 1.34145 + 0.246, 10);
+    expect(estimate.perProvider.map(entry => entry.provider)).toEqual([
+      'anthropic',
+      'gemini',
+      'openai',
+      'openrouter',
+    ]);
+    // gpt-6.2-terra and kimi-3.1 have no price: listed, and not counted as zero-cost cells.
+    expect(estimate.unpriced).toHaveLength(9);
+    expect(new Set(estimate.unpriced.map(cell => cell.model))).toEqual(
+      new Set(['gpt-6.2-terra', 'kimi-3.1'])
+    );
+    expect(estimate.cells.some(cell => cell.model === 'kimi-3.1')).toBe(false);
+    expect(estimate.atTrials.map(entry => entry.trials)).toEqual([1, 3]);
+    expect(estimate.atTrials[0]?.total).toBeCloseTo(estimate.total, 10);
+    expect(estimate.atTrials[1]?.total).toBeCloseTo(estimate.total * 3, 10);
+    expect(estimate.budget.withinBatchBudget).toBe(true);
+    expect(estimate.budget.cellsOverCellBudget).toEqual([]);
+  });
+
+  test('raising trials multiplies the cost, whatever the plan already holds', () => {
+    const once = estimateCost(planMatrix([SHARED]), {
+      assumptions: ASSUMPTIONS,
+      projectTrials: [5],
+    });
+    const thrice = estimateCost(planMatrix([SHARED], { trials: 3 }), {
+      assumptions: ASSUMPTIONS,
+      projectTrials: [5],
+    });
+    expect(thrice.trials).toBe(3);
+    expect(thrice.total).toBeCloseTo(once.total * 3, 10);
+    expect(thrice.atTrials[0]?.total).toBeCloseTo(once.total * 5, 10);
+    expect(once.atTrials[0]?.total).toBeCloseTo(once.total * 5, 10);
+  });
+
+  test('a runnable cell without a price makes the total a lower bound', () => {
+    const config = {
+      ...firstTaskConfig,
+      models: firstTaskConfig.models.map(model =>
+        model.label === 'haiku-5.5' ? { ...model, price: null } : model
+      ),
+    };
+    const plan = planMatrix([SHARED], {
+      config,
+      filters: { model: ['haiku-5.5'], surface: ['sdk'] },
+    });
+    const estimate = estimateCost(plan, { config, assumptions: ASSUMPTIONS });
+    expect(estimate.cells).toEqual([]);
+    expect(estimate.unpriced.map(cell => cell.blocked)).toEqual([false, false, false]);
+    expect(estimate.notes).toContain(
+      'Some runnable cells have no price; the total is a lower bound.'
+    );
+  });
+
+  test('the printed estimate names the total and the projection', () => {
+    const plan = planMatrix([SHARED]);
+    const text = renderCostEstimate(plan, estimateCost(plan, { assumptions: ASSUMPTIONS }));
+    expect(text).toContain('Planned cells: 50 (SDK 33, host 17, other 0); blocked by config: 0');
+    expect(text).toContain('total: USD 2.4300 of a USD 60.0000 batch budget');
+    expect(text).toContain('Unpriced cells (cost unknown, not counted): none');
+    expect(text).toContain('3 -> USD 7.2899');
+  });
+
+  test('the printed estimate names the cells the config blocks as unpriced', () => {
+    const config = UNRESOLVED_CONFIG;
+    const plan = planMatrix([SHARED], { config });
+    const text = renderCostEstimate(plan, estimateCost(plan, { config, assumptions: ASSUMPTIONS }));
+    expect(text).toContain('Planned cells: 50 (SDK 33, host 17, other 0); blocked by config: 9');
+    expect(text).toContain('total: USD 2.2497 of a USD 60.0000 batch budget');
+    expect(text).toContain('Expected cost (assumptions, not measurements):');
+    expect(text).toContain('hn-research__staging__host-pi-default__kimi-3.1__t1 (blocked)');
+    expect(text).toContain('3 -> USD 6.7491');
+  });
+});
+
+describe('the configured matrix', () => {
+  const described = describeCases(RUN_CASES);
+  const plan = planMatrix(described.descriptors);
+  const seeds = ['seed-hn-8863', 'seed-gleif-apple', 'seed-cloudflare-guide'];
+
+  test('the config has no structural problem, with the seeds in a model-less and a model rule', () => {
+    expect(configProblems(firstTaskConfig)).toEqual([]);
+    expect(plan.diagnostics.filter(line => line.includes('planned twice'))).toEqual([]);
+    // Two rules that would plan the same rows are still a problem.
+    const doubled = {
+      ...firstTaskConfig,
+      matrix: [...firstTaskConfig.matrix, { ...firstTaskConfig.matrix[0]!, name: 'again' }],
+    };
+    expect(configProblems(doubled)).toContain(
+      'case migration-decision is named by more than one matrix rule'
+    );
+  });
+
+  test('each seed runs model-less and with the cheapest runnable model on every SDK entry point', () => {
+    const cheapest = cheapestRunnableModel();
+    // The lowest input + output price among models that have a catalog ID and a price.
+    const priced = firstTaskConfig.models.filter(
+      model => model.catalogId !== null && model.price !== null
+    );
+    const lowest = Math.min(
+      ...priced.map(model => (model.price?.input ?? 0) + (model.price?.output ?? 0))
+    );
+    expect((cheapest?.price?.input ?? 0) + (cheapest?.price?.output ?? 0)).toBe(lowest);
+    for (const seed of seeds) {
+      const cells = plan.cells.filter(cell => cell.case.id === seed);
+      expect(cells.map(cell => [surfaceKey(cell.surface), cell.model?.label ?? null])).toEqual(
+        [null, cheapest?.label ?? 'none'].flatMap(model =>
+          firstTaskConfig.sdkEntryPoints.map(entry => ['sdk-' + entry.id, model])
+        )
+      );
+    }
+    // The seed with a model is graded on the answer too: its descriptor needs a model.
+    expect(
+      described.descriptors
+        .filter(each => each.id === 'seed-cloudflare-guide')
+        .map(each => [each.needsModel, each.sdkModels ?? null])
+    ).toEqual([
+      [false, null],
+      [true, [cheapest?.label ?? 'none']],
+    ]);
+  });
+
+  test('the first-run rule is an observation, and no other case is', () => {
+    expect([...observationCaseIds()]).toEqual(['first-run-without-login']);
+  });
+
+  test('the budget covers the estimate, and no cell is expected to pass its own cap', () => {
+    const estimate = estimateCost(plan);
+    expect(firstTaskConfig.budget.maxBatchCost).toBe(60);
+    expect(firstTaskConfig.budget.maxCellCost).toBe(6);
+    expect(estimate.assumptions).toBe(DEFAULT_COST_ASSUMPTIONS);
+    expect(estimate.total).toBeLessThanOrEqual(firstTaskConfig.budget.maxBatchCost);
+    expect(estimate.budget.withinBatchBudget).toBe(true);
+    expect(estimate.budget.cellsOverCellBudget).toEqual([]);
+    // At least the model-less seeds, which cost nothing and are not held back by the budget.
+    expect(estimate.withoutModel).toBeGreaterThanOrEqual(
+      seeds.length * firstTaskConfig.sdkEntryPoints.length
+    );
+    const text = renderCostEstimate(plan, estimate);
+    expect(text).toContain('Expected cost (measured on 2026-12-03 from the rows under results/');
+    expect(text).not.toContain('OVER BUDGET');
+    expect(text).toMatch(/Cells without a model: \d+ \(no model cost; they run first/);
+  });
+
+  test('the cost assumptions reproduce the measured shared-task row', () => {
+    // The median executed migration-decision row: 7 model calls, 181,028 input tokens.
+    const tokens = cellTokens(DEFAULT_COST_ASSUMPTIONS.sdk, DEFAULT_COST_ASSUMPTIONS.userTurns);
+    expect(tokens.modelCalls).toBe(7);
+    expect(Math.abs(tokens.inputTokens - 181_028) / 181_028).toBeLessThan(0.02);
+    // A single-turn case makes whole calls: 3.5 per turn rounds up.
+    expect(cellTokens(DEFAULT_COST_ASSUMPTIONS.sdk, 1).modelCalls).toBe(4);
+  });
+});

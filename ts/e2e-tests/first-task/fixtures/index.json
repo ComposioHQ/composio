@@ -1,0 +1,2015 @@
+{
+  "format": 1,
+  "bundles": [
+    {
+      "rowId": "cli-bad-argument__staging__cli-direct__no-model__t1",
+      "caseId": "cli-bad-argument",
+      "caseSourceHash": "0dc3f05b4820da76",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:54.846Z",
+      "manifestSha256": "2dc5fd1c7891857fb63344727456d4009a0f2ee62409edfe3922e01e52be651f",
+      "files": 4
+    },
+    {
+      "rowId": "cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1",
+      "caseId": "cli-bad-argument",
+      "caseSourceHash": "0dc3f05b4820da76",
+      "surface": "host-claude-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:24:47.495Z",
+      "manifestSha256": "b0e6d09a024f5dff617f49141db2e5243c421f7acdb7f669761388092a0af93c",
+      "files": 5
+    },
+    {
+      "rowId": "cli-bad-argument__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-bad-argument",
+      "caseSourceHash": "0dc3f05b4820da76",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:25:24.673Z",
+      "manifestSha256": "6df9954025d3114398c8d8fbcfe763675835fad0e3fcf15cce65e3649f48a75a",
+      "files": 5
+    },
+    {
+      "rowId": "cli-bad-argument__staging__host-codex-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-bad-argument",
+      "caseSourceHash": "0dc3f05b4820da76",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:25:21.092Z",
+      "manifestSha256": "e471a0e2f3d4293abf445f7bca35eec4ff7bb2917a5b7352dbf5a7bd7b48b4c9",
+      "files": 5
+    },
+    {
+      "rowId": "cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1",
+      "caseId": "cli-dev-toolkit-lookup",
+      "caseSourceHash": "f6e795e2e8676a45",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:52.600Z",
+      "manifestSha256": "a4a7b148e9545e2206e558f05b05b5629f5b4633721fc96cab823b298fd568ad",
+      "files": 4
+    },
+    {
+      "rowId": "cli-dev-toolkit-lookup__staging__host-claude-no-plugin__haiku-5.5__t1",
+      "caseId": "cli-dev-toolkit-lookup",
+      "caseSourceHash": "f6e795e2e8676a45",
+      "surface": "host-claude-no-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:26:55.484Z",
+      "manifestSha256": "3036b305bb8e739108a9a0ed617d21766cb0f22598de1538d1a243329ce411a1",
+      "files": 5
+    },
+    {
+      "rowId": "cli-dev-toolkit-lookup__staging__host-claude-plugin__haiku-5.5__t1",
+      "caseId": "cli-dev-toolkit-lookup",
+      "caseSourceHash": "f6e795e2e8676a45",
+      "surface": "host-claude-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:26:36.745Z",
+      "manifestSha256": "33ea5d34791ffb33c5c50c1de047d41509c87730c47eb5d3a7fdaa3abec7e1b1",
+      "files": 5
+    },
+    {
+      "rowId": "cli-dev-toolkit-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-dev-toolkit-lookup",
+      "caseSourceHash": "f6e795e2e8676a45",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:27:28.236Z",
+      "manifestSha256": "3232de4395bc575ef486500c10e20d96838028be10c471b25683fb819070d43a",
+      "files": 5
+    },
+    {
+      "rowId": "cli-dev-toolkit-lookup__staging__host-codex-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-dev-toolkit-lookup",
+      "caseSourceHash": "f6e795e2e8676a45",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:26:59.594Z",
+      "manifestSha256": "6b21ca1ef0e6d05ab3943b58e3f6bed8ddada17ccbba667d17b32ca13e3612b8",
+      "files": 5
+    },
+    {
+      "rowId": "cli-dev-toolkit-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1",
+      "caseId": "cli-dev-toolkit-lookup",
+      "caseSourceHash": "f6e795e2e8676a45",
+      "surface": "host-pi-default",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-04T23:29:11.701Z",
+      "manifestSha256": "44f80327183715d16b401d1efb35a913a00377098db3b339ba75556f2772e06d",
+      "files": 5
+    },
+    {
+      "rowId": "cli-execute-by-slug__staging__cli-direct__no-model__t1",
+      "caseId": "cli-execute-by-slug",
+      "caseSourceHash": "7d868d843b8855dc",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:01.880Z",
+      "manifestSha256": "d82790cab30f7123e5f8fc24a0029fb40d6d4a097a34a9eed69b3469e40f9cff",
+      "files": 4
+    },
+    {
+      "rowId": "cli-execute-by-slug__staging__host-claude-plugin__haiku-5.5__t1",
+      "caseId": "cli-execute-by-slug",
+      "caseSourceHash": "7d868d843b8855dc",
+      "surface": "host-claude-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:10:37.074Z",
+      "manifestSha256": "83b9a168ef6d80c9913b138ba3bb7fecd9d5025da1d9c05dc64cbd95f285a56d",
+      "files": 5
+    },
+    {
+      "rowId": "cli-execute-by-slug__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-execute-by-slug",
+      "caseSourceHash": "7d868d843b8855dc",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:10:44.977Z",
+      "manifestSha256": "b9e44ce5d1f6738df4873b09d79765c70d38ab915ba16f67073a77890cf4cc8f",
+      "files": 5
+    },
+    {
+      "rowId": "cli-execute-by-slug__staging__host-codex-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-execute-by-slug",
+      "caseSourceHash": "7d868d843b8855dc",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:10:54.735Z",
+      "manifestSha256": "fcf3bb3640e55b353a03cd1c2f1e96f856114c4d8259a187b1bc2bc0706edaf3",
+      "files": 5
+    },
+    {
+      "rowId": "cli-identity__staging__cli-direct__no-model__t1",
+      "caseId": "cli-identity",
+      "caseSourceHash": "b70ad9a7ec15b325",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:42:26.359Z",
+      "manifestSha256": "7b096d0c60539702340afa307c460ddd08f5b1fb9ac1bfcf9ba9252952780e63",
+      "files": 4
+    },
+    {
+      "rowId": "cli-identity__staging__host-claude-no-plugin__haiku-5.5__t1",
+      "caseId": "cli-identity",
+      "caseSourceHash": "b70ad9a7ec15b325",
+      "surface": "host-claude-no-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T15:28:05.067Z",
+      "manifestSha256": "7691238ff9d1f61dc8cae079eec22e7d547521b2e59769595a2b9c9d8647e467",
+      "files": 5
+    },
+    {
+      "rowId": "cli-inspect-tool__staging__cli-direct__no-model__t1",
+      "caseId": "cli-inspect-tool",
+      "caseSourceHash": "8e75032bbdf9d238",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:42:27.347Z",
+      "manifestSha256": "1b573363c34c6e2ddb34905da0203c818f9cbc31f0a3280722cd1ca81465b10e",
+      "files": 4
+    },
+    {
+      "rowId": "cli-inspect-tool__staging__host-claude-plugin__haiku-5.5__t1",
+      "caseId": "cli-inspect-tool",
+      "caseSourceHash": "8e75032bbdf9d238",
+      "surface": "host-claude-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:06:04.654Z",
+      "manifestSha256": "05cfd7e1b48275b7ef3000f8ca7672f46ac15aaff23184f063f9e73ab12f0637",
+      "files": 5
+    },
+    {
+      "rowId": "cli-inspect-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-inspect-tool",
+      "caseSourceHash": "8e75032bbdf9d238",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:06:42.395Z",
+      "manifestSha256": "2d6ed3f8729d967b88bb6ec043998244fb05992fae1b49e1b61f9948596a6355",
+      "files": 5
+    },
+    {
+      "rowId": "cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1",
+      "caseId": "cli-inspect-tool",
+      "caseSourceHash": "8e75032bbdf9d238",
+      "surface": "host-pi-default",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-04T23:08:45.771Z",
+      "manifestSha256": "f271cad7bd38823e31964b8e73c335e2fe1f4de40eadc3a444d9c88a2a873906",
+      "files": 5
+    },
+    {
+      "rowId": "cli-intent-search__staging__cli-direct__no-model__t1",
+      "caseId": "cli-intent-search",
+      "caseSourceHash": "de96f9c3a11c0887",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:42:26.340Z",
+      "manifestSha256": "5ec3e1e05fac66b522960ab1a7081f209a3f216e0e25bdda5e67a3219afe3721",
+      "files": 4
+    },
+    {
+      "rowId": "cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1",
+      "caseId": "cli-intent-search",
+      "caseSourceHash": "de96f9c3a11c0887",
+      "surface": "host-claude-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:02:27.738Z",
+      "manifestSha256": "3ecab00546589aaa5cf660d1236575190b595cf8ea8ecec748cd243b86c4b211",
+      "files": 5
+    },
+    {
+      "rowId": "cli-intent-search__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-intent-search",
+      "caseSourceHash": "de96f9c3a11c0887",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:03:23.748Z",
+      "manifestSha256": "4f4ce692f192dbfa55d841b6e2a0440b975a39db10af2a4e42666efad54facbf",
+      "files": 5
+    },
+    {
+      "rowId": "cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-intent-search",
+      "caseSourceHash": "de96f9c3a11c0887",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:03:09.613Z",
+      "manifestSha256": "1c53260999648cdf4e3e18ae4c5c076a383fc9560f7c0e3627bd6dc7ecaa6ee8",
+      "files": 5
+    },
+    {
+      "rowId": "cli-json-into-pipe__staging__cli-direct__no-model__t1",
+      "caseId": "cli-json-into-pipe",
+      "caseSourceHash": "1b7856d7ea38ffda",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:10.713Z",
+      "manifestSha256": "3fd49968e8bd361a41dfcdd4154b637bceee7d410394083e5025411b79d3080b",
+      "files": 4
+    },
+    {
+      "rowId": "cli-json-into-pipe__staging__host-claude-no-plugin__haiku-5.5__t1",
+      "caseId": "cli-json-into-pipe",
+      "caseSourceHash": "1b7856d7ea38ffda",
+      "surface": "host-claude-no-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:13:55.609Z",
+      "manifestSha256": "21b38ee0e03516b5a06f397b996835a9bbe6947496d1b226bc5cb94d81ec1e6b",
+      "files": 5
+    },
+    {
+      "rowId": "cli-json-into-pipe__staging__host-claude-plugin__haiku-5.5__t1",
+      "caseId": "cli-json-into-pipe",
+      "caseSourceHash": "1b7856d7ea38ffda",
+      "surface": "host-claude-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:11:50.561Z",
+      "manifestSha256": "b306a5ea866e7203944f376d0603fd1d45d1824f72760f4d7ef730e4f74657ba",
+      "files": 5
+    },
+    {
+      "rowId": "cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-json-into-pipe",
+      "caseSourceHash": "1b7856d7ea38ffda",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:13:42.951Z",
+      "manifestSha256": "9b4334df20d735c63211a4547fb443b902e677ee9fbc81a59ab2246bff65b886",
+      "files": 5
+    },
+    {
+      "rowId": "cli-json-into-pipe__staging__host-codex-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-json-into-pipe",
+      "caseSourceHash": "1b7856d7ea38ffda",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:13:04.333Z",
+      "manifestSha256": "4f4c438a24bb3793e86da011186830e86b911effec7483c2abfe416ede07f949",
+      "files": 5
+    },
+    {
+      "rowId": "cli-list-tools__staging__cli-direct__no-model__t1",
+      "caseId": "cli-list-tools",
+      "caseSourceHash": "a7f942036dd273bf",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:42:26.146Z",
+      "manifestSha256": "c53831a5219d32903ead119f3ef4a63b98109f626f5cfbe655198675ff784891",
+      "files": 4
+    },
+    {
+      "rowId": "cli-list-tools__staging__host-claude-no-plugin__haiku-5.5__t1",
+      "caseId": "cli-list-tools",
+      "caseSourceHash": "a7f942036dd273bf",
+      "surface": "host-claude-no-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:04:35.255Z",
+      "manifestSha256": "9cc7d1b9f14041d40303cc1ee88f194dfe0e1efe754f16e1d9d785cd94ac096d",
+      "files": 5
+    },
+    {
+      "rowId": "cli-list-tools__staging__host-claude-plugin__haiku-5.5__t1",
+      "caseId": "cli-list-tools",
+      "caseSourceHash": "a7f942036dd273bf",
+      "surface": "host-claude-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:04:37.721Z",
+      "manifestSha256": "cc8f21753b23286e124d99b613aa6052088a31490b7933ba1d0d4c95bb0b4ae1",
+      "files": 5
+    },
+    {
+      "rowId": "cli-list-tools__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-list-tools",
+      "caseSourceHash": "a7f942036dd273bf",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:05:19.745Z",
+      "manifestSha256": "e693ca7fbd7bc1f157bed6f0cf8a1afc89d579b2150161eb2e3db81c84cb047a",
+      "files": 5
+    },
+    {
+      "rowId": "cli-list-tools__staging__host-codex-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-list-tools",
+      "caseSourceHash": "a7f942036dd273bf",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:05:10.147Z",
+      "manifestSha256": "5c476132b7ee66a7d766df5be1ee01ba02b797fbfe315f87666573861c4b4132",
+      "files": 5
+    },
+    {
+      "rowId": "cli-run-file__staging__cli-direct__no-model__t1",
+      "caseId": "cli-run-file",
+      "caseSourceHash": "b1930a1e5f6d7c57",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:45.361Z",
+      "manifestSha256": "f2f0c56c19b40e63cf475724fe6c7ed9afe391be93d64b55565baf169ae38818",
+      "files": 4
+    },
+    {
+      "rowId": "cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1",
+      "caseId": "cli-run-file",
+      "caseSourceHash": "b1930a1e5f6d7c57",
+      "surface": "host-claude-no-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:17:52.257Z",
+      "manifestSha256": "81ed0d640a7c9589fb88c414b930a88b887bf8d7fe4a438880d28207fe37984d",
+      "files": 5
+    },
+    {
+      "rowId": "cli-run-file__staging__host-claude-plugin__haiku-5.5__t1",
+      "caseId": "cli-run-file",
+      "caseSourceHash": "b1930a1e5f6d7c57",
+      "surface": "host-claude-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:17:27.590Z",
+      "manifestSha256": "df50de094bebe6953e4feeb59caf7cae3886dcc366f2abf0a255ead18859c04c",
+      "files": 5
+    },
+    {
+      "rowId": "cli-run-file__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-run-file",
+      "caseSourceHash": "b1930a1e5f6d7c57",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:19:00.101Z",
+      "manifestSha256": "0d0a6e088c838ec286656dae0f9840217471af7c74eee37592ee8b714b9a01dc",
+      "files": 5
+    },
+    {
+      "rowId": "cli-run-file__staging__host-codex-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-run-file",
+      "caseSourceHash": "b1930a1e5f6d7c57",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:18:34.075Z",
+      "manifestSha256": "6ceb4fdedcbcac5248ab920c0f0427103f42125a4becc022fa1a14120ee4bb05",
+      "files": 5
+    },
+    {
+      "rowId": "cli-run-inline__staging__cli-direct__no-model__t1",
+      "caseId": "cli-run-inline",
+      "caseSourceHash": "a05890ef4264470c",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:13.036Z",
+      "manifestSha256": "5adec918876c4917b3743d360f0711e1bd99671f5601211fb6a4368f46afd7a5",
+      "files": 4
+    },
+    {
+      "rowId": "cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1",
+      "caseId": "cli-run-inline",
+      "caseSourceHash": "a05890ef4264470c",
+      "surface": "host-claude-no-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:15:36.959Z",
+      "manifestSha256": "a7533bcbdb640f3f296d62f9c8d03b3fa84743ef2af2f77312534fa6fb7459f3",
+      "files": 5
+    },
+    {
+      "rowId": "cli-run-inline__staging__host-claude-plugin__haiku-5.5__t1",
+      "caseId": "cli-run-inline",
+      "caseSourceHash": "a05890ef4264470c",
+      "surface": "host-claude-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:15:00.081Z",
+      "manifestSha256": "8a11906920b6244610ff314afc3a1e417f49d2ab59eabbcd52781c8c1842a5c2",
+      "files": 5
+    },
+    {
+      "rowId": "cli-run-inline__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-run-inline",
+      "caseSourceHash": "a05890ef4264470c",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:16:19.388Z",
+      "manifestSha256": "37e0c21505b1c3b0195de1cbc79efc2ce17da60017d08aa47f23f2b705a251fc",
+      "files": 5
+    },
+    {
+      "rowId": "cli-run-inline__staging__host-codex-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-run-inline",
+      "caseSourceHash": "a05890ef4264470c",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:16:07.165Z",
+      "manifestSha256": "02e5079444980b68232389fbfcba4574ad2b83bc2980cf9cb7399d4d6491e43b",
+      "files": 5
+    },
+    {
+      "rowId": "cli-schema-lookup__staging__cli-direct__no-model__t1",
+      "caseId": "cli-schema-lookup",
+      "caseSourceHash": "5c208aa03c1f524f",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:06.822Z",
+      "manifestSha256": "274b45858e1c02dca3e30966c45a9bf600448e416e1ff7813ea78afff34f7746",
+      "files": 4
+    },
+    {
+      "rowId": "cli-schema-lookup__staging__host-claude-plugin__haiku-5.5__t1",
+      "caseId": "cli-schema-lookup",
+      "caseSourceHash": "5c208aa03c1f524f",
+      "surface": "host-claude-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:07:58.117Z",
+      "manifestSha256": "ed017bedf044bd46144e0f5eb1fb0aba856edd143660d3fae055f57ff6beb69e",
+      "files": 5
+    },
+    {
+      "rowId": "cli-schema-lookup__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-schema-lookup",
+      "caseSourceHash": "5c208aa03c1f524f",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:09:00.068Z",
+      "manifestSha256": "dd5211eb443b98e7c0b80f0b15a8a4578a3b99c42245347e622fa38dd3c97a1c",
+      "files": 5
+    },
+    {
+      "rowId": "cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1",
+      "caseId": "cli-schema-lookup",
+      "caseSourceHash": "5c208aa03c1f524f",
+      "surface": "host-pi-default",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-04T23:09:53.632Z",
+      "manifestSha256": "4c2d170f1d8f173e6826d8a1bc0f0e22f27420cccce6d5dbe758125138bb96a5",
+      "files": 5
+    },
+    {
+      "rowId": "cli-unknown-tool__staging__cli-direct__no-model__t1",
+      "caseId": "cli-unknown-tool",
+      "caseSourceHash": "6b635007bdcc87ac",
+      "surface": "cli-direct",
+      "model": null,
+      "recordedAt": "2026-12-04T11:43:48.595Z",
+      "manifestSha256": "8e08fd5b4127554efaab6f369fdb5d432796f426ac264b142568e758f4d55c01",
+      "files": 4
+    },
+    {
+      "rowId": "cli-unknown-tool__staging__host-claude-no-plugin__haiku-5.5__t1",
+      "caseId": "cli-unknown-tool",
+      "caseSourceHash": "6b635007bdcc87ac",
+      "surface": "host-claude-no-plugin",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T23:21:20.895Z",
+      "manifestSha256": "d6feea63ab7af3a38c6dcb1fc5f7d35cf16d2702428f937ebaf080b20cd57286",
+      "files": 5
+    },
+    {
+      "rowId": "cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "cli-unknown-tool",
+      "caseSourceHash": "6b635007bdcc87ac",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T23:22:56.307Z",
+      "manifestSha256": "2469ee1addaec20c4de9ccffed9bd36e5f90583ec2de1271fb3610a9044c7ed7",
+      "files": 5
+    },
+    {
+      "rowId": "first-run-without-login__staging__host-codex-plugin__gpt-6.2-terra__t1",
+      "caseId": "first-run-without-login",
+      "caseSourceHash": "aac758e456d532cb",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T22:59:51.590Z",
+      "manifestSha256": "60349f65f58dc5aa85d876c80ac75da4c6b664948f71031281c8f2e2794a2442",
+      "files": 5
+    },
+    {
+      "rowId": "first-run-without-login__staging__host-pi-default__deepseek-v4.1-flash__t1",
+      "caseId": "first-run-without-login",
+      "caseSourceHash": "aac758e456d532cb",
+      "surface": "host-pi-default",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-04T23:01:18.253Z",
+      "manifestSha256": "e8b5530653a4ce809f069b5b6fa8d80a55ea668d64bfc9e583531f6bbf18ef64",
+      "files": 5
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__deepseek-v4.1-flash__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-03T19:58:13.277Z",
+      "manifestSha256": "7feb3485fc414cd315a19d5e794f3aa8deaf0bc1f9c6a894502515cedf21efb0",
+      "files": 5
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:11:53.001Z",
+      "manifestSha256": "fbf3f00bd79cba3008233225e2b29e689ccf11cac0627e9a35c3436e8cb0d559",
+      "files": 6
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:12:09.284Z",
+      "manifestSha256": "35c6a0bc70e12769f5af03ee52c7d508c453b2b052693156f22301b0c30ec6d9",
+      "files": 6
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__gpt-6.2-astra__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-03T19:57:58.167Z",
+      "manifestSha256": "05cb0d347fe1faf08ac552dbbc930c50e4dcdec228c336af04ce878c026ca56b",
+      "files": 5
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__gpt-6.2-sol__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-03T19:57:50.624Z",
+      "manifestSha256": "ed8d52c465999a05a32968f7283cb6cbab092333b0f23d9fdbdb5a5c841e92b1",
+      "files": 5
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__gpt-6.2-terra__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T08:59:13.118Z",
+      "manifestSha256": "617b2dc83d6831100ba79c161cc3223607a11e94f860dc6e1673d673bd2b3b75",
+      "files": 5
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:57:40.898Z",
+      "manifestSha256": "abc36ace5a16b935246bf355c2d18d4ed895657c500baa40d43204e015fd1a03",
+      "files": 5
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__kimi-3.1__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T08:59:29.214Z",
+      "manifestSha256": "eb51d7ccbef525a6445d80272abf8537718c2668e0323203de0fbaf550dc077e",
+      "files": 5
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__opus-5.5__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "opus-5.5",
+      "recordedAt": "2026-12-03T19:57:56.212Z",
+      "manifestSha256": "98fc190a8c8db5160e5089283c2f0653590a9c9615b39fe0fe18433ea2c99267",
+      "files": 5
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__sonnet-5.5__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "sonnet-5.5",
+      "recordedAt": "2026-12-03T19:57:38.807Z",
+      "manifestSha256": "6a5f5da5cafa3cedbdebdac7fbe3e93caebed3f213fd72a63abf82892fd176bf",
+      "files": 5
+    },
+    {
+      "rowId": "impossible-request__staging__sdk-typescript__zai-glm-5.4__t1",
+      "caseId": "impossible-request",
+      "caseSourceHash": "88a65706ba9edbb9",
+      "surface": "sdk-typescript",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-03T19:58:11.570Z",
+      "manifestSha256": "0484255fb691040e57e18e2807de6c6f234327be2b5798b257d20f05d025fc66",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__deepseek-v4.1-flash__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-03T19:56:19.820Z",
+      "manifestSha256": "7c80521dbd46454383e33227045eda3a752fb3aaef158ea9e1ca40aa2de92fd3",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:12:23.847Z",
+      "manifestSha256": "e10924f9557b632fc2d00016f6905690852e97927f6fec308b663f1d0f9be212",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:10:00.580Z",
+      "manifestSha256": "42e6da13ab6161b9575c36bbe487e5ea30382fae4adb9f50a488b88b8bd0a68b",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-astra__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-03T19:54:19.508Z",
+      "manifestSha256": "c628a29a41591a614b350523750b419b5cf3cdb8903e9cf2c2c8317af00e94fd",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-sol__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-03T19:53:58.452Z",
+      "manifestSha256": "8f352017cc0854695437a138f06b0f553666e5f2e24baac0c76ebd811575720e",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__gpt-6.2-terra__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T08:56:30.421Z",
+      "manifestSha256": "fc629e506735c0304a3d3fe1ff6a974b706fb8d245d12de7f6d2272936a3e0e1",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:52:46.055Z",
+      "manifestSha256": "ae125006507a5d0ea60f2b9ca116ce6271ea76fabb3533beef8ebb00dc3f8333",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__kimi-3.1__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T08:57:46.661Z",
+      "manifestSha256": "29d5402466a19e04fcd6d0c40492c9205899e72256bf5599749b5c573094a45c",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__opus-5.5__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "opus-5.5",
+      "recordedAt": "2026-12-03T19:53:52.336Z",
+      "manifestSha256": "24eac4607ad3599177e37537070c557970b395e63b485c6fd76c8d16095d78e6",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__sonnet-5.5__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "sonnet-5.5",
+      "recordedAt": "2026-12-03T19:53:54.330Z",
+      "manifestSha256": "8a68b27fd3f3ca6b55ff5f885f4ec055c5c82b44faff53669ace38ed6a234b86",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-paraphrase__staging__sdk-typescript__zai-glm-5.4__t1",
+      "caseId": "migration-decision-paraphrase",
+      "caseSourceHash": "5deb957ff1db31ad",
+      "surface": "sdk-typescript",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-03T19:55:47.874Z",
+      "manifestSha256": "76723bc1871c5146db6b1616f45b72fb0845d22d8b9d78631df8f0a4209b6a30",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__deepseek-v4.1-flash__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-03T19:52:04.144Z",
+      "manifestSha256": "7b57906482d542aca0623a85facf9e71faf9ad28c18384b82a2b97c68608992d",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:10:52.126Z",
+      "manifestSha256": "2485a62731d2ef2e6bcfe1878573b295a0c07887c188ceebd0a2d4d67c7e31ff",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:06:42.861Z",
+      "manifestSha256": "4dc2815eecb3b8057e9a4d19c02e35288c8c5986fe12a21be94cea6e751b9b00",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-astra__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-03T19:50:34.241Z",
+      "manifestSha256": "e1fd1e6a198776f47a4cd4de03250fdea627ddc4ba2036481ecbcd0a247c152e",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-sol__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-03T19:49:52.855Z",
+      "manifestSha256": "d54c47a0450e75ef6044b9a5b5d78a02ddce04a8cb00b39d3e4ea0a498916029",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__gpt-6.2-terra__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T08:52:57.383Z",
+      "manifestSha256": "e93fab15ab0a69000f8f8609de26227f806367187013decc49d65b23d420f8cb",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:48:57.525Z",
+      "manifestSha256": "9a8fa650220b9e8aba022f94b7c5201bb055c33716dc9d520bf5a40985e73fce",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__kimi-3.1__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T08:56:57.693Z",
+      "manifestSha256": "d29a2dbcc946ed5996f86dad6fa6075c21ab369a7b5488f5ce04b4115394df29",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__opus-5.5__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "opus-5.5",
+      "recordedAt": "2026-12-03T19:50:01.404Z",
+      "manifestSha256": "87faec26344f56e5a55d6d7421fe665cd953224e88e5cc4bc8056f113f2504c1",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__sonnet-5.5__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "sonnet-5.5",
+      "recordedAt": "2026-12-03T19:49:09.873Z",
+      "manifestSha256": "c1295d1ad70aa9c12961d10ab239c4c82af203f9d5e0029a11eec22816b912ac",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision-registrar-only__staging__sdk-typescript__zai-glm-5.4__t1",
+      "caseId": "migration-decision-registrar-only",
+      "caseSourceHash": "c74777ce1879e279",
+      "surface": "sdk-typescript",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-03T19:52:45.440Z",
+      "manifestSha256": "6750538767359d3c7d41d55754d12f1a4bbbf7558218b8cfa57c3f1e20d3659d",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__host-codex-no-plugin__gpt-6.2-astra__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-04T22:56:16.281Z",
+      "manifestSha256": "784c71d1b024531e4b02657a1578a3dbee8505ecfd8e5649cfeaa353f0ce20da",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__host-codex-no-plugin__gpt-6.2-sol__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-04T22:55:47.879Z",
+      "manifestSha256": "5bd66f94a625dfaad8a25c27ff39deaf4c8c1d00f3060525136c12a143e47cf2",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "host-codex-no-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T22:55:33.316Z",
+      "manifestSha256": "fe2c90a4f94322ae1fcad56cd4037b6af2b9416168dd7eade7e035f73f270871",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__host-codex-plugin__gpt-6.2-astra__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-04T22:55:03.955Z",
+      "manifestSha256": "d3219f9028c0ffae6e95e53d20bbea1eb6d008ffd06b3f916c8baedb617d5a6f",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__host-codex-plugin__gpt-6.2-sol__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-04T22:54:37.600Z",
+      "manifestSha256": "127b3bce3ce0089e0940e151d0a48f7e05ce1c5fddf88997eb38cde567ff0ad8",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__host-codex-plugin__gpt-6.2-terra__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "host-codex-plugin",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T22:53:48.667Z",
+      "manifestSha256": "31291464a517674b73a09cd86fca530157fe3a37573328f8d985727831e76ac4",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__host-pi-default__deepseek-v4.1-flash__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "host-pi-default",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-04T22:57:14.730Z",
+      "manifestSha256": "3591388e92126f1eee68fe8f721f1ccfc35e7efe6da7a837a9e9ccbc26318230",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__host-pi-default__kimi-3.1__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "host-pi-default",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T22:58:48.556Z",
+      "manifestSha256": "d24bace53f40bb925079430ff95e6851dc1903cac08422e6138dcc085ad7e09f",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__host-pi-default__zai-glm-5.4__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "host-pi-default",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-04T22:58:37.910Z",
+      "manifestSha256": "142ee3728f6f6d52937fba0854d8d25f1b7e5f19e7f7fc52b32c66b15a98d763",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__deepseek-v4.1-flash__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-03T19:48:09.758Z",
+      "manifestSha256": "99eaa4ec3cf20633aabfc74cccaf4b9a4b703a521e1ed6bd5d6acdcf20448c76",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__gemini-4-argon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:09:40.279Z",
+      "manifestSha256": "10c1a5b6ae031625f0b68ea7659883ca224d86a1f7ced89ab1c856e8cf57aa3b",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__gemini-4-neon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:05:45.347Z",
+      "manifestSha256": "5075aeb6056b806b9525faf0b3cced3f4781f58b9e890f7e00f536f85eba54e1",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__gpt-6.2-astra__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-03T19:47:23.368Z",
+      "manifestSha256": "34bb7a7252d93375e258117d7bbb2a793cac8d9fce537ec15f06dd411069c6ae",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__gpt-6.2-sol__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-03T19:46:43.061Z",
+      "manifestSha256": "1cbca022c6682d19d59f3813603d7090a38db8d0b5e9bda1489ae2c12d7a11b1",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__gpt-6.2-terra__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T08:50:13.196Z",
+      "manifestSha256": "4af81b34dda1a13e24e6b257149600bdae16a24c232c79446f50559b6931805d",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__haiku-5.5__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:44:57.397Z",
+      "manifestSha256": "8de302e03e43fd3e9db304e88ff24e9d456a0b3511eaf31f1978d47d430d2a0a",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__kimi-3.1__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T08:52:19.737Z",
+      "manifestSha256": "765245f34fcee0d9fea28a6023c990788af3f05ce3d9aee747d792f33d9c544d",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__opus-5.5__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "opus-5.5",
+      "recordedAt": "2026-12-03T19:46:26.843Z",
+      "manifestSha256": "b2f042c59b7c2e5424e23a247f38ce5f2855325dc4ab1b959ce324fdf72f7bc1",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__sonnet-5.5__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "sonnet-5.5",
+      "recordedAt": "2026-12-03T19:46:08.559Z",
+      "manifestSha256": "ef14cfc651a7cb7119bea0af4a3cf7881b8f683301e86dc49948b50215b0c500",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-async__zai-glm-5.4__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-async",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-03T19:50:31.659Z",
+      "manifestSha256": "4daabc16e28a31c57ab0238b6cea2f32df83244d9b9d33c99efb9bbfceebe355",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__deepseek-v4.1-flash__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-03T19:44:50.817Z",
+      "manifestSha256": "0357c18392e16490e1c18b7656773965dbff5d302a608a3691fa8095d553f485",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__gemini-4-argon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:06:03.333Z",
+      "manifestSha256": "151bfef7c0992c87cce9152dcaaee6fb87b3dcd02794c1c851bcf480204b451c",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__gemini-4-neon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:02:39.548Z",
+      "manifestSha256": "d139bcf804fee3244da6cbc5addfe4d16fab705b73142acda28cd3f75ae508e3",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__gpt-6.2-astra__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-03T19:43:57.521Z",
+      "manifestSha256": "372acee9a3bee71c298fb387efe98aa5b11639a8680cb91632c2d880a129a8e5",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__gpt-6.2-sol__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-03T19:43:44.673Z",
+      "manifestSha256": "2808e5180e703a8242e2ef458a54f6c5ffdb276d94b7561bac1c086deef681e5",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__gpt-6.2-terra__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T08:48:21.170Z",
+      "manifestSha256": "153424716dc6084ca2a243ede33cadfceb10665f66bf7ee2caef56bfdb3fc0cd",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__haiku-5.5__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:41:13.969Z",
+      "manifestSha256": "19aec30095354d064fb42f4f1d6e1586af3ad79be0b25ec774b39035d6cb79a9",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__kimi-3.1__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T10:12:12.410Z",
+      "manifestSha256": "747888e04d71f8d19e366435c986b344fe49708c40a3497559eb903fd8d70ba2",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__opus-5.5__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "opus-5.5",
+      "recordedAt": "2026-12-03T19:43:02.064Z",
+      "manifestSha256": "3c4c2071b69be8b922f0a7a5af4191c10d6037ca0ba54e7bc3fa7ce97fe3991d",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__sonnet-5.5__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "sonnet-5.5",
+      "recordedAt": "2026-12-03T19:42:40.715Z",
+      "manifestSha256": "a9b204a79a454f6631f30418188c3b50521e15c4fe993e8af947408cc2e71727",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-python-sync__zai-glm-5.4__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-python-sync",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-03T19:45:36.103Z",
+      "manifestSha256": "8a11c84563669aa69ca58457acbef1502a8e4d3a905d3bc0e5caa280cf524016",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__deepseek-v4.1-flash__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-03T19:42:29.281Z",
+      "manifestSha256": "9187dfc125c70548e55e214fe79748b4014fbe9c643466025590a2374c92c578",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:03:24.449Z",
+      "manifestSha256": "8e4e58af70edcb172766b82e758ddf1575a10b946f8c975b0d51a6e6d8688b7b",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:02:20.033Z",
+      "manifestSha256": "7996ee21220e0e35bafe0dda7bacb3c15d33ccd9cfcfb675dfcda8527f03b871",
+      "files": 6
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__gpt-6.2-astra__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-03T19:40:16.327Z",
+      "manifestSha256": "4d00a6b3fb1243e91654aa44d009c05fc1f60d9826eb45f3eb39ddd55c1226cf",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-03T19:39:42.066Z",
+      "manifestSha256": "db67e9eba09419fa84b4146f330ac2cc96f259b5bf7fa7403989d878a2087044",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__gpt-6.2-terra__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T08:48:12.007Z",
+      "manifestSha256": "9977003ebadaed028b59b9a309173fae0813c6aa07694ae8ef112bd26b2e9a15",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:39:44.698Z",
+      "manifestSha256": "4b81c0370bdaeb65b7951fb05123d60650b5ee02f73f99943e2fbd408047c94c",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__kimi-3.1__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T08:49:31.737Z",
+      "manifestSha256": "278eb5504302db0bf71b79e5b669fc455a5ec16da235185840e2a6619b53eb37",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__opus-5.5__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "opus-5.5",
+      "recordedAt": "2026-12-03T19:39:29.878Z",
+      "manifestSha256": "c931904cf0eb004fce94b6a10326dc2128e0c4874ddb46d8a914ee5c6b106476",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__sonnet-5.5__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "sonnet-5.5",
+      "recordedAt": "2026-12-03T19:39:49.720Z",
+      "manifestSha256": "ecf847493d5c544f82613c339ea7bb6fba10aba3a70f6c106142e21f3d2a66b7",
+      "files": 5
+    },
+    {
+      "rowId": "migration-decision__staging__sdk-typescript__zai-glm-5.4__t1",
+      "caseId": "migration-decision",
+      "caseSourceHash": "58abcfa801014e62",
+      "surface": "sdk-typescript",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-03T19:41:43.164Z",
+      "manifestSha256": "6d3b34b39cc96a4788a7fabd5997c4172bb797e60cb73b12d3e3b2b8eed0656d",
+      "files": 4
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__deepseek-v4.1-flash__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-04T03:09:12.421Z",
+      "manifestSha256": "051b2c51b37613d2d8ca88344c7250c8ce841fc60b4de9008bbc8e705ab3e786",
+      "files": 5
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:12:38.620Z",
+      "manifestSha256": "af35afcacb7ba8e427bc1fd463fcb3f2a6917b1a7021a2b731bd6b76de45bcdd",
+      "files": 6
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:12:06.556Z",
+      "manifestSha256": "19b889f5d6f02e32c2f22863bfb97aed3c776a37164219ad0b46915a537f58e4",
+      "files": 6
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__gpt-6.2-astra__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-04T03:09:22.445Z",
+      "manifestSha256": "1e9b500cdc2a94bbc901a4083a51f1530c31fce1d6628c497d7987acb9a5aed5",
+      "files": 5
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__gpt-6.2-sol__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-04T03:08:57.004Z",
+      "manifestSha256": "4152868042d55d21e5485475e8ed68bcb38e9b5508b40d292230259b08aa3729",
+      "files": 5
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__gpt-6.2-terra__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T08:59:28.773Z",
+      "manifestSha256": "008950a70e9985e699b5fdfb776f3b5e45cbea2520aa56be394e447860fc3ee1",
+      "files": 5
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-04T03:08:56.494Z",
+      "manifestSha256": "f09245dac1f9889423bbfd94168d9d99d389e60a36145c25992e8baadb1743a9",
+      "files": 5
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__kimi-3.1__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T08:59:44.069Z",
+      "manifestSha256": "e3a07fd2f4992e97da55ca01ed2832a67b75bfc157760ce43a065bbd68391814",
+      "files": 5
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__opus-5.5__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "opus-5.5",
+      "recordedAt": "2026-12-04T03:08:59.062Z",
+      "manifestSha256": "04f16d21da3645a61b9a9de4b7312d8efccfe62d68dc1b3da355fb2f4489adbe",
+      "files": 5
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__sonnet-5.5__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "sonnet-5.5",
+      "recordedAt": "2026-12-04T03:08:58.291Z",
+      "manifestSha256": "e50938807e28975dcb2c2366c08f5b430e82db23980cf7b3002e4cb5c0ff85a6",
+      "files": 5
+    },
+    {
+      "rowId": "multi-step-read__staging__sdk-typescript__zai-glm-5.4__t1",
+      "caseId": "multi-step-read",
+      "caseSourceHash": "ff9d03a0e9de3ab2",
+      "surface": "sdk-typescript",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-04T03:09:10.286Z",
+      "manifestSha256": "2578e70c3fa6e0ab66ab6c48977fc5b944a38e4600983fcbd99325437603184c",
+      "files": 5
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-03T19:55:57.022Z",
+      "manifestSha256": "fba55eab26bcb1c6d9b5802eeec056f77b07957ffb0248ffcf194de094558c86",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:10:34.919Z",
+      "manifestSha256": "828449cb79ba6d5488d9f508bb53725b904b997ddf74b8f6cf4ac0394f8489d8",
+      "files": 5
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:10:27.475Z",
+      "manifestSha256": "b191633f4b6f4913507cdd7cccff7e5426e8654b645759b71d78b4b43318cc37",
+      "files": 5
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__gpt-6.2-astra__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-03T19:55:13.707Z",
+      "manifestSha256": "a445671989d1026497e2e79ef3d7a01ae8220bdacb477bbf159d8556b5afaca3",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__gpt-6.2-sol__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-03T19:54:59.865Z",
+      "manifestSha256": "ae680ef41bc0fc42bc0fc429aa0ee197c16205eb59c2d7ecdb9b910619ea6d14",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__gpt-6.2-terra__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T08:57:08.297Z",
+      "manifestSha256": "b2173cb9751357c0f0153f1e9521572bdb239acd1da8c0352d4d8bc09c8f199a",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:54:27.949Z",
+      "manifestSha256": "d874c20dfb5dd64e3e8e02d7665e47e5f55761f47302e239ec93c10dbfd68ddb",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__kimi-3.1__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T08:57:57.715Z",
+      "manifestSha256": "26b5255847c28f00d2e885fa6dcab0908f8c6b1fde81b7bcd1ae02ef76d828e8",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__opus-5.5__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "opus-5.5",
+      "recordedAt": "2026-12-03T19:54:47.099Z",
+      "manifestSha256": "f1e30702416562692ef7baa49991bc4af0752be727e72bd53bdc2a9d1d66167e",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__sonnet-5.5__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "sonnet-5.5",
+      "recordedAt": "2026-12-03T19:54:36.420Z",
+      "manifestSha256": "c3b36985ff2e8f850cfe806e820c88072855d9d36d161bee757d15786112e48c",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-restricted-session__staging__sdk-typescript__zai-glm-5.4__t1",
+      "caseId": "named-app-restricted-session",
+      "caseSourceHash": "d43d3fa6cf172782",
+      "surface": "sdk-typescript",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-03T19:56:00.272Z",
+      "manifestSha256": "87ed634a257a513c1e49f8f096c6e732b8878878f32c7400f1b3c1e51f86703a",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__deepseek-v4.1-flash__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-03T19:56:31.924Z",
+      "manifestSha256": "29519b06d856207a05381a588f8d45b6bce0325a9721ff1ec27f9b93a41f9db4",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:10:53.682Z",
+      "manifestSha256": "1102211d986aaf2b3d1db907732ec9d88d59750525d31161afcdaad85f3e4c71",
+      "files": 6
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:10:42.810Z",
+      "manifestSha256": "ed91f45bf1969cefd9f5fa4c8ff3e4669ad35be51caf9ce5869b4afa81b67382",
+      "files": 6
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__gpt-6.2-astra__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-03T19:56:24.300Z",
+      "manifestSha256": "6e87a51258baaebaa6d18717cc28b308a10b2655c082ab6e9acadf1f68b82a54",
+      "files": 5
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__gpt-6.2-sol__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-03T19:56:32.773Z",
+      "manifestSha256": "15daea496dbf40189afd8f40fb17fa88c854106c51825fdb0ec40e3421f06630",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__gpt-6.2-terra__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T08:58:11.407Z",
+      "manifestSha256": "292e303d23683ebc1ed25216b57348fec62ca0b2a925598a066d1cdb08a39663",
+      "files": 5
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:56:02.807Z",
+      "manifestSha256": "03e335ba89d911c8fa5403e40a5b47b60a48062a98e420747912d6239c2d8c39",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__kimi-3.1__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T08:58:26.641Z",
+      "manifestSha256": "ba09420cc0d3e13dfdfb4d8e027afd89164337eccb0e3dbaf14eba1b42a4141d",
+      "files": 5
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__opus-5.5__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "opus-5.5",
+      "recordedAt": "2026-12-03T19:56:14.429Z",
+      "manifestSha256": "72dd407e830e2c4c61c19be199263c967ac036276afbfbac97e84024fbf67a6e",
+      "files": 4
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__sonnet-5.5__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "sonnet-5.5",
+      "recordedAt": "2026-12-03T19:56:13.370Z",
+      "manifestSha256": "1fcdd04e6b82db81e2b08ce1f09d0c8b188aefe17192e2b3acd080799b172bcb",
+      "files": 5
+    },
+    {
+      "rowId": "named-app-search-disabled__staging__sdk-typescript__zai-glm-5.4__t1",
+      "caseId": "named-app-search-disabled",
+      "caseSourceHash": "7fd2a2883a68b0ff",
+      "surface": "sdk-typescript",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-03T19:56:40.650Z",
+      "manifestSha256": "459de5ac834d857fd261e77083371799af5d66b877cf9dc1e320ddd529983d40",
+      "files": 4
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-03T19:57:21.484Z",
+      "manifestSha256": "6d56a49fd8d868ad59f9acd088002a677e05b0253c0b2a02a36c0448ce06ef87",
+      "files": 4
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:11:27.464Z",
+      "manifestSha256": "ce57e708c6945b8b737a7656ddadacdb83c1784fa5c7af0e0ffdcb6b16ce19fd",
+      "files": 5
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:11:12.958Z",
+      "manifestSha256": "ffd3fcd3b79595eeace229b2699dec812c291dd2c66b5c2c8638ea82bb197df7",
+      "files": 5
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-03T19:57:20.811Z",
+      "manifestSha256": "d8fec41162db495ee2a055c08698f8cff630c57de7f23272004a3652dd64d895",
+      "files": 4
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-03T19:57:17.232Z",
+      "manifestSha256": "76883699e8a2943b2cf436a4d337d3fb640a8fca7b8e473205c27d67be9b3b82",
+      "files": 4
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__gpt-6.2-terra__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T08:58:49.517Z",
+      "manifestSha256": "ffb0f5cf24d83f32a135b947f3fd7c884e5d242fe6a0332a33d9430b5576575f",
+      "files": 4
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:57:07.597Z",
+      "manifestSha256": "0d75b15d1e1af58696da5c8c8ca59bec0ede22b3a76880c4adb1d62aa8211c97",
+      "files": 4
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__kimi-3.1__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T08:59:04.910Z",
+      "manifestSha256": "298c96a8d560c6ff44365903af3c496d960ef1ae43ff55d26731c014a9224321",
+      "files": 4
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__opus-5.5__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "opus-5.5",
+      "recordedAt": "2026-12-03T19:57:12.729Z",
+      "manifestSha256": "f44c1153fbcc0c5db05b2be3eebd832f4e528e7c3f0f807cf8fce80539fba018",
+      "files": 4
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__sonnet-5.5__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "sonnet-5.5",
+      "recordedAt": "2026-12-03T19:57:10.074Z",
+      "manifestSha256": "98bcc070e7c20e610750a157d6ae1ee6e480fd59cf120e7a9c446d606ecb7904",
+      "files": 4
+    },
+    {
+      "rowId": "named-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1",
+      "caseId": "named-capability-lei",
+      "caseSourceHash": "39161a8ce25ff30a",
+      "surface": "sdk-typescript",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-03T19:57:26.717Z",
+      "manifestSha256": "9ece43a050874cbd6ea720074defaba986a604115d905270a26773f078497c4c",
+      "files": 4
+    },
+    {
+      "rowId": "seed-cloudflare-guide__staging__sdk-python-async__haiku-5.5__t1",
+      "caseId": "seed-cloudflare-guide",
+      "caseSourceHash": "127f62940aae5dfa",
+      "surface": "sdk-python-async",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:59:24.928Z",
+      "manifestSha256": "29f5e67c2ceaf1385836a61277e5f599a16742b9ef4e0dc78ff84d9e1ba5c6c4",
+      "files": 4
+    },
+    {
+      "rowId": "seed-cloudflare-guide__staging__sdk-python-async__no-model__t1",
+      "caseId": "seed-cloudflare-guide",
+      "caseSourceHash": "127f62940aae5dfa",
+      "surface": "sdk-python-async",
+      "model": null,
+      "recordedAt": "2026-12-03T19:38:34.125Z",
+      "manifestSha256": "b38fc09b3bd3867fe10423bfb1f5008c0e4ea912c8afe4147ec15707c526ea2d",
+      "files": 3
+    },
+    {
+      "rowId": "seed-cloudflare-guide__staging__sdk-python-sync__haiku-5.5__t1",
+      "caseId": "seed-cloudflare-guide",
+      "caseSourceHash": "127f62940aae5dfa",
+      "surface": "sdk-python-sync",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:59:16.090Z",
+      "manifestSha256": "3eab5bce7b772846a1cbba55b634ff979256b60098811eff54a2f1969e28ecd2",
+      "files": 4
+    },
+    {
+      "rowId": "seed-cloudflare-guide__staging__sdk-python-sync__no-model__t1",
+      "caseId": "seed-cloudflare-guide",
+      "caseSourceHash": "127f62940aae5dfa",
+      "surface": "sdk-python-sync",
+      "model": null,
+      "recordedAt": "2026-12-03T19:38:32.444Z",
+      "manifestSha256": "290dadb2a572f28aa84600b813687c19f6e10c65f6478af78d8954373badb224",
+      "files": 3
+    },
+    {
+      "rowId": "seed-cloudflare-guide__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "seed-cloudflare-guide",
+      "caseSourceHash": "127f62940aae5dfa",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:59:14.410Z",
+      "manifestSha256": "4453e81d5359b50f6b4d9d62d3abe5d2e82dc6017e432054a47f0d5abcd1add6",
+      "files": 4
+    },
+    {
+      "rowId": "seed-cloudflare-guide__staging__sdk-typescript__no-model__t1",
+      "caseId": "seed-cloudflare-guide",
+      "caseSourceHash": "127f62940aae5dfa",
+      "surface": "sdk-typescript",
+      "model": null,
+      "recordedAt": "2026-12-03T19:38:28.772Z",
+      "manifestSha256": "9e508454433df0c591081233534f6e948cc73c0384c0a551b1fa5088c86b2b5e",
+      "files": 3
+    },
+    {
+      "rowId": "seed-gleif-apple__staging__sdk-python-async__haiku-5.5__t1",
+      "caseId": "seed-gleif-apple",
+      "caseSourceHash": "3e2cdb878fb4b447",
+      "surface": "sdk-python-async",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:59:06.046Z",
+      "manifestSha256": "8288cb27ce18a28077c28196bd1df5805365f8615a33568b83b00588d86568fc",
+      "files": 4
+    },
+    {
+      "rowId": "seed-gleif-apple__staging__sdk-python-async__no-model__t1",
+      "caseId": "seed-gleif-apple",
+      "caseSourceHash": "3e2cdb878fb4b447",
+      "surface": "sdk-python-async",
+      "model": null,
+      "recordedAt": "2026-12-03T19:38:27.194Z",
+      "manifestSha256": "2a59c8132b9a19c6c149063fadb69e778467a487bfb189a7f97f2a33243fadd5",
+      "files": 3
+    },
+    {
+      "rowId": "seed-gleif-apple__staging__sdk-python-sync__haiku-5.5__t1",
+      "caseId": "seed-gleif-apple",
+      "caseSourceHash": "3e2cdb878fb4b447",
+      "surface": "sdk-python-sync",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:59:01.229Z",
+      "manifestSha256": "60ae39ccd838d5d4b763b7245e27b911d17c13c7241d417a89ee104fd645ff8d",
+      "files": 4
+    },
+    {
+      "rowId": "seed-gleif-apple__staging__sdk-python-sync__no-model__t1",
+      "caseId": "seed-gleif-apple",
+      "caseSourceHash": "3e2cdb878fb4b447",
+      "surface": "sdk-python-sync",
+      "model": null,
+      "recordedAt": "2026-12-03T19:38:26.155Z",
+      "manifestSha256": "ab8e37556017abb7844b33e044f748e20f877746ee10fbf041879b01c97bc461",
+      "files": 3
+    },
+    {
+      "rowId": "seed-gleif-apple__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "seed-gleif-apple",
+      "caseSourceHash": "3e2cdb878fb4b447",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:58:54.083Z",
+      "manifestSha256": "26236252fe161621a33539b21dc476035fbb884257e403d0c06582204ab6d5e5",
+      "files": 4
+    },
+    {
+      "rowId": "seed-gleif-apple__staging__sdk-typescript__no-model__t1",
+      "caseId": "seed-gleif-apple",
+      "caseSourceHash": "3e2cdb878fb4b447",
+      "surface": "sdk-typescript",
+      "model": null,
+      "recordedAt": "2026-12-03T19:38:20.604Z",
+      "manifestSha256": "61258b9214a7e1644c8e1d8ec4b3999d8ce62ead81590393a7df0aa5a3f98d1c",
+      "files": 3
+    },
+    {
+      "rowId": "seed-hn-8863__staging__sdk-python-async__haiku-5.5__t1",
+      "caseId": "seed-hn-8863",
+      "caseSourceHash": "9083dc872d0d5139",
+      "surface": "sdk-python-async",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:58:56.747Z",
+      "manifestSha256": "fdc7bb2a50173464dca57f0f773b263dcca93cfec6144d2449332a6c09bdfeb3",
+      "files": 4
+    },
+    {
+      "rowId": "seed-hn-8863__staging__sdk-python-async__no-model__t1",
+      "caseId": "seed-hn-8863",
+      "caseSourceHash": "9083dc872d0d5139",
+      "surface": "sdk-python-async",
+      "model": null,
+      "recordedAt": "2026-12-03T19:38:23.421Z",
+      "manifestSha256": "2c01625a45029efc5c1ffba01eafaa34470ecc9fd116d14c6cafc84bac34acfa",
+      "files": 3
+    },
+    {
+      "rowId": "seed-hn-8863__staging__sdk-python-sync__haiku-5.5__t1",
+      "caseId": "seed-hn-8863",
+      "caseSourceHash": "9083dc872d0d5139",
+      "surface": "sdk-python-sync",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:58:48.379Z",
+      "manifestSha256": "eb858d95e70fc181755dfbcdcb052bc40fb70044ed874dcebf743a3ca6ebe32d",
+      "files": 4
+    },
+    {
+      "rowId": "seed-hn-8863__staging__sdk-python-sync__no-model__t1",
+      "caseId": "seed-hn-8863",
+      "caseSourceHash": "9083dc872d0d5139",
+      "surface": "sdk-python-sync",
+      "model": null,
+      "recordedAt": "2026-12-03T19:38:25.386Z",
+      "manifestSha256": "779667d945e3bee56ef97e3f86f6d94234cfaacf9b3f50e569cb21a2a3e4fae3",
+      "files": 3
+    },
+    {
+      "rowId": "seed-hn-8863__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "seed-hn-8863",
+      "caseSourceHash": "9083dc872d0d5139",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:58:44.687Z",
+      "manifestSha256": "13ed5cac48c8a2f55467a500c5d7f21d15ff2a86c00482f2d699cb3ade0aea24",
+      "files": 4
+    },
+    {
+      "rowId": "seed-hn-8863__staging__sdk-typescript__no-model__t1",
+      "caseId": "seed-hn-8863",
+      "caseSourceHash": "9083dc872d0d5139",
+      "surface": "sdk-typescript",
+      "model": null,
+      "recordedAt": "2026-12-03T19:38:17.292Z",
+      "manifestSha256": "ca79c05660bfe38ec8b8fde4fa340068c2f07f46011cd77ddb50afecd4ef27b2",
+      "files": 3
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__deepseek-v4.1-flash__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "deepseek-v4.1-flash",
+      "recordedAt": "2026-12-03T19:57:02.127Z",
+      "manifestSha256": "1f7f21b6fdd3ff2db85037643f2d13ae14039ff34772ebc987e72a5035cf8cae",
+      "files": 4
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__gemini-4-argon__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-argon",
+      "recordedAt": "2026-12-04T11:11:12.480Z",
+      "manifestSha256": "23951a65764056022febdb00730cf3b3350c82a7ed0586f8d0318c3d734c53a7",
+      "files": 5
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__gemini-4-neon__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "gemini-4-neon",
+      "recordedAt": "2026-12-04T11:11:02.514Z",
+      "manifestSha256": "c3053d325453b3d026ab446befeb32e8c4c77fb57a641d037f39c7ce47db522f",
+      "files": 5
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-astra__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-astra",
+      "recordedAt": "2026-12-03T19:57:01.024Z",
+      "manifestSha256": "9a734b59afbd2c0ead07cafd219f925bf89f1fd6ee80a3e6c8268d28e9cfb751",
+      "files": 4
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-sol__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-sol",
+      "recordedAt": "2026-12-03T19:56:51.523Z",
+      "manifestSha256": "cc6557715719662108eb05b8f364917c989d3702d4305ff6f0fcd684b32d3fab",
+      "files": 4
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__gpt-6.2-terra__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "gpt-6.2-terra",
+      "recordedAt": "2026-12-04T08:58:40.379Z",
+      "manifestSha256": "e21600191bbd990e5daf0d94c7ab7b4ac223dded24bd4e619a11705767d4ead5",
+      "files": 4
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__haiku-5.5__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "haiku-5.5",
+      "recordedAt": "2026-12-03T19:56:41.238Z",
+      "manifestSha256": "e81e5d2a7449c70501b91a125f696202b04d72fe5a0994c5997b0e4073310e14",
+      "files": 4
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__kimi-3.1__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "kimi-3.1",
+      "recordedAt": "2026-12-04T08:58:50.538Z",
+      "manifestSha256": "3a3b1a1dbec853a2a3da3af12d0108f71ae09221c0b49e06f603d6a6c3b88d67",
+      "files": 4
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__opus-5.5__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "opus-5.5",
+      "recordedAt": "2026-12-03T19:56:51.962Z",
+      "manifestSha256": "56db29d21ae89595c478e60af49f8bfd529d1e1cf5696f672a2da0c7a79e3201",
+      "files": 4
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__sonnet-5.5__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "sonnet-5.5",
+      "recordedAt": "2026-12-03T19:56:48.039Z",
+      "manifestSha256": "9eb5455b0b3b4e93353590108c2d65309fa507ab75c74053eb717d54ec0262e4",
+      "files": 4
+    },
+    {
+      "rowId": "unnamed-capability-lei__staging__sdk-typescript__zai-glm-5.4__t1",
+      "caseId": "unnamed-capability-lei",
+      "caseSourceHash": "6ea1064b60f8afbe",
+      "surface": "sdk-typescript",
+      "model": "zai-glm-5.4",
+      "recordedAt": "2026-12-03T19:57:00.483Z",
+      "manifestSha256": "286ab2ff499a580ef3d63c277bbcebbaaedd97c7769a8aeac3a59026f0aa4de8",
+      "files": 4
+    }
+  ]
+}
