@@ -3918,6 +3918,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -4014,7 +4015,7 @@
                     "properties": {
                       "from": {
                         "type": "number",
-                        "description": "Start time in epoch milliseconds"
+                        "description": "Start time in epoch milliseconds. Composio cloud keeps logs for one year, so an earlier `from` returns nothing older."
                       },
                       "to": {
                         "type": "number",
@@ -4025,6 +4026,15 @@
                       "from",
                       "to"
                     ]
+                  },
+                  "order_direction": {
+                    "type": "string",
+                    "enum": [
+                      "asc",
+                      "desc"
+                    ],
+                    "default": "desc",
+                    "description": "Order by when each log was written: `desc` newest first, `asc` oldest first. An `asc` first page, the one sent without a `cursor`, needs `time_range`, so the list knows where to start. A cursor is valid only with the order it was issued under."
                   }
                 }
               }
@@ -23498,7 +23508,7 @@
             }
           },
           "403": {
-            "description": "Forbidden. The org API key's owner is not an org admin, or Zero Data Retention requires a paid plan.",
+            "description": "Forbidden. The org API key's owner is not an org admin, or the organization's plan does not include a requested paid feature: Zero Data Retention or an auth screen theme.",
             "content": {
               "application/json": {
                 "schema": {
