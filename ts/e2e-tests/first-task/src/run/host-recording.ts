@@ -83,6 +83,7 @@ import { runHostRow, type HostCellInput } from './host-cell';
 import { settleRecordingWith } from './record';
 import {
   indexStateProblem,
+  hostPlatformBlock,
   noRecordingBlock,
   promptRevisionDigestOf,
   REPRODUCED_ARTIFACT,
@@ -502,6 +503,10 @@ export const replayHostRow = (
     if (indexed.success !== 'ok') {
       return staleRow(cell, rowContext, [indexStateProblem(cell.rowId, indexed.success)]);
     }
+    // A committed bundle that cannot replay on this OS; one that was never recorded is reported
+    // as such above, wherever the replay runs.
+    const platformBlock = hostPlatformBlock(cell);
+    if (platformBlock !== null) return blockedRow(cell, rowContext, platformBlock);
     const read = yield* Effect.result(readBundle(context.fixturesRoot, cell.rowId));
     if (Result.isFailure(read)) {
       const error = read.failure;
