@@ -20,6 +20,21 @@ import { batchProblems, committedBundleRowIds, reproducesLiveFailure } from '../
 import { committedFixtures, committedRowIds, readJson, replayRow } from './run-support';
 
 const rowIds = committedRowIds();
+/**
+ * A host bundle replays a real agent CLI and can take minutes, so this file replays one per
+ * host (the first CLI case by row ID). The replay workflow's batch step replays every bundle,
+ * host rows included, and fails on any that does not reproduce its verdict.
+ */
+const hostOf = (rowId: string): string | null => /__host-([a-z]+)-/.exec(rowId)?.[1] ?? null;
+const cliFirst = (rowId: string): number => (rowId.startsWith('cli-') ? 0 : 1);
+const replayedHere = rowIds.filter(
+  (rowId, _, all) =>
+    hostOf(rowId) === null ||
+    rowId ===
+      all
+        .filter(other => hostOf(other) === hostOf(rowId))
+        .sort((a, b) => cliFirst(a) - cliFirst(b) || a.localeCompare(b))[0]
+);
 const credentialNames = [
   firstTaskConfig.environment.projectKeyEnv,
   firstTaskConfig.environment.userKeyEnv,
@@ -57,7 +72,7 @@ describe('committed replay bundles', () => {
     expect(judged.length).toBeGreaterThan(0);
   });
 
-  for (const rowId of rowIds) {
+  for (const rowId of replayedHere) {
     test(`${rowId} replays to its last live verdict with every turn used once`, async () => {
       // A replay must not depend on a key; none is given to it even when the shell has one.
       const saved = credentialNames.map(name => [name, process.env[name]] as const);
@@ -98,7 +113,7 @@ describe('committed replay bundles', () => {
       if (row.surface.kind === 'sdk') expect(row.cost.amount).toBe(row.model === null ? 0 : null);
       else expect(row.cost).toMatchObject({ amount: null, basis: 'none' });
       expect(row.traceRef).not.toBeNull();
-    }, 180_000);
+    }, 420_000);
   }
 });
 
