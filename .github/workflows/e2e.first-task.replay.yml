@@ -98,7 +98,7 @@ jobs:
   replay:
     name: Replay committed bundles
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: ts/e2e-tests/first-task
@@ -145,8 +145,8 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun test
 
-      # One row per planned cell. A cell without a bundle is a blocked row (no-recording),
-      # and so is a host cell (replay-not-implemented: its agent reaches the live web itself). The step fails on a
+      # One row per planned cell. A cell without a bundle is a blocked row (no-recording); a
+      # host bundle replays the pinned agent CLI against its recordings. The step fails on a
       # stale or not-run row, on a blocked row that fixtures/index.json lists a bundle for,
       # when no row was executed, and on a failed row, unless its bundle records a failed
       # live verdict and the replay failed on the same checks: that row stays failed in the
