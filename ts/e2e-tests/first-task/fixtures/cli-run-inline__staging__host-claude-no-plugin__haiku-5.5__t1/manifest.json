@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "rowId": "cli-run-inline__staging__host-claude-no-plugin__haiku-5.5__t1",
+  "case": {
+    "id": "cli-run-inline",
+    "sourceHash": "a05890ef4264470c"
+  },
+  "model": {
+    "label": "haiku-5.5",
+    "advertisedId": "claude-haiku-5-5",
+    "observedId": "claude-haiku-5-5"
+  },
+  "surface": {
+    "kind": "host",
+    "host": "claude",
+    "condition": "no-plugin"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": "2.1.335",
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T23:15:36.959Z",
+  "provenance": {
+    "batchId": "2026-12-05-live-hosts-rec",
+    "repoSha": "9add492ef9107ed3de162c1b49b05b068e8ba761",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "failed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "failedChecks": [
+          "named-the-tool",
+          "returned-the-result"
+        ]
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": false
+  },
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2",
+      "llm/recording.json#3"
+    ],
+    "backend": [
+      "backend#000",
+      "backend#001"
+    ],
+    "judge": [],
+    "dashboard": []
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "ca4975345d49bbe40da6bc2b1a0b643f39a6cafbfe8d67c87bf3d0c1017529c6",
+      "bytes": 1548
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "b741f6e03a51b9541bd192be17e11c75e60d6a672440c0db130a711d46e0c38d",
+      "bytes": 292
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "26d361f7e452c364a729dc9ecce42abee0753aeb905ed1f064da6ee97164d982",
+      "bytes": 5709
+    },
+    {
+      "path": "trace.json",
+      "sha256": "435bee6f2d37de96f12dc2ce12d562b641110c18009565412ffa01796803f30c",
+      "bytes": 10225
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "e050c5171028fbe603d5b9a681f031c59f20ab3011d20e1d50075aafa51d7027",
+      "bytes": 1917
+    }
+  ]
+}
