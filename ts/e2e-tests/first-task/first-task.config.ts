@@ -398,5 +398,12 @@ export default defineConfig({
     fixturesDir: 'fixtures',
     /** A bundle older than this is reported stale even when every hash still matches. */
     maxAgeDays: 21,
+    /**
+     * The OS host bundles are recorded and replayed on. A host cell's PATH includes the system
+     * directories, whose tools differ by OS (Ubuntu has `jq` in /usr/bin, macOS does not), and
+     * agents and plugin hooks act on what they find there. A host bundle replayed on another OS
+     * is blocked, not failed.
+     */
+    hostPlatform: 'darwin',
   },
 });

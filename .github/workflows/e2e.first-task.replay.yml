@@ -145,8 +145,9 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun test
 
-      # One row per planned cell. A cell without a bundle is a blocked row (no-recording); a
-      # host bundle replays the pinned agent CLI against its recordings. The step fails on a
+      # One row per planned cell. A cell without a bundle is a blocked row (no-recording). Host
+      # bundles are recorded on macOS, so on this Linux runner host rows are blocked
+      # (replay-platform-mismatch) and do not fail the step. The step fails on a
       # stale or not-run row, on a blocked row that fixtures/index.json lists a bundle for,
       # when no row was executed, and on a failed row, unless its bundle records a failed
       # live verdict and the replay failed on the same checks: that row stays failed in the

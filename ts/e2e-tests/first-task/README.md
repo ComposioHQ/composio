@@ -721,28 +721,29 @@ recording.
 
 A `blocked` row always names one of these reasons, with a detail and the evidence for it.
 
-| Reason                         | Meaning                                                                             |
-| ------------------------------ | ----------------------------------------------------------------------------------- |
-| `missing-credential`           | A key the cell needs is not in the environment. The detail names the key.           |
-| `model-not-listed`             | The config marks the model as absent from its provider's catalog.                   |
-| `model-ambiguous`              | More than one catalog entry could be the model, and the config does not choose one. |
-| `model-unavailable`            | The provider rejected the model, or the host could not select it.                   |
-| `model-silent-fallback`        | The provider or host answered with a different model than the one requested.        |
-| `provider-timeout`             | The provider did not answer within the configured timeout.                          |
-| `provider-rate-limited`        | The provider kept answering with a rate limit through the configured retries.       |
-| `provider-error`               | The provider kept answering with a server error through the configured retries.     |
-| `cell-timeout`                 | The cell ran longer than `budget.cellWallTimeSeconds` and was cut off.              |
-| `host-not-installed`           | The host CLI is missing and could not be installed.                                 |
-| `host-version-mismatch`        | The host CLI reports a version other than the configured one.                       |
-| `host-cannot-run-unattended`   | The host could not run without a person, or its output could not be parsed.         |
-| `condition-not-established`    | The host session did not show the plugin state that the cell's condition requires.  |
-| `environment-unreachable`      | The backend did not answer as the configured origin, or setup against it failed.    |
-| `tool-catalog-missing`         | A toolkit or tool the cases depend on is not in the catalog.                        |
-| `reference-changed`            | An official page a case is graded against no longer states what the case expects.   |
-| `budget-exhausted`             | The batch budget was spent before the cell started.                                 |
-| `replay-transport-unsupported` | The model uses the Gemini wire format, whose recordings cannot be replayed.         |
-| `replay-not-implemented`       | Earlier batches only: a host cell, before host cells could be replayed.             |
-| `no-recording`                 | Replay mode found no bundle for the row.                                            |
+| Reason                         | Meaning                                                                                                            |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `missing-credential`           | A key the cell needs is not in the environment. The detail names the key.                                          |
+| `model-not-listed`             | The config marks the model as absent from its provider's catalog.                                                  |
+| `model-ambiguous`              | More than one catalog entry could be the model, and the config does not choose one.                                |
+| `model-unavailable`            | The provider rejected the model, or the host could not select it.                                                  |
+| `model-silent-fallback`        | The provider or host answered with a different model than the one requested.                                       |
+| `provider-timeout`             | The provider did not answer within the configured timeout.                                                         |
+| `provider-rate-limited`        | The provider kept answering with a rate limit through the configured retries.                                      |
+| `provider-error`               | The provider kept answering with a server error through the configured retries.                                    |
+| `cell-timeout`                 | The cell ran longer than `budget.cellWallTimeSeconds` and was cut off.                                             |
+| `host-not-installed`           | The host CLI is missing and could not be installed.                                                                |
+| `host-version-mismatch`        | The host CLI reports a version other than the configured one.                                                      |
+| `host-cannot-run-unattended`   | The host could not run without a person, or its output could not be parsed.                                        |
+| `condition-not-established`    | The host session did not show the plugin state that the cell's condition requires.                                 |
+| `environment-unreachable`      | The backend did not answer as the configured origin, or setup against it failed.                                   |
+| `tool-catalog-missing`         | A toolkit or tool the cases depend on is not in the catalog.                                                       |
+| `reference-changed`            | An official page a case is graded against no longer states what the case expects.                                  |
+| `budget-exhausted`             | The batch budget was spent before the cell started.                                                                |
+| `replay-transport-unsupported` | The model uses the Gemini wire format, whose recordings cannot be replayed.                                        |
+| `replay-not-implemented`       | Earlier batches only: a host cell, before host cells could be replayed.                                            |
+| `replay-platform-mismatch`     | A host cell replayed on an OS other than `recording.hostPlatform`: the system tools on a cell's PATH differ by OS. |
+| `no-recording`                 | Replay mode found no bundle for the row.                                                                           |
 
 A failure of Composio's own published setup on a host is not a block. A failed installer,
 binary, version check, checksum, or plugin setup gives a `failed` row at the funnel's setup

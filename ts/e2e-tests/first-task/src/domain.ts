@@ -175,6 +175,7 @@ export const BlockReason = Schema.Literals([
   'budget-exhausted',
   'replay-transport-unsupported',
   'replay-not-implemented',
+  'replay-platform-mismatch',
   'reference-changed',
   'no-recording',
 ]);
