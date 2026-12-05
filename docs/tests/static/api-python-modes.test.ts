@@ -15,7 +15,7 @@ print(response.text)`;
   const async = asyncPythonRequest(sync);
   const payload = sync.slice(sync.indexOf('body = '), sync.indexOf('response = '));
   expect(async).toContain(payload);
-  expect(async).toContain('async with httpx.AsyncClient(timeout=None, follow_redirects=True) as client:');
+  expect(async).toContain('async with httpx.AsyncClient() as client:');
   expect(async).toContain('response = await client.request("POST", url, content = body, headers = {');
   expect(async).toContain('"x-api-key": "test-key"');
   expect(async).toContain('asyncio.run(main())');
