@@ -59,8 +59,8 @@
   ],
   "license": "ISC",
   "devDependencies": {
-    "@ai-sdk/provider-utils": "^5.0.85",
-    "@langchain/core": "^1.5.1",
+    "@ai-sdk/provider-utils": "^5.0.88",
+    "@langchain/core": "^1.5.2",
     "@types/json-schema": "^7.0.15",
     "@types/node": "^26.6.11",
     "ajv": "^8.20.0",
@@ -75,7 +75,7 @@
     "zod": ">=4.1.13 <5"
   },
   "dependencies": {
-    "@cfworker/json-schema": "^4.1.7",
+    "@cfworker/json-schema": "^4.1.8",
     "dequal": "^2.0.3",
     "re2js": "^2.10.0"
   }
