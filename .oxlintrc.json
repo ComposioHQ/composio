@@ -54,6 +54,9 @@
     "unicorn/no-useless-fallback-in-spread": "off",
     "unicorn/no-thenable": "off",
     "unicorn/no-empty-file": "off",
+    // New in oxlint 1.96. Type tests mark compile-time-only bindings as used
+    // with `void binding;`, which this rule reports.
+    "typescript/no-meaningless-void-operator": "off",
     "no-restricted-globals": ["error", "Buffer"],
     "no-restricted-imports": [
       "error",
