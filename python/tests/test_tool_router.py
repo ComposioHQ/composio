@@ -3119,6 +3119,32 @@ class TestSessionHooks:
 
         assert requests == []
 
+    def test_update_sends_null_session_config_id_to_unlink(self):
+        client, requests = _transport_client(
+            auth=ProjectAuth("ak_test"), base_url="https://backend.composio.dev"
+        )
+        session = _created_session(client)
+
+        session.update(experimental={"session_config_id": None})
+
+        body = json.loads(requests[-1].content)
+        assert body["experimental"] == {"session_config_id": None}
+
+    def test_update_sends_toolkits_next_to_session_config_id(self):
+        client, requests = _transport_client(
+            auth=ProjectAuth("ak_test"), base_url="https://backend.composio.dev"
+        )
+        session = _created_session(client)
+
+        session.update(
+            toolkits={"disable": ["gmail"]},
+            experimental={"session_config_id": "sc_1"},
+        )
+
+        body = json.loads(requests[-1].content)
+        assert body["toolkits"] == {"disable": ["gmail"]}
+        assert body["experimental"] == {"session_config_id": "sc_1"}
+
     def test_create_rejects_hooks_with_session_config_id(
         self, tool_router, mock_client
     ):

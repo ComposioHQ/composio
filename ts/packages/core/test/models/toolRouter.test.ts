@@ -2067,50 +2067,73 @@ describe('ToolRouter', () => {
       // through `unknown`.
       const createUnchecked = (config: Record<string, unknown>) =>
         toolRouter.create(userId, config as unknown as ToolRouterCreateSessionConfig);
-      const customTool = { slug: 'MY_TOOL' };
-      const customToolkit = { slug: 'MY_TOOLKIT', tools: [] };
 
-      it.each([
-        ['toolkits', { toolkits: ['github'] }],
-        ['toolkits', { toolkits: { disable: ['x'] } }],
-        ['tools', { tools: { github: ['GITHUB_GET_REPO'] } }],
-        ['tags', { tags: ['readOnlyHint'] }],
-        ['experimental.localTools', { experimental: { localTools: [customTool] } }],
-        ['experimental.localToolkits', { experimental: { localToolkits: [customToolkit] } }],
-        ['experimental.customTools', { experimental: { customTools: [customTool] } }],
-        ['experimental.customToolkits', { experimental: { customToolkits: [customToolkit] } }],
-        ['toolkits', { toolkits: [] }],
-        ['experimental.localTools', { experimental: { localTools: [] } }],
-        ['experimental.customTools', { experimental: { customTools: [] } }],
-      ])(
-        'rejects sessionConfigId combined with %s (%j) without calling the API',
-        async (field, inline) => {
-          const inlineExperimental = (inline as { experimental?: object }).experimental;
-          const error = await createUnchecked({
-            ...inline,
-            experimental: { ...inlineExperimental, sessionConfigId: 'sc_1' },
-          }).catch(e => e);
+      it('sends toolkits, tools and tags next to sessionConfigId', async () => {
+        mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
 
-          expect(error).toBeInstanceOf(ValidationError);
-          expect(error.message).toContain(
-            `experimental.sessionConfigId cannot be combined with ${field}`
-          );
-          expect(mockClient.toolRouter.session.create).not.toHaveBeenCalled();
-        }
-      );
+        await toolRouter.create(userId, {
+          toolkits: { disable: ['gmail'] },
+          tools: { github: { disable: ['GITHUB_DELETE_REPO'] } },
+          tags: ['readOnlyHint'],
+          experimental: { sessionConfigId: 'sc_1' },
+        });
 
-      it('names every conflicting field in one error', async () => {
+        expect(createPayload()).toMatchObject({
+          toolkits: { disable: ['gmail'] },
+          tools: { github: { disable: ['GITHUB_DELETE_REPO'] } },
+          tags: { enable: ['readOnlyHint'] },
+          experimental: { session_config_id: 'sc_1' },
+        });
+      });
+
+      it('sends an empty toolkit allowlist next to sessionConfigId', async () => {
+        mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
+
+        await toolRouter.create(userId, {
+          toolkits: [],
+          experimental: { sessionConfigId: 'sc_1' },
+        });
+
+        expect(createPayload()).toMatchObject({
+          toolkits: { enable: [] },
+          experimental: { session_config_id: 'sc_1' },
+        });
+      });
+
+      it('sends local tools next to sessionConfigId', async () => {
+        mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
+        const grepTool = createCustomTool('GREP', {
+          name: 'Grep',
+          description: 'Search local text',
+          inputParams: z.object({ pattern: z.string() }),
+          execute: vi.fn(async () => ({ matches: [] })),
+        });
+
+        await toolRouter.create(userId, {
+          experimental: { sessionConfigId: 'sc_1', localTools: [grepTool] },
+        });
+
+        const experimental = createPayload().experimental;
+        expect(experimental.session_config_id).toBe('sc_1');
+        expect(experimental.custom_tools).toEqual([expect.objectContaining({ slug: 'GREP' })]);
+      });
+
+      it('passes an API rejection of a mixed create through unchanged', async () => {
+        const apiError = new BadRequestError(
+          400,
+          undefined,
+          'Cannot combine session_config_id with inline access fields',
+          {}
+        );
+        mockClient.toolRouter.session.create.mockRejectedValueOnce(apiError);
+
         const error = await createUnchecked({
           toolkits: ['github'],
-          tags: ['readOnlyHint'],
-          experimental: { sessionConfigId: 'sc_1', customTools: [customTool] },
+          experimental: { sessionConfigId: 'sc_1' },
         }).catch(e => e);
 
-        expect(error).toBeInstanceOf(ValidationError);
-        expect(error.message).toContain(
-          'experimental.sessionConfigId cannot be combined with toolkits, tags, experimental.customTools'
-        );
-        expect(mockClient.toolRouter.session.create).not.toHaveBeenCalled();
+        expect(error).toBe(apiError);
+        expect(mockClient.toolRouter.session.create).toHaveBeenCalledTimes(1);
       });
 
       it('treats an explicit undefined inline field as absent', async () => {
@@ -4766,27 +4789,55 @@ describe('ToolRouter', () => {
       mockClient.toolRouter.session.patch.mockResolvedValue(patchResponse(8));
     });
 
-    describe('mixed-input rejection', () => {
+    describe('sessionConfigId with other fields', () => {
       it.each([
-        ['toolkits', { toolkits: ['gmail'] }],
-        ['toolkits', { toolkits: null }],
-        ['tools', { tools: { gmail: ['GMAIL_SEND_EMAIL'] } }],
-        ['tools', { tools: null }],
-        ['tags', { tags: ['readOnlyHint'] }],
-        ['tags', { tags: null }],
-      ])('rejects sessionConfigId combined with %s (%j) without a PATCH', async (field, inline) => {
+        [{ toolkits: ['gmail'] }, { toolkits: { enable: ['gmail'] } }],
+        [{ toolkits: null }, { toolkits: null }],
+        [
+          { tools: { gmail: ['GMAIL_SEND_EMAIL'] } },
+          { tools: { gmail: { enable: ['GMAIL_SEND_EMAIL'] } } },
+        ],
+        [{ tags: null }, { tags: null }],
+      ])('sends %j next to sessionConfigId', async (inline, expected) => {
         const session = await toolRouter.use(sessionId);
 
-        const error = await session
-          .update(unchecked({ ...inline, experimental: { sessionConfigId: 'sc_1' } }))
-          .catch(e => e);
+        await session.update(unchecked({ ...inline, experimental: { sessionConfigId: 'sc_1' } }));
 
-        expect(error).toBeInstanceOf(ValidationError);
-        expect(error.message).toContain(
-          `experimental.sessionConfigId cannot be combined with ${field}`
-        );
-        expect(mockClient.toolRouter.session.patch).not.toHaveBeenCalled();
+        expect(patchBody()).toEqual({ ...expected, experimental: { session_config_id: 'sc_1' } });
       });
+
+      it('sends sessionConfigId: null as session_config_id: null to unlink', async () => {
+        const session = await toolRouter.use(sessionId);
+
+        await session.update({ experimental: { sessionConfigId: null } });
+
+        expect(patchBody()).toEqual({ experimental: { session_config_id: null } });
+      });
+
+      it('sends hooks next to sessionConfigId: null', async () => {
+        const session = await toolRouter.use(sessionId);
+
+        await session.update({ hooks: null, experimental: { sessionConfigId: null } });
+
+        expect(patchBody()).toEqual({ hooks: null, experimental: { session_config_id: null } });
+      });
+
+      it.each([[[]], [null]])(
+        'rejects hooks (%j) combined with a sessionConfigId without a PATCH',
+        async hooks => {
+          const session = await toolRouter.use(sessionId);
+
+          const error = await session
+            .update(unchecked({ hooks, experimental: { sessionConfigId: 'sc_1' } }))
+            .catch(e => e);
+
+          expect(error).toBeInstanceOf(ValidationError);
+          expect(error.message).toContain(
+            'experimental.sessionConfigId cannot be combined with hooks'
+          );
+          expect(mockClient.toolRouter.session.patch).not.toHaveBeenCalled();
+        }
+      );
 
       it('sends sessionConfigId next to per-session fields', async () => {
         const session = await toolRouter.use(sessionId);

@@ -5,8 +5,9 @@ const SESSION_CONFIG_CONFLICT_MARKER = 'sessionConfigConflict';
 
 /**
  * Adds the issue raised when a saved Session config (`experimental.sessionConfigId`)
- * is combined with inline access fields. `fields` lists every conflicting
- * field that was provided; nothing is added when it is empty.
+ * is combined with a field the SDK can't send alongside it (today only `hooks`).
+ * `fields` lists every conflicting field that was provided; nothing is added
+ * when it is empty.
  */
 export const addSessionConfigConflictIssue = (ctx: z.RefinementCtx, fields: string[]): void => {
   if (fields.length === 0) {
@@ -14,7 +15,7 @@ export const addSessionConfigConflictIssue = (ctx: z.RefinementCtx, fields: stri
   }
   ctx.addIssue({
     code: z.ZodIssueCode.custom,
-    message: `experimental.sessionConfigId cannot be combined with ${fields.join(', ')}. A saved Session config sets the session's toolkit, tool and tag access; remove ${fields.length === 1 ? 'that field' : 'those fields'} or sessionConfigId`,
+    message: `experimental.sessionConfigId cannot be combined with ${fields.join(', ')} yet; remove ${fields.length === 1 ? 'that field' : 'those fields'} or sessionConfigId`,
     path: ['experimental', 'sessionConfigId'],
     params: { [SESSION_CONFIG_CONFLICT_MARKER]: true },
   });
@@ -22,8 +23,8 @@ export const addSessionConfigConflictIssue = (ctx: z.RefinementCtx, fields: stri
 
 /**
  * Parses session create or update input. A saved Session config combined with
- * inline access fields throws `ValidationError`; any other failure rethrows the
- * original `ZodError`, as `schema.parse()` would.
+ * a field added by `addSessionConfigConflictIssue` throws `ValidationError`;
+ * any other failure rethrows the original `ZodError`, as `schema.parse()` would.
  */
 export const parseSessionConfigInput = <TSchema extends z.ZodTypeAny>(
   schema: TSchema,

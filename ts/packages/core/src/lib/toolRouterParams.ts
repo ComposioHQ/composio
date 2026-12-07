@@ -229,7 +229,7 @@ export type SessionPatchMultiAccountBody = WithNull<
 /** `experimental` as sent by `session.update()`; `null` removes a stored leaf. */
 export type SessionPatchExperimentalBody = WithNull<
   NonNullable<SessionPatchParams['experimental']>,
-  'permissions' | 'link_url_overwrite' | 'fast_mode' | 'submit_feedback'
+  'permissions' | 'link_url_overwrite' | 'fast_mode' | 'submit_feedback' | 'session_config_id'
 >;
 
 type GeneratedSessionHook = NonNullable<SessionCreateParams['hooks']>[number];
