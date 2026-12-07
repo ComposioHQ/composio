@@ -1,16 +1,3 @@
-import {
-  APIError,
-  AuthenticationError,
-  BadRequestError,
-  ConflictError,
-  InternalServerError,
-  NotFoundError,
-  PermissionDeniedError,
-  RateLimitError,
-  UnprocessableEntityError,
-  type APIErrorFields,
-  type APIStatusError,
-} from '@composio/client/effect';
 import type {
   SessionExecuteMetaResponse,
   SessionExecuteResponse,
@@ -24,6 +11,7 @@ import { agentSessionHeaders, resolveAgentSession } from 'src/services/agent-ses
 import { cliRequestHeaders } from 'src/services/client-provenance';
 import { ComposioUserContext } from 'src/services/user-context';
 import { toolInputRequiredError } from 'src/utils/tool-input-required';
+import { ApiErrorEnvelope, relayedApiError } from './relayed-api-error';
 
 export interface DashboardToolExecutionRequest {
   readonly slug: string;
@@ -88,20 +76,6 @@ const ExecutionResponse = Schema.Union([
   }),
 ]);
 
-// Fields beyond the named ones (a validation failure's `errors`, say) are kept,
-// so the rebuilt `APIError` carries the same body the backend sent.
-const ApiErrorEnvelope = Schema.StructWithRest(
-  Schema.Struct({
-    message: Schema.String,
-    code: Schema.optional(Schema.Number),
-    slug: Schema.optional(Schema.String),
-    status: Schema.optional(Schema.Number),
-    request_id: Schema.optional(Schema.String),
-    suggested_fix: Schema.optional(Schema.String),
-  }),
-  [JsonObject]
-);
-
 const ExecutionOutcome = Schema.Union([
   Schema.Struct({ ok: Schema.Literal(true), response: ExecutionResponse }),
   Schema.Struct({ ok: Schema.Literal(false), status: Schema.Number, error: ApiErrorEnvelope }),
@@ -127,45 +101,6 @@ const ProcedureReply = Schema.Union([
 ]);
 
 const decodeProcedureReply = Schema.decodeUnknownEffect(Schema.fromJsonString(ProcedureReply));
-
-/**
- * The error `@composio/client` fails with for the same backend response, so
- * error mapping, connection tips and telemetry need no second code path. The
- * status classes and the message follow the client's own rules.
- */
-const relayedApiError = (
-  url: string,
-  status: number,
-  envelope: Schema.Schema.Type<typeof ApiErrorEnvelope>
-): APIStatusError => {
-  const body = { error: envelope };
-  const fields: APIErrorFields = {
-    message: `${status} ${JSON.stringify(body)}`,
-    method: 'POST',
-    url,
-    status,
-    requestId: envelope.request_id,
-    details:
-      envelope.code !== undefined && envelope.slug !== undefined && envelope.status !== undefined
-        ? {
-            ...envelope,
-            code: envelope.code,
-            slug: envelope.slug,
-            status: envelope.status,
-          }
-        : undefined,
-    body,
-  };
-  if (status === 400) return new BadRequestError(fields);
-  if (status === 401) return new AuthenticationError(fields);
-  if (status === 403) return new PermissionDeniedError(fields);
-  if (status === 404) return new NotFoundError(fields);
-  if (status === 409) return new ConflictError(fields);
-  if (status === 422) return new UnprocessableEntityError(fields);
-  if (status === 429) return new RateLimitError(fields);
-  if (status >= 500) return new InternalServerError(fields);
-  return new APIError(fields);
-};
 
 const withoutTrailingSlashes = (url: string) => url.replace(/\/+$/, '');
 
@@ -334,7 +269,7 @@ const makeDashboardToolExecution = Effect.gen(function* () {
 
       const outcome = reply.result.data.json;
       if (!outcome.ok) {
-        return yield* Effect.fail(relayedApiError(url, outcome.status, outcome.error));
+        return yield* Effect.fail(relayedApiError('POST', url, outcome.status, outcome.error));
       }
       if (outcome.response.result_type === 'input_required') {
         return yield* toolInputRequiredError(`Tool ${slug}`, outcome.response);

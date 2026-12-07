@@ -1,14 +1,8 @@
 import { Context, Effect, Layer, Option, Stream, Array, Order } from 'effect';
 import * as Str from 'effect/String';
 import type { Cause } from 'effect';
-import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
-import {
-  // eslint-disable-next-line no-restricted-imports -- this module is the one place the client is built
-  make as makeComposioClient,
-  Auth,
-  type ComposioClientShape,
-  type ConfigurationError,
-} from '@composio/client/effect';
+import { FetchHttpClient, HttpClient } from 'effect/http';
+import { Auth, type ComposioClientShape, type ConfigurationError } from '@composio/client/effect';
 // Types `client._internal`: the CLI-only operations the spec tags `x-internal`
 // (login sessions, realtime credentials, logs, consumer projects).
 import type {} from '@composio/client/effect/internal';
@@ -21,7 +15,7 @@ import {
 } from 'src/effects/toolkit-version-overrides';
 import { Session, RetrievedSession } from 'src/models/session';
 import { TriggerTypes, TriggerTypesAsEnums } from 'src/models/trigger-types';
-import { cliClientIdentity } from './client-provenance';
+import { buildCliComposioClient } from './composio-client-factory';
 import { sha256Hex } from 'src/utils/checksums';
 import { getCurrentCwdSessionId } from 'src/analytics/dispatch';
 import { agentSessionHeaders, resolveAgentSession } from './agent-session';
@@ -198,7 +192,6 @@ const makeComposioClientSingleton = (metrics: ClientMetricsCollector) =>
       Effect.gen(function* () {
         const cliSessionId = yield* currentCwdSessionId;
         const sessionHeaders = yield* currentAgentSessionHeaders;
-        const sessionHeaderNames = Object.keys(sessionHeaders);
         const userApiKey = normalizeApiKey(
           params?.userApiKey ?? Option.getOrUndefined(ctx.data.apiKey)
         );
@@ -217,42 +210,22 @@ const makeComposioClientSingleton = (metrics: ClientMetricsCollector) =>
             : '';
 
         const client = yield* Effect.try({
-          try: () => {
-            const baseURL = ctx.data.baseURL;
-            const origin = URL.parse(baseURL)?.origin;
-            // The SDK rebuilds default headers on each redirect hop. Scope the
-            // session headers where each request is handed to the transport.
-            const transport = HttpClient.mapRequest(httpClient, request =>
-              sessionHeaderNames.length === 0 || URL.parse(request.url, baseURL)?.origin === origin
-                ? request
-                : sessionHeaderNames.reduce(HttpClientRequest.removeHeader, request)
-            );
-            // A call that passes `decode: true` has its response validated
-            // against the client's schema for that operation.
-            return makeComposioClient(
-              {
-                auth,
-                scope:
-                  orgId !== undefined && projectId !== undefined
-                    ? { organizationId: orgId, projectId }
-                    : undefined,
-                baseURL,
-                // Preserve support for explicitly configured HTTP backends.
-                allowInsecureHTTP: true,
-                // The identity headers come from here; the client refuses them
-                // in `defaultHeaders`.
-                identity: cliClientIdentity(),
-                defaultHeaders: {
-                  ...(cliSessionId !== undefined ? { 'x-cli-session-id': cliSessionId } : {}),
-                  ...sessionHeaders,
-                },
-                // Only a call that passes `idempotent` is retried.
-                maxRetries: 0,
-                schemas: schemaLoaders,
-              },
-              transport
-            );
-          },
+          // A call that passes `decode: true` has its response validated
+          // against the client's schema for that operation.
+          try: () =>
+            buildCliComposioClient({
+              auth,
+              scope:
+                orgId !== undefined && projectId !== undefined
+                  ? { organizationId: orgId, projectId }
+                  : undefined,
+              baseURL: ctx.data.baseURL,
+              defaultHeaders:
+                cliSessionId !== undefined ? { 'x-cli-session-id': cliSessionId } : {},
+              agentSessionHeaders: sessionHeaders,
+              schemas: schemaLoaders,
+              httpClient,
+            }),
           // The client's own error is kept as it is; anything else thrown is
           // reported as the CLI's configuration error.
           catch: (cause): ClientBuildError =>

@@ -270,8 +270,8 @@ describe('DashboardToolExecution', () => {
         status: 402,
         error: {
           message: 'Insufficient wallet balance',
-          code: 4020,
-          slug: 'Wallet_InsufficientBalance',
+          code: 5508,
+          slug: 'Metering_WalletBalanceExhausted',
           status: 402,
           request_id: 'req_wallet',
           suggested_fix: 'Add credits and retry.',
@@ -285,8 +285,8 @@ describe('DashboardToolExecution', () => {
           expect(isAPIError(failure) && failure._tag).toBe('@composio/client/APIError');
           expect(extractApiErrorDetails(failure)).toEqual({
             message: 'Insufficient wallet balance',
-            code: 4020,
-            slug: 'Wallet_InsufficientBalance',
+            code: 5508,
+            slug: 'Metering_WalletBalanceExhausted',
             status: 402,
             request_id: 'req_wallet',
             suggested_fix: 'Add credits and retry.',

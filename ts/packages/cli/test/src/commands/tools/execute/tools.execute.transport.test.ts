@@ -184,8 +184,8 @@ const EXECUTE_GMAIL = [
 
 const walletExhausted = {
   message: 'Your wallet balance is too low to run this tool.',
-  code: 4020,
-  slug: 'Wallet_InsufficientBalance',
+  code: 5508,
+  slug: 'Metering_WalletBalanceExhausted',
   status: 402,
   request_id: 'req_wallet',
   suggested_fix: 'Add credits in the dashboard, then retry.',
@@ -767,9 +767,9 @@ describe('CLI: composio execute transport', () => {
       expect(dashboardRun.output).toContain(walletExhausted.message);
       expect(dashboardRun.output).toContain('Error details');
       expect(dashboardRun.output).toContain(walletExhausted.suggested_fix);
-      expect(lastJson(dashboardRun.lines)).toEqual({
+      expect(lastJson(dashboardRun.lines)).toMatchObject({
         successful: false,
-        error: walletExhausted.message,
+        error: expect.stringContaining(walletExhausted.message),
         slug: walletExhausted.slug,
       });
       expect(dashboardRun.lines).toEqual(backendRun.lines);
