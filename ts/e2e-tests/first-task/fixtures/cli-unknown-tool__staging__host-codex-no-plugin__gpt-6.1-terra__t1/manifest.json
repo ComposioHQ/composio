@@ -1,0 +1,91 @@
+{
+  "format": 1,
+  "rowId": "cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.1-terra__t1",
+  "case": {
+    "id": "cli-unknown-tool",
+    "sourceHash": "b8315bcd0c64c637"
+  },
+  "model": {
+    "label": "gpt-6.1-terra",
+    "advertisedId": "gpt-6.1-terra",
+    "observedId": "gpt-6.1-terra"
+  },
+  "surface": {
+    "kind": "host",
+    "host": "codex",
+    "condition": "no-plugin"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": "0.172.0",
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T23:22:56.307Z",
+  "provenance": {
+    "batchId": "2026-12-05-live-hosts-rec",
+    "repoSha": "9add492ef9107ed3de162c1b49b05b068e8ba761",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "failed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": false,
+        "failedChecks": [
+          "used-composio-cli",
+          "operation:unknown-tool",
+          "named-the-tool",
+          "returned-the-result"
+        ]
+      }
+    ],
+    "firstAttempt": false,
+    "recovered": false
+  },
+  "regradedAt": "2026-12-07T12:57:53.786Z",
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2",
+      "llm/recording.json#3",
+      "llm/recording.json#4"
+    ],
+    "backend": [
+      "backend#000"
+    ],
+    "judge": [],
+    "dashboard": []
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "2f73986b5d6e37e4bcee19780cdc3982ff42c2a53d7862c135eac18e45771028",
+      "bytes": 722
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "ab4355d85403d94c36ac1bca9a4b2b693d985857434c87b2f93278cd68638ba8",
+      "bytes": 299
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "09b556d8de66d3eb36e7bb79f7d32badf323bbc3c9d9b2b26b3cc8ce948a7ecf",
+      "bytes": 5708
+    },
+    {
+      "path": "trace.json",
+      "sha256": "9842cbe966cbffe881e8948145b70402614859bcee8d9ecb7561b36852996dcd",
+      "bytes": 1767
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "01c9c0ba285dd799c3edb0f7d49312f20ab36119da54f0abf59cfcf8158df09d",
+      "bytes": 1768
+    }
+  ]
+}

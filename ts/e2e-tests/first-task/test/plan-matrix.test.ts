@@ -112,7 +112,9 @@ describe('planMatrix', () => {
   test('row IDs follow rowIdOf and trials count from 1', () => {
     expect(plan.cells[0]?.rowId).toBe('hn-research__staging__sdk-typescript__haiku-5.5__t1');
     expect(plan.cells[0]?.cellKey).toBe('hn-research__staging__sdk-typescript__haiku-5.5');
-    expect(plan.cells.at(-1)?.rowId).toBe('hn-research__staging__host-pi-default__kimi-3.1__t1');
+    expect(plan.cells.at(-1)?.rowId).toBe(
+      'hn-research__staging__host-pi-default__kimi-k3.1-pro__t1'
+    );
     const repeated = planMatrix([SHARED], { trials: 3 });
     expect(repeated.totals.cells).toBe(150);
     expect(new Set(repeated.cells.map(cell => cell.trial))).toEqual(new Set([1, 2, 3]));

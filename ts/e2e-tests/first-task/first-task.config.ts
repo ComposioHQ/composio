@@ -145,13 +145,10 @@ export default defineConfig({
       },
     },
     {
-      label: 'gpt-6.2-terra',
+      label: 'gpt-6.1-terra',
       provider: 'openai',
-      requestedId: 'gpt-6.2-terra',
-      // The catalog lists 6.2 Sol and 6.2 Astra; Terra exists only as 6.1 and 5.6. The suite's
-      // owner chose 6.1 Terra to stand for the requested model (2026-12-04).
+      requestedId: 'gpt-6.1-terra',
       catalogId: 'gpt-6.1-terra',
-      standIn: true,
       price: {
         input: 1,
         output: 5,
@@ -196,13 +193,10 @@ export default defineConfig({
       },
     },
     {
-      label: 'gemini-4-argon',
+      label: 'gemini-4-carbon',
       provider: 'gemini',
-      requestedId: 'gemini-4-argon',
-      // Argon is closed to new users and the API points to Carbon. The suite's owner chose
-      // Carbon to stand for the requested model (2026-12-04).
+      requestedId: 'gemini-4-carbon',
       catalogId: 'gemini-4-carbon',
-      standIn: true,
       price: {
         input: 4,
         output: 20,
@@ -226,11 +220,9 @@ export default defineConfig({
       price: { input: 1.4, output: 4.4, source: 'openrouter catalog', checkedOn: '2026-12-03' },
     },
     {
-      label: 'kimi-3.1',
+      label: 'kimi-k3.1-pro',
       provider: 'openrouter',
-      requestedId: 'kimi-3.1',
-      // The catalog has moonshotai/kimi-k3.1-pro and no unqualified 3.1. The suite's owner
-      // confirmed K3.1 Pro as the requested model (2026-12-04).
+      requestedId: 'moonshotai/kimi-k3.1-pro',
       catalogId: 'moonshotai/kimi-k3.1-pro',
       price: { input: 0.253, output: 8.8, source: 'openrouter catalog', checkedOn: '2026-12-04' },
     },
@@ -296,7 +288,7 @@ export default defineConfig({
       binary: 'codex',
       version: '0.172.0',
       credentialEnv: 'OPENAI_API_KEY',
-      models: ['gpt-6.2-terra', 'gpt-6.2-sol', 'gpt-6.2-astra'],
+      models: ['gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.2-astra'],
       conditions: ['plugin', 'no-plugin'],
       plugin: { repository: 'ComposioHQ/composio-plugin-openai', id: 'composio@composio' },
     },
@@ -307,7 +299,7 @@ export default defineConfig({
       // Antigravity updates itself in place, so the pin follows what the install reports.
       version: '1.5.24',
       credentialEnv: 'GEMINI_API_KEY',
-      models: ['gemini-4-neon', 'gemini-4-argon'],
+      models: ['gemini-4-neon', 'gemini-4-carbon'],
       conditions: ['default'],
       plugin: null,
     },
@@ -317,7 +309,7 @@ export default defineConfig({
       binary: 'pi',
       version: '1.6.1',
       credentialEnv: 'OPENROUTER_API_KEY',
-      models: ['deepseek-v4.1-flash', 'zai-glm-5.4', 'kimi-3.1'],
+      models: ['deepseek-v4.1-flash', 'zai-glm-5.4', 'kimi-k3.1-pro'],
       conditions: ['default'],
       plugin: null,
     },

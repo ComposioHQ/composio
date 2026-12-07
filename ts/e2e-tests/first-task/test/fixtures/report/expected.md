@@ -52,9 +52,9 @@ Exercised on each surface:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | haiku-5.5 | [t1: T1 pass, T2 pass; first attempt](traces/hn-research__staging__sdk-typescript__haiku-5.5__t1.json) ([details](#row-hn-research__staging__sdk-typescript__haiku-5.5__t1))<br>[t2: T1 pass, T2 fail](traces/hn-research__staging__sdk-typescript__haiku-5.5__t2.json) ([details](#row-hn-research__staging__sdk-typescript__haiku-5.5__t2))<br>[t3: T1 pass, T2 pass; after recovery](traces/hn-research__staging__sdk-typescript__haiku-5.5__t3.json) ([details](#row-hn-research__staging__sdk-typescript__haiku-5.5__t3)) | - | - | [T1 fail](traces/hn-research__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-hn-research__staging__host-claude-plugin__haiku-5.5__t1)) | stale ([details](#row-hn-research__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - |
 | sonnet-5.5 | - | [T1 pass, T2 pass; first attempt](traces/hn-research__staging__sdk-python-sync__sonnet-5.5__t1.json) ([details](#row-hn-research__staging__sdk-python-sync__sonnet-5.5__t1)) | - | - | - | - | - | - | - |
-| gpt-6.2-terra | - | - | blocked: model-not-listed ([details](#row-hn-research__staging__sdk-python-async__gpt-6.2-terra__t1)) | - | - | - | - | - | - |
 | gpt-6.2-sol | - | - | - | - | - | not run ([details](#row-hn-research__staging__host-codex-plugin__gpt-6.2-sol__t1)) | not run ([details](#row-hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1)) | - | - |
 | gemini-4-neon | - | - | - | - | - | - | - | blocked: provider-timeout ([details](#row-hn-research__staging__host-agy-default__gemini-4-neon__t1)) | - |
+| gpt-6.2-terra | - | - | blocked: model-not-listed ([details](#row-hn-research__staging__sdk-python-async__gpt-6.2-terra__t1)) | - | - | - | - | - | - |
 | kimi-3.1 | - | - | - | - | - | - | - | - | blocked: model-ambiguous ([details](#row-hn-research__staging__host-pi-default__kimi-3.1__t1)) |
 
 Exercised on each surface:
@@ -154,11 +154,11 @@ Failed rows grouped by their first failed operation and the tool payload that de
 
 1. `discovery`: no composio command was run
    - Verify by: check discovery passes on a live rerun of hn-research__staging__host-claude-plugin__haiku-5.5__t1
-   - Cheapest rerun: `bun run src/bin.ts run --row hn-research__staging__host-claude-plugin__haiku-5.5__t1 --mode live`
+   - Cheapest rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-claude-plugin__haiku-5.5__t1 --mode live  # spends money`
    - Affected rows (1): [`hn-research__staging__host-claude-plugin__haiku-5.5__t1`](#row-hn-research__staging__host-claude-plugin__haiku-5.5__t1)
 2. `grounded-answer`: cites story 9001 \| never fetched
    - Verify by: check grounded-answer passes on a live rerun of hn-research__staging__sdk-typescript__haiku-5.5__t2
-   - Cheapest rerun: `bun run src/bin.ts run --row hn-research__staging__sdk-typescript__haiku-5.5__t2 --mode live`
+   - Cheapest rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__sdk-typescript__haiku-5.5__t2 --mode live  # spends money`
    - Affected rows (1): [`hn-research__staging__sdk-typescript__haiku-5.5__t2`](#row-hn-research__staging__sdk-typescript__haiku-5.5__t2)
 
 Highest priority: #1, discovery (1 row). It does not touch the shared task (migration-decision); no failed row of the first completed user task is in these rows. The Product activation event it should be tied to, with its cohort, denominator and observation window, is not known to this suite: these rows are CI identities on staging and support no claim about production activation.
@@ -210,7 +210,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: none (the row did not run)
 - Time: 0.0 s wall
 - Trace: none
-- Rerun: `bun run src/bin.ts run --row example-gmail-auth__staging__example-ts__no-model__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row example-gmail-auth__staging__example-ts__no-model__t1 --mode live  # spends money`
 
 <a id="row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -232,7 +232,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: USD 0.0029 subject (provider-reported) = USD 0.0029
 - Time: 29.4 s wall
 - Trace: [traces/first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1.json](traces/first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1.json)
-- Rerun: `bun run src/bin.ts run --row first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1 --mode live  # spends money`
 
 <a id="row-hn-research__staging__sdk-typescript__haiku-5.5__t1"></a>
 
@@ -251,7 +251,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: USD 0.0051 subject (price-table) = USD 0.0051
 - Time: 21.4 s wall, 8.2 s to the first correct answer
 - Trace: [traces/hn-research__staging__sdk-typescript__haiku-5.5__t1.json](traces/hn-research__staging__sdk-typescript__haiku-5.5__t1.json)
-- Rerun: `bun run src/bin.ts run --row hn-research__staging__sdk-typescript__haiku-5.5__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__sdk-typescript__haiku-5.5__t1 --mode live  # spends money`
 
 <a id="row-hn-research__staging__sdk-typescript__haiku-5.5__t2"></a>
 
@@ -272,7 +272,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: USD 0.0064 subject (price-table) + USD 0.0020 judge = USD 0.0084
 - Time: 25.9 s wall, 9.1 s to the first correct answer
 - Trace: [traces/hn-research__staging__sdk-typescript__haiku-5.5__t2.json](traces/hn-research__staging__sdk-typescript__haiku-5.5__t2.json)
-- Rerun: `bun run src/bin.ts run --row hn-research__staging__sdk-typescript__haiku-5.5__t2 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__sdk-typescript__haiku-5.5__t2 --mode live  # spends money`
 
 <a id="row-hn-research__staging__sdk-typescript__haiku-5.5__t3"></a>
 
@@ -291,7 +291,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: USD 0.0084 subject (price-table) = USD 0.0084
 - Time: 33.0 s wall, 15.7 s to the first correct answer
 - Trace: [traces/hn-research__staging__sdk-typescript__haiku-5.5__t3.json](traces/hn-research__staging__sdk-typescript__haiku-5.5__t3.json)
-- Rerun: `bun run src/bin.ts run --row hn-research__staging__sdk-typescript__haiku-5.5__t3 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__sdk-typescript__haiku-5.5__t3 --mode live  # spends money`
 
 <a id="row-hn-research__staging__sdk-python-sync__sonnet-5.5__t1"></a>
 
@@ -310,7 +310,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: unknown
 - Time: 19.0 s wall, 7.4 s to the first correct answer
 - Trace: [traces/hn-research__staging__sdk-python-sync__sonnet-5.5__t1.json](traces/hn-research__staging__sdk-python-sync__sonnet-5.5__t1.json)
-- Rerun: `bun run src/bin.ts run --row hn-research__staging__sdk-python-sync__sonnet-5.5__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__sdk-python-sync__sonnet-5.5__t1 --mode live  # spends money`
 
 <a id="row-hn-research__staging__sdk-python-async__gpt-6.2-terra__t1"></a>
 
@@ -331,7 +331,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: none (the row did not run)
 - Time: 0.0 s wall
 - Trace: none
-- Rerun: `bun run src/bin.ts run --row hn-research__staging__sdk-python-async__gpt-6.2-terra__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__sdk-python-async__gpt-6.2-terra__t1 --mode live  # spends money`
 
 <a id="row-hn-research__staging__host-claude-plugin__haiku-5.5__t1"></a>
 
@@ -353,7 +353,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Time: 61.0 s wall
 - CLI exit status: 1
 - Trace: [traces/hn-research__staging__host-claude-plugin__haiku-5.5__t1.json](traces/hn-research__staging__host-claude-plugin__haiku-5.5__t1.json)
-- Rerun: `bun run src/bin.ts run --row hn-research__staging__host-claude-plugin__haiku-5.5__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-claude-plugin__haiku-5.5__t1 --mode live  # spends money`
 
 <a id="row-hn-research__staging__host-claude-no-plugin__haiku-5.5__t1"></a>
 
@@ -373,7 +373,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: none (the row did not run)
 - Time: 0.0 s wall
 - Trace: none
-- Rerun: `bun run src/bin.ts run --row hn-research__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-claude-no-plugin__haiku-5.5__t1 --mode live  # spends money`
 
 <a id="row-hn-research__staging__host-codex-plugin__gpt-6.2-sol__t1"></a>
 
@@ -393,7 +393,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: none (the row did not run)
 - Time: 0.0 s wall
 - Trace: none
-- Rerun: `bun run src/bin.ts run --row hn-research__staging__host-codex-plugin__gpt-6.2-sol__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-codex-plugin__gpt-6.2-sol__t1 --mode live  # spends money`
 
 <a id="row-hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1"></a>
 
@@ -413,7 +413,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: none (the row did not run)
 - Time: 0.0 s wall
 - Trace: none
-- Rerun: `bun run src/bin.ts run --row hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1 --mode live  # spends money`
 
 <a id="row-hn-research__staging__host-agy-default__gemini-4-neon__t1"></a>
 
@@ -434,7 +434,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: USD 0.0123 subject (price-table) = USD 0.0123
 - Time: 0.0 s wall
 - Trace: none
-- Rerun: `bun run src/bin.ts run --row hn-research__staging__host-agy-default__gemini-4-neon__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-agy-default__gemini-4-neon__t1 --mode live  # spends money`
 
 <a id="row-hn-research__staging__host-pi-default__kimi-3.1__t1"></a>
 
@@ -455,7 +455,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: none (the row did not run)
 - Time: 0.0 s wall
 - Trace: none
-- Rerun: `bun run src/bin.ts run --row hn-research__staging__host-pi-default__kimi-3.1__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-pi-default__kimi-3.1__t1 --mode live  # spends money`
 
 <a id="row-seed-hn-8863__staging__sdk-python-async__no-model__t1"></a>
 
@@ -474,4 +474,4 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: USD 0.0000 subject (no-model) = USD 0.0000
 - Time: 11.3 s wall, 0.5 s to the first correct answer
 - Trace: [traces/seed-hn-8863__staging__sdk-python-async__no-model__t1.json](traces/seed-hn-8863__staging__sdk-python-async__no-model__t1.json)
-- Rerun: `bun run src/bin.ts run --row seed-hn-8863__staging__sdk-python-async__no-model__t1 --mode live`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row seed-hn-8863__staging__sdk-python-async__no-model__t1 --mode live  # spends money`

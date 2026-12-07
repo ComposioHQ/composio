@@ -235,13 +235,13 @@ describe('probeToolCalling', () => {
           {
             error: {
               code: 404,
-              message: 'This model models/gemini-4-argon is no longer available to new users.',
+              message: 'This model models/gemini-4-carbon is no longer available to new users.',
               status: 'NOT_FOUND',
             },
           },
           404
         ),
-      modelLabelled('gemini-4-argon')
+      modelLabelled('gemini-4-carbon')
     );
     if (result._tag !== 'Failure') throw new Error('expected a failure');
     expect(result.failure.kind).toBe('model-not-found');
@@ -270,7 +270,8 @@ describe('probeToolCalling', () => {
   });
 
   test('a literal ID can be sent on request, and is the only ID sent', async () => {
-    const terra = modelLabelled('gpt-6.2-terra');
+    const terra = modelLabelled('gpt-6.1-terra');
+    const literalId = UNLISTED_TERRA.requestedId;
     const result = await probe(
       () =>
         json(
@@ -280,10 +281,10 @@ describe('probeToolCalling', () => {
           404
         ),
       terra,
-      { modelId: terra.requestedId }
+      { modelId: literalId }
     );
     if (result._tag !== 'Failure') throw new Error('expected a failure');
     expect(result.failure.kind).toBe('model-not-found');
-    expect(stub?.requests[0]?.body.model).toBe(terra.requestedId);
+    expect(stub?.requests[0]?.body.model).toBe(literalId);
   });
 });

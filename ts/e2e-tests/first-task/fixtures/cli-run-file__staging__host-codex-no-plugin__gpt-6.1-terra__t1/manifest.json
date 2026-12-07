@@ -1,0 +1,118 @@
+{
+  "format": 1,
+  "rowId": "cli-run-file__staging__host-codex-no-plugin__gpt-6.1-terra__t1",
+  "case": {
+    "id": "cli-run-file",
+    "sourceHash": "3f108ebe0d727c9a"
+  },
+  "model": {
+    "label": "gpt-6.1-terra",
+    "advertisedId": "gpt-6.1-terra",
+    "observedId": "gpt-6.1-terra"
+  },
+  "surface": {
+    "kind": "host",
+    "host": "codex",
+    "condition": "no-plugin"
+  },
+  "versions": {
+    "sdk": null,
+    "cli": "@composio/cli@0.6.5",
+    "host": "0.172.0",
+    "plugin": null
+  },
+  "toolSchemaDigest": null,
+  "promptRevisionDigest": "sha256:236cc574e0c65e55248cdc9e218ee124aaca763a6f0bf1ac5afc5e2612d5e119",
+  "recordedAt": "2026-12-04T23:19:00.101Z",
+  "provenance": {
+    "batchId": "2026-12-05-live-hosts-rec",
+    "repoSha": "9add492ef9107ed3de162c1b49b05b068e8ba761",
+    "recordedBy": "trusted-live"
+  },
+  "lastLiveVerdict": {
+    "status": "passed",
+    "turns": [
+      {
+        "turn": 1,
+        "passed": true,
+        "failedChecks": []
+      }
+    ],
+    "firstAttempt": true,
+    "recovered": false
+  },
+  "regradedAt": "2026-12-07T12:57:53.601Z",
+  "turns": {
+    "llm": [
+      "llm/recording.json#0",
+      "llm/recording.json#1",
+      "llm/recording.json#2",
+      "llm/recording.json#3",
+      "llm/recording.json#4",
+      "llm/recording.json#5",
+      "llm/recording.json#6",
+      "llm/recording.json#7"
+    ],
+    "backend": [
+      "backend#000",
+      "backend#001",
+      "backend#002",
+      "backend#003",
+      "backend#004",
+      "backend#005",
+      "backend#006",
+      "backend#007",
+      "backend#008",
+      "backend#009",
+      "backend#010",
+      "backend#011",
+      "backend#012",
+      "backend#013",
+      "backend#014",
+      "backend#015",
+      "backend#016",
+      "backend#017",
+      "backend#018",
+      "backend#019",
+      "backend#020",
+      "backend#021",
+      "backend#022",
+      "backend#023",
+      "backend#024",
+      "backend#025",
+      "backend#026",
+      "backend#027"
+    ],
+    "judge": [],
+    "dashboard": [
+      "dashboard#000"
+    ]
+  },
+  "files": [
+    {
+      "path": "backend.cassette.json",
+      "sha256": "c02d246e653034388c760a5a07c8d851681325a7c6a3e0cbcd0fa1c517068506",
+      "bytes": 2491480
+    },
+    {
+      "path": "dashboard.cassette.json",
+      "sha256": "21c6a2168033587c411b862c844b97f5747270ec8d75b4383cc3c35b5b558151",
+      "bytes": 1058
+    },
+    {
+      "path": "llm/recording.json",
+      "sha256": "4f0f514b52e318e0c2463eab85fe33c1e1416d52e44a4e0c50c60e959660ad10",
+      "bytes": 11320
+    },
+    {
+      "path": "trace.json",
+      "sha256": "ec329d76b06cc6bb781f585d6871368e1caba66392cecf82b3bd223f5c94e923",
+      "bytes": 28211
+    },
+    {
+      "path": "verdict.json",
+      "sha256": "a4cf3f9b81f070300cacf5e41b5cb7f5b7eef747d6286607dc20b22e9f00a10b",
+      "bytes": 1570
+    }
+  ]
+}

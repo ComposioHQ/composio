@@ -62,7 +62,6 @@ export interface ModelConfig {
   readonly requestedId: string;
   readonly catalogId: string | null;
   /** The catalog entry is a substitute for the requested model, rather than a catalog alias. */
-  readonly standIn?: true;
   readonly unresolved?: UnresolvedModel;
   /**
    * False for a model whose provider rejects a forced tool choice. A caller that asks for one

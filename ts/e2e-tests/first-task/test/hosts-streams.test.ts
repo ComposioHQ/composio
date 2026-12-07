@@ -253,10 +253,10 @@ describe('a host turn is priced while it runs', () => {
   /** The model each recorded stream belongs to, as `first-task.config.ts` prices it. */
   const pricedAs: Record<'claude' | 'codex' | 'agy' | 'pi', string> = {
     claude: 'haiku-5.5',
-    codex: 'gpt-6.2-terra',
+    codex: 'gpt-6.1-terra',
     pi: 'deepseek-v4.1-flash',
     // Antigravity's recording used a model outside the config; only the price matters here.
-    agy: 'gemini-4-argon',
+    agy: 'gemini-4-carbon',
   };
   const modelOf = (host: keyof typeof pricedAs) => {
     const model = modelByLabel(pricedAs[host]);

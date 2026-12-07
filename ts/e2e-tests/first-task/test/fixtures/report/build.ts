@@ -14,6 +14,7 @@ import * as Path from 'effect/Path';
 import type { Row, Surface, TurnVerdict } from '../../../src/domain';
 import { planMatrix, type CaseDescriptor, type PlannedCell } from '../../../src/plan';
 import { renderReport } from '../../../src/report/index';
+import { UNRESOLVED_CONFIG } from '../../unresolved-models';
 import {
   appendRow,
   blockedRow,
@@ -115,7 +116,10 @@ const sameSurface = (a: Surface, b: Surface): boolean => JSON.stringify(a) === J
 /** The fixture rows, in the order a batch would have appended them. */
 export const fixtureRows = (): ReadonlyArray<Row> => {
   const three = planMatrix([RESEARCH], { trials: 3 }).cells;
-  const one = planMatrix([RESEARCH, AUTH_EXAMPLE, FIRST_RUN, SEED], { trials: 1 }).cells;
+  const one = planMatrix([RESEARCH, AUTH_EXAMPLE, FIRST_RUN, SEED], {
+    trials: 1,
+    config: UNRESOLVED_CONFIG,
+  }).cells;
   const find = (
     cells: ReadonlyArray<PlannedCell>,
     surface: Surface,

@@ -307,19 +307,7 @@ const matrixSection = (
     const models = [...unique(ofCase.map(row => row.model?.label ?? ''))].sort(
       (a, b) => rank(a) - rank(b) || a.localeCompare(b)
     );
-    const modelTitle = (label: string): string => {
-      if (label === '') return '(no model)';
-      const model = config.models.find(candidate => candidate.label === label);
-      if (model?.standIn !== true) return cell(label);
-      const sent = unique(
-        ofCase.flatMap(row =>
-          row.model?.label === label && row.model.advertisedId !== null
-            ? [row.model.advertisedId]
-            : []
-        )
-      );
-      return sent.length === 0 ? cell(label) : cell(`${label} (stand-in: ${sent.join(', ')})`);
-    };
+    const modelTitle = (label: string): string => (label === '' ? '(no model)' : cell(label));
     const titleOf = (key: string): string => {
       const sample = ofCase.find(row => surfaceKey(row.surface) === key);
       return sample === undefined ? key : surfaceTitle(config, sample.surface);

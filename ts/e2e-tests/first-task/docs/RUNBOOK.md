@@ -114,6 +114,24 @@ reason `missing-credential`, and the detail names the key. Every other cell runs
 Replay, `regrade`, `plan`, and `bun test` need no keys. The same is true of `check` and `update`
 in `ts/e2e-tests/examples`, which owns the published-examples inventory.
 
+### Suite configuration
+
+`OPENROUTER_API_KEY` is the only new Actions secret used by this suite. It lets the OpenRouter cells call their models. The workflow reuses the repository's existing Composio, Anthropic, OpenAI, and Gemini secrets. To set the OpenRouter secret, run the command and enter the value at the prompt:
+
+```sh
+gh secret set OPENROUTER_API_KEY --repo ComposioHQ/composio
+```
+
+| Optional setting | Why it exists |
+| --- | --- |
+| `FIRST_TASK_HOST_CELLS=enabled` | Lets the scheduled workflow run coding agents with a shell. For a single manual run, use the `host_cells` input. |
+| `FIRST_TASK_APPROVED_CANDIDATE_TARBALL_SHA256`, `FIRST_TASK_APPROVED_CANDIDATE_WHEEL_SHA256` | Pin the approved bytes of an optional TypeScript or Python client artifact before a manually dispatched manifest sweep installs it. |
+| `FIRST_TASK_SDK_CACHE`, `FIRST_TASK_HOSTS_CACHE`, `FIRST_TASK_EXAMPLES_CACHE` | Override the local directories for installed SDKs, hosts, or example dependencies. Each has a default. |
+| `FIRST_TASK_COMPOSIO_BINARY` | Lets the documented CLI command checks use a local build. |
+| `FIRST_TASK_REPLAY_CLI=1`, `FIRST_TASK_REPLAY_HOSTS=1` | Opt the Bun test runner into installing and driving the pinned CLI and coding agents for replay. Host replay uses the recording OS. |
+
+The workflows set `FIRST_TASK_WORKFLOW_ARGS`, `FIRST_TASK_WORKFLOW_SUMMARY`, and `FIRST_TASK_WORKFLOW_EXIT_FILE` to pass arguments and collect the exit status and report through `bun:test`. The examples jobs set `EXAMPLES_CHECK_INVENTORY`, `EXAMPLES_RUN_PUBLISHED`, `EXAMPLES_MAX_COST`, and `EXAMPLES_SMOKE_PROVIDER` to select their checks and budget. The SDK launcher sets `FIRST_TASK_SDK_RESOLVE_FROM` so the child loads the installed release. `FIRST_TASK_PARENT_MARKER` is a test value used to verify host environment isolation.
+
 ### Security of host cells
 
 A host cell runs a real coding agent with a shell and an open network. Claude Code runs with
