@@ -3,6 +3,8 @@ import { ChildProcessSpawner } from 'effect/process';
 import { ConfigProvider, Effect, Layer, PlatformError } from 'effect';
 import { detectPermissionCallerAgentEffect } from 'src/services/permission-ui';
 import { HOST_CONFIG } from 'src/config';
+import { hostOnlyEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
+import { stubEnv } from 'test/__utils__/test-state';
 
 const loadFlag = (entries: Record<string, string>) =>
   HOST_CONFIG.INTERACTIVE_PERMISSION_UI_DISABLED.pipe(
@@ -57,6 +59,20 @@ describe('permission UI', () => {
         ).toBe(false);
         expect(yield* loadFlag({ COMPOSIO_DISABLE_PERMISSION_UI: '', CI: 'true' })).toBe(true);
       })
+  );
+
+  it.effect('keeps the approval page off under the test host environment outside CI', () =>
+    Effect.gen(function* () {
+      stubEnv('CI', undefined);
+      stubEnv('VITEST', undefined);
+      stubEnv('COMPOSIO_DISABLE_PERMISSION_UI', 'false');
+
+      const disabled = yield* HOST_CONFIG.INTERACTIVE_PERMISSION_UI_DISABLED.pipe(
+        Effect.provideService(ConfigProvider.ConfigProvider, hostOnlyEnvConfigProvider)
+      );
+
+      expect(disabled).toBe(true);
+    })
   );
 
   it.effect('honours explicit caller-agent overrides without consulting the process tree', () =>
