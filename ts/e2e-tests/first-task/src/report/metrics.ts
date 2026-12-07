@@ -1,6 +1,7 @@
 /**
  * The numbers the report prints, computed from rows alone. Nothing here formats text.
  */
+import { median as sampleMedian } from 'knotkit/distribution';
 import type { Funnel, Row } from '../domain';
 import { journeyRankOf, observationCaseIds, surfaceKey } from '../plan';
 import { JUDGE_COST_ARTIFACT } from '../rows';
@@ -103,12 +104,10 @@ export const reconciliationProblems = (
   return problems;
 };
 
+/** Median of usable measurements, or null when the sample contains none. */
 export const median = (values: ReadonlyArray<number>): number | null => {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  const upper = sorted[middle] ?? 0;
-  return sorted.length % 2 === 1 ? upper : ((sorted[middle - 1] ?? 0) + upper) / 2;
+  const finite = values.filter(Number.isFinite);
+  return finite.length === 0 ? null : sampleMedian(finite);
 };
 
 /** A graded row: it ran and its verdict counts. An observed row ran and its verdict does not. */
@@ -199,11 +198,10 @@ export const surfaceStats = (
   const priced = ran.filter(row => subjectCostOf(row) !== null);
   // A row with no subject cost still adds what its judge cost, as the case breakdown does.
   const knownCost = ran.reduce((sum, row) => sum + spendOf(row), 0);
-  const firstAttemptTimes = passedRows.flatMap(row =>
-    row.firstAttempt && row.timing.firstCorrectAnswerMs !== null
-      ? [row.timing.firstCorrectAnswerMs]
-      : []
-  );
+  const firstAttemptTimes = passedRows.flatMap(row => {
+    const time = row.timing.firstCorrectAnswerMs;
+    return row.firstAttempt && time !== null && Number.isFinite(time) ? [time] : [];
+  });
   return {
     surface,
     executed: ran.length,

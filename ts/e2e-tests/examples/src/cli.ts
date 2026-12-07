@@ -1,26 +1,3 @@
-/**
- * Command line for the examples inventory.
- *
- *   bun run src/cli.ts check [--strict]   compare the working tree with the lock
- *   bun run src/cli.ts update             rewrite the lock, coverage.md, existing-checks.md
- *   bun run src/cli.ts run [--only a,b] [--max-cost usd] [--static-report-only]
- *                                                  execute examples, then refresh coverage.md
- *
- * --only takes run plan IDs, `plan@model` for one execution of an LLM example, or a group:
- * typescript, python, cli, installer, offline, static (the published-dependency type-check).
- * Any other name, or an empty list, exits 2 with the valid names before anything runs.
- * run exits 1 when an example row failed or a snippet failed the type-check;
- * --static-report-only prints and records type-check failures and leaves them out of the
- * exit code.
- * check exits 1 on an unclassified, disappeared or changed block and on a source group that
- * yields nothing; --strict also fails on a published block the lock does not hold yet and on
- * a runnable snippet that nothing executes.
- *
- * Every file written here goes through the scanner first, so the rows and reports can be
- * merged into a batch report and uploaded.
- */
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import * as BunServices from '@effect/platform-bun/BunServices';
 import { Console, Effect, FileSystem, Layer, Option, Schema } from 'effect';
 import type { Row } from '../../first-task/src/domain';
 import { LiveHttpClient, ProvenOrigin } from '../../first-task/src/endpoints';
@@ -167,33 +144,8 @@ export const examplesRun = (
     )
   );
 
-// Everything below runs only when this file is the entry point; `src/bin.ts` imports the commands.
-const [command, ...flags] = import.meta.main ? process.argv.slice(2) : [];
-const onlyAt = flags.indexOf('--only');
-const only =
-  onlyAt >= 0 ? (flags[onlyAt + 1] ?? '').split(',').filter(name => name !== '') : undefined;
-
-const maxCostAt = flags.indexOf('--max-cost');
-const maxCost = maxCostAt >= 0 ? Number(flags[maxCostAt + 1]) : Number.NaN;
-
-const usage = Console.log(
-  'Usage: bun run src/bin.ts <check [--strict] | update | run [--only a,b] [--max-cost usd] [--static-report-only]>'
-).pipe(Effect.as(2));
-
-const program = Effect.gen(function* () {
-  if (command === 'check') return yield* examplesCheck(flags.includes('--strict'));
-  if (command === 'update') return yield* examplesUpdate;
-  if (command === 'run') {
-    return yield* examplesRun(only, {
-      ...(Number.isFinite(maxCost) ? { maxCostUsd: maxCost } : {}),
-      staticReportOnly: flags.includes('--static-report-only'),
-    });
-  }
-  return yield* usage;
-});
-
 /**
- * What the examples commands run on, here and in `bin.ts`: the project key is handed out only
+ * What the examples commands run on: the project key is handed out only
  * after the configured origin answered a keyless request, and a keyed request is never
  * redirected.
  */
@@ -201,16 +153,3 @@ export const ExamplesLive = ProvenOrigin.pipe(
   Layer.provide(EndpointsFromEnv),
   Layer.provideMerge(LiveHttpClient)
 );
-
-if (import.meta.main) {
-  program.pipe(
-    Effect.tap(code =>
-      Effect.sync(() => {
-        process.exitCode = code;
-      })
-    ),
-    Effect.provide(ExamplesLive),
-    Effect.provide(BunServices.layer),
-    BunRuntime.runMain
-  );
-}

@@ -1,22 +1,5 @@
 name: First Task E2E (replay)
 
-# Replays every committed first-task bundle through the current agent loop, graders and
-# SDK drivers, and checks the published-examples inventory against its lock. See
-# ts/e2e-tests/first-task/README.md and its docs/RUNBOOK.md, and ts/e2e-tests/examples.
-#
-# Nothing in this workflow is real: the model is replayed (AIMock), the Composio backend is a
-# recorded cassette served on the loopback interface, and the judge is replayed. No secret is
-# referenced anywhere in this file, so it runs unchanged for forks and Dependabot. The network
-# is used for one thing only: installing the releases the config pins: the SDKs (npm, PyPI),
-# the Composio CLI (GitHub, composio.dev/install) for cli-direct rows, and the coding-agent
-# hosts for host rows. Standalone host and CLI replay runs only on the trusted next branch.
-#
-# Two jobs. `replay` runs on every pull request and push to next that touches the paths below,
-# and on manual dispatch. `host-bundles` replays the committed host bundles on macOS, where
-# they were recorded, and runs only on a schedule or on dispatch: see that job.
-#
-# The live counterpart is e2e.first-task.live.yml.
-
 on:
   push:
     branches: [next]
@@ -111,20 +94,6 @@ env:
   OPENAI_API_KEY: ''
   GEMINI_API_KEY: ''
   OPENROUTER_API_KEY: ''
-  # The suite's scanner over a directory, run from the package as: bun -e "$SCAN_TREE" <dir>.
-  # It fails on any secret or personal data, by pattern and by the value of every credential
-  # in the environment, and names the rule and the place, never the value. It is the same
-  # definition as SCAN_TREE in e2e.first-task.live.yml, where the paid jobs hold keys; this
-  # file cannot read that one, and both must stay identical. Every credential above is blank
-  # here, so the scan is by pattern unless a pull request's environment holds one of the
-  # repository's secrets, which it does not.
-  SCAN_TREE: |
-    import { Effect } from 'effect';
-    import * as BunServices from '@effect/platform-bun/BunServices';
-    import { assertClean } from './src/scan/index';
-    await Effect.runPromise(
-      assertClean({ tree: process.argv[1] }).pipe(Effect.provide(BunServices.layer))
-    );
 
 jobs:
   replay:
@@ -185,7 +154,7 @@ jobs:
       # secrets or personal data. See "Recording identity" in docs/RUNBOOK.md.
       - name: Scan the committed reports
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun -e "$SCAN_TREE" reports
+        run: bun src/scan/workflow.ts reports
 
       # Keyless: graders against planted faults, wire adapters, the planner, the scanner,
       # and SDK replays that must use each recorded turn once.

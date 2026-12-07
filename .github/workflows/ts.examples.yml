@@ -106,8 +106,8 @@ jobs:
       - name: Install Dependencies
         run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Build SDK packages
-        run: pnpm run build:packages
+      - name: Build provider example dependencies
+        run: pnpm exec turbo build --filter="${{ matrix.provider }}-example^..."
 
       - name: Run ${{ matrix.provider }} provider smoke
         working-directory: ts/e2e-tests/examples

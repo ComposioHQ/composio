@@ -280,9 +280,10 @@ export const measurementsOf = (rows: ReadonlyArray<Row>): ReadonlyArray<SurfaceM
     groups.set(key, [...(groups.get(key) ?? []), row]);
   }
   return [...groups].map(([surface, group]) => {
-    const times = group.flatMap(row =>
-      row.timing.firstCorrectAnswerMs === null ? [] : [row.timing.firstCorrectAnswerMs]
-    );
+    const times = group.flatMap(row => {
+      const time = row.timing.firstCorrectAnswerMs;
+      return time !== null && Number.isFinite(time) ? [time] : [];
+    });
     const largest = group.flatMap(row => {
       const bytes = Number(row.artifacts.largestToolResultBytes ?? '');
       return row.artifacts.largestToolResultBytes !== undefined && Number.isFinite(bytes)

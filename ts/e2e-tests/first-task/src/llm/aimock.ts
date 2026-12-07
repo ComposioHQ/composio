@@ -81,45 +81,32 @@ export class AimockError extends Data.TaggedError('first-task/AimockError')<{
 
 const PROVIDERS: ReadonlyArray<Provider> = ['anthropic', 'openai', 'gemini', 'openrouter'];
 
-const WIRES: ReadonlyArray<Wire> = [
-  'anthropic-messages',
-  'openai-responses',
-  'gemini-generate-content',
-  'openai-chat-completions',
-];
-
 /**
  * What a recorded turn loses on each wire, established by recording a provider-shaped
  * response and replaying the fixture AIMock 1.49.0 wrote (`test/aimock-record.test.ts`
  * pins each entry). AIMock stores a turn in one neutral shape (text, reasoning, tool
  * calls, usage) and rebuilds the provider's body from it on replay; `lost` is what that
- * body no longer has. A wire is `faithful` when what a replay serves carries everything a
- * row reports (calls, text, stop, token usage, observed model) and everything the provider
- * would need sent back. With `restoredBy: 'wire-capture'` that holds because the recorder
- * keeps the provider's bodies beside AIMock's fixtures and a replay serves those: a
- * recording of such a wire that has no capture is not replayed.
+ * body no longer has. A wire with `restoredBy: 'wire-capture'` needs the provider's
+ * bodies alongside the AIMock fixture. A recording without those bodies cannot replay it.
  */
 export const replaySupport: Readonly<
   Record<
     Wire,
     {
-      readonly faithful: boolean;
       readonly lost: ReadonlyArray<string>;
       readonly restoredBy?: 'wire-capture';
     }
   >
 > = {
-  'anthropic-messages': { faithful: true, lost: [] },
-  'openai-chat-completions': { faithful: true, lost: [] },
+  'anthropic-messages': { lost: [] },
+  'openai-chat-completions': { lost: [] },
   'openai-responses': {
-    faithful: true,
     lost: [
       'output item IDs (rs_…, fc_…, msg_… are minted anew on every replay)',
       'reasoning items (replay serves a synthetic item with synthetic encrypted content)',
     ],
   },
   'gemini-generate-content': {
-    faithful: true,
     restoredBy: 'wire-capture',
     lost: [
       'thoughtSignature on function-call parts',
@@ -128,15 +115,6 @@ export const replaySupport: Readonly<
     ],
   },
 };
-
-/**
- * Wires whose recordings do not replay what a row reports or what the provider requires
- * to be sent back, with or without a wire capture. Cells on these wires cannot be claimed
- * as replayed.
- */
-export const unsupportedReplayWires: ReadonlyArray<Wire> = WIRES.filter(
-  wire => !replaySupport[wire].faithful
-);
 
 /** The path prefix a provider's base URL carries (`/api` for OpenRouter), kept on the mock. */
 const pathPrefix = (provider: Provider): string =>
@@ -855,14 +833,6 @@ const DEFAULT_FIXTURE_FILE = 'recording.json';
 /** Credential shapes that must never reach a fixture, whichever key produced them. */
 const CREDENTIAL_MARKERS =
   /sk-ant-|sk-proj-|sk-or-v1-|AIza[0-9A-Za-z_-]{30,}|"(?:x-api-key|authorization|x-goog-api-key)"\s*:/i;
-
-const providerOfPath = (pathname: string): Provider | null => {
-  if (pathname.startsWith('/api/v1/')) return 'openrouter';
-  if (pathname.startsWith('/v1beta/')) return 'gemini';
-  if (pathname.startsWith('/v1/messages')) return 'anthropic';
-  if (pathname.startsWith('/v1/')) return 'openai';
-  return null;
-};
 
 const ErrorResponse = Schema.Struct({
   error: Schema.Struct({ message: Schema.optional(Schema.String) }),

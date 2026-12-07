@@ -22,7 +22,7 @@
  * `results/<batch>/failed-evidence/<rowId>/`, with `evidence.json` in place of the manifest,
  * and `readBundle` refuses to read it.
  */
-import { Data, Effect, Schema, Semaphore } from 'effect';
+import { Data, Effect, Result, Schema, Semaphore } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { firstTaskConfig } from '../config';
@@ -34,7 +34,7 @@ import { sha256 } from './digest';
 import { failedCheckIds, LiveVerdict, Manifest, type FileDigest } from './manifest';
 import type { ReplayExpectation } from './replay';
 // The index half of the format reads this module's types; the binding is used inside effects.
-import { rebuildIndex } from './bundle-index';
+import { indexedManifestOf, rebuildIndex, type IndexState } from './bundle-index';
 
 /** An AIMock fixture file. Only the list of fixtures is interpreted here. */
 export interface AimockFixtureFile {
@@ -469,7 +469,8 @@ export const writeFailedEvidence = (
 const readRecording = (
   dir: string,
   rowId: string,
-  manifestFile: string
+  manifestFile: string,
+  verifiedManifest?: string
 ): Effect.Effect<Bundle, BundleError, Services> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -484,7 +485,10 @@ const readRecording = (
       Effect.mapError(effect, cause => fail('io', file, 'cannot read: ' + cause.message, cause));
 
     if (!ROW_ID.test(rowId)) return yield* fail('invalid-name', null, 'not a row ID');
-    if (!(yield* io(fs.exists(path.join(dir, manifestFile)), manifestFile))) {
+    if (
+      verifiedManifest === undefined &&
+      !(yield* io(fs.exists(path.join(dir, manifestFile)), manifestFile))
+    ) {
       return yield* fail('not-found', manifestFile, 'no recording for ' + rowId);
     }
 
@@ -508,7 +512,10 @@ const readRecording = (
         return { text, value: yield* decode(file, schema, text) };
       });
 
-    const manifest = (yield* readJson(manifestFile, Manifest)).value;
+    const manifest =
+      verifiedManifest === undefined
+        ? (yield* readJson(manifestFile, Manifest)).value
+        : yield* decode(manifestFile, Manifest, verifiedManifest);
     if (manifest.rowId !== rowId) {
       return yield* fail('corrupt', manifestFile, 'manifest belongs to ' + manifest.rowId);
     }
@@ -633,15 +640,10 @@ const readRecording = (
     };
   });
 
-/**
- * Reads the bundle of one row. Fails with `not-found` when there is none (the cell is then
- * blocked as `no-recording`), and with `corrupt` when a file is absent, differs from the
- * digest the manifest holds, or is in the directory without being listed in the manifest:
- * a replayer must never be handed a file the manifest does not vouch for.
- */
-export const readBundle = (
+const readBundleFiles = (
   root: string,
-  rowId: string
+  rowId: string,
+  verifiedManifest?: string
 ): Effect.Effect<Bundle, BundleError, Services> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -670,7 +672,26 @@ export const readBundle = (
         message: 'failed live evidence is never replayed',
       });
     }
-    return yield* readRecording(dir, rowId, MANIFEST_FILE);
+    return yield* readRecording(dir, rowId, MANIFEST_FILE, verifiedManifest);
+  });
+
+/** Reads the bundle of one row and checks every file against its manifest. */
+export const readBundle = (root: string, rowId: string) => readBundleFiles(root, rowId);
+
+type IndexedBundle =
+  | { readonly state: 'ok'; readonly bundle: Result.Result<Bundle, BundleError> }
+  | { readonly state: Exclude<IndexState, 'ok'> };
+
+/** Loads a bundle against the same manifest bytes that matched the index. */
+export const readIndexedBundle = (
+  root: string,
+  rowId: string
+): Effect.Effect<IndexedBundle, BundleError, Services> =>
+  Effect.gen(function* () {
+    const checked = yield* indexedManifestOf(root, rowId);
+    if (checked.state !== 'ok') return checked;
+    const bundle = yield* Effect.result(readBundleFiles(root, rowId, checked.text));
+    return { state: 'ok', bundle };
   });
 
 /**

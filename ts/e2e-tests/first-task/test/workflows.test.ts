@@ -54,6 +54,7 @@ interface Workflow {
 }
 
 const repoRoot = join(packageRoot, '..', '..', '..');
+const batchRunner = 'scripts/run-workflow-batch.sh';
 const workflow = (name: string): Workflow =>
   Bun.YAML.parse(readFileSync(join(repoRoot, '.github', 'workflows', name), 'utf8')) as Workflow;
 
@@ -269,17 +270,51 @@ describe('the gate on a finished live batch', () => {
     expect(cut.exitCode).not.toBe(0);
   });
 
-  test('both paid batches go through it, and neither step passes on rows alone', () => {
+  test('both paid batch steps use the shared runner', () => {
     for (const [job, step] of [
       ['sdk-matrix', 'Run the SDK cells'],
       ['hosts', 'Run the host cells and the CLI control rows'],
     ] as const) {
-      const script = stepOf(job, step).run ?? '';
-      expect(script).toContain('"$BATCH_FAULTS"');
-      expect(script).toContain('--argjson code "$code"');
-      expect(script).toContain('if ! faults="$(jq -rn');
-      expect(script).toMatch(/if \[ -n "\$faults" \]; then\n.*\n\s+exit 1\n/);
+      expect(stepOf(job, step).run).toContain('bash ' + batchRunner);
     }
+  });
+
+  test.skipIf(jq === null)('the shared runner rejects rows without a final summary', () => {
+    const runBatch = (summary: string) =>
+      runStep(
+        `
+        bun() {
+          case "$1" in
+            run) printf '%s\n' "$PLAN" ;;
+            test)
+              mkdir -p results/sdk-1
+              printf '%s\n' "$ROWS" > results/sdk-1/rows.jsonl
+              printf '%s' "$SUMMARY" > "$FIRST_TASK_WORKFLOW_SUMMARY"
+              printf '0\n' > "$FIRST_TASK_WORKFLOW_EXIT_FILE"
+              ;;
+            -e) printf '6\n' ;;
+          esac
+        }
+        source "$SCRIPT" sdk-1 "SDK cells" "--surface sdk" "" false
+        `,
+        {
+          SCRIPT: join(packageRoot, batchRunner),
+          MODE: 'live',
+          BATCH_FAULTS: live.env?.BATCH_FAULTS ?? '',
+          COST_BOUND: live.env?.COST_BOUND ?? '',
+          PLAN: JSON.stringify({ cells: planned.map(rowId => ({ rowId })) }),
+          ROWS: rowsOf(['passed', 'passed', 'passed']),
+          SUMMARY: summary,
+        },
+        scratch()
+      );
+    expect(runBatch(summaryOf({ spent: { amount: 0 } })).outputs).toMatchObject({
+      spent: '0',
+      'spent-upper': '0',
+    });
+    const incomplete = runBatch('');
+    expect(incomplete.exitCode).not.toBe(0);
+    expect(incomplete.output).toContain('the batch wrote no summary');
   });
 });
 
@@ -454,25 +489,31 @@ describe('what each job of the live workflow holds', () => {
     const run = stepOf('hosts', 'Run the host cells and the CLI control rows');
     expect(run.env?.HOST_AGENTS).toBe(expression('needs.plan.outputs.host-agents'));
     const script = run.run ?? '';
-    expect(script).toContain('args+=(--allow-host-cells)');
+    expect(script).toContain('flags+=(--allow-host-cells)');
+    expect(script).toContain(
+      '"$HOST_ARGS" "$HOST_MAX_COST" "$allow_missing_user_key" "${flags[@]}"'
+    );
     // `plan` takes no --allow-host-cells: it lists host cells either way, and passing it would
     // make the planner fail before a cell runs.
-    const plan = script.split('\n').find(line => line.includes('src/bin.ts plan')) ?? '';
+    const plan =
+      readFileSync(join(packageRoot, batchRunner), 'utf8')
+        .split('\n')
+        .find(line => line.includes('src/bin.ts plan')) ?? '';
     expect(plan).toContain('plan "${args[@]}"');
     expect(plan).not.toContain('allow-host-cells');
   });
 
   test('the host job scans the bundles a record run may have promoted', () => {
     const scan = stepOf('hosts', 'Scan rows, traces and bundles before they are uploaded');
-    expect(scan.run).toContain('bun -e "$SCAN_TREE" "results/hosts-$RUN"');
+    expect(scan.run).toContain('bun src/scan/workflow.ts "results/hosts-$RUN"');
     expect(scan.run).toContain('bash -euo pipefail -c "$STAGE_RECORDINGS"');
     expect(live.env?.STAGE_RECORDINGS).toContain(
       'git ls-files --others --modified --exclude-standard -- fixtures'
     );
-    expect(live.env?.STAGE_RECORDINGS).toContain('bun -e "$SCAN_TREE" "$bundle"');
+    expect(live.env?.STAGE_RECORDINGS).toContain('bun src/scan/workflow.ts "$bundle"');
     // A raw scan of the whole tree is not the gate: it fails on the stand-ins the committed
     // corpus carries by design, which test/scan-committed.test.ts is the one to allow.
-    expect(scan.run).not.toContain('"$SCAN_TREE" fixtures');
+    expect(scan.run).not.toContain('src/scan/workflow.ts fixtures');
     expect(stepOf('hosts', 'Upload rows, matrix and sanitized traces').if).toBe(
       expression("always() && steps.scan.outcome == 'success'")
     );
@@ -501,14 +542,10 @@ describe('what each job of the live workflow holds', () => {
         '';
       const stub = `
       bun() {
-        if [ "$2" = "scanner" ]; then basename "$3"; else printf '%s\\n' rebuilt; fi
+        if [ "$1" = "src/scan/workflow.ts" ]; then basename "$2"; else printf '%s\\n' rebuilt; fi
       }
     `;
-      const ran = runStep(
-        stub + script,
-        { RUNNER_TEMP: workspace, SCAN_TREE: 'scanner' },
-        workspace
-      );
+      const ran = runStep(stub + script, { RUNNER_TEMP: workspace }, workspace);
       expect(ran.exitCode).toBe(0);
       expect(ran.output.trim().split('\n').sort()).toEqual(['rebuilt', sdk, host].sort());
       expect(existsSync(join(workspace, 'fixtures', sdk, 'obsolete.txt'))).toBe(false);
@@ -521,7 +558,7 @@ describe('what each job of the live workflow holds', () => {
     const scan = stepOf('report', 'Scan the merged matrix and the batches it links to');
     expect(scan.id).toBe('scan');
     expect(scan.if).toBe(expression('always()'));
-    expect(scan.run).toContain('bun -e "$SCAN_TREE" results');
+    expect(scan.run).toContain('bun src/scan/workflow.ts results');
     const upload = (jobOf('report').steps ?? []).find(step =>
       step.uses?.startsWith('actions/upload-artifact')
     );
@@ -540,7 +577,7 @@ describe('the scan on the pull-request path', () => {
 
   test('the replay job scans the committed reports before it trusts them', () => {
     const scan = stepIn('replay', 'Scan the committed reports');
-    expect(scan.run).toContain('bun -e "$SCAN_TREE" reports');
+    expect(scan.run).toContain('bun src/scan/workflow.ts reports');
     const names = (replay.jobs.replay?.steps ?? []).map(step => step.name ?? '');
     expect(names.indexOf('Scan the committed reports')).toBeLessThan(
       names.indexOf('Keyless tests')
@@ -553,10 +590,22 @@ describe('the scan on the pull-request path', () => {
     expect(names).toContain('Keyless tests');
   });
 
-  test('the scan is one definition, copied, and both copies run the same import', () => {
-    // The two files cannot read each other's env, so the definition is duplicated; a change to
-    // one that is not made to the other is a scan that no longer matches the paid jobs.
-    expect(replay.env?.SCAN_TREE).toBe(live.env?.SCAN_TREE);
+  test('the scanner accepts clean artifacts and rejects a credential without printing it', () => {
+    const tree = scratch();
+    const file = join(tree, 'row.json');
+    const secret = 'workflow-test-project-key-4f4ae9ea';
+    const scan = () =>
+      runStep('bun src/scan/workflow.ts "$SCAN_DIR"', {
+        SCAN_DIR: tree,
+        COMPOSIO_API_KEY: secret,
+      });
+    writeFileSync(file, JSON.stringify({ status: 'passed' }));
+    expect(scan().exitCode).toBe(0);
+    writeFileSync(file, JSON.stringify({ key: secret }));
+    const rejected = scan();
+    expect(rejected.exitCode).not.toBe(0);
+    expect(rejected.output).toContain('row.json');
+    expect(rejected.output).not.toContain(secret);
   });
 
   test('the host bundles replay on macOS, keyless, on a schedule and on demand only', () => {
@@ -756,7 +805,7 @@ describe('the consolidated provider and manifest coverage', () => {
     expect(scan['working-directory']).toBe('ts/e2e-tests/first-task');
     expect(scan.env?.COMPOSIO_API_KEY).toBe(expression('secrets.COMPOSIO_API_KEY'));
     expect(scan.run).toContain(
-      'bun -e "$SCAN_TREE" "$GITHUB_WORKSPACE/.artifacts/examples-parity"'
+      'bun src/scan/workflow.ts "$GITHUB_WORKSPACE/.artifacts/examples-parity"'
     );
     const upload = (jobOf('manifest-sweep').steps ?? []).find(step =>
       step.uses?.startsWith('actions/upload-artifact')
@@ -934,22 +983,24 @@ describe('the upper bound a batch reports instead of its total', () => {
       const priced = {
         cost: { amount: 0.25, currency: 'USD', basis: 'reported' },
         model: { label: 'm' },
+        artifacts: { judgeCostUsd: '0.025000' },
       };
       const unpriced = {
         cost: { amount: null, currency: 'USD', basis: 'none' },
         model: { label: 'm' },
+        artifacts: { judgeCostUsd: '0.005000' },
       };
       const unmetered = { cost: { amount: null, currency: 'USD', basis: 'none' }, model: null };
       const free = { cost: { amount: 0, currency: 'USD', basis: 'no-model' }, model: null };
       // A row with no cost field at all is an unknown cost too, not a zero.
       const bare = { model: { label: 'm' } };
       expect(boundOf([priced, unpriced, unmetered, free]).bound).toEqual({
-        upper: 0.25 + ceiling,
+        upper: 0.28 + ceiling,
         unknown: 1,
       });
-      expect(boundOf([priced, bare]).bound).toEqual({ upper: 0.25 + ceiling, unknown: 1 });
+      expect(boundOf([priced, bare]).bound).toEqual({ upper: 0.275 + ceiling, unknown: 1 });
       // Every row accounted for: the bound is the total, which is what the summary should say.
-      expect(boundOf([priced, free]).bound).toEqual({ upper: 0.25, unknown: 0 });
+      expect(boundOf([priced, free]).bound).toEqual({ upper: 0.275, unknown: 0 });
       expect(boundOf([]).bound).toEqual({ upper: 0, unknown: 0 });
     }
   );
@@ -959,10 +1010,7 @@ describe('the upper bound a batch reports instead of its total', () => {
       ['sdk-matrix', 'Run the SDK cells'],
       ['hosts', 'Run the host cells and the CLI control rows'],
     ] as const) {
-      const script = stepOf(job, step).run ?? '';
-      expect(script).toContain('--slurpfile rows "$rows" "$COST_BOUND"');
-      expect(script).toContain('echo "spent-upper=$upper" >> "$GITHUB_OUTPUT"');
-      expect(script).toContain('row(s) ended with no cost');
+      expect(stepOf(job, step).run).toContain('bash ' + batchRunner);
       // A step output the job does not declare reaches the examples job as an empty string,
       // which would silently fall back to the reported total.
       expect(jobOf(job).outputs?.['spent-upper']).toBe(expression('steps.run.outputs.spent-upper'));

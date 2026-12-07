@@ -9,7 +9,6 @@ import type { ChildProcessSpawner } from 'effect/process';
 import { HOST_ONLY_CASES } from '../cases/first-run';
 import { ALL_CASES, sourceHashOf } from '../cases/index';
 import type { FirstTaskCase } from '../cases/types';
-import { firstTaskConfig } from '../config';
 import type { Row } from '../domain';
 import {
   endpointsRecord,
@@ -320,5 +319,3 @@ export const caseSourceHashOf = (cell: PlannedCell): string => {
   const kase = runCaseById(cell.case.id);
   return kase === undefined ? '' : sourceHashOf(kase);
 };
-
-export const cellWallTimeMs = (): number => firstTaskConfig.budget.cellWallTimeSeconds * 1000;

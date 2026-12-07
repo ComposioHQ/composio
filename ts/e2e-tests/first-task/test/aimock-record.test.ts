@@ -17,7 +17,6 @@ import {
   replaySupport,
   startRecording,
   startReplay,
-  unsupportedReplayWires,
 } from '../src/llm/aimock';
 import {
   isCapturedWire,
@@ -354,7 +353,7 @@ describe('record, key, replay', () => {
     expect(played.replayed.first.observedModelId).toBe(played.recorded.first.observedModelId);
     const echoed = played.replaySent[1]?.body.messages.at(-2).content;
     expect(echoed[0]).toMatchObject({ type: 'thinking', signature: 'REAL-THINKING-SIGNATURE' });
-    expect(replaySupport['anthropic-messages']).toEqual({ faithful: true, lost: [] });
+    expect(replaySupport['anthropic-messages'].lost).toEqual([]);
   });
 
   test('openai-chat-completions keeps the call ID, the usage and the reported cost', async () => {
@@ -365,7 +364,7 @@ describe('record, key, replay', () => {
     expect(played.replayed.first.usage).toEqual(played.recorded.first.usage);
     expect(played.replayed.first.usage.reportedCost).toBe(0.00006945);
     expect(played.replayed.first.observedModelId).toBe(played.recorded.first.observedModelId);
-    expect(replaySupport['openai-chat-completions']).toEqual({ faithful: true, lost: [] });
+    expect(replaySupport['openai-chat-completions'].lost).toEqual([]);
   });
 
   test('openai-responses keeps the call ID and the usage, and loses opaque items', async () => {
@@ -384,7 +383,6 @@ describe('record, key, replay', () => {
     expect(reasoning.id).not.toBe('rs_recorded_01');
     expect(reasoning.encrypted_content).not.toBe('REAL-ENCRYPTED');
     expect(played.file).not.toContain('REAL-ENCRYPTED');
-    expect(replaySupport['openai-responses'].faithful).toBe(true);
     expect(replaySupport['openai-responses'].lost).toHaveLength(2);
   });
 
@@ -454,7 +452,6 @@ describe('record, key, replay', () => {
       served: [...played.summary.turns],
     });
     expect(replaySupport['gemini-generate-content']).toMatchObject({
-      faithful: true,
       restoredBy: 'wire-capture',
     });
   });
@@ -466,8 +463,7 @@ describe('record, key, replay', () => {
     expect(played.report.wireCapture).toBeNull();
   });
 
-  test('no wire is unsupported, and exactly the wires with a loss that matters are captured', () => {
-    expect(unsupportedReplayWires).toEqual([]);
+  test('exactly the wires with a loss that matters are captured', () => {
     for (const [wire, support] of Object.entries(replaySupport)) {
       expect(support.restoredBy === 'wire-capture').toBe(isCapturedWire(wire));
     }

@@ -9,11 +9,11 @@
  */
 import { Effect, FileSystem, Path, Result, Schema } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
-import { pythonPackages, typescriptPackages } from './imports';
+import { additionalPackages } from './imports';
 import { type Inventory, isTypechecked } from './inventory';
 import type { Entry } from './model';
 import { baseEnv, run, tail } from './process';
-import { type RunTarget, pythonStdlib, workspace } from './run';
+import { type WorkspaceTarget, pythonStdlib, workspace } from './workspace';
 
 export const StaticResult = Schema.Struct({
   /** The inventory entry ID. */
@@ -37,7 +37,7 @@ export const StaticResult = Schema.Struct({
 export type StaticResult = typeof StaticResult.Type;
 
 export interface TypecheckOptions {
-  readonly target: RunTarget;
+  readonly target: WorkspaceTarget;
   readonly cacheDir: string;
   /** Workspaces installed and checked at once. */
   readonly concurrency?: number;
@@ -72,7 +72,7 @@ const fileOf = (entry: Entry): string => {
 /** The entries the check covers, with the packages each imports. Pure. */
 export const typecheckTargets = (
   inventory: Inventory,
-  target: Pick<RunTarget, 'typescript' | 'python'>,
+  target: Pick<WorkspaceTarget, 'typescript' | 'python'>,
   stdlib: ReadonlySet<string>
 ): ReadonlyArray<Target> =>
   inventory.entries.filter(isTypechecked).map(entry => {
@@ -81,10 +81,7 @@ export const typecheckTargets = (
     return {
       entry,
       runtime,
-      packages:
-        runtime === 'python'
-          ? pythonPackages(entry.code, stdlib, sdk?.package ?? '')
-          : typescriptPackages(entry.code).filter(name => name !== sdk?.package),
+      packages: additionalPackages(entry.code, runtime, stdlib, sdk?.package),
       file: fileOf(entry),
     };
   });
@@ -94,7 +91,7 @@ const sourceOf = (entry: Entry): string => {
   return first === undefined ? entry.id : `${first.path}:${first.line}`;
 };
 
-const reproduceOf = (item: Target, target: RunTarget): string => {
+const reproduceOf = (item: Target, target: WorkspaceTarget): string => {
   const sdk = item.runtime === 'python' ? target.python : target.typescript;
   const pinned =
     sdk === null ? '' : `${sdk.package}${item.runtime === 'python' ? '==' : '@'}${sdk.version}`;
@@ -108,7 +105,7 @@ const reproduceOf = (item: Target, target: RunTarget): string => {
 
 const resultOf = (
   item: Target,
-  target: RunTarget,
+  target: WorkspaceTarget,
   failedCheck: StaticResult['failedCheck'],
   detail: string
 ): StaticResult => ({
@@ -201,15 +198,18 @@ const checkGroup = (
       : [];
     const layout = Effect.gen(function* () {
       yield* fs.remove(directory, { recursive: true, force: true });
-      for (const sibling of siblings) {
-        const file = path.join(directory, 'programs', sibling.block.path);
-        yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-        yield* fs.writeFileString(file, sibling.block.code);
+      const staged = new Map<string, string>();
+      for (const { block } of siblings) {
+        staged.set(path.join(directory, 'programs', block.path), block.code);
       }
       for (const item of group) {
-        const file = path.join(directory, item.file);
-        yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-        yield* fs.writeFileString(file, item.entry.code);
+        staged.set(path.join(directory, item.file), item.entry.code);
+      }
+      for (const parent of new Set(Array.from(staged.keys(), file => path.dirname(file)))) {
+        yield* fs.makeDirectory(parent, { recursive: true });
+      }
+      for (const [file, code] of staged) {
+        yield* fs.writeFileString(file, code);
       }
       if (lead.runtime === 'typescript') {
         yield* fs.writeFileString(

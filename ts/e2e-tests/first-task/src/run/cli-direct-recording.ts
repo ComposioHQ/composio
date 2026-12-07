@@ -29,41 +29,27 @@
  * modes), and the CLI's background release check, which asks GitHub's API for the latest
  * release and only writes `~/.composio/update-check.json`, which no graded output reads.
  */
-import { Clock, Effect, FileSystem, Path, Result, Schema } from 'effect';
-import { HttpClient } from 'effect/http';
-import {
-  BackendRecorderError,
-  Cassette,
-  collapseRepeatedReads,
-  recordBackend,
-  replayBackend,
-  startBackendRecorder,
-  type BackendRecorder,
-  type RecorderReport,
-  type RecordOptions,
-} from '../backend/recorder';
+import { Clock, Effect, FileSystem, Path, Result } from 'effect';
+import type { HttpClient } from 'effect/http';
+import type { BackendRecorderError } from '../backend/recorder';
 import { firstTaskConfig } from '../config';
 import type { Row, Trace } from '../domain';
-import { cassetteSanitizer } from '../endpoints';
-import {
-  BundleError,
-  indexStateOf,
-  readBundle,
-  INDEX_FILE,
-  type Recording,
-} from '../fixtures/bundle';
+import { BundleError, type Recording } from '../fixtures/bundle';
 import { checkBundle, failedCheckIds } from '../fixtures/manifest';
 import { replayIssues, verdictDifferences } from '../fixtures/replay';
-import {
-  backendChannelReport,
-  CASSETTE_FILES,
-  cassetteFromBundle,
-  cassetteToBundle,
-  type CassetteChannel,
-} from '../fixtures/reports';
+import { backendChannelReport, CASSETTE_FILES } from '../fixtures/reports';
 import type { ComposioTarget } from '../hosts/environment';
 import { blockedRow, staleRow } from '../rows';
 import type { Endpoints } from '../services';
+import {
+  cliRecordingVerdict,
+  finishCliCassettes,
+  readCliCassette,
+  recordCliCassettes,
+  replayCliCassettes,
+  unansweredCliRequests,
+  type CliRecorders,
+} from './cli-cassettes';
 import {
   cliOperationOfCell,
   cliUserKeyOf,
@@ -73,12 +59,7 @@ import {
 } from './cli-direct-cell';
 import { rowContextOf } from './context';
 import { settleRecordingWith } from './record';
-import {
-  indexStateProblem,
-  noRecordingBlock,
-  promptRevisionDigestOf,
-  REPRODUCED_ARTIFACT,
-} from './replay';
+import { loadReplayBundle, promptRevisionDigestOf, REPRODUCED_ARTIFACT } from './replay';
 
 /**
  * The user key a replayed CLI logs in with. Key-shaped on purpose: the replayer scrubs it out
@@ -92,26 +73,8 @@ export const CLI_REPLAY_DEPENDENCIES_ARTIFACT = 'cliReplayDependencies';
 const CLI_REPLAY_DEPENDENCIES =
   'backend and dashboard: recorded cassettes; CLI: the pinned release, installed from GitHub; model and judge: none';
 
-const CHANNELS: ReadonlyArray<CassetteChannel> = ['backend', 'dashboard'];
-
-/** The origin each cassette is recorded from. */
-const originOf = (channel: CassetteChannel): string =>
-  new URL(
-    channel === 'backend'
-      ? firstTaskConfig.environment.composioBaseUrl
-      : firstTaskConfig.environment.composioWebUrl
-  ).origin;
-
-const CassetteFile = Schema.fromJsonString(Cassette);
-
-type Recorders = Readonly<Record<CassetteChannel, BackendRecorder>>;
-type Reports = Readonly<Record<CassetteChannel, RecorderReport>>;
-
-const finishAll = (recorders: Recorders): Effect.Effect<Reports, BackendRecorderError> =>
-  Effect.all({ backend: recorders.backend.finish(), dashboard: recorders.dashboard.finish() });
-
 /** The CLI pointed at the recorders or replayers: the loopback origins in place of staging's. */
-const targetOf = (recorders: Recorders, userKey: string): ComposioTarget => ({
+const targetOf = (recorders: CliRecorders, userKey: string): ComposioTarget => ({
   baseUrl: recorders.backend.baseUrl,
   webUrl: recorders.dashboard.baseUrl,
   userKey: { name: firstTaskConfig.environment.userKeyEnv, value: userKey },
@@ -121,24 +84,6 @@ export interface CliDirectRecordInput extends CliDirectCellInput {
   /** What the recorders forward through. The real `fetch`, unless a test stands in for staging. */
   readonly upstream?: HttpClient.HttpClient;
 }
-
-/** The verdict fields of a graded control row, as a recording keeps them. */
-const verdictOf = (row: Row): Recording['verdict'] => ({
-  turns: row.turns,
-  funnel: row.funnel,
-  firstAttempt: row.firstAttempt,
-  recovered: row.recovered,
-});
-
-/** Why the recorders' output cannot be accepted, or null. */
-const unacceptable = (reports: Reports): string | null => {
-  const failed = CHANNELS.flatMap(channel =>
-    reports[channel].unmatched.length === 0
-      ? []
-      : [`${reports[channel].unmatched.length} ${channel} request(s) got no upstream answer`]
-  );
-  return failed.length === 0 ? null : failed.join('; ');
-};
 
 /**
  * Records one control row: the cell as live runs it, with the CLI pointed at a recorder per
@@ -156,31 +101,18 @@ export const recordCliDirectRow = (
     if (Result.isFailure(userKey)) return userKey.failure;
 
     const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
     // The cassettes are written here before they become a bundle; they live only as long as
     // this cell.
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-cli-recording-' });
-    const meta = {
-      rowId: cell.rowId,
-      case: cell.case.id,
-      batchId: context.batchId,
-      cli: firstTaskConfig.cli.releaseTag,
-    };
-    const start = (channel: CassetteChannel) => {
-      const options: RecordOptions = {
-        mode: 'record',
-        origin: originOf(channel),
-        cassettePath: path.join(directory, CASSETTE_FILES[channel]),
-        secrets: [userKey.success],
-        sanitize: cassetteSanitizer,
-        meta,
-      };
-      return input.upstream === undefined
-        ? startBackendRecorder(options)
-        : recordBackend(options).pipe(Effect.provideService(HttpClient.HttpClient, input.upstream));
-    };
     const started = yield* Effect.result(
-      Effect.all({ backend: start('backend'), dashboard: start('dashboard') })
+      recordCliCassettes({
+        directory,
+        rowId: cell.rowId,
+        caseId: cell.case.id,
+        batchId: context.batchId,
+        secrets: [userKey.success],
+        upstream: input.upstream,
+      })
     );
     if (Result.isFailure(started)) {
       return blockedRow(cell, rowContext, {
@@ -208,7 +140,7 @@ export const recordCliDirectRow = (
         ...(location === null ? {} : { recordingLocation: location }),
       },
     });
-    const finished = yield* Effect.result(finishAll(recorders));
+    const finished = yield* Effect.result(finishCliCassettes(recorders));
     if (Result.isFailure(finished)) {
       return recorded(`not assembled: ${finished.failure.message}`);
     }
@@ -218,14 +150,14 @@ export const recordCliDirectRow = (
     }
     const recordedAt = new Date(yield* Clock.currentTimeMillis).toISOString();
     const recording = yield* Effect.result(
-      cliRecordingOf(input, ran.trace, verdictOf(live), directory, recordedAt)
+      cliRecordingOf(input, ran.trace, cliRecordingVerdict(live), directory, recordedAt)
     );
     if (Result.isFailure(recording)) return recorded(`not assembled: ${recording.failure}`);
     const settled = yield* settleRecordingWith({
       context,
       recording: recording.success,
       status: live.status,
-      refused: unacceptable(finished.success),
+      refused: unansweredCliRequests(finished.success).join('; ') || null,
       replay: replayContext =>
         replayCliDirectRow({
           ...input,
@@ -257,17 +189,7 @@ const cliRecordingOf = (
   recordedAt: string
 ): Effect.Effect<Recording, string, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
     const { cell, kase, context } = input;
-    const read = (channel: CassetteChannel) =>
-      fs.readFileString(path.join(directory, CASSETTE_FILES[channel])).pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(CassetteFile)),
-        // The CLI reads the same catalog pages a number of times that depends on its cache
-        // timers: one copy of each answer is kept, and replay serves it to every repeat.
-        Effect.map(cassette => cassetteToBundle(collapseRepeatedReads(cassette), channel)),
-        Effect.mapError(error => error.message)
-      );
     return {
       meta: {
         rowId: cell.rowId,
@@ -282,8 +204,8 @@ const cliRecordingOf = (
       },
       llm: {},
       judge: {},
-      backend: yield* read('backend'),
-      dashboard: yield* read('dashboard'),
+      backend: yield* readCliCassette(directory, 'backend'),
+      dashboard: yield* readCliCassette(directory, 'dashboard'),
       trace,
       verdict,
     };
@@ -310,27 +232,9 @@ export const replayCliDirectRow = (
     const operation = cliOperationOfCell(cell, rowContext);
     if (Result.isFailure(operation)) return operation.failure;
 
-    const fixtures = firstTaskConfig.recording.fixturesDir;
-    const indexed = yield* Effect.result(indexStateOf(context.fixturesRoot, cell.rowId));
-    if (Result.isFailure(indexed)) {
-      return staleRow(cell, rowContext, [
-        `${fixtures}/${INDEX_FILE} cannot be checked: ${indexed.failure.message}`,
-      ]);
-    }
-    if (indexed.success === 'absent') {
-      return blockedRow(cell, rowContext, noRecordingBlock(cell.rowId));
-    }
-    if (indexed.success !== 'ok') {
-      return staleRow(cell, rowContext, [indexStateProblem(cell.rowId, indexed.success)]);
-    }
-    const read = yield* Effect.result(readBundle(context.fixturesRoot, cell.rowId));
-    if (Result.isFailure(read)) {
-      const error = read.failure;
-      return staleRow(cell, rowContext, [
-        `the bundle cannot be read (${error.kind}${error.path === null ? '' : ` in ${error.path}`}): ${error.message}`,
-      ]);
-    }
-    const bundle = read.success;
+    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, cell, rowContext));
+    if (Result.isFailure(loaded)) return loaded.failure;
+    const bundle = loaded.success;
     const { manifest } = bundle;
     if (bundle.dashboard === null) {
       return staleRow(cell, rowContext, [
@@ -365,25 +269,14 @@ export const replayCliDirectRow = (
     const dependencies: Row['dependencies'] = { model: 'none', backend: 'recorded', judge: 'none' };
     const dashboard = bundle.dashboard;
     const replayed = yield* Effect.gen(function* () {
-      const cassettes = {
-        backend: yield* cassetteFromBundle(cell.rowId, bundle.backend, 'backend'),
-        dashboard: yield* cassetteFromBundle(cell.rowId, dashboard, 'dashboard'),
-      };
-      const serve = (channel: CassetteChannel) =>
-        replayBackend({
-          mode: 'replay',
-          cassette: cassettes[channel],
-          sanitize: cassetteSanitizer,
-          repeatableReads: true,
-        });
-      const replayers = { backend: yield* serve('backend'), dashboard: yield* serve('dashboard') };
+      const replayers = yield* replayCliCassettes(cell.rowId, bundle.backend, dashboard);
       const ran = yield* runCliDirectOperation(
         input,
         operation.success,
         targetOf(replayers, PLACEHOLDER_USER_KEY),
         { writeTrace: input.writeTrace, traceArtifacts: recordingFacts }
       );
-      return { ran, reports: yield* finishAll(replayers) };
+      return { ran, reports: yield* finishCliCassettes(replayers) };
     }).pipe(Effect.scoped, Effect.result);
     if (Result.isFailure(replayed)) {
       const error: BundleError | BackendRecorderError = replayed.failure;

@@ -139,17 +139,6 @@ env:
   # The scheduled run records, so the weekly batch is also what keeps replay bundles fresh.
   MODE: ${{ github.event_name == 'schedule' && 'record' || inputs.mode }}
   RUN: ${{ github.run_id }}-${{ github.run_attempt }}
-  # The suite's scanner over a directory, run from the package as: bun -e "$SCAN_TREE" <dir>.
-  # It fails on any secret or personal data, by pattern and by the value of every credential
-  # in the environment, and names the rule and the place, never the value.
-  SCAN_TREE: |
-    import { Effect } from 'effect';
-    import * as BunServices from '@effect/platform-bun/BunServices';
-    import { assertClean } from './src/scan/index';
-    await Effect.runPromise(
-      assertClean({ tree: process.argv[1] }).pipe(Effect.provide(BunServices.layer))
-    );
-
   # The recording jobs produce disjoint rows from the same checkout. Transfer complete
   # copies of changed bundles only, after scanning them with the live credentials.
   STAGE_RECORDINGS: |
@@ -158,7 +147,7 @@ env:
     changed="$(git ls-files --others --modified --exclude-standard -- fixtures | cut -d/ -f1-2 | sort -u)"
     while IFS= read -r bundle; do
       if [ ! -d "$bundle" ]; then continue; fi
-      bun -e "$SCAN_TREE" "$bundle"
+      bun src/scan/workflow.ts "$bundle"
       cp -R "$bundle" "$destination/"
     done <<< "$changed"
 
@@ -169,12 +158,14 @@ env:
   # examples job settles a dispatch limit against this bound instead of that total, so it can
   # never be granted budget a batch may already have spent. A row with a model and no cost is
   # charged the per-cell ceiling, and `unknown` counts those rows so a job can say so.
+  # Include judge spend in either case, as the batch does.
   COST_BOUND: |
     ($rows | map(select(.cost.amount == null and .model != null)) | length) as $unknown
     | (($rows
-        | map(if .cost.amount != null then .cost.amount
-               elif .model != null then $ceiling
-               else 0 end)
+        | map((if .cost.amount != null then .cost.amount
+                elif .model != null then $ceiling
+                else 0 end)
+              + (.artifacts.judgeCostUsd | tonumber? // 0))
         | add) // 0) as $upper
     | {upper: ($upper * 10000 | round / 10000), unknown: $unknown}
 
@@ -520,7 +511,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Scan the report before it is uploaded
-        run: bun -e "$SCAN_TREE" "results/preflight-$RUN"
+        run: bun src/scan/workflow.ts "results/preflight-$RUN"
 
       - name: Upload preflight.json
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -579,73 +570,7 @@ jobs:
         # Shorter than the job, so a batch that runs out of time still uploads its rows.
         timeout-minutes: 210
         run: |
-          set -uo pipefail
-          read -r -a args <<< "$SDK_ARGS"
-          # The planned row IDs, from the same filters, before anything is spent.
-          if ! bun run src/bin.ts plan "${args[@]}" --json > "$RUNNER_TEMP/planned.json"; then
-            echo "::error::the planner failed for: $SDK_ARGS"
-            exit 1
-          fi
-          if [ -n "$SDK_MAX_COST" ]; then args+=(--max-cost "$SDK_MAX_COST"); fi
-          FIRST_TASK_WORKFLOW_ARGS=$(jq -cn --args '$ARGS.positional' -- \
-            --mode "$MODE" --batch "sdk-$RUN" "${args[@]}") || exit 1
-          FIRST_TASK_WORKFLOW_ARGS="$FIRST_TASK_WORKFLOW_ARGS" FIRST_TASK_WORKFLOW_SUMMARY="$RUNNER_TEMP/run.json" \
-            FIRST_TASK_WORKFLOW_EXIT_FILE="$RUNNER_TEMP/run.exit" \
-            bun test test/matrix.workflow.test.ts > "$RUNNER_TEMP/run.stdout" || {
-              cat "$RUNNER_TEMP/run.stdout"
-              exit 1
-            }
-          code=$(cat "$RUNNER_TEMP/run.exit") || exit 1
-          if [ ! -s "$RUNNER_TEMP/run.json" ]; then
-            echo "::error::the batch wrote no summary (exit $code); its stdout is in run.stdout."
-            cat "$RUNNER_TEMP/run.stdout" || true
-            exit 1
-          fi
-          rows="results/sdk-$RUN/rows.jsonl"
-          if [ ! -s "$rows" ]; then
-            echo "::error::the batch wrote no rows (exit $code)."
-            exit 1
-          fi
-          if ! faults="$(jq -rn --arg batch "sdk-$RUN" --argjson code "$code" --slurpfile summary "$RUNNER_TEMP/run.json" --slurpfile plan "$RUNNER_TEMP/planned.json" --slurpfile rows "$rows" "$BATCH_FAULTS")"; then
-            faults="the runner's summary or rows.jsonl is not valid JSON (exit $code)"
-          fi
-          # What the batch spent, for the examples job. Empty when the summary does not say.
-          echo "spent=$(jq -r '.spent.amount // empty' "$RUNNER_TEMP/run.json" 2> /dev/null || true)" >> "$GITHUB_OUTPUT"
-          # The examples job is settled against the rows, not against that total: see COST_BOUND.
-          ceiling="$(bun -e "import config from './first-task.config.ts'; console.log(config.budget.maxCellCost)")"
-          upper=''
-          unknown=''
-          if bound="$(jq -rn --argjson ceiling "$ceiling" --slurpfile rows "$rows" "$COST_BOUND")"; then
-            upper="$(jq -r '.upper' <<< "$bound")"
-            unknown="$(jq -r '.unknown' <<< "$bound")"
-          else
-            echo "::warning::the rows of this batch could not be summed; the examples job counts it at its reported total, which is a floor."
-          fi
-          echo "spent-upper=$upper" >> "$GITHUB_OUTPUT"
-          if [ -n "$unknown" ] && [ "$unknown" != "0" ]; then
-            echo "::warning::$unknown row(s) of the SDK batch ended with no cost and are counted at the per-cell ceiling (USD $ceiling) when the examples job settles max_cost."
-          fi
-          {
-            echo "## SDK cells (\`$MODE\`)"
-            echo
-            if [ -n "$faults" ]; then
-              echo "The batch did not finish as a batch must, and the step failed:"
-              echo
-              while IFS= read -r fault; do echo "- $fault"; done <<< "$faults"
-              echo
-            fi
-            echo '```json'
-            jq '{counts, spent, notStartedForBudget, problems}' "$RUNNER_TEMP/run.json" || true
-            echo '```'
-            if [ -n "$unknown" ] && [ "$unknown" != "0" ]; then
-              echo
-              echo "$unknown row(s) ended with no cost. Each counts at the per-cell ceiling (USD $ceiling) when the examples job settles \`max_cost\`, because a reported total is a floor."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$faults" ]; then
-            while IFS= read -r fault; do echo "::error::$fault"; done <<< "$faults"
-            exit 1
-          fi
+          bash scripts/run-workflow-batch.sh "sdk-$RUN" "SDK cells" "$SDK_ARGS" "$SDK_MAX_COST" false
 
       # The provider and Composio keys are in this job's environment, so the scan also
       # compares every file with their values. The bundles under fixtures/ are scanned one by
@@ -656,7 +581,7 @@ jobs:
         if: ${{ always() }}
         run: |
           set -euo pipefail
-          bun -e "$SCAN_TREE" "results/sdk-$RUN"
+          bun src/scan/workflow.ts "results/sdk-$RUN"
           if [ "$MODE" = "record" ]; then bash -euo pipefail -c "$STAGE_RECORDINGS"; fi
 
       - name: Upload rows, matrix and sanitized traces
@@ -796,84 +721,12 @@ jobs:
         env:
           HOST_AGENTS: ${{ needs.plan.outputs.host-agents }}
         run: |
-          set -uo pipefail
-          read -r -a args <<< "$HOST_ARGS"
-          # The planned row IDs, from the same filters, before anything is spent. `plan` takes no
-          # --allow-host-cells: it lists host cells either way.
-          if ! bun run src/bin.ts plan "${args[@]}" --json > "$RUNNER_TEMP/planned.json"; then
-            echo "::error::the planner failed for: $HOST_ARGS"
-            exit 1
-          fi
-          # Without this flag a live or record run writes every host cell as a blocked row
-          # (host-cells-not-enabled) instead of running it. The plan job enabled them above.
-          if [ "$HOST_AGENTS" = "true" ]; then args+=(--allow-host-cells); fi
-          if [ -n "$HOST_MAX_COST" ]; then args+=(--max-cost "$HOST_MAX_COST"); fi
-          FIRST_TASK_WORKFLOW_ARGS=$(jq -cn --args '$ARGS.positional' -- \
-            --mode "$MODE" --batch "hosts-$RUN" "${args[@]}") || exit 1
-          FIRST_TASK_WORKFLOW_ARGS="$FIRST_TASK_WORKFLOW_ARGS" FIRST_TASK_WORKFLOW_SUMMARY="$RUNNER_TEMP/run.json" \
-            FIRST_TASK_WORKFLOW_EXIT_FILE="$RUNNER_TEMP/run.exit" \
-            bun test test/matrix.workflow.test.ts > "$RUNNER_TEMP/run.stdout" || {
-              cat "$RUNNER_TEMP/run.stdout"
-              exit 1
-            }
-          code=$(cat "$RUNNER_TEMP/run.exit") || exit 1
-          if [ ! -s "$RUNNER_TEMP/run.json" ]; then
-            echo "::error::the batch wrote no summary (exit $code); its stdout is in run.stdout."
-            cat "$RUNNER_TEMP/run.stdout" || true
-            exit 1
-          fi
-          rows="results/hosts-$RUN/rows.jsonl"
-          if [ ! -s "$rows" ]; then
-            echo "::error::the batch wrote no rows (exit $code)."
-            exit 1
-          fi
-          # Without a Composio user key every CLI row is a blocked row that names the key. That
-          # is a result the report shows, not a batch that failed to run.
+          flags=()
+          if [ "$HOST_AGENTS" = "true" ]; then flags+=(--allow-host-cells); fi
           allow_missing_user_key=false
           if [ -z "${COMPOSIO_USER_API_KEY:-}" ]; then allow_missing_user_key=true; fi
-          if ! faults="$(jq -rn --arg batch "hosts-$RUN" --argjson code "$code" \
-              --argjson allow_missing_user_key "$allow_missing_user_key" \
-              --slurpfile summary "$RUNNER_TEMP/run.json" --slurpfile plan "$RUNNER_TEMP/planned.json" \
-              --slurpfile rows "$rows" "$BATCH_FAULTS")"; then
-            faults="the runner's summary or rows.jsonl is not valid JSON (exit $code)"
-          fi
-          # What the batch spent, for the examples job. Empty when the summary does not say.
-          echo "spent=$(jq -r '.spent.amount // empty' "$RUNNER_TEMP/run.json" 2> /dev/null || true)" >> "$GITHUB_OUTPUT"
-          # The examples job is settled against the rows, not against that total: see COST_BOUND.
-          ceiling="$(bun -e "import config from './first-task.config.ts'; console.log(config.budget.maxCellCost)")"
-          upper=''
-          unknown=''
-          if bound="$(jq -rn --argjson ceiling "$ceiling" --slurpfile rows "$rows" "$COST_BOUND")"; then
-            upper="$(jq -r '.upper' <<< "$bound")"
-            unknown="$(jq -r '.unknown' <<< "$bound")"
-          else
-            echo "::warning::the rows of this batch could not be summed; the examples job counts it at its reported total, which is a floor."
-          fi
-          echo "spent-upper=$upper" >> "$GITHUB_OUTPUT"
-          if [ -n "$unknown" ] && [ "$unknown" != "0" ]; then
-            echo "::warning::$unknown row(s) of the host batch ended with no cost and are counted at the per-cell ceiling (USD $ceiling) when the examples job settles max_cost."
-          fi
-          {
-            echo "## Host cells and CLI control rows (\`$MODE\`)"
-            echo
-            if [ -n "$faults" ]; then
-              echo "The batch did not finish as a batch must, and the step failed:"
-              echo
-              while IFS= read -r fault; do echo "- $fault"; done <<< "$faults"
-              echo
-            fi
-            echo '```json'
-            jq '{counts, spent, notStartedForBudget, problems}' "$RUNNER_TEMP/run.json" || true
-            echo '```'
-            if [ -n "$unknown" ] && [ "$unknown" != "0" ]; then
-              echo
-              echo "$unknown row(s) ended with no cost. Each counts at the per-cell ceiling (USD $ceiling) when the examples job settles \`max_cost\`, because a reported total is a floor."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$faults" ]; then
-            while IFS= read -r fault; do echo "::error::$fault"; done <<< "$faults"
-            exit 1
-          fi
+          bash scripts/run-workflow-batch.sh "hosts-$RUN" "Host cells and CLI control rows" \
+            "$HOST_ARGS" "$HOST_MAX_COST" "$allow_missing_user_key" "${flags[@]}"
 
       # A record run promotes the host bundles it recorded into fixtures/, so the scan covers
       # both the rows it wrote and the bundles it may have added to the checkout. It scans the
@@ -885,7 +738,7 @@ jobs:
         if: ${{ always() }}
         run: |
           set -euo pipefail
-          bun -e "$SCAN_TREE" "results/hosts-$RUN"
+          bun src/scan/workflow.ts "results/hosts-$RUN"
           if [ "$MODE" = "record" ]; then bash -euo pipefail -c "$STAGE_RECORDINGS"; fi
 
       - name: Upload rows, matrix and sanitized traces
@@ -1058,7 +911,7 @@ jobs:
         run: |
           set -euo pipefail
           if [ -d "$GITHUB_WORKSPACE/.artifacts/examples-parity" ]; then
-            bun -e "$SCAN_TREE" "$GITHUB_WORKSPACE/.artifacts/examples-parity"
+            bun src/scan/workflow.ts "$GITHUB_WORKSPACE/.artifacts/examples-parity"
           fi
 
       - name: Upload manifest sweep results and traces
@@ -1233,8 +1086,8 @@ jobs:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           set -euo pipefail
-          if [ -d ../examples/results ]; then bun -e "$SCAN_TREE" ../examples/results; fi
-          bun -e "$SCAN_TREE" ../examples/examples
+          if [ -d ../examples/results ]; then bun src/scan/workflow.ts ../examples/results; fi
+          bun src/scan/workflow.ts ../examples/examples
 
       - name: Upload example rows and coverage
         if: ${{ always() && steps.guard.outcome == 'success' }}
@@ -1358,7 +1211,7 @@ jobs:
         if: ${{ always() }}
         run: |
           set -euo pipefail
-          if [ -d results ]; then bun -e "$SCAN_TREE" results; fi
+          if [ -d results ]; then bun src/scan/workflow.ts results; fi
 
       # The merged matrix links traces as ../<batch>/traces/..., so the batches go with it.
       - name: Upload the merged matrix with the batches it links to
@@ -1417,7 +1270,7 @@ jobs:
               echo "::error::Invalid or duplicate recorded bundle in the refresh artifacts."
               exit 1
             fi
-            bun -e "$SCAN_TREE" "$bundle"
+            bun src/scan/workflow.ts "$bundle"
             mv "$bundle" "$merged/$row"
           done
           for bundle in "$merged"/*; do

@@ -23,47 +23,17 @@
  * CLI bundle has it. Its manifest names the host and CLI versions it was recorded with, and
  * each of its AIMock files names the normalization its turns were keyed with.
  */
-import { Clock, Effect, FileSystem, Path, Result, Schema } from 'effect';
+import { Clock, Effect, FileSystem, Path, Result } from 'effect';
 import { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
 import { localProxyKey } from '../process';
-import {
-  Cassette,
-  collapseRepeatedReads,
-  recordBackend,
-  replayBackend,
-  startBackendRecorder,
-  type BackendRecorder,
-  type BackendRecorderError,
-  type RecorderReport,
-  type RecordOptions as CassetteRecordOptions,
-} from '../backend/recorder';
 import { firstTaskConfig, providerOf, type Provider } from '../config';
 import type { Row } from '../domain';
-import {
-  cassetteSanitizer,
-  JudgeEndpoints,
-  PLACEHOLDER_PROJECT_KEY,
-  RECORDING_FILE,
-} from '../endpoints';
-import {
-  indexStateOf,
-  INDEX_FILE,
-  readBundle,
-  type AimockFixtureFile,
-  type Recording,
-  type WireCaptures,
-} from '../fixtures/bundle';
+import { JudgeEndpoints, PLACEHOLDER_PROJECT_KEY, RECORDING_FILE } from '../endpoints';
+import { type Recording } from '../fixtures/bundle';
 import { checkBundle, failedCheckIds } from '../fixtures/manifest';
 import { replayIssues, verdictDifferences } from '../fixtures/replay';
-import {
-  aimockChannelReport,
-  backendChannelReport,
-  CASSETTE_FILES,
-  cassetteFromBundle,
-  cassetteToBundle,
-  type CassetteChannel,
-} from '../fixtures/reports';
+import { aimockChannelReport, backendChannelReport, CASSETTE_FILES } from '../fixtures/reports';
 import { packageRoot } from '../hosts/home';
 import { defaultHostRunOptions, runHostCell } from '../hosts/runner';
 import {
@@ -79,18 +49,28 @@ import {
   type HostNormalizer,
   type ToolResultTally,
 } from '../llm/normalize';
-import { isCapturedWire, WireCapture, wireCaptureBundleFile } from '../llm/wire-capture';
+import { isCapturedWire, wireCaptureBundleFile } from '../llm/wire-capture';
 import { NO_COST } from '../model/pricing';
 import { blockedRow, staleRow } from '../rows';
 import { Endpoints, type EndpointsShape, type HostRun } from '../services';
+import { readAimockFixture, readAimockWireCapture } from './aimock-recording-files';
+import {
+  cliRecordingVerdict,
+  finishCliCassettes,
+  readCliCassette,
+  recordCliCassettes,
+  replayCliCassettes,
+  unansweredCliRequests,
+  type CliRecorders,
+  type CliRecorderReports,
+} from './cli-cassettes';
 import { PLACEHOLDER_USER_KEY } from './cli-direct-recording';
 import { rowContextOf } from './context';
 import { runHostRow, type HostCellInput } from './host-cell';
 import { settleRecordingWith } from './record';
 import {
-  indexStateProblem,
   hostPlatformBlock,
-  noRecordingBlock,
+  loadReplayBundle,
   promptRevisionDigestOf,
   REPRODUCED_ARTIFACT,
   stageFixtureFiles,
@@ -114,8 +94,6 @@ const HOST_REPLAY_DEPENDENCIES =
   'model and judge: AIMock fixtures; backend and dashboard: recorded cassettes; host and CLI: the pinned releases, installed';
 
 const PROVIDERS: ReadonlyArray<Provider> = ['anthropic', 'openai', 'gemini', 'openrouter'];
-const CHANNELS: ReadonlyArray<CassetteChannel> = ['backend', 'dashboard'];
-
 /** What driving a host reaches: the network (the installs), files and processes. */
 export type HostDriveServices =
   | HttpClient.HttpClient
@@ -123,28 +101,7 @@ export type HostDriveServices =
   | Path.Path
   | ChildProcessSpawner.ChildProcessSpawner;
 
-/** The origin each cassette is recorded from. */
-const originOf = (channel: CassetteChannel): string =>
-  new URL(
-    channel === 'backend'
-      ? firstTaskConfig.environment.composioBaseUrl
-      : firstTaskConfig.environment.composioWebUrl
-  ).origin;
-
-const CassetteFile = Schema.fromJsonString(Cassette);
-const FixtureFile = Schema.fromJsonString(
-  Schema.StructWithRest(Schema.Struct({ fixtures: Schema.Array(Schema.Unknown) }), [
-    Schema.Record(Schema.String, Schema.Unknown),
-  ])
-);
-const WireCaptureFile = Schema.fromJsonString(WireCapture);
-
-type Recorders = Readonly<Record<CassetteChannel, BackendRecorder>>;
-type Reports = Readonly<Record<CassetteChannel, RecorderReport>>;
 type ModelSummaries = Readonly<Record<'llm' | 'judge', RecordingSummary | null>>;
-
-const finishAll = (recorders: Recorders): Effect.Effect<Reports, BackendRecorderError> =>
-  Effect.all({ backend: recorders.backend.finish(), dashboard: recorders.dashboard.finish() });
 
 /** A fresh host normalization: this machine's paths, and none of a cell's yet. */
 const newNormalizer = (): HostNormalizer =>
@@ -159,7 +116,7 @@ const standIns = (params: {
   readonly mode: 'record' | 'replay';
   readonly real: EndpointsShape | null;
   readonly models: AimockHandle;
-  readonly recorders: Recorders;
+  readonly recorders: CliRecorders;
   readonly userKey: EndpointsShape['composioUserKey'];
 }): EndpointsShape => ({
   mode: params.mode,
@@ -196,14 +153,6 @@ const drivenWith = (
     );
 };
 
-/** The verdict fields of a graded row, as a recording keeps them. */
-const verdictOf = (row: Row): Recording['verdict'] => ({
-  turns: row.turns,
-  funnel: row.funnel,
-  firstAttempt: row.firstAttempt,
-  recovered: row.recovered,
-});
-
 /** A recorder that relayed nothing has nothing to write; that is not a failure here. */
 const summaryOf = (
   channel: string,
@@ -219,17 +168,13 @@ const summaryOf = (
   );
 
 /** Why the recorders' output cannot be accepted, or null. */
-const unacceptable = (models: ModelSummaries, reports: Reports): string | null => {
+const unacceptable = (models: ModelSummaries, reports: CliRecorderReports): string | null => {
   const upstream = [...(models.llm?.upstreamErrors ?? []), ...(models.judge?.upstreamErrors ?? [])];
   const failed = [
     ...(upstream.length === 0
       ? []
       : [`${upstream.length} upstream model failure(s) were recorded; record again`]),
-    ...CHANNELS.flatMap(channel =>
-      reports[channel].unmatched.length === 0
-        ? []
-        : [`${reports[channel].unmatched.length} ${channel} request(s) got no upstream answer`]
-    ),
+    ...unansweredCliRequests(reports),
   ];
   return failed.length === 0 ? null : failed.join('; ');
 };
@@ -281,30 +226,18 @@ export const recordHostRow = (
         normalizer,
         ...(input.modelUpstreams === undefined ? {} : { upstreams: input.modelUpstreams }),
       });
-    const recordCassette = (channel: CassetteChannel) => {
-      const options: CassetteRecordOptions = {
-        mode: 'record',
-        origin: originOf(channel),
-        cassettePath: path.join(directory, CASSETTE_FILES[channel]),
-        secrets: Result.isSuccess(userKey) ? [userKey.success] : [],
-        sanitize: cassetteSanitizer,
-        meta: {
-          rowId: cell.rowId,
-          case: cell.case.id,
-          batchId: context.batchId,
-          cli: firstTaskConfig.cli.releaseTag,
-        },
-      };
-      return input.upstream === undefined
-        ? startBackendRecorder(options)
-        : recordBackend(options).pipe(Effect.provideService(HttpClient.HttpClient, input.upstream));
-    };
     const started = yield* Effect.result(
       Effect.all({
         llm: recordModels('llm'),
         judge: recordModels('judge'),
-        backend: recordCassette('backend'),
-        dashboard: recordCassette('dashboard'),
+        recorders: recordCliCassettes({
+          directory,
+          rowId: cell.rowId,
+          caseId: cell.case.id,
+          batchId: context.batchId,
+          secrets: Result.isSuccess(userKey) ? [userKey.success] : [],
+          upstream: input.upstream,
+        }),
       })
     );
     if (Result.isFailure(started)) {
@@ -314,7 +247,7 @@ export const recordHostRow = (
         evidence: `start: ${started.failure.message}`,
       });
     }
-    const { llm, judge, ...recorders } = started.success;
+    const { llm, judge, recorders } = started.success;
     const ran = { current: null as HostRun | null };
     const live = yield* runHostRow({ ...input, drive: drivenWith(input, normalizer, ran) }).pipe(
       Effect.provideService(
@@ -351,7 +284,7 @@ export const recordHostRow = (
       Effect.all({
         llm: summaryOf('subject', llm.finish),
         judge: summaryOf('judge', judge.finish),
-        cassettes: finishAll(recorders).pipe(Effect.mapError(error => error.message)),
+        cassettes: finishCliCassettes(recorders).pipe(Effect.mapError(error => error.message)),
       })
     );
     if (Result.isFailure(finished)) return recorded(`not assembled: ${finished.failure}`);
@@ -408,8 +341,6 @@ const hostRecordingOf = (params: {
   readonly models: ModelSummaries;
 }): Effect.Effect<Recording, string, FileSystem.FileSystem | Path.Path> =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
     const { input, live, normalizer, directory } = params;
     const { cell, kase, context } = input;
     const surface = cell.surface;
@@ -420,32 +351,6 @@ const hostRecordingOf = (params: {
     if (host === undefined || cell.model === null) {
       return yield* Effect.fail(`${cell.rowId} is not a host cell with a model`);
     }
-    const aimockFile = (channel: 'llm' | 'judge') =>
-      params.models[channel] === null
-        ? Effect.succeed<Record<string, AimockFixtureFile>>({})
-        : fs.readFileString(path.join(directory, channel, RECORDING_FILE)).pipe(
-            Effect.flatMap(Schema.decodeUnknownEffect(FixtureFile)),
-            Effect.map((file): Record<string, AimockFixtureFile> => ({ [RECORDING_FILE]: file })),
-            Effect.mapError(error => error.message)
-          );
-    const wireCaptureOf = (channel: 'llm' | 'judge') => {
-      const written = params.models[channel]?.wireCapture ?? null;
-      return written === null
-        ? Effect.succeed<WireCaptures>({})
-        : fs.readFileString(written.file).pipe(
-            Effect.flatMap(Schema.decodeUnknownEffect(WireCaptureFile)),
-            Effect.map((capture): WireCaptures => ({ [channel]: capture })),
-            Effect.mapError(error => error.message)
-          );
-    };
-    const cassetteOf = (channel: CassetteChannel) =>
-      fs.readFileString(path.join(directory, CASSETTE_FILES[channel])).pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(CassetteFile)),
-        // The CLI reads the same catalog pages a number of times that depends on its cache
-        // timers: one copy of each answer is kept, and replay serves it to every repeat.
-        Effect.map(cassette => cassetteToBundle(collapseRepeatedReads(cassette), channel)),
-        Effect.mapError(error => error.message)
-      );
     return {
       meta: {
         rowId: cell.rowId,
@@ -468,14 +373,17 @@ const hostRecordingOf = (params: {
         recordedAt: params.recordedAt,
         provenance: { batchId: context.batchId, repoSha: context.repoSha },
       },
-      llm: yield* aimockFile('llm'),
-      judge: yield* aimockFile('judge'),
-      wireCapture: { ...(yield* wireCaptureOf('llm')), ...(yield* wireCaptureOf('judge')) },
-      backend: yield* cassetteOf('backend'),
-      dashboard: yield* cassetteOf('dashboard'),
+      llm: yield* readAimockFixture(directory, 'llm', params.models.llm),
+      judge: yield* readAimockFixture(directory, 'judge', params.models.judge),
+      wireCapture: {
+        ...(yield* readAimockWireCapture('llm', params.models.llm)),
+        ...(yield* readAimockWireCapture('judge', params.models.judge)),
+      },
+      backend: yield* readCliCassette(directory, 'backend'),
+      dashboard: yield* readCliCassette(directory, 'dashboard'),
       // What the host ran and printed names the cell's paths; the bundle holds placeholders.
       trace: mapStrings(params.run.trace, normalizer.portable),
-      verdict: mapStrings(verdictOf(live), normalizer.portable),
+      verdict: mapStrings(cliRecordingVerdict(live), normalizer.portable),
     };
   });
 
@@ -508,27 +416,9 @@ export const replayHostRow = (
       return yield* Effect.die(new Error(`${cell.rowId} is not a host cell with a model`));
     }
 
-    const fixtures = firstTaskConfig.recording.fixturesDir;
-    const indexed = yield* Effect.result(indexStateOf(context.fixturesRoot, cell.rowId));
-    if (Result.isFailure(indexed)) {
-      return staleRow(cell, rowContext, [
-        `${fixtures}/${INDEX_FILE} cannot be checked: ${indexed.failure.message}`,
-      ]);
-    }
-    if (indexed.success === 'absent') {
-      return blockedRow(cell, rowContext, noRecordingBlock(cell.rowId));
-    }
-    if (indexed.success !== 'ok') {
-      return staleRow(cell, rowContext, [indexStateProblem(cell.rowId, indexed.success)]);
-    }
-    const read = yield* Effect.result(readBundle(context.fixturesRoot, cell.rowId));
-    if (Result.isFailure(read)) {
-      const error = read.failure;
-      return staleRow(cell, rowContext, [
-        `the bundle cannot be read (${error.kind}${error.path === null ? '' : ` in ${error.path}`}): ${error.message}`,
-      ]);
-    }
-    const bundle = read.success;
+    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, cell, rowContext));
+    if (Result.isFailure(loaded)) return loaded.failure;
+    const bundle = loaded.success;
     const { manifest } = bundle;
     const platformBlock = hostPlatformBlock(cell, process.platform, manifest.hostPlatform);
     if (platformBlock !== null) return blockedRow(cell, rowContext, platformBlock);
@@ -588,18 +478,7 @@ export const replayHostRow = (
         );
       const llm = yield* replayModels('llm');
       const judge = yield* replayModels('judge');
-      const cassettes = {
-        backend: yield* cassetteFromBundle(cell.rowId, bundle.backend, 'backend'),
-        dashboard: yield* cassetteFromBundle(cell.rowId, dashboard, 'dashboard'),
-      };
-      const serve = (channel: CassetteChannel) =>
-        replayBackend({
-          mode: 'replay',
-          cassette: cassettes[channel],
-          sanitize: cassetteSanitizer,
-          repeatableReads: true,
-        });
-      const recorders = { backend: yield* serve('backend'), dashboard: yield* serve('dashboard') };
+      const recorders = yield* replayCliCassettes(cell.rowId, bundle.backend, dashboard);
       const userKey = Effect.succeed(PLACEHOLDER_USER_KEY);
       const row = yield* runHostRow({
         ...input,
@@ -617,7 +496,7 @@ export const replayHostRow = (
       return {
         row,
         models: { llm: yield* llm.report, judge: yield* judge.report },
-        cassettes: yield* finishAll(recorders),
+        cassettes: yield* finishCliCassettes(recorders),
       };
     }).pipe(Effect.scoped, Effect.result);
     if (Result.isFailure(replayed)) {

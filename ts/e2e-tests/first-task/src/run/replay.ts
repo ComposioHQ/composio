@@ -14,9 +14,9 @@ import { endpointsReplay, LoopbackOnlyHttpClient } from '../endpoints';
 import {
   BundleError,
   INDEX_FILE,
-  indexStateOf,
   isFixtureFileName,
-  readBundle,
+  readIndexedBundle,
+  type Bundle,
   readIndex,
   type AimockFixtureFile,
   type IndexState,
@@ -27,11 +27,7 @@ import { referenceArtifacts, restsOnReference } from '../fixtures/reference';
 import { replayIssues, verdictDifferences } from '../fixtures/replay';
 import { aimockChannelReport, backendChannelReport, cassetteFromBundle } from '../fixtures/reports';
 import { gradedFieldsOf } from '../graders/derive';
-import {
-  replaySupport,
-  unsupportedReplayWires,
-  type ReplayReport as AimockReplayReport,
-} from '../llm/aimock';
+import { replaySupport, type ReplayReport as AimockReplayReport } from '../llm/aimock';
 import {
   isCapturedWire,
   WIRE_CAPTURE_FILE,
@@ -46,7 +42,7 @@ import {
   type BlockInfo,
   type PlannedCell,
 } from '../plan';
-import { blockedRow, staleRow } from '../rows';
+import { blockedRow, staleRow, type RowContext } from '../rows';
 import { describeArtifact } from '../sdk/driver';
 import { RUN_CASES } from './cells';
 import { rowContextOf, type BatchContext } from './context';
@@ -161,7 +157,7 @@ export const wireCaptureArtifact = (
 export const REPRODUCED_ARTIFACT = 'replayedVerdictEqualsLastLive';
 
 /** The block of a replay row that was never recorded. */
-export const noRecordingBlock = (rowId: string): BlockInfo => {
+const noRecordingBlock = (rowId: string): BlockInfo => {
   const fixtures = firstTaskConfig.recording.fixturesDir;
   return {
     reason: 'no-recording',
@@ -188,10 +184,7 @@ export const hostPlatformBlock = (
 };
 
 /** Why a row whose bundle the index and the disk disagree about is not replayed. */
-export const indexStateProblem = (
-  rowId: string,
-  state: Exclude<IndexState, 'ok' | 'absent'>
-): string => {
+const indexStateProblem = (rowId: string, state: Exclude<IndexState, 'ok' | 'absent'>): string => {
   const fixtures = firstTaskConfig.recording.fixturesDir;
   return {
     missing: `${fixtures}/${INDEX_FILE} lists a bundle for this row and ${fixtures}/${rowId}/manifest.json is absent: restore the committed bundle`,
@@ -200,6 +193,40 @@ export const indexStateProblem = (
   }[state];
 };
 
+/** Applies the same index and bundle checks before any replay surface starts. */
+export const loadReplayBundle = (
+  root: string,
+  cell: PlannedCell,
+  context: RowContext
+): Effect.Effect<Bundle, Row, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const checked = yield* Effect.result(readIndexedBundle(root, cell.rowId));
+    if (Result.isFailure(checked)) {
+      const index = firstTaskConfig.recording.fixturesDir + '/' + INDEX_FILE;
+      return yield* Effect.fail(
+        staleRow(cell, context, [`${index} cannot be checked: ${checked.failure.message}`])
+      );
+    }
+    if (checked.success.state === 'absent') {
+      return yield* Effect.fail(blockedRow(cell, context, noRecordingBlock(cell.rowId)));
+    }
+    if (checked.success.state !== 'ok') {
+      return yield* Effect.fail(
+        staleRow(cell, context, [indexStateProblem(cell.rowId, checked.success.state)])
+      );
+    }
+    const read = checked.success.bundle;
+    if (Result.isFailure(read)) {
+      const error = read.failure;
+      return yield* Effect.fail(
+        staleRow(cell, context, [
+          `the bundle cannot be read (${error.kind}${error.path === null ? '' : ` in ${error.path}`}): ${error.message}`,
+        ])
+      );
+    }
+    return read.success;
+  });
+
 export const replayCell = (
   input: ReplayInput
 ): Effect.Effect<Row, never, FileSystem.FileSystem | Path.Path> =>
@@ -207,43 +234,10 @@ export const replayCell = (
     const { cell, kase, context } = input;
     const rowContext = rowContextOf(context, input.caseSourceHash);
 
-    const fixtures = firstTaskConfig.recording.fixturesDir;
-    const indexed = yield* Effect.result(indexStateOf(context.fixturesRoot, cell.rowId));
-    if (Result.isFailure(indexed)) {
-      return staleRow(cell, rowContext, [
-        `${fixtures}/${INDEX_FILE} cannot be checked: ${indexed.failure.message}`,
-      ]);
-    }
+    const loaded = yield* Effect.result(loadReplayBundle(context.fixturesRoot, cell, rowContext));
+    if (Result.isFailure(loaded)) return loaded.failure;
+    const bundle = loaded.success;
     const wire = cell.model === null ? null : providerOf(cell.model).wire;
-    const unsupported = wire !== null && unsupportedReplayWires.includes(wire) ? wire : null;
-    // Only a row that was never recorded is blocked. Once a bundle is indexed or on disk,
-    // whatever keeps it from replaying is reported as stale or failed.
-    if (indexed.success === 'absent') {
-      return unsupported === null
-        ? blockedRow(cell, rowContext, noRecordingBlock(cell.rowId))
-        : blockedRow(cell, rowContext, {
-            reason: 'replay-transport-unsupported',
-            detail: `a recording on the ${unsupported} wire does not replay what a row reports`,
-            evidence: `AIMock loses: ${replaySupport[unsupported].lost.join('; ')}`,
-          });
-    }
-    if (indexed.success !== 'ok') {
-      return staleRow(cell, rowContext, [indexStateProblem(cell.rowId, indexed.success)]);
-    }
-    if (unsupported !== null) {
-      return staleRow(cell, rowContext, [
-        `a bundle exists for the ${unsupported} wire, whose recordings do not replay what a row reports (AIMock loses: ${replaySupport[unsupported].lost.join('; ')})`,
-      ]);
-    }
-
-    const read = yield* Effect.result(readBundle(context.fixturesRoot, cell.rowId));
-    if (Result.isFailure(read)) {
-      const error = read.failure;
-      return staleRow(cell, rowContext, [
-        `the bundle cannot be read (${error.kind}${error.path === null ? '' : ` in ${error.path}`}): ${error.message}`,
-      ]);
-    }
-    const bundle = read.success;
     const { manifest } = bundle;
     // AIMock's fixtures alone do not replay this wire faithfully: without the provider's
     // bodies the row would report rebuilt responses as if they were the recorded ones.
@@ -480,8 +474,8 @@ export interface BatchProblemParams {
  * Where a planned cell stands with the committed bundles, named so the gate can be read:
  *
  * - `deliberately-unrecorded`: no bundle is expected. A host cell on another OS
- *   (`replay-platform-mismatch`), a row the config puts out of scope (`excluded`), a wire AIMock
- *   cannot replay (`replay-transport-unsupported`), and a cell the plan already blocks (its row
+ *   (`replay-platform-mismatch`), a row the config puts out of scope (`excluded`), a historical
+ *   unsupported replay (`replay-transport-unsupported`), and a cell the plan already blocks (its row
  *   carries that block's own reason, never `no-recording`).
  * - `missing`: a cell of this matrix that should have a bundle and has none.
  * - `unexercised`: a committed bundle that was not exercised, because its row did not run.

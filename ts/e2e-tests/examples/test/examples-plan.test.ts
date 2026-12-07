@@ -28,7 +28,6 @@ import {
   RUN_GROUPS,
   UnknownSelectionError,
   checkSelection,
-  checkoutSourceOf,
   providerBlock,
   runExamples,
   sameModel,
@@ -36,6 +35,7 @@ import {
   writeExampleRows,
 } from '../src/run';
 import { runSuiteExamples, runTarget } from '../src/suite';
+import { checkoutSourceOf } from '../src/workspace';
 import { scanFindings } from '../../first-task/src/scan/index';
 import { Endpoints, HostError, ModelError, SdkDriverError } from '../../first-task/src/services';
 import { block, context } from './fixtures/examples/blocks';

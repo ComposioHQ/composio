@@ -184,11 +184,14 @@ export const checkIndex = (root: string): Effect.Effect<IndexCheck, BundleError,
  */
 export type IndexState = 'ok' | 'absent' | 'missing' | 'unindexed' | 'changed';
 
-/** Where one row stands between `index.json` and the bundles on disk. */
-export const indexStateOf = (
+type IndexedManifest =
+  { readonly state: 'ok'; readonly text: string } | { readonly state: Exclude<IndexState, 'ok'> };
+
+/** Returns the manifest bytes only after verifying their digest against the index. */
+export const indexedManifestOf = (
   root: string,
   rowId: string
-): Effect.Effect<IndexState, BundleError, Services> =>
+): Effect.Effect<IndexedManifest, BundleError, Services> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -217,10 +220,14 @@ export const indexStateOf = (
           })
       )
     );
-    if (text === null) return indexed === undefined ? 'absent' : 'missing';
-    if (indexed === undefined) return 'unindexed';
-    return indexed.manifestSha256 === sha256(text) ? 'ok' : 'changed';
+    if (text === null) return { state: indexed === undefined ? 'absent' : 'missing' };
+    if (indexed === undefined) return { state: 'unindexed' };
+    return indexed.manifestSha256 === sha256(text) ? { state: 'ok', text } : { state: 'changed' };
   });
+
+/** Where one row stands between `index.json` and the bundles on disk. */
+export const indexStateOf = (root: string, rowId: string) =>
+  indexedManifestOf(root, rowId).pipe(Effect.map(manifest => manifest.state));
 
 /**
  * Brings the index entries of the given rows up to date with their manifests on disk. Only

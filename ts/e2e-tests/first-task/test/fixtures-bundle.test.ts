@@ -1,7 +1,7 @@
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { describe, expect, test } from 'bun:test';
-import { Effect, Layer } from 'effect';
+import { Effect, Layer, Result } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { firstTaskConfig } from '../src/config';
@@ -10,8 +10,10 @@ import {
   aimockTurnId,
   failedEvidenceDir,
   fixturesRoot,
+  MANIFEST_FILE,
   promoteRecording,
   readBundle,
+  readIndexedBundle,
   writeBundle,
   writeFailedEvidence,
   type Recording,
@@ -471,6 +473,39 @@ describe('the index', () => {
     });
     expect(result.rebuilt.bundles.map(entry => entry.rowId)).toEqual([ROW_ID, result.third]);
     expect(result.after).toEqual({ missing: [], unindexed: [], changed: [] });
+  });
+
+  test('loads the approved manifest even if it changes after the index check reads it', async () => {
+    const result = await inTempDir(root =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { dir, manifest } = yield* promoteRecording(root, recording(), BARE);
+        const file = path.join(dir, MANIFEST_FILE);
+        const edited = { ...manifest, recordedAt: '2026-12-02T09:00:00.000Z' };
+        const checked = yield* readIndexedBundle(root, ROW_ID).pipe(
+          Effect.provideService(FileSystem.FileSystem, {
+            ...fs,
+            readFileString: (name, encoding) =>
+              fs
+                .readFileString(name, encoding)
+                .pipe(
+                  Effect.tap(() =>
+                    name === file ? fs.writeFileString(file, JSON.stringify(edited)) : Effect.void
+                  )
+                ),
+          })
+        );
+        return { checked, stateAfterEdit: yield* indexStateOf(root, ROW_ID), manifest };
+      })
+    );
+
+    expect(result.stateAfterEdit).toBe('changed');
+    expect(result.checked.state).toBe('ok');
+    if (result.checked.state !== 'ok') throw new Error('expected an indexed bundle');
+    expect(Result.isSuccess(result.checked.bundle)).toBe(true);
+    if (Result.isFailure(result.checked.bundle)) throw result.checked.bundle.failure;
+    expect(result.checked.bundle.success.manifest).toEqual(result.manifest);
   });
 
   test('the fixtures directory comes from the config', async () => {

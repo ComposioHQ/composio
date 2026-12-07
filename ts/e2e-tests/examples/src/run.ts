@@ -25,9 +25,9 @@ import {
   transcriptOf,
 } from './assertions';
 import { type CommandCheck, CliSurface, checkCommand, composioCommands } from './cli-check';
-import { PYTHON_STDLIB_FALLBACK, pythonPackages, typescriptPackages } from './imports';
+import { additionalPackages, typescriptPackages } from './imports';
 import type { ClassifiedBlock, Inventory } from './inventory';
-import { type Entry, OFFLINE_DETAIL } from './model';
+import { type Entry, OFFLINE_DETAIL, sha256Hex } from './model';
 import {
   type ExampleWire,
   type ModelVariant,
@@ -49,21 +49,25 @@ import {
   substituteInUrl,
   substituteValue,
 } from './proxy';
+import {
+  ExampleRunError,
+  exampleRunError,
+  pythonStdlib,
+  workspace,
+  type Workspace,
+  type WorkspaceTarget,
+} from './workspace';
 
 /** What the runner needs from the suite config. Built in suite.ts; fixtures in tests. */
-export interface RunTarget {
+export interface RunTarget extends WorkspaceTarget {
   readonly environment: string;
   readonly projectKeyEnv: string;
-  readonly typescript: { readonly package: string; readonly version: string } | null;
-  readonly python: { readonly package: string; readonly version: string } | null;
   readonly cliReleaseTag: string;
   readonly providerKeyEnv: (name: Provider) => string;
   /** Every configured model, in config order: LLM examples are planned once per model. */
   readonly models: ReadonlyArray<PlannedModel>;
   /** The namespace every user ID the suite supplies sits in. */
   readonly userIdPrefix: string;
-  /** The interpreter Python workspaces are created with. */
-  readonly pythonVersion: string;
   readonly timeoutSeconds: number;
 }
 
@@ -89,12 +93,6 @@ export interface RunOptions {
   /** The installed `composio` binary documented commands are checked against, if any. */
   readonly cliBinary: string | null;
 }
-
-export class ExampleRunError extends Data.TaggedError('first-task/examples/ExampleRunError')<{
-  readonly example: string;
-  readonly message: string;
-  readonly cause?: unknown;
-}> {}
 
 /** The groups `only` takes: the runtime of a run plan, or one of the three other kinds of example. */
 export const RUN_GROUPS = ['typescript', 'python', 'cli', 'installer', 'offline'] as const;
@@ -183,207 +181,6 @@ const routeOf = (wire: ExampleWire, provider: Provider): ModelRoute => {
 const check = (id: string, passed: boolean, evidence: string, diagnostic?: boolean): Check =>
   diagnostic === true ? { id, passed, evidence, diagnostic } : { id, passed, evidence };
 
-const sha256 = (text: string): string => new Bun.CryptoHasher('sha256').update(text).digest('hex');
-
-const Version = Schema.fromJsonString(Schema.Struct({ version: Schema.String }));
-const Installed = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
-const PackageName = Schema.fromJsonString(Schema.Struct({ name: Schema.String }));
-
-/** The real checkout file and package command selected for a source-marked plan. */
-export interface CheckoutSource {
-  readonly package: string;
-  readonly packageDirectory: string;
-  readonly file: string;
-  readonly cwd: string;
-  readonly typecheck: { readonly command: 'pnpm'; readonly args: ReadonlyArray<string> };
-}
-
-/**
- * The workspace choice, kept pure so source mode can be tested without installing anything or
- * calling a provider. Source examples in this repository keep their package manifest above `src`.
- */
-export const checkoutSourceOf = (
-  plan: Pick<RunPlan, 'source'> & Partial<Pick<RunPlan, 'blocks'>>,
-  repoRoot: string
-): CheckoutSource | null => {
-  if (plan.source === undefined) return null;
-  const relative = plan.blocks?.[0]?.path ?? '';
-  const packagePath = relative.includes('/src/') ? relative.split('/src/')[0] : '';
-  const at = (path: string): string => `${repoRoot.replace(/\/$/, '')}/${path}`;
-  return {
-    package: plan.source.package,
-    packageDirectory: at(packagePath ?? ''),
-    file: at(relative),
-    cwd: repoRoot,
-    typecheck: {
-      command: 'pnpm',
-      args: ['--filter', plan.source.package, 'typecheck'],
-    },
-  };
-};
-
-interface Workspace {
-  readonly directory: string;
-  /** Installed versions by package name; empty for a workspace checkout, which installs nothing. */
-  readonly versions: Readonly<Record<string, string>>;
-  /** The interpreter or runner that executes a snippet, with its leading arguments. */
-  readonly execute: readonly [command: string, ...args: string[]];
-  /** Non-null executes the real checkout file instead of a snippet written into `directory`. */
-  readonly source: CheckoutSource | null;
-}
-
-const describeFailure = (step: string, result: Completed): string =>
-  `${step} exited ${result.exitCode}: ${tail(result.stderr || result.stdout)}`;
-
-const fail = (example: string, message: string) => (cause: unknown) =>
-  new ExampleRunError({ example, message, cause });
-
-/**
- * Validate a source plan's checkout, or prepare the published packages any other plan needs.
- * Published workspaces are reused between runs: the directory name is a hash of the requested
- * dependencies, and installed versions are read back from it.
- */
-export const workspace = (
-  plan: Pick<RunPlan, 'id' | 'runtime' | 'packages'> & Partial<Pick<RunPlan, 'blocks' | 'source'>>,
-  options: Pick<RunOptions, 'target' | 'cacheDir'>
-): Effect.Effect<
-  Workspace,
-  ExampleRunError,
-  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
-> =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const source = checkoutSourceOf(plan, path.resolve(import.meta.dirname, '../../../..'));
-    if (source !== null) {
-      // This is the source-mode install check: the real entrypoint and its named workspace
-      // package must exist. Nothing is copied and no published dependency is installed.
-      yield* fs
-        .readFileString(source.file)
-        .pipe(Effect.mapError(fail(plan.id, `workspace source ${source.file} is not readable`)));
-      const manifest = yield* fs
-        .readFileString(path.join(source.packageDirectory, 'package.json'))
-        .pipe(
-          Effect.flatMap(Schema.decodeUnknownEffect(PackageName)),
-          Effect.mapError(
-            fail(plan.id, `workspace package ${source.package} has no readable package.json`)
-          )
-        );
-      if (manifest.name !== source.package) {
-        return yield* new ExampleRunError({
-          example: plan.id,
-          message: `workspace package manifest names ${manifest.name}, not ${source.package}`,
-        });
-      }
-      return {
-        directory: options.cacheDir,
-        versions: {},
-        execute: ['bun', 'run'],
-        source,
-      };
-    }
-    const sdk = plan.runtime === 'typescript' ? options.target.typescript : options.target.python;
-    if (sdk === null) {
-      return yield* new ExampleRunError({
-        example: plan.id,
-        message: `the config names no published ${plan.runtime} SDK release`,
-      });
-    }
-    const home = process.env.HOME ?? options.cacheDir;
-    const requested =
-      plan.runtime === 'typescript'
-        ? {
-            [sdk.package]: sdk.version,
-            '@types/node': 'latest',
-            ...Object.fromEntries(plan.packages.map(name => [name, 'latest'])),
-          }
-        : {
-            [sdk.package]: sdk.version,
-            mypy: 'latest',
-            ...Object.fromEntries(plan.packages.map(name => [name, 'latest'])),
-          };
-    const prefix = plan.runtime === 'typescript' ? 'ts' : 'py';
-    const directory = path.join(
-      options.cacheDir,
-      `${prefix}-${sha256(JSON.stringify(requested)).slice(0, 12)}`
-    );
-    const marker = path.join(directory, 'installed.json');
-    const execute: Workspace['execute'] =
-      plan.runtime === 'typescript'
-        ? ['bun', 'run']
-        : [
-            'uv',
-            'run',
-            '--no-project',
-            '--python',
-            path.join(directory, '.venv', 'bin', 'python'),
-            'python',
-          ];
-    const cached = yield* fs
-      .readFileString(marker)
-      .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Installed)), Effect.option);
-    if (Option.isSome(cached)) return { directory, versions: cached.value, execute, source: null };
-
-    yield* fs
-      .makeDirectory(directory, { recursive: true })
-      .pipe(Effect.mapError(fail(plan.id, 'cannot create workspace')));
-    const run = (command: string, args: ReadonlyArray<string>) =>
-      runCommand({ command, args, env: baseEnv(home), cwd: directory, timeout: '10 minutes' }).pipe(
-        Effect.mapError(fail(plan.id, `could not run ${command}`)),
-        Effect.filterOrFail(
-          result => result.exitCode === 0,
-          result =>
-            new ExampleRunError({
-              example: plan.id,
-              message: describeFailure(`${command} ${args.join(' ')}`, result),
-            })
-        )
-      );
-    const versions: Record<string, string> = {};
-    if (plan.runtime === 'typescript') {
-      yield* fs
-        .writeFileString(
-          path.join(directory, 'package.json'),
-          `${JSON.stringify({ name: 'first-task-published-example', private: true, type: 'module', dependencies: requested }, null, 2)}\n`
-        )
-        .pipe(Effect.mapError(fail(plan.id, 'cannot write package.json')));
-      yield* run('bun', ['install']);
-      for (const name of Object.keys(requested)) {
-        const manifest = yield* fs
-          .readFileString(path.join(directory, 'node_modules', name, 'package.json'))
-          .pipe(
-            Effect.flatMap(Schema.decodeUnknownEffect(Version)),
-            Effect.mapError(fail(plan.id, `${name} is not installed`))
-          );
-        versions[name] = manifest.version;
-      }
-    } else {
-      const python = path.join(directory, '.venv', 'bin', 'python');
-      yield* run('uv', ['venv', '--python', options.target.pythonVersion, '.venv']);
-      yield* run('uv', [
-        'pip',
-        'install',
-        '--python',
-        python,
-        ...Object.entries(requested).map(([name, version]) =>
-          version === 'latest' ? name : `${name}==${version}`
-        ),
-      ]);
-      const frozen = yield* run('uv', ['pip', 'freeze', '--python', python]);
-      const wanted = new Set(
-        Object.keys(requested).map(name => name.toLowerCase().replaceAll('_', '-'))
-      );
-      for (const line of frozen.stdout.split('\n')) {
-        const [name = '', version = ''] = line.trim().split('==');
-        if (wanted.has(name.toLowerCase().replaceAll('_', '-'))) versions[name] = version;
-      }
-    }
-    yield* fs
-      .writeFileString(marker, `${JSON.stringify(versions, null, 2)}\n`)
-      .pipe(Effect.mapError(fail(plan.id, 'cannot record installed versions')));
-    return { directory, versions, execute, source: null };
-  });
-
 /** Packages a snippet imports that the workspace does not hold: they would resolve from the checkout. */
 const undeclaredImports = (
   plan: RunPlan,
@@ -449,7 +246,7 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
       const home = path.join(params.directory, 'home');
       yield* fs
         .makeDirectory(home, { recursive: true })
-        .pipe(Effect.mapError(fail(plan.id, 'cannot create home')));
+        .pipe(Effect.mapError(exampleRunError(plan.id, 'cannot create home')));
       const [command, ...leading] = params.workspace.execute;
       const spawn = (env: Record<string, string>) =>
         runCommand({
@@ -458,11 +255,11 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
           env: { ...baseEnv(home), PYTHONDONTWRITEBYTECODE: '1', ...env },
           cwd: params.cwd,
           timeout: `${options.target.timeoutSeconds} seconds`,
-        }).pipe(Effect.mapError(fail(plan.id, 'the example did not run to completion')));
+        }).pipe(Effect.mapError(exampleRunError(plan.id, 'the example did not run to completion')));
 
       if (params.projectKey === null) {
         const fixture = yield* startOfflineFixture.pipe(
-          Effect.mapError(fail(plan.id, 'cannot start the offline fixture'))
+          Effect.mapError(exampleRunError(plan.id, 'cannot start the offline fixture'))
         );
         const result = yield* spawn({
           COMPOSIO_BASE_URL: fixture.baseUrl,
@@ -484,7 +281,7 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
               rewrite: (_path: string, body: unknown) => substituteValue(body, user.from, user.to),
               rewriteUrl: (url: string) => substituteInUrl(url, user.from, user.to),
             }),
-      }).pipe(Effect.mapError(fail(plan.id, 'cannot start the backend proxy')));
+      }).pipe(Effect.mapError(exampleRunError(plan.id, 'cannot start the backend proxy')));
       const env: Record<string, string> = {
         [options.target.projectKeyEnv]: placeholder,
         COMPOSIO_BASE_URL: backend.baseUrl,
@@ -512,7 +309,7 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
               ? url
               : url.replace(`/models/${inPath}:`, `/models/${override}:`);
           },
-        }).pipe(Effect.mapError(fail(plan.id, 'cannot start the model proxy')));
+        }).pipe(Effect.mapError(exampleRunError(plan.id, 'cannot start the model proxy')));
         env[options.target.providerKeyEnv(route.keyOf)] = placeholder;
         env[route.baseUrlEnv] = `${model.baseUrl}${route.basePath}`;
       }
@@ -756,7 +553,7 @@ const runPlan = (
     const language = plan.runtime;
     const id = variantId(plan, variant);
     const code = located.blocks.map(item => item.block.code).join('\n\n');
-    const sourceHash = sha256(code);
+    const sourceHash = sha256Hex(code);
     const modelOf = (requestedId: string, observedId: string | null): Row['model'] =>
       variant === null
         ? null
@@ -790,7 +587,7 @@ const runPlan = (
         ? null
         : {
             from: plan.userId.value,
-            to: `${options.target.userIdPrefix}ex-${sha256(`${options.batchId}/${plan.id}`).slice(0, 16)}`,
+            to: `${options.target.userIdPrefix}ex-${sha256Hex(`${options.batchId}/${plan.id}`).slice(0, 16)}`,
           };
     const context = [
       plan.source !== undefined
@@ -1318,33 +1115,6 @@ const runInstallerHelp = (
     };
   });
 
-/** The standard-library module names of the interpreter the Python workspaces use. */
-export const pythonStdlib = (
-  target: RunTarget
-): Effect.Effect<ReadonlySet<string>, never, ChildProcessSpawner.ChildProcessSpawner> =>
-  runCommand({
-    command: 'uv',
-    args: [
-      'run',
-      '--no-project',
-      '--python',
-      target.pythonVersion,
-      'python',
-      '-c',
-      'import sys; print(" ".join(sorted(sys.stdlib_module_names)))',
-    ],
-    env: baseEnv(process.env.HOME ?? '/'),
-    cwd: '/',
-    timeout: '2 minutes',
-  }).pipe(
-    Effect.map(result =>
-      result.exitCode === 0 && result.stdout.trim() !== ''
-        ? new Set(result.stdout.trim().split(/\s+/))
-        : PYTHON_STDLIB_FALLBACK
-    ),
-    Effect.orElseSucceed(() => PYTHON_STDLIB_FALLBACK)
-  );
-
 const OFFLINE_EXPECTED =
   'exits 0 with no request to the backend or a model provider, and prints any output the snippet documents ' +
   'beside the line that prints it';
@@ -1407,10 +1177,7 @@ export const offlinePlanOf = (
     title: `${entry.locations[0]?.path ?? entry.id}:${entry.locations[0]?.line ?? 0}, offline`,
     runtime,
     blocks: [],
-    packages:
-      runtime === 'python'
-        ? pythonPackages(entry.code, stdlib, sdk?.package ?? '')
-        : typescriptPackages(entry.code).filter(name => name !== sdk?.package),
+    packages: additionalPackages(entry.code, runtime, stdlib, sdk?.package),
     model: null,
     userId: { kind: 'none' },
     assertion: { kind: 'offline-run' },

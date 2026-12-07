@@ -11,30 +11,22 @@ import { Effect, FileSystem, Path, Result, Schema } from 'effect';
 import { Cassette } from '../backend/recorder';
 import type { FirstTaskCase } from '../cases/types';
 import type { Row } from '../domain';
-import { CASSETTE_FILE, RECORDING_FILE } from '../endpoints';
+import { CASSETTE_FILE } from '../endpoints';
 import {
   FAILED_EVIDENCE_DIR,
   promoteRecording,
   writeFailedEvidence,
-  type AimockFixtureFile,
   type Recording,
-  type WireCaptures,
 } from '../fixtures/bundle';
 import { toolSchemaDigest } from '../fixtures/digest';
 import { cassetteToBundle } from '../fixtures/reports';
 import { gradedFieldsOf } from '../graders/derive';
-import { WireCapture } from '../llm/wire-capture';
+import { readAimockFixture, readAimockWireCapture } from './aimock-recording-files';
 import type { BatchContext } from './context';
 import { promptRevisionDigestOf, replayCell, REPRODUCED_ARTIFACT, sdkVersionOf } from './replay';
 import type { Executed, SdkCellInput } from './sdk-cell';
 
-const FixtureFile = Schema.fromJsonString(
-  Schema.StructWithRest(Schema.Struct({ fixtures: Schema.Array(Schema.Unknown) }), [
-    Schema.Record(Schema.String, Schema.Unknown),
-  ])
-);
 const CassetteFile = Schema.fromJsonString(Cassette);
-const WireCaptureFile = Schema.fromJsonString(WireCapture);
 
 const describe = (error: { readonly message: string }): string => error.message;
 
@@ -57,26 +49,7 @@ export const recordingOf = (
           : 'the cell did not run in record mode'
       );
     }
-    const aimockFile = (channel: 'llm' | 'judge', present: boolean) =>
-      present
-        ? fs.readFileString(path.join(directory, channel, RECORDING_FILE)).pipe(
-            Effect.flatMap(Schema.decodeUnknownEffect(FixtureFile)),
-            Effect.map((file): Record<string, AimockFixtureFile> => ({ [RECORDING_FILE]: file })),
-            Effect.mapError(describe)
-          )
-        : Effect.succeed<Record<string, AimockFixtureFile>>({});
     const { captured } = executed;
-    /** The wire capture a recorder says it wrote, under the channel it belongs to. */
-    const wireCaptureOf = (channel: 'llm' | 'judge') => {
-      const written = captured[channel]?.wireCapture ?? null;
-      return written === null
-        ? Effect.succeed<WireCaptures>({})
-        : fs.readFileString(written.file).pipe(
-            Effect.flatMap(Schema.decodeUnknownEffect(WireCaptureFile)),
-            Effect.map((capture): WireCaptures => ({ [channel]: capture })),
-            Effect.mapError(describe)
-          );
-    };
     const cassette = yield* fs
       .readFileString(path.join(directory, CASSETTE_FILE))
       .pipe(Effect.flatMap(Schema.decodeUnknownEffect(CassetteFile)), Effect.mapError(describe));
@@ -106,9 +79,12 @@ export const recordingOf = (
         recordedAt,
         provenance: { batchId: context.batchId, repoSha: context.repoSha },
       },
-      llm: yield* aimockFile('llm', executed.captured.llm !== null),
-      judge: yield* aimockFile('judge', executed.captured.judge !== null),
-      wireCapture: { ...(yield* wireCaptureOf('llm')), ...(yield* wireCaptureOf('judge')) },
+      llm: yield* readAimockFixture(directory, 'llm', captured.llm),
+      judge: yield* readAimockFixture(directory, 'judge', captured.judge),
+      wireCapture: {
+        ...(yield* readAimockWireCapture('llm', captured.llm)),
+        ...(yield* readAimockWireCapture('judge', captured.judge)),
+      },
       backend: cassetteToBundle(cassette),
       trace,
       verdict: gradedFieldsOf(trace, verdict, { attempts: executed.attempts }),

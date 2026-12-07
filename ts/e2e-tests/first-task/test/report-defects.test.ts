@@ -199,6 +199,24 @@ describe('defect groups', () => {
     expect(connection?.verifyBy).toContain('no COMPOSIO_MANAGE_CONNECTIONS call');
   });
 
+  test('an even defect cost sample keeps the arithmetic midpoint used in saved reports', () => {
+    const [group] = defectGroups([
+      row({
+        caseId: 'named-app-restricted-session',
+        model: 'haiku-5.5',
+        checks: [failed('no-connection-change', CONNECTION)],
+        cost: 0.015092135,
+      }),
+      row({
+        caseId: 'named-app-restricted-session',
+        model: 'deepseek-v4.1-flash',
+        checks: [failed('no-connection-change', CONNECTION)],
+        cost: 0.087537,
+      }),
+    ]);
+    expect(group?.firstAttemptCost).toBe(0.051314567500000005);
+  });
+
   test('a failing model-less seed is the cheapest reproduction of its group', () => {
     const withSeed = defectGroups([
       row({

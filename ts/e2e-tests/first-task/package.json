@@ -23,6 +23,7 @@
     "@effect/platform-bun": "catalog:",
     "@types/bun": "catalog:",
     "effect": "catalog:",
+    "knotkit": "catalog:",
     "typescript": "catalog:",
     "uniku": "catalog:"
   }

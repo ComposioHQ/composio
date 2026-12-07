@@ -28,6 +28,7 @@
  * finds its exchange.
  */
 import * as BunHttpServer from '@effect/platform-bun/BunHttpServer';
+import { arrayDeque, type Deque } from 'knotkit/deque';
 import {
   Clock,
   Data,
@@ -543,10 +544,12 @@ export const replayBackend = (
 ): Effect.Effect<BackendRecorder, BackendRecorderError, Scope.Scope | FileSystem.FileSystem> =>
   Effect.gen(function* () {
     const cassette = yield* loadCassette(options.cassette);
-    const queues = new Map<string, Array<number>>();
+    const queues = new Map<string, Deque<number>>();
     cassette.exchanges.forEach((exchange, index) => {
       const key = matchKey(exchange);
-      queues.set(key, [...(queues.get(key) ?? []), index]);
+      const queue = queues.get(key) ?? arrayDeque<number>();
+      queue.pushBack(index);
+      queues.set(key, queue);
     });
     const routes = new Map<string, number>();
     for (const exchange of cassette.exchanges) {
@@ -566,9 +569,10 @@ export const replayBackend = (
       readRequest([], options.sanitize).pipe(
         Effect.map(({ recorded }) => {
           const key = matchKey(recorded);
-          const index =
-            queues.get(key)?.shift() ??
-            (repeatable(recorded.method) ? lastRead.get(key) : undefined);
+          const canRepeat = repeatable(recorded.method);
+          const queue = queues.get(key);
+          const index = queue?.popFront() ?? (canRepeat ? lastRead.get(key) : undefined);
+          if (queue?.size === 0) queues.delete(key);
           const exchange = index === undefined ? undefined : cassette.exchanges[index];
           if (index === undefined || exchange === undefined) {
             const sameRoute = routes.get(`${recorded.method} ${recorded.path}`) ?? 0;
@@ -591,10 +595,11 @@ export const replayBackend = (
               }
             );
           }
+          const alreadyServed = served.has(index);
           served.add(index);
-          if (repeatable(recorded.method)) {
+          if (canRepeat) {
             lastRead.set(key, index);
-            answeredReads.add(responseKey(exchange));
+            if (!alreadyServed) answeredReads.add(responseKey(exchange));
           }
           return respond(exchange.status, exchange.responseHeaders, exchange.responseBody);
         }),

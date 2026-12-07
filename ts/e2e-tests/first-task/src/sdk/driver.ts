@@ -24,6 +24,7 @@ import {
   Stream,
 } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import { arrayDeque } from 'knotkit/deque';
 import { cachePath, privateCacheDirectory } from '../cache-paths';
 import { firstTaskConfig, type SdkEntryPointConfig, type SdkEntryPointId } from '../config';
 import type { JsonObject, ToolDefinition } from '../domain';
@@ -519,10 +520,9 @@ const make = Effect.gen(function* () {
 
       const requests = yield* Queue.unbounded<Uint8Array>();
       const pending = new Map<number, Deferred.Deferred<DriverReply, SdkDriverError>>();
-      const stderrTail: Array<string> = [];
+      const stderrTail = arrayDeque<string>({ capacity: STDERR_TAIL_LINES });
       const remember = (line: string) => {
-        stderrTail.push(redact(line));
-        if (stderrTail.length > STDERR_TAIL_LINES) stderrTail.shift();
+        stderrTail.pushBack(redact(line));
       };
       let exited: SdkDriverError | null = null;
       // Read through a function: the reader fiber assigns `exited` while a request is suspended.
@@ -574,7 +574,7 @@ const make = Effect.gen(function* () {
             id,
             'process',
             `the driver process exited with code ${code}${
-              stderrTail.length === 0 ? '' : `:\n${stderrTail.join('\n')}`
+              stderrTail.size === 0 ? '' : `:\n${[...stderrTail].join('\n')}`
             }`
           );
           exited = failure;

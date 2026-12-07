@@ -243,6 +243,9 @@ importers:
       husky:
         specifier: ^9.1.7
         version: 9.1.7
+      knotkit:
+        specifier: 'catalog:'
+        version: 0.1.0
       lint-staged:
         specifier: ^17.6.2
         version: 17.6.3
@@ -467,6 +470,9 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.1.7
+      knotkit:
+        specifier: 'catalog:'
+        version: 0.1.0
       typescript:
         specifier: 'catalog:'
         version: 7.0.2

@@ -52,8 +52,8 @@ stands in for the backend and one for the dashboard, which `composio execute` go
 and the CLI logs in with the real user key. In replay mode, the CLI logs in with a placeholder
 key and talks to a replayer for each of the two cassettes. A replay still installs the pinned
 CLI release from GitHub, and the CLI's background update check still asks GitHub for the latest
-release. Neither is recorded, and neither changes what is graded. Cells of models that use the Gemini wire format are
-`blocked` with the reason `replay-transport-unsupported`.
+release. Neither is recorded, and neither changes what is graded. Gemini replays require
+the provider response bodies stored alongside the AIMock fixture.
 
 Host cells can be recorded. In record mode, the host talks to an AIMock recorder for its model
 provider and holds AIMock's placeholder key, the judge has its own recorder, and the Composio
@@ -89,7 +89,7 @@ PATH tools differ by operating system. What that means for a committed bundle:
   workflows](#ci-workflows).
 - `agy` (Antigravity CLI) has no bundle at all, so its host cells are `no-recording` everywhere.
 
-The SDK and `cli-direct` bundles are the other case: there are 152 of them, `test/replay.test.ts`
+The SDK and `cli-direct` bundles are the other case: there are 151 of them, `test/replay.test.ts`
 replays every one on any OS, and the replay job replays the whole matrix.
 
 ## Credentials
@@ -480,7 +480,7 @@ A `blocked` row always names one of these reasons, with a detail and the evidenc
 | `reference-changed`            | An official page a case is graded against no longer states what the case expects.                                                             |
 | `budget-exhausted`             | The batch budget was spent before the cell started.                                                                                           |
 | `batch-cut-short`              | The batch's own wall clock passed, or the process was signalled, before the cell started. Restart it, or raise `budget.batchWallTimeSeconds`. |
-| `replay-transport-unsupported` | The model uses the Gemini wire format, whose recordings cannot be replayed.                                                                   |
+| `replay-transport-unsupported` | Earlier batches only: Gemini replay before the suite captured provider response bodies.                                                    |
 | `replay-not-implemented`       | Earlier batches only: a host cell, before host cells could be replayed.                                                                       |
 | `replay-platform-mismatch`     | A host cell replayed on an OS other than `recording.hostPlatform`: the system tools on a cell's PATH differ by OS.                            |
 | `no-recording`                 | Replay mode found no bundle for the row.                                                                                                      |

@@ -2,7 +2,7 @@
 
 The protocol is the one documented in drivers/typescript/driver.mjs: JSON lines over
 stdin/stdout, one response per request, stderr for logs. Everything SDK-specific lives in
-driver_sync.py and driver_async.py; this module only reads, writes and describes.
+driver_sync.py and driver_async.py.
 """
 
 from __future__ import annotations
@@ -70,6 +70,16 @@ class Protocol:
             if line.strip():
                 return line
 
+    def decode_request(self, line: str) -> dict[str, t.Any] | None:
+        try:
+            request = json.loads(line)
+            if not isinstance(request, dict):
+                raise TypeError("request must be a JSON object")
+            return request
+        except (TypeError, ValueError) as error:
+            self.fail(None, error)
+            return None
+
     def respond(self, message: dict[str, t.Any]) -> None:
         self._out.write(self.redact(json.dumps(message, default=str)) + "\n")
         self._out.flush()
@@ -93,6 +103,27 @@ class Protocol:
                 },
             }
         )
+
+
+def creation_arguments(request: dict[str, t.Any]) -> dict[str, t.Any]:
+    arguments = {"user_id": request["userId"]}
+    toolkits = request.get("toolkits")
+    if isinstance(toolkits, list):
+        arguments["toolkits"] = toolkits
+    return arguments
+
+
+def require_session(session: t.Any) -> t.Any:
+    if session is None:
+        raise RuntimeError('no session is open; send "open" first')
+    return session
+
+
+def direct_user(request: dict[str, t.Any], session_user: str | None) -> str:
+    user = request.get("userId") or session_user
+    if isinstance(user, str):
+        return user
+    raise RuntimeError("execute_direct needs a userId")
 
 
 def describe_error(error: BaseException) -> dict[str, t.Any]:

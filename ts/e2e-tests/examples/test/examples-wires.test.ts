@@ -247,7 +247,13 @@ describe('chat completions wire', () => {
   } as const;
 
   test('passes when the answer quotes the tool result', () => {
-    expect(failed(assertExample(assertion, evidence(ANSWER)))).toEqual([]);
+    const checks = assertExample(assertion, evidence(ANSWER));
+    expect(checks.map(({ id, passed }) => ({ id, passed }))).toEqual(
+      ['model-call', 'tool-call', 'tool-result', 'answer-agrees', 'stdout-agrees'].map(id => ({
+        id,
+        passed: true,
+      }))
+    );
   });
 
   test('fails when the answer states a figure the tool result does not hold', () => {
@@ -294,7 +300,20 @@ describe('Gemini wire and a printed tool record', () => {
   });
 
   test('passes when the model asked for the user and the printed record is the public one', () => {
-    expect(failed(assertExample(assertion, evidence({})))).toEqual([]);
+    const checks = assertExample(assertion, evidence({}));
+    expect(checks.map(({ id, passed }) => ({ id, passed }))).toEqual(
+      [
+        'model-call',
+        'tool-call',
+        'tool-response',
+        'profile-identity',
+        'independent-source',
+        'stdout-agrees',
+      ].map(id => ({
+        id,
+        passed: true,
+      }))
+    );
   });
 
   test('fails when the model asked for another user', () => {
@@ -371,8 +390,9 @@ describe('session quickstart assertion', () => {
   ];
 
   test('passes when the session is for the supplied user and its meta tools came back', () => {
-    expect(failed(assertExample(assertion, evidence([created(SUPPLIED), tools(META)])))).toEqual(
-      []
+    const checks = assertExample(assertion, evidence([created(SUPPLIED), tools(META)]));
+    expect(checks.map(({ id, passed }) => ({ id, passed }))).toEqual(
+      ['session-created', 'session-user', 'tool-response'].map(id => ({ id, passed: true }))
     );
   });
 
@@ -391,7 +411,14 @@ describe('session quickstart assertion', () => {
     const bare = exchange({
       method: 'GET',
       path: '/api/v3.1/tool_router/session/trs_fixture/tools',
-      response: { items: META.map(slug => ({ slug })) },
+      response: {
+        items: META.map(slug => {
+          const definition = tool(slug);
+          if (slug !== 'COMPOSIO_SEARCH_TOOLS') return definition;
+          const { input_parameters: _schema, ...withoutSchema } = definition;
+          return withoutSchema;
+        }),
+      },
     });
     expect(failed(assertExample(assertion, evidence([created(SUPPLIED), bare])))).toEqual([
       'tool-response',

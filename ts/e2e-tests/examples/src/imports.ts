@@ -118,3 +118,14 @@ export const PYTHON_STDLIB_FALLBACK: ReadonlySet<string> = new Set(
     'time traceback types typing unittest urllib uuid warnings webbrowser zoneinfo'
   ).split(' ')
 );
+
+/** Dependencies a snippet needs alongside the separately pinned SDK. */
+export const additionalPackages = (
+  code: string,
+  runtime: 'typescript' | 'python',
+  stdlib: ReadonlySet<string>,
+  sdkPackage: string | undefined
+): ReadonlyArray<string> =>
+  runtime === 'python'
+    ? pythonPackages(code, stdlib, sdkPackage ?? '')
+    : typescriptPackages(code).filter(name => name !== sdkPackage);

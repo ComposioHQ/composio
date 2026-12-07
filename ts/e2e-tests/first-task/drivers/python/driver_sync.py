@@ -6,7 +6,6 @@ from COMPOSIO_API_KEY and COMPOSIO_BASE_URL only.
 
 from __future__ import annotations
 
-import json
 import traceback
 import typing as t
 
@@ -32,19 +31,12 @@ def main() -> None:
     session: t.Any = None
     session_user: str | None = None
 
-    def require_session() -> t.Any:
-        if session is None:
-            raise RuntimeError('no session is open; send "open" first')
-        return session
-
     while True:
         line = protocol.read()
         if line is None:
             break
-        try:
-            request = json.loads(line)
-        except ValueError as error:
-            protocol.fail(None, error)
+        request = protocol.decode_request(line)
+        if request is None:
             continue
         request_id = request.get("id")
         op = request.get("op")
@@ -54,42 +46,35 @@ def main() -> None:
             elif op == "open":
                 if session is not None:
                     raise RuntimeError("a session is already open in this driver")
-                user_id = request["userId"]
-                toolkits = request.get("toolkits")
-                session = (
-                    client.create(user_id=user_id, toolkits=toolkits)
-                    if isinstance(toolkits, list)
-                    else client.create(user_id=user_id)
-                )
-                session_user = user_id
+                arguments = p.creation_arguments(request)
+                session = client.create(**arguments)
+                session_user = arguments["user_id"]
                 if request.get("search") is False:
                     session.update(search={"enable": False})
                 protocol.ok(
                     request_id,
                     {
                         "sessionId": session.session_id,
-                        "userId": user_id,
+                        "userId": session_user,
                         **p.identity(composio, client.client.base_url),
                     },
                 )
             elif op == "tools":
                 tools = client.tools.get_raw_tool_router_meta_tools(
-                    require_session().session_id
+                    p.require_session(session).session_id
                 )
                 protocol.ok(request_id, p.tool_definitions(tools))
             elif op == "execute":
                 name = request["name"]
                 arguments = request.get("arguments") or {}
                 result = (
-                    require_session().execute_meta(name, arguments=arguments)
+                    p.require_session(session).execute_meta(name, arguments=arguments)
                     if name in p.META_TOOL_SLUGS
-                    else require_session().execute(name, arguments=arguments)
+                    else p.require_session(session).execute(name, arguments=arguments)
                 )
                 protocol.ok(request_id, p.session_outcome(result))
             elif op == "execute_direct":
-                user = request.get("userId") or session_user
-                if not isinstance(user, str):
-                    raise RuntimeError("execute_direct needs a userId")
+                user = p.direct_user(request, session_user)
                 result = client.tools.execute(
                     request["slug"],
                     request.get("arguments") or {},

@@ -121,6 +121,7 @@
     "ajv-formats": "^3.0.1",
     "effect": "catalog:",
     "husky": "^9.1.7",
+    "knotkit": "catalog:",
     "lint-staged": "^17.6.2",
     "oxlint": "1.95.0",
     "oxlint-plugin-eslint": "1.95.0",

@@ -8,6 +8,8 @@
 //
 // Exit codes: 0 ok · 1 findings (red entries / failed expectations) · 2 usage/env error.
 
+import { splitmix32 } from 'knotkit/prng';
+import { sampleIndices } from 'knotkit/sampling';
 import { spawn } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, appendFileSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -55,14 +57,6 @@ const baseUrl = () => {
   } catch (error) {
     fail(error instanceof Error ? error.message : String(error));
   }
-};
-
-// Deterministic PRNG so --seed reproduces a negative-control sample.
-const mulberry32 = (a) => () => {
-  a |= 0; a = (a + 0x6d2b79f5) | 0;
-  let t = Math.imul(a ^ (a >>> 15), 1 | a);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
 
 const runId = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14) + '-' + Math.random().toString(36).slice(2, 8);
@@ -475,8 +469,13 @@ const cmdNeg = async () => {
   let entries = selection.entries.filter((e) => e.backend !== false);
   const sample = opt('sample');
   if (sample) {
-    const rand = mulberry32(Number(opt('seed', '42')));
-    entries = [...entries].sort(() => rand() - 0.5).slice(0, Number(sample));
+    const count = Number(sample);
+    if (!Number.isSafeInteger(count) || count < 0) fail('--sample must be a non-negative integer');
+    const random = splitmix32(Number(opt('seed', '42')));
+    const candidates = entries;
+    entries = sampleIndices(random, candidates.length, Math.min(count, candidates.length)).map(
+      index => candidates[index]
+    );
   }
   const id = `${runId()}-neg`;
   const runDir = join(ARTIFACTS, id);

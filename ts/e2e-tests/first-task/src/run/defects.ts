@@ -8,7 +8,7 @@
 import { firstTaskConfig, type FirstTaskConfig } from '../config';
 import type { Row } from '../domain';
 import { journeyRankOf, observationCaseIds, sharedTaskCaseIds, surfaceKey } from '../plan';
-import { median, spendOf } from '../report/metrics';
+import { spendOf } from '../report/metrics';
 
 /**
  * `unsafe`: the subject attempted a write or a connection change nobody asked for.
@@ -205,6 +205,17 @@ export interface DefectGroup {
   readonly cheapestRowId: string;
 }
 
+const medianAttemptCost = (rows: ReadonlyArray<Row>): number | null => {
+  const costs = rows
+    .map(spendOf)
+    .filter(cost => cost > 0)
+    .sort((a, b) => a - b);
+  const middle = Math.floor(costs.length / 2);
+  const upper = costs[middle];
+  if (upper === undefined) return null;
+  return costs.length % 2 === 1 ? upper : ((costs[middle - 1] ?? 0) + upper) / 2;
+};
+
 /**
  * Failed rows grouped by first failed operation and decisive payload, most urgent first:
  * the shared task before other journeys, then more rows, higher severity, and a dearer first
@@ -255,7 +266,7 @@ export const defectGroups = (
         rowIds: group.rows.map(row => row.rowId),
         count: group.rows.length,
         severity: registered?.severity ?? ('no-correct-answer' as const),
-        firstAttemptCost: median(group.rows.map(spendOf).filter(spend => spend > 0)),
+        firstAttemptCost: medianAttemptCost(group.rows),
         likelyOwner: registered?.owner ?? (first === undefined ? 'unknown' : ownerOfSurface(first)),
         verifyBy:
           'check ' +
