@@ -241,7 +241,7 @@ const createBackendSend = (
   userId: string,
   slug: string,
   sessionContext: ToolRouterSessionContext,
-  useInstantAccount: boolean
+  instantAccount: boolean
 ) =>
   createToolRouterSessionFromContext(client, userId, sessionContext).pipe(
     Effect.map(
@@ -258,7 +258,7 @@ const createBackendSend = (
               : client.toolRouter.session.execute(sessionId, {
                   tool_slug: slug,
                   arguments: arguments_,
-                  ...(useInstantAccount ? { account: INSTANT_ACCOUNT_SELECTOR } : {}),
+                  ...(instantAccount ? { account: INSTANT_ACCOUNT_SELECTOR } : {}),
                 });
             if (raw.result_type === 'input_required') {
               return yield* toolInputRequiredError(`Tool ${slug}`, raw);
@@ -278,13 +278,14 @@ const createDashboardSend =
     dashboard: DashboardToolExecutionShape,
     slug: string,
     orgId: string,
-    params: Pick<ToolExecuteParams, 'connectedAccounts' | 'useInstantAccount'>
+    connectedAccounts: ToolExecuteParams['connectedAccounts'],
+    instantAccount: boolean
   ): ToolExecutionSend =>
   arguments_ => {
     const request = { slug, arguments: arguments_, orgId };
     if (isMetaToolSlug(slug)) return dashboard.executeMeta(request);
-    const [connectedAccount] = Object.values(params.connectedAccounts ?? {});
-    const account = params.useInstantAccount ? INSTANT_ACCOUNT_SELECTOR : connectedAccount;
+    const [connectedAccount] = Object.values(connectedAccounts ?? {});
+    const account = instantAccount ? INSTANT_ACCOUNT_SELECTOR : connectedAccount;
     return dashboard.execute({ ...request, account });
   };
 
@@ -296,7 +297,8 @@ const prepareToolExecution = (
   client: ComposioClientShape,
   slug: string,
   params: ToolExecuteParams,
-  { permissionSnapshot, connectedAccounts, connectedAccountWordIds }: ToolRouterSessionContext
+  { permissionSnapshot, connectedAccounts, connectedAccountWordIds }: ToolRouterSessionContext,
+  instantAccount: boolean
 ) =>
   Effect.gen(function* () {
     const toolkitSlug = yield* toolkitFromToolSlug(slug, toolkitProjectScope(params));
@@ -304,7 +306,7 @@ const prepareToolExecution = (
     // account the call runs on, so an instant call never reuses the user's account decisions.
     const permissionGateResult = yield* gateToolExecution({
       toolSlug: slug,
-      ...(params.useInstantAccount
+      ...(instantAccount
         ? {
             connectedAccountId: INSTANT_ACCOUNT_SELECTOR,
             connectedAccountWordId: INSTANT_ACCOUNT_SELECTOR,
@@ -390,22 +392,32 @@ export const ToolsExecutorLive = Layer.effect(
               cacheScope: params.cacheScope,
             }
           );
+          // Meta tools choose accounts per inner call and are sent without one, so the
+          // instant account applies to app tools only; the gate and the send agree on it.
+          const instantAccount = params.useInstantAccount === true && !isMetaToolSlug(slug);
           const { target } = params;
           const send =
             target.kind === 'dashboard'
-              ? createDashboardSend(dashboard, slug, target.orgId, params)
+              ? createDashboardSend(
+                  dashboard,
+                  slug,
+                  target.orgId,
+                  params.connectedAccounts,
+                  instantAccount
+                )
               : yield* createBackendSend(
                   resolvedClient,
                   params.userId,
                   slug,
                   sessionContext,
-                  params.useInstantAccount ?? false
+                  instantAccount
                 );
           const { permissionGateResult, preparedArguments } = yield* prepareToolExecution(
             resolvedClient,
             slug,
             params,
-            sessionContext
+            sessionContext,
+            instantAccount
           );
 
           const raw = yield* send(preparedArguments);

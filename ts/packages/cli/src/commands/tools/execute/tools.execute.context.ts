@@ -13,6 +13,7 @@ import {
 import { resolveConsumerExecutionTransport } from 'src/services/dashboard-tool-execution';
 import { getOrFetchToolInputDefinition } from 'src/services/tool-input-validation';
 import type { ToolExecuteParams } from 'src/services/tools-executor';
+import { isMetaToolSlug } from 'src/utils/meta-tool-slugs';
 import { injectSingleFileArgument, parseArguments, resolveInput } from './tools.execute.arguments';
 
 export type RunToolsExecuteParams = {
@@ -75,7 +76,9 @@ export const prepareExecuteCall = (
       toolkitProjectScope(resolvedProject)
     );
     // The instant account is not one of the user's accounts, so it is not matched against them.
-    const useInstantAccount = isInstantAccountSelector(params.account);
+    // Meta tools pick accounts per inner call, so for them the selector keeps its old meaning.
+    const useInstantAccount =
+      isInstantAccountSelector(params.account) && !isMetaToolSlug(params.slug);
     const selectedConnectedAccountId = useInstantAccount
       ? undefined
       : yield* resolveConnectedAccountForToolkit({
