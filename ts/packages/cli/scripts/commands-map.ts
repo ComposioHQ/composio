@@ -109,10 +109,10 @@ const visibility = ({ registration, path }: (typeof rows)[number]) =>
 const code = (text: string | undefined) => (text ? `\`${text}\`` : '');
 
 /** Quote command help without letting table separators or placeholders change the Markdown. */
-const helpSummary = (command: Command.Command.Any): string => {
+export const helpSummary = (command: Command.Command.Any): string => {
   const summary = (command.shortDescription ?? command.description)?.split('\n')[0]?.trim();
   return summary
-    ? `“${summary.replace(/\|/g, '\\|').replace(/</g, '&lt;').replace(/>/g, '&gt;')}”`
+    ? `“${summary.replace(/[\\|]/g, '\\$&').replace(/</g, '&lt;').replace(/>/g, '&gt;')}”`
     : '';
 };
 
