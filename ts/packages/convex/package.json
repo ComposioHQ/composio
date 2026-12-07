@@ -90,7 +90,7 @@
     "@edge-runtime/vm": "^5.0.0",
     "@types/node": "^26.6.6",
     "ai": "catalog:",
-    "convex": "^1.51.0",
+    "convex": "^1.51.1",
     "convex-test": "^0.0.75",
     "esbuild": "^0.28.2",
     "typescript": "catalog:",
