@@ -533,7 +533,8 @@ jobs:
           RESULTS: >-
             {"candidates": "${{ needs.candidates.result }}",
              "publish-npm": "${{ needs.publish-npm.result }}",
-             "publish-pypi": "${{ needs.publish-pypi.result }}",
-             "github-releases": "${{ needs.github-releases.result }}", "docs": "${{ needs.docs.result }}"}
+             "publish-pypi": "${{ needs.publish-pypi.result }}", "docs": "${{ needs.docs.result }}"}
+          # Reported as a note: a failed GitHub Release does not make a published release failed.
+          GITHUB_RELEASES: ${{ needs.github-releases.result }}
           ISSUE: ${{ needs.candidates.outputs.issue }}
         run: bun scripts/sdk-release/report.ts status publish

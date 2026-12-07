@@ -138,6 +138,10 @@ describe('package GitHub Releases', () => {
     expect(job.permissions).toEqual({ contents: 'write' });
     expect(JSON.stringify(job)).not.toContain('secrets.');
     expect(workflow.jobs['publish-status'].needs).toContain('github-releases');
+    // Its result is a note on the outcome, not one of the results that decide it.
+    const status = JSON.stringify(workflow.jobs['publish-status']);
+    expect(status).toContain('"GITHUB_RELEASES":"${{ needs.github-releases.result }}"');
+    expect(status).not.toContain('github-releases\\"');
     const writers = Object.entries(workflow.jobs)
       .filter(([, entry]) => entry.permissions?.contents === 'write')
       .map(([name]) => name);
