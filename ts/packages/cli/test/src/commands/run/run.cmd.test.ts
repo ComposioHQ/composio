@@ -96,6 +96,9 @@ const stubHandle = (command: ChildProcess.Command): ChildProcessSpawner.ChildPro
   ChildProcessSpawner.makeHandle({
     pid: ChildProcessSpawner.ProcessId(STUB_CHILD_PID),
     exitCode: Effect.suspend(() => commandRuns(command)),
+    exitStatus: Effect.suspend(() => commandRuns(command)).pipe(
+      Effect.map(code => ({ _tag: 'Exited' as const, code }))
+    ),
     isRunning: Effect.sync(() => childRunning()),
     kill: () => Effect.void,
     stdin: Sink.drain,
