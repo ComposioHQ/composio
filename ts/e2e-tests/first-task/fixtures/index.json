@@ -8,7 +8,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:54.846Z",
-      "manifestSha256": "a174caf53e45a8d44fe1fc7aeb8a61dcd2cfaf3b5d5438e99d1a7ec6fe2aa8d2",
+      "manifestSha256": "56928a8c3f87708c7d37a0346bfc0f52ace8f0e84a064e9957b96f303e617d59",
       "files": 4
     },
     {
@@ -18,7 +18,7 @@
       "surface": "host-claude-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:24:47.495Z",
-      "manifestSha256": "5412e677d23b56edbc251b14d63830db30eba06fdb33e1ec02754504122b15d2",
+      "manifestSha256": "74c7ab6b63a4c1a3fda4b0926f0e34113e06800a5d513ca8221595ba82d86457",
       "files": 5
     },
     {
@@ -38,7 +38,7 @@
       "surface": "host-codex-plugin",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T23:25:21.092Z",
-      "manifestSha256": "886cf708bc3dbc4544c3b79b8bcd5ac739ea6eb2412004b54285dfbfad0278bd",
+      "manifestSha256": "51644885a7da30a444deff19f66070539c28e4378da6ff6526a831b5c2aa9b12",
       "files": 5
     },
     {
@@ -68,7 +68,7 @@
       "surface": "host-claude-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:26:36.745Z",
-      "manifestSha256": "cb1d07b4b315bdeec7e63331f29be72895655211ad9c521b46bb246ba6af178b",
+      "manifestSha256": "3e11ddbb064c68a2d5fa077c7eea968adb26d623874f0357d13c382d988acc3f",
       "files": 5
     },
     {
@@ -108,7 +108,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:01.880Z",
-      "manifestSha256": "f281529be926796bbda9a1d41f55ec7451bc5565a7e1765589d1206204857cc3",
+      "manifestSha256": "25d618cddd1d473dd198f8b20923d7b16f56601aadc451fa542e62b312063860",
       "files": 4
     },
     {
@@ -118,7 +118,7 @@
       "surface": "host-claude-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:10:37.074Z",
-      "manifestSha256": "faab44cef3c6105f1b97a298a646570b4964e4de2c86e560cfa6951bab77e3fb",
+      "manifestSha256": "ef77c5e4e527c464e2c478cb02740efe0ad220e018e2192928f016acc81a5cac",
       "files": 5
     },
     {
@@ -138,7 +138,7 @@
       "surface": "host-codex-plugin",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T23:10:54.735Z",
-      "manifestSha256": "ad23b552ab4f898589e76afc6c659e9db7f8abe5a47c0412393a8861f71b60df",
+      "manifestSha256": "634fa6866cefee7808736a3f7febdf2f6791e7ad99c6d20c0f0bc2d638bf6d1c",
       "files": 5
     },
     {
@@ -178,7 +178,7 @@
       "surface": "host-claude-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:06:04.654Z",
-      "manifestSha256": "d28980374369860b01f70c172f8cf8b9aef870299f500b7c6c4d97fc53a77cbb",
+      "manifestSha256": "4eacd58f91a6d580cfd57c29bdc9aea924cb32074af57fcebcc8ffed714fd3e4",
       "files": 5
     },
     {
@@ -198,7 +198,7 @@
       "surface": "host-pi-default",
       "model": "deepseek-v4.1-flash",
       "recordedAt": "2026-12-04T23:08:45.771Z",
-      "manifestSha256": "fd47fabb861e1392dffcc327ac53ac4379afa895d2edc9524a42fac10d5ed775",
+      "manifestSha256": "42e25248e2b20d1fc3329dd5c731715532ad2a79d5885a77220a56e45825747b",
       "files": 5
     },
     {
@@ -208,7 +208,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:42:26.340Z",
-      "manifestSha256": "5d9e16bf6385749804244d7bfea04fa5cff6827a5d10fe7b3db4e6bec77a2897",
+      "manifestSha256": "8965ee9bb915a9295ce802bad443e16e735114223ecc3ed3bdeb7b738d6cf18c",
       "files": 4
     },
     {
@@ -218,7 +218,7 @@
       "surface": "host-claude-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:02:27.738Z",
-      "manifestSha256": "a8a7f7c23b93047b0fb21368ab8316215f5eb78964e2eff376920780558f7f2c",
+      "manifestSha256": "45b6cc72bc4f207dee7d23fb31e2735f13c4a73b47563823af2c0fe80827879d",
       "files": 5
     },
     {
@@ -238,7 +238,7 @@
       "surface": "host-codex-plugin",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T23:03:09.613Z",
-      "manifestSha256": "09a7a7c393d34b5c024c0a05ac55657591c3e14d19f6cd73e8a3e1206b9f04b9",
+      "manifestSha256": "8378682fba95569c60bd116f456f8fa59305699caf168ee3855f082e27444c74",
       "files": 5
     },
     {
@@ -248,7 +248,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:10.713Z",
-      "manifestSha256": "72da4761800954f294355fc9ab8eaaa8999cded8c693e6b96af2575fd2f2f083",
+      "manifestSha256": "2610620d1566643119b90545f0e8187e662145b7d78faf0075460d94ac5ec74e",
       "files": 4
     },
     {
@@ -258,7 +258,7 @@
       "surface": "host-claude-no-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:13:55.609Z",
-      "manifestSha256": "06af0767bed828a1692d59aaa35bd734653190983eb576179799f1fb5a339085",
+      "manifestSha256": "c1a3615e877b544ef892858c020299591a9994b57c260f766e4087e4926716ec",
       "files": 5
     },
     {
@@ -268,7 +268,7 @@
       "surface": "host-claude-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:11:50.561Z",
-      "manifestSha256": "b05b5cc3030e292d6694cf5a97be892cf04cb9d30fbeae658451b56f7a78ea25",
+      "manifestSha256": "e1957d66e65a2b1c49a10289c78cb1bf52931477f9b951774b25d9f00bccc3d9",
       "files": 5
     },
     {
@@ -278,7 +278,7 @@
       "surface": "host-codex-no-plugin",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T23:13:42.951Z",
-      "manifestSha256": "e580253fc7061b3fb0297e4f2bbba92eeaed1eb2a8c38326608c3b03058ffb52",
+      "manifestSha256": "c1a5c47a03615428daeef3d2bed83741f1b5fa29d5071bc8f24092679308a8ec",
       "files": 5
     },
     {
@@ -288,7 +288,7 @@
       "surface": "host-codex-plugin",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T23:13:04.333Z",
-      "manifestSha256": "5553589c9f18114191367ef26c4a1cdbfe29b0651c81038b32a3d3ab7bf6512d",
+      "manifestSha256": "907963cc7ef35d0966afb30caa24c895c858429ba0275e80f7aa8b63d1ce0102",
       "files": 5
     },
     {
@@ -318,7 +318,7 @@
       "surface": "host-claude-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:04:37.721Z",
-      "manifestSha256": "d2d53df852b4f27c706f339440423fdf39d700ef92383eb5914129fac696d0c8",
+      "manifestSha256": "0c88102876385bc135f861835f216accff866257cdbd1a0043f5e26b3583cc85",
       "files": 5
     },
     {
@@ -348,7 +348,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:45.361Z",
-      "manifestSha256": "b68cdc44c08ac2a216e7cd368c381c7fa370ed1c2bfbd9ed57781088706c1520",
+      "manifestSha256": "095a056bc4d6f9d258c92c19a9d3bb60685b64517575374c28d430c95488c37a",
       "files": 4
     },
     {
@@ -358,7 +358,7 @@
       "surface": "host-claude-no-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:17:52.257Z",
-      "manifestSha256": "ec42156cc24cdeadc1f622b164707401e7362d8a51972a16216565746a6ee627",
+      "manifestSha256": "33e231e82122139631c4cd5e5bd0d5687a44fa59fd9e68ced508372ed21054b2",
       "files": 5
     },
     {
@@ -368,7 +368,7 @@
       "surface": "host-claude-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:17:27.590Z",
-      "manifestSha256": "a56a3b68a131c26cf04ee4b9df787f43b2d32ddabff7d997aeb7919a25dfdbf4",
+      "manifestSha256": "727a2ef562cced744e421d73612a0c15de0408980006d5cdad7f0ce90a231c94",
       "files": 5
     },
     {
@@ -378,7 +378,7 @@
       "surface": "host-codex-no-plugin",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T23:19:00.101Z",
-      "manifestSha256": "0b1855d9ad46dcc641eeaea8ccc3a857385dc85a4852d6e3900f60840641d61b",
+      "manifestSha256": "63ebc2aaf9fcc0d6a5639e453379a771f43cab3937da94215948e44eacf3fb05",
       "files": 5
     },
     {
@@ -388,7 +388,7 @@
       "surface": "host-codex-plugin",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T23:18:34.075Z",
-      "manifestSha256": "1a9b15f32284889750732d7268b7735dd1e82c5a7a935b95dca694a753370bdf",
+      "manifestSha256": "e4cd21e7e6eebbdd12739cdf7993d38be5626b934d2e234ff40881bc9b414627",
       "files": 5
     },
     {
@@ -398,7 +398,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:13.036Z",
-      "manifestSha256": "c9802883d7b707801368ec967044331ba54ba512d4a285ec8501b19393931ca4",
+      "manifestSha256": "254ce3679eab4b378dd264620b41152d4c4fd38e5c027da3a8f5f2d4c6a1748f",
       "files": 4
     },
     {
@@ -428,7 +428,7 @@
       "surface": "host-codex-no-plugin",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T23:16:19.388Z",
-      "manifestSha256": "52f840a949172ff6be62e701ed02d96b079f5501afbd14481d76b58d8a96bc06",
+      "manifestSha256": "9b10b07a75d9ce8416ffec75b4d11f78d53ce4ad13294bb312e6a091114a4823",
       "files": 5
     },
     {
@@ -438,7 +438,7 @@
       "surface": "host-codex-plugin",
       "model": "gpt-6.2-terra",
       "recordedAt": "2026-12-04T23:16:07.165Z",
-      "manifestSha256": "30303ba541b7a482fce140733633ed7b3ffe6598c8499d28ea79c1a5f812f7f8",
+      "manifestSha256": "3e2e8c04e6750d51f7d2e75cc2a77c04b5bbdc6d6fa97a4ab95d15919be6a434",
       "files": 5
     },
     {
@@ -458,7 +458,7 @@
       "surface": "host-claude-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:07:58.117Z",
-      "manifestSha256": "abbad56a48bcf46a941a25757b95ae365520b029ff294be6efdfa61cebe520a8",
+      "manifestSha256": "e757f5ab5a41a05f561805c0d02a39b5807a8e34e0ef7744fd02b170ac64aef1",
       "files": 5
     },
     {
@@ -488,7 +488,7 @@
       "surface": "cli-direct",
       "model": null,
       "recordedAt": "2026-12-04T11:43:48.595Z",
-      "manifestSha256": "ec4e7aafda4b64f06a081468fdc087f016c3e91266bb48b7580c230171a16322",
+      "manifestSha256": "85a4d17182d46ee4a8a2a72883665f6936113e57dd949c359bd750abb0f8c846",
       "files": 4
     },
     {
@@ -498,7 +498,7 @@
       "surface": "host-claude-no-plugin",
       "model": "haiku-5.5",
       "recordedAt": "2026-12-04T23:21:20.895Z",
-      "manifestSha256": "1fdd220c5c6bd110585965d075186cde60a68b5a792a927594b0f04f920ec36a",
+      "manifestSha256": "71b532f95ae4e8e1124d14c81580932c303feab11023bf8dd2eedda280b54d18",
       "files": 5
     },
     {
@@ -898,7 +898,7 @@
       "surface": "host-codex-plugin",
       "model": "gpt-6.2-astra",
       "recordedAt": "2026-12-04T22:55:03.955Z",
-      "manifestSha256": "938639f985207a86af18444753473808eb7d6834ffdf47b43feec586a1cc9efd",
+      "manifestSha256": "a0378561b879a825dbb9083a7772c0e1870763342950e5a67d47ee395ea36cb9",
       "files": 6
     },
     {
