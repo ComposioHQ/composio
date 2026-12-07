@@ -21,12 +21,12 @@ import type { TerminalUI } from 'src/services/terminal-ui';
 import { ToolInputValidationError } from 'src/services/tool-input-validation';
 import type { ToolExecuteResponse } from 'src/services/tools-executor';
 import { escapeTerminalLines, escapeTerminalText } from 'src/ui/escape-terminal-text';
-import { printWalletRecovery, resolveWalletRecovery } from 'src/services/wallet-recovery';
+import { printBillingRecovery, resolveBillingRecovery } from 'src/services/billing-recovery';
 import {
-  findWalletRefusal,
-  walletRecoveryText,
-  type WalletRefusal,
-} from 'src/services/wallet-refusal';
+  findBillingRefusal,
+  billingRecoveryText,
+  type BillingRefusal,
+} from 'src/services/billing-refusal';
 import { connectionTips, formatUnknownObject, redactRequestId } from './tools.execute.format';
 
 /** The tool a failure belongs to, and where its toolkit is looked up. */
@@ -39,14 +39,14 @@ export type ExecuteFailureScope = {
 /**
  * What a tool's execution failed with, before any command reports it: the original cause, its
  * toolkit, how `mapComposioError` reads it, whether the same request can be sent again, and the
- * wallet refusal it is or wraps, if any.
+ * billing refusal it is or wraps, if any.
  */
 export type ExecuteFailure = {
   readonly cause: unknown;
   readonly toolkit: string | undefined;
   readonly mapped: ReturnType<typeof mapComposioError>;
   readonly retry: Option.Option<RetryAdvice>;
-  readonly walletRefusal: Option.Option<WalletRefusal>;
+  readonly billingRefusal: Option.Option<BillingRefusal>;
 };
 
 const inspect = (cause: unknown, scope: ExecuteFailureScope, retry: Option.Option<RetryAdvice>) =>
@@ -61,7 +61,7 @@ const inspect = (cause: unknown, scope: ExecuteFailureScope, retry: Option.Optio
         tree: scope.surface,
       }),
       retry,
-      walletRefusal: findWalletRefusal(cause),
+      billingRefusal: findBillingRefusal(cause),
     }))
   );
 
@@ -351,15 +351,13 @@ export const handleExecutionError = (
       );
     }
 
-    if (Option.isSome(failure.walletRefusal) && context.projectScope) {
-      const recovery = yield* resolveWalletRecovery(failure.walletRefusal.value, {
+    if (Option.isSome(failure.billingRefusal) && context.projectScope) {
+      const recovery = yield* resolveBillingRecovery(failure.billingRefusal.value, {
         orgId: context.projectScope.orgId,
         projectMode: context.projectMode,
       });
-      yield* printWalletRecovery(ui, recovery);
-      // The JSON result carries the whole recovery in `error`, which `composio run`'s `execute()`
-      // throws as its message.
-      return { error: walletRecoveryText(recovery), slug: slugValue };
+      yield* printBillingRecovery(ui, recovery);
+      return { error: billingRecoveryText(recovery), slug: slugValue, action_url: recovery.url };
     }
 
     return { error: mapped.message, slug: slugValue };

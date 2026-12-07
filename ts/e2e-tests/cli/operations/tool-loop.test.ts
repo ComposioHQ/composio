@@ -89,7 +89,8 @@ describe('tool loop: search, execute, link, execute', () => {
         slug: 'Metering_WalletBalanceExhausted',
         message: 'Wallet balance is exhausted.',
       });
-      const expected = `Open: ${rig.fake.docker.https}/${encodeURIComponent(ORG.name)}/~/connect/team/budget?add-funds=true`;
+      const url = `${rig.fake.docker.https}/${encodeURIComponent(ORG.name)}/~/connect/team/budget?add-funds=true`;
+      const expected = `Open: ${url}`;
       const disarm = rig.fake.faults.inject({
         route: 'dashboard.execute',
         fault: {
@@ -105,7 +106,9 @@ describe('tool loop: search, execute, link, execute', () => {
       try {
         const direct = await rig.run(EXECUTE_SLACK);
         expect(direct.exitCode).toBe(1);
-        expect(stdoutJson(direct, ExecutionResult).error?.split('\n')).toContain(expected);
+        const result = stdoutJson(direct, ExecutionResult);
+        expect(result.action_url).toBe(url);
+        expect(result.error?.split('\n')).toContain(expected);
 
         const script = await rig.run(
           `composio run 'await execute("SLACK_SEND_MESSAGE", { channel: "general", text: "hello" })'`

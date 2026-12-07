@@ -103,7 +103,10 @@ describe('run proxy() wallet refusals', () => {
         { id: ORG_ID, name: 'Acme Co' },
         { id: 'ok_other', name: 'Other' },
       ],
-      sessionInfo: makeSessionInfo({ orgId: ORG_ID, orgName: 'Acme Co', role: 'admin' }),
+      sessionInfo: {
+        project: { org: { id: ORG_ID, name: 'Acme Co' }, webhook_version: 'future' },
+        org_member: { role: 'admin' },
+      },
     });
 
     const outcome = await callProxy();
@@ -115,6 +118,9 @@ describe('run proxy() wallet refusals', () => {
         'Open: https://dashboard.example.test/Acme%20Co/~/connect/team/budget?add-funds=true',
       ].join('\n')
     );
+    expect(outcome.error).toMatchObject({
+      action_url: 'https://dashboard.example.test/Acme%20Co/~/connect/team/budget?add-funds=true',
+    });
     expect(sent.map(request => request.url.pathname)).toEqual([
       '/api/v3/tool_router/session',
       '/api/v3/tool_router/session/session-1/proxy_execute',
@@ -137,7 +143,7 @@ describe('run proxy() wallet refusals', () => {
     expect(sessionInfoRequest?.headers.get('x-org-id')).toBe(ORG_ID);
   });
 
-  it('[Given] a consumer member [Then] links the budget page and says only an admin can add credits', async () => {
+  it('[Given] a consumer member [Then] opens Budget and offers the starter credit if available', async () => {
     stubBackend({
       proxyAnswer: json({ error: walletEnvelope }, 402),
       orgs: [{ id: ORG_ID, name: 'Acme' }],
@@ -147,7 +153,7 @@ describe('run proxy() wallet refusals', () => {
     expect(errorMessageOf(await callProxy())).toBe(
       [
         failurePrefix,
-        'Only a workspace admin can add credits. Ask an admin of the "Acme" workspace to add credits to its wallet, then retry.',
+        'Claim the free $2 starter credit for the "Acme" workspace if available. If it has already been claimed, ask a workspace admin to add credits.',
         'Open: https://dashboard.example.test/Acme/~/connect/team/budget',
       ].join('\n')
     );
@@ -189,7 +195,7 @@ describe('run proxy() wallet refusals', () => {
       expect(message).toBe(
         [
           failurePrefix,
-          `Add credits to the wallet of ${named} (org ID ${ORG_ID}) in the Composio dashboard, or ask a workspace admin to, then retry.`,
+          `Open ${named} (org ID ${ORG_ID}) in the Composio dashboard and ask a workspace admin to add credits to the wallet.`,
         ].join('\n')
       );
       expect(message).not.toContain('Open:');
@@ -215,7 +221,7 @@ describe('run proxy() wallet refusals', () => {
     expect(errorMessageOf(await callProxy())).toBe(
       [
         failurePrefix,
-        `Add credits to the wallet of the Composio workspace this call ran in (org ID ${ORG_ID}) in the Composio dashboard, or ask a workspace admin to, then retry.`,
+        `Open the Composio workspace this call ran in (org ID ${ORG_ID}) in the Composio dashboard and ask a workspace admin to add credits to the wallet.`,
       ].join('\n')
     );
   });
@@ -234,7 +240,7 @@ describe('run proxy() wallet refusals', () => {
   });
 
   it('[Given] an unrelated 402 from Composio [Then] reports it as before and makes no lookup', async () => {
-    const other = { ...walletEnvelope, code: 4020, slug: 'Wallet_InsufficientBalance' };
+    const other = { ...walletEnvelope, slug: 'Metering_SpendLimitReached' };
     const sent = stubBackend({ proxyAnswer: json({ error: other }, 402) });
 
     expect(errorMessageOf(await callProxy())).toBe(

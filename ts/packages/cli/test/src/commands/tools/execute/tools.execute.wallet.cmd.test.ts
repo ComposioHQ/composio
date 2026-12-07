@@ -55,11 +55,27 @@ const walletClientError = () =>
     body: { error: walletEnvelope },
   });
 
+const freeAllowanceEnvelope = {
+  ...walletEnvelope,
+  code: 5509,
+  slug: 'Metering_FreeAllowanceExhausted',
+  message:
+    'You have reached the free tool call limit for the Hobby plan. Please upgrade your plan.',
+};
+
+const spendLimitEnvelope = {
+  ...walletEnvelope,
+  code: 5510,
+  slug: 'Metering_SpendLimitReached',
+  message: 'Your organization reached an enforced spend limit.',
+};
+
 const members = (...organizations: ReadonlyArray<OrganizationSummary>) => organizations;
 const thisOrg: OrganizationSummary = { id: ORG_ID, name: WORKSPACE };
 
 const accountDataFor = (params: {
   readonly role?: string;
+  readonly plan?: string;
   readonly organizations?: ReadonlyArray<OrganizationSummary>;
   readonly requests: Array<MockAccountRequest>;
   readonly sessionInfo?: AccountTestData['sessionInfo'];
@@ -72,6 +88,7 @@ const accountDataFor = (params: {
         orgId: scope.orgId ?? ORG_ID,
         orgName: WORKSPACE,
         role: params.role ?? 'ADMIN',
+        plan: params.plan,
       })),
   onRequest: request => {
     params.requests.push(request);
@@ -84,13 +101,17 @@ const DashboardBody = Schema.Struct({
   json: Schema.Struct({ tool_slug: Schema.optional(Schema.String) }),
 });
 
-/** A Dashboard that refuses `refused` tools for an empty wallet and runs every other one. */
+/** A Dashboard that returns the supplied billing refusals for selected tools and runs every other one. */
 const walletDashboard =
-  (refused: ReadonlySet<string>) =>
+  (refused: ReadonlySet<string>, overrides: Readonly<Record<string, typeof walletEnvelope>> = {}) =>
   (request: DashboardTestRequest): Response => {
     const slug = Schema.decodeUnknownSync(DashboardBody)(request.body).json.tool_slug ?? '';
     return refused.has(slug)
-      ? dashboardProcedureResult({ ok: false, status: 402, error: walletEnvelope })
+      ? dashboardProcedureResult({
+          ok: false,
+          status: 402,
+          error: overrides[slug] ?? walletEnvelope,
+        })
       : dashboardProcedureResult({
           ok: true,
           response: {
@@ -138,7 +159,7 @@ const EXECUTE = ['execute', 'GMAIL_SEND_EMAIL', '--skip-connection-check', '-d',
 const failureOf = (exit: Exit.Exit<unknown, unknown>) =>
   Exit.isFailure(exit) ? Option.getOrUndefined(Exit.findErrorOption(exit)) : undefined;
 
-describe('CLI: composio execute after an empty-wallet refusal', () => {
+describe('CLI billing recovery after composio execute', () => {
   beforeEach(() => {
     trackedEvents.length = 0;
     vi.spyOn(composioAccount, 'getLatestToolVersion').mockImplementation(() =>
@@ -183,6 +204,7 @@ describe('CLI: composio execute after an empty-wallet refusal', () => {
             `Open: ${url}`,
           ].join('\n'),
           slug: walletEnvelope.slug,
+          action_url: url,
         });
         expect(stderr).toContain(walletEnvelope.message);
         expect(stderr.split('\n').some(line => line.trim().endsWith(`Open: ${url}`))).toBe(true);
@@ -198,7 +220,7 @@ describe('CLI: composio execute after an empty-wallet refusal', () => {
       })
   );
 
-  it.effect('[Given] a workspace member [Then] it says to ask an admin, with the budget page', () =>
+  it.effect('[Given] a workspace member [Then] it offers the starter credit if available', () =>
     Effect.gen(function* () {
       const { stdout } = yield* runCli(EXECUTE, {
         dashboard: { respond: walletDashboard(new Set(['GMAIL_SEND_EMAIL'])) },
@@ -208,14 +230,14 @@ describe('CLI: composio execute after an empty-wallet refusal', () => {
       expect(decodeJson(stdout).error).toBe(
         [
           walletEnvelope.message,
-          `Only a workspace admin can add credits. Ask an admin of the "${WORKSPACE}" workspace to add credits to its wallet, then retry.`,
+          `Claim the free $2 starter credit for the "${WORKSPACE}" workspace if available. If it has already been claimed, ask a workspace admin to add credits.`,
           `Open: ${DASHBOARD}/${ENCODED_WORKSPACE}/~/connect/team/budget`,
         ].join('\n')
       );
     })
   );
 
-  it.effect('[Given] a viewer [Then] it says to ask an admin and links no page', () =>
+  it.effect('[Given] a viewer [Then] it links to the workspace members page', () =>
     Effect.gen(function* () {
       const { stdout, stderr } = yield* runCli(EXECUTE, {
         dashboard: { respond: walletDashboard(new Set(['GMAIL_SEND_EMAIL'])) },
@@ -225,10 +247,13 @@ describe('CLI: composio execute after an empty-wallet refusal', () => {
       expect(decodeJson(stdout).error).toBe(
         [
           walletEnvelope.message,
-          `Ask an admin of the "${WORKSPACE}" workspace to add credits to its wallet, then retry.`,
+          `Ask an admin of the "${WORKSPACE}" workspace to add credits to the wallet, then retry.`,
+          `Open: ${DASHBOARD}/${ENCODED_WORKSPACE}/~/settings/members`,
         ].join('\n')
       );
-      expect(stderr).not.toContain('Open:');
+      const url = `${DASHBOARD}/${ENCODED_WORKSPACE}/~/settings/members`;
+      expect(decodeJson(stdout).action_url).toBe(url);
+      expect(stderr).toContain(`Open: ${url}`);
     })
   );
 
@@ -249,7 +274,7 @@ describe('CLI: composio execute after an empty-wallet refusal', () => {
         expect(error).toBe(
           [
             walletEnvelope.message,
-            `Add credits to the wallet of the "${WORKSPACE}" Composio workspace (org ID ${ORG_ID}) in the Composio dashboard, or ask a workspace admin to, then retry.`,
+            `Open the "${WORKSPACE}" Composio workspace (org ID ${ORG_ID}) in the Composio dashboard and ask a workspace admin to add credits to the wallet.`,
           ].join('\n')
         );
       })
@@ -270,7 +295,7 @@ describe('CLI: composio execute after an empty-wallet refusal', () => {
         expect(decodeJson(stdout).error).toBe(
           [
             walletEnvelope.message,
-            `Add credits to the wallet of the Composio workspace this call ran in (org ID ${ORG_ID}) in the Composio dashboard, or ask a workspace admin to, then retry.`,
+            `Open the Composio workspace this call ran in (org ID ${ORG_ID}) in the Composio dashboard and ask a workspace admin to add credits to the wallet.`,
           ].join('\n')
         );
       })
@@ -315,7 +340,7 @@ describe('CLI: composio execute after an empty-wallet refusal', () => {
   it.effect('[Given] an unrelated 402 [Then] it is reported as before, with no lookup', () =>
     Effect.gen(function* () {
       const requests: Array<MockAccountRequest> = [];
-      const other402 = { ...walletEnvelope, code: 4020, slug: 'Wallet_InsufficientBalance' };
+      const other402 = { ...walletEnvelope, slug: spendLimitEnvelope.slug };
       const { stdout, stderr } = yield* runCli(EXECUTE, {
         dashboard: {
           respond: () => dashboardProcedureResult({ ok: false, status: 402, error: other402 }),
@@ -364,14 +389,14 @@ describe('CLI: composio execute after an empty-wallet refusal', () => {
   );
 
   it.effect(
-    '[Given] `dev playground-execute` in a developer project [Then] it links the billing page',
+    '[Given] a Hobby developer project [Then] it shows the upgrade needed before buying credits',
     () =>
       Effect.gen(function* () {
         const { exit, stdout, stderr } = yield* runCli(
           ['dev', 'playground-execute', 'GMAIL_SEND_EMAIL', '--skip-connection-check', '-d', '{}'],
           {
             toolsExecutor: { failWith: walletClientError() },
-            accountData: accountDataFor({ role: 'DEVELOPER', requests: [] }),
+            accountData: accountDataFor({ role: 'ADMIN', plan: 'hobby', requests: [] }),
           }
         );
 
@@ -379,11 +404,94 @@ describe('CLI: composio execute after an empty-wallet refusal', () => {
         expect(decodeJson(stdout).error).toBe(
           [
             walletEnvelope.message,
-            `If you manage billing for the "${WORKSPACE}" workspace, add credits on its billing page; otherwise ask a workspace admin to. Then retry.`,
+            `In the "${WORKSPACE}" workspace, upgrade to Pro in Billing before buying credits, then retry.`,
             `Open: ${url}`,
           ].join('\n')
         );
+        expect(decodeJson(stdout).action_url).toBe(url);
         expect(stderr).toContain(`Open: ${url}`);
+        expect(exitCodeOf(exit)).toBe(1);
+      })
+  );
+
+  it.effect.each([
+    {
+      envelope: freeAllowanceEnvelope,
+      role: 'ADMIN',
+      page: 'billing',
+      task: 'upgrade to Pro in Billing',
+    },
+    {
+      envelope: spendLimitEnvelope,
+      role: 'ADMIN',
+      page: 'billing',
+      task: 'review the spend limit in Billing',
+    },
+    { envelope: spendLimitEnvelope, role: 'DEVELOPER', page: 'members', task: 'Ask an admin' },
+  ])(
+    '[Given] billing refusal $envelope.code and role $role [Then] links to $page',
+    ({ envelope, role, page, task }) =>
+      Effect.gen(function* () {
+        const { exit, stdout, stderr } = yield* runCli(EXECUTE, {
+          dashboard: {
+            respond: walletDashboard(new Set(['GMAIL_SEND_EMAIL']), { GMAIL_SEND_EMAIL: envelope }),
+          },
+          accountData: accountDataFor({ role, requests: [] }),
+        });
+
+        const url = `${DASHBOARD}/${ENCODED_WORKSPACE}/~/settings/${page}`;
+        expect(decodeJson(stdout)).toMatchObject({
+          successful: false,
+          slug: envelope.slug,
+          error: expect.stringContaining(envelope.message),
+          action_url: url,
+        });
+        expect(stderr).toContain(task);
+        expect(stderr).toContain(`Open: ${url}`);
+        expect(exitCodeOf(exit)).toBe(1);
+      })
+  );
+
+  it.effect(
+    '[Given] a batch with different billing refusals [Then] each result has its own recovery URL',
+    () =>
+      Effect.gen(function* () {
+        const { exit, stdout } = yield* runCli(
+          [
+            'execute',
+            '--parallel',
+            '--skip-checks',
+            'GMAIL_SEND_EMAIL',
+            '-d',
+            '{}',
+            'SLACK_SEND_MESSAGE',
+            '-d',
+            '{}',
+          ],
+          {
+            dashboard: {
+              respond: walletDashboard(new Set(['GMAIL_SEND_EMAIL', 'SLACK_SEND_MESSAGE']), {
+                SLACK_SEND_MESSAGE: spendLimitEnvelope,
+              }),
+            },
+            accountData: accountDataFor({ requests: [] }),
+          }
+        );
+
+        const result = decodeJson(stdout);
+        expect(result).not.toHaveProperty('action_url');
+        expect(result.userActionRequired).toContain('Add credits to the wallet');
+        expect(result.userActionRequired).toContain('review the spend limit');
+        expect(result.results).toMatchObject([
+          {
+            slug: 'GMAIL_SEND_EMAIL',
+            action_url: `${DASHBOARD}/${ENCODED_WORKSPACE}/~/connect/team/budget?add-funds=true`,
+          },
+          {
+            slug: 'SLACK_SEND_MESSAGE',
+            action_url: `${DASHBOARD}/${ENCODED_WORKSPACE}/~/settings/billing`,
+          },
+        ]);
         expect(exitCodeOf(exit)).toBe(1);
       })
   );
@@ -443,19 +551,30 @@ describe('CLI: composio execute after an empty-wallet refusal', () => {
         expect(result).toMatchObject({
           successful: false,
           parallel: true,
+          action_url: url,
           userActionRequired: [
             walletEnvelope.message,
             `Add credits to the wallet of the "${WORKSPACE}" workspace, then retry.`,
             `Open: ${url}`,
           ].join('\n'),
           results: [
-            { slug: 'GMAIL_SEND_EMAIL', successful: false, error: walletEnvelope.message },
+            {
+              slug: 'GMAIL_SEND_EMAIL',
+              successful: false,
+              error: walletEnvelope.message,
+              action_url: url,
+            },
             {
               slug: 'GITHUB_GET_THE_AUTHENTICATED_USER',
               successful: true,
               data: { ran: 'GITHUB_GET_THE_AUTHENTICATED_USER' },
             },
-            { slug: 'SLACK_SEND_MESSAGE', successful: false, error: walletEnvelope.message },
+            {
+              slug: 'SLACK_SEND_MESSAGE',
+              successful: false,
+              error: walletEnvelope.message,
+              action_url: url,
+            },
           ],
         });
         expect(stderr.split('Open: ').length - 1).toBe(1);

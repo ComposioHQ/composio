@@ -1,12 +1,12 @@
-import { Array as Arr, Effect, Option } from 'effect';
+import { Effect, Option } from 'effect';
 import { actingUser, CommandSurface } from 'src/commands/surface';
 import { normalizeFileUploadSchema } from 'src/services/tool-file-uploads';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { getOrFetchToolInputDefinition } from 'src/services/tool-input-validation';
 import { escapeTerminalLines, escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { redact } from 'src/ui/redact';
-import { printWalletRecovery, resolveWalletRecovery } from 'src/services/wallet-recovery';
-import { walletRecoveryText, type WalletRefusal } from 'src/services/wallet-refusal';
+import { printBillingRecovery, resolveBillingRecovery } from 'src/services/billing-recovery';
+import { billingRecoveryText, type BillingRefusal } from 'src/services/billing-refusal';
 import {
   checkPreparedCallConnection,
   previewPreparedCall,
@@ -61,8 +61,10 @@ type ParallelExecuteResult =
       readonly error: string;
     };
 
-/** A wallet refusal, with the org of the call it refused. */
-type RefusedInOrg = { readonly refusal: WalletRefusal; readonly orgId: string };
+type RefusedInOrg = { readonly refusal: BillingRefusal; readonly orgId: string };
+
+const refusalKey = ({ orgId, refusal }: RefusedInOrg) =>
+  JSON.stringify([orgId, refusal.details.code]);
 
 const runParallelSchemaFetch = (params: ParallelExecuteParams) =>
   Effect.gen(function* () {
@@ -210,7 +212,7 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
             ...result,
           };
         }).pipe(
-          Effect.map(result => ({ result, walletRefusal: Option.none<RefusedInOrg>() })),
+          Effect.map(result => ({ result, billingRefusal: Option.none<RefusedInOrg>() })),
           Effect.catch(error =>
             inspectExecuteFailure(error, {
               toolSlug: call.slug,
@@ -223,7 +225,7 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
                   successful: false,
                   error: failure.mapped.message,
                 } satisfies ParallelExecuteResult,
-                walletRefusal: Option.map(failure.walletRefusal, (refusal): RefusedInOrg => ({
+                billingRefusal: Option.map(failure.billingRefusal, (refusal): RefusedInOrg => ({
                   refusal,
                   orgId: call.resolvedProject.orgId,
                 })),
@@ -267,17 +269,29 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
       }
     }
 
-    // Every tool the wallet refused needs the same human action: it is resolved and shown once
-    // for the batch, while each refused tool keeps the refusal's own message.
-    const walletRefusal = Arr.findFirst(outcomes, outcome => outcome.walletRefusal);
-    const recovery = yield* Option.match(walletRefusal, {
-      onNone: () => Effect.succeed(Option.none<string>()),
-      onSome: ({ refusal, orgId }) =>
-        resolveWalletRecovery(refusal, { orgId, projectMode: params.projectMode }).pipe(
-          Effect.tap(resolved => printWalletRecovery(ui, resolved)),
-          Effect.map(resolved => Option.some(walletRecoveryText(resolved)))
+    const distinctRefusals = new Map<string, RefusedInOrg>();
+    for (const outcome of outcomes) {
+      if (Option.isSome(outcome.billingRefusal)) {
+        const refusal = outcome.billingRefusal.value;
+        const key = refusalKey(refusal);
+        if (!distinctRefusals.has(key)) distinctRefusals.set(key, refusal);
+      }
+    }
+
+    const recoveries = yield* Effect.forEach(
+      Array.from(distinctRefusals),
+      ([key, { refusal, orgId }]) =>
+        resolveBillingRecovery(refusal, { orgId, projectMode: params.projectMode }).pipe(
+          Effect.map(recovery => [key, recovery] as const)
         ),
-    });
+      { concurrency: 'unbounded' }
+    );
+    for (const [, recovery] of recoveries) {
+      yield* printBillingRecovery(ui, recovery);
+    }
+
+    const recoveryByRefusal = new Map(recoveries);
+    const actionUrls = new Set(recoveries.map(([, recovery]) => recovery.url));
 
     const successful = results.every(result => result.successful);
     yield* ui.log.message(
@@ -289,11 +303,19 @@ const runParallelBatch = (params: ParallelExecuteParams) =>
         {
           successful,
           parallel: true,
-          ...Option.match(recovery, {
-            onNone: () => ({}),
-            onSome: userActionRequired => ({ userActionRequired }),
-          }),
-          results,
+          userActionRequired: recoveries.length
+            ? recoveries.map(([, recovery]) => billingRecoveryText(recovery)).join('\n\n')
+            : undefined,
+          action_url: actionUrls.size === 1 ? recoveries[0]?.[1].url : undefined,
+          results: outcomes.map(({ result, billingRefusal }) =>
+            Option.match(billingRefusal, {
+              onNone: () => result,
+              onSome: refusal => ({
+                ...result,
+                action_url: recoveryByRefusal.get(refusalKey(refusal))?.url,
+              }),
+            })
+          ),
         },
         ciRedactReplacer,
         2

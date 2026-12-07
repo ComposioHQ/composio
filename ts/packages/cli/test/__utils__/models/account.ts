@@ -11,6 +11,7 @@ export const makeSessionInfo = (
   params: {
     readonly orgId?: string;
     readonly orgName?: string;
+    readonly plan?: string;
     readonly projectId?: string;
     readonly projectNanoId?: string;
     readonly projectName?: string;
@@ -42,7 +43,7 @@ export const makeSessionInfo = (
       deleted: false,
       is_new_webhook: false,
       webhook_version: 'V3',
-      org: { id: orgId, name: params.orgName ?? 'Example Org', plan: 'enterprise' },
+      org: { id: orgId, name: params.orgName ?? 'Example Org', plan: params.plan ?? 'enterprise' },
     },
     api_key:
       params.apiKey === undefined

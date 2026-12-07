@@ -19,9 +19,9 @@ import {
 import { parseJsonRecord } from 'src/utils/parse-json';
 import { toolInputRequiredError } from 'src/utils/tool-input-required';
 import { resolveConnectedAccountForToolkit } from 'src/services/connected-account-selection';
-import { printWalletRecovery, resolveWalletRecovery } from 'src/services/wallet-recovery';
-import type { WalletRefusalContext } from 'src/services/wallet-workspace';
-import { findWalletRefusal, walletRecoveryText } from 'src/services/wallet-refusal';
+import { printBillingRecovery, resolveBillingRecovery } from 'src/services/billing-recovery';
+import type { BillingRefusalContext } from 'src/services/billing-workspace';
+import { findBillingRefusal, billingRecoveryText } from 'src/services/billing-refusal';
 import { ProxyRequestError, ReportedProxyCommandError } from './proxy.errors';
 import {
   formatProxyErrorOutput,
@@ -84,7 +84,7 @@ const handleProxyExecutionError = (params: {
   readonly error: unknown;
   readonly toolkit: string;
   readonly endpoint: string;
-  readonly walletContext: WalletRefusalContext;
+  readonly billingContext: BillingRefusalContext;
 }) =>
   Effect.gen(function* () {
     const mapped = mapComposioError({
@@ -94,19 +94,19 @@ const handleProxyExecutionError = (params: {
 
     // The message can quote the upstream API; the stdout result keeps it as it is.
     const displayMessage = escapeTerminalText(mapped.message);
-    // Composio's own refusal of the call (a response of the proxied API is a result, never an
-    // error here): the reader gets the wallet's page instead of the bare message.
-    const walletRefusal = findWalletRefusal(params.error);
-    if (Option.isSome(walletRefusal)) {
-      const recovery = yield* resolveWalletRecovery(walletRefusal.value, params.walletContext);
+    // A response from the proxied API is a result. Only Composio's refusal gets billing guidance.
+    const billingRefusal = findBillingRefusal(params.error);
+    if (Option.isSome(billingRefusal)) {
+      const recovery = yield* resolveBillingRecovery(billingRefusal.value, params.billingContext);
       yield* params.ui.log.error(escapeTerminalText(recovery.headline));
-      yield* printWalletRecovery(params.ui, recovery);
+      yield* printBillingRecovery(params.ui, recovery);
       yield* params.ui.output(
         formatProxyErrorOutput({
-          error: walletRecoveryText(recovery),
+          error: billingRecoveryText(recovery),
           toolkit: params.toolkit,
           endpoint: params.endpoint,
-          slug: walletRefusal.value.details.slug,
+          slug: billingRefusal.value.details.slug,
+          action_url: recovery.url,
         })
       );
       return yield* Effect.fail(mapped.normalized);
@@ -320,7 +320,7 @@ export const runProxy = (params: ProxyParams) =>
                   error,
                   toolkit: normalizedToolkit,
                   endpoint,
-                  walletContext: {
+                  billingContext: {
                     orgId: resolvedProject.orgId,
                     projectMode:
                       resolvedProject.projectType === 'CONSUMER' ? 'consumer' : 'developer',

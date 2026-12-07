@@ -87,6 +87,7 @@ describe('CLI: composio proxy after an empty-wallet refusal', () => {
           `Open: ${url}`,
         ].join('\n'),
         slug: walletEnvelope.slug,
+        action_url: url,
       });
       expect(stderr).toContain(`Open: ${url}`);
       expect(Exit.isFailure(exit)).toBe(true);
