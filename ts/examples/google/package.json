@@ -23,7 +23,7 @@
   "dependencies": {
     "@composio/core": "workspace:*",
     "@composio/google": "workspace:*",
-    "@google/genai": "^3.6.1",
+    "@google/genai": "^3.7.0",
     "@modelcontextprotocol/sdk": "catalog:",
     "dotenv": "catalog:"
   },

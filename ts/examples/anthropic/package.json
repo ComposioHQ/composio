@@ -15,8 +15,8 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "^0.3.332",
-    "@anthropic-ai/sdk": "^1.14.0",
+    "@anthropic-ai/claude-agent-sdk": "^0.3.336",
+    "@anthropic-ai/sdk": "^1.17.0",
     "@composio/anthropic": "workspace:*",
     "@composio/claude-agent-sdk": "workspace:*",
     "@composio/core": "workspace:*",

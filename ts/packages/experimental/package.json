@@ -72,7 +72,7 @@
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
-    "@earendil-works/pi-coding-agent": "^1.6.1",
+    "@earendil-works/pi-coding-agent": "^1.8.0",
     "tsdown": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
