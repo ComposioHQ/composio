@@ -595,17 +595,23 @@ The consolidated jobs now own the coverage that the two daily example schedules 
   script against staging. These scripts call no LLM and need no model-provider key, but they
   do require `COMPOSIO_API_KEY`. An eligible run without that key fails instead of self-skipping.
   Fork pull requests run only the existing keyless examples job and never wait for the secret.
-- **Full manifest mock sweep:** the `manifest-sweep` job of `e2e.first-task.live.yml` runs on
-  the weekly schedule and on dispatch, where `manifest_sweep` defaults to true. It provisions
-  the selected resources, loads the emitted `COMPOSIO_EXAMPLES_*` exports only after successful
-  provisioning, and runs the full baseline manifest with `--llm mock`. Only the staging project
-  key is needed. Model traffic stays on aimock. `googledrive` remains excluded because Drive
-  has no staging auth. The job scans `.artifacts/examples-parity` before uploading
-  `first-task-manifest-sweep`.
+- **Manifest sweep:** the `manifest-sweep` job of `e2e.first-task.live.yml` runs on the weekly
+  schedule and on dispatch, where `manifest_sweep` defaults to true. The schedule always runs
+  the full baseline manifest with `--llm mock` and excludes `googledrive`, because Drive has no
+  staging auth. Dispatch inputs select the language, entry IDs, toolkit exclusions,
+  baseline/candidate client, and mock/live model traffic. Candidate TypeScript and Python
+  artifacts come from HTTPS URLs, are required only for the selected candidate languages, and
+  are stored under `.artifacts/candidate` before being exported as `COMPOSIO_CLIENT_TARBALL` and
+  `COMPOSIO_CLIENT_WHEEL`. Live dispatches require both `OPENAI_API_KEY` and
+  `ANTHROPIC_API_KEY`; scheduled and mocked runs receive no provider keys. The job provisions
+  the selected resources with `--gc --initiate-missing`, loads the emitted
+  `COMPOSIO_EXAMPLES_*` exports only after successful provisioning, and scans
+  `.artifacts/examples-parity` before uploading `first-task-manifest-sweep`.
 
-`examples-live.yml` and `ts.examples-nightly.yml` no longer have cron schedules. Both remain
-available for manual dispatch. `examples-live.yml` also retains its baseline/candidate client
-inputs, tarball and wheel artifact handling, and narrowed or live sweep options.
+The legacy `examples-live.yml` workflow has been removed. Candidate-client comparison and
+narrowed or live sweeps now use the `manifest_*` dispatch inputs above.
+`ts.examples-nightly.yml` remains manual-only for full LLM provider runs until its scheduled
+replacement is proven green.
 
 The scheduled sweep cannot create a human OAuth grant by itself. Until a maintainer completes
 the one-time Gmail, GitHub, and Slack authorizations for the staging examples user, provisioning

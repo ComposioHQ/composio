@@ -60,7 +60,6 @@ const workflow = (name: string): Workflow =>
 const live = workflow('e2e.first-task.live.yml');
 const replay = workflow('e2e.first-task.replay.yml');
 const tsExamples = workflow('ts.examples.yml');
-const legacyManifest = workflow('examples-live.yml');
 const legacyNightly = workflow('ts.examples-nightly.yml');
 
 const jobOf = (name: string): Job => {
@@ -521,26 +520,122 @@ describe('the consolidated provider and manifest coverage', () => {
     expect(jobOf('report-failure').needs).toContain('manifest-sweep');
   });
 
-  test('the full manifest uses aimock, provisioned ids and no provider key', () => {
+  test('the manifest dispatch inputs preserve the legacy defaults', () => {
+    const inputs = live.on.workflow_dispatch?.inputs;
+    expect(inputs?.manifest_lang?.default).toBe('all');
+    expect(inputs?.manifest_client?.default).toBe('baseline');
+    expect(inputs?.manifest_ids?.default).toBe('');
+    expect(inputs?.manifest_exclude_toolkits?.default).toBe('googledrive');
+    expect(inputs?.manifest_llm?.default).toBe('mock');
+    expect(inputs?.manifest_client_tarball_url?.default).toBe('');
+    expect(inputs?.manifest_client_wheel_url?.default).toBe('');
+  });
+
+  test('the schedule forces a baseline mock sweep and excludes Drive', () => {
     const sweep = jobOf('manifest-sweep');
+    expect(sweep.env?.MANIFEST_LANG).toBe(expression("inputs.manifest_lang || 'all'"));
+    expect(sweep.env?.MANIFEST_CLIENT).toBe(
+      expression(
+        "github.event_name == 'schedule' && 'baseline' || inputs.manifest_client || 'baseline'"
+      )
+    );
+    expect(sweep.env?.MANIFEST_IDS).toBe(expression("inputs.manifest_ids || ''"));
+    expect(sweep.env?.MANIFEST_EXCLUDE_TOOLKITS).toBe(
+      expression("github.event_name == 'schedule' && 'googledrive' || inputs.manifest_exclude_toolkits")
+    );
+    expect(sweep.env?.MANIFEST_LLM).toBe(
+      expression("github.event_name == 'schedule' && 'mock' || inputs.manifest_llm || 'mock'")
+    );
+    expect(stepOf('manifest-sweep', 'Fetch candidate client artifacts').if).toContain(
+      "github.event_name != 'schedule'"
+    );
+    expect(stepOf('manifest-sweep', 'Require live model credentials').if).toContain(
+      "github.event_name != 'schedule'"
+    );
+  });
+
+  test('the selected manifest uses provisioned ids and the requested filters', () => {
     expect(stepOf('manifest-sweep', 'Harness selftest').run).toBe('pnpm run harness:selftest');
+    expect(stepOf('manifest-sweep', 'Build SDK packages').run).toBe('pnpm run build:packages');
     const provision = stepOf('manifest-sweep', 'Provision selected example resources');
     expect(provision.id).toBe('provision');
     expect(provision.env?.COMPOSIO_API_KEY).toBe(expression('secrets.COMPOSIO_API_KEY'));
     expect(provision.run).toContain(
-      'pnpm run provision -- --gc --initiate-missing --exclude-toolkits googledrive > /tmp/examples-provision.env'
+      'ARGS=(--gc --initiate-missing --exclude-toolkits "$MANIFEST_EXCLUDE_TOOLKITS")'
     );
-    const run = stepOf('manifest-sweep', 'Run the full manifest with mocked models');
+    expect(provision.run).toContain('ARGS+=(--lang "$MANIFEST_LANG")');
+    expect(provision.run).toContain('ARGS+=(--ids "$MANIFEST_IDS")');
+    expect(provision.run).toContain(
+      'pnpm run provision -- "${ARGS[@]}" > /tmp/examples-provision.env'
+    );
+    const run = stepOf('manifest-sweep', 'Run the selected manifest');
     expect(run.if).toBe(expression("steps.provision.outcome == 'success'"));
     expect(run.env?.COMPOSIO_API_KEY).toBe(expression('secrets.COMPOSIO_API_KEY'));
     expect(run.run).toContain('source /tmp/examples-provision.env');
-    expect(run.run).toContain(
-      'pnpm run sweep -- --client baseline --llm mock --exclude-toolkits googledrive'
+    expect(run.run).toContain('ARGS=(--client "$MANIFEST_CLIENT" --llm "$MANIFEST_LLM")');
+    expect(run.run).toContain('ARGS+=(--lang "$MANIFEST_LANG")');
+    expect(run.run).toContain('ARGS+=(--ids "$MANIFEST_IDS")');
+    expect(run.run).toContain('ARGS+=(--exclude-toolkits "$MANIFEST_EXCLUDE_TOOLKITS")');
+    expect(run.run).toContain('pnpm run sweep -- "${ARGS[@]}"');
+  });
+
+  test('candidate artifacts are fetched only for the selected candidate languages', () => {
+    const fetch = stepOf('manifest-sweep', 'Fetch candidate client artifacts');
+    expect(fetch.if).toBe(
+      expression("github.event_name != 'schedule' && inputs.manifest_client == 'candidate'")
     );
-    expect(run.run).not.toContain('--llm live');
-    for (const name of providerKeys) {
+    expect(fetch['working-directory']).toBe(expression('github.workspace'));
+    expect(fetch.env?.CLIENT_TARBALL_URL).toBe(expression('inputs.manifest_client_tarball_url'));
+    expect(fetch.env?.CLIENT_WHEEL_URL).toBe(expression('inputs.manifest_client_wheel_url'));
+    expect(fetch.env?.LANG_INPUT).toBe(expression("inputs.manifest_lang || 'all'"));
+    expect(fetch.run).toContain('mkdir -p .artifacts/candidate');
+    expect(fetch.run).toContain('if [ "$LANG_INPUT" = "all" ] || [ "$LANG_INPUT" = "ts" ]');
+    expect(fetch.run).toContain('if [[ "$CLIENT_TARBALL_URL" != https://* ]]');
+    expect(fetch.run).toContain(
+      'curl -fsSL -o .artifacts/candidate/composio-client.tgz "$CLIENT_TARBALL_URL"'
+    );
+    expect(fetch.run).toContain(
+      'echo "COMPOSIO_CLIENT_TARBALL=$PWD/.artifacts/candidate/composio-client.tgz" >> "$GITHUB_ENV"'
+    );
+    expect(fetch.run).toContain('if [ "$LANG_INPUT" = "all" ] || [ "$LANG_INPUT" = "py" ]');
+    expect(fetch.run).toContain('if [[ "$CLIENT_WHEEL_URL" != https://* ]]');
+    expect(fetch.run).toContain(
+      'curl -fsSL -o .artifacts/candidate/composio-client.whl "$CLIENT_WHEEL_URL"'
+    );
+    expect(fetch.run).toContain(
+      'echo "COMPOSIO_CLIENT_WHEEL=$PWD/.artifacts/candidate/composio-client.whl" >> "$GITHUB_ENV"'
+    );
+  });
+
+  test('live dispatches require both model keys and mocked runs receive neither', () => {
+    const sweep = jobOf('manifest-sweep');
+    const requireLive = stepOf('manifest-sweep', 'Require live model credentials');
+    const liveOnly = "github.event_name != 'schedule' && inputs.manifest_llm == 'live'";
+    expect(requireLive.if).toBe(expression(liveOnly));
+    expect(requireLive.run).toContain(
+      'if [ -z "${OPENAI_API_KEY:-}" ] || [ -z "${ANTHROPIC_API_KEY:-}" ]'
+    );
+    for (const name of ['OPENAI_API_KEY', 'ANTHROPIC_API_KEY']) {
       expect(sweep.env?.[name]).toBeUndefined();
-      for (const step of sweep.steps ?? []) expect(step.env?.[name]).toBeUndefined();
+      expect(requireLive.env?.[name]).toBe(expression('secrets.' + name));
+      for (const stepName of [
+        'Run the selected manifest',
+        'Scan manifest sweep artifacts before upload',
+      ]) {
+        expect(stepOf('manifest-sweep', stepName).env?.[name]).toBe(
+          expression(liveOnly + ' && secrets.' + name + " || ''")
+        );
+      }
+      for (const step of sweep.steps ?? []) {
+        if (
+          step.name === 'Require live model credentials' ||
+          step.name === 'Run the selected manifest' ||
+          step.name === 'Scan manifest sweep artifacts before upload'
+        ) {
+          continue;
+        }
+        expect(step.env?.[name]).toBeUndefined();
+      }
     }
   });
 
@@ -608,15 +703,11 @@ describe('the consolidated provider and manifest coverage', () => {
     for (const name of providerKeys) expect(smoke.env?.[name]).toBeUndefined();
   });
 
-  test('the legacy workflows have no cron and keep manual comparison inputs', () => {
-    for (const file of [legacyManifest, legacyNightly]) {
-      expect(file.on.schedule).toBeUndefined();
-      // An input-less `workflow_dispatch:` is a YAML null, but the trigger is present.
-      expect('workflow_dispatch' in file.on).toBe(true);
-    }
-    expect(legacyManifest.on.workflow_dispatch?.inputs?.client?.default).toBe('baseline');
-    expect(legacyManifest.on.workflow_dispatch?.inputs?.client_tarball_url).toBeDefined();
-    expect(legacyManifest.on.workflow_dispatch?.inputs?.client_wheel_url).toBeDefined();
+  test('the legacy manifest workflow is gone and the nightly stays manual-only', () => {
+    expect(existsSync(join(repoRoot, '.github', 'workflows', 'examples-live.yml'))).toBe(false);
+    expect(legacyNightly.on.schedule).toBeUndefined();
+    // An input-less `workflow_dispatch:` is a YAML null, but the trigger is present.
+    expect('workflow_dispatch' in legacyNightly.on).toBe(true);
   });
 });
 

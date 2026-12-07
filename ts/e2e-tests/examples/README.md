@@ -195,14 +195,17 @@ suite with the others under `@e2e-tests/*`.
   after the two paid first-task batches, with whatever a dispatch limit left of `max_cost`. It
   builds the workspace SDK packages first so the job can cover source provider examples as well
   as published ones, then scans and uploads `first-task-examples`.
-- The same live workflow's `manifest-sweep` job runs weekly and on dispatch. It uses the
-  `harness:selftest`, `provision`, and `sweep` wrappers for the full manifest with mocked model
-  traffic, excluding `googledrive`, and uploads `first-task-manifest-sweep` after scanning it.
+- The same live workflow's `manifest-sweep` job runs weekly and on dispatch. The schedule is
+  always a full baseline mock sweep excluding `googledrive`. Dispatch inputs also support
+  narrowed selections, live models, and candidate TypeScript/Python client artifacts fetched
+  from HTTPS URLs. The job uses the `harness:selftest`, `provision`, and `sweep` wrappers and
+  uploads `first-task-manifest-sweep` after scanning it.
 - `.github/workflows/ts.examples.yml` runs the `openai` and `mastra` provider smoke scripts on
   same-repo pull requests and pushes. They call staging but no LLM; the staging project key is
   required, and fork pull requests keep the existing keyless job instead.
-- `examples-live.yml` and `ts.examples-nightly.yml` are legacy manual-only workflows. The
-  former retains candidate-client comparison; neither has a daily cron schedule.
+- The legacy `examples-live.yml` workflow has been removed; candidate-client comparison now
+  lives in `manifest-sweep`. `ts.examples-nightly.yml` remains manual-only for full LLM provider
+  runs until its scheduled replacement is proven green.
 
 Read the CI section of the [first-task runbook](../first-task/docs/RUNBOOK.md#ci-workflows) for
 how the examples job settles its budget against the two batches and for the manifest sweep's

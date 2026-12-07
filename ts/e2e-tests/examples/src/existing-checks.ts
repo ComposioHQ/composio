@@ -279,13 +279,13 @@ export const EXISTING_CHECKS: ReadonlyArray<ExistingCheck> = [
   },
   {
     area: 'Examples harness',
-    check: 'examples-live.yml manual manifest sweep and candidate comparison',
-    file: '.github/workflows/examples-live.yml',
-    contains: 'workflow_dispatch',
+    check: 'manifest-sweep baseline and candidate comparison',
+    file: '.github/workflows/e2e.first-task.live.yml',
+    contains: 'manifest_client_tarball_url',
     catches: 'Any manifest example breaks against staging',
-    decision: 'retire',
+    decision: 'replace',
     reason:
-      'The daily mock sweep and provisioning moved to manifest-sweep in e2e.first-task.live.yml; manual dispatch remains only for candidate-client comparison.',
+      'The scheduled mock sweep, provisioning, narrowed reruns, live models, and candidate tarball/wheel comparison all run in this one job; the legacy examples-live.yml workflow is deleted.',
   },
   {
     area: 'Examples harness',

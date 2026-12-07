@@ -26,14 +26,15 @@ name: First Task E2E (live, staging)
 # script, and the paid jobs hold their keys while they install.
 #
 # Consolidated example coverage:
-#   manifest-sweep  provisions the selected staging resources, then sweeps the full manifest
-#                   with aimock and no provider key. googledrive stays excluded until staging
-#                   has Drive auth. Missing human OAuth grants fail provisioning with URLs.
+#   manifest-sweep  provisions the selected staging resources, then sweeps the manifest.
+#                   The weekly run is always the baseline with aimock and googledrive excluded.
+#                   Dispatches can narrow the selection, use live models, or fetch a candidate
+#                   client tarball/wheel. Missing human OAuth grants fail provisioning with URLs.
 #   examples        builds the workspace SDKs before running source and published examples.
 # Provider smoke for unreleased @composio/openai and @composio/mastra source runs on
-# same-repo pull requests and pushes in ts.examples.yml. The old examples-live.yml and
-# ts.examples-nightly.yml workflows are manual-only; examples-live.yml still supports
-# candidate-client comparison. See ts/e2e-tests/first-task/docs/RUNBOOK.md.
+# same-repo pull requests and pushes in ts.examples.yml. ts.examples-nightly.yml stays
+# manual-only for full LLM provider runs until its scheduled replacement is proven green.
+# See ts/e2e-tests/first-task/docs/RUNBOOK.md.
 
 on:
   schedule:
@@ -84,9 +85,40 @@ on:
         type: boolean
         default: true
       manifest_sweep:
-        description: 'Provision staging resources and sweep the full examples manifest with mocked model traffic'
+        description: 'Provision staging resources and run the selected examples manifest sweep'
         type: boolean
         default: true
+      manifest_lang:
+        description: 'Manifest language to sweep'
+        type: choice
+        options: [all, ts, py]
+        default: all
+      manifest_client:
+        description: 'Manifest client under test'
+        type: choice
+        options: [baseline, candidate]
+        default: baseline
+      manifest_ids:
+        description: 'Comma-separated manifest entry ids (empty = full manifest)'
+        type: string
+        default: ''
+      manifest_exclude_toolkits:
+        description: 'Comma-separated toolkits to exclude, including dependent entries'
+        type: string
+        default: googledrive
+      manifest_llm:
+        description: 'Manifest LLM traffic: mock (aimock, zero model spend) or live'
+        type: choice
+        options: [mock, live]
+        default: mock
+      manifest_client_tarball_url:
+        description: 'Candidate TypeScript client tarball URL (required for TS candidate entries)'
+        type: string
+        default: ''
+      manifest_client_wheel_url:
+        description: 'Candidate Python client wheel URL (required for Python candidate entries)'
+        type: string
+        default: ''
       host_cells:
         description: 'Also run the host cells: coding agents with a shell, an open network and live keys. Read "Security of host cells" in ts/e2e-tests/first-task/docs/RUNBOOK.md first'
         type: boolean
@@ -855,7 +887,7 @@ jobs:
           if-no-files-found: ignore
 
   manifest-sweep:
-    name: Full manifest mock sweep
+    name: ${{ github.event_name == 'schedule' && 'baseline' || inputs.manifest_client || 'baseline' }} manifest sweep
     needs: plan
     if: ${{ needs.plan.result == 'success' && (github.event_name == 'schedule' || inputs.manifest_sweep) }}
     environment: staging
@@ -866,6 +898,11 @@ jobs:
         working-directory: ts/e2e-tests/examples
     env:
       COMPOSIO_BASE_URL: https://staging-backend.composio.dev
+      MANIFEST_LANG: ${{ inputs.manifest_lang || 'all' }}
+      MANIFEST_CLIENT: ${{ github.event_name == 'schedule' && 'baseline' || inputs.manifest_client || 'baseline' }}
+      MANIFEST_IDS: ${{ inputs.manifest_ids || '' }}
+      MANIFEST_EXCLUDE_TOOLKITS: ${{ github.event_name == 'schedule' && 'googledrive' || inputs.manifest_exclude_toolkits }}
+      MANIFEST_LLM: ${{ github.event_name == 'schedule' && 'mock' || inputs.manifest_llm || 'mock' }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -888,6 +925,18 @@ jobs:
             exit 1
           fi
 
+      - name: Require live model credentials
+        if: ${{ github.event_name != 'schedule' && inputs.manifest_llm == 'live' }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OPENAI_API_KEY:-}" ] || [ -z "${ANTHROPIC_API_KEY:-}" ]; then
+            echo "::error::OPENAI_API_KEY and ANTHROPIC_API_KEY are required for live manifest sweeps."
+            exit 1
+          fi
+
       - name: Install Dependencies
         working-directory: ${{ github.workspace }}
         run: pnpm install --frozen-lockfile --ignore-scripts
@@ -895,6 +944,33 @@ jobs:
       - name: Build SDK packages
         working-directory: ${{ github.workspace }}
         run: pnpm run build:packages
+
+      - name: Fetch candidate client artifacts
+        if: ${{ github.event_name != 'schedule' && inputs.manifest_client == 'candidate' }}
+        working-directory: ${{ github.workspace }}
+        env:
+          CLIENT_TARBALL_URL: ${{ inputs.manifest_client_tarball_url }}
+          CLIENT_WHEEL_URL: ${{ inputs.manifest_client_wheel_url }}
+          LANG_INPUT: ${{ inputs.manifest_lang || 'all' }}
+        run: |
+          set -euo pipefail
+          mkdir -p .artifacts/candidate
+          if [ "$LANG_INPUT" = "all" ] || [ "$LANG_INPUT" = "ts" ]; then
+            if [[ "$CLIENT_TARBALL_URL" != https://* ]]; then
+              echo "::error::TS candidate entries require an HTTPS manifest_client_tarball_url"
+              exit 1
+            fi
+            curl -fsSL -o .artifacts/candidate/composio-client.tgz "$CLIENT_TARBALL_URL"
+            echo "COMPOSIO_CLIENT_TARBALL=$PWD/.artifacts/candidate/composio-client.tgz" >> "$GITHUB_ENV"
+          fi
+          if [ "$LANG_INPUT" = "all" ] || [ "$LANG_INPUT" = "py" ]; then
+            if [[ "$CLIENT_WHEEL_URL" != https://* ]]; then
+              echo "::error::Python candidate entries require an HTTPS manifest_client_wheel_url"
+              exit 1
+            fi
+            curl -fsSL -o .artifacts/candidate/composio-client.whl "$CLIENT_WHEEL_URL"
+            echo "COMPOSIO_CLIENT_WHEEL=$PWD/.artifacts/candidate/composio-client.whl" >> "$GITHUB_ENV"
+          fi
 
       - name: Harness selftest
         run: pnpm run harness:selftest
@@ -909,18 +985,35 @@ jobs:
           COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
         run: |
           set -euo pipefail
-          pnpm run provision -- --gc --initiate-missing --exclude-toolkits googledrive > /tmp/examples-provision.env
+          ARGS=(--gc --initiate-missing --exclude-toolkits "$MANIFEST_EXCLUDE_TOOLKITS")
+          if [ "$MANIFEST_LANG" != "all" ]; then
+            ARGS+=(--lang "$MANIFEST_LANG")
+          fi
+          if [ -n "$MANIFEST_IDS" ]; then
+            ARGS+=(--ids "$MANIFEST_IDS")
+          fi
+          pnpm run provision -- "${ARGS[@]}" > /tmp/examples-provision.env
 
-      # No provider key is present: --llm mock keeps model traffic on aimock.
-      # Drive remains excluded because the staging project has no Drive auth.
-      - name: Run the full manifest with mocked models
+      # Provider keys evaluate to empty strings for schedules and mocked dispatches.
+      # A scheduled run is always the baseline mock with googledrive excluded.
+      - name: Run the selected manifest
         if: ${{ steps.provision.outcome == 'success' }}
         env:
           COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+          OPENAI_API_KEY: ${{ github.event_name != 'schedule' && inputs.manifest_llm == 'live' && secrets.OPENAI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ github.event_name != 'schedule' && inputs.manifest_llm == 'live' && secrets.ANTHROPIC_API_KEY || '' }}
         run: |
           set -euo pipefail
           source /tmp/examples-provision.env
-          pnpm run sweep -- --client baseline --llm mock --exclude-toolkits googledrive
+          ARGS=(--client "$MANIFEST_CLIENT" --llm "$MANIFEST_LLM")
+          if [ "$MANIFEST_LANG" != "all" ]; then
+            ARGS+=(--lang "$MANIFEST_LANG")
+          fi
+          if [ -n "$MANIFEST_IDS" ]; then
+            ARGS+=(--ids "$MANIFEST_IDS")
+          fi
+          ARGS+=(--exclude-toolkits "$MANIFEST_EXCLUDE_TOOLKITS")
+          pnpm run sweep -- "${ARGS[@]}"
 
       - name: Scan manifest sweep artifacts before upload
         id: scan
@@ -928,6 +1021,8 @@ jobs:
         working-directory: ts/e2e-tests/first-task
         env:
           COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+          OPENAI_API_KEY: ${{ github.event_name != 'schedule' && inputs.manifest_llm == 'live' && secrets.OPENAI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ github.event_name != 'schedule' && inputs.manifest_llm == 'live' && secrets.ANTHROPIC_API_KEY || '' }}
         run: |
           set -euo pipefail
           if [ -d "$GITHUB_WORKSPACE/.artifacts/examples-parity" ]; then
