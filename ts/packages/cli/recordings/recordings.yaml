@@ -156,25 +156,50 @@ recordings:
             --user-id jkomyno \
           | jq
 
-    # The setup line is typed with typing and output hidden, so the recording reads as the commands
-    # a user runs. It points the shell at the CLI suite's fake backend (`fixtures/`), which answers
-    # Apollo's exhausted-wallet refusal, so the demo needs no funded workspace.
-    - name: wallet-exhausted
-      description: Recover from an exhausted Instant wallet
+    # Each wallet recording starts its own fake backend and logs in with a fixture key.
+    - name: wallet-exhausted-execute
+      description: Recover from an exhausted wallet during execute
       setup:
         - "source recordings/fixtures/wallet-exhausted-setup.sh"
       command: |-
         composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -er .action_url
-        composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
-        composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
-        composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}' | jq -er .action_url
       sleepAfterEnter: 4s
+      height: 600
       settings:
         TypingSpeed: 5ms
-      # Without this, the next command is typed into the previous one's output.
-      pauseBetweenCommands: 2s
-      # Keep the parallel recovery in the text capture, which stops at the terminal row count.
-      height: 1100
+
+    - name: wallet-exhausted-execute-parallel
+      description: Recover from an exhausted wallet during parallel execute
+      setup:
+        - "source recordings/fixtures/wallet-exhausted-setup.sh"
+      command: |-
+        composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}' | jq -er .action_url
+      sleepAfterEnter: 4s
+      height: 650
+      settings:
+        TypingSpeed: 5ms
+
+    - name: wallet-exhausted-run-execute
+      description: Receive the wallet recovery error from run's execute helper
+      setup:
+        - "source recordings/fixtures/wallet-exhausted-setup.sh"
+      command: |-
+        composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
+      sleepAfterEnter: 4s
+      height: 600
+      settings:
+        TypingSpeed: 5ms
+
+    - name: wallet-exhausted-run-proxy
+      description: Receive the wallet recovery error from run's proxy helper
+      setup:
+        - "source recordings/fixtures/wallet-exhausted-setup.sh"
+      command: |-
+        composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
+      sleepAfterEnter: 4s
+      height: 600
+      settings:
+        TypingSpeed: 5ms
 
     - name: list-toolkit-gmail
       description: List tools in a toolkit

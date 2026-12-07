@@ -1,7 +1,7 @@
 # Points the recorded shell at the CLI suite's fake backend, which answers Apollo's exhausted-wallet
 # refusal (HTTP 402, code 5508, slug `Metering_WalletBalanceExhausted`), and logs in with the key
-# that deployment issued. The `wallet-exhausted` recording sources this with typing and output
-# hidden, so the recording shows only the commands a user runs. Nothing here reaches a real Composio.
+# that deployment issued. The wallet exhaustion recordings source this with typing and output
+# hidden, so they show only the commands a user runs. Nothing here reaches a real Composio.
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 state=$(mktemp -d)

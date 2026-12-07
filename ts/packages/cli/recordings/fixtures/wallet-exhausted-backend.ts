@@ -1,5 +1,5 @@
 /**
- * The backend a `wallet-exhausted` recording replays against: the CLI suite's fake Composio
+ * The wallet exhaustion recordings use the CLI suite's fake Composio
  * (`ts/e2e-tests/cli/fake-backend`), answering the calls that bill an Instant wallet with Apollo's
  * own refusal (HTTP 402, code 5508, slug `Metering_WalletBalanceExhausted`).
  *
