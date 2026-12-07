@@ -54,6 +54,9 @@
     "unicorn/no-useless-fallback-in-spread": "off",
     "unicorn/no-thenable": "off",
     "unicorn/no-empty-file": "off",
+    // New in oxlint 1.96. Type tests mark compile-time-only bindings as used
+    // with `void binding;`, which this rule reports.
+    "typescript/no-meaningless-void-operator": "off",
     "no-restricted-globals": ["error", "Buffer"],
     "no-restricted-imports": [
       "error",
@@ -141,17 +144,6 @@
         "typescript/ban-ts-comment": "off",
         "typescript/no-empty-object-type": "off",
         "typescript/no-namespace": "off"
-      }
-    },
-    {
-      // These tests use void expressions to pin inferred types or to implement no-op callbacks.
-      "files": [
-        "ts/packages/core/type-tests/**/*.ts",
-        "ts/packages/json-schema-to-zod/test/{property-semantics,types}.test.ts",
-        "test/issue-triage-adapters.test.ts"
-      ],
-      "rules": {
-        "typescript/no-meaningless-void-operator": "off"
       }
     },
     {

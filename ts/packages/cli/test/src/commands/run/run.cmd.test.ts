@@ -92,12 +92,13 @@ const childRunning = vi.fn(() => false);
 // handlers are registered, which is what makes the forwarding observable below.
 const STUB_CHILD_PID = 987_654;
 
-const stubHandle = (command: ChildProcess.Command): ChildProcessSpawner.ChildProcessHandle => {
-  const exitCode = Effect.suspend(() => commandRuns(command));
-  return ChildProcessSpawner.makeHandle({
+const stubHandle = (command: ChildProcess.Command): ChildProcessSpawner.ChildProcessHandle =>
+  ChildProcessSpawner.makeHandle({
     pid: ChildProcessSpawner.ProcessId(STUB_CHILD_PID),
-    exitCode,
-    exitStatus: Effect.map(exitCode, code => ({ _tag: 'Exited', code })),
+    exitCode: Effect.suspend(() => commandRuns(command)),
+    exitStatus: Effect.suspend(() => commandRuns(command)).pipe(
+      Effect.map(code => ({ _tag: 'Exited' as const, code }))
+    ),
     isRunning: Effect.sync(() => childRunning()),
     kill: () => Effect.void,
     stdin: Sink.drain,
@@ -108,7 +109,6 @@ const stubHandle = (command: ChildProcess.Command): ChildProcessSpawner.ChildPro
     getOutputFd: () => Stream.empty,
     unref: Effect.succeed(Effect.void),
   });
-};
 
 const StubChildProcessSpawner = Layer.succeed(
   ChildProcessSpawner.ChildProcessSpawner,
