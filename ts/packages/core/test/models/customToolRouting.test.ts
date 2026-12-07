@@ -953,7 +953,14 @@ describe('ToolRouterSession execution routing', () => {
     });
 
     it('should rethrow an input request from the remote half of a mixed batch', async () => {
-      const { executeFn, toolsInstance } = await setupMultiExecute(mockClient, [customToolHandle]);
+      const localWrite = vi.fn().mockResolvedValue({ local_result: true });
+      const writeHandle = createCustomTool('GET_USER_CONTEXT', {
+        name: 'Get user context',
+        description: 'Retrieve user preferences',
+        inputParams: z.object({ category: z.string() }),
+        execute: localWrite,
+      });
+      const { executeFn, toolsInstance } = await setupMultiExecute(mockClient, [writeHandle]);
 
       // What `executeSessionTool` throws when the API answers `input_required`.
       const inputRequired = new ComposioToolInputRequiredError('Tool COMPOSIO_MULTI_EXECUTE_TOOL', {
@@ -982,8 +989,8 @@ describe('ToolRouterSession execution routing', () => {
       assert(error instanceof ComposioToolInputRequiredError);
       expect(Object.keys(error.inputRequests)).toEqual(['approval_1']);
       expect(error.requestState).toBe('opaque-state-token');
-      // The local tool had already run; its result is discarded by the throw.
-      expect(localExecute).toHaveBeenCalledTimes(1);
+      // Nothing local ran: a write the user has not approved would be unrecoverable.
+      expect(localWrite).not.toHaveBeenCalled();
     });
 
     it('should recompute remote counters when local results are merged', async () => {
@@ -1165,53 +1172,43 @@ describe('ToolRouterSession execution routing', () => {
       expect(findResult(results, 'LOCAL_GET_USER_CONTEXT')).toBeDefined();
     });
 
-    it('should execute local and remote in parallel (not sequentially)', async () => {
+    it('should await the remote half before running local tools of a mixed batch', async () => {
       const callOrder: string[] = [];
 
-      const slowLocalHandle = createCustomTool('SLOW_LOCAL', {
-        name: 'Slow local',
-        description: 'Slow',
+      const localHandle = createCustomTool('ORDERED_LOCAL', {
+        name: 'Ordered local',
+        description: 'Records local execution',
         inputParams: z.object({}),
         execute: async () => {
           callOrder.push('local-start');
-          await new Promise(r => setTimeout(r, 50));
           callOrder.push('local-end');
-          return { slow: true };
+          return { local: true };
         },
       });
 
       const provider = new MockProvider();
       const getExecuteFn = captureExecuteFn(provider);
-      const session = createSessionWithProvider(mockClient, provider, [slowLocalHandle]);
+      const session = createSessionWithProvider(mockClient, provider, [localHandle]);
       await session.tools();
       const executeFn = getExecuteFn();
       const toolsInstance = getLatestToolsInstance();
 
       toolsInstance.executeSessionTool.mockImplementation(async () => {
         callOrder.push('remote-start');
-        await new Promise(r => setTimeout(r, 50));
+        await Promise.resolve();
         callOrder.push('remote-end');
         return backendResponse([{ tool_slug: 'GMAIL_SEND_EMAIL', data: { sent: true } }]);
       });
 
       await executeFn('COMPOSIO_MULTI_EXECUTE_TOOL', {
         tools: [
-          { tool_slug: 'LOCAL_SLOW_LOCAL', arguments: {} },
+          { tool_slug: 'LOCAL_ORDERED_LOCAL', arguments: {} },
           { tool_slug: 'GMAIL_SEND_EMAIL', arguments: { to: 'x@y.com' } },
         ],
         sync_response_to_workbench: false,
       });
 
-      const localStartIdx = callOrder.indexOf('local-start');
-      const remoteStartIdx = callOrder.indexOf('remote-start');
-      const localEndIdx = callOrder.indexOf('local-end');
-      const remoteEndIdx = callOrder.indexOf('remote-end');
-
-      expect(localStartIdx).toBeGreaterThanOrEqual(0);
-      expect(remoteStartIdx).toBeGreaterThanOrEqual(0);
-      expect(Math.max(localStartIdx, remoteStartIdx)).toBeLessThan(
-        Math.min(localEndIdx, remoteEndIdx)
-      );
+      expect(callOrder).toEqual(['remote-start', 'remote-end', 'local-start', 'local-end']);
     });
   });
 

@@ -14,6 +14,7 @@ import {
   createUpdateChecker,
   UpdateNotice,
   parseLatestVersionFromReleases,
+  stableReleaseMetadataFor,
   type UpdateCheckConfig,
   type UpdateCheckState,
 } from 'src/services/update-check';
@@ -806,4 +807,109 @@ describe('checkForUpdate with real HTTP', () => {
         })
     ).pipe(Effect.provide(PlatformLayers));
   });
+});
+
+describe('stable release metadata', () => {
+  const metadata = {
+    latestTagUrl: 'https://metadata.test/latest.txt',
+    assetUrl: (tag: string, assetName: string) =>
+      `https://download.test/${encodeURIComponent(tag)}/${assetName}`,
+  };
+  const releasesUrl = 'https://api.test/releases';
+  const binaryUrl = `https://download.test/${encodeURIComponent('@composio/cli@0.6.5')}/composio-darwin-aarch64.zip`;
+
+  /** A fetch answering `METHOD url` keys from `routes` (404 otherwise), recording each call. */
+  const routedFetch = (routes: Record<string, () => Response>) => {
+    const calls: string[] = [];
+    const fetchFn = (url: string, init?: RequestInit) => {
+      const key = `${init?.method ?? 'GET'} ${url}`;
+      calls.push(key);
+      return Promise.resolve(routes[key]?.() ?? new Response('Not Found', { status: 404 }));
+    };
+    return { calls, fetchFn };
+  };
+
+  const releasesRoute = () => Response.json(makeReleasesPayload(['0.6.4']));
+
+  const readLatestVersion = (config: UpdateCheckConfig) =>
+    (JSON.parse(readFileSync(config.stateFile, 'utf-8')) as UpdateCheckState).latestVersion;
+
+  it('points the official source at the metadata branch and release download path', () => {
+    const official = stableReleaseMetadataFor({
+      apiBaseUrl: 'https://api.github.com',
+      owner: 'ComposioHQ',
+      repo: 'composio',
+    });
+
+    expect(official?.latestTagUrl).toBe(
+      'https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt'
+    );
+    expect(official?.assetUrl('@composio/cli@0.6.5', 'composio-darwin-aarch64.zip')).toBe(
+      'https://github.com/ComposioHQ/composio/releases/download/%40composio%2Fcli%400.6.5/composio-darwin-aarch64.zip'
+    );
+  });
+
+  it.each([
+    [
+      'a mirror API',
+      { apiBaseUrl: 'https://github.example/api/v3', owner: 'ComposioHQ', repo: 'composio' },
+    ],
+    ['a fork', { apiBaseUrl: 'https://api.github.com', owner: 'someone', repo: 'composio' }],
+  ])('leaves %s on the releases API', (_label, github) => {
+    expect(stableReleaseMetadataFor(github)).toBeUndefined();
+  });
+
+  it.effect('reads the latest stable version from the metadata without the releases API', () =>
+    Effect.gen(function* () {
+      const { calls, fetchFn } = routedFetch({
+        [`GET ${metadata.latestTagUrl}`]: () => new Response('@composio/cli@0.6.5\n'),
+        [`HEAD ${binaryUrl}`]: () => new Response(null, { status: 200 }),
+        [`GET ${releasesUrl}`]: releasesRoute,
+      });
+      const config = makeConfig({ releasesUrl, stableReleaseMetadata: metadata, fetchFn });
+
+      yield* createUpdateChecker(config).checkForUpdate;
+
+      expect(calls).toEqual([`GET ${metadata.latestTagUrl}`, `HEAD ${binaryUrl}`]);
+      expect(readLatestVersion(config)).toBe('0.6.5');
+    }).pipe(Effect.provide(PlatformLayers))
+  );
+
+  it.effect.each([
+    ['missing', () => new Response('Not Found', { status: 404 })],
+    ['malformed', () => new Response('@composio/cli@0.6.5\n@composio/cli@0.6.4\n')],
+    ['a beta tag', () => new Response('@composio/cli@0.6.6-beta.1\n')],
+  ] as const)('falls back to the releases API when the metadata is %s', ([, metadataRoute]) =>
+    Effect.gen(function* () {
+      const { calls, fetchFn } = routedFetch({
+        [`GET ${metadata.latestTagUrl}`]: metadataRoute,
+        [`GET ${releasesUrl}`]: releasesRoute,
+      });
+      const config = makeConfig({ releasesUrl, stableReleaseMetadata: metadata, fetchFn });
+
+      yield* createUpdateChecker(config).checkForUpdate;
+
+      expect(calls).toEqual([`GET ${metadata.latestTagUrl}`, `GET ${releasesUrl}`]);
+      expect(readLatestVersion(config)).toBe('0.6.4');
+    }).pipe(Effect.provide(PlatformLayers))
+  );
+
+  it.effect('falls back to the releases API when the platform binary is missing', () =>
+    Effect.gen(function* () {
+      const { calls, fetchFn } = routedFetch({
+        [`GET ${metadata.latestTagUrl}`]: () => new Response('@composio/cli@0.6.5\n'),
+        [`GET ${releasesUrl}`]: releasesRoute,
+      });
+      const config = makeConfig({ releasesUrl, stableReleaseMetadata: metadata, fetchFn });
+
+      yield* createUpdateChecker(config).checkForUpdate;
+
+      expect(calls).toEqual([
+        `GET ${metadata.latestTagUrl}`,
+        `HEAD ${binaryUrl}`,
+        `GET ${releasesUrl}`,
+      ]);
+      expect(readLatestVersion(config)).toBe('0.6.4');
+    }).pipe(Effect.provide(PlatformLayers))
+  );
 });

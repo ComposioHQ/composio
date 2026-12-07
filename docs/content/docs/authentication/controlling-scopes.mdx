@@ -24,7 +24,7 @@ Recommendations can depend on account type or other grant contexts. Inspect the 
 Scope recommendations and grant-context APIs are experimental. Review the recommendation before using it in your auth config.
 </Callout>
 
-Toolkit auth details also expose `required_scopes` (Python) or `requiredScopes` (TypeScript): scopes the auth method always requests, regardless of tool-specific scopes. Auth fields expose `user_visible` or `userVisible` to indicate whether the hosted connection flow displays them. These fields may be absent when the API does not provide them.
+Toolkit auth details also expose `required_scopes` (Python) or `requiredScopes` (TypeScript): scopes the auth method always requests, regardless of tool-specific scopes. In TypeScript, `allScopes` lists every scope in the auth method's catalog, which is useful for building a scope picker. It is `null` or absent when no catalog is available. Auth fields expose `user_visible` or `userVisible` to indicate whether the hosted connection flow displays them. These fields may be absent when the API does not provide them.
 
 ## Google scope approvals
 

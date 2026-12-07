@@ -698,19 +698,21 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string"
-                                }
+                                },
+                                "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                                "deprecated": true
                               },
                               "not_allowed_user_ids": {
                                 "type": "array",
                                 "items": {
                                   "type": "string"
-                                }
+                                },
+                                "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                                "deprecated": true
                               }
                             },
                             "required": [
-                              "allow_all_users",
-                              "allowed_user_ids",
-                              "not_allowed_user_ids"
+                              "allow_all_users"
                             ],
                             "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                             "x-experimental": true
@@ -9367,7 +9369,6 @@
                       "id",
                       "word_id",
                       "alias",
-                      "user_id",
                       "status",
                       "created_at",
                       "updated_at",
@@ -9677,19 +9678,21 @@
                                 "type": "array",
                                 "items": {
                                   "type": "string"
-                                }
+                                },
+                                "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                                "deprecated": true
                               },
                               "not_allowed_user_ids": {
                                 "type": "array",
                                 "items": {
                                   "type": "string"
-                                }
+                                },
+                                "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                                "deprecated": true
                               }
                             },
                             "required": [
-                              "allow_all_users",
-                              "allowed_user_ids",
-                              "not_allowed_user_ids"
+                              "allow_all_users"
                             ],
                             "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                             "x-experimental": true
@@ -18346,7 +18349,6 @@
                       "id",
                       "word_id",
                       "alias",
-                      "user_id",
                       "status",
                       "created_at",
                       "updated_at",

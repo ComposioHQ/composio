@@ -76,7 +76,7 @@
     "name": "Perplexity AI",
     "logo": "https://logos.composio.dev/api/perplexityai",
     "category": "artificial intelligence",
-    "toolCount": 28,
+    "toolCount": 50,
     "triggerCount": 0,
     "instant": {
       "supported": true
@@ -1379,7 +1379,7 @@
     "name": "Gorgias",
     "logo": "https://logos.composio.dev/api/gorgias",
     "category": "crm",
-    "toolCount": 51,
+    "toolCount": 56,
     "triggerCount": 0
   },
   {
@@ -3411,7 +3411,7 @@
     "name": "Black Forest Labs",
     "logo": "https://logos.composio.dev/api/bfl",
     "category": "media generation",
-    "toolCount": 14,
+    "toolCount": 15,
     "triggerCount": 0,
     "instant": {
       "supported": true
@@ -5045,6 +5045,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "corpoapi",
+    "name": "CorpoAPI",
+    "logo": "https://logos.composio.dev/api/corpoapi",
+    "category": "business intelligence",
+    "toolCount": 18,
+    "triggerCount": 0
+  },
+  {
     "slug": "corrently",
     "name": "Corrently",
     "logo": "https://logos.composio.dev/api/corrently",
@@ -6437,7 +6445,7 @@
     "name": "Erpnext",
     "logo": "https://logos.composio.dev/api/erpnext",
     "category": "accounting",
-    "toolCount": 50,
+    "toolCount": 52,
     "triggerCount": 0
   },
   {
@@ -6870,7 +6878,7 @@
     "name": "Finnhub",
     "logo": "https://logos.composio.dev/api/finnhub",
     "category": "market data",
-    "toolCount": 11,
+    "toolCount": 116,
     "triggerCount": 0,
     "instant": {
       "supported": true
@@ -8212,6 +8220,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "hevy",
+    "name": "Hevy",
+    "logo": "https://logos.composio.dev/api/hevy",
+    "category": "fitness",
+    "toolCount": 24,
+    "triggerCount": 0
+  },
+  {
     "slug": "hex",
     "name": "Hex",
     "logo": "https://logos.composio.dev/api/hex",
@@ -8612,7 +8628,7 @@
     "name": "Icypeas",
     "logo": "https://logos.composio.dev/api/icypeas",
     "category": "people & contact data",
-    "toolCount": 22,
+    "toolCount": 24,
     "triggerCount": 0,
     "instant": {
       "supported": true
@@ -13964,6 +13980,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "schooldigger",
+    "name": "SchoolDigger",
+    "logo": "https://logos.composio.dev/api/schooldigger",
+    "category": "education",
+    "toolCount": 8,
+    "triggerCount": 0
+  },
+  {
     "slug": "scorecard_mcp",
     "name": "Scorecard MCP",
     "logo": "https://logos.composio.dev/api/scorecard_mcp",
@@ -14060,6 +14084,14 @@
     "logo": "https://logos.composio.dev/api/screwtape",
     "category": "ai safety compliance detection",
     "toolCount": 49,
+    "triggerCount": 0
+  },
+  {
+    "slug": "scrubby",
+    "name": "Scrubby",
+    "logo": "https://logos.composio.dev/api/scrubby",
+    "category": "email",
+    "toolCount": 5,
     "triggerCount": 0
   },
   {
@@ -15557,7 +15589,7 @@
     "name": "Teamwork",
     "logo": "https://logos.composio.dev/api/teamwork",
     "category": "project management",
-    "toolCount": 32,
+    "toolCount": 33,
     "triggerCount": 0
   },
   {
@@ -16463,7 +16495,7 @@
     "name": "Vapi",
     "logo": "https://logos.composio.dev/api/vapi",
     "category": "audio & speech",
-    "toolCount": 44,
+    "toolCount": 159,
     "triggerCount": 0
   },
   {
