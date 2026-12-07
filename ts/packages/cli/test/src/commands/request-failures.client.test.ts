@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Fiber } from 'effect';
 import { TestClock } from 'effect/testing';
 import type { ComposioClientShape } from '@composio/client/effect';

@@ -1,5 +1,5 @@
 import { Option, Predicate } from 'effect';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { ConnectionPollingError } from 'src/commands/connected-accounts/link/connected-accounts.link.errors';
 import { commandInputError, isUsageFailure, notLoggedIn } from 'src/commands/errors';
 import { InvalidOrganizationError } from 'src/commands/login/login.errors';

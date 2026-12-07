@@ -1,8 +1,9 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import * as FileSystem from 'effect/FileSystem';
 import { Effect, Option } from 'effect';
 import path from 'node:path';
-import { afterEach, vi } from 'vitest';
+import { afterEach, vi } from 'bun:test';
 import * as constants from 'src/constants';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import type { AgentIdentity } from 'src/services/agents';
@@ -31,7 +32,7 @@ const pendingIdentity: AgentIdentity = {
 
 /** Answers every agents API request with `body`. */
 const stubAgentsApi = (body: AgentIdentity) =>
-  vi.spyOn(globalThis, 'fetch').mockImplementation(
+  spyOnFetch().mockImplementation(
     async () =>
       new Response(JSON.stringify(body), {
         status: 200,
@@ -51,7 +52,8 @@ describe('CLI: composio signup', () => {
 
         yield* cli(['signup']);
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           expect.stringMatching(/\/api\/signup$/),
           expect.objectContaining({ method: 'POST' })
         );
@@ -87,7 +89,8 @@ describe('CLI: composio signup', () => {
 
         yield* cli(['signup', '--no-wait', '-f']);
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           expect.stringMatching(/\/api\/signup\?wait=0$/),
           expect.objectContaining({ method: 'POST' })
         );
@@ -123,7 +126,7 @@ describe('CLI: composio signup', () => {
   layer(TestLive({ fixture: 'user-config-example' }))('[Given] a human login', it => {
     it.effect('[Then] warns, exits 1, and signs nothing up', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        const fetchSpy = spyOnFetch();
 
         const exit = yield* Effect.exit(cli(['signup']));
 

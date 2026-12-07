@@ -1,9 +1,12 @@
+import { recordTrackedEvent } from 'test/__utils__/tracked-events';
+import * as dispatchModule from 'src/analytics/dispatch';
+import { afterEach, beforeEach, mock } from 'bun:test';
+import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
-import { afterEach, beforeEach, vi } from 'vitest';
 import { CommandRunner } from 'src/services/command-runner';
 import { NodeOs } from 'src/services/node-os';
 import { SetupSkillInstaller } from 'src/services/setup-skill-installer';
@@ -12,10 +15,9 @@ import { cli, TestLive } from 'test/__utils__';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 import { eventsNamed, trackedEvents } from 'test/__utils__/tracked-events';
 
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const { recordTrackedEvent } = await import('test/__utils__/tracked-events');
+await mock.module('src/analytics/dispatch', () => {
   return {
-    ...(await importOriginal<typeof import('src/analytics/dispatch')>()),
+    ...dispatchModule,
     trackCliEventEffect: recordTrackedEvent,
   };
 });
@@ -174,7 +176,7 @@ describe('CLI: composio setup telemetry', () => {
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
+    unstubAllEnvs();
   });
 
   const hostSignals = makeFakeHosts({ claude: { available: true } });
@@ -186,7 +188,7 @@ describe('CLI: composio setup telemetry', () => {
   )('undetected host presence signals', it => {
     it.effect('reports the config dir and known binary paths only for the undetected host', () =>
       Effect.gen(function* () {
-        vi.stubEnv('CODEX_HOME', '');
+        stubEnv('CODEX_HOME', '');
         const os = yield* NodeOs;
         mkdirSync(join(os.homedir, '.codex'), { recursive: true });
         mkdirSync(join(os.homedir, '.local', 'bin'), { recursive: true });
@@ -308,8 +310,8 @@ describe('CLI: composio setup telemetry', () => {
 
     it.effect('reports absent config dirs for every undetected host', () =>
       Effect.gen(function* () {
-        vi.stubEnv('CLAUDE_CONFIG_DIR', '');
-        vi.stubEnv('CODEX_HOME', '');
+        stubEnv('CLAUDE_CONFIG_DIR', '');
+        stubEnv('CODEX_HOME', '');
 
         yield* cli(['setup', '--target', 'auto', '--yes', '--if-present']);
 

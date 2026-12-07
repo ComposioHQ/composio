@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
 import { temporaryDirectoryTask } from 'tempy';
-import { it } from 'vitest';
+import { it } from 'bun:test';
 
 it.skipIf(process.platform === 'win32')('lets Codex setup subprocesses read stdin to EOF', () =>
   temporaryDirectoryTask(async directory => {

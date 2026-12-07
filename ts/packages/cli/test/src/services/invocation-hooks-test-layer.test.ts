@@ -1,5 +1,8 @@
-import { describe, expect, layer } from '@effect/vitest';
-import { vi } from 'vitest';
+import { recordTrackedEvent } from 'test/__utils__/tracked-events';
+import * as dispatchModule from 'src/analytics/dispatch';
+import { mock } from 'bun:test';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
+
 import { Cause, Effect } from 'effect';
 import { commandTelemetryContext } from 'test/__utils__/telemetry-context';
 import { BackendMismatchWarning } from 'src/services/backend-mismatch-warning';
@@ -16,10 +19,9 @@ import { commandIdentity } from 'test/__utils__/command-identity';
 import { trackedEvents } from 'test/__utils__/tracked-events';
 
 // Records instead of dispatching, so a double that reached the real sink would show up below.
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const { recordTrackedEvent } = await import('test/__utils__/tracked-events');
+await mock.module('src/analytics/dispatch', () => {
   return {
-    ...(await importOriginal<typeof import('src/analytics/dispatch')>()),
+    ...dispatchModule,
     trackCliEventEffect: recordTrackedEvent,
   };
 });

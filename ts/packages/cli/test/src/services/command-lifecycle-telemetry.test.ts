@@ -1,5 +1,7 @@
-import { describe, expect, it } from '@effect/vitest';
-import { afterEach, vi } from 'vitest';
+import { recordTrackedEvent } from 'test/__utils__/tracked-events';
+import * as dispatchModule from 'src/analytics/dispatch';
+import { afterEach, mock } from 'bun:test';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Cause, Effect, Layer } from 'effect';
@@ -14,10 +16,9 @@ import { TerminalUITest } from 'test/__utils__/services/terminal-ui-test';
 import { commandTelemetryContext } from 'test/__utils__/telemetry-context';
 import { trackedEvents } from 'test/__utils__/tracked-events';
 
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const { recordTrackedEvent } = await import('test/__utils__/tracked-events');
+await mock.module('src/analytics/dispatch', () => {
   return {
-    ...(await importOriginal<typeof import('src/analytics/dispatch')>()),
+    ...dispatchModule,
     trackCliEventEffect: recordTrackedEvent,
   };
 });

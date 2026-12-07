@@ -1,8 +1,9 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import * as FileSystem from 'effect/FileSystem';
 import { Effect, Option } from 'effect';
 import path from 'node:path';
-import { afterEach, vi } from 'vitest';
+import { afterEach, vi } from 'bun:test';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { ComposioUserContext } from 'src/services/user-context';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
@@ -40,13 +41,12 @@ describe('CLI: composio agent login', () => {
       '[Given] a key the agents API knows [Then] stores the identity, logs in, and prints its summary',
       () =>
         Effect.gen(function* () {
-          const fetchSpy = vi
-            .spyOn(globalThis, 'fetch')
-            .mockImplementation(async () => jsonResponse(existingAgent));
+          const fetchSpy = spyOnFetch().mockImplementation(async () => jsonResponse(existingAgent));
 
           yield* cli(['agent', 'login', 'cak_existing']);
 
-          expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+          expect(fetchSpy).toHaveBeenCalledTimes(1);
+          expect(fetchSpy).toHaveBeenCalledWith(
             expect.stringContaining('/api/whoami'),
             expect.objectContaining({
               method: 'GET',
@@ -88,7 +88,7 @@ describe('CLI: composio agent login', () => {
   layer(TestLive())(it => {
     it.effect('[Given] a key the agents API rejects [Then] fails and stores nothing', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        spyOnFetch().mockImplementation(async () =>
           jsonResponse({ message: 'Invalid agent key' }, 401)
         );
 
@@ -108,7 +108,7 @@ describe('CLI: composio agent login', () => {
       '[Given] an identity without credentials yet [Then] warns, exits 1, and does not log in',
       () =>
         Effect.gen(function* () {
-          vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+          spyOnFetch().mockImplementation(async () =>
             jsonResponse({ ...existingAgent, status: 'PENDING', composio: undefined })
           );
 
@@ -127,7 +127,7 @@ describe('CLI: composio agent login', () => {
   layer(TestLive({ fixture: 'user-config-example' }))(it => {
     it.effect('[Given] the CLI is signed in as a human user [Then] shows a soft auth warning', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        const fetchSpy = spyOnFetch();
 
         const exit = yield* Effect.exit(cli(['agent', 'login', 'cak_existing']));
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');

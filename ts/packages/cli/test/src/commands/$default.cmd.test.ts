@@ -1,13 +1,14 @@
+import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
 import os from 'node:os';
 import path from 'node:path';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import { cli, pkg, TestLive, MockConsole } from 'test/__utils__';
-import { afterEach, vi } from 'vitest';
+import { afterEach } from 'bun:test';
 
 describe('CLI: composio', () => {
   afterEach(() => {
-    vi.unstubAllEnvs();
+    unstubAllEnvs();
   });
 
   // v4 migration note: v3's `Command.run` returned a `ValidationError.CommandMismatch` for the
@@ -110,8 +111,8 @@ describe('CLI: composio', () => {
   layer(TestLive())(it => {
     it.effect('[Given] debug who-is-my-master [Then] it prints the detected master as json', () =>
       Effect.gen(function* () {
-        vi.stubEnv('CODEX_THREAD_ID', 'thread_123');
-        vi.stubEnv('CLAUDE_CODE_ENTRYPOINT', 'sdk-ts');
+        stubEnv('CODEX_THREAD_ID', 'thread_123');
+        stubEnv('CLAUDE_CODE_ENTRYPOINT', 'sdk-ts');
 
         yield* cli(['debug', 'who-is-my-master']);
         const output = (yield* MockConsole.getLines()).join('\n');

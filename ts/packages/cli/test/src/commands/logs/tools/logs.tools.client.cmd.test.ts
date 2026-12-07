@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Cause, ConfigProvider, Effect, Exit } from 'effect';
 import { extractErrorDetails } from 'src/effect-errors/logic/errors/extract-error-details';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
@@ -41,7 +41,7 @@ describe('CLI: public tool logs over the API client', () => {
           const stdoutBefore = (yield* MockConsole.getLines({ stream: 'stdout' })).length;
           const stub = stubClientResources(['logs'], () => Response.json(detail));
           yield* cli(['dev', 'logs', 'tools', log.id]).pipe(Effect.provide(stub.layer));
-          expect(stub.requests).toEqual([
+          expect<unknown>(stub.requests).toEqual([
             { method: 'GET', path: '/api/v3.1/logs/tool_execution/log_send_1' },
           ]);
           const stderr = (yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).join(

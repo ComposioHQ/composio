@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from '@effect/vitest';
+import { setSystemTime, vi, test } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach } from '@voila.dev/effect-bun-test';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -464,8 +465,7 @@ describe('checkForUpdate', () => {
   const staleLastChecked = '2025-12-30T23:00:00.000Z'; // 25 hours before pinnedNow
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(pinnedNow);
+    setSystemTime(pinnedNow);
   });
 
   afterEach(() => {
@@ -502,7 +502,7 @@ describe('checkForUpdate', () => {
 
       yield* checkForUpdate;
 
-      expect(config.fetchFn).toHaveBeenCalledOnce();
+      expect(config.fetchFn).toHaveBeenCalledTimes(1);
       const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
       expect(state.latestVersion).toBe('0.3.0');
     }).pipe(Effect.provide(PlatformLayers))
@@ -640,7 +640,7 @@ describe('checkForUpdate', () => {
       yield* checkForUpdate;
       yield* checkForUpdate;
 
-      expect(fetchFn).toHaveBeenCalledOnce();
+      expect(fetchFn).toHaveBeenCalledTimes(1);
       expect(existsSync(config.stateFile)).toBe(false);
       expect(existsSync(`${config.stateFile}.attempt`)).toBe(true);
     }).pipe(Effect.provide(PlatformLayers))
@@ -687,9 +687,9 @@ describe('checkForUpdate', () => {
 
       yield* Effect.promise(() => failedRequestStarted.promise);
       const successfulAt = new Date(pinnedNow.getTime() + 60_000);
-      yield* Effect.sync(() => vi.setSystemTime(successfulAt));
+      yield* Effect.sync(() => setSystemTime(successfulAt));
       yield* createUpdateChecker(successfulConfig).checkForUpdate;
-      yield* Effect.sync(() => vi.setSystemTime(new Date(successfulAt.getTime() + 60_000)));
+      yield* Effect.sync(() => setSystemTime(new Date(successfulAt.getTime() + 60_000)));
       yield* Effect.sync(() => failedResponse.reject(new Error('transient failure')));
       yield* Fiber.join(failingFiber);
 
@@ -707,12 +707,12 @@ describe('checkForUpdate', () => {
         json: () => Promise.resolve(makeReleasesPayload(['0.4.0'])),
       });
       yield* Effect.sync(() =>
-        vi.setSystemTime(new Date(successfulAt.getTime() + failingConfig.checkIntervalMs + 1))
+        setSystemTime(new Date(successfulAt.getTime() + failingConfig.checkIntervalMs + 1))
       );
       yield* createUpdateChecker(makeConfig({ fetchFn: recoveryFetch as unknown as typeof fetch }))
         .checkForUpdate;
 
-      expect(recoveryFetch).toHaveBeenCalledOnce();
+      expect(recoveryFetch).toHaveBeenCalledTimes(1);
       const refreshedState: UpdateCheckState = JSON.parse(
         readFileSync(failingConfig.stateFile, 'utf-8')
       );
@@ -735,7 +735,7 @@ describe('checkForUpdate', () => {
 
       yield* checkForUpdate;
 
-      expect(fetchFn).toHaveBeenCalledOnce();
+      expect(fetchFn).toHaveBeenCalledTimes(1);
       const [, init] = fetchFn.mock.calls[0];
       expect(init.headers.Authorization).toBe('Bearer ghp_secret123');
     }).pipe(Effect.provide(PlatformLayers))
@@ -849,13 +849,13 @@ describe('stable release metadata', () => {
     );
   });
 
-  it.each([
+  test.each([
     [
       'a mirror API',
       { apiBaseUrl: 'https://github.example/api/v3', owner: 'ComposioHQ', repo: 'composio' },
     ],
     ['a fork', { apiBaseUrl: 'https://api.github.com', owner: 'someone', repo: 'composio' }],
-  ])('leaves %s on the releases API', (_label, github) => {
+  ] as const)('leaves %s on the releases API', (_label, github) => {
     expect(stableReleaseMetadataFor(github)).toBeUndefined();
   });
 

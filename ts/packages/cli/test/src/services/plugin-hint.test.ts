@@ -1,5 +1,8 @@
-import { describe, expect, it } from '@effect/vitest';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { recordTrackedEvent } from 'test/__utils__/tracked-events';
+import * as dispatchModule from 'src/analytics/dispatch';
+import { afterEach, beforeEach, mock, setSystemTime, vi } from 'bun:test';
+import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { ConfigProvider, Effect, Layer } from 'effect';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
@@ -26,10 +29,9 @@ import { commandIdentity } from 'test/__utils__/command-identity';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 import { trackedEvents } from 'test/__utils__/tracked-events';
 
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const { recordTrackedEvent } = await import('test/__utils__/tracked-events');
+await mock.module('src/analytics/dispatch', () => {
   return {
-    ...(await importOriginal<typeof import('src/analytics/dispatch')>()),
+    ...dispatchModule,
     trackCliEventEffect: recordTrackedEvent,
   };
 });
@@ -48,7 +50,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  vi.unstubAllEnvs();
+  unstubAllEnvs();
   trackedEvents.length = 0;
   rmSync(tempDir, { recursive: true, force: true });
 });
@@ -123,8 +125,8 @@ describe('detectPluginHost', () => {
 describe('resolvePluginHintConfig', () => {
   it.effect('stores throttle stamps under COMPOSIO_CACHE_DIR', () => {
     const cacheDir = join(tempDir, 'writable-cache');
-    vi.stubEnv('COMPOSIO_CACHE_DIR', cacheDir);
-    vi.stubEnv('CLAUDECODE', '1');
+    stubEnv('COMPOSIO_CACHE_DIR', cacheDir);
+    stubEnv('CLAUDECODE', '1');
 
     return Effect.gen(function* () {
       const config = yield* resolvePluginHintConfig('version');
@@ -139,8 +141,8 @@ describe('resolvePluginHintConfig', () => {
   });
 
   it.effect('falls back to host defaults for blank path overrides', () => {
-    vi.stubEnv('CLAUDE_CONFIG_DIR', '');
-    vi.stubEnv('CODEX_HOME', '   ');
+    stubEnv('CLAUDE_CONFIG_DIR', '');
+    stubEnv('CODEX_HOME', '   ');
 
     return Effect.gen(function* () {
       const config = yield* resolvePluginHintConfig('version');
@@ -158,8 +160,8 @@ describe('resolvePluginHintConfig', () => {
   it.effect('preserves nonblank path overrides', () => {
     const claudeConfigDir = join(tempDir, 'claude profile');
     const codexHome = join(tempDir, 'codex profile');
-    vi.stubEnv('CLAUDE_CONFIG_DIR', claudeConfigDir);
-    vi.stubEnv('CODEX_HOME', codexHome);
+    stubEnv('CLAUDE_CONFIG_DIR', claudeConfigDir);
+    stubEnv('CODEX_HOME', codexHome);
 
     return Effect.gen(function* () {
       const config = yield* resolvePluginHintConfig('version');
@@ -175,8 +177,8 @@ describe('resolvePluginHintConfig', () => {
   });
 
   it.effect('anchors relative path overrides to the home directory', () => {
-    vi.stubEnv('CLAUDE_CONFIG_DIR', 'claude-relative');
-    vi.stubEnv('CODEX_HOME', 'codex-relative');
+    stubEnv('CLAUDE_CONFIG_DIR', 'claude-relative');
+    stubEnv('CODEX_HOME', 'codex-relative');
 
     return Effect.gen(function* () {
       const config = yield* resolvePluginHintConfig('version');
@@ -322,7 +324,7 @@ describe('showPluginHint', () => {
   it.effect('retires a stale stamp and shows the hint again', () =>
     Effect.gen(function* () {
       vi.useFakeTimers();
-      vi.setSystemTime(new Date('2026-07-29T00:00:00.000Z'));
+      setSystemTime(new Date('2026-07-29T00:00:00.000Z'));
       const config = makeConfig();
       const stamp = join(config.stateDirectory, 'claude.stamp');
       writeFileAt(stamp, '');

@@ -11,7 +11,12 @@ The CLI is built using:
 - [TypeScript](https://www.typescriptlang.org/)
 - [The Effect ecosystem](https://effect.website/docs)
 - [Bun](https://bun.sh/)
-- [Vitest](https://vitest.dev/)
+
+## Run the CLI tests
+
+From the repository root, run `pnpm exec turbo run test --filter=@composio/cli` to build dependencies and run the same checks as CI. Once dependencies are built, run `pnpm --filter @composio/cli run test:unit` for the test suite alone.
+
+To run one test file, use `bun test --isolate ./test/path.test.ts` from `ts/packages/cli`. Keep file isolation enabled because CLI tests mock modules and process state.
 
 <a id="windows-x64-experimental"></a>
 

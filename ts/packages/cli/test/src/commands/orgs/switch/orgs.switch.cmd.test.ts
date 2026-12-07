@@ -1,21 +1,21 @@
-import { describe, expect, layer } from '@effect/vitest';
+import * as dispatchModule from 'src/analytics/dispatch';
+import { afterEach, mock, vi } from 'bun:test';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import path from 'node:path';
-import { afterEach, vi } from 'vitest';
 import * as constants from 'src/constants';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 import { makeSessionInfo } from 'test/__utils__/models/account';
 import type { MockAccountRequest, MockRequestScope } from 'test/__utils__/services/test-layer';
 
-const analyticsMocks = vi.hoisted(() => ({
+const analyticsMocks = {
   linkCalls: [] as string[],
-}));
+};
 
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const actual = await importOriginal<typeof import('src/analytics/dispatch')>();
-  const { Effect } = await import('effect');
+await mock.module('src/analytics/dispatch', () => {
+  const actual = dispatchModule;
   return {
     ...actual,
     analyticsIdentityLinkingEnabled: Effect.succeed(true),

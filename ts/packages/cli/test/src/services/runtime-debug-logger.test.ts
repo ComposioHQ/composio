@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, layer, vi } from '@effect/vitest';
+import { afterEach, describe, expect, layer } from '@voila.dev/effect-bun-test';
+import { vi } from 'bun:test';
 import { ConfigProvider, Effect } from 'effect';
 import { logToolDebug, makePerfDebugLogger } from 'src/services/runtime-debug-logger';
 import {

@@ -1,4 +1,6 @@
-import { afterEach, assert, describe, expect, it, vi } from 'vitest';
+import assert from 'node:assert/strict';
+import { stubGlobal, unstubAllGlobals } from 'test/__utils__/test-state';
+import { afterEach, describe, expect, it } from 'bun:test';
 import { installRunHelpers } from 'src/services/run-helpers-runtime';
 import { makeSessionInfo, TIMESTAMP } from 'test/__utils__/models/account';
 
@@ -30,7 +32,7 @@ const stubBackend = (params: {
   readonly sessionInfo?: unknown;
 }) => {
   const sent: Array<SentRequest> = [];
-  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+  stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}));
     const method = (
@@ -92,7 +94,7 @@ const failurePrefix = `Composio proxy request failed with status 402: ${walletEn
 
 describe('run proxy() wallet refusals', () => {
   afterEach(() => {
-    vi.unstubAllGlobals();
+    unstubAllGlobals();
     Reflect.deleteProperty(globalThis, 'proxy');
   });
 
@@ -235,7 +237,7 @@ describe('run proxy() wallet refusals', () => {
 
     assert(outcome.response instanceof Response);
     expect(outcome.response.status).toBe(402);
-    await expect(outcome.response.json()).resolves.toEqual({ error: walletEnvelope });
+    expect(outcome.response.json()).resolves.toEqual({ error: walletEnvelope });
     expect(sent).toHaveLength(2);
   });
 

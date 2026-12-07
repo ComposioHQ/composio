@@ -1,5 +1,5 @@
-import { describe, it } from '@effect/vitest';
-import { assertEquals, deepStrictEqual } from '@effect/vitest/utils';
+import { describe, it } from '@voila.dev/effect-bun-test';
+import { assertEquals, deepStrictEqual } from '@voila.dev/effect-bun-test/utils';
 import * as FileSystem from 'effect/FileSystem';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';

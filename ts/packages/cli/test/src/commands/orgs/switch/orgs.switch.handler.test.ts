@@ -1,9 +1,10 @@
+import * as dispatchModule from 'src/analytics/dispatch';
+import { afterEach, mock } from 'bun:test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Array as Arr, Console, Effect, Layer, Option } from 'effect';
 import * as tempy from 'tempy';
-import { afterEach, vi } from 'vitest';
 import { runOrgsSwitch } from 'src/commands/orgs/switch/orgs.switch.handler';
 import { NO_ORG_SELECTED_OUTRO } from 'src/commands/orgs/switch/orgs.switch.format';
 import type { OrganizationSummary } from 'src/services/composio-account';
@@ -18,12 +19,11 @@ import { makeShadowClient } from 'test/__utils__/layers/shadow-client';
 import { makeSessionInfo } from 'test/__utils__/models/account';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 
-const analytics = vi.hoisted(() => ({ linked: [] as Array<string> }));
+const analytics = { linked: [] as Array<string> };
 
 // Records each analytics identity link instead of enqueueing an event.
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const actual = await importOriginal<typeof import('src/analytics/dispatch')>();
-  const { Effect } = await import('effect');
+await mock.module('src/analytics/dispatch', () => {
+  const actual = dispatchModule;
   return {
     ...actual,
     analyticsIdentityLinkingEnabled: Effect.succeed(true),

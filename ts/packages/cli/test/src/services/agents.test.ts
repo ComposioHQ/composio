@@ -1,5 +1,6 @@
-import { afterEach, vi } from 'vitest';
-import { describe, expect, it } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { afterEach, vi } from 'bun:test';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import {
   AgentRequestError,
@@ -32,7 +33,7 @@ describe('agent service response boundaries', () => {
 
   it.effect('decodes inbox responses instead of asserting their shape', () =>
     Effect.gen(function* () {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      spyOnFetch().mockResolvedValue(
         new Response(
           JSON.stringify({
             count: 1,
@@ -54,7 +55,7 @@ describe('agent service response boundaries', () => {
 
   it.effect('fails with structured context when an inbox response is invalid', () =>
     Effect.gen(function* () {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      spyOnFetch().mockResolvedValue(
         new Response(JSON.stringify({ messages: [{ subject: 42 }] }), { status: 200 })
       );
 
@@ -69,7 +70,7 @@ describe('agent service response boundaries', () => {
 
   it.effect('preserves an agent API error message and HTTP status', () =>
     Effect.gen(function* () {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      spyOnFetch().mockResolvedValue(
         new Response(JSON.stringify({ message: 'Agent key expired' }), { status: 401 })
       );
 

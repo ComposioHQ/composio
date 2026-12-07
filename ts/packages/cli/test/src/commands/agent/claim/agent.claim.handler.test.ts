@@ -1,6 +1,7 @@
-import { describe, expect, it } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
-import { afterEach, vi } from 'vitest';
+import { afterEach, vi } from 'bun:test';
 import { runAgentClaim } from 'src/commands/agent/claim/agent.claim.handler';
 import { writeStoredAgentIdentity } from 'src/services/agents';
 import { MockConsole } from 'test/__utils__';
@@ -19,7 +20,7 @@ describe('runAgentClaim', () => {
       const { layer, outputs } = AgentHandlerTest();
       return Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
-        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        const fetchSpy = spyOnFetch().mockImplementation(async () =>
           agentsJsonResponse({
             status: 'pending',
             email: 'Boss@Example.com',
@@ -30,7 +31,8 @@ describe('runAgentClaim', () => {
 
         yield* runAgentClaim({ email: 'boss@example.com' });
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           'https://agents.composio.dev/api/claim',
           expect.objectContaining({
             method: 'POST',
@@ -60,7 +62,7 @@ describe('runAgentClaim', () => {
     const { layer, outputs } = AgentHandlerTest();
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => agentsJsonResponse({}));
+      spyOnFetch().mockImplementation(async () => agentsJsonResponse({}));
 
       yield* runAgentClaim({ email: 'boss@example.com' });
 
@@ -81,7 +83,7 @@ describe('runAgentClaim', () => {
   it.effect('[Given] no stored identity [Then] warns, exits 1, and sends no invite', () => {
     const { layer, outputs } = AgentHandlerTest();
     return Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const fetchSpy = spyOnFetch();
 
       const exit = yield* Effect.exit(runAgentClaim({ email: 'boss@example.com' }));
 
@@ -99,7 +101,7 @@ describe('runAgentClaim', () => {
     const { layer, outputs } = AgentHandlerTest();
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      spyOnFetch().mockImplementation(async () =>
         agentsJsonResponse({ message: 'Org already claimed' }, 409)
       );
 

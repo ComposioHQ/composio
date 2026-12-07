@@ -966,7 +966,7 @@ export const TestLayer = (input?: TestLiveInput) =>
     )
   );
 
-// Run @effect/vitest suite with TestLive layer
+// Run Effect tests with the TestLive layer
 export const runEffect =
   (input?: TestLiveInput) =>
   <E, A>(self: Effect.Effect<A, E, CliCommand.Environment>): Promise<A> =>

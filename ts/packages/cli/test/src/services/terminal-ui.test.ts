@@ -1,10 +1,11 @@
+import assert from 'node:assert/strict';
+import { beforeEach, mock, vi } from 'bun:test';
+import { mocked } from 'test/__utils__/test-state';
 import { Writable } from 'node:stream';
-import { describe, expect, it, layer } from '@effect/vitest';
-import { beforeEach, vi } from 'vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import * as p from '@clack/prompts';
 import { CANCEL_SYMBOL } from '@clack/core';
 import stringWidth from 'fast-string-width';
-import { assert } from '@effect/vitest';
 import { Cause, Data, Effect, Exit, Fiber } from 'effect';
 import {
   clampSpinnerMessage,
@@ -15,8 +16,8 @@ import {
 import { escapeTerminalLines, escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { TestLive, MockConsole } from 'test/__utils__';
 
-vi.mock('@clack/prompts', async importOriginal => {
-  const actual = await importOriginal<typeof import('@clack/prompts')>();
+await mock.module('@clack/prompts', () => {
+  const actual = p;
   return { ...actual, confirm: vi.fn(), select: vi.fn() };
 });
 
@@ -71,15 +72,15 @@ describe('TerminalUI', () => {
 
   describe('each capability is decided only by its own streams (behavior, not booleans)', () => {
     beforeEach(() => {
-      vi.mocked(p.confirm).mockReset();
-      vi.mocked(p.select).mockReset();
+      mocked(p.confirm).mockReset();
+      mocked(p.select).mockReset();
     });
 
     it.effect('maps prompt cancellation to false for confirmation and the first selection', () =>
       Effect.gen(function* () {
         const { ui } = makeStreamedUi({ stdin: true, stdout: true, stderr: true });
-        vi.mocked(p.confirm).mockResolvedValue(CANCEL_SYMBOL);
-        vi.mocked(p.select).mockResolvedValue(CANCEL_SYMBOL);
+        mocked(p.confirm).mockResolvedValue(CANCEL_SYMBOL);
+        mocked(p.select).mockResolvedValue(CANCEL_SYMBOL);
         expect(yield* ui.confirm('proceed?', { defaultValue: true })).toBe(false);
         expect(
           yield* ui.select('pick', [
@@ -126,7 +127,7 @@ describe('TerminalUI', () => {
       'stdout piped, stdin+stderr TTY: prompting stays available, data emits, decoration renders',
       () =>
         Effect.gen(function* () {
-          vi.mocked(p.confirm).mockResolvedValue(false);
+          mocked(p.confirm).mockResolvedValue(false);
           const { ui, stdout, stderr } = makeStreamedUi({
             stdin: true,
             stdout: false,

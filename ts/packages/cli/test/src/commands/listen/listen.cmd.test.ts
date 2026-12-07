@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Fiber, Latch, Layer } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
@@ -691,12 +691,14 @@ describe('CLI: composio listen', () => {
           `@${paramsFile}`,
         ]).pipe(Effect.flip);
 
-        expect(failure).toMatchObject({
-          _tag: 'commands/CommandInputError',
-          command: 'listen',
-          option: '--params',
-          message: expect.stringContaining('Expected --params to be an object'),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            _tag: 'commands/CommandInputError',
+            command: 'listen',
+            option: '--params',
+            message: expect.stringContaining('Expected --params to be an object'),
+          })
+        );
       })
     );
 
@@ -717,12 +719,14 @@ describe('CLI: composio listen', () => {
           `@${paramsFile}`,
         ]).pipe(Effect.flip);
 
-        expect(failure).toMatchObject({
-          _tag: 'commands/CommandInputError',
-          command: 'listen',
-          option: '--params',
-          message: expect.stringContaining('looks like a credential'),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            _tag: 'commands/CommandInputError',
+            command: 'listen',
+            option: '--params',
+            message: expect.stringContaining('looks like a credential'),
+          })
+        );
       })
     );
 
@@ -759,12 +763,14 @@ describe('CLI: composio listen', () => {
         const failure = yield* cli(['listen', 'BOGUS_SLUG_XYZ']).pipe(Effect.flip);
 
         expect(failure).toBeInstanceOf(ListenCommandError);
-        expect(failure).toMatchObject({
-          reason: 'unknown_trigger',
-          slug: 'BOGUS_SLUG_XYZ',
-          toolkitSlug: 'bogus',
-          message: expect.stringContaining('Unknown trigger slug "BOGUS_SLUG_XYZ"'),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            reason: 'unknown_trigger',
+            slug: 'BOGUS_SLUG_XYZ',
+            toolkitSlug: 'bogus',
+            message: expect.stringContaining('Unknown trigger slug "BOGUS_SLUG_XYZ"'),
+          })
+        );
         expect(failure).toHaveProperty(
           'message',
           expect.stringContaining('composio triggers list <toolkit>')
@@ -824,11 +830,13 @@ describe('CLI: composio listen', () => {
         const failure = yield* cli(['listen', 'GMAIL_NEW_GMAIL_MESAGE']).pipe(Effect.flip);
 
         expect(failure).toBeInstanceOf(ListenCommandError);
-        expect(failure).toMatchObject({
-          reason: 'unknown_trigger',
-          slug: 'GMAIL_NEW_GMAIL_MESAGE',
-          message: expect.stringContaining('Unknown trigger slug "GMAIL_NEW_GMAIL_MESAGE"'),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            reason: 'unknown_trigger',
+            slug: 'GMAIL_NEW_GMAIL_MESAGE',
+            message: expect.stringContaining('Unknown trigger slug "GMAIL_NEW_GMAIL_MESAGE"'),
+          })
+        );
       })
     );
   });

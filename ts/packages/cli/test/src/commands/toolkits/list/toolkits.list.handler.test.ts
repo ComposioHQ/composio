@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import type { UnifiedToolkit } from 'src/commands/toolkits/format';
 import { applyConnectedFilter } from 'src/commands/toolkits/list/toolkits.list.handler';
 
@@ -49,7 +49,7 @@ describe('toolkits list handler: applyConnectedFilter', () => {
   ])('[Given] $name [Then] keeps $slugs', ({ params, slugs, filterSkipped }) => {
     const result = applyConnectedFilter(rows, params);
 
-    expect(result.rows.map(r => r.slug)).toEqual(slugs);
+    expect<unknown>(result.rows.map(r => r.slug)).toEqual(slugs);
     expect(result.filterSkipped).toBe(filterSkipped);
   });
 });

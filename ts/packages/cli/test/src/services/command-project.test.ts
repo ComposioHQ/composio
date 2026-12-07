@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it } from '@effect/vitest';
-import { vi } from 'vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { afterEach, describe, expect, it } from '@voila.dev/effect-bun-test';
+import { vi } from 'bun:test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { APIConnectionError } from '@composio/client/effect';
@@ -116,7 +117,7 @@ describe('resolveCommandProject', () => {
 
   it.effect('fails with missing_org before any request when no org is configured', () =>
     Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const fetchSpy = spyOnFetch();
 
       const error = yield* resolveCommandProject({ mode: 'consumer' }).pipe(Effect.flip);
 
@@ -143,7 +144,7 @@ describe('resolveCommandProject', () => {
 
   it.effect('refuses a directory project outside the logged-in org without a request', () =>
     Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const fetchSpy = spyOnFetch();
 
       const error = yield* resolveCommandProject({ mode: 'developer' }).pipe(Effect.flip);
 
@@ -160,7 +161,7 @@ describe('resolveCommandProject', () => {
 
   it.effect('resolves a directory project in the logged-in org without a request', () =>
     Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const fetchSpy = spyOnFetch();
       const project = yield* resolveCommandProject({ mode: 'developer' });
       expect(fetchSpy).not.toHaveBeenCalled();
 
@@ -180,8 +181,7 @@ describe('resolveCommandProject', () => {
     'checks a directory project against every page of the key orgs when none is stored',
     () =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
+        const fetchSpy = spyOnFetch()
           .mockResolvedValueOnce(orgList(['org_a'], 'cursor_2'))
           .mockResolvedValueOnce(orgList(['org_2']));
 
@@ -196,7 +196,7 @@ describe('resolveCommandProject', () => {
 
   it.effect('refuses a directory project from another org when no org is stored', () =>
     Effect.gen(function* () {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(orgList(['org_mine']));
+      spyOnFetch().mockResolvedValue(orgList(['org_mine']));
 
       const error = yield* resolveCommandProject({ mode: 'developer' }).pipe(Effect.flip);
 
@@ -209,7 +209,7 @@ describe('resolveCommandProject', () => {
 
   it.effect('turns an unknown project name into project_not_found with the remedy', () =>
     Effect.gen(function* () {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(projectsPage(['Other']));
+      spyOnFetch().mockResolvedValue(projectsPage(['Other']));
 
       const error = yield* resolveCommandProject({
         mode: 'developer',
@@ -227,7 +227,7 @@ describe('resolveCommandProject', () => {
 
   it.effect('turns a name collision into ambiguous_project_name', () =>
     Effect.gen(function* () {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(projectsPage(['Shared', 'shared']));
+      spyOnFetch().mockResolvedValue(projectsPage(['Shared', 'shared']));
 
       const error = yield* resolveCommandProject({
         mode: 'consumer',
@@ -245,7 +245,7 @@ describe('resolveCommandProject', () => {
 
   it.effect('turns an API error into request_failed carrying the server message', () =>
     Effect.gen(function* () {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      spyOnFetch().mockResolvedValue(
         jsonResponse(
           { error: { slug: 'Forbidden', status: 403, code: 403, message: 'Org access revoked.' } },
           403
@@ -265,7 +265,7 @@ describe('resolveCommandProject', () => {
 
   it.effect('passes a connection failure through with its own type', () =>
     Effect.gen(function* () {
-      vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+      spyOnFetch().mockRejectedValue(new TypeError('fetch failed'));
 
       // The client retries a connection failure with a backoff on Effect's clock, so run the
       // lookup on its own fiber and move the test clock past every retry before joining. The
@@ -310,7 +310,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
 
   it.effect('uses the directory project, with no notice and no request, when it is usable', () =>
     Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const fetchSpy = spyOnFetch();
 
       const { project, notice } = yield* resolveDeveloperProjectOrDefault({});
 
@@ -328,9 +328,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
     'falls back to the default developer project of the logged-in org when the directory has none',
     () =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockResolvedValue(defaultProjectInfo('org_1'));
+        const fetchSpy = spyOnFetch().mockResolvedValue(defaultProjectInfo('org_1'));
 
         const { project, notice } = yield* resolveDeveloperProjectOrDefault({});
 
@@ -357,9 +355,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
 
   it.effect('asks for the key’s default developer project when no org is stored', () =>
     Effect.gen(function* () {
-      const fetchSpy = vi
-        .spyOn(globalThis, 'fetch')
-        .mockResolvedValue(defaultProjectInfo('org_joined_last'));
+      const fetchSpy = spyOnFetch().mockResolvedValue(defaultProjectInfo('org_joined_last'));
 
       const { project, notice } = yield* resolveDeveloperProjectOrDefault({});
 
@@ -380,9 +376,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
     'ignores a directory project outside the logged-in org and names it in the notice',
     () =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockResolvedValue(defaultProjectInfo('org_1'));
+        const fetchSpy = spyOnFetch().mockResolvedValue(defaultProjectInfo('org_1'));
 
         const { project, notice } = yield* resolveDeveloperProjectOrDefault({});
 
@@ -410,8 +404,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
     'ignores a directory project in an org the key cannot access when no org is stored',
     () =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
+        const fetchSpy = spyOnFetch()
           .mockResolvedValueOnce(orgList(['org_mine']))
           .mockResolvedValueOnce(defaultProjectInfo('org_mine'));
 
@@ -453,7 +446,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
     '[Given] $given [Then] fails saying no developer project was found, naming `composio dev init`',
     ({ response }) =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(response());
+        spyOnFetch().mockResolvedValue(response());
 
         const error = yield* resolveDeveloperProjectOrDefault({}).pipe(Effect.flip);
 
@@ -468,9 +461,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
 
   it.effect('names the ignored directory project when no default can be found either', () =>
     Effect.gen(function* () {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-        jsonResponse({ ...makeSessionInfo(), project: null })
-      );
+      spyOnFetch().mockResolvedValue(jsonResponse({ ...makeSessionInfo(), project: null }));
 
       const error = yield* resolveDeveloperProjectOrDefault({}).pipe(Effect.flip);
 
@@ -494,7 +485,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
     'preserves a $status session lookup failure instead of recommending setup',
     ({ status, message }) =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        spyOnFetch().mockResolvedValue(
           jsonResponse({ error: { status, code: status, message } }, status)
         );
 
@@ -506,7 +497,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
 
   it.effect('resolves --project-name as before, never falling back', () =>
     Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(projectsPage(['Other']));
+      const fetchSpy = spyOnFetch().mockResolvedValue(projectsPage(['Other']));
 
       const error = yield* resolveDeveloperProjectOrDefault({ projectName: 'Missing' }).pipe(
         Effect.flip
@@ -520,7 +511,7 @@ describe('resolveDeveloperProjectOrDefault', () => {
 
   it.effect('fails with missing_org before any request when there is no API key', () =>
     Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const fetchSpy = spyOnFetch();
 
       const error = yield* resolveDeveloperProjectOrDefault({}).pipe(Effect.flip);
 

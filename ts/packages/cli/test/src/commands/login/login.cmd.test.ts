@@ -1,5 +1,7 @@
-import { describe, expect, layer } from '@effect/vitest';
-import { vi, afterEach } from 'vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import * as dispatchModule from 'src/analytics/dispatch';
+import { afterEach, mock, vi } from 'bun:test';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Console, DateTime, Effect, Exit, Fiber, Option } from 'effect';
 import { TestClock } from 'effect/testing';
 import path from 'node:path';
@@ -22,20 +24,18 @@ import { makeSessionInfo } from 'test/__utils__/models/account';
 import type { MockAccountRequest } from 'test/__utils__/services/test-layer';
 import { routeRequests, type StubRoute } from 'test/__utils__/services/stub-composio-client';
 
-vi.mock('open', () => ({
+await mock.module('open', () => ({
   default: vi.fn(async () => undefined),
 }));
 
-const analyticsMocks = vi.hoisted(() => ({
+const analyticsMocks = {
   linkCalls: [] as Array<{ apolloUserId: string; loggedInAtLinkTime: boolean }>,
-}));
+};
 
 // Records each identity link and whether the credential had already been
 // stored via ctx.login at call time — the link-after-persistence ordering.
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const actual = await importOriginal<typeof import('src/analytics/dispatch')>();
-  const { Effect } = await import('effect');
-  const { ComposioUserContext } = await import('src/services/user-context');
+await mock.module('src/analytics/dispatch', () => {
+  const actual = dispatchModule;
   return {
     ...actual,
     analyticsIdentityLinkingEnabled: Effect.succeed(true),
@@ -58,7 +58,7 @@ const WHOAMI = '/api/whoami';
 
 /** Answers agents API requests through `routes`, and every other request with `{}`. */
 const stubFetch = (routes: ReadonlyArray<StubRoute>) =>
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (requestInput, init) => {
+  spyOnFetch().mockImplementation(async (requestInput, init) => {
     const request = new Request(requestInput, init);
     const url = new URL(request.url);
     return routeRequests(routes, () => mockFetchResponse({}))({
@@ -376,7 +376,7 @@ describe('CLI: composio login', () => {
       () =>
         Effect.gen(function* () {
           const requestedUrls: string[] = [];
-          vi.spyOn(globalThis, 'fetch').mockImplementation(async requestInput => {
+          spyOnFetch().mockImplementation(async requestInput => {
             requestedUrls.push(requestUrl(requestInput));
             return mockFetchResponse({});
           });
@@ -410,7 +410,7 @@ describe('CLI: composio login', () => {
           Effect.gen(function* () {
             yield* writeStoredAgentIdentity(storedAgentIdentity);
             const requestedUrls: string[] = [];
-            vi.spyOn(globalThis, 'fetch').mockImplementation(async requestInput => {
+            spyOnFetch().mockImplementation(async requestInput => {
               requestedUrls.push(requestUrl(requestInput));
               return mockFetchResponse(storedAgentIdentity);
             });

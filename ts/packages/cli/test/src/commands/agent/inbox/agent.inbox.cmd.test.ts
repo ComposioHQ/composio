@@ -1,8 +1,9 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import * as FileSystem from 'effect/FileSystem';
 import { Effect } from 'effect';
 import path from 'node:path';
-import { afterEach, vi } from 'vitest';
+import { afterEach, vi } from 'bun:test';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { writeStoredAgentIdentity } from 'src/services/agents';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
@@ -31,14 +32,13 @@ describe('CLI: composio agent inbox', () => {
             },
           ],
         };
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockImplementation(async () => agentsJsonResponse(inbox));
+        const fetchSpy = spyOnFetch().mockImplementation(async () => agentsJsonResponse(inbox));
 
         yield* cli(['agent', 'inbox']);
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           expect.stringContaining('/api/mail?limit=50'),
           expect.objectContaining({
             method: 'GET',
@@ -52,13 +52,14 @@ describe('CLI: composio agent inbox', () => {
     it.effect('[Given] --limit [Then] asks the agents API for that many messages', () =>
       Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockImplementation(async () => agentsJsonResponse({ count: 0, messages: [] }));
+        const fetchSpy = spyOnFetch().mockImplementation(async () =>
+          agentsJsonResponse({ count: 0, messages: [] })
+        );
 
         yield* cli(['agent', 'inbox', '--limit', '5']);
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           expect.stringContaining('/api/mail?limit=5'),
           expect.anything()
         );

@@ -1,3 +1,5 @@
+import * as dispatchModule from 'src/analytics/dispatch';
+import { afterEach, mock, vi } from 'bun:test';
 import {
   APIConnectionError,
   Auth,
@@ -7,7 +9,7 @@ import {
 } from '@composio/client/effect';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Console, DateTime, Effect, Fiber, Layer, Option } from 'effect';
 import { TestClock } from 'effect/testing';
 import { HttpClient } from 'effect/http';
@@ -50,18 +52,16 @@ import { PendingLoginSessionTest } from 'test/__utils__/layers/pending-login-ses
 import { hostOnlyEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
 import { makeSessionInfo } from 'test/__utils__/models/account';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
-import { afterEach, vi } from 'vitest';
 
-vi.mock('open', () => ({
+await mock.module('open', () => ({
   default: vi.fn(async () => undefined),
 }));
 
-const analytics = vi.hoisted(() => ({ linked: [] as Array<string> }));
+const analytics = { linked: [] as Array<string> };
 
 // Records each analytics identity link instead of enqueueing an event.
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const actual = await importOriginal<typeof import('src/analytics/dispatch')>();
-  const { Effect } = await import('effect');
+await mock.module('src/analytics/dispatch', () => {
+  const actual = dispatchModule;
   return {
     ...actual,
     analyticsIdentityLinkingEnabled: Effect.succeed(true),

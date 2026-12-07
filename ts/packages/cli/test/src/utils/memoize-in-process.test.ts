@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Cause, Deferred, Effect, Fiber } from 'effect';
 import { clearInProcessMemos, memoizeInProcess } from 'src/utils/memoize-in-process';
 

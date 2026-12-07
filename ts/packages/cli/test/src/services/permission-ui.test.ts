@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ChildProcessSpawner } from 'effect/process';
 import { ConfigProvider, Effect, Layer, PlatformError } from 'effect';
 import { detectPermissionCallerAgentEffect } from 'src/services/permission-ui';

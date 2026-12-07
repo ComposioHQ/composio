@@ -1,4 +1,6 @@
-import { afterAll, afterEach, describe, expect, it, vi } from '@effect/vitest';
+import { setSystemTime, vi } from 'bun:test';
+import { stubGlobal, unstubAllGlobals, stubValue } from 'test/__utils__/test-state';
+import { afterAll, afterEach, describe, expect, it } from '@voila.dev/effect-bun-test';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -180,7 +182,7 @@ const scopedHttpServer = (handler: Parameters<typeof withHttpServer>[0]) =>
   ).pipe(Effect.map(({ baseUrl }) => baseUrl));
 
 const restoreStubsAndMocks = Effect.sync(() => {
-  vi.unstubAllGlobals();
+  unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -209,7 +211,7 @@ describe('UpgradeBinary', () => {
     it.effect(
       `selects only the native Windows ARM64 upgrade archive (available: ${hasArm64Asset})`,
       () => {
-        vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+        vi.spyOn(Bun, 'which').mockReturnValue(null);
         return Effect.gen(function* () {
           const downloads: string[] = [];
           const apiBaseUrl = yield* scopedHttpServer((req, res) => {
@@ -261,7 +263,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('wraps non-2xx releases fetch failures with fetch context (no tag branch)', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const apiBaseUrl = yield* scopedHttpServer((_req, res) => {
@@ -282,7 +284,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('wraps tagged release JSON parse failures with parse context (tag branch)', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const apiBaseUrl = yield* scopedHttpServer((_req, res) => {
@@ -303,7 +305,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('rejects structurally invalid tagged release JSON', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const apiBaseUrl = yield* scopedHttpServer((_req, res) => {
@@ -324,7 +326,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('URL-encodes slash-containing tags in tagged release request path', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
     let receivedPath: string | undefined;
 
     return Effect.gen(function* () {
@@ -350,7 +352,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('skips newer releases that do not contain a binary for the current platform', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -360,7 +362,7 @@ describe('UpgradeBinary', () => {
       });
       const fakeExecPath = path.join(installDir, 'composio');
       yield* fs.writeFileString(path.join(installDir, 'release-tag.txt'), '@composio/cli@0.2.14\n');
-      vi.spyOn(process, 'execPath', 'get').mockReturnValue(fakeExecPath);
+      stubValue(process, 'execPath', fakeExecPath);
 
       const apiBaseUrl = yield* scopedHttpServer((_req, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -403,7 +405,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('ignores prereleases when checking the stable channel', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -413,7 +415,7 @@ describe('UpgradeBinary', () => {
       });
       const fakeExecPath = path.join(installDir, 'composio');
       yield* fs.writeFileString(path.join(installDir, 'release-tag.txt'), '@composio/cli@0.2.17\n');
-      vi.spyOn(process, 'execPath', 'get').mockReturnValue(fakeExecPath);
+      stubValue(process, 'execPath', fakeExecPath);
 
       const apiBaseUrl = yield* scopedHttpServer((_req, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -456,7 +458,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('selects the latest prerelease when beta upgrades are requested', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -469,7 +471,7 @@ describe('UpgradeBinary', () => {
         path.join(installDir, 'release-tag.txt'),
         '@composio/cli@0.1.0-beta.0\n'
       );
-      vi.spyOn(process, 'execPath', 'get').mockReturnValue(fakeExecPath);
+      stubValue(process, 'execPath', fakeExecPath);
 
       const apiBaseUrl = yield* scopedHttpServer((_req, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -529,7 +531,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('replaces the binary during local-target upgrades', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -550,7 +552,7 @@ describe('UpgradeBinary', () => {
       yield* fs.writeFileString(path.join(legacyLocalToolsPath, 'peekaboo', 'peekaboo'), 'old');
       const originalBinaryInfo = yield* fs.stat(fakeExecPath);
 
-      vi.spyOn(process, 'execPath', 'get').mockReturnValue(fakeExecPath);
+      stubValue(process, 'execPath', fakeExecPath);
 
       const companionRelativePaths =
         yield* collectExpectedRunCompanionAssetRelativePaths(sourceDir);
@@ -574,7 +576,7 @@ describe('UpgradeBinary', () => {
 
   // Live clock: the upgrade waits out a briefly locked backup before giving up.
   it.live('preserves the Windows bundle when a previous executable backup is locked', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -592,7 +594,7 @@ describe('UpgradeBinary', () => {
       const companions = yield* collectExpectedRunCompanionAssetRelativePaths(sourceDir);
       yield* writeCompanionFiles(sourceDir, companions, 'new-support');
       yield* writeCompanionFiles(installDir, companions, 'old-support');
-      vi.spyOn(process, 'execPath', 'get').mockReturnValue(fakeExecPath);
+      stubValue(process, 'execPath', fakeExecPath);
       const lockedFileSystem = Layer.succeed(
         FileSystem.FileSystem,
         FileSystem.make({
@@ -635,7 +637,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('commits companions and release metadata before replacing the binary', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -661,7 +663,7 @@ describe('UpgradeBinary', () => {
       const observedCompanionPath = path.join(installDir, companionRelativePaths[0]!);
       yield* fs.makeDirectory(path.dirname(observedCompanionPath), { recursive: true });
       yield* fs.writeFileString(observedCompanionPath, 'old-support-file');
-      vi.spyOn(process, 'execPath', 'get').mockReturnValue(fakeExecPath);
+      stubValue(process, 'execPath', fakeExecPath);
 
       const error = yield* runUpgrade(
         [['DEBUG_OVERRIDE_UPGRADE_TARGET', sourceBinaryPath]],
@@ -688,7 +690,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('preflights every companion before changing installed files', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -718,7 +720,7 @@ describe('UpgradeBinary', () => {
       yield* fs.makeDirectory(path.dirname(observedCompanionPath), { recursive: true });
       yield* fs.writeFileString(observedCompanionPath, 'old-support-file');
 
-      vi.spyOn(process, 'execPath', 'get').mockReturnValue(fakeExecPath);
+      stubValue(process, 'execPath', fakeExecPath);
 
       const error = yield* runUpgrade([['DEBUG_OVERRIDE_UPGRADE_TARGET', sourceBinaryPath]], {
         tag: '@composio/cli@0.3.0',
@@ -734,7 +736,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('replaces the bundle target without replacing its entry-point symlink', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -756,7 +758,7 @@ describe('UpgradeBinary', () => {
       yield* fs.writeFileString(sourceBinaryPath, 'new-binary');
       yield* fs.symlink(installedBinaryPath, entryPointPath);
       const originalLinkTarget = yield* fs.readLink(entryPointPath);
-      vi.spyOn(process, 'execPath', 'get').mockReturnValue(installedBinaryPath);
+      stubValue(process, 'execPath', installedBinaryPath);
 
       const companionRelativePaths =
         yield* collectExpectedRunCompanionAssetRelativePaths(sourceDir);
@@ -774,7 +776,7 @@ describe('UpgradeBinary', () => {
   });
 
   it.effect('uses the installed beta release tag when comparing beta updates', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -787,7 +789,7 @@ describe('UpgradeBinary', () => {
         path.join(installDir, 'release-tag.txt'),
         '@composio/cli@0.2.17-beta.1\n'
       );
-      vi.spyOn(process, 'execPath', 'get').mockReturnValue(fakeExecPath);
+      stubValue(process, 'execPath', fakeExecPath);
 
       const apiBaseUrl = yield* scopedHttpServer((_req, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -856,7 +858,7 @@ describe('UpgradeBinary installed files', () => {
         `${installedTag}\n`
       );
       yield* writeCompanionFiles(installDir, LIVE_COMPANIONS, 'old-support');
-      vi.spyOn(process, 'execPath', 'get').mockReturnValue(execPath);
+      stubValue(process, 'execPath', execPath);
 
       const installedFiles = Effect.gen(function* () {
         const entries = yield* fs.readDirectory(installDir, { recursive: true });
@@ -968,7 +970,7 @@ describe('UpgradeBinary installed files', () => {
         digest: `sha256:${sha256(zip)}`,
       },
     ])('refuses to download an unverifiable archive $scenario', ({ checksums, digest }) => {
-      vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+      vi.spyOn(Bun, 'which').mockReturnValue(null);
 
       return Effect.gen(function* () {
         const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
@@ -984,7 +986,7 @@ describe('UpgradeBinary installed files', () => {
     });
 
     it.effect('installs a ZIP with a GitHub asset digest and no checksums.txt', () => {
-      vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+      vi.spyOn(Bun, 'which').mockReturnValue(null);
 
       return Effect.gen(function* () {
         const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
@@ -1003,7 +1005,7 @@ describe('UpgradeBinary installed files', () => {
     });
 
     it.effect('leaves installed files unchanged when the manifest checksum mismatches', () => {
-      vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+      vi.spyOn(Bun, 'which').mockReturnValue(null);
 
       return Effect.gen(function* () {
         const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
@@ -1024,20 +1026,7 @@ describe('UpgradeBinary installed files', () => {
     it.effect(
       'leaves installed files unchanged when a checksummed tar.xz has a rejected path',
       () => {
-        // The reader's tests use Bun directly. Vitest runs this service test under Node.
-        vi.stubGlobal('Bun', {
-          which: vi.fn(() => null),
-          Archive: class {
-            files() {
-              return Promise.resolve(
-                new Map([
-                  ['composio-darwin-aarch64/composio', new Blob(['candidate'])],
-                  ['unexpected-root/composio', new Blob(['candidate'])],
-                ])
-              );
-            }
-          },
-        });
+        vi.spyOn(Bun, 'which').mockReturnValue(null);
 
         return Effect.gen(function* () {
           const tar = readFileSync(
@@ -1067,7 +1056,7 @@ describe('UpgradeBinary installed files', () => {
   });
 
   it.effect('leaves companions the archive does not list in place when it downgrades', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const install = yield* setUpLocalUpgrade('@composio/cli@0.6.0', RUN_HELPERS_ONLY);
@@ -1089,7 +1078,7 @@ describe('UpgradeBinary installed files', () => {
   });
 
   it.effect('refuses an archive whose minimum version is above the running one', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const install = yield* setUpLocalUpgrade('@composio/cli@0.4.0', LIVE_COMPANIONS);
@@ -1112,7 +1101,7 @@ describe('UpgradeBinary installed files', () => {
   });
 
   it.effect('does not check the minimum version from a source build with no release tag', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -1128,7 +1117,7 @@ describe('UpgradeBinary installed files', () => {
   });
 
   it.effect('fails without touching the install when a listed companion is missing', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const install = yield* setUpLocalUpgrade('@composio/cli@0.5.0', ['run-helpers-runtime.mjs']);
@@ -1154,7 +1143,7 @@ describe('UpgradeBinary installed files', () => {
     { problem: 'a minimum that is not a version', fields: { minimumUpgradeFrom: 'latest' } },
     { problem: 'no companions', fields: { companions: [] } },
   ])('fails without touching the install when the manifest has $problem', ({ fields }) => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const install = yield* setUpLocalUpgrade('@composio/cli@0.5.0', LIVE_COMPANIONS);
@@ -1170,7 +1159,7 @@ describe('UpgradeBinary installed files', () => {
   });
 
   it.effect('removes the installed manifest when the archive has none', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -1223,7 +1212,7 @@ describe('UpgradeBinary update-check cache', () => {
       const path = yield* Path.Path;
       const installDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-upgrade-cache-' });
       yield* fs.writeFileString(path.join(installDir, 'release-tag.txt'), `${currentTag}\n`);
-      vi.spyOn(process, 'execPath', 'get').mockReturnValue(path.join(installDir, 'composio'));
+      stubValue(process, 'execPath', path.join(installDir, 'composio'));
 
       const apiBaseUrl = yield* scopedHttpServer((req, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -1245,10 +1234,9 @@ describe('UpgradeBinary update-check cache', () => {
     });
 
   it.effect('records the live-resolved latest stable release', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
     // Only Date is faked: the upgrade awaits a real local HTTP server.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-10-21T16:20:00.000Z'));
+    setSystemTime(new Date('2026-10-21T16:20:00.000Z'));
 
     return Effect.gen(function* () {
       writeStaleState();
@@ -1277,7 +1265,7 @@ describe('UpgradeBinary update-check cache', () => {
     },
     { target: '--beta', options: { prerelease: true }, env: [] },
   ])('leaves the cache alone when $target picks the target', ({ options, env }) => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       writeStaleState();
@@ -1292,7 +1280,7 @@ describe('UpgradeBinary update-check cache', () => {
   });
 
   it.effect('still upgrades when the cache cannot be written', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       // A file where the cache directory should be makes every cache write fail.
@@ -1389,7 +1377,7 @@ describe('UpgradeBinary official release source', () => {
     const path = yield* Path.Path;
     const installDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-upgrade-official-' });
     yield* fs.writeFileString(path.join(installDir, 'release-tag.txt'), '@composio/cli@0.6.0\n');
-    vi.spyOn(process, 'execPath', 'get').mockReturnValue(path.join(installDir, 'composio'));
+    stubValue(process, 'execPath', path.join(installDir, 'composio'));
   });
 
   const upgradeWith = (
@@ -1411,7 +1399,7 @@ describe('UpgradeBinary official release source', () => {
     });
 
   it.effect('resolves the latest stable release from the metadata and download path', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const tag = '@composio/cli@0.6.5';
@@ -1450,7 +1438,7 @@ describe('UpgradeBinary official release source', () => {
   ] as const)(
     'falls back to the authenticated releases API when the metadata release is %s',
     ([, routes]) => {
-      vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+      vi.spyOn(Bun, 'which').mockReturnValue(null);
 
       return Effect.gen(function* () {
         const { error, github } = yield* upgradeWith(
@@ -1469,7 +1457,7 @@ describe('UpgradeBinary official release source', () => {
   );
 
   it.effect('resolves the beta channel through the releases API only', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const { urls } = yield* upgradeWith(
@@ -1482,7 +1470,7 @@ describe('UpgradeBinary official release source', () => {
   });
 
   it.effect('reads a requested tag from the release download path', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const tag = '@composio/cli@0.6.4';
@@ -1495,7 +1483,7 @@ describe('UpgradeBinary official release source', () => {
   });
 
   it.effect('falls back to the authenticated release API for a tag without checksums.txt', () => {
-    vi.stubGlobal('Bun', { which: vi.fn(() => null) });
+    vi.spyOn(Bun, 'which').mockReturnValue(null);
 
     return Effect.gen(function* () {
       const tag = '@composio/cli@0.6.4';

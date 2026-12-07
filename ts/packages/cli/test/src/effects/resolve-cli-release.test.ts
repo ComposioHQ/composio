@@ -1,4 +1,5 @@
-import { describe, expect, it } from '@effect/vitest';
+import { test } from 'bun:test';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import {
@@ -268,7 +269,7 @@ describe('fetchLatestCliRelease authentication and rate limits', () => {
 });
 
 describe('parseLatestStableReleaseMetadata', () => {
-  it.each([
+  test.each([
     ['@composio/cli@0.6.5', '@composio/cli@0.6.5'],
     ['@composio/cli@0.6.5\n', '@composio/cli@0.6.5'],
     ['@composio/cli@0.6.5\r\n', '@composio/cli@0.6.5'],
@@ -276,7 +277,7 @@ describe('parseLatestStableReleaseMetadata', () => {
     expect(parseLatestStableReleaseMetadata(body)).toEqual(Option.some(tag));
   });
 
-  it.each([
+  test.each([
     ['a second line', '@composio/cli@0.6.5\n@composio/cli@0.6.4\n'],
     ['a beta tag', '@composio/cli@0.6.6-beta.1\n'],
     ['another package', '@composio/core@0.6.5\n'],

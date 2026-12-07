@@ -1,23 +1,21 @@
-import { describe, expect, layer } from '@effect/vitest';
-import { beforeEach, vi } from 'vitest';
+import { recordTrackedEvent } from 'test/__utils__/tracked-events';
+import * as dispatchModule from 'src/analytics/dispatch';
+import { beforeEach, mock } from 'bun:test';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Exit } from 'effect';
 import { CLI_ANALYTICS_EVENTS } from 'src/analytics/events';
 import { cli, TestLive, MockConsole } from 'test/__utils__';
 import { stubComposioClient } from 'test/__utils__/services/stub-composio-client';
 import { eventsNamed, trackedEvents } from 'test/__utils__/tracked-events';
 
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const { recordTrackedEvent } = await import('test/__utils__/tracked-events');
+// Keep command output assertions independent of the CI runner's redaction setting.
+await mock.module('src/ui/redact', () => ({ redact: ({ value }: { value: string }) => value }));
+
+await mock.module('src/analytics/dispatch', () => {
   return {
-    ...(await importOriginal<typeof import('src/analytics/dispatch')>()),
+    ...dispatchModule,
     trackCliEventEffect: recordTrackedEvent,
   };
-});
-
-// Disable CI redaction so tests see raw values; `src/ui/redact` reads `CI` once
-// at import time.
-vi.hoisted(() => {
-  delete process.env.CI;
 });
 
 const testConfigProvider = ConfigProvider.fromEnv({

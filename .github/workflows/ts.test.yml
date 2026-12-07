@@ -113,6 +113,6 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Package-scoped turbo invocation so the CLI's dependency builds
-      # (test dependsOn ^build) still run before its vitest suite.
+      # (test dependsOn ^build) still run before its Bun test suite.
       - name: Run CLI Tests
         run: pnpm exec turbo run test --filter=@composio/cli

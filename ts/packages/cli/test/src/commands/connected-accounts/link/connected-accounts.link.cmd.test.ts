@@ -1,5 +1,7 @@
+import { afterEach, mock, vi } from 'bun:test';
+import { mocked } from 'test/__utils__/test-state';
 import { BadRequestError } from '@composio/client/effect';
-import { describe, expect, it, layer } from '@effect/vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Console, Effect } from 'effect';
 import { cli, TestLive, MockConsole } from 'test/__utils__';
 import { exitCodeOf } from 'test/__utils__/exit-code';
@@ -11,9 +13,8 @@ import { getTerminalCapabilities, TerminalUI } from 'src/services/terminal-ui';
 import { ComposioUserContext } from 'src/services/user-context';
 import { redirectedTerminalUI } from 'test/__utils__/services/redirected-terminal-ui';
 import open from 'open';
-import { afterEach, vi } from 'vitest';
 
-vi.mock('open', () => ({
+await mock.module('open', () => ({
   default: vi.fn(async () => undefined),
 }));
 
@@ -151,7 +152,7 @@ describe('CLI: composio dev connected-accounts link', () => {
           connected_account_id: 'con_test_link',
           toolkit: 'gmail',
         });
-        expect(vi.mocked(open)).toHaveBeenCalledOnce();
+        expect(mocked(open)).toHaveBeenCalledTimes(1);
       })
     );
   });
@@ -176,7 +177,7 @@ describe('CLI: composio dev connected-accounts link', () => {
         expect(output).toContain('https://app.composio.dev/link?token=lt_test_token');
         expect(output).toContain('Open this URL in your browser to authorize');
         expect(output).not.toContain('Redirecting you to the authorization page');
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
     );
   });
@@ -197,7 +198,7 @@ describe('CLI: composio dev connected-accounts link', () => {
         expect(output).toContain('default');
         expect(output).toContain('castle');
         expect(parseLastLine(lines)).toMatchObject({ toolkit: 'gmail' });
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
     );
   });
@@ -249,7 +250,7 @@ describe('CLI: composio dev connected-accounts link', () => {
 
         expect(forcedLine.channel).toBe('FORCED');
         expect(JSON.parse(forcedLine.data)).toMatchObject({ status: 'pending' });
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
     );
   });
@@ -308,7 +309,7 @@ describe('CLI: composio dev connected-accounts link', () => {
           option: '--alias',
           message: '`--alias` cannot be empty.',
         });
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
     );
 
@@ -331,7 +332,7 @@ describe('CLI: composio dev connected-accounts link', () => {
           command: 'dev connected-accounts link',
           option: '--auth-config',
         });
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
     );
   });

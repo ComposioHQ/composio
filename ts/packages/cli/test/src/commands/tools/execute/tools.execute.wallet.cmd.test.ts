@@ -1,5 +1,7 @@
-import { describe, expect, it } from '@effect/vitest';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { recordTrackedEvent } from 'test/__utils__/tracked-events';
+import * as dispatchModule from 'src/analytics/dispatch';
+import { afterEach, beforeEach, mock, vi } from 'bun:test';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { APIConnectionError, APIError } from '@composio/client/effect';
 import { ConfigProvider, Effect, Exit, Option, Schema } from 'effect';
 import { ReportedToolExecutionError } from 'src/commands/tools/execute/tools.execute.errors';
@@ -15,15 +17,14 @@ import { redirectedTerminalUI } from 'test/__utils__/services/redirected-termina
 import type { TestLiveInput } from 'test/__utils__/services/test-layer';
 import { eventsNamed, trackedEvents } from 'test/__utils__/tracked-events';
 
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const { recordTrackedEvent } = await import('test/__utils__/tracked-events');
+await mock.module('src/analytics/dispatch', () => {
   return {
-    ...(await importOriginal<typeof import('src/analytics/dispatch')>()),
+    ...dispatchModule,
     trackCliEventEffect: recordTrackedEvent,
   };
 });
 
-vi.mock('node:dns/promises', () => ({
+await mock.module('node:dns/promises', () => ({
   lookup: vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }]),
 }));
 
@@ -310,10 +311,12 @@ describe('CLI billing recovery after composio execute', () => {
           dashboard: { respond: walletDashboard(new Set(['GMAIL_SEND_EMAIL'])) },
         });
 
-        expect(decodeJson(stdout)).toMatchObject({
-          successful: false,
-          error: expect.stringContaining(`(org ID ${ORG_ID})`),
-        });
+        expect<unknown>(decodeJson(stdout)).toEqual(
+          expect.objectContaining({
+            successful: false,
+            error: expect.stringContaining(`(org ID ${ORG_ID})`),
+          })
+        );
         expect(decodeJson(stdout).error).not.toContain('Open:');
         expect(failureOf(exit)).toBeInstanceOf(ReportedToolExecutionError);
         expect(exitCodeOf(exit)).toBe(1);
@@ -440,12 +443,14 @@ describe('CLI billing recovery after composio execute', () => {
         });
 
         const url = `${DASHBOARD}/${ENCODED_WORKSPACE}/~/settings/${page}`;
-        expect(decodeJson(stdout)).toMatchObject({
-          successful: false,
-          slug: envelope.slug,
-          error: expect.stringContaining(envelope.message),
-          action_url: url,
-        });
+        expect<unknown>(decodeJson(stdout)).toEqual(
+          expect.objectContaining({
+            successful: false,
+            slug: envelope.slug,
+            error: expect.stringContaining(envelope.message),
+            action_url: url,
+          })
+        );
         expect(stderr).toContain(task);
         expect(stderr).toContain(`Open: ${url}`);
         expect(exitCodeOf(exit)).toBe(1);

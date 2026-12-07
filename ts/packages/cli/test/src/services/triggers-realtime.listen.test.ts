@@ -1,5 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest';
-import { vi } from 'vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { KeyringError } from '@composio/cli-keyring';
+import * as keyringModule from '@composio/cli-keyring/effect';
+import { mock, vi } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { ConfigProvider, Deferred, Effect, Exit, Fiber, Layer } from 'effect';
@@ -9,10 +12,8 @@ import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { TriggerRealtimeSubscriptionError, TriggersRealtime } from 'src/services/triggers-realtime';
 
 // Exercise real user-context/config resolution without opening the OS credential store.
-vi.mock('@composio/cli-keyring/effect', async importOriginal => {
-  const actual = await importOriginal<typeof import('@composio/cli-keyring/effect')>();
-  const { Effect, Layer } = await import('effect');
-  const { KeyringError } = await import('@composio/cli-keyring');
+await mock.module('@composio/cli-keyring/effect', () => {
+  const actual = keyringModule;
   return {
     ...actual,
     KeyringLiveWithBackend: () =>
@@ -40,7 +41,7 @@ interface ConstructedPusher {
 
 // The realtime client, replaced by one that records how it was built and lets a test emit the
 // channel's events. Each `listenInProject` builds one client, so `reset` starts a fresh record.
-const pusher = vi.hoisted(() => {
+const pusher = (() => {
   const state = {
     constructed: undefined as unknown as Promise<ConstructedPusher>,
     announce: (_value: ConstructedPusher) => undefined as void,
@@ -55,9 +56,9 @@ const pusher = vi.hoisted(() => {
   };
   state.reset();
   return state;
-});
+})();
 
-vi.mock('pusher-js', () => {
+await mock.module('pusher-js', () => {
   class FakePusher {
     constructor(
       key: string,
@@ -128,7 +129,7 @@ describe('TriggersRealtime.listenInProject', () => {
   it.live(
     '[Given] a pending subscription [Then] onSubscribed waits for Pusher to confirm it',
     () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+      spyOnFetch().mockImplementation(async input =>
         Response.json(realtimeResponses[new URL(new Request(input).url).pathname])
       );
 
@@ -159,7 +160,7 @@ describe('TriggersRealtime.listenInProject', () => {
   it.live(
     '[Given] Pusher resubscribes after a reconnect [Then] the listener keeps handling events',
     () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+      spyOnFetch().mockImplementation(async input =>
         Response.json(realtimeResponses[new URL(new Request(input).url).pathname])
       );
 
@@ -195,7 +196,7 @@ describe('TriggersRealtime.listenInProject', () => {
   );
 
   it.live('[Given] Pusher rejects the subscription [Then] the listener fails', () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+    spyOnFetch().mockImplementation(async input =>
       Response.json(realtimeResponses[new URL(new Request(input).url).pathname])
     );
 
@@ -224,7 +225,7 @@ describe('TriggersRealtime.listenInProject', () => {
   });
 
   it.effect('sweeps expired chunks while no events arrive', () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+    spyOnFetch().mockImplementation(async input =>
       Response.json(realtimeResponses[new URL(new Request(input).url).pathname])
     );
 
@@ -272,7 +273,7 @@ describe('TriggersRealtime.listenInProject', () => {
       // `channel_data` only belongs to presence channels.
       '/api/v3.1/cli/realtime/auth': { auth: 'pk_test:signature', channel_data: '{"user_id":"1"}' },
     };
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    spyOnFetch().mockImplementation(async (input, init) => {
       const request = new Request(input, init);
       const path = new URL(request.url).pathname;
       const text = await request.text();

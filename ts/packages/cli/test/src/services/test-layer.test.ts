@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
+import { vi } from 'bun:test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect, Exit, Layer } from 'effect';
@@ -40,7 +42,7 @@ describe('TestLayer', () => {
 
   it.effect('serves account endpoints from the mock client without calling fetch', () =>
     Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const fetchSpy = spyOnFetch();
 
       const [sessionInfo, consumerProject] = yield* Effect.all([
         getSessionInfoByUserApiKey({ userApiKey: 'uak_test', orgId: 'org_selected' }),

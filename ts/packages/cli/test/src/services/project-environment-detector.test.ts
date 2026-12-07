@@ -1,7 +1,9 @@
+import assert from 'node:assert/strict';
+import { stubEnv } from 'test/__utils__/test-state';
 import path from 'node:path';
 import * as tempy from 'tempy';
-import { describe, expect, layer, assert } from '@effect/vitest';
-import { beforeEach, vi } from 'vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
+import { beforeEach } from 'bun:test';
 import { ConfigProvider, Effect, Layer, Result } from 'effect';
 import { liveEnvConfigProvider } from 'test/__utils__';
 import * as FileSystem from 'effect/FileSystem';
@@ -25,9 +27,9 @@ const writeFile = (fs: FileSystem.FileSystem, filePath: string, content: string)
   });
 
 describe('ProjectEnvironmentDetector', () => {
-  // `unstubEnvs` in the Vitest config restores the inherited value after each test.
+  // The Bun test preload restores the inherited value after each test.
   beforeEach(() => {
-    vi.stubEnv('npm_config_user_agent', undefined);
+    stubEnv('npm_config_user_agent', undefined);
   });
 
   describe('detectProjectEnvironment', () => {
@@ -337,7 +339,7 @@ describe('ProjectEnvironmentDetector', () => {
             const detector = yield* ProjectEnvironmentDetector;
             const cwd = tempy.temporaryDirectory();
 
-            vi.stubEnv('npm_config_user_agent', 'pnpm/9.15.0 npm/? node/v20.11.0');
+            stubEnv('npm_config_user_agent', 'pnpm/9.15.0 npm/? node/v20.11.0');
 
             const result = yield* detector.detectJsPackageManager(cwd);
             expect(result).toBe('pnpm');
@@ -351,7 +353,7 @@ describe('ProjectEnvironmentDetector', () => {
             const detector = yield* ProjectEnvironmentDetector;
             const cwd = tempy.temporaryDirectory();
 
-            vi.stubEnv('npm_config_user_agent', 'bun/1.1.0');
+            stubEnv('npm_config_user_agent', 'bun/1.1.0');
 
             const result = yield* detector.detectJsPackageManager(cwd);
             expect(result).toBe('bun');

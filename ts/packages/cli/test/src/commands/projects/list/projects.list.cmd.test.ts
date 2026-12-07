@@ -1,5 +1,5 @@
 import { ConfigProvider, Effect } from 'effect';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 import { makeOrgProject } from 'test/__utils__/models/account';
 import type { MockAccountRequest } from 'test/__utils__/services/test-layer';

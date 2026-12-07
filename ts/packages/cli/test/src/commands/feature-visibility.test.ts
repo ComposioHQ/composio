@@ -1,6 +1,6 @@
-import { layer } from '@effect/vitest';
+import { layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { buildRootCommand } from 'src/commands';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 

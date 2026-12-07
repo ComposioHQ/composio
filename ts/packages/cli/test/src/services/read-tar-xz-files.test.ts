@@ -1,8 +1,9 @@
+import { afterEach, describe, expect, it, mock, vi } from 'bun:test';
+import { stubValue } from 'test/__utils__/test-state';
 import { spawnSync } from 'node:child_process';
-import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readTarXzFiles } from 'src/services/read-tar-xz-files';
 
-vi.mock('xz-decompress', () => ({
+await mock.module('xz-decompress', () => ({
   XzReadableStream: class extends ReadableStream<Uint8Array> {
     constructor() {
       super({
@@ -30,8 +31,6 @@ const READ_ARCHIVE = `
 `;
 
 describe('readTarXzFiles', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
   it.each([
     ['invalid-upgrade.tar.xz', 'unexpected-root/composio'],
     ['invalid-upgrade-parent-path.tar.xz', `${ARCHIVE_ROOT}/../sibling`],
@@ -47,12 +46,21 @@ describe('readTarXzFiles', () => {
   });
 
   it('rejects decoded data one byte above 256 MiB before parsing the archive', async () => {
-    const Archive = vi.fn();
-    vi.stubGlobal('Bun', { Archive });
+    const parseArchive = vi.fn();
+    stubValue(
+      Bun,
+      'Archive',
+      class extends Bun.Archive {
+        constructor(...args: ConstructorParameters<typeof Bun.Archive>) {
+          super(...args);
+          parseArchive();
+        }
+      }
+    );
 
-    await expect(readTarXzFiles(new Uint8Array(), ARCHIVE_ROOT)).rejects.toThrow(
+    expect(readTarXzFiles(new Uint8Array(), ARCHIVE_ROOT)).rejects.toThrow(
       'Decompressed release archive exceeds 256 MiB'
     );
-    expect(Archive).not.toHaveBeenCalled();
+    expect(parseArchive).not.toHaveBeenCalled();
   });
 });

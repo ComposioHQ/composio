@@ -1,8 +1,10 @@
+import { stubValue } from 'test/__utils__/test-state';
 import path from 'node:path';
 import * as tempy from 'tempy';
 import fs from 'node:fs';
-import { describe, it, vi } from '@effect/vitest';
-import { assertEquals } from '@effect/vitest/utils';
+import { describe, it } from '@voila.dev/effect-bun-test';
+import { vi } from 'bun:test';
+import { assertEquals } from '@voila.dev/effect-bun-test/utils';
 import * as FileSystem from 'effect/FileSystem';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
@@ -46,7 +48,7 @@ describe('ComposioCliUserConfig', () => {
     const fakeExecPath = path.join(installDir, 'composio');
     fs.writeFileSync(fakeExecPath, 'fake binary');
     fs.writeFileSync(path.join(installDir, 'release-tag.txt'), '@composio/cli@1.2.4-beta.5\n');
-    const execPathSpy = vi.spyOn(process, 'execPath', 'get').mockReturnValue(fakeExecPath);
+    const restoreExecPath = stubValue(process, 'execPath', fakeExecPath);
     const map = new Map() satisfies Map<string, string>;
     const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
     const CliUserConfigTest = Layer.provideMerge(
@@ -60,7 +62,7 @@ describe('ComposioCliUserConfig', () => {
       assertEquals(config.isExperimentalFeatureEnabled('listen'), true);
     }).pipe(
       Effect.provide(CliUserConfigTest),
-      Effect.ensuring(Effect.sync(() => execPathSpy.mockRestore()))
+      Effect.ensuring(Effect.sync(() => restoreExecPath()))
     );
   });
 

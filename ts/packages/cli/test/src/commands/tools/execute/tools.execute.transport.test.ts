@@ -1,9 +1,10 @@
+import { spyOnFetch, routeHttpsThroughMockFetch } from 'test/__utils__/test-state';
+import { afterEach, beforeEach, mock, vi } from 'bun:test';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { describe, expect, it } from '@effect/vitest';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import {
   APIConnectionError,
   APIConnectionTimeoutError,
@@ -32,15 +33,14 @@ import {
 import { exitCodeOf } from 'test/__utils__/exit-code';
 import type { TestLiveInput } from 'test/__utils__/services/test-layer';
 
-vi.mock('node:dns/promises', () => ({
+beforeEach(routeHttpsThroughMockFetch);
+
+// Keep command output assertions independent of the CI runner's redaction setting.
+await mock.module('src/ui/redact', () => ({ redact: ({ value }: { value: string }) => value }));
+
+await mock.module('node:dns/promises', () => ({
   lookup: vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }]),
 }));
-
-// `src/ui/redact` reads `CI` once at import time; clear it before the imports
-// above run so both transports print the same unredacted values everywhere.
-vi.hoisted(() => {
-  delete process.env.CI;
-});
 
 const DEFAULT_DASHBOARD = 'https://dashboard.composio.dev';
 
@@ -595,7 +595,7 @@ describe('CLI: composio execute transport', () => {
       const events: Array<string> = [];
       const filename = 'composio-upload.txt';
       const originalFetch = globalThis.fetch;
-      vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      spyOnFetch().mockImplementation((input, init) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
         if (url === 'https://s3.test.composio.dev/upload') {
@@ -767,11 +767,13 @@ describe('CLI: composio execute transport', () => {
       expect(dashboardRun.output).toContain(walletExhausted.message);
       expect(dashboardRun.output).toContain('Error details');
       expect(dashboardRun.output).toContain(walletExhausted.suggested_fix);
-      expect(lastJson(dashboardRun.lines)).toMatchObject({
-        successful: false,
-        error: expect.stringContaining(walletExhausted.message),
-        slug: walletExhausted.slug,
-      });
+      expect<unknown>(lastJson(dashboardRun.lines)).toEqual(
+        expect.objectContaining({
+          successful: false,
+          error: expect.stringContaining(walletExhausted.message),
+          slug: walletExhausted.slug,
+        })
+      );
       expect(dashboardRun.lines).toEqual(backendRun.lines);
       expect(viaDashboard.dashboardRequests).toHaveLength(1);
     })
@@ -927,13 +929,17 @@ describe('CLI: composio execute transport', () => {
 
   it.effect('reports a Dashboard timeout once, saying the tool may still have run', () =>
     Effect.gen(function* () {
-      const world = makeWorld({ dashboard: () => new Promise<Response>(() => undefined) });
+      const requested = yield* Deferred.make<void>();
+      const world = makeWorld({
+        dashboard: () => {
+          Deferred.doneUnsafe(requested, Effect.void);
+          return new Promise<Response>(() => undefined);
+        },
+      });
 
       const fiber = yield* Effect.forkChild(world.run(EXECUTE_GMAIL));
       // Let the command reach the Dashboard call, then pass the deadline.
-      yield* Effect.promise(() =>
-        vi.waitFor(() => expect(world.dashboardRequests).toHaveLength(1))
-      );
+      yield* Deferred.await(requested);
       yield* TestClock.adjust('15 minutes');
       const { exit, output } = yield* Fiber.join(fiber);
 
