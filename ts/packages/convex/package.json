@@ -91,7 +91,7 @@
     "@types/node": "^26.6.6",
     "ai": "catalog:",
     "convex": "^1.51.0",
-    "convex-test": "^0.0.75",
+    "convex-test": "^0.0.76",
     "esbuild": "^0.28.2",
     "typescript": "catalog:",
     "vitest": "catalog:"
