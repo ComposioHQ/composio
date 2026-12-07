@@ -64,7 +64,7 @@ catalog:
   tsx: ^4.23.15
   typescript: ^7.0.2
   '@vitest/ui': ^5.1.0
-  vitest: ^5.1.0
+  vitest: ^5.1.2
   wrangler: ^4.169.1
   zod: ^4.6.7
   zod-to-json-schema: ^3.25.2
