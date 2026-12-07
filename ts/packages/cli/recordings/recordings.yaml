@@ -164,19 +164,17 @@ recordings:
       setup:
         - "source recordings/fixtures/wallet-exhausted-setup.sh"
       command: |-
-        composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -r .error
+        composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -er .action_url
         composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
         composio run 'const send = await proxy("slack"); await send("/api/test").catch(e => console.error(e.message))'
-        composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}' | jq -r .userActionRequired
+        composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}' | jq -er .action_url
       sleepAfterEnter: 4s
-      # The demo types long command lines and prints ~30 lines, so the shared 40ms/30fps would make
-      # the SVG mostly keystrokes (2.3MB): type faster and capture fewer frames.
       settings:
         TypingSpeed: 5ms
-        Framerate: 15
       # Without this, the next command is typed into the previous one's output.
       pauseBetweenCommands: 2s
-      height: 950
+      # Keep the parallel recovery in the text capture, which stops at the terminal row count.
+      height: 1100
 
     - name: list-toolkit-gmail
       description: List tools in a toolkit
