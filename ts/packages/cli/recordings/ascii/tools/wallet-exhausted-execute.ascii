@@ -74,7 +74,7 @@
 
 ────────────────────────────────────────────────────────────────────────────────
 > # Recover from an exhausted wallet during execute
-> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -er .action_ur
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -er .action_url
 
 
 

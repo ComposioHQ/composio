@@ -48,8 +48,33 @@
 
 
 ────────────────────────────────────────────────────────────────────────────────
-> # Receive the wallet recovery error from run's execute helpe
+> # Receive the wallet recovery error from run's execute helper
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Receive the wallet recovery error from run's execute helper
+> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))
 
 
 
@@ -125,32 +150,7 @@
 ────────────────────────────────────────────────────────────────────────────────
 > # Receive the wallet recovery error from run's execute helper
 > composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-────────────────────────────────────────────────────────────────────────────────
-> # Receive the wallet recovery error from run's execute helper
-> composio run 'execute("SLACK_SEND_MESSAGE", {channel:"general",text:"hello"}).catch(e => console.error(e.message))'
-RUN_LOG_FILE=/tmp/composio-run-artifacts-xYlRpR/run.log
+RUN_LOG_FILE=/tmp/composio-run-artifacts-NkKpND/run.log
 Wallet balance is exhausted. Add credits to resume Instant tool calls.
 Add credits to the wallet of the "Acme E2E" workspace, then retry.
 Open: https://dashboard.composio.dev/Acme%20E2E/~/connect/team/budget?add-funds=true
