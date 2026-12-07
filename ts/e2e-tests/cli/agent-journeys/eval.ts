@@ -40,6 +40,7 @@ import { anthropicAdapter } from './src/anthropic-adapter';
 import {
   AGENTS,
   ARMS,
+  assertJourneyDataClean,
   fingerprint,
   previousRuns,
   readBatch,
@@ -118,7 +119,11 @@ if (command === 'keep') {
   // The records and the summary, not the logs: they are large and hold every command's output.
   for (const name of ['batch.json', 'runs.jsonl', 'summary.md']) {
     const text = readFileSync(join(source, name), 'utf8');
-    if (/sk-ant-|sk-journey-/.test(text)) fail(`${name} holds a key or a proxy token; not kept.`);
+    try {
+      assertJourneyDataClean(text, { source: name });
+    } catch {
+      fail(`${name} holds a credential or unexpected personal data; not kept.`);
+    }
     writeFileSync(join(target, name), text);
   }
   console.log(`kept      ${relative(process.cwd(), target)}`);
@@ -309,12 +314,13 @@ process.on('SIGINT', () => {
   console.log('\ninterrupted: finishing the runs in flight, starting no more');
 });
 
-/** Nothing that could carry a credential is written. */
+/** The one-off proxy token is replaceable; anything else unexpected refuses the write. */
 const redact = (text: string): string => {
   const cleaned = text.replaceAll(proxy.token, '<proxy-token>');
-  if (cleaned.includes(apiKey!) || /sk-ant-/.test(cleaned)) {
-    throw new Error('Refusing to write a log that contains an API key.');
-  }
+  assertJourneyDataClean(cleaned, {
+    credentials: [{ name: 'ANTHROPIC_API_KEY', value: apiKey! }],
+    source: 'eval log',
+  });
   return cleaned;
 };
 

@@ -24,6 +24,7 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { startRecording, type RecordingSummary } from '../../first-task/src/llm/aimock';
 import { adapterFor } from './src/adapters';
+import { assertJourneyDataClean } from './src/batch';
 import { fixturePath, HAND_AUTHORED, type Provider } from './src/fixtures';
 import { journeyById, JOURNEYS, type Journey } from './src/journeys';
 import { runJourney } from './src/run-journey';
@@ -131,20 +132,15 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
         2
       );
 
-      // Keep the journey guard in front of both persistent outputs as well as the recorder's
-      // own scan: nothing that could carry a credential is kept, whatever was captured.
-      const leaks = [fixtureFile, transcriptFile].flatMap(text => [
-        ...(options.apiKey && text.includes(options.apiKey) ? ['the API key'] : []),
-        // A provider key by its prefix, or a credential header recorded as a JSON key.
-        ...(/sk-ant-|sk-proj-|"(?:x-api-key|authorization)"\s*:/i.test(text)
-          ? ['a credential marker']
-          : []),
-      ]);
-      if (leaks.length > 0) {
-        throw new Error(
-          `Refusing to write: the recording contains ${[...new Set(leaks)].join(' and ')}.`
-        );
-      }
+      // Keep the shared scanner in front of both persistent outputs as well as the recorder's
+      // own guard. Do not scrub or re-serialize here: clean fixtures and transcripts retain
+      // their exact bytes, while an unexpected credential or identity rejects the recording.
+      const credentials =
+        options.apiKey === undefined
+          ? []
+          : [{ name: UPSTREAMS[provider].keyVariable, value: options.apiKey }];
+      assertJourneyDataClean(fixtureFile, { credentials, source: 'fixture' });
+      assertJourneyDataClean(transcriptFile, { credentials, source: 'transcript' });
 
       const stem = `${journey.id}.${provider}.${model}`;
       const transcriptPath = join(outDirectory, `${stem}.json`);

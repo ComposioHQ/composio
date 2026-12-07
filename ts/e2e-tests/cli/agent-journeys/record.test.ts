@@ -2,9 +2,10 @@
  * The journey recorder's real record/promote/replay path, with only the provider replaced by a
  * loopback stand-in. No paid API is called and the replay still has to consume every turn once.
  */
+import { DEVELOPER_PROJECT, MEMBER, ORG } from '@e2e-tests/cli-fake-backend';
 import { afterEach, describe, expect, it } from 'bun:test';
 import { Effect } from 'effect';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { replayProblems, startReplay } from '../../first-task/src/llm/aimock';
@@ -65,7 +66,7 @@ const textAnswer = (request: StubRequest, text: string): Response =>
   completion(request, { role: 'assistant', content: text, refusal: null }, 'stop');
 
 /** A provider-shaped tool call first and a final answer once its tool result comes back. */
-const commandThenAnswer = (request: StubRequest): Response => {
+const commandThenAnswer = (request: StubRequest, command = COMMAND): Response => {
   if (request.path !== '/v1/chat/completions') {
     return json({ error: { message: `unexpected path ${request.path}` } }, 404);
   }
@@ -83,7 +84,7 @@ const commandThenAnswer = (request: StubRequest): Response => {
           id: 'call_loopback_shell',
           type: 'function',
           index: 0,
-          function: { name: 'shell', arguments: JSON.stringify({ command: COMMAND }) },
+          function: { name: 'shell', arguments: JSON.stringify({ command }) },
         },
       ],
     },
@@ -112,7 +113,7 @@ describe('journey recording', () => {
   it(
     'promotes a passing loopback recording and strictly replays the promoted fixture',
     async () => {
-      stub = startStub(commandThenAnswer);
+      stub = startStub(request => commandThenAnswer(request));
       const directory = temporaryDirectory();
       const target = join(directory, `${journey.id}.openai.${MODEL}.json`);
       writeFileSync(target, 'old fixture that a passing run must replace\n');
@@ -216,6 +217,75 @@ describe('journey recording', () => {
       });
       // The only new persistent output is the transcript; the temporary recording is gone.
       expect(readdirSync(directory).sort()).toEqual([basename(target), 'transcripts'].sort());
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    'rejects a credential in the transcript without writing it or exposing its value',
+    async () => {
+      const credential = 'sk-ant-' + 'loopbackCredential123';
+      // The cassette sees only the shell fragments; the complete key appears in command output.
+      stub = startStub(request =>
+        commandThenAnswer(request, `printf '%s%s\\n' 'sk-' 'ant-loopbackCredential123'`)
+      );
+      const directory = temporaryDirectory();
+      const target = join(directory, `${journey.id}.openai.${MODEL}.json`);
+      const existing = '{"fixture":"keep-me"}\n';
+      writeFileSync(target, existing);
+      const transcriptDirectory = join(directory, 'transcripts');
+
+      const error = await recordJourney({
+        journey,
+        provider: 'openai',
+        model: MODEL,
+        set: 'loopback-test',
+        apiKey: REAL_KEY,
+        upstream: stub.url,
+        fixtureTarget: target,
+        transcriptDirectory,
+      }).then(
+        () => null,
+        cause => cause as Error
+      );
+
+      expect(error).toBeInstanceOf(Error);
+      expect(error?.message).toContain('anthropic-key at transcript:');
+      expect(error?.message).not.toContain(credential);
+      expect(existsSync(join(transcriptDirectory, `${journey.id}.openai.${MODEL}.json`))).toBe(
+        false
+      );
+      expect(readFileSync(target, 'utf8')).toBe(existing);
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    'writes the explicitly allowed seeded identities without redacting them',
+    async () => {
+      const fakeValues = [
+        MEMBER.email,
+        ORG.id,
+        ORG.name,
+        DEVELOPER_PROJECT.apiKey,
+        '/home/journey',
+        'a@b.com',
+      ];
+      stub = startStub(request => textAnswer(request, fakeValues.join(' ')));
+      const directory = temporaryDirectory();
+
+      const recording = await recordJourney({
+        journey,
+        provider: 'openai',
+        model: MODEL,
+        set: 'loopback-test',
+        apiKey: REAL_KEY,
+        upstream: stub.url,
+        transcriptDirectory: join(directory, 'transcripts'),
+      });
+
+      const transcript = readFileSync(recording.transcriptPath, 'utf8');
+      for (const value of fakeValues) expect(transcript).toContain(value);
     },
     TIMEOUT_MS
   );

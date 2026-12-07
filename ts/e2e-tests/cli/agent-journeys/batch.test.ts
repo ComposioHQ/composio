@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  assertJourneyDataClean,
   fingerprint,
   renderComparison,
   summarize,
@@ -40,6 +41,40 @@ const info = (fields: Partial<BatchInfo> = {}): BatchInfo => ({
   cliSha256: 'cli-a',
   maxCostUsd: 1,
   ...fields,
+});
+
+describe('journey persistence scanning', () => {
+  it('rejects credentials, credential headers and unexpected personal data without quoting them', () => {
+    const apiKey = 'loopback-real-key-that-must-not-be-written';
+    const providerKey = 'sk-proj-' + 'loopbackCredential123';
+    const headerValue = 'loopback-header-credential';
+    const email = 'unexpected.person@example.org';
+    const cases = [
+      {
+        text: `provider key: ${apiKey}`,
+        secret: apiKey,
+        options: { credentials: [{ name: 'TEST_PROVIDER_API_KEY', value: apiKey }] },
+      },
+      { text: `provider key: ${providerKey}`, secret: providerKey },
+      {
+        text: JSON.stringify({ 'x-api-key': headerValue }),
+        secret: headerValue,
+      },
+      { text: `contact ${email}`, secret: email },
+    ];
+
+    for (const { text, secret, options } of cases) {
+      let error: Error | null = null;
+      try {
+        assertJourneyDataClean(text, options);
+      } catch (cause) {
+        error = cause as Error;
+      }
+      expect(error).toBeInstanceOf(Error);
+      expect(error?.message).toContain('Refusing to write');
+      expect(error?.message).not.toContain(secret);
+    }
+  });
 });
 
 describe('summarize', () => {

@@ -6,11 +6,79 @@
  * measured, `runs.jsonl` has one line per run, `logs/` the full transcripts.
  */
 
+import {
+  CONSUMER_PROJECT,
+  DEVELOPER_PROJECT,
+  MEMBER,
+  ORG,
+  OTHER_DEVELOPER_PROJECT,
+  OTHER_ORG,
+} from '@e2e-tests/cli-fake-backend';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { z } from 'zod';
+import {
+  credentialsFromEnv,
+  scanFindings,
+  type EnvCredential,
+  type ScanFinding,
+} from '../../../first-task/src/scan/index';
 import { passAtK, passHatK, wilson } from './metrics';
+
+/**
+ * Seeded values and documentation placeholders that are not a recording account's data. This is
+ * deliberately exact: a different email, org, key or home directory remains a finding.
+ */
+const PERSISTENCE_ALLOW: ReadonlyArray<string> = [
+  '<proxy-token>',
+  '/home/journey',
+  'a@b.com',
+  MEMBER.email,
+  MEMBER.id,
+  ...[ORG, OTHER_ORG].flatMap(org => [org.id, org.name]),
+  ...[CONSUMER_PROJECT, DEVELOPER_PROJECT, OTHER_DEVELOPER_PROJECT].flatMap(project => [
+    project.uuid,
+    project.nanoId,
+    project.name,
+    project.apiKey,
+  ]),
+];
+
+export interface JourneyPersistenceScanOptions {
+  /** Credentials held by this run, in addition to any credentials in the environment. */
+  readonly credentials?: ReadonlyArray<EnvCredential>;
+  /** A fixed label such as `fixture` or `transcript`, never content from the run. */
+  readonly source?: string;
+}
+
+/** Credential and personal-data findings, without the matched values. */
+export const journeyDataFindings = (
+  text: string,
+  options: JourneyPersistenceScanOptions = {}
+): ReadonlyArray<ScanFinding> =>
+  scanFindings(text, {
+    credentials: [...credentialsFromEnv(process.env), ...(options.credentials ?? [])],
+    allow: PERSISTENCE_ALLOW,
+    ...(options.source === undefined ? {} : { source: options.source }),
+  });
+
+/** Reject rather than rewrite an unexpected value; the error names rules and locations only. */
+export const assertJourneyDataClean = (
+  text: string,
+  options: JourneyPersistenceScanOptions = {}
+): void => {
+  const findings = journeyDataFindings(text, options);
+  if (findings.length === 0) return;
+  const details = findings
+    .slice(0, 3)
+    .map(
+      finding =>
+        `${finding.rule}${finding.source === null ? '' : ` at ${finding.source}:${finding.line}:${finding.column}`}`
+    )
+    .join('; ');
+  throw new Error(`Refusing to write: credential or personal data detected (${details}).`);
+};
 
 export const ARMS = ['skill', 'no-skill'] as const;
 export type Arm = (typeof ARMS)[number];
