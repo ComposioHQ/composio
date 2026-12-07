@@ -19,6 +19,7 @@ and the commands. Run every command on this page from `ts/e2e-tests/first-task`.
   - [After a grader change](#after-a-grader-change)
 - [How the graders work](#how-the-graders-work)
   - [Judge calibration](#judge-calibration)
+  - [Audit the migration judge on frozen traces](#audit-the-migration-judge-on-frozen-traces)
 - [Blocked reasons](#blocked-reasons)
 - [CI workflows](#ci-workflows)
   - [Schedules this suite consolidates](#schedules-this-suite-consolidates)
@@ -471,6 +472,33 @@ Rerun the calibration when you change the judge model in the config, a rubric, o
 prompt. When you change what a rubric asks, raise its `revision`. The new revision changes the
 source hash of every case that uses the rubric, so their bundles become stale and need a new
 recording.
+
+### Audit the migration judge on frozen traces
+
+Run the audit from `ts/e2e-tests/first-task`. The plan selects seven committed recordings per
+SDK entry point and includes the committed host recordings for the shared migration task.
+The live audit runs the current grader and the trace judge twice each on the sanitized traces.
+It uses the suite's per-cell budget for the whole comparison. It calls only the judge provider.
+
+```bash
+bun --no-env-file src/judge/run-trace-audit.ts
+keyshroud run --only ANTHROPIC_API_KEY -- bun --no-env-file src/judge/run-trace-audit.ts --live
+```
+
+`results/trace-audit/summary.md` gives judge input tokens, estimated cost, and repeat agreement.
+It reports grounded completion and retrieval of both sources through Composio separately.
+These verdicts are a diagnostic alongside the replay gate. The audit preserves event order,
+marks shortened fields, and verifies quoted evidence against the exact visible text.
+
+Give `review-priority.json` to a reviewer before sharing the scores. It contains disagreements,
+abstentions, and a few agreement controls with their full recorded evidence. In a copy of that
+file, set `label` to `pass`, `fail`, or `insufficient-evidence` and add a `reason`. Leave
+unreviewed labels as `null`. Assess both turns, using the tool records to check what the
+answer claims, regardless of which route found the evidence. Generate the comparison offline.
+
+```bash
+bun --no-env-file src/judge/run-trace-audit.ts --report /path/to/completed-review.json
+```
 
 ## Blocked reasons
 
