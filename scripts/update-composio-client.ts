@@ -12,7 +12,7 @@ export const paths = [
   'python/setup.py',
   'uv.lock',
   '.changeset/composio-client-update.md',
-  'ts/packages/cli/CHANGELOG.md',
+  '.changeset/cli-composio-client-update.md',
 ] as const;
 
 // The pattern admits only X.Y.Z; semver round-trips it, so whitespace and
@@ -158,20 +158,10 @@ export function planUpdates(
       `$1${target}$3`
     );
     releases.push("'@composio/core': patch");
-    const changelog = required(files, 'ts/packages/cli/CHANGELOG.md');
-    const header = '# @composio/cli\n\n## Unreleased\n';
-    const marker = '### Patch Changes\n';
-    if (!changelog.startsWith(header)) {
-      throw new Error('CLI changelog is missing its Unreleased section');
-    }
-    const nextRelease = changelog.indexOf('\n## ', header.length);
-    const end = nextRelease === -1 ? changelog.length : nextRelease;
-    const unreleased = changelog.slice(header.length, end);
-    const note = `- Update @composio/client to ${target} to include the latest API changes.\n`;
-    const updated = unreleased.includes(marker)
-      ? unreleased.replace(marker, `${marker}\n${note}`)
-      : `\n${marker}\n${note}${unreleased}`;
-    changed['ts/packages/cli/CHANGELOG.md'] = `${header}${updated}${changelog.slice(end)}`;
+    // The CLI ships the shared catalog's client too. Its note is a separate changeset because SDK
+    // releases leave CLI notes pending; a newer client update replaces an unreleased one.
+    changed['.changeset/cli-composio-client-update.md'] =
+      `---\n'@composio/cli': patch\n---\n\nUpdate @composio/client to ${target} to include the latest API changes.\n`;
   }
   if (current[1] !== target) {
     releases.push("'@composio/python-sdk': patch");
@@ -407,7 +397,7 @@ export const prepare = (
     yield* checked(() => verifyReleases(version, npmExact, pypiExact));
     const files = Object.fromEntries(
       yield* Effect.all(
-        [...pinPaths, 'ts/packages/cli/CHANGELOG.md'].map(path =>
+        pinPaths.map(path =>
           Effect.gen(function* () {
             return [path, yield* read(resolve(root, path))];
           })

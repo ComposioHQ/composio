@@ -93,7 +93,7 @@ The last job of each stage shows the outcome on the request issue, including fai
 
 ## Canaries
 
-`sdk.release.canary.yml` runs on every push to `next` that changes `ts/packages` (except the CLI), `python`, `.changeset` or `scripts/sdk-release`. Nobody requests or approves it. The review of the merged PR is the review.
+`sdk.release.canary.yml` runs on every push to `next` that changes `ts/packages` (except the CLI), `python`, `.changeset` (except CLI notes) or `scripts/sdk-release`. Nobody requests or approves it. The review of the merged PR is the review.
 
 1. A build job with no credentials plans the canary versions in its checkout, builds the npm tarballs and the `composio` wheel and sdist, and installs them in a clean project like a user would. It commits nothing.
 2. The npm job publishes the tarballs with provenance under `canary` through the `npm-canary` environment. It checks that provenance names `sdk.release.canary.yml` on `refs/heads/next`, and fails if `latest` or `beta` moved.
@@ -164,7 +164,9 @@ One changeset can cover both languages:
 Describe the public behavior and any migration steps.
 ```
 
-Put prose types such as `Array<Tool>` in code spans because summaries become MDX. Docs-only, tests-only, internal tooling, and CLI-only changes need no SDK note. If a source change doesn't affect public behavior, add `<!-- sdk-release-note-exempt: explain why public SDK behavior is unchanged -->` (at least 20 characters in the reason) to the PR description.
+A CLI change gets its own changeset that targets only `@composio/cli`, in a file named `.changeset/cli-*.md`. SDK releases leave it pending; see [Release CLI binaries](#release-cli-binaries).
+
+Put prose types such as `Array<Tool>` in code spans because summaries become MDX. Docs-only, tests-only, and internal tooling changes need no note. If a source change doesn't affect public behavior, add `<!-- sdk-release-note-exempt: explain why public SDK behavior is unchanged -->` (at least 20 characters in the reason) to the PR description.
 
 ## Documentation
 
@@ -255,5 +257,6 @@ dispatch authorizes publication, with no separate approver or release credential
    `cli.changelog.yml` on `next`.
 5. After the bot PR merges and deploys, verify the entry on the docs site.
 
-`@composio/cli` stays excluded from Changesets. Add CLI release notes under
-`## Unreleased` in `ts/packages/cli/CHANGELOG.md`.
+CLI release notes are `.changeset/cli-*.md` changesets that target only
+`@composio/cli`. The changelog PR files the ones a stable release shipped under its
+version and deletes them. Never edit `ts/packages/cli/CHANGELOG.md` by hand.

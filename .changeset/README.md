@@ -1,14 +1,33 @@
-# SDK release notes
+# Release notes
 
-Include a Changeset when a PR changes published SDK behavior. Use `pnpm changeset`
+Include a Changeset when a PR changes published SDK or CLI behavior. Use `pnpm changeset`
 and select each affected TypeScript package or `@composio/python-sdk` for Python.
 One note can cover both SDKs. Recommend `patch`, `minor`, or `major` and describe the
 user-visible change. Python core and all supported providers release together.
 The private Python marker is versioned by Changesets and never published to npm.
-The CLI uses its own release process and must not appear in SDK Changesets.
 
-Docs, tests, internal tooling and CLI-only changes need no SDK note. If a change
-under SDK source has no public effect, explain it in the PR description:
+## CLI notes
+
+The CLI ships as GitHub Release binaries, not through SDK releases. A CLI note targets
+only `@composio/cli`, and its file name starts with `cli-`:
+
+```md
+---
+'@composio/cli': patch
+---
+
+`composio execute` accepts `--account instant_account`.
+```
+
+SDK releases and canaries leave CLI notes pending, and the CLI version comes from its
+release tags, not from this note. After a stable CLI release, the changelog PR files the
+notes it shipped under that version in `ts/packages/cli/CHANGELOG.md` and the docs
+changelog, then deletes them.
+
+## Exemptions
+
+Docs, tests and internal tooling need no note. If a change under SDK or CLI source has
+no public effect, explain it in the PR description:
 
 ```html
 <!-- sdk-release-note-exempt: Explain why this change has no published behavior. -->

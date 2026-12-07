@@ -9,6 +9,9 @@ import readChangesets from '@changesets/read';
 
 const scriptPath = fileURLToPath(import.meta.url);
 const repositoryRoot = resolve(dirname(scriptPath), '../..');
+/** The CLI ships as GitHub Release binaries. Its notes are changesets that only the CLI changelog consumes. */
+export const CLI_PACKAGE = '@composio/cli';
+export const CLI_CHANGESET_PREFIX = 'cli-';
 
 export function findIgnoredChangesetReleases(changesetStatus, ignoredPackages) {
   const ignored = new Set(ignoredPackages);
@@ -18,6 +21,22 @@ export function findIgnoredChangesetReleases(changesetStatus, ignoredPackages) {
       .filter(release => ignored.has(release.name))
       .map(release => ({ changeset: changeset.id, package: release.name }))
   );
+}
+
+/**
+ * A CLI note must target only the CLI, so SDK releases can leave it pending, and its file must
+ * start with `cli-`, so SDK canary path filters can skip it.
+ */
+export function invalidCliChangesets(changesets) {
+  return changesets.flatMap(note => {
+    const names = (note.releases ?? []).map(release => release.name);
+    if (!names.includes(CLI_PACKAGE)) return [];
+    if (names.some(name => name !== CLI_PACKAGE))
+      return [`- ${note.id}: split it into an SDK changeset and a CLI changeset`];
+    if (!note.id.startsWith(CLI_CHANGESET_PREFIX))
+      return [`- ${note.id}: rename it to .changeset/${CLI_CHANGESET_PREFIX}${note.id}.md`];
+    return [];
+  });
 }
 
 export function missingReleaseNotes(changedPaths, changesets, packages, exemption = '') {
@@ -38,8 +57,7 @@ export function missingReleaseNotes(changedPaths, changesets, packages, exemptio
       required.add('@composio/python-sdk');
     for (const pkg of packages) {
       if (
-        !pkg.private &&
-        pkg.name !== '@composio/cli' &&
+        (!pkg.private || pkg.name === CLI_PACKAGE) &&
         path.startsWith(`${pkg.directory}/`) &&
         /\.(?:ts|tsx|js|mjs|json)$/.test(path)
       )
@@ -89,7 +107,7 @@ export async function validateChangesets(
     );
     if (missing.length)
       throw new Error(
-        `SDK behavior changes require release notes for: ${missing.join(', ')}. Add a Changeset or explain the public-behavior exemption in the PR description.`
+        `Published behavior changes require release notes for: ${missing.join(', ')}. Add a Changeset or explain the public-behavior exemption in the PR description.`
       );
   }
   const violations = findIgnoredChangesetReleases({ changesets }, config.ignore ?? []);
@@ -108,6 +126,16 @@ export async function validateChangesets(
         '`changeset version` emits no commit. The release job then fails while trying to',
         'open a pull request with no commits. Remove the changeset, or remove the package',
         'from the ignore list when intentionally restoring its Changesets release flow.',
+      ].join('\n')
+    );
+  }
+
+  const invalidCli = invalidCliChangesets(changesets);
+  if (invalidCli.length > 0) {
+    throw new Error(
+      [
+        `Changesets that target ${CLI_PACKAGE} must target only it and be named ${CLI_CHANGESET_PREFIX}*.md.`,
+        ...invalidCli,
       ].join('\n')
     );
   }
