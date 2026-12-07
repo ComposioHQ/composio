@@ -1,5 +1,5 @@
 import { Effect } from 'effect';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 
 describe('CLI: composio dev projects switch', () => {

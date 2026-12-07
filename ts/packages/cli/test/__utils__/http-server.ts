@@ -78,7 +78,7 @@ export const startTestHttpServer = (handler: (req: IncomingMessage, res: ServerR
 
 /**
  * Effect variant of {@link withHttpServer}: the server lifecycle comes from
- * {@link startTestHttpServer} so `use` can be an Effect run by @effect/vitest.
+ * {@link startTestHttpServer} so `use` can be an Effect run by the Bun test adapter.
  */
 export function withHttpServerEffect<A, E, R>(
   handler: (req: IncomingMessage, res: ServerResponse) => void,

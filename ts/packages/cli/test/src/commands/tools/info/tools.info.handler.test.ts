@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Layer, Option } from 'effect';
 import { isUsageFailure } from 'src/commands/errors';
 import { runToolsInfo } from 'src/commands/tools/info/tools.info.handler';

@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, DateTime, Effect } from 'effect';
 import { cli, TestLive, MockConsole } from 'test/__utils__';
 import { exitCodeOf } from 'test/__utils__/exit-code';

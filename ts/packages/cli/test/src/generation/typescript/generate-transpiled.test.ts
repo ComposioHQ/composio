@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect } from 'effect';
 import { createToolkitIndex } from 'src/generation/create-toolkit-index';

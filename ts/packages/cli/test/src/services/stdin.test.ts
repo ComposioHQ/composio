@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'bun:test';
 import { PassThrough } from 'node:stream';
 import { readStdinToEnd } from 'src/services/stdin';
 
@@ -8,7 +8,7 @@ const SILENCE_TIMEOUT_MS = 1000;
 const PENDING = Symbol('pending');
 
 const settledValue = async (read: Promise<string | undefined>) => {
-  await vi.advanceTimersByTimeAsync(0);
+  await new Promise<void>(resolve => process.nextTick(resolve));
   return Promise.race([read, Promise.resolve(PENDING)]);
 };
 
@@ -25,10 +25,10 @@ describe('readStdinToEnd', () => {
     const input = new PassThrough();
     const read = readStdinToEnd(input, SILENCE_TIMEOUT_MS);
 
-    await vi.advanceTimersByTimeAsync(SILENCE_TIMEOUT_MS - 1);
+    vi.advanceTimersByTime(SILENCE_TIMEOUT_MS - 1);
     expect(await settledValue(read)).toBe(PENDING);
 
-    await vi.advanceTimersByTimeAsync(1);
+    vi.advanceTimersByTime(1);
     expect(await settledValue(read)).toBeUndefined();
     expect(input.listenerCount('data')).toBe(0);
     expect(input.isPaused()).toBe(true);
@@ -47,7 +47,7 @@ describe('readStdinToEnd', () => {
     const read = readStdinToEnd(input, SILENCE_TIMEOUT_MS);
     input.write('{"owner":');
 
-    await vi.advanceTimersByTimeAsync(SILENCE_TIMEOUT_MS * 3);
+    vi.advanceTimersByTime(SILENCE_TIMEOUT_MS * 3);
     expect(await settledValue(read)).toBe(PENDING);
 
     input.end('"composio"}');
@@ -58,7 +58,7 @@ describe('readStdinToEnd', () => {
     const input = new PassThrough();
     const read = readStdinToEnd(input, SILENCE_TIMEOUT_MS);
 
-    await vi.advanceTimersByTimeAsync(SILENCE_TIMEOUT_MS);
+    vi.advanceTimersByTime(SILENCE_TIMEOUT_MS);
     input.end('{"owner":"x"}');
 
     expect(await settledValue(read)).toBeUndefined();
@@ -69,7 +69,7 @@ describe('readStdinToEnd', () => {
     const input = new PassThrough();
     const read = readStdinToEnd(input);
 
-    await vi.advanceTimersByTimeAsync(SILENCE_TIMEOUT_MS * 60);
+    vi.advanceTimersByTime(SILENCE_TIMEOUT_MS * 60);
     expect(await settledValue(read)).toBe(PENDING);
 
     input.end('late');

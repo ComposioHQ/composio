@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { dashboardConnectUrl } from 'src/commands/connected-accounts/link/connected-accounts.link.format';
 
 // The dashboard URL is built from user-controlled segments (the org name comes from the

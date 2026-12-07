@@ -1,5 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
-import { afterEach, vi } from 'vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { APIError } from '@composio/client/effect';
 import { ConfigProvider, Effect, Exit, Schema } from 'effect';
 import type { MockAccountRequest } from 'test/__utils__/layers/accounts';
@@ -46,10 +45,6 @@ const runProxy = (input: Partial<TestLiveInput>) =>
   );
 
 describe('CLI: composio proxy after an empty-wallet refusal', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect('[Given] Composio refuses the call [Then] it gives the workspace wallet link', () =>
     Effect.gen(function* () {
       const requests: Array<MockAccountRequest> = [];

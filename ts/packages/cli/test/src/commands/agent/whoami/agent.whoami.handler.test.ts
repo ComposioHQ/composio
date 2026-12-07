@@ -1,6 +1,6 @@
-import { describe, expect, it } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
-import { afterEach, vi } from 'vitest';
 import { runAgentWhoami } from 'src/commands/agent/whoami/agent.whoami.handler';
 import { readStoredAgentIdentity, writeStoredAgentIdentity } from 'src/services/agents';
 import { MockConsole } from 'test/__utils__';
@@ -11,25 +11,20 @@ import { exitCodeOf } from 'test/__utils__/exit-code';
 const decoration = Effect.map(MockConsole.getLines({ stripAnsi: true }), lines => lines.join('\n'));
 
 describe('runAgentWhoami', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect(
     '[Given] a stored agent key [Then] refreshes and saves the identity, and prints its summary',
     () => {
       const { layer, outputs } = AgentHandlerTest();
       return Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity({ status: 'PENDING', composio: {} }));
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockImplementation(async () =>
-            agentsJsonResponse(makeAgentIdentity({ claimed_by: 'owner@example.com' }))
-          );
+        const fetchSpy = spyOnFetch().mockImplementation(async () =>
+          agentsJsonResponse(makeAgentIdentity({ claimed_by: 'owner@example.com' }))
+        );
 
         yield* runAgentWhoami();
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           'https://agents.composio.dev/api/whoami',
           expect.objectContaining({
             method: 'GET',
@@ -73,9 +68,7 @@ describe('runAgentWhoami', () => {
     const { layer } = AgentHandlerTest();
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-        agentsJsonResponse({ status: 'pending' })
-      );
+      spyOnFetch().mockImplementation(async () => agentsJsonResponse({ status: 'pending' }));
 
       yield* runAgentWhoami();
 
@@ -100,7 +93,7 @@ describe('runAgentWhoami', () => {
     const { layer } = AgentHandlerTest();
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => agentsJsonResponse({}, 503));
+      spyOnFetch().mockImplementation(async () => agentsJsonResponse({}, 503));
 
       const exit = yield* Effect.exit(runAgentWhoami());
 
@@ -137,7 +130,7 @@ describe('runAgentWhoami', () => {
       const { layer, outputs } = AgentHandlerTest({ apiKey });
       return Effect.gen(function* () {
         yield* Effect.forEach(Option.toArray(stored), writeStoredAgentIdentity);
-        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        const fetchSpy = spyOnFetch();
 
         const exit = yield* Effect.exit(runAgentWhoami());
 
@@ -157,7 +150,7 @@ describe('runAgentWhoami', () => {
       const { layer, outputs } = AgentHandlerTest();
       return Effect.gen(function* () {
         const original = yield* writeStoredAgentIdentity(makeAgentIdentity());
-        vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        spyOnFetch().mockImplementation(async () =>
           agentsJsonResponse({ message: 'Invalid agent key' }, 401)
         );
 

@@ -1,9 +1,10 @@
+import { spyOnFetch, routeHttpsThroughMockFetch } from 'test/__utils__/test-state';
+import { beforeEach, vi } from 'bun:test';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { describe, expect, it, layer } from '@effect/vitest';
-import { vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { Config, ConfigProvider, DateTime, Effect, Exit, Option, Schema } from 'effect';
 import { APIConnectionError, BadRequestError } from '@composio/client/effect';
 import { ComposioNoActiveConnectionError } from 'src/services/composio-error-overrides';
@@ -20,6 +21,7 @@ import * as toolPermissions from 'src/services/tool-permissions';
 import * as redactModule from 'src/ui/redact';
 import { cli, TestLive, MockConsole } from 'test/__utils__';
 import { liveEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
+import { mockPublicDnsLookup, mockRedactPassthrough } from 'test/__utils__/module-mocks';
 import type { TestLiveInput } from 'test/__utils__/services/test-layer';
 import { parseParallelExecuteArgs } from 'src/commands/tools/execute/tools.execute.parallel-argv';
 import { ComposioCliUserConfig } from 'src/services/cli-user-config';
@@ -27,17 +29,10 @@ import type { ToolkitDetailed } from 'src/models/toolkits';
 import { makeToolkitFixture } from 'test/__utils__/models/toolkits';
 import { redirectedTerminalUI } from 'test/__utils__/services/redirected-terminal-ui';
 
-vi.mock('node:dns/promises', () => ({
-  lookup: vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }]),
-}));
+beforeEach(routeHttpsThroughMockFetch);
 
-// Disable CI redaction so tests see raw values. `src/ui/redact` reads `CI` once
-// at import time, so the variable has to be gone before the imports above run —
-// `vi.hoisted` executes ahead of them. The explicit CI-redaction test overrides
-// via `vi.spyOn` and is unaffected.
-vi.hoisted(() => {
-  delete process.env.CI;
-});
+await mockRedactPassthrough();
+await mockPublicDnsLookup();
 
 const testConfigProvider = ConfigProvider.fromEnv({
   env: { COMPOSIO_USER_API_KEY: 'test_api_key' },
@@ -110,10 +105,12 @@ const largeOutputConfigProvider = ConfigProvider.fromEnvRecord({
 }).pipe(ConfigProvider.orElse(testArtifactConfigProvider));
 
 const expectInvalidValueMessage = (failure: unknown, message: string) =>
-  expect(failure).toMatchObject({
-    _tag: 'commands/CommandInputError',
-    message: expect.stringContaining(message),
-  });
+  expect<unknown>(failure).toEqual(
+    expect.objectContaining({
+      _tag: 'commands/CommandInputError',
+      message: expect.stringContaining(message),
+    })
+  );
 
 /** The command's JSON result: `ui.output` prints it as the last console line. */
 const parseLastJson = (lines: ReadonlyArray<string>) =>
@@ -268,9 +265,6 @@ describe('CLI: composio execute', () => {
     vi.spyOn(consumerShortTermCache, 'refreshConsumerConnectedToolkitsCache').mockImplementation(
       () => Effect.succeed(['gmail', 'github'])
     );
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
   });
 
   let recordedSessionCreateParams: Array<Record<string, unknown>> = [];
@@ -1003,11 +997,13 @@ describe('CLI: composio execute', () => {
         expect(stderr).toContain('Toolkit "fixture\\u0009label" is not connected');
         expect(stderr).toContain('composio link fixture\\u0009label');
         expect(stderr).toContain('composio execute "FIXTURE\\u0009LABEL_LOOKUP"');
-        expect(JSON.parse(terminal.stdout())).toMatchObject({
-          successful: false,
-          slug,
-          error: expect.stringContaining('Toolkit "fixture\tlabel" is not connected'),
-        });
+        expect<unknown>(JSON.parse(terminal.stdout())).toEqual(
+          expect.objectContaining({
+            successful: false,
+            slug,
+            error: expect.stringContaining('Toolkit "fixture\tlabel" is not connected'),
+          })
+        );
         expect(recordedSessionCreateParams).toHaveLength(0);
       })
     );
@@ -1708,7 +1704,7 @@ describe('CLI: composio execute', () => {
         expect(output.sizeBytes).toBeGreaterThan(40_000);
         expect(output.tokenCount).toBe(Math.ceil(output.sizeBytes / 4));
         // Session artifacts fall back to COMPOSIO_CACHE_DIR, which the shared
-        // vitest setup pins to a per-test temp directory.
+        // Bun test preload pins to a per-test temp directory.
         const cacheDir = yield* Config.String('COMPOSIO_CACHE_DIR').parse(ConfigProvider.fromEnv());
         expect(output.outputFilePath).toMatch(/\/[^/]+\/GMAIL_SEND_EMAIL_OUTPUT_[^.]+\.json$/);
         expect(output.outputFilePath.startsWith(`${cacheDir}/`)).toBe(true);
@@ -2055,9 +2051,9 @@ describe('CLI: composio execute', () => {
           fs.writeFileSync(tempFile, 'hello from cli upload', 'utf8');
 
           // The S3 upload is the only request that reaches `fetch`.
-          const fetchSpy = vi
-            .spyOn(globalThis, 'fetch')
-            .mockImplementation(async () => new Response(null, { status: 200 }));
+          const fetchSpy = spyOnFetch().mockImplementation(
+            async () => new Response(null, { status: 200 })
+          );
 
           yield* cli([
             'execute',
@@ -2136,7 +2132,9 @@ describe('CLI: composio execute', () => {
               Effect.sync(() => fs.rmSync(directory, { recursive: true, force: true }))
             )
           );
-          expect(failure).toMatchObject({ message: expect.stringContaining(expected) });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({ message: expect.stringContaining(expected) })
+          );
         })
       );
 
@@ -2147,9 +2145,9 @@ describe('CLI: composio execute', () => {
             const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-outside-'));
             const tempFile = path.join(outsideDir, 'notes.txt');
             fs.writeFileSync(tempFile, 'harmless fixture', 'utf8');
-            const fetchSpy = vi
-              .spyOn(globalThis, 'fetch')
-              .mockImplementation(async () => new Response(null, { status: 200 }));
+            const fetchSpy = spyOnFetch().mockImplementation(
+              async () => new Response(null, { status: 200 })
+            );
 
             const failure = yield* cli([
               'execute',
@@ -2224,9 +2222,9 @@ describe('CLI: composio execute', () => {
           fs.writeFileSync(tempFile, 'png-binary-ish', 'utf8');
 
           // The S3 upload is the only request that reaches `fetch`.
-          const fetchSpy = vi
-            .spyOn(globalThis, 'fetch')
-            .mockImplementation(async () => new Response(null, { status: 200 }));
+          const fetchSpy = spyOnFetch().mockImplementation(
+            async () => new Response(null, { status: 200 })
+          );
 
           yield* cli([
             'execute',
@@ -2250,7 +2248,8 @@ describe('CLI: composio execute', () => {
               s3key: `uploads/${path.basename(tempFile)}`,
             },
           });
-          expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+          expect(fetchSpy).toHaveBeenCalledTimes(1);
+          expect(fetchSpy).toHaveBeenCalledWith(
             'https://s3.test.composio.dev/upload',
             expect.objectContaining({ method: 'PUT' })
           );
@@ -2313,9 +2312,9 @@ describe('CLI: composio execute', () => {
           fs.writeFileSync(tempFile, 'nested-png-binary-ish', 'utf8');
 
           // The S3 upload is the only request that reaches `fetch`.
-          const fetchSpy = vi
-            .spyOn(globalThis, 'fetch')
-            .mockImplementation(async () => new Response(null, { status: 200 }));
+          const fetchSpy = spyOnFetch().mockImplementation(
+            async () => new Response(null, { status: 200 })
+          );
 
           yield* cli([
             'execute',
@@ -2340,7 +2339,8 @@ describe('CLI: composio execute', () => {
               },
             },
           });
-          expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+          expect(fetchSpy).toHaveBeenCalledTimes(1);
+          expect(fetchSpy).toHaveBeenCalledWith(
             'https://s3.test.composio.dev/upload',
             expect.objectContaining({ method: 'PUT' })
           );
@@ -2400,12 +2400,9 @@ describe('CLI: composio execute', () => {
           fs.writeFileSync(tempFile, 'hello from failed cli upload', 'utf8');
 
           // The S3 upload is the only request that reaches `fetch`.
-          const fetchSpy = vi
-            .spyOn(globalThis, 'fetch')
-            .mockImplementation(
-              async () =>
-                new Response('Upload failed', { status: 500, statusText: 'Upload Failed' })
-            );
+          const fetchSpy = spyOnFetch().mockImplementation(
+            async () => new Response('Upload failed', { status: 500, statusText: 'Upload Failed' })
+          );
 
           const failure = yield* cli([
             'execute',
@@ -2422,7 +2419,8 @@ describe('CLI: composio execute', () => {
           );
 
           expect(failure).toContain('Failed to upload file to S3');
-          expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+          expect(fetchSpy).toHaveBeenCalledTimes(1);
+          expect(fetchSpy).toHaveBeenCalledWith(
             'https://s3.test.composio.dev/upload',
             expect.objectContaining({ method: 'PUT' })
           );
@@ -2471,7 +2469,7 @@ describe('CLI: composio execute', () => {
         Effect.gen(function* () {
           const tempFile = path.join(os.tmpdir(), `composio-trello-${crypto.randomUUID()}.jpg`);
           fs.writeFileSync(tempFile, 'jpeg bytes', 'utf8');
-          const fetchSpy = vi.spyOn(globalThis, 'fetch');
+          const fetchSpy = spyOnFetch();
 
           const failure = yield* cli([
             'execute',
@@ -2562,16 +2560,18 @@ describe('CLI: composio execute', () => {
           );
 
           const output = parseLastJson(yield* MockConsole.getLines({ stripAnsi: true }));
-          expect(output).toMatchObject({
-            successful: false,
-            results: [
-              {
-                slug: 'TRELLO_ADD_CARDS_ATTACHMENTS_BY_ID_CARD',
-                successful: false,
-                error: expect.stringContaining('cannot upload local files'),
-              },
-            ],
-          });
+          expect<unknown>(output).toEqual(
+            expect.objectContaining({
+              successful: false,
+              results: [
+                {
+                  slug: 'TRELLO_ADD_CARDS_ATTACHMENTS_BY_ID_CARD',
+                  successful: false,
+                  error: expect.stringContaining('cannot upload local files'),
+                },
+              ],
+            })
+          );
         })
       );
     }
@@ -3108,7 +3108,7 @@ describe('CLI: composio execute', () => {
 
         expect(Exit.isFailure(exit)).toBe(true);
         expect(lines.join('\n')).toContain('requires interactive approval');
-        expect(toolRouterCalls).toEqual(calls);
+        expect<unknown>(toolRouterCalls).toEqual(calls);
       }).pipe(
         Effect.provide(
           TestLive({
@@ -3587,7 +3587,7 @@ describe('CLI: composio execute', () => {
   )('[Given] CI redaction enabled [Then] redacts id-like fields and logId', it => {
     it.effect('redacts id, threadId, logId but preserves labelIds', () =>
       Effect.gen(function* () {
-        // The suite's `afterEach` restores this spy.
+        // The test preload restores this spy.
         vi.spyOn(redactModule, 'redact').mockImplementation(
           (({ prefix }: { value: string; prefix?: string }) =>
             `${prefix ?? ''}<REDACTED>`) as typeof redactModule.redact

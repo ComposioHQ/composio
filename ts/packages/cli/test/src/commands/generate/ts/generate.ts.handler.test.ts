@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { Option } from 'effect';
 import { resolveTranspiled } from 'src/commands/generate/ts/generate.ts.handler';
 

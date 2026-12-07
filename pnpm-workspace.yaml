@@ -45,7 +45,6 @@ catalog:
   '@copilotkit/aimock': 1.49.0
   '@effect/language-service': ^0.87.5
   '@effect/platform-bun': ^4.1.7
-  '@effect/vitest': ^4.1.7
   # Bisected against ts/examples/mastra's `cf:dry-run`: 1.54.0 moved the
   # workspace/sandbox subsystem behind `@mastra/core/agent`, which drags execa
   # (-> npm-run-path -> unicorn-magic) into the Workers bundle and fails to
@@ -76,8 +75,8 @@ catalogs:
   mastra:
     '@ai-sdk/openai': 3.0.147
   # @cloudflare/vitest-pool-workers 0.23 only supports Vitest 4. Keep the
-  # Workers test projects on the latest compatible v4 while the rest of the
-  # workspace, including @effect/vitest, runs on Vitest 5.
+  # Workers test projects on the latest compatible v4. The other Vitest
+  # suites run on Vitest 5.
   vitest4:
     '@vitest/ui': ^4.1.12
     vitest: ^4.1.12

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import * as ByteSize from 'effect/ByteSize';
@@ -355,7 +355,7 @@ describe('resolveAgentSession compaction count', () => {
 
       const { session, touched } = yield* observeResolution(IN_CLAUDE_CODE, { home });
 
-      expect(session).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(session).toStrictEqual(WITHOUT_COUNT);
       // The one path the resolver looks at, under the home directory it was given.
       expect(touched).toStrictEqual([compactionFile(home, 'claude', CLAUDE_SESSION)]);
     })
@@ -380,7 +380,7 @@ describe('resolveAgentSession compaction count', () => {
 
       const actual = yield* resolveWith(IN_CLAUDE_CODE, { home });
 
-      expect(actual).toStrictEqual({ ...WITHOUT_COUNT, compactionCount: expected });
+      expect<unknown>(actual).toStrictEqual({ ...WITHOUT_COUNT, compactionCount: expected });
     })
   );
 
@@ -392,7 +392,7 @@ describe('resolveAgentSession compaction count', () => {
 
       const { session, touched } = yield* observeResolution(IN_CLAUDE_CODE, { home });
 
-      expect(session).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(session).toStrictEqual(WITHOUT_COUNT);
       // Its size was looked up; its contents were not read.
       expect(touched).toStrictEqual([file]);
     })
@@ -411,7 +411,7 @@ describe('resolveAgentSession compaction count', () => {
           reportedSize: ByteSize.bytes(1),
         });
 
-        expect(actual).toStrictEqual(WITHOUT_COUNT);
+        expect<unknown>(actual).toStrictEqual(WITHOUT_COUNT);
       })
   );
 
@@ -428,7 +428,9 @@ describe('resolveAgentSession compaction count', () => {
           yield* fs.makeDirectory(path.dirname(file), { recursive: true });
           yield* fs.symlink(target, file);
 
-          expect(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
+          expect<unknown>(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(
+            WITHOUT_COUNT
+          );
         })
       )
     )
@@ -439,7 +441,7 @@ describe('resolveAgentSession compaction count', () => {
       const home = tempy.temporaryDirectory();
       yield* writeFile(`${compactionFile(home, 'claude', CLAUDE_SESSION)}/entry`, 'auto\n');
 
-      expect(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
     })
   );
 
@@ -451,7 +453,7 @@ describe('resolveAgentSession compaction count', () => {
 
       const actual = yield* resolveWith(IN_CLAUDE_CODE, { home, unreadable: file });
 
-      expect(actual).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(actual).toStrictEqual(WITHOUT_COUNT);
     })
   );
 
@@ -468,7 +470,7 @@ describe('resolveAgentSession compaction count', () => {
         reportedType: 'FIFO',
       });
 
-      expect(session).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(session).toStrictEqual(WITHOUT_COUNT);
       expect(touched).toStrictEqual([file]);
     })
   );
@@ -482,7 +484,7 @@ describe('resolveAgentSession compaction count', () => {
         Uint8Array.from([0xff, 0xfe, ...Buffer.from('auto\r\n', 'utf16le')])
       );
 
-      expect(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
     })
   );
 
@@ -491,7 +493,7 @@ describe('resolveAgentSession compaction count', () => {
       const home = tempy.temporaryDirectory();
       yield* writeFile(compactionFile(home, 'codex', CLAUDE_SESSION), 'auto\nmanual\n');
 
-      expect(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
     })
   );
 

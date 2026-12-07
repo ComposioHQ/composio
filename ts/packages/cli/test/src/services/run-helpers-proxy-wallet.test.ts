@@ -1,4 +1,6 @@
-import { afterEach, assert, describe, expect, it, vi } from 'vitest';
+import assert from 'node:assert/strict';
+import { restoreGlobalsAfterTest, stubGlobal } from 'test/__utils__/test-state';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import { installRunHelpers } from 'src/services/run-helpers-runtime';
 import { makeSessionInfo, TIMESTAMP } from 'test/__utils__/models/account';
 
@@ -30,7 +32,7 @@ const stubBackend = (params: {
   readonly sessionInfo?: unknown;
 }) => {
   const sent: Array<SentRequest> = [];
-  vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+  stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : {}));
     const method = (
@@ -91,9 +93,8 @@ const errorMessageOf = (outcome: { readonly error: unknown }) => {
 const failurePrefix = `Composio proxy request failed with status 402: ${walletEnvelope.message}`;
 
 describe('run proxy() wallet refusals', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    Reflect.deleteProperty(globalThis, 'proxy');
+  beforeEach(() => {
+    restoreGlobalsAfterTest('proxy');
   });
 
   it('[Given] a consumer admin of a verified workspace [Then] links its add-funds page and sends the refused call once', async () => {
@@ -235,7 +236,7 @@ describe('run proxy() wallet refusals', () => {
 
     assert(outcome.response instanceof Response);
     expect(outcome.response.status).toBe(402);
-    await expect(outcome.response.json()).resolves.toEqual({ error: walletEnvelope });
+    expect(outcome.response.json()).resolves.toEqual({ error: walletEnvelope });
     expect(sent).toHaveLength(2);
   });
 

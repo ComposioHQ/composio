@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { Cause, Deferred, Effect, Exit, Option } from 'effect';
 import { ChildProcessExited, ChildProcessSignaled } from 'src/effects/child-process-exited';
 import { ReportedFailure } from 'src/effects/report-failure';

@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, DateTime, Effect } from 'effect';
 import type { ToolkitDetailed } from 'src/models/toolkits';
 import { cli, cliExit, MockConsole, TestLive } from 'test/__utils__';
@@ -91,9 +91,9 @@ describe('CLI: composio dev toolkits info over the API client', () => {
             is_composio_managed: null,
           },
         });
-        expect(stub.requests.filter(request => request.path.startsWith(SESSION_TOOLKITS))).toEqual([
-          { method: 'GET', path: `${SESSION_TOOLKITS}?toolkits=gmail` },
-        ]);
+        expect<unknown>(
+          stub.requests.filter(request => request.path.startsWith(SESSION_TOOLKITS))
+        ).toEqual([{ method: 'GET', path: `${SESSION_TOOLKITS}?toolkits=gmail` }]);
       })
     );
   });

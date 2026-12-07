@@ -1,7 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import * as os from 'node:os';
 import * as nodePath from 'node:path';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Fiber, Latch, Layer } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import { ComposioCliUserConfig } from 'src/services/cli-user-config';

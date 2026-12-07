@@ -1,5 +1,5 @@
 import { Auth, make, type ComposioClientShape } from '@composio/client/effect';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Console, Effect, Layer, Option } from 'effect';
 import { HttpClient } from 'effect/http';
 import { runOrgsList } from 'src/commands/orgs/list/orgs.list.handler';

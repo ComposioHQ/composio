@@ -1,7 +1,9 @@
+import { afterEach, vi } from 'bun:test';
+import { mocked } from 'test/__utils__/test-state';
 import { Auth, make, type ComposioClientShape } from '@composio/client/effect';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Console, Effect, Fiber, Layer, Option, Stream } from 'effect';
 import { HttpClient } from 'effect/http';
 import { TestClock } from 'effect/testing';
@@ -44,15 +46,13 @@ import {
 } from 'test/__utils__/layers/connected-accounts';
 import { hostOnlyEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
 import { makeOrgProject } from 'test/__utils__/models/account';
+import { mockOpen } from 'test/__utils__/module-mocks';
 import { exitCodeOf } from 'test/__utils__/exit-code';
 import { redirectedTerminalUI } from 'test/__utils__/services/redirected-terminal-ui';
 import { TerminalUITest, terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 import open from 'open';
-import { afterEach, vi } from 'vitest';
 
-vi.mock('open', () => ({
-  default: vi.fn(async () => undefined),
-}));
+await mockOpen();
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -1054,13 +1054,13 @@ describe('connected-accounts link handler: handleToolRouterLink', () => {
           redirect_url: 'notaurl',
         }),
       ]);
-      expect(vi.mocked(open)).not.toHaveBeenCalled();
+      expect(mocked(open)).not.toHaveBeenCalled();
     })
   );
 
   it.effect('[Given] the browser fails to open [Then] points at the URL and still waits', () =>
     Effect.gen(function* () {
-      vi.mocked(open).mockRejectedValueOnce(new Error('no browser'));
+      mocked(open).mockRejectedValueOnce(new Error('no browser'));
       const { layer } = linkHandlerTest({
         accounts: [account({ id: 'con_new', user_id: 'poll-source', alias: null, word_id: null })],
         terminal: decoratingTerminal,
@@ -1069,7 +1069,7 @@ describe('connected-accounts link handler: handleToolRouterLink', () => {
         params({ toolkit: Option.some('gmail'), noWait: false, noBrowser: false })
       ).pipe(Effect.andThen(lines), Effect.provide(layer));
 
-      expect(vi.mocked(open)).toHaveBeenCalledWith(TOOL_ROUTER_LINK_TARGET.redirect_url, {
+      expect(mocked(open)).toHaveBeenCalledWith(TOOL_ROUTER_LINK_TARGET.redirect_url, {
         wait: false,
       });
       expect(output).toEqual([
@@ -1195,7 +1195,7 @@ describe('connected-accounts link handler: waiting off a terminal', () => {
         );
         const stdout = terminal.stdout();
         expect(JSON.parse(stdout)).toMatchObject({ status: 'success', redirect_url: redirectUrl });
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
   );
 

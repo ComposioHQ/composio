@@ -39,9 +39,6 @@ catalogs:
     '@effect/platform-bun':
       specifier: ^4.1.7
       version: 4.1.7
-    '@effect/vitest':
-      specifier: ^4.1.7
-      version: 4.1.7
     '@mastra/core':
       specifier: 1.53.0
       version: 1.53.0
@@ -1561,15 +1558,15 @@ importers:
       '@effect/language-service':
         specifier: 'catalog:'
         version: 0.87.5
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.0)
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
       '@types/semver':
         specifier: ^7.8.0
         version: 7.8.0
+      '@voila.dev/effect-bun-test':
+        specifier: 4.0.4
+        version: 4.0.4(@types/bun@1.4.5)(effect@4.1.7)
       fast-check:
         specifier: ^4.11.0
         version: 4.11.0
@@ -1588,9 +1585,6 @@ importers:
       typescript:
         specifier: catalog:ts6
         version: '@typescript/typescript6@6.0.2'
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
   ts/packages/cli-keyring:
     devDependencies:
@@ -2945,12 +2939,6 @@ packages:
   '@effect/tsgo@0.73.7':
     resolution: {integrity: sha512-Ks+JDKKrQxhV370MX/AZyBwX+/zUScIHBZ0n4rbS2/bwTcpCPga+9H5yNKX+uOMMUwreH7GFnBka0iZKqkRbfw==}
     hasBin: true
-
-  '@effect/vitest@4.1.7':
-    resolution: {integrity: sha512-4Rj7db3Zol7HtCkuQ2KZ26KrbIWIKAS2rpvH5s3drB1sMZh93nSaK6zXZ6EOtMtWl2CM/flz7tJ8ADaMCRHUWw==}
-    peerDependencies:
-      effect: ^4.1.7
-      vitest: '>=5.0.0 <6.0.0'
 
   '@emnapi/core@2.0.0-beta.2':
     resolution: {integrity: sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==}
@@ -5272,6 +5260,15 @@ packages:
 
   '@vitest/utils@5.1.0':
     resolution: {integrity: sha512-V+qgCwkvVw+s1t1S5TaoBHsLi5Sz/YmohCMoOu0mZ8ZQst2bKhRYARAQucWpVg8D0mv0x5MHcWXY5QdOsoiGBQ==}
+
+  '@voila.dev/effect-bun-test@4.0.4':
+    resolution: {integrity: sha512-0uOIAi01LNxragja+yMgQQRfH29B6FINY5LYEnPYs/p1snqrKVeIBH8Fo1OTGyMr2jz2DuWmYuOxcByDt671LQ==}
+    peerDependencies:
+      '@types/bun': '>=1.4.0'
+      effect: ^4.0.3
+    peerDependenciesMeta:
+      '@types/bun':
+        optional: true
 
   '@workflow/serde@4.1.0':
     resolution: {integrity: sha512-pav4F2BoirECWR7Nf1TKt+2eETcBj7jj4cBefQ8VXQCA6NPkaKeLfj/zMgi+3zYV5ZIBT4GuUiphsj0/b9hPQQ==}
@@ -9162,11 +9159,6 @@ snapshots:
       '@effect/tsgo-win32-arm64': 0.73.7
       '@effect/tsgo-win32-x64': 0.73.7
 
-  '@effect/vitest@4.1.7(effect@4.1.7)(vitest@5.1.0)':
-    dependencies:
-      effect: 4.1.7
-      vitest: 5.1.0(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
-
   '@emnapi/core@2.0.0-beta.2':
     dependencies:
       '@emnapi/wasi-threads': 2.2.0
@@ -11123,6 +11115,12 @@ snapshots:
       '@vitest/pretty-format': 5.1.0
       convert-source-map: 2.0.0
       tinyrainbow: 3.2.0
+
+  '@voila.dev/effect-bun-test@4.0.4(@types/bun@1.4.5)(effect@4.1.7)':
+    dependencies:
+      effect: 4.1.7
+    optionalDependencies:
+      '@types/bun': 1.4.5
 
   '@workflow/serde@4.1.0': {}
 

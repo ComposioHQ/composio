@@ -1,5 +1,6 @@
+import { stubEnv } from 'test/__utils__/test-state';
 import path from 'node:path';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import { cli, liveEnvConfigProvider, TestLive } from 'test/__utils__';
@@ -1374,10 +1375,12 @@ describe('CLI: composio generate ts', () => {
             const failure = yield* cli(args).pipe(Effect.flip);
 
             expect(failure).toBeInstanceOf(CommandInputError);
-            expect(failure).toMatchObject({
-              option: '--toolkits',
-              message: expect.stringContaining('Invalid toolkit(s): nonexistent'),
-            });
+            expect<unknown>(failure).toEqual(
+              expect.objectContaining({
+                option: '--toolkits',
+                message: expect.stringContaining('Invalid toolkit(s): nonexistent'),
+              })
+            );
           })
         );
 
@@ -1416,8 +1419,7 @@ describe('CLI: composio generate ts', () => {
           '[Given] --type-tools and COMPOSIO_TOOLKIT_VERSION_GMAIL env var [Then] it adds version comment to generated file',
           () =>
             Effect.gen(function* () {
-              const { vi } = yield* Effect.promise(() => import('vitest'));
-              vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
+              stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
 
               const process = yield* NodeProcess;
               const cwd = process.cwd;
@@ -1434,8 +1436,6 @@ describe('CLI: composio generate ts', () => {
               // Check that slack.ts does NOT contain a version comment (no override for it)
               const slackSourceCode = yield* fs.readFileString(path.join(outputDir, 'slack.ts'));
               expect(slackSourceCode).not.toContain('@toolkit-version');
-
-              vi.unstubAllEnvs();
             })
         );
 
@@ -1443,9 +1443,8 @@ describe('CLI: composio generate ts', () => {
           '[Given] --type-tools and multiple COMPOSIO_TOOLKIT_VERSION_* env vars [Then] it adds version comments to both generated files',
           () =>
             Effect.gen(function* () {
-              const { vi } = yield* Effect.promise(() => import('vitest'));
-              vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
-              vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_SLACK', '20250815_00');
+              stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
+              stubEnv('COMPOSIO_TOOLKIT_VERSION_SLACK', '20250815_00');
 
               const process = yield* NodeProcess;
               const cwd = process.cwd;
@@ -1462,8 +1461,6 @@ describe('CLI: composio generate ts', () => {
               // Check that slack.ts contains the version comment
               const slackSourceCode = yield* fs.readFileString(path.join(outputDir, 'slack.ts'));
               expect(slackSourceCode).toContain('@toolkit-version: 20250815_00');
-
-              vi.unstubAllEnvs();
             })
         );
 
@@ -1471,8 +1468,7 @@ describe('CLI: composio generate ts', () => {
           '[Given] --type-tools and COMPOSIO_TOOLKIT_VERSION_GMAIL=latest [Then] it treats same as no override (no version comment)',
           () =>
             Effect.gen(function* () {
-              const { vi } = yield* Effect.promise(() => import('vitest'));
-              vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', 'latest');
+              stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', 'latest');
 
               const process = yield* NodeProcess;
               const cwd = process.cwd;
@@ -1485,8 +1481,6 @@ describe('CLI: composio generate ts', () => {
               // Check that gmail.ts does NOT contain a version comment
               const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.ts'));
               expect(gmailSourceCode).not.toContain('@toolkit-version');
-
-              vi.unstubAllEnvs();
             })
         );
 
@@ -1494,9 +1488,8 @@ describe('CLI: composio generate ts', () => {
           '[Given] --toolkits gmail and COMPOSIO_TOOLKIT_VERSION_SLACK env var [Then] it ignores env var for non-requested toolkit',
           () =>
             Effect.gen(function* () {
-              const { vi } = yield* Effect.promise(() => import('vitest'));
               // Set env var for SLACK, but only request GMAIL toolkit
-              vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_SLACK', '20250815_00');
+              stubEnv('COMPOSIO_TOOLKIT_VERSION_SLACK', '20250815_00');
 
               const process = yield* NodeProcess;
               const cwd = process.cwd;
@@ -1524,8 +1517,6 @@ describe('CLI: composio generate ts', () => {
               // gmail.ts should NOT have version comment (no GMAIL override set)
               const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.ts'));
               expect(gmailSourceCode).not.toContain('@toolkit-version');
-
-              vi.unstubAllEnvs();
             })
         );
 
@@ -1533,8 +1524,7 @@ describe('CLI: composio generate ts', () => {
           '[Given] --toolkits gmail and COMPOSIO_TOOLKIT_VERSION_GMAIL env var [Then] it applies version override to filtered toolkit',
           () =>
             Effect.gen(function* () {
-              const { vi } = yield* Effect.promise(() => import('vitest'));
-              vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
+              stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
 
               const process = yield* NodeProcess;
               const cwd = process.cwd;
@@ -1561,8 +1551,6 @@ describe('CLI: composio generate ts', () => {
               // gmail.ts should have version comment
               const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.ts'));
               expect(gmailSourceCode).toContain('@toolkit-version: 20250901_00');
-
-              vi.unstubAllEnvs();
             })
         );
 
@@ -1570,8 +1558,7 @@ describe('CLI: composio generate ts', () => {
           '[Given] no --type-tools and COMPOSIO_TOOLKIT_VERSION_GMAIL env var [Then] it still adds version comment for documentation purposes',
           () =>
             Effect.gen(function* () {
-              const { vi } = yield* Effect.promise(() => import('vitest'));
-              vi.stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
+              stubEnv('COMPOSIO_TOOLKIT_VERSION_GMAIL', '20250901_00');
 
               const process = yield* NodeProcess;
               const cwd = process.cwd;
@@ -1586,8 +1573,6 @@ describe('CLI: composio generate ts', () => {
               // even though the version override only affects tool schema fetching with --type-tools
               const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.ts'));
               expect(gmailSourceCode).toContain('@toolkit-version: 20250901_00');
-
-              vi.unstubAllEnvs();
             })
         );
       });

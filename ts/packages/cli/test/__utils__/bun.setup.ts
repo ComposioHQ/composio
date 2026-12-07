@@ -1,10 +1,7 @@
-// Import the BunFileSystem submodule directly (as a namespace, matching its own named export
-// shape); the package's barrel (`@effect/platform-bun`) unconditionally re-exports BunRedis,
-// which imports the `bun` builtin at module scope and crashes Node's ESM resolver (vitest runs
-// under Node, not Bun).
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import { Effect, FileSystem } from 'effect';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, mock, setSystemTime } from 'bun:test';
+import { restoreStubbedValues, stubEnv, unstubAllEnvs, unstubAllGlobals } from './test-state';
 import { clearInProcessMemos } from 'src/utils/memoize-in-process';
 
 // Point every test at a fresh, empty config directory so nothing reads or
@@ -28,10 +25,16 @@ beforeEach(async () => {
       fs.makeTempDirectory({ prefix: 'composio-cli-test-config-' })
     )
   );
-  vi.stubEnv('COMPOSIO_CACHE_DIR', testConfigDirectory);
+  stubEnv('COMPOSIO_CACHE_DIR', testConfigDirectory);
+  stubEnv('COMPOSIO_DISABLE_PERMISSION_UI', 'true');
 });
 
 afterEach(async () => {
+  mock.restore();
+  setSystemTime();
+  restoreStubbedValues();
+  unstubAllEnvs();
+  unstubAllGlobals();
   const directory = testConfigDirectory;
   testConfigDirectory = undefined;
   if (directory) {

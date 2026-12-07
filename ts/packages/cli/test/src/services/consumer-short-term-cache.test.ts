@@ -1,5 +1,5 @@
-import { describe, expect, layer } from '@effect/vitest';
-import { vi, beforeEach, afterEach } from 'vitest';
+import { beforeEach, setSystemTime, vi } from 'bun:test';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import * as FileSystem from 'effect/FileSystem';
 import { ConfigProvider, DateTime, Effect, Option } from 'effect';
 import path from 'node:path';
@@ -36,13 +36,7 @@ const ONE_MINUTE_FROM_PINNED_NOW = '2026-01-01T00:01:00.000Z';
 describe('consumer short-term cache', () => {
   beforeEach(() => {
     // Fake ONLY Date so real timers and promise scheduling keep working.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(PINNED_NOW));
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
+    setSystemTime(new Date(PINNED_NOW));
   });
 
   layer(TestLive({ baseConfigProvider: defaultTestConfigProvider }))(

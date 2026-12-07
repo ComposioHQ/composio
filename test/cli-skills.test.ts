@@ -48,7 +48,7 @@ describe('CLI skill certification commands', () => {
     expect(cliSkillCommands({ excerptsOnly: true })).toEqual([standaloneExamples]);
   });
   test('full mode adds the CLI typecheck and contract tests after the standalone examples', () => {
-    const [first, typecheck, vitest] = cliSkillCommands({ excerptsOnly: false });
+    const [first, typecheck, bunTest] = cliSkillCommands({ excerptsOnly: false });
     expect(first).toEqual(standaloneExamples);
     expect(typecheck).toEqual([
       'pnpm',
@@ -58,7 +58,7 @@ describe('CLI skill certification commands', () => {
       'typecheck',
       '--filter=@composio/cli',
     ]);
-    expect(vitest).toContain('test/skills/command-example.test.ts');
+    expect(bunTest).toContain('test/skills/command-example.test.ts');
   });
   test('neither mode repeats the Effect diagnostics owned by ts.typecheck.yml', () => {
     expect(cliSkillCommands({ excerptsOnly: true })).not.toContainEqual(lintEffect);

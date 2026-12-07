@@ -1,4 +1,7 @@
-import { afterEach, assert, describe, expect, it, vi } from '@effect/vitest';
+import assert from 'node:assert/strict';
+import { stubGlobal, spyOnFetch, routeHttpsThroughMockFetch } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
+import { vi, beforeEach } from 'bun:test';
 import { createHash } from 'node:crypto';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -24,6 +27,8 @@ import {
   uploadToolInputFiles,
 } from 'src/services/tool-file-uploads';
 import { stubComposioClient } from 'test/__utils__/services/stub-composio-client';
+
+beforeEach(routeHttpsThroughMockFetch);
 
 // Every fixture below lives under the OS temp directory, which these tests
 // treat as the invocation's working directory.
@@ -169,11 +174,6 @@ describe('readRunStagedFiles', () => {
 });
 
 describe('uploadToolInputFiles — sensitive-path guard (issue #3746)', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it('ignores malformed composition branches without hiding valid schemas', () => {
     expect(
       schemaHasFileUploadable({
@@ -266,7 +266,7 @@ describe('uploadToolInputFiles — sensitive-path guard (issue #3746)', () => {
 
     const { client, requests } = makeClient();
     const uploadFetch = vi.fn(async () => ({ ok: true, statusText: 'OK' }));
-    vi.stubGlobal('fetch', uploadFetch);
+    stubGlobal('fetch', uploadFetch);
 
     return Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
@@ -308,11 +308,6 @@ describe('uploadToolInputFiles — sensitive-path guard (issue #3746)', () => {
 });
 
 describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   // A throwaway tree of harmless files:
   //   <base>/project            the invocation's working directory
   //   <base>/project-sibling    shares the working directory's name as a prefix
@@ -374,7 +369,7 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
         ok: true,
         statusText: 'OK',
       }));
-      vi.stubGlobal('fetch', uploadFetch);
+      stubGlobal('fetch', uploadFetch);
       const result = yield* uploadToolInputFiles({
         fs: yield* FileSystem.FileSystem,
         path: yield* Path.Path,
@@ -618,12 +613,20 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
       withTree(({ base }) =>
         Effect.gen(function* () {
           const { result, requests } = yield* upload({
-            attachment: new File(['in memory'], 'memo.txt', { type: 'text/plain' }),
+            attachment: new File(['in memory'], 'memo.txt', {
+              type: 'text/plain',
+            }),
             scope: { cwd: path.join(base, 'missing'), tmpdir: path.join(base, 'missing') },
           });
           assert(Result.isSuccess(result));
           expect(requests).toMatchObject([
-            { body: { filename: 'memo.txt', mimetype: 'text/plain', md5: md5('in memory') } },
+            {
+              body: {
+                filename: 'memo.txt',
+                mimetype: 'text/plain;charset=utf-8',
+                md5: md5('in memory'),
+              },
+            },
           ]);
         })
       )
@@ -631,11 +634,6 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
 });
 
 describe('uploadToolInputFiles — MIME type of a local file (issue #4984)', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   const canvaSchema = {
     type: 'object',
@@ -711,7 +709,7 @@ describe('uploadToolInputFiles — MIME type of a local file (issue #4984)', () 
         ok: true,
         statusText: 'OK',
       }));
-      vi.stubGlobal('fetch', uploadFetch);
+      stubGlobal('fetch', uploadFetch);
 
       return Effect.gen(function* () {
         const fsApi = yield* FileSystem.FileSystem;
@@ -775,11 +773,6 @@ describe('uploadToolInputFiles — MIME type of a local file (issue #4984)', () 
 });
 
 describe('uploadToolInputFiles — presigned-URL request', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('fails with the API failure, worded as before, when the request is refused', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-upload-'));
     const file = path.join(root, 'document.pdf');
@@ -788,7 +781,7 @@ describe('uploadToolInputFiles — presigned-URL request', () => {
       error: { message: 'Unsupported mimetype', code: 1803, slug: 'File_Invalid', status: 400 },
     };
     const { client, requests } = stubComposioClient(() => Response.json(body, { status: 400 }));
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const fetchSpy = spyOnFetch();
 
     return Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
@@ -872,11 +865,6 @@ describe('uploadToolInputFiles — presigned-URL request', () => {
 });
 
 describe('uploadToolInputFiles — URL SSRF boundary', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('rejects an unsafe source before requesting an upload destination', () =>
     Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
@@ -905,7 +893,7 @@ describe('uploadToolInputFiles — URL SSRF boundary', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-upload-'));
     const file = path.join(root, 'document.pdf');
     writeFileSync(file, 'hello');
-    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const fetchSpy = spyOnFetch();
     const { client, requests } = makeClient({
       new_presigned_url: 'http://127.0.0.1:8080/upload',
       key: 's3key-123',
@@ -938,15 +926,10 @@ describe('uploadToolInputFiles — URL SSRF boundary', () => {
 });
 
 describe('uploadToolInputFiles — URL download size cap', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('rejects a remote file that declares a body above the cap before buffering it', () => {
     const { client, requests } = makeClient();
     const oversized = String(MAX_URL_UPLOAD_SIZE_BYTES + 1);
-    vi.stubGlobal(
+    stubGlobal(
       'fetch',
       vi.fn(
         async () =>
@@ -1195,7 +1178,7 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
   it.effect('uploads, not refuses, a local file for an allOf-split uploadable input', () =>
     withTempFile(({ file }) =>
       Effect.gen(function* () {
-        vi.stubGlobal(
+        stubGlobal(
           'fetch',
           vi.fn(async () => ({ ok: true, statusText: 'OK' }))
         );
@@ -1214,14 +1197,14 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
           file: { name: 'photo.jpg', s3key: 's3key-123' },
         });
         expect(requests).toHaveLength(1);
-      }).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllGlobals())))
+      })
     )
   );
 
   it.effect('uploads an input once when several branches mark it uploadable', () =>
     withTempFile(({ file }) =>
       Effect.gen(function* () {
-        vi.stubGlobal(
+        stubGlobal(
           'fetch',
           vi.fn(async () => ({ ok: true, statusText: 'OK' }))
         );
@@ -1241,7 +1224,7 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
           note: 'keep',
         });
         expect(requests).toHaveLength(1);
-      }).pipe(Effect.ensuring(Effect.sync(() => vi.unstubAllGlobals())))
+      })
     )
   );
 
@@ -1279,11 +1262,6 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
 });
 
 describe('multiple PowerPoint images', () => {
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('keeps each nested image reference paired with its uploaded bytes', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-multiple-images-'));
     const first = path.join(root, 'first.png');
@@ -1298,7 +1276,7 @@ describe('multiple PowerPoint images', () => {
       });
     });
     const uploaded = new Map<string, string>();
-    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    stubGlobal('fetch', async (url: string, init: RequestInit) => {
       uploaded.set(url, Buffer.from(init.body as Uint8Array).toString());
       return new Response(null, { status: 200 });
     });

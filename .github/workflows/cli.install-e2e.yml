@@ -124,7 +124,7 @@ jobs:
 
       - name: Test upgrade through an entry-point symlink
         working-directory: ts/packages/cli
-        run: pnpm vitest run test/src/services/upgrade-binary.test.ts
+        run: bun test --isolate ./test/src/services/upgrade-binary.test.ts
 
       - name: Build and package Linux fixture
         working-directory: ts/packages/cli

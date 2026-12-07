@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Clock, Effect, Exit, Fiber } from 'effect';
 import { TestClock } from 'effect/testing';
 import {

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
 import { runAuthConfigsInfo } from 'src/commands/auth-configs/info/auth-configs.info.handler';
 import { isUsageFailure } from 'src/commands/errors';
@@ -32,14 +32,16 @@ describe('runAuthConfigsInfo', () => {
     return Effect.gen(function* () {
       const failure = yield* runAuthConfigsInfo({ id: Option.none() }).pipe(Effect.flip);
 
-      expect(failure).toMatchObject({
-        _tag: 'commands/CommandInputError',
-        command: 'dev auth-configs info',
-        option: '<id>',
-        message: expect.stringMatching(
-          /^Missing required argument: <id>\n[\s\S]*> composio dev auth-configs list$/
-        ),
-      });
+      expect<unknown>(failure).toEqual(
+        expect.objectContaining({
+          _tag: 'commands/CommandInputError',
+          command: 'dev auth-configs info',
+          option: '<id>',
+          message: expect.stringMatching(
+            /^Missing required argument: <id>\n[\s\S]*> composio dev auth-configs list$/
+          ),
+        })
+      );
       // The invocation prints a usage failure on stderr and exits 1.
       expect(isUsageFailure(failure)).toBe(true);
       expect(yield* MockConsole.getLines()).toEqual([]);

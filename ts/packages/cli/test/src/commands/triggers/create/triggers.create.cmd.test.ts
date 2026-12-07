@@ -1,4 +1,5 @@
-import { assert, describe, expect, layer } from '@effect/vitest';
+import assert from 'node:assert/strict';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Layer, Option } from 'effect';
 import type { TriggerInstanceUpsertParams } from '@composio/client/resources/trigger-instances';
 import { isUsageFailure } from 'src/commands/errors';
@@ -269,12 +270,14 @@ describe('CLI: composio dev triggers create', () => {
             Effect.flip
           );
 
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            command: 'dev triggers create',
-            option,
-            message: expect.stringMatching(message),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              command: 'dev triggers create',
+              option,
+              message: expect.stringMatching(message),
+            })
+          );
           // The invocation prints the message on stderr, and nothing else. The suite shares one
           // console, so this case's line is the last one.
           assert(isUsageFailure(failure));
