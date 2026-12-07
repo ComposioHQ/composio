@@ -410,6 +410,29 @@ jobs:
               --repository https://github.com/ComposioHQ/composio "$url"
           done
 
+  # One GitHub Release per published package, named and written as the npm and PyPI changelogs
+  # name the version. Each language is released once its registry job verified it, and none
+  # becomes the repository's latest release, which stays the CLI's.
+  github-releases:
+    needs: [publish-npm, publish-pypi]
+    if: ${{ !cancelled() && (needs.publish-npm.result == 'success' || needs.publish-pypi.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-node-pnpm-bun
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Create the missing GitHub Release of each published package
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NPM_VERIFIED: ${{ needs.publish-npm.result == 'success' }}
+          PYPI_VERIFIED: ${{ needs.publish-pypi.result == 'success' }}
+        run: bun scripts/sdk-release/github-releases.ts
+
   # The tagged checkout supplies the exact release reference. The second checkout
   # gives each verified language a reviewed promotion PR based on current next.
   docs:
@@ -491,7 +514,7 @@ jobs:
             Merge after the docs checks pass.
 
   publish-status:
-    needs: [candidates, publish-npm, publish-pypi, docs]
+    needs: [candidates, publish-npm, publish-pypi, github-releases, docs]
     if: always() && needs.candidates.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -510,6 +533,7 @@ jobs:
           RESULTS: >-
             {"candidates": "${{ needs.candidates.result }}",
              "publish-npm": "${{ needs.publish-npm.result }}",
-             "publish-pypi": "${{ needs.publish-pypi.result }}", "docs": "${{ needs.docs.result }}"}
+             "publish-pypi": "${{ needs.publish-pypi.result }}",
+             "github-releases": "${{ needs.github-releases.result }}", "docs": "${{ needs.docs.result }}"}
           ISSUE: ${{ needs.candidates.outputs.issue }}
         run: bun scripts/sdk-release/report.ts status publish
