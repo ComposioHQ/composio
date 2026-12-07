@@ -20,10 +20,10 @@ declare global {
  * code-block and package-install copy buttons. `onLoad` runs once per page
  * load, so client-side navigation doesn't call `Reo.init` again.
  *
- * `enableThirdPartyTracking: true` is the setting from Reo's setup guide. In
- * reo.js 1.3.0 it also loads a script from cdn.sitelytics.tech and sends a
- * credentialed request to a.usbrowserspeed.com. Set it to `false` to keep Reo
- * first-party only.
+ * `enableThirdPartyTracking` is off. Reo's setup guide turns it on, but in
+ * reo.js 1.3.0 that also loads a script from cdn.sitelytics.tech and sends a
+ * credentialed request to a.usbrowserspeed.com. With it off, reo.js only talks
+ * to static.reo.dev and api.reo.dev. Pageview and copy tracking still work.
  */
 export function ReoTracking() {
   return (
@@ -31,7 +31,7 @@ export function ReoTracking() {
       id="reo-tracking"
       src={REO_SCRIPT_URL}
       strategy="afterInteractive"
-      onLoad={() => window.Reo?.init({ clientID: REO_CLIENT_ID, enableThirdPartyTracking: true })}
+      onLoad={() => window.Reo?.init({ clientID: REO_CLIENT_ID, enableThirdPartyTracking: false })}
     />
   );
 }
