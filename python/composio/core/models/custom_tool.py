@@ -32,15 +32,14 @@ Usage::
     session = composio.create(
         user_id="default",
         experimental={
-            "custom_tools": [grep],
-            "custom_toolkits": [dev_tools],
+            "local_tools": [grep],
+            "local_toolkits": [dev_tools],
         },
     )
 """
 
 from __future__ import annotations
 
-import asyncio
 import inspect
 import sys
 import typing as t
@@ -244,7 +243,7 @@ def _create_tool(
     if not callable(execute):
         raise ValidationError(f"{context}: execute must be a callable")
 
-    if asyncio.iscoroutinefunction(execute):
+    if inspect.iscoroutinefunction(execute):
         raise ValidationError(
             f"{context}: execute must be a synchronous function, not async. "
             f"The Composio Python SDK is synchronous — use a regular "
@@ -332,7 +331,7 @@ def _resolve_input_annotation(
         missing = exc.name if isinstance(exc, NameError) and exc.name else annotation
         raise ValidationError(
             f"experimental.tool: could not resolve the annotation {annotation!r} of "
-            f'the first parameter of "{fn.__name__}" '
+            f'the first parameter of "{fn.__name__}" '  # ty: ignore[missing-attribute]
             f"({type(exc).__name__}: {exc}). Define {missing} before the tool, and "
             f"import it at runtime rather than under `if TYPE_CHECKING:`."
         ) from exc
@@ -357,14 +356,14 @@ def _infer_tool_from_function(
     - input_params: from the first parameter with a BaseModel type annotation
     """
     # Infer slug
-    actual_slug = slug or fn.__name__.upper()
-    actual_name = name or fn.__name__.replace("_", " ").title()
+    actual_slug = slug or fn.__name__.upper()  # ty: ignore[missing-attribute]
+    actual_name = name or fn.__name__.replace("_", " ").title()  # ty: ignore[missing-attribute]
     actual_description = description or inspect.cleandoc(fn.__doc__ or "")
 
     if not actual_description:
         raise ValidationError(
             f"experimental.tool: description is required. "
-            f'Add a docstring to "{fn.__name__}" or pass description=...'
+            f'Add a docstring to "{fn.__name__}" or pass description=...'  # ty: ignore[missing-attribute]
         )
 
     # Validate and infer function signature.
@@ -373,25 +372,25 @@ def _infer_tool_from_function(
     #   (input: BaseModel, ctx)     — with session context
     # The first param MUST be annotated with a BaseModel subclass.
     # Reject async before wrapping (wrapper would hide it from _create_tool)
-    if asyncio.iscoroutinefunction(fn):
+    if inspect.iscoroutinefunction(fn):
         raise ValidationError(
-            f'experimental.tool: "{fn.__name__}" is async. '
+            f'experimental.tool: "{fn.__name__}" is async. '  # ty: ignore[missing-attribute]
             f"The Composio Python SDK is synchronous — use a regular "
-            f"'def {fn.__name__}(input, ctx)' instead of 'async def'."
+            f"'def {fn.__name__}(input, ctx)' instead of 'async def'."  # ty: ignore[missing-attribute]
         )
 
     params = list(_signature(fn).parameters.values())
 
     if not params:
         raise ValidationError(
-            f'experimental.tool: "{fn.__name__}" must accept at least one parameter '
+            f'experimental.tool: "{fn.__name__}" must accept at least one parameter '  # ty: ignore[missing-attribute]
             f"annotated with a Pydantic BaseModel subclass, e.g. "
-            f"def {fn.__name__}(input: MyInput, ctx): ..."
+            f"def {fn.__name__}(input: MyInput, ctx): ..."  # ty: ignore[missing-attribute]
         )
 
     if len(params) > 2:
         raise ValidationError(
-            f'experimental.tool: "{fn.__name__}" accepts {len(params)} parameters, '
+            f'experimental.tool: "{fn.__name__}" accepts {len(params)} parameters, '  # ty: ignore[missing-attribute]
             f"but custom tools accept at most 2: (input: BaseModel, ctx). "
             f"Extra parameters will not be populated at runtime."
         )
@@ -403,9 +402,9 @@ def _infer_tool_from_function(
         isinstance(first_annotation, type) and issubclass(first_annotation, BaseModel)
     ):
         raise ValidationError(
-            f'experimental.tool: first parameter of "{fn.__name__}" must be annotated '
+            f'experimental.tool: first parameter of "{fn.__name__}" must be annotated '  # ty: ignore[missing-attribute]
             f"with a Pydantic BaseModel subclass. Got: {first_annotation!r}. "
-            f"Expected: def {fn.__name__}(input: MyInput, ctx): ..."
+            f"Expected: def {fn.__name__}(input: MyInput, ctx): ..."  # ty: ignore[missing-attribute]
         )
     input_params: t.Type[BaseModel] = first_annotation
 
@@ -438,7 +437,7 @@ class ExperimentalToolkit:
     """Custom toolkit that groups related tools under one namespace.
 
     Use ``@toolkit.tool()`` to add tools. Pass the toolkit to
-    ``composio.create(experimental={"custom_toolkits": [toolkit]})``.
+    ``composio.create(experimental={"local_toolkits": [toolkit]})``.
 
     Tools added to a toolkit must NOT use ``extends_toolkit`` — they
     inherit the toolkit identity instead.
@@ -548,6 +547,10 @@ class ExperimentalToolkit:
             self._tools.append(custom_tool)
             return custom_tool
         return decorator
+
+
+LocalToolkit = ExperimentalToolkit
+"""Toolkit that groups local tools, created with ``composio.experimental.Toolkit()``."""
 
 
 # ────────────────────────────────────────────────────────────────

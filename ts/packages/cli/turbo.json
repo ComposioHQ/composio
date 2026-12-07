@@ -3,17 +3,17 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "!test/**", "!vitest.config.ts"],
+      "inputs": ["$TURBO_DEFAULT$", "!test/**", "!bunfig.toml"],
       "outputs": ["dist/bin.mjs", "dist/bin.d.mts"]
     },
     "build:binary": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "!test/**", "!vitest.config.ts"],
+      "inputs": ["$TURBO_DEFAULT$", "!test/**", "!bunfig.toml"],
       "outputs": ["dist/composio"]
     },
     "build:binary:all": {
       "dependsOn": ["build"],
-      "inputs": ["$TURBO_DEFAULT$", "!test/**", "!vitest.config.ts"],
+      "inputs": ["$TURBO_DEFAULT$", "!test/**", "!bunfig.toml"],
       "outputs": [
         "dist/binaries/composio-darwin-aarch64",
         "dist/binaries/composio-darwin-x64",

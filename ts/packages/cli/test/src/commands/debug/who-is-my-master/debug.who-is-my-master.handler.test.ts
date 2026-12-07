@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Layer } from 'effect';
 import { runDebugWhoIsMyMaster } from 'src/commands/debug/who-is-my-master/debug.who-is-my-master.handler';
 import { TerminalUI } from 'src/services/terminal-ui';

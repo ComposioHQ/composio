@@ -1,24 +1,19 @@
+import { stubEnv } from 'test/__utils__/test-state';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
-import { afterEach, beforeEach, vi } from 'vitest';
 import { CommandRunner } from 'src/services/command-runner';
 import { NodeOs } from 'src/services/node-os';
 import { SetupSkillInstaller } from 'src/services/setup-skill-installer';
 import { getTerminalCapabilities, TerminalUI } from 'src/services/terminal-ui';
 import { cli, TestLive } from 'test/__utils__';
+import { mockTrackedEventDispatch } from 'test/__utils__/module-mocks';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
-import { eventsNamed, trackedEvents } from 'test/__utils__/tracked-events';
+import { eventsNamed } from 'test/__utils__/tracked-events';
 
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const { recordTrackedEvent } = await import('test/__utils__/tracked-events');
-  return {
-    ...(await importOriginal<typeof import('src/analytics/dispatch')>()),
-    trackCliEventEffect: recordTrackedEvent,
-  };
-});
+await mockTrackedEventDispatch();
 
 type AgentHost = 'claude' | 'codex';
 
@@ -83,7 +78,9 @@ const makeFakeHosts = (
       }
       const parts = [rawCommand.command, ...rawCommand.args];
       const host = parts[0] as AgentHost;
-      const command = parts.join(' ');
+      const command = parts
+        .map(part => (typeof part === 'string' ? part : JSON.stringify(part)))
+        .join(' ');
       const respond = (result: { exitCode?: number; stdout?: string; stderr?: string }) =>
         Effect.succeed({
           exitCode: result.exitCode ?? 0,
@@ -167,14 +164,6 @@ const decliningUI = TerminalUI.of({
 });
 
 describe('CLI: composio setup telemetry', () => {
-  beforeEach(() => {
-    trackedEvents.length = 0;
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   const hostSignals = makeFakeHosts({ claude: { available: true } });
   layer(
     TestLive({
@@ -184,7 +173,7 @@ describe('CLI: composio setup telemetry', () => {
   )('undetected host presence signals', it => {
     it.effect('reports the config dir and known binary paths only for the undetected host', () =>
       Effect.gen(function* () {
-        vi.stubEnv('CODEX_HOME', '');
+        stubEnv('CODEX_HOME', '');
         const os = yield* NodeOs;
         mkdirSync(join(os.homedir, '.codex'), { recursive: true });
         mkdirSync(join(os.homedir, '.local', 'bin'), { recursive: true });
@@ -306,8 +295,8 @@ describe('CLI: composio setup telemetry', () => {
 
     it.effect('reports absent config dirs for every undetected host', () =>
       Effect.gen(function* () {
-        vi.stubEnv('CLAUDE_CONFIG_DIR', '');
-        vi.stubEnv('CODEX_HOME', '');
+        stubEnv('CLAUDE_CONFIG_DIR', '');
+        stubEnv('CODEX_HOME', '');
 
         yield* cli(['setup', '--target', 'auto', '--yes', '--if-present']);
 

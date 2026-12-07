@@ -19,7 +19,7 @@ import {
 } from '@composio/core';
 import { OpenAIAgentsProvider } from '@composio/openai-agents';
 import { Agent, run } from '@openai/agents';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 function requireEnv(name: 'COMPOSIO_API_KEY' | 'OPENAI_API_KEY'): string {
   const value = process.env[name];
@@ -68,7 +68,7 @@ const session = await composio.create('direct-tools-example-user', {
     },
   },
   experimental: {
-    customToolkits: [hnResearch],
+    localToolkits: [hnResearch],
   },
 });
 

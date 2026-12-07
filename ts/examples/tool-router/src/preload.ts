@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { Composio, experimental_createTool, experimental_createToolkit } from '@composio/core';
 import { OpenAIAgentsProvider } from '@composio/openai-agents';
 import { Agent, run } from '@openai/agents';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 function requireEnv(name: 'COMPOSIO_API_KEY' | 'OPENAI_API_KEY'): string {
   const value = process.env[name];
@@ -124,8 +124,8 @@ const session = await composio.create('preload-example-user', {
   },
   manageConnections: false,
   experimental: {
-    customTools: [lookupInternalUser, searchInternalUsers],
-    customToolkits: [internalAdmin],
+    localTools: [lookupInternalUser, searchInternalUsers],
+    localToolkits: [internalAdmin],
   },
 });
 

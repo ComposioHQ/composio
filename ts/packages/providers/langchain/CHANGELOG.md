@@ -1,5 +1,17 @@
 # @composio/langchain
 
+## 0.11.4
+
+### Patch Changes
+
+- b68c6d0: Refresh TypeScript runtime and provider test dependencies, including the core OpenAI client and the Cloudflare Workers types. Update the Python release tooling to semver 3.1.3.
+
+## 0.11.3
+
+### Patch Changes
+
+- d5c1861: Update runtime dependencies, require patched Zod 4 releases where used directly, support Anthropic SDK 1.6, and update the AutoGen provider's FLAML dependency. Preserve Zod 3 compatibility fixtures and existing framework version boundaries.
+
 ## 0.11.2
 
 ### Patch Changes

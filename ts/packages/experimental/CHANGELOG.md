@@ -1,5 +1,28 @@
 # @composio/experimental
 
+## 0.3.0
+
+### Minor Changes
+
+- ce5a8a4: Remove the `@composio/experimental/eve` export and the optional `eve` peer dependency. The eve provider now ships as `@composio/eve` with the same exports; change imports from `@composio/experimental/eve` to `@composio/eve`.
+
+### Patch Changes
+
+- b68c6d0: Refresh TypeScript runtime and provider test dependencies, including the core OpenAI client and the Cloudflare Workers types. Update the Python release tooling to semver 3.1.3.
+
+## 0.2.10
+
+### Patch Changes
+
+- 44414f1: Validate the HTTPS host when extracting Composio auth links in Pi and Eve.
+- 1b88005: Simplify the Anthropic tool schema and experimental Pi hook type declarations. Use explicit code-point iteration in JSON Schema to Zod string validation.
+
+## 0.2.9
+
+### Patch Changes
+
+- d5c1861: Update runtime dependencies, require patched Zod 4 releases where used directly, support Anthropic SDK 1.6, and update the AutoGen provider's FLAML dependency. Preserve Zod 3 compatibility fixtures and existing framework version boundaries.
+
 ## 0.2.8
 
 ### Patch Changes

@@ -4,10 +4,10 @@ on:
   push:
     branches: [master, next, main]
     paths:
+      - 'test/fixtures/json-schema/**'
       - '.changeset/**'
       - 'ts/**'
       - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.release.yml'
       - '.github/workflows/ts.test.yml'
       - 'mise.toml'
       - 'mise.lock'
@@ -16,14 +16,18 @@ on:
       - 'pnpm-lock.yaml'
       - 'test/release-workflow.test.ts'
       - 'test/provider-compatibility.test.ts'
+      - 'test/json-schema-*.ts'
+      - 'tsconfig.json-schema.json'
+      - 'test/fixtures/mime/**'
+      - 'python/tests/fixtures/session-execution/**'
       - 'turbo.jsonc'
   pull_request:
     branches: [master, next, main]
     paths:
+      - 'test/fixtures/json-schema/**'
       - '.changeset/**'
       - 'ts/**'
       - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.release.yml'
       - '.github/workflows/ts.test.yml'
       - 'mise.toml'
       - 'mise.lock'
@@ -32,6 +36,10 @@ on:
       - 'pnpm-lock.yaml'
       - 'test/release-workflow.test.ts'
       - 'test/provider-compatibility.test.ts'
+      - 'test/json-schema-*.ts'
+      - 'tsconfig.json-schema.json'
+      - 'test/fixtures/mime/**'
+      - 'python/tests/fixtures/session-execution/**'
       - 'turbo.jsonc'
 
 concurrency:
@@ -64,7 +72,9 @@ jobs:
       # Mirrors the root `test` script (package.json) with the turbo segment
       # re-scoped to exclude @composio/cli: its suite runs in the dedicated
       # `test-cli` job below so one flaky CLI test cannot fail the umbrella.
-      # Keep this chain in sync with package.json `scripts.test`.
+      # Keep this chain in sync with package.json `scripts.test`. The schema
+      # coverage gate runs after turbo, whose `^build` leaves the converter
+      # packages built for core's coverage run.
       - name: Run Tests
         run: >-
           pnpm run test:toolchain
@@ -72,8 +82,11 @@ jobs:
           && pnpm run test:release-workflow
           && pnpm run test:issue-triage
           && pnpm run test:provider-compatibility
+          && pnpm run typecheck:json-schema
+          && pnpm run test:schema:corpus
           && pnpm run test:context7
           && pnpm exec turbo run test --filter='./ts/packages/**' --filter='!@e2e-tests/*' --filter='!@composio/cli'
+          && pnpm run test:schema:coverage
           && pnpm run test:examples
 
       - name: Build packages for consumer compatibility
@@ -100,6 +113,6 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Package-scoped turbo invocation so the CLI's dependency builds
-      # (test dependsOn ^build) still run before its vitest suite.
+      # (test dependsOn ^build) still run before its Bun test suite.
       - name: Run CLI Tests
         run: pnpm exec turbo run test --filter=@composio/cli

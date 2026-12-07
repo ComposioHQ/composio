@@ -19,6 +19,9 @@ jobs:
         with:
           fetch-depth: 0 # Fetch full history to detect changes across all commits in push
 
+      - uses: ./.github/actions/setup-node-pnpm-bun
+      - run: pnpm install --filter . --frozen-lockfile --ignore-scripts
+
       - name: Get Changed Changelog Files
         id: changed-files
         run: |
@@ -40,6 +43,9 @@ jobs:
             # Get the list of added/modified changelog files across all commits in this push
             CHANGED_FILES=$(git diff --name-only --diff-filter=AM "$BEFORE".."$AFTER" | grep '^docs/content/changelog/.*\.mdx$' || echo "")
           fi
+
+          # Skip generated SDK release entries (frontmatter `sdkRelease:`); their release PR covers them.
+          CHANGED_FILES=$(printf '%s\n' "$CHANGED_FILES" | bun scripts/sdk-release/changelog-filter.ts)
           
           if [ -z "$CHANGED_FILES" ]; then
             echo "No changelog files changed in this push"
@@ -103,7 +109,7 @@ jobs:
 
       - name: Send Slack Notification
         if: steps.changed-files.outputs.has_changelog == 'true'
-        uses: slackapi/slack-github-action@dcb1066f776dd043e64d0e8ba94ca15cc7e1875d # v4.0.0
+        uses: slackapi/slack-github-action@0bc3581177d9a0f8d555e07689384b376528e8fa # v4.1.0
         with:
           webhook: ${{ secrets.SLACK_CUSTOMER_COMMS_WEBHOOK_URL }}
           webhook-type: incoming-webhook

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Schema } from 'effect';
 import toolkitsJson from 'test/__mocks__/toolkits.json' with { type: 'json' };
 import { Toolkits, toolkitsFromJSON, toolkitsToJSON } from 'src/models/toolkits';

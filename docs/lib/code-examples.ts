@@ -474,7 +474,7 @@ export function checkCodeExamples(
 }
 
 // Generated copies are inventoried below; their canonical authored inputs are checked once.
-const SCOPE_DIRS = ['content/docs', 'content/examples', 'content/reference', 'content/toolkits', 'api-overviews', 'kb/source', 'kb/articles'];
+const SCOPE_DIRS = ['content/docs', 'content/examples', 'content/reference', 'content/toolkits', 'api-overviews'];
 const EXCLUDED_DIRS = ['content/reference/sdk-reference', 'content/reference/api-reference', 'content/reference/v3/api-reference'];
 
 /** Lists authored `.md`/`.mdx` pages in code example scope, with paths relative to `docsRoot`. */
@@ -504,13 +504,25 @@ export function listCodeExampleFiles(docsRoot: string): CodeExampleFile[] {
 }
 
 
+export const PYTHON_REFERENCE_DIR = 'content/reference/sdk-reference/python';
+
+export function listPythonReferenceFiles(docsRoot: string, directory = join(docsRoot, PYTHON_REFERENCE_DIR)): CodeExampleFile[] {
+  return readdirSync(directory, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.mdx'))
+    .map(({ name }) => ({
+      path: relative(docsRoot, join(directory, name)).split(sep).join('/'),
+      source: readFileSync(join(directory, name), 'utf8'),
+    }))
+    .sort((a, b) => a.path.localeCompare(b.path));
+}
+
 export type CodeExampleInventoryEntry = {
   path: string;
   line: number;
   kind: string;
   language?: string;
   options: string[];
-  validation: 'maintained' | 'generated-copy' | 'symbol-reference' | 'historical' | 'framework-source';
+  validation: 'maintained' | 'generated-copy' | 'symbol-reference' | 'workspace-checked' | 'historical' | 'framework-source';
   reason?: string;
 };
 
@@ -529,13 +541,18 @@ export function inventoryCodeExamples(docsRoot: string): CodeExampleInventoryEnt
         walkCodeExamples(parsed.units, (unit, ancestors) => {
           if (unit.type !== 'fence' && unit.type !== 'external' && unit.type !== 'package-install') return;
           const group = ancestors.findLast((ancestor) => ancestor.type === 'tabs' && ancestor.groupId === 'language');
+          const pythonReference = path.startsWith(`${PYTHON_REFERENCE_DIR}/`);
           const validation = maintained.has(path) ? 'maintained' : path.startsWith('content/changelog/') ? 'historical' :
+            pythonReference || path.startsWith('content/reference/sdk-reference/typescript/') ? 'workspace-checked' :
             path.startsWith('content/reference/sdk-reference/') ? 'symbol-reference' : 'generated-copy';
           const marker = unit.markers.find((item) => item.reason) ?? (pageReason?.type === 'marker' ? pageReason : undefined);
           const reason = marker?.reason ?? (validation === 'symbol-reference'
             ? 'Language-specific SDK symbol documentation includes signatures and partial API usage; maintained cross-language operation examples live in the guides'
+            : validation === 'workspace-checked' ? pythonReference
+              ? 'Generated from SDK docstrings; check:python-snippets --reference checks runnable examples against the local Python SDK and skips display signatures'
+              : 'Generated from SDK JSDoc; check:docs-reference checks runnable examples against workspace @composio/core and skips display signatures'
             : validation === 'historical' ? 'Immutable release history is inventoried, not rewritten as current API guidance'
-            : validation === 'generated-copy' ? 'Generated presentation; canonical api-overviews or kb/source content is checked' : undefined);
+            : validation === 'generated-copy' ? 'Generated presentation; canonical api-overviews content is checked' : undefined);
           entries.push({ path, line: unit.line, kind: unit.type === 'external' ? unit.name ?? 'external' : unit.type,
             ...(unit.type === 'fence' ? { language: unit.lang } : {}), options: group?.type === 'tabs' ? group.items ?? [] : [], validation,
             ...(reason ? { reason } : {}) });
@@ -543,7 +560,7 @@ export function inventoryCodeExamples(docsRoot: string): CodeExampleInventoryEnt
       }
     }
   };
-  for (const directory of ['content', 'api-overviews', 'kb/source', 'kb/articles']) visit(join(docsRoot, directory));
+  for (const directory of ['content', 'api-overviews']) visit(join(docsRoot, directory));
   for (const file of listCodeExampleFiles(docsRoot).filter((entry) => entry.path.includes('#rendered.md'))) {
     walkCodeExamples(parseCodeExamples(file.source, file.path).units, (unit, ancestors) => {
       if (unit.type !== 'fence') return;

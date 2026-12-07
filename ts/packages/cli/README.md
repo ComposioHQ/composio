@@ -11,7 +11,26 @@ The CLI is built using:
 - [TypeScript](https://www.typescriptlang.org/)
 - [The Effect ecosystem](https://effect.website/docs)
 - [Bun](https://bun.sh/)
-- [Vitest](https://vitest.dev/)
+
+## Run the CLI tests
+
+From the repository root, run `pnpm exec turbo run test --filter=@composio/cli` to build dependencies and run the same checks as CI. Once dependencies are built, run `pnpm --filter @composio/cli run test:unit` for the test suite alone.
+
+To run one test file, use `bun test --isolate ./test/path.test.ts` from `ts/packages/cli`. Keep file isolation enabled because CLI tests mock modules and process state.
+
+<a id="windows-x64-experimental"></a>
+
+## Windows x64 and ARM64 (experimental)
+
+Run in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
+```
+
+The installer selects the native x64 or ARM64 bundle, including from an emulated PowerShell session.
+
+See [INSTALL.md](../../../INSTALL.md#windows-x64-experimental) for options, requirements, and known limitations.
 
 ## 🧑‍💻 Usage
 
@@ -42,9 +61,9 @@ composio [--log-level All|Trace|Debug|Info|Warn|Error|Fatal|None]
 - `composio connections remove <account>`: Remove a toolkit connection after confirmation; pass `--yes` to skip the prompt, which is required when not running interactively.
 - `composio artifacts cwd`: Print the cwd-scoped CLI session artifacts directory.
 - `composio dev <subcommand>`: Developer workflows for init, playground execution, logs, toolkits, auth configs, accounts, triggers, orgs, and projects.
-- `composio generate [-o, --output-dir <directory>] [--toolkits <toolkit>] [--type-tools]`: Auto-detect the project language (Python or TypeScript) and generate type stubs for toolkits, tools, and triggers.
+- `composio generate [-o, --output-dir <directory>] [--toolkits <toolkit>] [--type-tools] [--no-comments]`: Auto-detect the project language (Python or TypeScript) and generate type stubs for toolkits, tools, and triggers.
 - `composio generate py [-o, --output-dir <directory>] [--toolkits <toolkit>]`: Generate Python type stubs for toolkits, tools, and triggers from the Composio API.
-- `composio generate ts [-o, --output-dir <directory>] [--compact] [--transpiled] [--type-tools] [--toolkits <toolkit>]`: Generate TypeScript types for toolkits, tools, and triggers from the Composio API.
+- `composio generate ts [-o, --output-dir <directory>] [--compact] [--transpiled] [--type-tools] [--no-comments] [--toolkits <toolkit>]`: Generate TypeScript types for toolkits, tools, and triggers from the Composio API. `--no-comments` leaves out the doc comments printed from tool and trigger schemas.
 - `composio upgrade [--beta]`: Self-update the Composio CLI from the stable channel, or from the beta channel with `--beta`.
 - `composio setup skill <claude|codex|openclaw> [--name skill-name]`: Manually install the composio skill for Claude, Codex, or OpenClaw.
 
@@ -102,7 +121,7 @@ By default, both files are stored in `~/.composio`, but you can specify a custom
 
 `composio login` records the backend it logged in to as `base_url` and `web_url` in `user_data.json`, and later commands keep using it. Setting `COMPOSIO_BASE_URL` or `COMPOSIO_ENVIRONMENT` overrides it; when that sends the stored API key to a different backend, the CLI prints a warning on stderr. A key from `COMPOSIO_USER_API_KEY` always uses the backend the environment selects. `composio logout` forgets the recorded backend.
 
-The CLI and its installer use these variables to coordinate nested commands. They aren't intended for manual configuration.
+The CLI, its installer, and the Composio agent plugins use these variables to coordinate nested commands. They aren't intended for manual configuration.
 
 | Environment Variable           | Description                                                                                          | Default |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------- | ------- |
@@ -110,6 +129,8 @@ The CLI and its installer use these variables to coordinate nested commands. The
 | COMPOSIO_CLI_PARENT_RUN_ID     | Reuses the parent run ID for nested command telemetry                                                | None    |
 | COMPOSIO_RUN_OUTPUT_DIR        | Shares one artifact directory across nested `composio run` commands                                  | None    |
 | COMPOSIO_RUN_STAGED_FILES_FILE | Points to the temporary JSON file containing upload names and types for the child `composio execute` | None    |
+| COMPOSIO_AGENT_HOST            | Names the agent host (`claude` or `codex`) whose chat the command runs in; set by the plugin's hook  | None    |
+| COMPOSIO_AGENT_SESSION_ID      | Carries that host's ID for the chat; read only together with `COMPOSIO_AGENT_HOST`                   | None    |
 
 Additionally, `composio upgrade` supports the following environment variables:
 
@@ -167,6 +188,67 @@ composio upgrade --beta
 - Codex: `ComposioHQ/composio-plugin-openai`
 
 Both repositories must be publicly accessible with a `composio@composio` entry before releasing a CLI version that advertises automatic plugin setup. The CLI release must also contain `composio-skill.zip`; Claude setup installs that standalone skill, while the Codex plugin bundles its own copy.
+
+### Agent compaction state
+
+Inside a Claude Code or Codex chat, the CLI reports how many times that chat was compacted, next to the agent session it already reports. The CLI cannot observe a compaction. The agent plugin's hooks record each one in a file, and the CLI reads that file.
+
+This section is the contract for the hooks that write the file, in `ComposioHQ/composio-plugin-cc` and `ComposioHQ/composio-plugin-openai`. No released plugin writes it yet, so the CLI reports no count today.
+
+#### Path
+
+```text
+$HOME/.composio/agent-compactions/<host>/<host_session_id>
+```
+
+- `$HOME` is the user's home directory (`%USERPROFILE%` on Windows). The path ignores `COMPOSIO_CACHE_DIR`, because a hook cannot know the value a later command runs with.
+- `<host>` is `claude` or `codex`, in lower case.
+- `<host_session_id>` is the host's own ID for the chat, unchanged, with no file extension.
+
+#### Keying
+
+The CLI reads the file of the host and session ID it resolved for the command:
+
+1. `COMPOSIO_AGENT_HOST` and `COMPOSIO_AGENT_SESSION_ID`, when a hook exported both.
+2. Otherwise `CLAUDE_CODE_SESSION_ID` for `claude`, or `CODEX_SESSION_ID`, then `CODEX_THREAD_ID`, for `codex`.
+
+Name the file after the same host and ID your hook exports. If your hook exports nothing, name it after the ID the host puts in its own variable.
+
+- **Nested hosts without an export.** When both hosts' own variables are present and no pair was exported, the CLI resolves no session and reads no file. So naming the file after the host's own variable works only when exactly one host's variable is set.
+- **A hook that inherits a pair.** A hook that starts with a parent's exported pair already in its environment keeps that pair, and writes the file under that pair, not under its own host's ID. The CLI reads the file of the pair it resolved, and an inherited pair is the one it resolves.
+- **Permissions.** Create the directories for the owner only (mode `0700`). The file names are the hosts' session IDs.
+
+The CLI builds the path only when the ID matches `^[A-Za-z0-9_-]{1,128}$`, which every UUID does. For any other ID it reports no count. The ID is used to find this file and is never sent.
+
+#### Format
+
+- Plain text in UTF-8 or ASCII, append-only. Never rewrite or truncate the file.
+- Windows PowerShell 5.1 writes UTF-16 with `>>` and with `Out-File`. The CLI reports no count for a UTF-16 file, so write with an explicit `utf8` or `ascii` encoding there.
+- One line per compaction, ending in a newline. Append it with a single write, which `>>` in a shell hook does.
+- The count is the number of lines that hold anything other than whitespace. The CLI does not parse a line, so its content is yours to choose. A timestamp is enough.
+- Keep the file under 64 KiB. The CLI ignores a larger one and reports no count.
+
+#### When to create it
+
+Create the file, empty, when the chat starts, along with any missing parent directory. If it already exists, leave its lines in place.
+
+A missing file and an empty file mean different things:
+
+| State of the file | What the CLI reports |
+| ----------------- | -------------------- |
+| Does not exist    | No count             |
+| Exists, empty     | `0`                  |
+| Exists, `n` lines | `n`                  |
+
+An empty file says "a hook is recording, and the chat was not compacted yet". No file says "nothing is recording".
+
+#### How the CLI reads it
+
+- The CLI only reads. It never creates, changes, or deletes the file or its directories, so removing the files of old chats is up to the writer.
+- The count is read per command. Each `composio` command reads the file when it runs, and nothing is cached between commands, so the first command after a compaction reports the new count. A long-running command such as `composio listen` keeps the count it first read for its API requests.
+- The count is sent as the number `agent_compaction_count` on telemetry events and as the header `x-cli-agent-compaction-count` (a decimal string) on the requests that carry the agent session headers.
+- A file that is missing, unreadable, larger than 64 KiB, or that holds a NUL character, as a UTF-16 file does, gives no count. The session path must name a regular file, with no symbolic link at the file name. The command runs exactly as it would without the file and prints nothing about it.
+- When telemetry is disabled (`COMPOSIO_CLI_TELEMETRY_DISABLED`, `COMPOSIO_DISABLE_TELEMETRY`, `TELEMETRY_DISABLED`, or `CI`), the CLI does not read the file and sends no count.
 
 ## Caching
 

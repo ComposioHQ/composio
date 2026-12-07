@@ -1,8 +1,7 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect, Exit, Fiber, Latch, Redacted } from 'effect';
 import { TestClock } from 'effect/testing';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
-import { afterEach, vi } from 'vitest';
 import { SkillInstallError } from 'src/effects/install-skill';
 import { CommandRunner } from 'src/services/command-runner';
 import { SetupProcessError } from 'src/services/setup';
@@ -234,11 +233,6 @@ const makeFakeHosts = (
 };
 
 describe('CLI: composio setup', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    vi.unstubAllEnvs();
-  });
-
   const freshClaude = makeFakeHosts({ claude: { available: true } });
   layer(
     TestLive({
@@ -362,7 +356,7 @@ describe('CLI: composio setup', () => {
           yield* cli(['setup', '--target', host, '--yes']);
 
           expect(disabled.state[host].plugin).toBe('enabled');
-          expect(disabled.commands).toContainEqual(repairCommand);
+          expect<unknown>(disabled.commands).toContainEqual(repairCommand);
         })
       );
     });
@@ -897,9 +891,11 @@ describe('CLI: composio setup', () => {
         const failure = yield* cli(['setup', '--target', 'claude', '--yes', '--if-present']).pipe(
           Effect.flip
         );
-        expect(failure).toMatchObject({
-          message: expect.stringContaining('claude is not installed or not available on PATH'),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            message: expect.stringContaining('claude is not installed or not available on PATH'),
+          })
+        );
       })
     );
   });
@@ -982,10 +978,14 @@ describe('CLI: composio setup', () => {
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--target', 'auto', '--yes']).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('requires JSON plugin inspection'),
-          });
-          expect(failure).toMatchObject({ message: expect.stringContaining('claude update') });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('requires JSON plugin inspection'),
+            })
+          );
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({ message: expect.stringContaining('claude update') })
+          );
           expect(legacyClaude.commands.some(parts => parts.includes('--json'))).toBe(false);
           expect(
             legacyClaude.commands.some(parts =>
@@ -1003,9 +1003,11 @@ describe('CLI: composio setup', () => {
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--target', 'auto', '--yes']).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('requires Codex 0.139.0 or newer'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('requires Codex 0.139.0 or newer'),
+            })
+          );
         })
       );
 
@@ -1027,10 +1029,14 @@ describe('CLI: composio setup', () => {
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--target', 'codex', '--yes']).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('requires Codex 0.139.0 or newer'),
-          });
-          expect(failure).toMatchObject({ message: expect.stringContaining('codex update') });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('requires Codex 0.139.0 or newer'),
+            })
+          );
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({ message: expect.stringContaining('codex update') })
+          );
           expect(failure).not.toMatchObject({
             message: expect.stringContaining("unexpected argument '--json'"),
           });
@@ -1098,11 +1104,13 @@ describe('CLI: composio setup', () => {
       Effect.gen(function* () {
         const failure = yield* cli(['setup', '--target', 'all', '--yes']).pipe(Effect.flip);
 
-        expect(failure).toMatchObject({
-          message: expect.stringContaining(
-            'Setup completed for claude before a later target failed'
-          ),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            message: expect.stringContaining(
+              'Setup completed for claude before a later target failed'
+            ),
+          })
+        );
         expect(laterMutationFailure.state.claude).toMatchObject({
           marketplace: 'canonical',
           plugin: 'enabled',
@@ -1133,7 +1141,7 @@ describe('CLI: composio setup', () => {
   // file I/O first (config, analytics state), so a single yield is not enough
   // to guarantee the 2-minute timeout has been armed on the TestClock before
   // the clock is advanced; advancing too early leaves the sleep pending
-  // forever and the test hits vitest's own timeout instead.
+  // forever and the test hits Bun's own timeout instead.
   const hostCommandReached = Latch.makeUnsafe(false);
   const hangingRunner = CommandRunner.of({
     run: () => Effect.succeed(ChildProcessSpawner.ExitCode(0)),
@@ -1151,11 +1159,13 @@ describe('CLI: composio setup', () => {
         yield* TestClock.adjust('2 minutes');
         const failure = yield* Fiber.join(fiber);
 
-        expect(failure).toMatchObject({
-          message: expect.stringContaining(
-            'The `claude --version` command timed out after 2 minutes'
-          ),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            message: expect.stringContaining(
+              'The `claude --version` command timed out after 2 minutes'
+            ),
+          })
+        );
         expect(failure).not.toMatchObject({
           message: expect.stringContaining('not installed or not available on PATH'),
         });
@@ -1186,7 +1196,9 @@ describe('CLI: composio setup', () => {
         const failure = yield* cli(['setup', '--target', 'claude', '--yes']).pipe(Effect.flip);
 
         expect(failure).toBeInstanceOf(SetupCommandError);
-        expect(failure).toMatchObject({ operation: 'setup', cause: expect.any(SetupProcessError) });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({ operation: 'setup', cause: expect.any(SetupProcessError) })
+        );
         expect(failure).toMatchObject({ cause: { target: 'claude', stage: 'mutate' } });
       })
     );
@@ -1273,9 +1285,11 @@ describe('CLI: composio setup rerun hints stay non-interactive safe', () => {
       it.effect('target_not_installed rerun carries --yes', () =>
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--target', 'codex', '--yes']).pipe(Effect.flip);
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('rerun `composio setup --yes --target codex`'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('rerun `composio setup --yes --target codex`'),
+            })
+          );
         })
       );
     }
@@ -1287,9 +1301,11 @@ describe('CLI: composio setup rerun hints stay non-interactive safe', () => {
       it.effect('no_host_detected rerun carries --yes', () =>
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--yes']).pipe(Effect.flip);
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('rerun `composio setup --yes`'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('rerun `composio setup --yes`'),
+            })
+          );
         })
       );
     }
@@ -1301,9 +1317,11 @@ describe('CLI: composio setup rerun hints stay non-interactive safe', () => {
       it.effect('marketplace_conflict rerun carries --yes', () =>
         Effect.gen(function* () {
           const failure = yield* cli(['setup', '--target', 'claude', '--yes']).pipe(Effect.flip);
-          expect(failure).toMatchObject({
-            message: expect.stringContaining('rerun `composio setup --yes --target claude`'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining('rerun `composio setup --yes --target claude`'),
+            })
+          );
         })
       );
     }

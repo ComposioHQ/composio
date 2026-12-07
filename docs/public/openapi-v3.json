@@ -207,6 +207,11 @@
             "maxLength": 255,
             "description": "The name of the integration"
           },
+          "managed_app_id": {
+            "type": "string",
+            "format": "managedAppId",
+            "description": "The Composio-managed app to use, as composio_managed_auth[].managed_app_id from GET /api/v3/toolkits/{toolkit_slug}. Omit to use the toolkit's default app."
+          },
           "credentials": {
             "type": "object",
             "properties": {
@@ -1540,6 +1545,10 @@
                   "unavailable"
                 ],
                 "description": "The hook could not be evaluated"
+              },
+              "detail": {
+                "type": "string",
+                "description": "The reason the hook is unavailable, for example `The webhook endpoint timed out`."
               }
             },
             "required": [
@@ -1614,7 +1623,7 @@
             "items": {
               "$ref": "#/components/schemas/HookResult"
             },
-            "description": "Every session hook that applied to this call. Omitted when none applied."
+            "description": "The session hooks that ran on this call, each with its result. Omitted when none applied."
           }
         },
         "required": [
@@ -1689,7 +1698,7 @@
             "items": {
               "$ref": "#/components/schemas/HookResult"
             },
-            "description": "Every session hook that applied to this call. Omitted when none applied."
+            "description": "The session hooks that ran on this call, each with its result. Omitted when none applied."
           }
         },
         "required": [
@@ -1798,7 +1807,7 @@
             "items": {
               "$ref": "#/components/schemas/HookResult"
             },
-            "description": "Every session hook that applied to this call. Omitted when none applied."
+            "description": "The session hooks that ran on this call, each with its result. Omitted when none applied."
           }
         },
         "required": [
@@ -1967,7 +1976,7 @@
             "items": {
               "$ref": "#/components/schemas/HookResult"
             },
-            "description": "Every session hook that applied to this request. Omitted when none applied."
+            "description": "The session hooks that ran on this request, each with its result. Omitted when none applied."
           }
         },
         "required": [
@@ -1998,7 +2007,7 @@
             "items": {
               "$ref": "#/components/schemas/HookResult"
             },
-            "description": "Every session hook that applied to this call. Omitted when none applied."
+            "description": "The session hooks that ran on this call, each with its result. Omitted when none applied."
           }
         },
         "required": [
@@ -2644,6 +2653,11 @@
                           "type": "boolean",
                           "description": "Whether the auth config is managed by Composio"
                         },
+                        "managed_app_id": {
+                          "type": "string",
+                          "nullable": true,
+                          "description": "The Composio-managed app this auth config uses, as composio_managed_auth[].managed_app_id from GET /api/v3/toolkits/{toolkit_slug}. Null when the auth config is not linked to a managed app. Use is_composio_managed to tell managed from custom."
+                        },
                         "restrict_to_following_tools": {
                           "type": "array",
                           "items": {
@@ -2657,7 +2671,8 @@
                       "required": [
                         "id",
                         "auth_scheme",
-                        "is_composio_managed"
+                        "is_composio_managed",
+                        "managed_app_id"
                       ]
                     }
                   },
@@ -2681,6 +2696,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Your role does not allow modifying auth configs",
             "content": {
               "application/json": {
                 "schema": {
@@ -2905,6 +2930,11 @@
                             "type": "boolean",
                             "description": "Whether this authentication configuration is managed by Composio or the user"
                           },
+                          "managed_app_id": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The Composio-managed app this auth config uses, as composio_managed_auth[].managed_app_id from GET /api/v3/toolkits/{toolkit_slug}. Null when the auth config is not linked to a managed app. Use is_composio_managed to tell managed from custom."
+                          },
                           "credentials": {
                             "type": "object",
                             "additionalProperties": {},
@@ -3057,6 +3087,7 @@
                           "type",
                           "toolkit",
                           "name",
+                          "managed_app_id",
                           "status",
                           "no_of_connections",
                           "tool_access_config"
@@ -3243,6 +3274,11 @@
                       "type": "boolean",
                       "description": "Whether this authentication configuration is managed by Composio or the user"
                     },
+                    "managed_app_id": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The Composio-managed app this auth config uses, as composio_managed_auth[].managed_app_id from GET /api/v3/toolkits/{toolkit_slug}. Null when the auth config is not linked to a managed app. Use is_composio_managed to tell managed from custom."
+                    },
                     "credentials": {
                       "type": "object",
                       "additionalProperties": {},
@@ -3387,6 +3423,11 @@
                     "is_enabled_for_tool_router": {
                       "type": "boolean",
                       "description": "Whether this auth config is enabled for tool router"
+                    },
+                    "keyring_routed": {
+                      "type": "boolean",
+                      "description": "[EXPERIMENTAL] Whether the auth config is bound to a keyring encryption key, customer-hosted or Composio-operated.",
+                      "x-experimental": true
                     }
                   },
                   "required": [
@@ -3395,9 +3436,11 @@
                     "type",
                     "toolkit",
                     "name",
+                    "managed_app_id",
                     "status",
                     "no_of_connections",
-                    "tool_access_config"
+                    "tool_access_config",
+                    "keyring_routed"
                   ]
                 }
               }
@@ -3555,6 +3598,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden - Your role does not allow modifying auth configs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not found - Auth configuration does not exist",
             "content": {
@@ -3668,6 +3721,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden - Your role does not allow modifying auth configs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Auth config not found - The specified configuration does not exist or was already deleted",
             "content": {
@@ -3770,6 +3833,16 @@
           },
           "401": {
             "description": "Unauthorized - Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Your role does not allow modifying auth configs",
             "content": {
               "application/json": {
                 "schema": {
@@ -4117,19 +4190,21 @@
                                     "type": "array",
                                     "items": {
                                       "type": "string"
-                                    }
+                                    },
+                                    "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                                    "deprecated": true
                                   },
                                   "not_allowed_user_ids": {
                                     "type": "array",
                                     "items": {
                                       "type": "string"
-                                    }
+                                    },
+                                    "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                                    "deprecated": true
                                   }
                                 },
                                 "required": [
-                                  "allow_all_users",
-                                  "allowed_user_ids",
-                                  "not_allowed_user_ids"
+                                  "allow_all_users"
                                 ],
                                 "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                                 "x-experimental": true
@@ -4328,7 +4403,6 @@
                           "id",
                           "word_id",
                           "alias",
-                          "user_id",
                           "status",
                           "created_at",
                           "updated_at",
@@ -4909,19 +4983,21 @@
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             },
                             "not_allowed_user_ids": {
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             }
                           },
                           "required": [
-                            "allow_all_users",
-                            "allowed_user_ids",
-                            "not_allowed_user_ids"
+                            "allow_all_users"
                           ],
                           "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                           "x-experimental": true
@@ -4957,6 +5033,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -5181,19 +5267,21 @@
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             },
                             "not_allowed_user_ids": {
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             }
                           },
                           "required": [
-                            "allow_all_users",
-                            "allowed_user_ids",
-                            "not_allowed_user_ids"
+                            "allow_all_users"
                           ],
                           "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                           "x-experimental": true
@@ -5412,7 +5500,6 @@
                     "id",
                     "word_id",
                     "alias",
-                    "user_id",
                     "status",
                     "created_at",
                     "updated_at",
@@ -6468,19 +6555,21 @@
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             },
                             "not_allowed_user_ids": {
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             }
                           },
                           "required": [
-                            "allow_all_users",
-                            "allowed_user_ids",
-                            "not_allowed_user_ids"
+                            "allow_all_users"
                           ],
                           "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                           "x-experimental": true
@@ -6515,6 +6604,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden - Your role does not allow modifying connected accounts",
             "content": {
               "application/json": {
                 "schema": {
@@ -7038,14 +7137,15 @@
                         "type": "boolean"
                       },
                       "logo_url": {
-                        "type": "string"
+                        "type": "string",
+                        "description": "URL of the logo shown to end users on the hosted Connect Link page. Use a publicly reachable https image URL. The Composio logo is shown when omitted.",
+                        "example": "https://example.com/logo.png"
                       },
                       "display_name": {
                         "type": "string",
-                        "maxLength": 75
-                      },
-                      "mask_secret_keys_in_connected_account": {
-                        "type": "boolean"
+                        "maxLength": 75,
+                        "description": "App name shown to end users on the hosted Connect Link page, up to 75 characters. The page shows Composio when omitted.",
+                        "example": "Acme Assistant"
                       },
                       "log_visibility_setting": {
                         "type": "string",
@@ -7083,7 +7183,7 @@
                         "description": "Enable Zero Data Retention for the new project. Hobby cannot enable it. Enterprise defaults to enabled; other paid plans default to disabled. An explicit value overrides the default."
                       }
                     },
-                    "description": "Configuration for the project. Use zdr_enabled for Zero Data Retention; log_visibility_setting remains supported for existing clients. Do not send both fields."
+                    "description": "Configuration for the project. Use display_name and logo_url to brand the hosted Connect Link page. Use zdr_enabled for Zero Data Retention; log_visibility_setting remains supported for existing clients. Do not send both fields."
                   }
                 },
                 "required": [
@@ -7094,6 +7194,15 @@
                 "Simple project": {
                   "value": {
                     "name": "my_production_api"
+                  }
+                },
+                "Project with a branded Connect Link page": {
+                  "value": {
+                    "name": "acme_production",
+                    "config": {
+                      "display_name": "Acme Assistant",
+                      "logo_url": "https://example.com/logo.png"
+                    }
                   }
                 }
               }
@@ -7155,7 +7264,7 @@
             }
           },
           "403": {
-            "description": "Zero Data Retention requires a paid plan.",
+            "description": "Forbidden. The org API key's owner is not an org admin, or the organization's plan does not include a requested paid feature: Zero Data Retention or an auth screen theme.",
             "content": {
               "application/json": {
                 "schema": {
@@ -7842,7 +7951,7 @@
             }
           },
           "403": {
-            "description": "Forbidden. API key regeneration is not enabled for this organization.",
+            "description": "Forbidden. API key regeneration is not enabled for this organization, or the org API key's owner is not an org admin.",
             "content": {
               "application/json": {
                 "schema": {
@@ -8006,6 +8115,16 @@
               }
             }
           },
+          "403": {
+            "description": "Your role does not allow modifying webhook subscriptions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "409": {
             "description": "Subscription already exists",
             "content": {
@@ -8031,7 +8150,7 @@
       },
       "get": {
         "summary": "List webhook subscriptions",
-        "description": "Lists all webhook subscriptions for the authenticated project with pagination. Currently limited to one subscription per project.",
+        "description": "Lists all webhook subscriptions for the authenticated project with pagination. Currently limited to one subscription per project. Viewers get a 403.",
         "tags": [
           "Webhook Subscriptions"
         ],
@@ -8168,6 +8287,16 @@
               }
             }
           },
+          "403": {
+            "description": "Your role does not allow viewing webhook subscriptions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "Internal server error",
             "content": {
@@ -8185,7 +8314,7 @@
     "/api/v3/webhook_subscriptions/{id}": {
       "get": {
         "summary": "Get webhook subscription",
-        "description": "Retrieves a webhook subscription by ID.",
+        "description": "Retrieves a webhook subscription by ID. Viewers get a 403.",
         "tags": [
           "Webhook Subscriptions"
         ],
@@ -8269,6 +8398,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow viewing webhook subscriptions",
             "content": {
               "application/json": {
                 "schema": {
@@ -8438,6 +8577,16 @@
               }
             }
           },
+          "403": {
+            "description": "Your role does not allow modifying webhook subscriptions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Subscription not found",
             "content": {
@@ -8507,6 +8656,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow modifying webhook subscriptions",
             "content": {
               "application/json": {
                 "schema": {
@@ -8593,6 +8752,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role does not allow modifying webhook subscriptions",
             "content": {
               "application/json": {
                 "schema": {
@@ -9480,12 +9649,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 256,
-              "description": "[EXPERIMENTAL] List the custom toolkits this user can use. Without it, only custom toolkits with access \"all\" are listed.",
-              "example": "user_123",
-              "x-experimental": true
+              "description": "List the custom toolkits this user can use. Without it, only custom toolkits with access \"all\" are listed.",
+              "example": "user_123"
             },
             "required": false,
-            "description": "[EXPERIMENTAL] List the custom toolkits this user can use. Without it, only custom toolkits with access \"all\" are listed.",
+            "description": "List the custom toolkits this user can use. Without it, only custom toolkits with access \"all\" are listed.",
             "name": "user_id",
             "in": "query"
           },
@@ -9541,6 +9709,20 @@
                             "description": "Toolkit provenance: \"native\" for Composio-managed toolkits, \"custom\" for a project-registered custom (MCP) toolkit",
                             "example": "native"
                           },
+                          "app": {
+                            "type": "string",
+                            "description": "Name used to group related toolkits. Falls back to the toolkit name.",
+                            "example": "GitHub"
+                          },
+                          "toolkit_type": {
+                            "type": "string",
+                            "enum": [
+                              "api",
+                              "mcp"
+                            ],
+                            "description": "How the toolkit is implemented: \"api\" for an API integration, \"mcp\" for an MCP server",
+                            "example": "api"
+                          },
                           "instant": {
                             "type": "object",
                             "properties": {
@@ -9562,9 +9744,8 @@
                               "all",
                               "user"
                             ],
-                            "description": "[EXPERIMENTAL] Custom toolkits only. \"all\": every user in the project can use it. \"user\": only the user it was created for can.",
-                            "example": "all",
-                            "x-experimental": true
+                            "description": "Custom toolkits only. \"all\": every user in the project can use it. \"user\": only the user it was created for can.",
+                            "example": "all"
                           },
                           "auth_schemes": {
                             "type": "array",
@@ -9702,6 +9883,8 @@
                           "slug",
                           "name",
                           "type",
+                          "app",
+                          "toolkit_type",
                           "is_local_toolkit",
                           "deprecated",
                           "meta"
@@ -9901,8 +10084,9 @@
     },
     "/api/v3/custom/toolkits/upsert": {
       "post": {
-        "summary": "Upsert a custom toolkit",
-        "description": "Experimental: custom toolkits are in pilot and this contract may change. Creates a custom toolkit for the project with the provided slug, or updates its display metadata (name, API key field copy) when the project already owns a toolkit with that slug. A toolkit created here is shared with every user in the project; an existing toolkit keeps its access. app_url and auth_schemes cannot be changed on an existing toolkit: re-sending them unchanged is a no-op, changing them returns 409 (delete and re-register the toolkit instead, which revokes its connections).",
+        "summary": "Upsert a custom toolkit (DEPRECATED)",
+        "description": "DEPRECATED: use POST /api/v3.1/custom/toolkits to create a toolkit and PATCH /api/v3.1/custom/toolkits/{slug} to update it. Creates a custom toolkit for the project with the provided slug, or updates its display metadata (name, API key field copy) when the project already owns a toolkit with that slug. A toolkit created here is shared with every user in the project; an existing toolkit keeps its access. mcp_url and auth_schemes cannot be changed on an existing toolkit: re-sending them unchanged is a no-op, changing them returns 409 (delete and re-register the toolkit instead, which revokes its connections).",
+        "deprecated": true,
         "tags": [
           "Toolkits"
         ],
@@ -9940,7 +10124,7 @@
                         "maxLength": 200,
                         "description": "Display name of the toolkit"
                       },
-                      "app_url": {
+                      "mcp_url": {
                         "type": "string",
                         "format": "uri",
                         "description": "MCP server URL. Must use https."
@@ -10093,7 +10277,7 @@
                     },
                     "required": [
                       "name",
-                      "app_url",
+                      "mcp_url",
                       "auth_schemes"
                     ],
                     "additionalProperties": false
@@ -10170,7 +10354,7 @@
             }
           },
           "409": {
-            "description": "Conflict - app_url or auth_schemes differ from the registered toolkit; delete and re-register to change them",
+            "description": "Conflict - mcp_url or auth_schemes differ from the registered toolkit; delete and re-register to change them",
             "content": {
               "application/json": {
                 "schema": {
@@ -10206,7 +10390,7 @@
     "/api/v3/custom/toolkits/sync": {
       "post": {
         "summary": "Sync a custom toolkit",
-        "description": "Experimental: custom toolkits are in pilot and this contract may change. Re-fetches tool definitions from the remote MCP server for the custom toolkit with the provided slug. Call it when automatic sync fails or the remote tool definitions change.",
+        "description": "Re-fetches tool definitions from the remote MCP server for the custom toolkit with the provided slug. Call it when automatic sync fails or the remote tool definitions change.",
         "tags": [
           "Toolkits"
         ],
@@ -10424,6 +10608,30 @@
                       "description": "Toolkit provenance: \"native\" for Composio-managed toolkits, \"custom\" for a project-registered custom (MCP) toolkit",
                       "example": "native"
                     },
+                    "toolkit_type": {
+                      "type": "string",
+                      "enum": [
+                        "api",
+                        "mcp"
+                      ],
+                      "description": "How the toolkit is implemented: \"api\" for an API integration, \"mcp\" for an MCP server",
+                      "example": "api"
+                    },
+                    "instant": {
+                      "type": "object",
+                      "properties": {
+                        "supported": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      },
+                      "required": [
+                        "supported"
+                      ],
+                      "description": "Present when the latest version of this toolkit supports Instant accounts. See the tools endpoint for support on individual tools."
+                    },
                     "enabled": {
                       "type": "boolean",
                       "description": "Indicates if this toolkit is currently enabled and available for use",
@@ -10435,9 +10643,8 @@
                         "all",
                         "user"
                       ],
-                      "description": "[EXPERIMENTAL] Custom toolkits only. \"all\": every user in the project can use it. \"user\": only the user it was created for can.",
-                      "example": "all",
-                      "x-experimental": true
+                      "description": "Custom toolkits only. \"all\": every user in the project can use it. \"user\": only the user it was created for can.",
+                      "example": "all"
                     },
                     "composio_managed_auth_schemes": {
                       "type": "array",
@@ -10454,6 +10661,16 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "managed_app_id": {
+                            "type": "string",
+                            "description": "Unique id of this Composio-managed app.",
+                            "example": "ma_V1StGXR8_Z5j"
+                          },
+                          "is_default": {
+                            "type": "boolean",
+                            "description": "Whether this is the toolkit's default Composio-managed app.",
+                            "example": true
+                          },
                           "mode": {
                             "type": "string",
                             "description": "Authentication mode for the Composio-managed auth config",
@@ -10505,11 +10722,13 @@
                           }
                         },
                         "required": [
+                          "managed_app_id",
+                          "is_default",
                           "mode",
                           "scopes"
                         ]
                       },
-                      "description": "Managed-auth-only metadata, including the supported OAuth scope ceiling."
+                      "description": "One entry per Composio-managed app, the default first, each with its supported OAuth scope ceiling."
                     },
                     "is_local_toolkit": {
                       "type": "boolean",
@@ -10524,8 +10743,25 @@
                         "properties": {
                           "mode": {
                             "type": "string",
-                            "description": "The type of authentication mode (e.g., oauth2, basic_auth, api_key)",
-                            "example": "oauth2"
+                            "enum": [
+                              "OAUTH2",
+                              "OAUTH1",
+                              "API_KEY",
+                              "BASIC",
+                              "BILLCOM_AUTH",
+                              "BEARER_TOKEN",
+                              "GOOGLE_SERVICE_ACCOUNT",
+                              "NO_AUTH",
+                              "BASIC_WITH_JWT",
+                              "CALCOM_AUTH",
+                              "SERVICE_ACCOUNT",
+                              "SAML",
+                              "DCR_OAUTH",
+                              "CIMD_OAUTH",
+                              "S2S_OAUTH2"
+                            ],
+                            "description": "The type of authentication mode (e.g., OAUTH2, BASIC, API_KEY)",
+                            "example": "OAUTH2"
                           },
                           "required_scopes": {
                             "type": "array",
@@ -10777,6 +11013,23 @@
                             "description": "URL to a page where users can obtain or configure credentials for this authentication method",
                             "example": "https://github.com/settings/tokens"
                           },
+                          "is_connection_revoke_supported": {
+                            "type": "boolean",
+                            "description": "Whether a connection made with this authentication method can be revoked at the provider"
+                          },
+                          "all_scopes": {
+                            "type": "array",
+                            "nullable": true,
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Every scope in this auth scheme's scope catalog. Null when the auth scheme has no scope catalog: not added for this toolkit yet, or the auth scheme has no scopes. An empty array means the catalog has no scopes. GET /api/v3.1/toolkits/{toolkit_slug}/scopes returns each scope's description and grant conditions.",
+                            "example": [
+                              "Mail.Read",
+                              "Mail.Read.Shared",
+                              "Mail.ReadWrite"
+                            ]
+                          },
                           "deprecated_auth_provider_details": {
                             "type": "object",
                             "properties": {
@@ -10795,7 +11048,9 @@
                           "mode",
                           "required_scopes",
                           "fields",
-                          "name"
+                          "name",
+                          "is_connection_revoke_supported",
+                          "all_scopes"
                         ],
                         "description": "Detailed configuration for an authentication method"
                       },
@@ -10806,6 +11061,11 @@
                       "nullable": true,
                       "description": "URL to a guide page with authentication setup instructions for this toolkit",
                       "example": "https://composio.dev/auth/github"
+                    },
+                    "docs_url": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The provider's own documentation URL for this toolkit, or null when it has none"
                     },
                     "base_url": {
                       "type": "string",
@@ -10950,9 +11210,11 @@
                     "slug",
                     "name",
                     "type",
+                    "toolkit_type",
                     "enabled",
                     "composio_managed_auth",
                     "is_local_toolkit",
+                    "docs_url",
                     "meta",
                     "deprecated"
                   ],
@@ -11177,6 +11439,19 @@
           },
           {
             "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "description": "Include the tools of the custom toolkits this user can use. Without it, only tools of custom toolkits with access \"all\" are listed.",
+              "example": "user_123"
+            },
+            "required": false,
+            "description": "Include the tools of the custom toolkits this user can use. Without it, only tools of custom toolkits with access \"all\" are listed.",
+            "name": "user_id",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "number",
               "nullable": true
             },
@@ -11190,7 +11465,7 @@
               "type": "string"
             },
             "required": false,
-            "description": "Cursor for pagination. The cursor is a base64 encoded string of the page and limit. The page is the page number and the limit is the number of items per page. The cursor is used to paginate through the items. The cursor is not required for the first page.",
+            "description": "Opaque cursor for the next page: pass back the `next_cursor` of the previous response. Omit it for the first page.",
             "name": "cursor",
             "in": "query"
           }
@@ -11273,7 +11548,7 @@
     "/api/v3/tools/enum": {
       "get": {
         "summary": "Get tool enum list",
-        "description": "Retrieve a list of all available tool enumeration values (tool slugs) from latest version of each toolkit. This endpoint returns a comma-separated string of tool slugs that can be used in other API calls.",
+        "description": "Lists the slug of every tool in the latest version of each Composio-managed toolkit, such as GMAIL_SEND_EMAIL. Tools of custom toolkits are not included.",
         "tags": [
           "Tools"
         ],
@@ -11296,7 +11571,7 @@
                   "items": {
                     "type": "string"
                   },
-                  "description": "JSON string containing all tool enum values from latest version of each toolkit"
+                  "description": "Tool slugs"
                 }
               }
             }
@@ -11591,6 +11866,20 @@
                             "description": "Toolkit provenance: \"native\" for Composio-managed toolkits, \"custom\" for a project-registered custom (MCP) toolkit",
                             "example": "native"
                           },
+                          "app": {
+                            "type": "string",
+                            "description": "Name used to group related toolkits. Falls back to the toolkit name.",
+                            "example": "GitHub"
+                          },
+                          "toolkit_type": {
+                            "type": "string",
+                            "enum": [
+                              "api",
+                              "mcp"
+                            ],
+                            "description": "How the toolkit is implemented: \"api\" for an API integration, \"mcp\" for an MCP server",
+                            "example": "api"
+                          },
                           "instant": {
                             "type": "object",
                             "properties": {
@@ -11612,9 +11901,8 @@
                               "all",
                               "user"
                             ],
-                            "description": "[EXPERIMENTAL] Custom toolkits only. \"all\": every user in the project can use it. \"user\": only the user it was created for can.",
-                            "example": "all",
-                            "x-experimental": true
+                            "description": "Custom toolkits only. \"all\": every user in the project can use it. \"user\": only the user it was created for can.",
+                            "example": "all"
                           },
                           "auth_schemes": {
                             "type": "array",
@@ -11752,6 +12040,8 @@
                           "slug",
                           "name",
                           "type",
+                          "app",
+                          "toolkit_type",
                           "is_local_toolkit",
                           "deprecated",
                           "meta"
@@ -13121,6 +13411,16 @@
               }
             }
           },
+          "410": {
+            "description": "Gone - The toolkit is retired and can no longer be proxied to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Unprocessable entity - Invalid state of the connected account",
             "content": {
@@ -13989,6 +14289,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -17490,6 +17800,16 @@
               }
             }
           },
+          "403": {
+            "description": "Forbidden - Your role does not allow modifying connected accounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "MCP server or instance not found.",
             "content": {
@@ -17683,7 +18003,7 @@
     "/api/v3/files/upload/request": {
       "post": {
         "summary": "Create presigned URL for request file upload to S3",
-        "description": "Generates a presigned URL for uploading a file to S3. This endpoint handles deduplication by checking if a file with the same MD5 hash already exists.",
+        "description": "Generates a presigned URL for uploading a file to S3. Every request returns a new file ID and storage key, including repeat uploads of the same file.",
         "tags": [
           "Files"
         ],
@@ -17717,7 +18037,7 @@
                   },
                   "md5": {
                     "type": "string",
-                    "description": "MD5 hash of the file for deduplication and integrity verification. Example: \"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6\""
+                    "description": "MD5 hash of the file for integrity verification. Example: \"a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6\""
                   }
                 },
                 "required": [
@@ -18806,6 +19126,11 @@
                         "description": "Fast mode reduces search latency. It is experimental, so tool search quality may be affected.",
                         "x-experimental": true
                       },
+                      "disable_plan_search": {
+                        "type": "boolean",
+                        "description": "Set to true to stop tool search from returning cached plans (recommended_plan_steps, known_pitfalls, reference_workbench_snippets) in this session. Unlike fast_mode, tool search quality is unaffected. Defaults to false.",
+                        "x-experimental": true
+                      },
                       "submit_feedback": {
                         "type": "object",
                         "properties": {
@@ -18911,33 +19236,68 @@
                               "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                             },
                             "handler": {
-                              "type": "object",
-                              "properties": {
-                                "type": {
-                                  "type": "string",
-                                  "enum": [
-                                    "condition_check"
-                                  ]
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "condition_check"
+                                      ]
+                                    },
+                                    "condition": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 2000,
+                                      "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                    },
+                                    "action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "condition",
+                                    "action"
+                                  ],
+                                  "additionalProperties": false
                                 },
-                                "condition": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 2000,
-                                  "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                },
-                                "action": {
-                                  "type": "string",
-                                  "enum": [
-                                    "block"
-                                  ]
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "webhook"
+                                      ]
+                                    },
+                                    "timeout_ms": {
+                                      "type": "integer",
+                                      "minimum": 100,
+                                      "maximum": 5000,
+                                      "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                    },
+                                    "fallback_action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block",
+                                        "continue"
+                                      ],
+                                      "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "fallback_action"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                 }
-                              },
-                              "required": [
-                                "type",
-                                "condition",
-                                "action"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
                           },
                           "required": [
@@ -19050,6 +19410,37 @@
                                   ],
                                   "additionalProperties": false,
                                   "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "webhook"
+                                      ]
+                                    },
+                                    "timeout_ms": {
+                                      "type": "integer",
+                                      "minimum": 100,
+                                      "maximum": 5000,
+                                      "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                    },
+                                    "fallback_action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block",
+                                        "continue"
+                                      ],
+                                      "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "fallback_action"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                 }
                               ]
                             }
@@ -19851,33 +20242,68 @@
                                     "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                                   },
                                   "handler": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
-                                          "condition_check"
-                                        ]
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "condition_check"
+                                            ]
+                                          },
+                                          "condition": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 2000,
+                                            "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "condition",
+                                          "action"
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "condition": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 2000,
-                                        "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                      },
-                                      "action": {
-                                        "type": "string",
-                                        "enum": [
-                                          "block"
-                                        ]
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "condition",
-                                      "action"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -19990,6 +20416,37 @@
                                         ],
                                         "additionalProperties": false,
                                         "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
                                     ]
                                   }
@@ -20322,11 +20779,11 @@
             "schema": {
               "type": "string",
               "format": "toolRouterSessionId",
-              "description": "The unique identifier of the tool router session. Required for public API endpoints, optional for internal endpoints where it is injected by middleware.",
+              "description": "The unique identifier of the tool router session.",
               "example": "trs_LX9uJKBinWWr"
             },
             "required": false,
-            "description": "Tool router session ID (required for public API, optional for internal - injected by middleware)",
+            "description": "Tool router session ID",
             "name": "session_id",
             "in": "path"
           }
@@ -20359,7 +20816,7 @@
                   },
                   "account": {
                     "type": "string",
-                    "description": "Account identifier to specify which connected account to use for direct tool execution. Use the account ID (e.g. \"coup_hurricane_dal_analytical\") or an alias. When omitted with a single account, the default is used. When omitted with multiple accounts, an error lists available accounts. Meta/helper tools either ignore this top-level field or define their own account-selection fields, for example COMPOSIO_MULTI_EXECUTE_TOOL.tools[].account.",
+                    "description": "Account identifier to specify which connected account to use for direct tool execution. Use the account ID (e.g. \"coup_hurricane_dal_analytical\") or an alias. When omitted with a single account, the default is used. When omitted with multiple accounts, an error lists available accounts. Pass `instant_account` to run the tool on the Composio instant account for its toolkit, even when the user has connected the toolkit themselves and whether or not multi-account is enabled; the request fails rather than falling back to another credential. Meta/helper tools either ignore this top-level field or define their own account-selection fields, for example COMPOSIO_MULTI_EXECUTE_TOOL.tools[].account.",
                     "example": "coup_hurricane_dal_analytical"
                   },
                   "enable_auto_workbench_offload": {
@@ -20561,11 +21018,11 @@
             "schema": {
               "type": "string",
               "format": "toolRouterSessionId",
-              "description": "The unique identifier of the tool router session. Required for public API endpoints, optional for internal endpoints where it is injected by middleware.",
+              "description": "The unique identifier of the tool router session.",
               "example": "trs_LX9uJKBinWWr"
             },
             "required": false,
-            "description": "Tool router session ID (required for public API, optional for internal - injected by middleware)",
+            "description": "Tool router session ID",
             "name": "session_id",
             "in": "path"
           }
@@ -21396,33 +21853,68 @@
                                     "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                                   },
                                   "handler": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
-                                          "condition_check"
-                                        ]
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "condition_check"
+                                            ]
+                                          },
+                                          "condition": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 2000,
+                                            "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "condition",
+                                          "action"
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "condition": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 2000,
-                                        "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                      },
-                                      "action": {
-                                        "type": "string",
-                                        "enum": [
-                                          "block"
-                                        ]
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "condition",
-                                      "action"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -21535,6 +22027,37 @@
                                         ],
                                         "additionalProperties": false,
                                         "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
                                     ]
                                   }
@@ -21820,7 +22343,7 @@
       },
       "patch": {
         "summary": "Patch a tool router session config",
-        "description": "Partially updates the configuration of an existing tool router session. Only the fields provided in the request body will be updated. Uses optimistic concurrency control to prevent lost updates. The previous config is stored in config history.",
+        "description": "Partially updates the configuration of an existing tool router session. Only the fields provided in the request body will be updated. Send null for any nullable setting to remove its override and restore its default. Uses optimistic concurrency control to prevent lost updates. The previous config is stored in config history.",
         "tags": [
           "Tool Router"
         ],
@@ -21939,12 +22462,17 @@
                           "require_approval"
                         ],
                         "additionalProperties": false
+                      },
+                      {
+                        "nullable": true,
+                        "type": "object"
                       }
                     ],
                     "description": "Toolkit configuration - specify either enable toolkits (allowlist) or disable toolkits (denylist). Mutually exclusive. Experimentally, it can also list toolkits whose tools need approval, with or without a filter."
                   },
                   "auth_configs": {
                     "type": "object",
+                    "nullable": true,
                     "additionalProperties": {
                       "type": "string",
                       "format": "authConfigId"
@@ -22094,13 +22622,14 @@
                       "enable": {
                         "type": "boolean",
                         "nullable": true,
-                        "description": "Whether to enable the connection manager for automatic connection handling. If true, we will provide a tool your agent can use to initiate connections to toolkits if it doesnt exist. If set to false, then you have to manage connections manually.",
+                        "description": "Whether to enable the connection manager for automatic connection handling. If true, we will provide a tool your agent can use to initiate connections to toolkits if it doesnt exist. If set to false, then you have to manage connections manually. Send null to restore the default (true).",
                         "example": true
                       },
                       "callback_url": {
                         "type": "string",
+                        "nullable": true,
                         "format": "uri",
-                        "description": "The URL to redirect to after a user completes authentication for a connected account. This allows you to handle the auth callback in your own application.",
+                        "description": "The URL to redirect to after a user completes authentication for a connected account. This allows you to handle the auth callback in your own application. Send null to remove it.",
                         "example": "https://your-app.com/auth/callback"
                       },
                       "enable_wait_for_connections": {
@@ -22112,13 +22641,14 @@
                       "enable_connection_removal": {
                         "type": "boolean",
                         "nullable": true,
-                        "description": "Enable the \"remove\" action in COMPOSIO_MANAGE_CONNECTIONS to allow deleting connected accounts. Default true."
+                        "description": "Enable the \"remove\" action in COMPOSIO_MANAGE_CONNECTIONS to allow deleting connected accounts. Defaults to true. Send null to restore the default."
                       }
                     },
                     "additionalProperties": false
                   },
                   "tools": {
                     "type": "object",
+                    "nullable": true,
                     "additionalProperties": {
                       "anyOf": [
                         {
@@ -22373,6 +22903,10 @@
                             ]
                           }
                         }
+                      },
+                      {
+                        "nullable": true,
+                        "type": "object"
                       }
                     ],
                     "description": "Session-wide tags for filtering tools. Array format is treated as an enabled list. Object format supports `enable` (a tool must have at least one) and `disable` (a tool must have none), and experimentally the tags whose tools need approval. If a toolkit sets `tools.<toolkit>.tags`, its tools use that object instead of this one.",
@@ -22435,9 +22969,10 @@
                       },
                       "max_accounts_per_toolkit": {
                         "type": "integer",
+                        "nullable": true,
                         "minimum": 2,
                         "maximum": 10,
-                        "description": "Maximum number of connected accounts allowed per toolkit. Must be between 2 and 10.",
+                        "description": "Maximum number of connected accounts allowed per toolkit. Must be between 2 and 10. Send null to restore the default of five.",
                         "example": 5
                       },
                       "require_explicit_selection": {
@@ -22465,6 +23000,7 @@
                   },
                   "preload": {
                     "type": "object",
+                    "nullable": true,
                     "properties": {
                       "tools": {
                         "type": "array",
@@ -22536,33 +23072,68 @@
                               "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                             },
                             "handler": {
-                              "type": "object",
-                              "properties": {
-                                "type": {
-                                  "type": "string",
-                                  "enum": [
-                                    "condition_check"
-                                  ]
+                              "oneOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "condition_check"
+                                      ]
+                                    },
+                                    "condition": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 2000,
+                                      "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                    },
+                                    "action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "condition",
+                                    "action"
+                                  ],
+                                  "additionalProperties": false
                                 },
-                                "condition": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "maxLength": 2000,
-                                  "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                },
-                                "action": {
-                                  "type": "string",
-                                  "enum": [
-                                    "block"
-                                  ]
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "webhook"
+                                      ]
+                                    },
+                                    "timeout_ms": {
+                                      "type": "integer",
+                                      "minimum": 100,
+                                      "maximum": 5000,
+                                      "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                    },
+                                    "fallback_action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block",
+                                        "continue"
+                                      ],
+                                      "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "fallback_action"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                 }
-                              },
-                              "required": [
-                                "type",
-                                "condition",
-                                "action"
-                              ],
-                              "additionalProperties": false
+                              ]
                             }
                           },
                           "required": [
@@ -22675,6 +23246,37 @@
                                   ],
                                   "additionalProperties": false,
                                   "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "type": {
+                                      "type": "string",
+                                      "enum": [
+                                        "webhook"
+                                      ]
+                                    },
+                                    "timeout_ms": {
+                                      "type": "integer",
+                                      "minimum": 100,
+                                      "maximum": 5000,
+                                      "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                    },
+                                    "fallback_action": {
+                                      "type": "string",
+                                      "enum": [
+                                        "block",
+                                        "continue"
+                                      ],
+                                      "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                    }
+                                  },
+                                  "required": [
+                                    "type",
+                                    "fallback_action"
+                                  ],
+                                  "additionalProperties": false,
+                                  "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                 }
                               ]
                             }
@@ -22698,6 +23300,7 @@
                     "properties": {
                       "permissions": {
                         "type": "object",
+                        "nullable": true,
                         "properties": {
                           "default": {
                             "type": "string",
@@ -22725,21 +23328,30 @@
                         "required": [
                           "default"
                         ],
-                        "description": "Per-tool elicitation permission config. Replaces the stored block when provided."
+                        "description": "Per-tool elicitation permission config. Replaces the stored block when provided. Send null to remove it."
                       },
                       "link_url_overwrite": {
                         "type": "string",
+                        "nullable": true,
                         "format": "uri",
-                        "description": "Experimental base URL override for connection link redirects created from this tool-router session. When set, link creation returns `${link_url_overwrite}/link/{link_token}` instead of the default Composio Connect base URL. Use only when your integration needs links to open through a custom Connect host.",
+                        "description": "Experimental base URL override for connection link redirects created from this tool-router session. When set, link creation returns `${link_url_overwrite}/link/{link_token}` instead of the default Composio Connect base URL. Use only when your integration needs links to open through a custom Connect host. Send null to remove it.",
                         "x-experimental": true
                       },
                       "fast_mode": {
                         "type": "boolean",
-                        "description": "Fast mode reduces search latency. It is experimental, so tool search quality may be affected.",
+                        "nullable": true,
+                        "description": "Fast mode reduces search latency. It is experimental, so tool search quality may be affected. Send null to remove the override.",
+                        "x-experimental": true
+                      },
+                      "disable_plan_search": {
+                        "type": "boolean",
+                        "nullable": true,
+                        "description": "Set to true to stop tool search from returning cached plans (recommended_plan_steps, known_pitfalls, reference_workbench_snippets) in this session, false to return them again, or null to remove the override. Unlike fast_mode, tool search quality is unaffected.",
                         "x-experimental": true
                       },
                       "submit_feedback": {
                         "type": "object",
+                        "nullable": true,
                         "properties": {
                           "enable": {
                             "type": "boolean",
@@ -22750,7 +23362,7 @@
                           "enable"
                         ],
                         "additionalProperties": false,
-                        "description": "Exposes the COMPOSIO_SUBMIT_FEEDBACK helper tool in this session so the agent can report tool executions with empty, incorrect, or failed results. Replaces the stored block when provided; `enable` is required when the block is sent.",
+                        "description": "Exposes the COMPOSIO_SUBMIT_FEEDBACK helper tool in this session so the agent can report tool executions with empty, incorrect, or failed results. Replaces the stored block when provided; `enable` is required when the block is sent. Send null to remove the block.",
                         "x-experimental": true
                       },
                       "no_elicitation_support_fallback": {
@@ -22765,6 +23377,12 @@
                     },
                     "additionalProperties": false,
                     "x-experimental": true
+                  },
+                  "expected_config_version": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Apply the patch only if the session's current config_version equals this value. If the session changed since you read it, the request fails with 409 and nothing is written. Re-fetch the session and retry. Omit to apply the patch to the latest config.",
+                    "example": 3
                   }
                 },
                 "additionalProperties": false
@@ -23361,33 +23979,68 @@
                                     "description": "Which tools the hook covers: \"all\" for all of them, or only the listed toolkits."
                                   },
                                   "handler": {
-                                    "type": "object",
-                                    "properties": {
-                                      "type": {
-                                        "type": "string",
-                                        "enum": [
-                                          "condition_check"
-                                        ]
+                                    "oneOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "condition_check"
+                                            ]
+                                          },
+                                          "condition": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 2000,
+                                            "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
+                                          },
+                                          "action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "condition",
+                                          "action"
+                                        ],
+                                        "additionalProperties": false
                                       },
-                                      "condition": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "maxLength": 2000,
-                                        "description": "What to block, written as a plain sentence. For example: \"Sending email to anyone outside example.org\"."
-                                      },
-                                      "action": {
-                                        "type": "string",
-                                        "enum": [
-                                          "block"
-                                        ]
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
-                                    },
-                                    "required": [
-                                      "type",
-                                      "condition",
-                                      "action"
-                                    ],
-                                    "additionalProperties": false
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -23500,6 +24153,37 @@
                                         ],
                                         "additionalProperties": false,
                                         "description": "Blocks a tool response that tries to manipulate the agent: override its instructions, change its role, or make it take actions the user didn't ask for."
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "type": {
+                                            "type": "string",
+                                            "enum": [
+                                              "webhook"
+                                            ]
+                                          },
+                                          "timeout_ms": {
+                                            "type": "integer",
+                                            "minimum": 100,
+                                            "maximum": 5000,
+                                            "description": "How long to wait for your endpoint to answer, in milliseconds. Defaults to 3000."
+                                          },
+                                          "fallback_action": {
+                                            "type": "string",
+                                            "enum": [
+                                              "block",
+                                              "continue"
+                                            ],
+                                            "description": "What happens to the call when your endpoint times out, can't be reached, or sends an answer that can't be read."
+                                          }
+                                        },
+                                        "required": [
+                                          "type",
+                                          "fallback_action"
+                                        ],
+                                        "additionalProperties": false,
+                                        "description": "Experimental. Sends the call to the project's session webhook URL and waits for your endpoint to answer. The answer can let the call run, block it, or change it."
                                       }
                                     ]
                                   }
@@ -23966,19 +24650,21 @@
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             },
                             "not_allowed_user_ids": {
                               "type": "array",
                               "items": {
                                 "type": "string"
-                              }
+                              },
+                              "description": "Deprecated: this list will no longer be returned in responses. You can still set it on create and update.",
+                              "deprecated": true
                             }
                           },
                           "required": [
-                            "allow_all_users",
-                            "allowed_user_ids",
-                            "not_allowed_user_ids"
+                            "allow_all_users"
                           ],
                           "description": "Access control for SHARED connections. Visible only to the connection creator and project/org API key callers; non-creator cookie callers receive the response without this block.",
                           "x-experimental": true
@@ -24125,11 +24811,11 @@
             "schema": {
               "type": "string",
               "format": "toolRouterSessionId",
-              "description": "The unique identifier of the tool router session. Required for public API endpoints, optional for internal endpoints where it is injected by middleware.",
+              "description": "The unique identifier of the tool router session.",
               "example": "trs_LX9uJKBinWWr"
             },
             "required": false,
-            "description": "Tool router session ID (required for public API, optional for internal - injected by middleware)",
+            "description": "Tool router session ID",
             "name": "session_id",
             "in": "path"
           }
@@ -26172,6 +26858,21 @@
         "security": [
           {
             "ApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256,
+              "description": "Include the custom toolkits this user can use. Without it, only custom toolkits with access \"all\" are included.",
+              "example": "user_123"
+            },
+            "required": false,
+            "description": "Include the custom toolkits this user can use. Without it, only custom toolkits with access \"all\" are included.",
+            "name": "user_id",
+            "in": "query"
           }
         ],
         "responses": {

@@ -1,24 +1,13 @@
-import { describe, expect, layer } from '@effect/vitest';
-import { beforeEach, vi } from 'vitest';
+import { mockRedactPassthrough, mockTrackedEventDispatch } from 'test/__utils__/module-mocks';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Exit } from 'effect';
 import { CLI_ANALYTICS_EVENTS } from 'src/analytics/events';
 import { cli, TestLive, MockConsole } from 'test/__utils__';
 import { stubComposioClient } from 'test/__utils__/services/stub-composio-client';
-import { eventsNamed, trackedEvents } from 'test/__utils__/tracked-events';
+import { eventsNamed } from 'test/__utils__/tracked-events';
 
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const { recordTrackedEvent } = await import('test/__utils__/tracked-events');
-  return {
-    ...(await importOriginal<typeof import('src/analytics/dispatch')>()),
-    trackCliEventEffect: recordTrackedEvent,
-  };
-});
-
-// Disable CI redaction so tests see raw values; `src/ui/redact` reads `CI` once
-// at import time.
-vi.hoisted(() => {
-  delete process.env.CI;
-});
+await mockRedactPassthrough();
+await mockTrackedEventDispatch();
 
 const testConfigProvider = ConfigProvider.fromEnv({
   env: { COMPOSIO_USER_API_KEY: 'test_api_key' },
@@ -45,10 +34,6 @@ const executingOver = (respond: () => Response) => {
 };
 
 describe('CLI: composio execute over the API client', () => {
-  beforeEach(() => {
-    trackedEvents.length = 0;
-  });
-
   const rejected = executingOver(() =>
     Response.json(
       {

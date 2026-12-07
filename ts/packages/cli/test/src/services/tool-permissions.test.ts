@@ -1,15 +1,17 @@
+import * as permissionUiModule from 'src/services/permission-ui';
+import { mock, setSystemTime } from 'bun:test';
+import { stubEnv } from 'test/__utils__/test-state';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest';
-import { vi } from 'vitest';
+import { beforeEach, describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Config, ConfigProvider, Effect, Layer, Logger, Option, References } from 'effect';
 
 // Enhanced controls are disabled on darwin-x64, so pin the platform: these
 // scenarios are about the transport, not about where the CLI runs.
-vi.mock('src/services/permission-ui', async importOriginal => ({
-  ...(await importOriginal<typeof import('src/services/permission-ui')>()),
+await mock.module('src/services/permission-ui', () => ({
+  ...permissionUiModule,
   isEnhancedControlsPlatformSupported: () => true,
 }));
 import {
@@ -147,12 +149,7 @@ describe('tool permissions', () => {
   beforeEach(() => {
     // Fake ONLY `Date`: the SUT's cache reads/writes run on the live Effect
     // runtime, so real timers and microtasks must keep running.
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(PINNED_TIME);
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
+    setSystemTime(PINNED_TIME);
   });
 
   it('maps forward-version permission modes to interactive safe defaults', () => {
@@ -277,7 +274,7 @@ describe('tool permissions', () => {
 
   it.effect('fails closed when interactive approval is needed but permission UI is disabled', () =>
     Effect.gen(function* () {
-      vi.stubEnv('COMPOSIO_DISABLE_PERMISSION_UI', '1');
+      stubEnv('COMPOSIO_DISABLE_PERMISSION_UI', '1');
 
       const failure = yield* gateToolExecution({
         toolSlug: 'GMAIL_SEND_EMAIL',
@@ -285,20 +282,22 @@ describe('tool permissions', () => {
       }).pipe(Effect.flip);
 
       expect(failure).toBeInstanceOf(ToolPermissionDeniedError);
-      expect(failure).toMatchObject({
-        deniedBy: 'permissions',
-        message: expect.stringContaining('permission prompts are disabled'),
-      });
+      expect<unknown>(failure).toEqual(
+        expect.objectContaining({
+          deniedBy: 'permissions',
+          message: expect.stringContaining('permission prompts are disabled'),
+        })
+      );
     }).pipe(Effect.provide(ToolPermissionsTest))
   );
 
   it.effect('honors cached allow decisions even when permission UI is disabled', () =>
     Effect.gen(function* () {
-      vi.stubEnv('COMPOSIO_DISABLE_PERMISSION_UI', '1');
+      stubEnv('COMPOSIO_DISABLE_PERMISSION_UI', '1');
 
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      // The shared vitest setup pins COMPOSIO_CACHE_DIR to a fresh temp directory.
+      // The shared Bun test preload pins COMPOSIO_CACHE_DIR to a fresh temp directory.
       const cacheDir = yield* Config.String('COMPOSIO_CACHE_DIR').parse(ConfigProvider.fromEnv());
       // Key shape: `${orgId}:${projectId}:${consumerUserId}:${toolSlug}:${accountId}`.
       const allowKey = 'org_cached_allow:project_test:user_test:GMAIL_SEND_EMAIL:__none__';

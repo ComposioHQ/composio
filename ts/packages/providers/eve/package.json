@@ -1,0 +1,63 @@
+{
+  "name": "@composio/eve",
+  "version": "0.1.0",
+  "description": "eve provider for the Composio SDK",
+  "main": "src/index.ts",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ComposioHQ/composio.git",
+    "directory": "ts/packages/providers/eve"
+  },
+  "bugs": {
+    "url": "https://github.com/ComposioHQ/composio/issues"
+  },
+  "homepage": "https://github.com/ComposioHQ/composio/tree/next/ts/packages/providers/eve#readme",
+  "publishConfig": {
+    "access": "public",
+    "main": "dist/index.mjs",
+    "types": "dist/index.d.mts"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "README.md",
+    "dist"
+  ],
+  "scripts": {
+    "clean": "git clean -xdf node_modules",
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "keywords": [
+    "composio",
+    "provider",
+    "eve",
+    "agent"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "safe-stable-stringify": "^3.0.1",
+    "@composio/json-schema-to-zod": "workspace:*"
+  },
+  "peerDependencies": {
+    "@composio/core": "workspace:^",
+    "eve": ">=1.4.0 <2.0.0"
+  },
+  "devDependencies": {
+    "@composio/core": "workspace:*",
+    "eve": "^1.9.0",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

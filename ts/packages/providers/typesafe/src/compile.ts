@@ -1,4 +1,10 @@
 import {
+  prepareJsonSchemaObjectPolicy,
+  assertFiniteJsonSchemaReferences,
+  isJsonSchemaKeywordActive,
+  jsonSchemaDraft,
+} from '@composio/json-schema-to-zod/schema-policy';
+import {
   dereferenceJsonSchema,
   JSONSchemaPropertySchema,
   type JSONSchemaProperty,
@@ -23,6 +29,11 @@ const RootCompositionSchema = z.object({
   allOf: z.unknown().optional(),
   anyOf: z.unknown().optional(),
   oneOf: z.unknown().optional(),
+  not: z.unknown().optional(),
+  if: z.unknown().optional(),
+  dependentSchemas: z.unknown().optional(),
+  dependentRequired: z.unknown().optional(),
+  dependencies: z.unknown().optional(),
 });
 
 const InputParametersSchema = z.object({
@@ -153,14 +164,17 @@ export const routingDescriptionOf = (tool: Tool): string =>
 
 /** Compiles one tool. Unsupported properties are open-ended; root composition is rejected. */
 export function compileTool(tool: Tool): TypesafeToolQuestions {
-  const dereferenced: unknown = dereferenceJsonSchema(
-    tool.inputParameters ?? { type: 'object', properties: {} },
-    { onUnresolved: 'sentinel' }
+  const effective = prepareJsonSchemaObjectPolicy(
+    tool.inputParameters ?? { type: 'object', properties: {} }
   );
+  assertFiniteJsonSchemaReferences(effective);
+  const dereferenced: unknown = dereferenceJsonSchema(effective, { onCycle: 'throw' });
   // Root composition can add required arguments that the flat-object compiler cannot see.
   const composition = RootCompositionSchema.safeParse(dereferenced);
   if (composition.success) {
-    const keyword = Object.keys(composition.data)[0];
+    const keyword = Object.keys(composition.data).find(key =>
+      isJsonSchemaKeywordActive(key, jsonSchemaDraft(effective))
+    );
     if (keyword !== undefined) {
       throw new TypesafeInvalidOptionsError(
         `Tool "${tool.slug}" uses unsupported root schema keyword "${keyword}". ` +

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
 import {
   ConnectedAccountResolutionError,
@@ -84,13 +84,17 @@ describe('connected-account-selection', () => {
       slack: 'con_default_slack',
     });
 
-    expect(groupCachedConnectedAccountsByToolkit(items)).toMatchObject({
-      gmail: [
-        expect.objectContaining({ id: 'con_alt_gmail', alias: 'secondary', wordId: 'castle' }),
-        expect.objectContaining({ id: 'con_default_gmail', alias: 'default', wordId: null }),
-      ],
-      slack: [expect.objectContaining({ id: 'con_default_slack', alias: 'default', wordId: null })],
-    });
+    expect<unknown>(groupCachedConnectedAccountsByToolkit(items)).toEqual(
+      expect.objectContaining({
+        gmail: [
+          expect.objectContaining({ id: 'con_alt_gmail', alias: 'secondary', wordId: 'castle' }),
+          expect.objectContaining({ id: 'con_default_gmail', alias: 'default', wordId: null }),
+        ],
+        slack: [
+          expect.objectContaining({ id: 'con_default_slack', alias: 'default', wordId: null }),
+        ],
+      })
+    );
   });
 
   it('formats available account choices for CLI error messages', () => {

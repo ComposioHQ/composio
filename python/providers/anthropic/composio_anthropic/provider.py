@@ -1,11 +1,15 @@
+from __future__ import annotations
+
 import typing as t
+
+if t.TYPE_CHECKING:
+    from composio.core.provider.base import AsyncToolCallSession
 
 from anthropic.types.beta.beta_tool_use_block import BetaToolUseBlock
 from anthropic.types.cache_control_ephemeral_param import CacheControlEphemeralParam
 from anthropic.types.message import Message as ToolsBetaMessage
 from anthropic.types.tool_param import ToolParam
 from anthropic.types.tool_use_block import ToolUseBlock
-
 from composio.core.provider import NonAgenticProvider, ToolCallSession
 from composio.types import Modifiers, Tool, ToolExecutionResponse
 from composio.utils.shared import (
@@ -13,6 +17,18 @@ from composio.utils.shared import (
     alias_tool_input_schema,
     normalize_tool_arguments,
 )
+
+
+class AnthropicToolExecutionResponse(ToolExecutionResponse):
+    """Execution dictionary correlated with the originating Anthropic tool use.
+
+    Not a ``tool_result`` block. Use ``tool_use_id`` for the block's ID,
+    ``json.dumps(result)`` for its content, and ``not result["successful"]``
+    for ``is_error``. Session execution also retains ``result_type``,
+    ``log_id``, and any returned ``instant_charge``.
+    """
+
+    tool_use_id: str
 
 
 class AnthropicProvider(
@@ -39,6 +55,11 @@ class AnthropicProvider(
         super().__init__(**kwargs)
         self.cache_tools = cache_tools
         self._aliases: dict[str, ToolSchemaAliases] = {}
+
+    def _for_async_client(self) -> "AnthropicProvider":
+        bound = super()._for_async_client()
+        bound._aliases = {}
+        return bound
 
     def wrap_tool(self, tool: Tool) -> ToolParam:
         """
@@ -86,7 +107,7 @@ class AnthropicProvider(
         user_id: str,
         tool_call: ToolUseBlock,
         modifiers: t.Optional[Modifiers] = None,
-    ) -> ToolExecutionResponse: ...
+    ) -> AnthropicToolExecutionResponse: ...
 
     @t.overload
     def execute_tool_call(
@@ -94,7 +115,7 @@ class AnthropicProvider(
         *,
         session: ToolCallSession,
         tool_call: ToolUseBlock,
-    ) -> ToolExecutionResponse: ...
+    ) -> AnthropicToolExecutionResponse: ...
 
     def execute_tool_call(
         self,
@@ -103,15 +124,20 @@ class AnthropicProvider(
         modifiers: t.Optional[Modifiers] = None,
         *,
         session: t.Optional[ToolCallSession] = None,
-    ) -> ToolExecutionResponse:
+    ) -> AnthropicToolExecutionResponse:
         """
-        Execute a tool call.
+        Execute one tool use and retain its ID with the execution result.
 
         :param user_id: User ID for direct tool execution.
         :param session: Tool Router session that produced session tools.
         :param tool_call: Tool call metadata.
         :param modifiers: Modifiers to use for executing function calls.
-        :return: Object containing output data from the tool call.
+        :return: A dictionary with ``tool_use_id``, ``data``, ``error``, and
+            ``successful``. Session calls also retain ``result_type``,
+            ``log_id``, and any returned ``instant_charge``. Check
+            ``successful`` explicitly, even if ``error`` is empty.
+            Transport/auth/input exceptions propagate, rather than becoming
+            returned tool failures.
         """
         if tool_call is None:
             raise TypeError("tool_call is required")
@@ -119,17 +145,14 @@ class AnthropicProvider(
             user_id=user_id, session=session
         )
 
-        # Models occasionally emit tool input as a JSON string rather than a dict (issue #2406).
-        arguments = normalize_tool_arguments(tool_call.input)
-        aliases = self._aliases.get(tool_call.name)
-        if aliases is not None:
-            arguments = aliases.restore_arguments(arguments)
-        return self.execute_tool_for_target(
+        arguments = self._arguments(tool_call)
+        result = self.execute_tool_for_target(
             target=target,
             slug=tool_call.name,
             arguments=arguments,
             modifiers=modifiers,
         )
+        return {**result, "tool_use_id": tool_call.id}
 
     @t.overload
     def handle_tool_calls(
@@ -137,7 +160,7 @@ class AnthropicProvider(
         user_id: str,
         response: t.Union[dict, ToolsBetaMessage],
         modifiers: t.Optional[Modifiers] = None,
-    ) -> t.List[ToolExecutionResponse]: ...
+    ) -> t.List[AnthropicToolExecutionResponse]: ...
 
     @t.overload
     def handle_tool_calls(
@@ -145,7 +168,7 @@ class AnthropicProvider(
         *,
         session: ToolCallSession,
         response: t.Union[dict, ToolsBetaMessage],
-    ) -> t.List[ToolExecutionResponse]: ...
+    ) -> t.List[AnthropicToolExecutionResponse]: ...
 
     def handle_tool_calls(
         self,
@@ -154,16 +177,21 @@ class AnthropicProvider(
         modifiers: t.Optional[Modifiers] = None,
         *,
         session: t.Optional[ToolCallSession] = None,
-    ) -> t.List[ToolExecutionResponse]:
+    ) -> t.List[AnthropicToolExecutionResponse]:
         """
         Handle tool calls from Anthropic Claude chat completion object.
 
-        :param response: Chat completion object from
-            `anthropic.Anthropic.beta.tools.messages.create` function call.
+        :param response: Message returned by ``anthropic.Anthropic.messages.create``.
         :param user_id: User ID for direct tool execution.
         :param session: Tool Router session that produced session tools.
         :param modifiers: Modifiers to use for executing function calls.
-        :return: A list of output objects from the tool calls.
+        :return: Execution dictionaries in tool-use order, each retaining the
+            matching ``tool_use_id``. These are not Anthropic content blocks.
+            Build each block with ``type="tool_result"``, the result's
+            ``tool_use_id``, ``content=json.dumps(result)``, and
+            ``is_error=not result["successful"]``. Unlike the TypeScript
+            helper, this method does not return ready-to-append messages.
+            Exceptions stop the batch; earlier calls may already have run.
         """
         if response is None:
             raise TypeError("response is required")
@@ -172,23 +200,102 @@ class AnthropicProvider(
             raise ValueError(
                 "Direct execution modifiers cannot be used with a Tool Router session"
             )
+        outputs = []
+        for tool_call in self._function_calls(response):
+            result = (
+                self.execute_tool_call(session=session, tool_call=tool_call)
+                if session is not None
+                else self.execute_tool_call(
+                    user_id=t.cast(str, user_id),
+                    tool_call=tool_call,
+                    modifiers=modifiers,
+                )
+            )
+            outputs.append(result)
+        return outputs
+
+    @staticmethod
+    def _function_calls(response: dict | ToolsBetaMessage) -> t.Iterator[ToolUseBlock]:
         if isinstance(response, dict):
             response = ToolsBetaMessage(**response)
-
-        outputs = []
         for content in response.content:
             if isinstance(content, (ToolUseBlock, BetaToolUseBlock)):
-                result = (
-                    self.execute_tool_call(
-                        session=session,
-                        tool_call=content,
-                    )
-                    if session is not None
-                    else self.execute_tool_call(
-                        user_id=t.cast(str, user_id),
-                        tool_call=content,
-                        modifiers=modifiers,
-                    )
+                yield t.cast(ToolUseBlock, content)
+
+    def _arguments(self, tool_call: ToolUseBlock) -> dict[str, t.Any]:
+        # Models occasionally emit tool input as a JSON string rather than a dict (issue #2406).
+        arguments = normalize_tool_arguments(tool_call.input)
+        aliases = self._aliases.get(tool_call.name)
+        if aliases is not None:
+            arguments = aliases.restore_arguments(arguments)
+        return arguments
+
+    @t.overload
+    async def aexecute_tool_call(
+        self, user_id: str, tool_call: ToolUseBlock, modifiers: Modifiers | None = None
+    ) -> AnthropicToolExecutionResponse: ...
+
+    @t.overload
+    async def aexecute_tool_call(
+        self, *, session: AsyncToolCallSession, tool_call: ToolUseBlock
+    ) -> AnthropicToolExecutionResponse: ...
+
+    async def aexecute_tool_call(
+        self,
+        user_id: str | None = None,
+        tool_call: ToolUseBlock | None = None,
+        modifiers: Modifiers | None = None,
+        *,
+        session: AsyncToolCallSession | None = None,
+    ) -> AnthropicToolExecutionResponse:
+        if tool_call is None:
+            raise TypeError("tool_call is required")
+        result = await self.aexecute_tool_for_target(
+            user_id=user_id,
+            session=session,
+            slug=tool_call.name,
+            arguments=self._arguments(tool_call),
+            modifiers=modifiers,
+        )
+        return {**result, "tool_use_id": tool_call.id}
+
+    @t.overload
+    async def ahandle_tool_calls(
+        self,
+        user_id: str,
+        response: dict | ToolsBetaMessage,
+        modifiers: Modifiers | None = None,
+    ) -> list[AnthropicToolExecutionResponse]: ...
+
+    @t.overload
+    async def ahandle_tool_calls(
+        self, *, session: AsyncToolCallSession, response: dict | ToolsBetaMessage
+    ) -> list[AnthropicToolExecutionResponse]: ...
+
+    async def ahandle_tool_calls(
+        self,
+        user_id: str | None = None,
+        response: dict | ToolsBetaMessage | None = None,
+        modifiers: Modifiers | None = None,
+        *,
+        session: AsyncToolCallSession | None = None,
+    ) -> list[AnthropicToolExecutionResponse]:
+        if response is None:
+            raise TypeError("response is required")
+        if (user_id is None) == (session is None):
+            raise ValueError("Provide exactly one of user_id or session")
+        if session is not None and modifiers is not None:
+            raise ValueError(
+                "Direct execution modifiers cannot be used with a Tool Router session"
+            )
+        outputs = []
+        for call in self._function_calls(response):
+            result = (
+                await self.aexecute_tool_call(session=session, tool_call=call)
+                if session is not None
+                else await self.aexecute_tool_call(
+                    user_id=t.cast(str, user_id), tool_call=call, modifiers=modifiers
                 )
-                outputs.append(result)
+            )
+            outputs.append(result)
         return outputs

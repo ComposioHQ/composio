@@ -1,4 +1,6 @@
+import * as BunPath from '@effect/platform-bun/BunPath';
 import { cliRequestHeaders } from './client-provenance';
+import { fetchWithAgentSessionRedirects } from './agent-session-fetch';
 // This module is preloaded into the user's spawned child process, where no Effect
 // runtime or @effect/platform layers are provided, so it uses sync Node builtins.
 // eslint-disable-next-line no-restricted-imports -- sync fs for run-log appends and run-file writes in the child process, outside the Effect runtime
@@ -7,13 +9,25 @@ import { ssrfSafeFetch } from '@composio/core/utils/ssrf-guard';
 import { ChildProcess as Command } from 'effect/process';
 import * as Path from 'effect/Path';
 import * as BunServices from '@effect/platform-bun/BunServices';
-import { Effect, Result, ManagedRuntime, Predicate, Schema } from 'effect';
+import { Effect, Formatter, Result, ManagedRuntime, Option, Predicate, Schema } from 'effect';
 import { z } from 'zod';
 import { TerminalUI, TerminalUILive } from 'src/services/terminal-ui';
 import { NodeOs } from 'src/services/node-os';
 import { collectText } from 'src/services/command-runner';
 import { debugFlagsToChildEnv } from 'src/services/runtime-flags';
 import { toolInputRequiredError } from 'src/utils/tool-input-required';
+import { RUN_STAGED_ARGUMENTS_FILE, RUN_STAGED_FILES_PREFIX } from 'src/constants';
+import { Auth } from '@composio/client/effect';
+import { FetchHttpClient, HttpClient } from 'effect/http';
+import { ApiErrorEnvelope, relayedApiError } from 'src/services/relayed-api-error';
+import { buildCliComposioClient } from 'src/services/composio-client-factory';
+import {
+  findBillingRefusal,
+  billingRecoveryText,
+  type BillingRecovery,
+  type BillingRefusal,
+} from 'src/services/billing-refusal';
+import { billingRecoveryWith } from 'src/services/billing-workspace';
 
 // One Bun platform runtime shared by every CLI child process this module spawns. ManagedRuntime
 // builds the layer lazily on first use, so importers that never spawn a child pay nothing, and a
@@ -24,6 +38,11 @@ export type RunHelperContext = {
   readonly apiKey?: string;
   readonly baseURL?: string;
   readonly webURL?: string;
+  /**
+   * The configured Dashboard, linked when `proxy()` reports an empty wallet. Unlike `webURL`,
+   * which selects the Dashboard transport of a spawned `composio execute`, it is never forwarded.
+   */
+  readonly dashboardURL?: string;
   readonly orgId?: string;
   readonly runId?: string;
   readonly consumerUserId?: string;
@@ -39,6 +58,11 @@ export type RunHelperContext = {
   readonly debug?: boolean;
   readonly runOutputDir?: string;
   readonly runLogFilePath?: string;
+  /**
+   * The agent session headers the parent command resolved, for `proxy()` requests. This
+   * module reads no environment variable, so the parent passes them in.
+   */
+  readonly agentSessionHeaders?: Readonly<Record<string, string>>;
 };
 
 type RunHelpersInstallParams = {
@@ -79,6 +103,55 @@ const ProxyExecuteResponse = Schema.Union([
   ProxyExecuteCompletedResponse,
 ]);
 const isProxyInputRequired = Schema.is(ProxyExecuteInputRequiredResponse);
+const decodeErrorEnvelope = Schema.decodeUnknownOption(Schema.Struct({ error: ApiErrorEnvelope }));
+
+const proxyBillingRefusal = (params: {
+  readonly url: string;
+  readonly status: number;
+  readonly body: unknown;
+}): Option.Option<BillingRefusal> =>
+  decodeErrorEnvelope(params.body).pipe(
+    Option.map(({ error }) => relayedApiError('POST', params.url, params.status, error)),
+    Option.flatMap(findBillingRefusal)
+  );
+
+/**
+ * The recovery `proxy()` reports for a billing refusal: the workspace and the user's role in it,
+ * verified with the run's own key, backend and org, linking the configured Dashboard. Runs only
+ * after a refusal, and never sends the refused request again; resolves to the manual direction
+ * when a lookup fails.
+ */
+const proxyBillingRecovery = (params: {
+  readonly refusal: BillingRefusal;
+  readonly helperContext: RunHelperContext;
+  readonly apiKey: string;
+  readonly orgId: string;
+  readonly composioBaseURL: string;
+}): Promise<BillingRecovery> =>
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const httpClient = yield* HttpClient.HttpClient;
+      const client = Result.try(() =>
+        buildCliComposioClient({
+          auth: Auth.user(params.apiKey),
+          schemas: {
+            'org.list': async () =>
+              (await import('@composio/client/effect/schemas/org/list')).OrgListResponse,
+          },
+          baseURL: params.composioBaseURL,
+          agentSessionHeaders: params.helperContext.agentSessionHeaders,
+          httpClient,
+        })
+      ).pipe(Result.getSuccess);
+      return yield* billingRecoveryWith({
+        client,
+        refusal: params.refusal,
+        // `proxy()` only runs in the consumer project.
+        context: { orgId: params.orgId, projectMode: 'consumer' },
+        webURL: params.helperContext.dashboardURL ?? '',
+      });
+    }).pipe(Effect.provide(FetchHttpClient.layer))
+  );
 
 const proxySchema = {
   type: 'function',
@@ -158,7 +231,7 @@ const proxyFailureDetail = (parsed: unknown, raw: string): string | undefined =>
 const executeId = () => crypto.randomUUID().slice(0, 8);
 
 const truncateDebugText = (value: unknown, max = 240) => {
-  const text = typeof value === 'string' ? value : String(value ?? '');
+  const text = value == null ? '' : typeof value === 'string' ? value : Formatter.format(value);
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 };
 
@@ -177,17 +250,17 @@ const previewDebugValue = (value: unknown): string => {
     }
     return `object{${Object.keys(value).slice(0, 4).join(', ')}}`;
   }
-  return truncateDebugText(String(value));
+  return truncateDebugText(value);
 };
 
 const formatHelperDebugEvent = (step: string, details: Record<string, unknown> = {}) => {
   switch (step) {
     case 'execute.prepare':
-      return `[execute] ${details.slug}`;
+      return `[execute] ${truncateDebugText(details.slug)}`;
     case 'search.prepare':
       return `[search] ${truncateDebugText(details.query || '', 96)}`;
     case 'proxy.request':
-      return `[proxy] ${details.method} ${truncateDebugText(details.endpoint || '', 96)}`;
+      return `[proxy] ${truncateDebugText(details.method)} ${truncateDebugText(details.endpoint || '', 96)}`;
     case 'cli.result': {
       const command = typeof details.command === 'string' ? details.command : 'cli';
       const state = details.successful === false ? 'failed' : 'ok';
@@ -213,7 +286,7 @@ const stringifyForPrompt = (value: unknown): string => {
   }
   return Result.getOrElse(
     Result.try(() => JSON.stringify(value, null, 2)),
-    () => String(value)
+    () => Formatter.format(value)
   );
 };
 
@@ -406,13 +479,7 @@ type MaterializedExecutePayload = {
   readonly stagedFiles: ReadonlyArray<readonly [string, StagedFileLabel]>;
 };
 
-const createExecutePayloadMaterializer = (params: {
-  readonly path: Path.Path;
-  readonly tmpdir: string;
-  readonly sharedRunOutputDir: string | null;
-}): ((value: unknown) => Promise<MaterializedExecutePayload>) => {
-  const { path, tmpdir, sharedRunOutputDir } = params;
-
+const createExecutePayloadMaterializer = (path: Path.Path) => {
   // The name the upload sends: a File's own, without any directory part.
   const uploadName = (blob: Blob): string => {
     const baseName = blob instanceof File ? path.basename(blob.name).trim() : '';
@@ -423,10 +490,9 @@ const createExecutePayloadMaterializer = (params: {
 
   const writeTempExecuteFile = async (
     blob: Blob,
-    stagedFiles: Array<readonly [string, StagedFileLabel]>
+    stagedFiles: Array<readonly [string, StagedFileLabel]>,
+    outputDir: string
   ): Promise<string> => {
-    const outputDir = sharedRunOutputDir || path.join(tmpdir, 'composio-run-files');
-    fs.mkdirSync(outputDir, { recursive: true });
     const name = uploadName(blob);
     // Staged under a generated name, never the File's own: the child still runs
     // the sensitive-path denylist on this path, and a script-created
@@ -437,7 +503,10 @@ const createExecutePayloadMaterializer = (params: {
       outputDir,
       `file-${executeId()}${/^\.[A-Za-z0-9]{1,10}$/.test(extension) ? extension : ''}`
     );
-    fs.writeFileSync(filePath, new Uint8Array(await blob.arrayBuffer()));
+    fs.writeFileSync(filePath, new Uint8Array(await blob.arrayBuffer()), {
+      flag: 'wx',
+      mode: 0o600,
+    });
     const mimetype = blob.type.trim();
     stagedFiles.push([filePath, mimetype.length > 0 ? { name, mimetype } : { name }]);
     return filePath;
@@ -445,19 +514,20 @@ const createExecutePayloadMaterializer = (params: {
 
   const materialize = async (
     value: unknown,
-    stagedFiles: Array<readonly [string, StagedFileLabel]>
+    stagedFiles: Array<readonly [string, StagedFileLabel]>,
+    stageDirectory: () => string
   ): Promise<unknown> => {
     if (typeof Blob !== 'undefined' && value instanceof Blob) {
-      return writeTempExecuteFile(value, stagedFiles);
+      return writeTempExecuteFile(value, stagedFiles, stageDirectory());
     }
     if (Array.isArray(value)) {
-      return Promise.all(value.map(item => materialize(item, stagedFiles)));
+      return Promise.all(value.map(item => materialize(item, stagedFiles, stageDirectory)));
     }
     if (isPlainObjectForExecute(value)) {
       const entries = await Promise.all(
         Object.entries(value).map(async ([key, entryValue]) => [
           key,
-          await materialize(entryValue, stagedFiles),
+          await materialize(entryValue, stagedFiles, stageDirectory),
         ])
       );
       return Object.fromEntries(entries);
@@ -465,9 +535,12 @@ const createExecutePayloadMaterializer = (params: {
     return value;
   };
 
-  return async value => {
+  return async (
+    value: unknown,
+    stageDirectory: () => string
+  ): Promise<MaterializedExecutePayload> => {
     const stagedFiles: Array<readonly [string, StagedFileLabel]> = [];
-    const payload = await materialize(value, stagedFiles);
+    const payload = await materialize(value, stagedFiles, stageDirectory);
     return { payload, stagedFiles };
   };
 };
@@ -642,7 +715,7 @@ const createSearchAndExecuteHelpers = (params: {
   readonly path: Path.Path;
   readonly tmpdir: string;
   readonly runCliJson: RunCliJson;
-  readonly materializeExecutePayload: (value: unknown) => Promise<MaterializedExecutePayload>;
+  readonly materializeExecutePayload: ReturnType<typeof createExecutePayloadMaterializer>;
   readonly helperDebugLog: HelperDebugLog;
 }) => {
   const {
@@ -690,34 +763,30 @@ const createSearchAndExecuteHelpers = (params: {
     if (typeof options.account === 'string' && options.account.trim().length > 0) {
       args.push('--account', options.account.trim());
     }
-    // Always set, so a value this process inherited never reaches the child.
-    let stagedFiles: MaterializedExecutePayload['stagedFiles'] = [];
-    if (data !== undefined) {
-      const materialized = await materializeExecutePayload(data);
-      const preparedData = materialized.payload;
-      stagedFiles = materialized.stagedFiles;
-      const serialized =
-        typeof preparedData === 'string' ? preparedData : JSON.stringify(preparedData);
-      if (sharedRunOutputDir) {
-        const tmpFile = `${sharedRunOutputDir}/execute-data-${slug}-${executeId()}.json`;
-        fs.writeFileSync(tmpFile, serialized, 'utf8');
-        args.push('--data', `@${tmpFile}`);
-      } else {
-        args.push('--data', serialized);
-      }
-    }
-    const metadataDirectory =
-      stagedFiles.length > 0
-        ? fs.mkdtempSync(path.join(tmpdir, 'composio-run-staged-'))
-        : undefined;
-    const metadataFile = metadataDirectory ? path.join(metadataDirectory, 'files.json') : '';
+    let stagingDirectory: string | undefined;
+    const stageDirectory = () =>
+      (stagingDirectory ??= fs.mkdtempSync(path.join(tmpdir, RUN_STAGED_FILES_PREFIX)));
     const runWithStagedFiles = async (): Promise<RunCliResult> => {
-      if (metadataFile) {
-        fs.writeFileSync(metadataFile, JSON.stringify(Object.fromEntries(stagedFiles)), {
-          encoding: 'utf8',
-          mode: 0o600,
-        });
+      let metadataFile = '';
+      if (data !== undefined) {
+        const { payload, stagedFiles } = await materializeExecutePayload(data, stageDirectory);
+        const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
+        if (sharedRunOutputDir) {
+          const tmpFile = path.join(stageDirectory(), RUN_STAGED_ARGUMENTS_FILE);
+          fs.writeFileSync(tmpFile, serialized, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+          args.push('--data', `@${tmpFile}`);
+        } else {
+          args.push('--data', serialized);
+        }
+        if (stagingDirectory !== undefined) {
+          metadataFile = path.join(stagingDirectory, 'files.json');
+          fs.writeFileSync(metadataFile, JSON.stringify(Object.fromEntries(stagedFiles)), {
+            encoding: 'utf8',
+            mode: 0o600,
+          });
+        }
       }
+      // Always set, so a value this process inherited never reaches the child.
       const result = await runCliJson(args, {
         COMPOSIO_RUN_STAGED_FILES_FILE: metadataFile,
       });
@@ -733,7 +802,7 @@ const createSearchAndExecuteHelpers = (params: {
       return result;
     };
     return runWithStagedFiles().finally(() => {
-      if (metadataDirectory) fs.rmSync(metadataDirectory, { recursive: true, force: true });
+      if (stagingDirectory) fs.rmSync(stagingDirectory, { recursive: true, force: true });
     });
   };
 
@@ -767,10 +836,12 @@ const createProxyHelper = (params: {
 
   const fetchComposioJson = async (pathname: string, body: Record<string, unknown>) => {
     const auth = requireConsumerProxyContext();
-    const response = await fetch(`${composioBaseURL}${pathname}`, {
+    const url = `${composioBaseURL}${pathname}`;
+    const response = await fetchWithAgentSessionRedirects(url, {
       method: 'POST',
       headers: {
         ...cliRequestHeaders(),
+        ...helperContext.agentSessionHeaders,
         'content-type': 'application/json',
         'x-user-api-key': auth.apiKey,
         'x-org-id': auth.orgId,
@@ -781,11 +852,25 @@ const createProxyHelper = (params: {
     const raw = await response.text();
     const parsed = parseJson(raw);
     if (!response.ok) {
-      const detail = proxyFailureDetail(parsed, raw);
+      const billingRefusal = proxyBillingRefusal({ url, status: response.status, body: parsed });
+      const recovery = Option.isSome(billingRefusal)
+        ? await proxyBillingRecovery({
+            refusal: billingRefusal.value,
+            helperContext,
+            apiKey: auth.apiKey,
+            orgId: auth.orgId,
+            composioBaseURL,
+          })
+        : undefined;
+      const detail = recovery ? billingRecoveryText(recovery) : proxyFailureDetail(parsed, raw);
       const error = new Error(
         `Composio proxy request failed with status ${response.status}${detail ? `: ${detail}` : ''}`
       );
-      Object.assign(error, { status: response.status, response: parsed ?? raw });
+      Object.assign(error, {
+        status: response.status,
+        response: parsed ?? raw,
+        ...(recovery?.url ? { action_url: recovery.url } : {}),
+      });
       throw error;
     }
     return parsed;
@@ -865,7 +950,7 @@ export const installRunHelpers = async ({
   // This preload runs in the user's child process, outside the CLI runtime.
   // Resolve the live services once at that boundary and keep all writes centralized.
   const terminal = Effect.runSync(TerminalUI.pipe(Effect.provide(TerminalUILive)));
-  const path = Effect.runSync(Path.Path.pipe(Effect.provide(Path.layer)));
+  const path = Effect.runSync(Path.Path.pipe(Effect.provide(BunPath.layer)));
   const nodeOs = Effect.runSync(NodeOs.pipe(Effect.provide(NodeOs.Default)));
   const writeError = (line: string) => Effect.runSync(terminal.error(line));
 
@@ -897,11 +982,7 @@ export const installRunHelpers = async ({
   });
   const { helperDebugLog } = loggers;
 
-  const materializeExecutePayload = createExecutePayloadMaterializer({
-    path,
-    tmpdir: nodeOs.tmpdir,
-    sharedRunOutputDir,
-  });
+  const materializeExecutePayload = createExecutePayloadMaterializer(path);
   const runCliJson = createCliRunner({
     cliPrefix,
     helperContext,

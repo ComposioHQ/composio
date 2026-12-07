@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Layer, Option } from 'effect';
 import type { BackendMismatch } from 'src/config/backend';
 import { BackendMismatchWarning } from 'src/services/backend-mismatch-warning';
@@ -82,7 +82,7 @@ describe('BackendMismatchWarning', () => {
       return Effect.gen(function* () {
         const warning = yield* BackendMismatchWarning;
         yield* warning.run({ identity: commandIdentity(['whoami']) });
-        expect(terminal.written).toEqual(expected);
+        expect<unknown>(terminal.written).toEqual(expected);
       }).pipe(
         Effect.provide(
           Layer.provide(

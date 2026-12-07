@@ -1,5 +1,5 @@
-import { describe, it } from '@effect/vitest';
-import { assertEquals } from '@effect/vitest/utils';
+import { describe, it } from '@voila.dev/effect-bun-test';
+import { assertEquals } from '@voila.dev/effect-bun-test/utils';
 import { ConfigProvider, Effect, type LogLevel, Option, References } from 'effect';
 import { setMinimumLogLevel } from 'src/effects/with-log-level';
 

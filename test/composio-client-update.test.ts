@@ -133,6 +133,9 @@ test('planning updates owned pins, SDK changeset and CLI release note once', () 
   expect(plan.changed['python/setup.py']).toContain('composio-client==2.0.1');
   expect(plan.changed['python/pyproject.toml']).toContain('composio-client==2.0.1');
   expect(plan.changed['.changeset/composio-client-update.md']).toContain("'@composio/core': patch");
+  expect(plan.changed['.changeset/composio-client-update.md']).toContain(
+    "'@composio/python-sdk': patch"
+  );
   expect(plan.changed['.changeset/composio-client-update.md']).not.toContain("'@composio/cli':");
   expect(plan.changed['ts/packages/cli/CHANGELOG.md']).toContain('- Existing note.');
   expect(planUpdates({ ...files, ...plan.changed }, '2.0.1').changed).toEqual({});
@@ -169,6 +172,26 @@ test('CLI notes create an Unreleased patch section without changing released his
   }
 });
 
+test('repeat notifications preserve the open update only when all three pins match', () => {
+  const target = '2.0.1';
+  const pending = { ...files, ...planUpdates(files, target).changed };
+  expect(planUpdates(files, target, target, pending)).toEqual({
+    changed: {},
+    typescript: false,
+    python: false,
+  });
+  // A leftover branch with no open PR still needs a new PR.
+  expect(planUpdates(files, target, target).changed).toEqual(planUpdates(files, target).changed);
+  for (const path of ['pnpm-workspace.yaml', 'python/pyproject.toml', 'python/setup.py'] as const) {
+    expect(planUpdates(files, target, target, { ...pending, [path]: files[path] }).changed).toEqual(
+      planUpdates(files, target).changed
+    );
+  }
+  expect(planUpdates(files, '2.0.2', target, pending).changed).toEqual(
+    planUpdates(files, '2.0.2').changed
+  );
+});
+
 test('never lowers current or pending versions, and rejects inconsistent Python metadata', () => {
   expect(() => planUpdates(files, '1.9.9')).toThrow('downgrade');
   expect(() => planUpdates(files, '2.0.1', '2.0.2')).toThrow('downgrade');
@@ -190,7 +213,15 @@ test('Python-only catchup does not create a TypeScript release', () => {
   );
   expect(plan.typescript).toBe(false);
   expect(plan.python).toBe(true);
-  expect(Object.keys(plan.changed).sort()).toEqual(['python/pyproject.toml', 'python/setup.py']);
+  expect(Object.keys(plan.changed).sort()).toEqual([
+    '.changeset/composio-client-update.md',
+    'python/pyproject.toml',
+    'python/setup.py',
+  ]);
+  expect(plan.changed['.changeset/composio-client-update.md']).toContain(
+    "'@composio/python-sdk': patch"
+  );
+  expect(plan.changed['.changeset/composio-client-update.md']).not.toContain("'@composio/core':");
 });
 
 test('artifact transfer rejects unexpected paths, duplicates and advancing next before writes', async () => {

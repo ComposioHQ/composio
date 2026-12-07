@@ -1,3 +1,7 @@
+import {
+  prepareJsonSchemaObjectPolicy,
+  assertFiniteJsonSchemaReferences,
+} from '@composio/json-schema-to-zod/schema-policy';
 /**
  * Anthropic Provider
  *
@@ -24,6 +28,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicTool, InputSchema } from './types';
 import {
   sanitizeSchemaPropertyKeys,
+  schemaNeedsPropertyAliases,
   restoreOriginalKeys,
   mappingHasRenames,
   KeyMapping,
@@ -164,18 +169,14 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
       required: [],
     }) as InputSchema;
 
-    // Inline internal `$ref` / `$defs` first so keys reachable only through a
-    // reference become ordinary value positions that can be both sanitized and
-    // restored. Lenient mode keeps an upstream schema with a dangling ref usable
-    // (it degrades the branch to a permissive object) instead of throwing.
-    const dereferenced = dereferenceJsonSchema(rawSchema, {
-      onUnresolved: 'sentinel',
-      onReplace: ref =>
-        logger.debug(
-          `AnthropicProvider: unresolved $ref "${ref}" in tool "${tool.slug}" replaced ` +
-            `with a permissive schema`
-        ),
-    });
+    const effective = prepareJsonSchemaObjectPolicy(rawSchema);
+    // Alias restoration needs concrete value locations. Expand finite graphs
+    // only when a name requires rewriting; ordinary reference graphs survive.
+    const needsAliases = schemaNeedsPropertyAliases(effective);
+    if (needsAliases) assertFiniteJsonSchemaReferences(effective);
+    const dereferenced = needsAliases
+      ? dereferenceJsonSchema(effective, { onCycle: 'throw' })
+      : effective;
 
     // Anthropic rejects the whole `tools` array if any property key falls outside
     // `^[a-zA-Z0-9_.-]{1,64}$` (e.g. OData params like `$top`, `@odata.type`, or
@@ -266,7 +267,9 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
    * @param toolUse - The tool use object from Anthropic
    * @param options - Additional options for tool execution
    * @param modifiers - Modifiers for tool execution
-   * @returns The result of the tool execution as a JSON string
+   * @returns A JSON string: data when error is null, otherwise { error }. This
+   * projection omits the execution status; use session.execute or direct
+   * execution when application logic needs resultType or successful.
    *
    * @example
    * ```typescript
@@ -337,7 +340,9 @@ export class AnthropicProvider extends BaseNonAgenticProvider<
    * @param message - The message response from Anthropic
    * @param options - Additional options for tool execution
    * @param modifiers - Modifiers for tool execution
-   * @returns Array of tool execution results as JSON strings
+   * @returns Ready-to-append user messages containing ordered tool_result blocks,
+   * each correlated by tool_use_id. Content is the JSON projection returned by
+   * executeToolCall, not a full execution response or a success discriminator.
    *
    * @example
    * ```typescript

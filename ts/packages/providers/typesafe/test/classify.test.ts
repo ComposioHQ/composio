@@ -6,6 +6,12 @@ const classifyProperty = (schema: unknown) =>
   classifyParsed(JSONSchemaPropertySchema.parse(schema));
 
 describe('classifyProperty', () => {
+  it('leaves boolean schemas and boolean composition branches open-ended', () => {
+    expect(classifyParsed(true)).toEqual({ kind: 'open' });
+    expect(classifyParsed(false)).toEqual({ kind: 'open' });
+    expect(classifyProperty({ anyOf: [true, { const: 'x' }] })).toEqual({ kind: 'open' });
+    expect(classifyProperty({ type: 'array', items: false })).toEqual({ kind: 'open' });
+  });
   it('classifies a string enum as a closed set', () => {
     expect(classifyProperty({ type: 'string', enum: ['a', 'b'] })).toEqual({
       kind: 'enum',

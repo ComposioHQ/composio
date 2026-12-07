@@ -9,10 +9,7 @@ import {
   getReferenceSource,
   examplesSource,
   toolkitsSource,
-  knowledgeBaseSource,
 } from '../lib/source';
-import { getKnowledgeToolkitSummaries } from '../lib/knowledge/catalog';
-import { getLocalKnowledgeDiscoveryPaths } from '../lib/knowledge/discovery';
 
 /**
  * `--external` additionally HEAD/GET-checks every external URL. Slow and
@@ -25,8 +22,7 @@ type AnySource =
   | typeof source
   | Awaited<ReturnType<typeof getReferenceSource>>
   | typeof examplesSource
-  | typeof toolkitsSource
-  | typeof knowledgeBaseSource;
+  | typeof toolkitsSource;
 
 type PageOf = ReturnType<AnySource['getPages']>[number];
 
@@ -39,7 +35,7 @@ export function withoutFrontmatter(content: string): string {
  * Falls back to this when data.toc is unavailable (outside Next.js runtime).
  * Uses github-slugger to match rehype-slug's algorithm (handles Unicode, duplicate suffixes).
  */
-function extractHeadingsFromContent(content: string): string[] {
+export function extractHeadingsFromContent(content: string): string[] {
   const slugger = new GithubSlugger();
   const headings: string[] = [];
   let inCodeBlock = false;
@@ -49,6 +45,9 @@ function extractHeadingsFromContent(content: string): string[] {
       continue;
     }
     if (inCodeBlock) continue;
+    for (const anchor of line.matchAll(/<(?:span|a)\b[^>]*\sid=(["'])(.*?)\1/g)) {
+      headings.push(anchor[2]);
+    }
     const match = line.match(/^#{1,6}\s+(.+)$/);
     if (match) {
       headings.push(slugger.slug(match[1]));
@@ -71,18 +70,19 @@ const textPageDataSchema = z.object({
  * Get headings for a page, trying data.toc first then falling back to raw content parsing.
  */
 async function getHeadingsForPage(page: PageOf): Promise<string[]> {
+  const headings: string[] = [];
   const tocData = tocPageDataSchema.safeParse(page.data);
   if (tocData.success && tocData.data.toc.length > 0) {
-    return tocData.data.toc.flatMap(item => {
+    headings.push(...tocData.data.toc.flatMap(item => {
       const entry = tocEntrySchema.safeParse(item);
       return entry.success ? [entry.data.url.slice(1)] : [];
-    });
+    }));
   }
   const textData = textPageDataSchema.safeParse(page.data);
   if (textData.success) {
     try {
       const content = await textData.data.getText('raw');
-      return extractHeadingsFromContent(content);
+      return [...new Set([...headings, ...extractHeadingsFromContent(content)])];
     } catch {
       // fall through
     }
@@ -90,12 +90,12 @@ async function getHeadingsForPage(page: PageOf): Promise<string[]> {
   if (page.absolutePath) {
     try {
       const content = await readFile(page.absolutePath, 'utf-8');
-      return extractHeadingsFromContent(content);
+      return [...new Set([...headings, ...extractHeadingsFromContent(content)])];
     } catch {
       // fall through
     }
   }
-  return [];
+  return headings;
 }
 
 /**
@@ -112,17 +112,15 @@ async function buildPopulateEntries(src: AnySource) {
 
 const toolkitSlugsSchema = z.array(z.object({ slug: z.string() }));
 
-async function getDynamicToolkitEntries() {
+export async function getDynamicToolkitEntries() {
   const raw = await readFile('public/data/toolkits.json', 'utf-8');
   const toolkits = toolkitSlugsSchema.parse(JSON.parse(raw));
-  return toolkits.map(t => ({ value: { slug: [t.slug] }, hashes: [] as string[] }));
-}
-
-export async function getKnowledgeToolkitRouteEntries() {
-  return (await getKnowledgeToolkitSummaries()).map(toolkit => ({
-    value: toolkit.slug,
-    hashes: [] as string[],
-  }));
+  return toolkits.flatMap(t =>
+    ['', '.md', '.mdx'].map(suffix => ({
+      value: { slug: [`${t.slug}${suffix}`] },
+      hashes: [] as string[],
+    })),
+  );
 }
 
 const EXTERNAL_FETCH_HEADERS = {
@@ -188,36 +186,19 @@ function validateExternalUrl(url: URL) {
 
 async function checkLinks() {
   const referenceSource = await getReferenceSource();
-  const knowledgeDiscoveryPaths = await getLocalKnowledgeDiscoveryPaths();
-  const knowledgeTopicEntries = knowledgeDiscoveryPaths
-    .filter((path) => path.startsWith('/kb/topic/'))
-    .map((path) => ({ value: path.slice('/kb/topic/'.length), hashes: [] as string[] }));
   const [
     docsEntries,
     refEntries,
     exampleEntries,
     toolkitEntries,
-    knowledgeBaseEntries,
     dynamicToolkitEntries,
-    knowledgeToolkitEntries,
   ] = await Promise.all([
     buildPopulateEntries(source),
     buildPopulateEntries(referenceSource),
     buildPopulateEntries(examplesSource),
     buildPopulateEntries(toolkitsSource),
-    buildPopulateEntries(knowledgeBaseSource),
     getDynamicToolkitEntries(),
-    getKnowledgeToolkitRouteEntries(),
   ]);
-  const knowledgeGuideEntries = knowledgeBaseEntries.flatMap((entry) => {
-    const value = entry.value;
-    if (!value || Array.isArray(value) || typeof value === 'string' || !('slug' in value)) return [];
-    const slug = value.slug;
-    const segments = Array.isArray(slug) ? slug : [slug];
-    return segments.length === 2 && segments[0] === 'guide'
-      ? [{ ...entry, value: segments[1] }]
-      : [];
-  });
 
   const scanned = await scanURLs({
     preset: 'next',
@@ -227,9 +208,6 @@ async function checkLinks() {
       '(home)/reference/[[...slug]]': refEntries,
       '(home)/examples/[[...slug]]': exampleEntries,
       '(home)/toolkits/[[...slug]]': [...toolkitEntries, ...dynamicToolkitEntries],
-      '(home)/kb/guide/[slug]': knowledgeGuideEntries,
-      '(home)/kb/topic/[slug]': knowledgeTopicEntries,
-      '(home)/kb/toolkit/[slug]': knowledgeToolkitEntries,
     },
   });
 
@@ -262,7 +240,7 @@ async function checkLinks() {
 
 async function getFiles(): Promise<FileObject[]> {
   const referenceSource = await getReferenceSource();
-  const sources = [source, referenceSource, examplesSource, toolkitsSource, knowledgeBaseSource];
+  const sources = [source, referenceSource, examplesSource, toolkitsSource];
   const allFiles: FileObject[] = [];
 
   for (const src of sources) {

@@ -1,5 +1,28 @@
 # @composio/claude-code-agents
 
+## 0.13.3
+
+### Patch Changes
+
+- b68c6d0: Refresh TypeScript runtime and provider test dependencies, including the core OpenAI client and the Cloudflare Workers types. Update the Python release tooling to semver 3.1.3.
+- Updated dependencies [b68c6d0]
+  - @composio/json-schema-to-zod@0.4.3
+
+## 0.13.2
+
+### Patch Changes
+
+- Updated dependencies [1b88005]
+  - @composio/json-schema-to-zod@0.4.2
+
+## 0.13.1
+
+### Patch Changes
+
+- d5c1861: Update runtime dependencies, require patched Zod 4 releases where used directly, support Anthropic SDK 1.6, and update the AutoGen provider's FLAML dependency. Preserve Zod 3 compatibility fixtures and existing framework version boundaries.
+- Updated dependencies [d5c1861]
+  - @composio/json-schema-to-zod@0.4.1
+
 ## 0.13.0
 
 ### Minor Changes

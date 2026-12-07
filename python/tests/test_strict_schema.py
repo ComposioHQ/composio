@@ -580,7 +580,10 @@ class TestOpenAIResponsesProviderStrict:
         wrapped = provider.wrap_tool(self._tool(input_parameters))
 
         assert wrapped["strict"] is False
-        assert wrapped["parameters"] == input_parameters
+        assert wrapped["parameters"] == {
+            **input_parameters,
+            "additionalProperties": False,
+        }
 
     def test_wrap_tool_emits_empty_closed_object_without_parameters(self):
         from composio.core.provider._openai_responses import OpenAIResponsesProvider
@@ -657,6 +660,148 @@ class TestOpenAIResponsesProviderStrict:
 
         assert received["slug"] == "TEST_TOOL"
         assert received["arguments"] == {"cfg": {"url": "u"}, "clearable": None}
+
+    @pytest.mark.parametrize("session_call", [False, True])
+    def test_call_uses_its_original_strict_declaration(self, session_call):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from openai.types.responses.response import Response
+        from openai.types.responses.response_output_item import ResponseFunctionToolCall
+
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
+
+        provider = OpenAIResponsesProvider(strict=True)
+        source = self._tool(
+            {"type": "object", "properties": {"label": {"type": "string"}}}
+        )
+        original = provider.wrap_tools([source])
+        repeated = provider.wrap_tools([copy.deepcopy(source)])
+        assert original == repeated
+        direct = Mock(return_value={"data": {}, "error": None, "successful": True})
+        provider.set_execute_tool_fn(direct)
+        session = Mock()
+        session.execute.return_value = SimpleNamespace(
+            data={}, error=None, log_id="test", result_type="completed"
+        )
+        response = Response.model_construct(
+            output=[
+                ResponseFunctionToolCall(
+                    type="function_call",
+                    call_id="call_1",
+                    name="TEST_TOOL",
+                    arguments='{"label": null}',
+                )
+            ],
+        )
+
+        def invoke(**kwargs):
+            if session_call:
+                return provider.handle_tool_calls(
+                    response=response, session=session, **kwargs
+                )
+            return provider.handle_tool_calls(
+                response=response, user_id="user", **kwargs
+            )
+
+        executor = session.execute if session_call else direct
+        invoke()
+        assert executor.call_args.kwargs["arguments"] == {}
+
+        source.input_parameters["properties"]["label"]["type"] = ["string", "null"]
+        updated = provider.wrap_tools([source])
+        # The original schemas disagree about null even though the wire declarations match.
+        assert json.loads(json.dumps(original)) == json.loads(json.dumps(updated))
+        executor.reset_mock()
+        with pytest.raises(ValueError, match="tools="):
+            invoke()
+        with pytest.raises(ValueError, match="original tool declaration"):
+            invoke(tools=[dict(original[0])])
+        executor.assert_not_called()
+
+        invoke(tools=original)
+        assert executor.call_args.kwargs["arguments"] == {}
+        invoke(tools=updated)
+        assert executor.call_args.kwargs["arguments"] == {"label": None}
+
+    def test_nonstrict_declaration_bypasses_strict_argument_restoration(self):
+        from unittest.mock import Mock
+
+        from openai.types.responses.response_output_item import ResponseFunctionToolCall
+
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
+
+        provider = OpenAIResponsesProvider(strict=True)
+        executor = Mock(return_value={"data": {}, "error": None, "successful": True})
+        provider.set_execute_tool_fn(executor)
+        strict = provider.wrap_tools(
+            [
+                self._tool(
+                    {"type": "object", "properties": {"label": {"type": "string"}}}
+                )
+            ]
+        )
+        loose = provider.wrap_tools(
+            [self._tool({"type": "object", "additionalProperties": True})]
+        )
+        assert loose[0]["strict"] is False
+        call = ResponseFunctionToolCall(
+            type="function_call",
+            call_id="call_1",
+            name="TEST_TOOL",
+            arguments='{"label": null}',
+        )
+        with pytest.raises(ValueError, match="tools="):
+            provider.execute_tool_call(user_id="user", tool_call=call)
+        with pytest.raises(ValueError, match="original tool declaration"):
+            provider.execute_tool_call(
+                user_id="user", tool_call=call, tools=[dict(loose[0])]
+            )
+        executor.assert_not_called()
+
+        # Argument restoration uses the original declaration's binding.
+        loose[0]["strict"] = True
+        strict[0]["strict"] = False
+        provider.execute_tool_call(user_id="user", tool_call=call, tools=loose)
+        assert executor.call_args.kwargs["arguments"] == {"label": None}
+        provider.execute_tool_call(user_id="user", tool_call=call, tools=strict)
+        assert executor.call_args.kwargs["arguments"] == {}
+
+    def test_nonstrict_tools_require_matching_original_declarations(self):
+        from unittest.mock import Mock
+
+        from openai.types.responses.response_output_item import ResponseFunctionToolCall
+
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
+
+        provider = OpenAIResponsesProvider()
+        foreign_provider = OpenAIResponsesProvider()
+        source = self._tool({"type": "object"})
+        original = provider.wrap_tool(source)
+        foreign = foreign_provider.wrap_tool(source)
+        executor = Mock(return_value={"data": {}, "error": None, "successful": True})
+        provider.set_execute_tool_fn(executor)
+        call = ResponseFunctionToolCall(
+            type="function_call",
+            call_id="call_1",
+            name="TEST_TOOL",
+            arguments="{}",
+        )
+        with pytest.raises(ValueError, match="exactly one"):
+            provider.execute_tool_call(user_id="user", tool_call=call, tools=[])
+        with pytest.raises(ValueError, match="original tool declaration"):
+            provider.execute_tool_call(user_id="user", tool_call=call, tools=[foreign])
+        executor.assert_not_called()
+        provider.execute_tool_call(user_id="user", tool_call=call, tools=[original])
+        executor.assert_called_once()
+
+        original["name"] = "RENAMED_TOOL"
+        renamed = call.model_copy(update={"name": "RENAMED_TOOL"})
+        with pytest.raises(ValueError, match="original tool declaration"):
+            provider.execute_tool_call(
+                user_id="user", tool_call=renamed, tools=[original]
+            )
+        assert executor.call_count == 1
 
 
 NULL_BRANCH = {"type": "null"}

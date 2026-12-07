@@ -1,6 +1,6 @@
 [project]
 name = "composio-langchain"
-version = "0.31.0"
+version = "0.35.1"
 description = "Use Composio to get an array of tools with your Langchain agent."
 readme = "README.md"
 requires-python = ">=3.11,<3.16"
@@ -14,7 +14,7 @@ classifiers = [
 ]
 dependencies = [
     "langchain>=1.3.14,<2.0.0",
-    "composio",
+    "composio>=0.35.1,<1",
 ]
 
 [project.urls]

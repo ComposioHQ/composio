@@ -30,6 +30,7 @@ import {
 import { getOrFetchToolInputDefinition } from 'src/services/tool-input-validation';
 import type { CliDebugFlags } from 'src/services/runtime-flags';
 import {
+  localFileScope,
   readRunStagedFiles,
   ToolFileUploadError,
   uploadToolInputFiles,
@@ -299,15 +300,27 @@ const prepareToolExecution = (
 ) =>
   Effect.gen(function* () {
     const toolkitSlug = yield* toolkitFromToolSlug(slug, toolkitProjectScope(params));
+    // The gate keys overrides, saved approvals and the approval page's label on the
+    // account the call runs on, so an instant call never reuses the user's account decisions.
     const permissionGateResult = yield* gateToolExecution({
       toolSlug: slug,
-      connectedAccountId: toolkitSlug ? connectedAccounts?.[toolkitSlug] : undefined,
-      connectedAccountWordId: toolkitSlug ? connectedAccountWordIds?.[toolkitSlug] : undefined,
+      ...(params.useInstantAccount
+        ? {
+            connectedAccountId: INSTANT_ACCOUNT_SELECTOR,
+            connectedAccountWordId: INSTANT_ACCOUNT_SELECTOR,
+          }
+        : {
+            connectedAccountId: toolkitSlug ? connectedAccounts?.[toolkitSlug] : undefined,
+            connectedAccountWordId: toolkitSlug
+              ? connectedAccountWordIds?.[toolkitSlug]
+              : undefined,
+          }),
       snapshot: permissionSnapshot,
     });
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const manifestPath = yield* Effect.orDie(APP_CONFIG.RUN_STAGED_FILES_FILE);
+    const uploadScope = yield* localFileScope(path, manifestPath);
     const stagedFiles = yield* readRunStagedFiles(fs, manifestPath);
     const preparedArguments = isMetaToolSlug(slug)
       ? params.arguments
@@ -330,6 +343,7 @@ const prepareToolExecution = (
               inputSchema: definition.schema,
               client,
               stagedFiles,
+              uploadScope,
             }).pipe(
               Effect.catchIf(
                 isComposioError,
@@ -364,9 +378,8 @@ export const ToolsExecutorLive = Layer.effect(
     return ToolsExecutor.of({
       execute: (slug, params) =>
         Effect.gen(function* () {
-          // Resolved lazily: `get()` walks the project context off disk, and every
-          // caller on the execute path already hands in a client built for the
-          // resolved org/project.
+          // Every caller on the execute path hands in a client built for the resolved
+          // org/project; `get()` is unscoped and acts on the key's default project.
           const resolvedClient = params.client ?? (yield* clientSingleton.get());
           const sessionContext = yield* resolveToolRouterSessionContext(
             resolvedClient,

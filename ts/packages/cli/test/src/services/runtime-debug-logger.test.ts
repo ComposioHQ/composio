@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, layer, vi } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
+import { vi } from 'bun:test';
 import { ConfigProvider, Effect } from 'effect';
 import { logToolDebug, makePerfDebugLogger } from 'src/services/runtime-debug-logger';
 import {
@@ -17,10 +18,6 @@ const withDebugFlags = (overrides: Partial<CliDebugFlagOverrides>) =>
   Effect.provide(cliDebugFlagsLayer({ ...NO_CLI_DEBUG_FLAG_OVERRIDES, ...overrides }));
 
 describe('runtime debug logger', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   layer(TestLive())(it => {
     it.effect('writes tool diagnostics as the existing JSON line format', () =>
       Effect.gen(function* () {

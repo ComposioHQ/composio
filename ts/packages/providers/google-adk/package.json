@@ -1,0 +1,64 @@
+{
+  "name": "@composio/google-adk",
+  "version": "0.1.0",
+  "description": "Google Agent Development Kit (ADK) provider for the Composio SDK",
+  "main": "src/index.ts",
+  "type": "module",
+  "engines": {
+    "node": ">=22.22.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ComposioHQ/composio.git",
+    "directory": "ts/packages/providers/google-adk"
+  },
+  "bugs": {
+    "url": "https://github.com/ComposioHQ/composio/issues"
+  },
+  "homepage": "https://github.com/ComposioHQ/composio/tree/next/ts/packages/providers/google-adk#readme",
+  "publishConfig": {
+    "access": "public",
+    "main": "dist/index.mjs",
+    "types": "dist/index.d.mts"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "default": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "README.md",
+    "dist"
+  ],
+  "scripts": {
+    "clean": "git clean -xdf node_modules",
+    "build": "tsdown",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit"
+  },
+  "keywords": [
+    "composio",
+    "provider",
+    "google",
+    "adk",
+    "gemini",
+    "agents"
+  ],
+  "author": "",
+  "license": "ISC",
+  "peerDependencies": {
+    "@composio/core": "workspace:^",
+    "@google/adk": "^2.5.0"
+  },
+  "devDependencies": {
+    "@composio/core": "workspace:*",
+    "@google/adk": "^2.5.0",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "dependencies": {
+    "@composio/json-schema-to-zod": "workspace:*"
+  }
+}

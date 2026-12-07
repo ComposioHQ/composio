@@ -1,6 +1,17 @@
-// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`generateTypeFromJsonSchema > control group - simple schemas without discriminator > should generate type for NOTION_ARCHIVE_NOTION_PAGE (two properties) 1`] = `
+exports[`generateTypeFromJsonSchema control group - simple schemas without discriminator should generate type for NOTION_DELETE_BLOCK (simple single property) 1`] = `
+"type NOTION_DELETE_BLOCK_INPUT = {
+  /**
+   * Block Id
+   * @description Identifier of the block, page, or database to be deleted (archived). Must be a valid Notion block/page/database ID in UUID format (with or without hyphens). To find page IDs and their titles, consider using an action like \`NOTION_FETCH_DATA\`.
+   * @example 59833787-2cf9-4fdf-8782-e53db20768a5
+   */
+  block_id?: string;
+};"
+`;
+
+exports[`generateTypeFromJsonSchema control group - simple schemas without discriminator should generate type for NOTION_ARCHIVE_NOTION_PAGE (two properties) 1`] = `
 "type NOTION_ARCHIVE_NOTION_PAGE_INPUT = {
   /**
    * Archive
@@ -17,7 +28,7 @@ exports[`generateTypeFromJsonSchema > control group - simple schemas without dis
 };"
 `;
 
-exports[`generateTypeFromJsonSchema > control group - simple schemas without discriminator > should generate type for NOTION_CREATE_COMMENT (moderate complexity with nested objects) 1`] = `
+exports[`generateTypeFromJsonSchema control group - simple schemas without discriminator should generate type for NOTION_CREATE_COMMENT (moderate complexity with nested objects) 1`] = `
 "type NOTION_CREATE_COMMENT_INPUT = {
   /**
    * Comment
@@ -138,18 +149,7 @@ exports[`generateTypeFromJsonSchema > control group - simple schemas without dis
 };"
 `;
 
-exports[`generateTypeFromJsonSchema > control group - simple schemas without discriminator > should generate type for NOTION_DELETE_BLOCK (simple single property) 1`] = `
-"type NOTION_DELETE_BLOCK_INPUT = {
-  /**
-   * Block Id
-   * @description Identifier of the block, page, or database to be deleted (archived). Must be a valid Notion block/page/database ID in UUID format (with or without hyphens). To find page IDs and their titles, consider using an action like \`NOTION_FETCH_DATA\`.
-   * @example 59833787-2cf9-4fdf-8782-e53db20768a5
-   */
-  block_id?: string;
-};"
-`;
-
-exports[`generateTypeFromJsonSchema > problematic schema - discriminator with $defs references > should generate type for NOTION_APPEND_TEXT_BLOCKS (discriminator with oneOf) 1`] = `
+exports[`generateTypeFromJsonSchema problematic schema - discriminator with $defs references should generate type for NOTION_APPEND_TEXT_BLOCKS (discriminator with oneOf) 1`] = `
 "type NOTION_APPEND_TEXT_BLOCKS_INPUT = {
   /**
    * After

@@ -25,18 +25,18 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
-    "@ai-sdk/openai": "^3.0.130",
+    "@ai-sdk/openai": "catalog:mastra",
     "@composio/core": "workspace:*",
     "@composio/mastra": "workspace:*",
     "@mastra/core": "catalog:",
-    "ai": "^6.0.311",
+    "ai": "catalog:",
     "dotenv": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
     "@types/bun": "catalog:",
-    "@types/node": "^26.6.4",
+    "@types/node": "^26.6.11",
     "typescript": "catalog:",
     "wrangler": "catalog:"
   }

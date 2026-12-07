@@ -120,19 +120,23 @@ A provider adapts Composio tools to your agent framework's native tool format:
 | Anthropic | [`@composio/anthropic`](ts/packages/providers/anthropic) | [`composio-anthropic`](python/providers/anthropic) |
 | Claude Agent SDK | [`@composio/claude-agent-sdk`](ts/packages/providers/claude-agent-sdk) | [`composio-claude-agent-sdk`](python/providers/claude_agent_sdk) |
 | Vercel AI SDK | [`@composio/vercel`](ts/packages/providers/vercel) | — |
-| Google GenAI | [`@composio/google`](ts/packages/providers/google) | [`composio-gemini`](python/providers/gemini), [`composio-google`](python/providers/google) |
-| Google ADK | — | [`composio-google-adk`](python/providers/google_adk) |
+| Google GenAI | [`@composio/google`](ts/packages/providers/google) | [`composio-gemini`](python/providers/gemini), [`composio-google`](python/providers/google) (deprecated) |
+| Google ADK | [`@composio/google-adk`](ts/packages/providers/google-adk) | [`composio-google-adk`](python/providers/google_adk) |
 | LangChain | [`@composio/langchain`](ts/packages/providers/langchain) | [`composio-langchain`](python/providers/langchain) |
 | LangGraph | via `@composio/langchain` | [`composio-langgraph`](python/providers/langgraph) |
 | LlamaIndex | [`@composio/llamaindex`](ts/packages/providers/llamaindex) | [`composio-llamaindex`](python/providers/llamaindex) |
 | Mastra | [`@composio/mastra`](ts/packages/providers/mastra) | — |
+| eve | [`@composio/eve`](ts/packages/providers/eve) | — |
 | Pi | [`@composio/experimental`](ts/packages/experimental)* | — |
 | Cloudflare Workers AI | [`@composio/cloudflare`](ts/packages/providers/cloudflare) | — |
+| Convex | [`@composio/convex`](ts/packages/convex)† | — |
 | TypeSafe (Jev) | [`@composio/typesafe`](ts/packages/providers/typesafe) | [`composio-typesafe`](python/providers/typesafe) |
 | CrewAI | — | [`composio-crewai`](python/providers/crewai) |
 | AutoGen | — | [`composio-autogen`](python/providers/autogen) |
 
 \* *The [Pi provider](https://docs.composio.dev/docs/providers/pi) is experimental and ships from `@composio/experimental`.*
+
+† *The [Convex integration](https://docs.composio.dev/docs/providers/convex) is an experimental Convex component, not a tool-format adapter.*
 
 Don't see your framework? [Build a custom provider](https://docs.composio.dev/docs/providers/custom-providers), or skip providers entirely and connect over [MCP](https://docs.composio.dev/docs/sessions-via-mcp).
 
@@ -146,8 +150,9 @@ Everything published from this repo:
 | [`@composio/slim`](ts/packages/slim) | `@composio/core` without packaged source or docs; same API, smaller install |
 | [`composio` CLI](ts/packages/cli) | Standalone CLI binary: `curl -fsSL https://composio.dev/install \| sh` |
 | [`@composio/experimental`](ts/packages/experimental) | Experimental integrations, including the Pi provider |
+| [`@composio/convex`](ts/packages/convex) | Convex component for managed connections, agent tools, tool execution, and triggers |
 | [`@composio/json-schema-to-zod`](ts/packages/json-schema-to-zod) | JSON Schema to Zod conversion |
-| `@composio/*` [provider adapters](#providers) | OpenAI, OpenAI Agents, Anthropic, Claude Agent SDK, Vercel, Google, LangChain, LlamaIndex, Mastra, Cloudflare, TypeSafe |
+| `@composio/*` [provider adapters](#providers) | OpenAI, OpenAI Agents, Anthropic, Claude Agent SDK, Vercel, Google, Google ADK, LangChain, LlamaIndex, Mastra, eve, Cloudflare, TypeSafe |
 | [`composio`](python) | Python SDK |
 | `composio-*` [provider adapters](#providers) | OpenAI, OpenAI Agents, Anthropic, Claude Agent SDK, Gemini, Google, Google ADK, LangChain, LangGraph, LlamaIndex, CrewAI, AutoGen, TypeSafe |
 
@@ -156,6 +161,7 @@ Everything published from this repo:
 ```text
 ts/                TypeScript SDK workspace
   packages/core/       @composio/core
+  packages/convex/     @composio/convex Convex component
   packages/providers/  Provider adapters
   packages/cli/        Composio CLI
 python/            Python SDK and provider packages
@@ -180,7 +186,7 @@ Python commands run from `python/`; see [`python/README.md`](python/README.md). 
 - [Documentation](https://docs.composio.dev)
 - [Discord community](https://discord.gg/composio)
 - [Open an issue](https://github.com/ComposioHQ/composio/issues)
-- [support@composio.dev](mailto:support@composio.dev)
+- [Support in the dashboard](https://dashboard.composio.dev/~/org/support)
 
 ## License
 

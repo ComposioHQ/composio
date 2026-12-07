@@ -8,11 +8,12 @@ Covers:
 - Custom tool execution (validation, defaults, errors)
 - Routing map building and lookup
 - SessionContextImpl sibling routing
-- ToolRouterSession integration (execute routing, custom_tools(), custom_toolkits())
+- ToolRouterSession integration (execute routing, local_tools(), local_toolkits())
 - Multi-execute routing (all-local, all-remote, mixed, parallel)
 """
 
 import sys
+import warnings
 from dataclasses import replace
 from unittest.mock import MagicMock
 
@@ -40,13 +41,18 @@ from composio.core.models.custom_tool_execution import (
     execute_custom_tool,
     find_custom_tool,
 )
+from composio.core.models.custom_tool_types import (
+    CustomTool,
+    RegisteredCustomTool,
+    RegisteredCustomToolkit,
+)
 from composio.core.models.experimental import ExperimentalAPI
 from composio.core.models.session_context import SessionContextImpl
 from composio.core.models.tool_router_session import (
     ToolRouterSession,
     ToolRouterSessionExecuteResponse,
 )
-from composio.exceptions import ValidationError
+from composio.exceptions import ComposioDeprecationWarning, ValidationError
 from tests.conftest import mock_http_client
 
 # ────────────────────────────────────────────────────────────────
@@ -297,7 +303,7 @@ def future_tool(input: FutureInput, ctx):
         future_tool = namespace["future_tool"]
         future_input = namespace["FutureInput"]
 
-        assert future_tool.input_params is future_input
+        assert future_tool.input_params is future_input  # ty: ignore[missing-attribute]
 
     def test_local_string_annotations_are_resolved(self):
         def build_tool():
@@ -394,7 +400,7 @@ def typed_ctx_tool(input: TypedInput, ctx: SessionContext) -> ToolResult:
             namespace,
         )
 
-        assert namespace["typed_ctx_tool"].input_params is namespace["TypedInput"]
+        assert namespace["typed_ctx_tool"].input_params is namespace["TypedInput"]  # ty: ignore[missing-attribute]
 
     @pytest.mark.skipif(
         sys.version_info < (3, 14), reason="lazy annotations need Python 3.14"
@@ -456,7 +462,7 @@ def lazy_ctx_tool(input: LazyInput, ctx: SessionContext) -> ToolResult:
         namespace = {"exp": exp}
         exec(code, namespace)
 
-        assert namespace["lazy_ctx_tool"].input_params is namespace["LazyInput"]
+        assert namespace["lazy_ctx_tool"].input_params is namespace["LazyInput"]  # ty: ignore[missing-attribute]
 
     def test_async_function_rejected(self):
         with pytest.raises(ValidationError, match="async"):
@@ -598,13 +604,13 @@ class TestSerialization:
         result = serialize_custom_toolkits([role_toolkit])
         assert len(result) == 1
         assert result[0]["slug"] == "ROLE_MANAGER"
-        assert len(result[0]["tools"]) == 1
+        assert len(result[0]["tools"]) == 1  # ty: ignore[invalid-argument-type]
 
     def test_serialize_toolkit_preload_hint(self, role_toolkit):
         role_toolkit.preload = True
         result = serialize_custom_toolkits([role_toolkit])
         assert result[0]["preload"] is True
-        assert result[0]["tools"][0]["preload"] is True
+        assert result[0]["tools"][0]["preload"] is True  # ty: ignore[not-subscriptable]
 
 
 # ────────────────────────────────────────────────────────────────
@@ -650,8 +656,8 @@ class TestCustomToolsMap:
         beta._tools.append(beta_tool)
         m = build_custom_tools_map([], [alpha, beta])
 
-        assert find_custom_tool(m, "LOCAL_ALPHA_GREP").toolkit == "ALPHA"
-        assert find_custom_tool(m, "LOCAL_BETA_GREP").toolkit == "BETA"
+        assert find_custom_tool(m, "LOCAL_ALPHA_GREP").toolkit == "ALPHA"  # ty: ignore[missing-union-attribute]
+        assert find_custom_tool(m, "LOCAL_BETA_GREP").toolkit == "BETA"  # ty: ignore[missing-union-attribute]
         assert find_custom_tool(m, "GREP") is None
         with pytest.raises(ValidationError, match="Ambiguous custom tool slug"):
             assert_unambiguous_custom_tool_slug(m, "GREP")
@@ -886,7 +892,7 @@ class TestExecuteCustomTool:
         entry = find_custom_tool(m, "BAD")
         result = execute_custom_tool(entry, {"pattern": "x"}, MockSessionContext())  # type: ignore
         assert result["successful"] is False
-        assert "boom" in result["error"]
+        assert "boom" in result["error"]  # ty: ignore[unsupported-operator]
 
 
 # ────────────────────────────────────────────────────────────────
@@ -966,7 +972,7 @@ class TestSessionContextImpl:
             client=mock_client,
             user_id="u",
             session_id="s",
-            inline_custom_tools_payload=inline_payload,
+            inline_custom_tools_payload=inline_payload,  # ty: ignore[invalid-argument-type]
         )
         ctx.execute("GMAIL_SEND_EMAIL", {"to": "a@b.com"})
         mock_client.tool_router.session.execute.assert_called_once_with(
@@ -1051,7 +1057,7 @@ class TestSessionContextImpl:
                 "expires_at": "2026-08-18T00:00:00Z",
             },
         }
-        assert isinstance(result["binary_data"]["size"], int)
+        assert isinstance(result["binary_data"]["size"], int)  # ty: ignore[invalid-typed-dict-key]
 
     def test_proxy_execute_binary_data_without_expiry(self):
         """``expires_at`` is optional on the generated model; the key stays present."""
@@ -1072,7 +1078,7 @@ class TestSessionContextImpl:
         result = ctx.proxy_execute(
             toolkit="gmail", endpoint="https://example.com", method="GET"
         )
-        assert result["binary_data"] == {
+        assert result["binary_data"] == {  # ty: ignore[invalid-typed-dict-key]
             "content_type": "image/png",
             "size": 7,
             "url": "https://example.com/file.png",
@@ -1107,7 +1113,7 @@ def _session(deps, **overrides):
         user_id="u",
     )
     kwargs.update(overrides)
-    return ToolRouterSession(**kwargs)
+    return ToolRouterSession(**kwargs)  # ty: ignore[invalid-argument-type]
 
 
 class TestToolRouterSessionCustomTools:
@@ -1280,15 +1286,15 @@ class TestToolRouterSessionCustomTools:
 
     def test_custom_tools_list(self, mock_session_deps):
         s = _session(mock_session_deps)
-        assert len(s.custom_tools()) == 3
+        assert len(s.local_tools()) == 3
 
     def test_custom_tools_filter(self, mock_session_deps):
         s = _session(mock_session_deps)
-        assert len(s.custom_tools(toolkit="gmail")) == 1
+        assert len(s.local_tools(toolkit="gmail")) == 1
 
     def test_custom_toolkits_list(self, mock_session_deps):
         s = _session(mock_session_deps)
-        tks = s.custom_toolkits()
+        tks = s.local_toolkits()
         assert len(tks) == 1
         assert tks[0].slug == "ROLE_MANAGER"
 
@@ -1312,7 +1318,7 @@ class TestToolRouterSessionCustomTools:
             user_id="u",
         )
 
-        toolkits = s.custom_toolkits()
+        toolkits = s.local_toolkits()
 
         assert [tk.tools[0].slug for tk in toolkits] == [
             "LOCAL_ALPHA_GREP",
@@ -1351,7 +1357,7 @@ class TestToolRouterSessionCustomTools:
             user_id="u",
         )
 
-        assert [tk.tools[0].slug for tk in s.custom_toolkits()] == [
+        assert [tk.tools[0].slug for tk in s.local_toolkits()] == [
             "LOCAL_ALPHA_GREP",
             "GREP",
         ]
@@ -1395,7 +1401,62 @@ class TestToolRouterSessionCustomTools:
             mcp=MagicMock(),
             experimental=MagicMock(),
         )
-        assert s.custom_tools() == []
+        assert s.local_tools() == []
+
+    def test_deprecated_custom_tools_matches_local_tools(self, mock_session_deps):
+        s = _session(mock_session_deps)
+
+        with pytest.warns(
+            ComposioDeprecationWarning,
+            match=r"^`session\.custom_tools\(\)` is deprecated; use `session\.local_tools\(\)`$",
+        ) as record:
+            deprecated = s.custom_tools(toolkit="gmail")
+
+        assert record[0].filename == __file__
+        assert deprecated == s.local_tools(toolkit="gmail")
+        assert len(deprecated) == 1
+
+    def test_deprecated_custom_toolkits_matches_local_toolkits(self, mock_session_deps):
+        s = _session(mock_session_deps)
+
+        with pytest.warns(
+            ComposioDeprecationWarning,
+            match=r"^`session\.custom_toolkits\(\)` is deprecated; use `session\.local_toolkits\(\)`$",
+        ) as record:
+            deprecated = s.custom_toolkits()
+
+        assert record[0].filename == __file__
+        assert deprecated == s.local_toolkits()
+        assert [tk.slug for tk in deprecated] == ["ROLE_MANAGER"]
+
+
+class TestLocalToolTypeNames:
+    def test_new_names_import_without_warning(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            from composio import LocalTool, LocalToolkit
+            from composio.core.models import (
+                RegisteredLocalTool,
+                RegisteredLocalToolkit,
+            )
+
+        assert LocalTool is CustomTool
+        assert LocalToolkit is ExperimentalToolkit
+        assert RegisteredLocalTool is RegisteredCustomTool
+        assert RegisteredLocalToolkit is RegisteredCustomToolkit
+
+    def test_deprecated_type_names_stay_plain_aliases(self):
+        # Type names don't warn, so `from composio import *` stays quiet;
+        # the deprecated options and session methods carry the warning.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            import composio
+            from composio.core import models
+
+        assert composio.CustomTool is composio.LocalTool
+        assert models.CustomTool is models.LocalTool
+        assert models.RegisteredCustomTool is models.RegisteredLocalTool
+        assert models.RegisteredCustomToolkit is models.RegisteredLocalToolkit
 
 
 # ────────────────────────────────────────────────────────────────

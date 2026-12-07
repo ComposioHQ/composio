@@ -1,29 +1,4 @@
-/**
- * `$ref` / `$defs` handling contract for OpenAIAgentsProvider.
- *
- * `wrapTool` has two independent branches with *opposite* correct behavior,
- * and nothing previously pinned either of them:
- *
- *  - the strict-structured-outputs branch must **keep** local `$ref`/`$defs`.
- *    OpenAI supports them natively, including recursion, and
- *    `toStrictJsonSchema` preserves them on purpose (see
- *    `ts/packages/core/src/utils/jsonSchema.ts`, "local `$ref`s into
- *    `$defs`/`definitions` are kept"). Inlining first would delete recursion
- *    support and multiply a shared `$def` against OpenAI's schema size caps.
- *  - the non-strict fallback rebuilds the root from `properties`/`required`,
- *    which drops `$defs` while leaving `$ref` pointers inside `properties`.
- *    That branch must therefore dereference *before* the rebuild.
- *
- * A change that "helpfully" dereferences everything up front satisfies the
- * second requirement and silently violates the first. These tests exist to
- * make that failure loud.
- *
- * Regenerated 2026-08-28 after the original was lost in a session handoff.
- * The non-strict "resolves `$ref`" case below began life as an `it.fails`
- * ratchet while the fallback still stranded pointers; landing
- * `fix/deref-ref-schemas-in-providers` flipped it to a plain `it`, exactly as
- * the ratchet's instructions required.
- */
+/** Both native modes retain self-contained references; missing references fail at construction. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { OpenAIAgentsProvider } from '../src';
 import { Tool, ExecuteToolFn } from '@composio/core';
@@ -147,38 +122,32 @@ describe('OpenAIAgentsProvider $ref handling', () => {
       expect(JSON.stringify(child)).toContain('#/$defs/Node');
     });
 
-    it('falls back to non-strict on a dangling ref rather than throwing', () => {
+    it('rejects a dangling reference before choosing strict mode', () => {
       const provider = new OpenAIAgentsProvider({ strict: true });
       provider._setExecuteToolFn(execute);
 
-      expect(() => provider.wrapTool(danglingTool, execute)).not.toThrow();
+      expect(() => provider.wrapTool(danglingTool, execute)).toThrow(/unresolved.*reference/i);
     });
   });
 
   describe('non-strict mode must not emit a dangling reference', () => {
-    it('resolves $ref into a real property instead of stranding the pointer', () => {
+    it('preserves the complete graph in non-strict mode', () => {
       const provider = new OpenAIAgentsProvider();
-      provider._setExecuteToolFn(execute);
-
       const wrapped = provider.wrapTool(baseTool, execute) as unknown as MockedOpenAIAgentTool;
-
-      // The non-strict branch rebuilds `{ type, properties, required }`, so a
-      // surviving `$ref` here would point at a `$defs` block that no longer
-      // exists in the emitted schema.
-      expect(containsInternalRef(wrapped.parameters)).toBe(false);
-      expect(wrapped.parameters.required).toContain('message');
-
-      const message = (wrapped.parameters.properties as Record<string, Record<string, unknown>>)
-        .message;
-      expect(message.type).toBe('object');
-      expect(Object.keys(message.properties as object)).toEqual(['subject', 'body']);
+      expect(containsInternalRef(wrapped.parameters)).toBe(true);
+      expect(wrapped.parameters).toMatchObject({
+        properties: { message: { $ref: '#/$defs/Message' } },
+        $defs: {
+          Message: { properties: { subject: { type: 'string' }, body: { type: 'string' } } },
+        },
+      });
     });
 
-    it('does not throw when the schema references undeclared $defs', () => {
+    it('rejects an undeclared definition', () => {
       const provider = new OpenAIAgentsProvider();
       provider._setExecuteToolFn(execute);
 
-      expect(() => provider.wrapTool(danglingTool, execute)).not.toThrow();
+      expect(() => provider.wrapTool(danglingTool, execute)).toThrow(/unresolved.*reference/i);
     });
   });
 });

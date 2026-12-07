@@ -1,5 +1,5 @@
 import { constants } from '@composio/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   DEFAULT_BASE_URL,
   DEFAULT_WEB_URL,

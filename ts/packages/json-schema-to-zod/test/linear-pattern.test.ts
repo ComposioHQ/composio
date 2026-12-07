@@ -143,31 +143,28 @@ const finishesQuickly = (run: () => void): void => {
 const ATTACK = `${'a'.repeat(40)}!`;
 
 describe('pattern matcher selection', () => {
-  it('leaves a lookahead pattern that could backtrack catastrophically unenforced', () => {
+  it('rejects a lookahead pattern that could backtrack catastrophically', () => {
     // Assembled at runtime so static analysis does not flag the test input
     // itself as an inefficient regular expression.
     const pattern = ['^(?=(a+)+', '$)a'].join('');
-    const regex = compilePattern('pattern', pattern, { path: [] });
-    expect(regex.matcher.kind).toBe('unenforced');
-    finishesQuickly(() => expect(regex.test(ATTACK)).toBe(true));
-    // The JSON Schema shown to the model still carries the pattern.
-    expect(regex.source).toBe(pattern);
+    finishesQuickly(() =>
+      expect(() => compilePattern('pattern', pattern, { path: [] })).toThrow(InvalidPatternError)
+    );
   });
 
   it('picks RE2 for every pattern it can express', () => {
-    expect(createPatternMatcher('^(\\d+\\.)*\\d+$').kind).toBe('linear');
-    expect(createPatternMatcher('^[a-z\\_]+$').kind).toBe('linear');
-    expect(createPatternMatcher('^(?=.*[a-y])a').kind).toBe('backtracking');
+    expect(createPatternMatcher('^(\\d+\\.)*\\d+$')?.kind).toBe('linear');
+    expect(createPatternMatcher('^[a-z\\_]+$')?.kind).toBe('linear');
+    expect(createPatternMatcher('^(?=.*[a-y])a')?.kind).toBe('backtracking');
   });
 });
 
 describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder => {
   it.each(['^(?=a){1000000000}a$', `^z|(?=a)${'(?:a|aa)'.repeat(5)}a*a*b$`])(
-    'leaves unsafe fallback pattern %s unenforced',
+    'rejects unsafe fallback pattern %s at construction',
     pattern => {
-      expect(createPatternMatcher(pattern).kind).toBe('unenforced');
-      const parsed = builder.convert({ type: 'string', pattern });
-      expect(parsed.safeParse('a'.repeat(MAX_BACKTRACKING_INPUT_LENGTH)).success).toBe(true);
+      expect(createPatternMatcher(pattern)).toBeUndefined();
+      expect(() => builder.convert({ type: 'string', pattern })).toThrow(InvalidPatternError);
     }
   );
 
@@ -176,6 +173,7 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
     location => {
       const pattern = '^(a+)+$';
       let nativeExecutions = 0;
+      // oxlint-disable-next-line typescript/unbound-method -- the spy calls the saved method with its RegExp receiver
       const originalExec = RegExp.prototype.exec;
       const nativeExec = vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (
         this: RegExp,
@@ -268,15 +266,18 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
   });
 
   it('follows reference cycles without rewriting instance data as schemas', () => {
-    const parsed = builder.convert({
+    const source = {
       type: 'object',
       properties: { value: { $ref: '#/x' } },
       x: {
         type: 'object',
         properties: { next: { $ref: '#/x' } },
         default: { patternProperties: { '^(?=a)': {} } },
+        examples: [{ patternProperties: { '^(?=a)': {} } }],
       },
-    } as JsonSchema);
+    } as JsonSchema;
+    expect(() => builder.convert(source)).toThrow('Invalid JSON Schema default');
+    const parsed = builder.convert(source, { withoutDefaults: true });
     expect(parsed.safeParse({ value: { next: {} } }).success).toBe(true);
   });
 
@@ -344,11 +345,11 @@ describe.each(builders)('catastrophic backtracking (SEC-1178) ($name)', builder 
     const parsed = builder.convert({
       type: 'string',
       pattern: '^(?=.*[a-z])(?=.*\\d)[a-z\\d]{8,}$',
+      maxLength: MAX_BACKTRACKING_INPUT_LENGTH,
     });
     expect(parsed.safeParse('abcd1234').success).toBe(true);
     expect(parsed.safeParse('abcdefgh').success).toBe(false);
-    // Past the input bound the fallback is skipped rather than risked.
-    expect(parsed.safeParse('a'.repeat(MAX_BACKTRACKING_INPUT_LENGTH + 1)).success).toBe(true);
+    expect(parsed.safeParse('a'.repeat(MAX_BACKTRACKING_INPUT_LENGTH + 1)).success).toBe(false);
   });
 
   it('rejects a patternProperties key that needs a backtracking engine', () => {

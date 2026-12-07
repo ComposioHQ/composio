@@ -1,8 +1,11 @@
+import { afterEach, vi } from 'bun:test';
+import { mocked } from 'test/__utils__/test-state';
 import { BadRequestError } from '@composio/client/effect';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Console, Effect } from 'effect';
 import { cli, TestLive, MockConsole } from 'test/__utils__';
 import { exitCodeOf } from 'test/__utils__/exit-code';
+import { mockOpen } from 'test/__utils__/module-mocks';
 import { makeSessionInfo } from 'test/__utils__/models/account';
 import type { MockRequestScope } from 'test/__utils__/services/test-layer';
 import type { TestLiveInput } from 'test/__utils__/services/test-layer';
@@ -11,11 +14,8 @@ import { getTerminalCapabilities, TerminalUI } from 'src/services/terminal-ui';
 import { ComposioUserContext } from 'src/services/user-context';
 import { redirectedTerminalUI } from 'test/__utils__/services/redirected-terminal-ui';
 import open from 'open';
-import { afterEach, vi } from 'vitest';
 
-vi.mock('open', () => ({
-  default: vi.fn(async () => undefined),
-}));
+await mockOpen();
 
 /** The command's JSON result: `ui.output` prints it as the last console line. */
 const parseLastLine = (lines: ReadonlyArray<string>): unknown => JSON.parse(String(lines.at(-1)));
@@ -80,6 +80,7 @@ const RecordingTerminalUI = TerminalUI.of({
         data,
       })
     ),
+  stdoutClosed: Effect.never,
   error: data => Console.error(data),
   intro: title => Console.log(title),
   outro: message => Console.log(message),
@@ -129,7 +130,6 @@ describe('CLI: composio dev connected-accounts link', () => {
   );
 
   afterEach(() => {
-    vi.restoreAllMocks();
     vi.clearAllMocks();
   });
 
@@ -150,7 +150,7 @@ describe('CLI: composio dev connected-accounts link', () => {
           connected_account_id: 'con_test_link',
           toolkit: 'gmail',
         });
-        expect(vi.mocked(open)).toHaveBeenCalledOnce();
+        expect(mocked(open)).toHaveBeenCalledTimes(1);
       })
     );
   });
@@ -175,7 +175,7 @@ describe('CLI: composio dev connected-accounts link', () => {
         expect(output).toContain('https://app.composio.dev/link?token=lt_test_token');
         expect(output).toContain('Open this URL in your browser to authorize');
         expect(output).not.toContain('Redirecting you to the authorization page');
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
     );
   });
@@ -196,7 +196,7 @@ describe('CLI: composio dev connected-accounts link', () => {
         expect(output).toContain('default');
         expect(output).toContain('castle');
         expect(parseLastLine(lines)).toMatchObject({ toolkit: 'gmail' });
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
     );
   });
@@ -248,7 +248,7 @@ describe('CLI: composio dev connected-accounts link', () => {
 
         expect(forcedLine.channel).toBe('FORCED');
         expect(JSON.parse(forcedLine.data)).toMatchObject({ status: 'pending' });
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
     );
   });
@@ -307,7 +307,7 @@ describe('CLI: composio dev connected-accounts link', () => {
           option: '--alias',
           message: '`--alias` cannot be empty.',
         });
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
     );
 
@@ -330,7 +330,7 @@ describe('CLI: composio dev connected-accounts link', () => {
           command: 'dev connected-accounts link',
           option: '--auth-config',
         });
-        expect(vi.mocked(open)).not.toHaveBeenCalled();
+        expect(mocked(open)).not.toHaveBeenCalled();
       })
     );
   });
@@ -602,4 +602,50 @@ describe('CLI: composio dev connected-accounts link', () => {
       })
     );
   });
+});
+
+describe('CLI: link --help on each tree', () => {
+  /** What `--help` printed on stdout, and how it exited. */
+  const help = (args: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      const exitCode = exitCodeOf(yield* Effect.exit(cli([...args, '--help'])));
+      const stdout = yield* MockConsole.getLines({ stripAnsi: true, stream: 'stdout' });
+      return { exitCode, stdout: stdout.join('\n') };
+    }).pipe(Effect.provide(TestLive()));
+
+  const examples = (stdout: string) =>
+    (stdout.split(/^EXAMPLES$/m)[1] ?? '')
+      .split('\n')
+      .map(line => line.trim())
+      .filter(line => line !== '');
+
+  it.effect('[Given] composio link --help [Then] its examples are root `composio link`', () =>
+    Effect.gen(function* () {
+      const { exitCode, stdout } = yield* help(['link']);
+      expect(exitCode).toBe(0);
+      expect(examples(stdout)).toEqual([
+        'composio link github',
+        'composio link gmail --alias work',
+        'composio link github --list',
+      ]);
+    })
+  );
+
+  it.effect(
+    '[Given] composio dev connected-accounts link --help [Then] its examples stay on the dev tree',
+    () =>
+      Effect.gen(function* () {
+        const { exitCode, stdout } = yield* help(['dev', 'connected-accounts', 'link']);
+        expect(exitCode).toBe(0);
+        expect(examples(stdout)).toEqual([
+          'composio dev connected-accounts link github',
+          'composio dev connected-accounts link gmail --alias work',
+          'composio dev connected-accounts link github --list',
+        ]);
+        // The page says who it acts as, and offers the dev group's user and project flags.
+        expect(stdout).toContain('acts as a user of a developer project');
+        expect(stdout).toContain('--user-id');
+        expect(stdout).toContain('--project-name');
+      })
+  );
 });

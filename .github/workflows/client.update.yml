@@ -16,6 +16,9 @@ concurrency:
 
 jobs:
   prepare:
+    permissions:
+      contents: read
+      pull-requests: read
     if: >-
       github.repository == 'ComposioHQ/composio' &&
       github.ref == 'refs/heads/next' &&
@@ -41,8 +44,25 @@ jobs:
       - name: Install trusted tooling without lifecycle scripts
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Find the open dependency PR
+        id: pending
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open -f base=next -f head="${GITHUB_REPOSITORY_OWNER}:chore/update-composio-client" \
+            --jq '.[0].head.sha // ""')
+          # The PR may have advanced since checkout. Read the exact commit returned above.
+          if [[ -n "$head" ]]; then
+            [[ "$head" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --no-tags origin "$head"
+          fi
+          echo "head=$head" >> "$GITHUB_OUTPUT"
+
       - name: Verify registries and prepare dependency update
         id: update
+        env:
+          OPEN_CLIENT_UPDATE_HEAD: ${{ steps.pending.outputs.head }}
         run: bun scripts/update-composio-client.ts prepare
 
       - name: Validate SDK changeset
@@ -89,7 +109,7 @@ jobs:
       # App-created PRs trigger the SDK and CLI checks under normal branch protection.
       - name: Generate scoped SDKRelease token
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
@@ -99,7 +119,7 @@ jobs:
           permission-pull-requests: write
 
       - name: Create or update dependency PR
-        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           token: ${{ steps.app-token.outputs.token }}
           branch: chore/update-composio-client

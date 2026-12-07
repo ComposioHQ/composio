@@ -16,10 +16,12 @@
 - `.github/workflows/build-cli-binaries.yml` owns beta and stable GitHub Releases.
 - `.github/scripts/cli-release/resolve-release-target.sh` decides the tag and source commit.
 - `.github/scripts/cli-release/verify-assets.sh` defines the required asset set.
+- `ts/packages/cli/scripts/upgrade-from-release.ts` checks, on every native build leg, that the latest stable release can `composio upgrade` to the new ZIP. Add `--tar-xz <archive>` to verify that the candidate also upgrades from the checksummed Unix pilot asset. Run it locally (`pnpm --filter @composio/cli test:upgrade-from-release --archive <zip> --to <tag>`) after changing what an archive contains or how `upgrade` validates it.
 - `.github/workflows/cli.test-installation.yml` validates installers after publication.
+- `.github/workflows/cli.changelog.yml` opens one PR for the package and public changelogs as the SDK release App after a successful promotion.
 - `.changeset/config.json` ignores `@composio/cli`.
 
-`ts.release.yml` is the TypeScript SDK/npm release train. It is not the normal CLI binary release path.
+`sdk.release.yml` owns stable and beta Python/TypeScript publication from `next`. CLI binary releases use their own workflow.
 
 ## Choose The Path
 
@@ -40,7 +42,14 @@ Never create a `.changeset/*.md` entry for `@composio/cli` while it remains in `
 
 An ignored-package changeset makes `changesets/action` enter version-PR mode, while `changeset version` emits no commit. The action then fails with `No commits between next and changeset-release/next` and blocks unrelated SDK publishing.
 
-If a CLI change needs a human-facing note, update `ts/packages/cli/CHANGELOG.md` directly. Run this guard before handoff:
+Add human-facing CLI notes as bullets under `## Unreleased` in
+`ts/packages/cli/CHANGELOG.md`. The changelog workflow compares the changelog
+snapshots at published stable tags. Its PR moves shipped notes into version
+sections and adds the same notes to the public docs changelog using each
+release's publication date. If that PR was missed, dispatch
+`cli.changelog.yml` on `next` to regenerate it.
+
+Run this guard before handoff:
 
 ```bash
 pnpm validate:changesets
@@ -71,14 +80,18 @@ gh release view "$BETA_TAG" \
   --jq '{tagName,isDraft,isPrerelease,publishedAt,targetCommitish,assets:[.assets[] | {name,state}]}'
 ```
 
-The beta must have `isDraft: false`, `isPrerelease: true`, and these six assets in `uploaded` state:
+The beta must have `isDraft: false`, `isPrerelease: true`, and the following assets in `uploaded` state:
 
-- `composio-linux-x64.zip`
-- `composio-linux-aarch64.zip`
-- `composio-darwin-x64.zip`
-- `composio-darwin-aarch64.zip`
+- `composio-linux-x64.zip` and `composio-linux-x64.tar.xz`
+- `composio-linux-aarch64.zip` and `composio-linux-aarch64.tar.xz`
+- `composio-darwin-x64.zip` and `composio-darwin-x64.tar.xz`
+- `composio-darwin-aarch64.zip` and `composio-darwin-aarch64.tar.xz`
+- `composio-windows-x64.zip` (experimental: included when the `Windows x64` job passed)
+- `composio-windows-aarch64.zip` (experimental: included when the `Windows ARM64` job passed)
 - `composio-skill.zip`
 - `checksums.txt`
+
+A failed Windows architecture does not block the other platforms. Its archive is omitted before checksum generation and removed from a resumed draft. Older betas may have no ARM64 archive. Confirm the per-architecture native job results rather than assuming both exist.
 
 Find the beta workflow run by its target commit and require it to be green, including the reusable installation-test jobs:
 
@@ -164,8 +177,9 @@ Do not call the release complete until all of these are true:
 
 1. `Build CLI Binaries` completed successfully.
 2. The stable release is published with `isDraft: false` and `isPrerelease: false`.
-3. All six canonical assets are present and uploaded.
+3. The four Linux/macOS archives, skill bundle and checksums are uploaded, plus each independently verified Windows archive. There are six to eight assets.
 4. The workflow's installation-test matrix passed.
+5. **Update CLI Changelog** opened or updated the bot PR for the package and public changelogs. After the PR merges and deploys, verify the public entry on the docs site.
 
 ```bash
 gh release view "$STABLE_TAG" \

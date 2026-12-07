@@ -18,7 +18,7 @@ import "dotenv/config";
 import { Composio, experimental_createTool, experimental_createToolkit } from "@composio/core";
 import { OpenAIAgentsProvider } from "@composio/openai-agents";
 import { Agent, run } from "@openai/agents";
-import { z } from "zod/v3";
+import { z } from "zod";
 
 // ── In-memory user store (shared across tools) ───────────────────
 
@@ -162,8 +162,8 @@ const userManagement = experimental_createToolkit("USER_MANAGEMENT", {
   tools: [setUserRole, updateUserStatus],
 });
 
-const customTools = [getUserDetails, listUserKeys, formatGmailEmail];
-const customToolkits = [userManagement];
+const localTools = [getUserDetails, listUserKeys, formatGmailEmail];
+const localToolkits = [userManagement];
 
 // ── Agent ─────────────────────────────────────────────────────────
 
@@ -175,13 +175,13 @@ const composio = new Composio({
 
 const existingSessionId = process.env.COMPOSIO_SESSION_ID;
 const session = existingSessionId
-  ? await composio.use(existingSessionId, { customTools, customToolkits })
+  ? await composio.use(existingSessionId, { localTools, localToolkits })
   : await composio.create("custom-tools-agent-user", {
       toolkits: ["weathermap", "gmail"],
       manageConnections: false,
       experimental: {
-        customTools,
-        customToolkits,
+        localTools,
+        localToolkits,
       },
     });
 

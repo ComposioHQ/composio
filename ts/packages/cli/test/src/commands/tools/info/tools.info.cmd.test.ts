@@ -1,4 +1,5 @@
-import { assert, describe, expect, layer } from '@effect/vitest';
+import assert from 'node:assert/strict';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { isUsageFailure } from 'src/commands/errors';
 import { ConfigProvider, Effect } from 'effect';
 import { cli, TestLive, MockConsole } from 'test/__utils__';
@@ -136,11 +137,13 @@ describe('CLI: composio tools info', () => {
         Effect.gen(function* () {
           const failure = yield* cli(['tools', 'info']).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            option: '<slug>',
-            message: expect.stringContaining('Missing required argument: <slug>'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              option: '<slug>',
+              message: expect.stringContaining('Missing required argument: <slug>'),
+            })
+          );
           // The invocation prints the message on stderr, and nothing else.
           assert(isUsageFailure(failure));
           expect(yield* MockConsole.getLines()).toEqual([failure.message]);
