@@ -187,20 +187,20 @@ suite with the others under `@e2e-tests/*`.
 
 ## The workflows that run it
 
-- `.github/workflows/e2e.first-task.replay.yml` runs `bun run src/bin.ts check` from this
-  package on every pull request and push to `next` that touches this package or a published
+- `.github/workflows/e2e.first-task.replay.yml` runs this package's Bun tests and checks the
+  inventory lock on every pull request and push to `next` that touches this package or a published
   block. A changed, moved, or deleted block fails the job until the lock is updated in the same
   pull request.
-- `.github/workflows/e2e.first-task.live.yml` runs `run --static-report-only` from this package
+- `.github/workflows/e2e.first-task.live.yml` runs the published and checkout examples through `bun:test`
   after the two paid first-task batches, with whatever a dispatch limit left of `max_cost`. It
   builds the workspace SDK packages first so the job can cover source provider examples as well
   as published ones, then scans and uploads `first-task-examples`.
 - The same live workflow's `manifest-sweep` job runs weekly and on dispatch. The schedule is
   always a full baseline mock sweep excluding `googledrive`. Dispatch inputs also support
   narrowed selections, live models, and candidate TypeScript/Python client artifacts fetched
-  from HTTPS URLs. The job uses the `harness:selftest`, `provision`, and `sweep` wrappers and
-  uploads `first-task-manifest-sweep` after scanning it.
-- `.github/workflows/ts.examples.yml` runs the `openai` and `mastra` provider smoke scripts on
+  from HTTPS URLs. The job runs the manifest self-test and sweep through `bun:test`, then uploads
+  `first-task-manifest-sweep` after scanning it.
+- `.github/workflows/ts.examples.yml` runs the `openai` and `mastra` provider smokes through `bun:test` on
   same-repo pull requests and pushes. They call staging but no LLM; the staging project key is
   required, and fork pull requests keep the existing keyless job instead.
 - The legacy `examples-live.yml` workflow has been removed; candidate-client comparison now

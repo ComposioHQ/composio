@@ -264,8 +264,8 @@ const checkGroup = (
       });
     }
 
-    const python = space.execute[0] ?? 'python3';
-    const compiled = yield* tool(python, ['compile_all.py', ...files]);
+    const [command, ...args] = space.execute;
+    const compiled = yield* tool(command, [...args, 'compile_all.py', ...files]);
     const syntax = Result.isSuccess(compiled)
       ? Schema.decodeUnknownOption(CompileFailures)(compiled.success.stdout.trim())
       : null;
@@ -280,7 +280,8 @@ const checkGroup = (
     const typed =
       parsed.length === 0
         ? null
-        : yield* tool(python, [
+        : yield* tool(command, [
+            ...args,
             '-m',
             'mypy',
             '--ignore-missing-imports',

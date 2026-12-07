@@ -541,7 +541,9 @@ describe('the consolidated provider and manifest coverage', () => {
     );
     expect(sweep.env?.MANIFEST_IDS).toBe(expression("inputs.manifest_ids || ''"));
     expect(sweep.env?.MANIFEST_EXCLUDE_TOOLKITS).toBe(
-      expression("github.event_name == 'schedule' && 'googledrive' || inputs.manifest_exclude_toolkits")
+      expression(
+        "github.event_name == 'schedule' && 'googledrive' || inputs.manifest_exclude_toolkits"
+      )
     );
     expect(sweep.env?.MANIFEST_LLM).toBe(
       expression("github.event_name == 'schedule' && 'mock' || inputs.manifest_llm || 'mock'")
@@ -555,7 +557,9 @@ describe('the consolidated provider and manifest coverage', () => {
   });
 
   test('the selected manifest uses provisioned ids and the requested filters', () => {
-    expect(stepOf('manifest-sweep', 'Harness selftest').run).toBe('pnpm run harness:selftest');
+    const selftest = stepOf('manifest-sweep', 'Harness selftest');
+    expect(selftest.env?.EXAMPLES_MANIFEST_ARGS).toBe('["selftest"]');
+    expect(selftest.run).toBe('bun test test/ci.workflow.test.ts');
     expect(stepOf('manifest-sweep', 'Build SDK packages').run).toBe('pnpm run build:packages');
     const provision = stepOf('manifest-sweep', 'Provision selected example resources');
     expect(provision.id).toBe('provision');
@@ -576,7 +580,8 @@ describe('the consolidated provider and manifest coverage', () => {
     expect(run.run).toContain('ARGS+=(--lang "$MANIFEST_LANG")');
     expect(run.run).toContain('ARGS+=(--ids "$MANIFEST_IDS")');
     expect(run.run).toContain('ARGS+=(--exclude-toolkits "$MANIFEST_EXCLUDE_TOOLKITS")');
-    expect(run.run).toContain('pnpm run sweep -- "${ARGS[@]}"');
+    expect(run.run).toContain('sweep "${ARGS[@]}"');
+    expect(run.run).toContain('bun test test/ci.workflow.test.ts');
   });
 
   test('candidate artifacts are fetched only for the selected candidate languages', () => {
@@ -697,9 +702,8 @@ describe('the consolidated provider and manifest coverage', () => {
     expect(requireKey?.run).toContain('if [ -z "${COMPOSIO_API_KEY:-}" ]; then');
     expect(requireKey?.run).toContain('exit 1');
     const run = (smoke.steps ?? []).find(step => step.name?.endsWith('provider smoke'));
-    expect(run?.run).toBe(
-      'pnpm --filter ${{ matrix.provider }}-example --fail-if-no-match run smoke'
-    );
+    expect(run?.env?.EXAMPLES_SMOKE_PROVIDER).toBe(expression('matrix.provider'));
+    expect(run?.run).toBe('bun test test/ci.workflow.test.ts');
     for (const name of providerKeys) expect(smoke.env?.[name]).toBeUndefined();
   });
 
@@ -742,9 +746,9 @@ describe('a dispatch limit and the examples', () => {
       HOST_SPENT: expression('needs.hosts.outputs.spent'),
       HOST_SHARE: expression('needs.plan.outputs.host-max-cost'),
     });
-    expect(stepOf('examples', 'Run the published examples').run ?? '').toContain(
-      'args+=(--max-cost "$EXAMPLES_MAX_COST")'
-    );
+    const run = stepOf('examples', 'Run the published examples');
+    expect(run.env?.EXAMPLES_RUN_PUBLISHED).toBe('1');
+    expect(run.run).toContain('bun test test/ci.workflow.test.ts');
   });
 
   test.skipIf(jq === null)('no limit leaves the cap of the config in place', () => {

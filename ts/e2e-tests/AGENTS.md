@@ -42,6 +42,8 @@ bun src/bin.ts plan
 - Convex E2E tests need no API keys or Docker; keep them runnable on fork PRs.
 - CLI E2E tests run the compiled standalone binary in a fresh container.
 - Keep package manifests private and scoped under `@e2e-tests/*`.
+- Drive TypeScript tests in `first-task`, `examples`, and CLI agent journeys with `bun:test`.
+  Launch Python examples and SDK drivers with `uv run`.
 - Prefer adding narrow E2E coverage for packaging/runtime regressions instead of broad duplicative tests.
 - In `first-task/`, models, hosts, SDK versions, budgets, and the backend come only from `first-task.config.ts`.
 - `first-task` live and record runs target staging and cost money. Run `plan` first, and pass keys through the environment by name.

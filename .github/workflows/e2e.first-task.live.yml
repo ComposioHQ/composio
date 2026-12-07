@@ -559,9 +559,15 @@ jobs:
             exit 1
           fi
           if [ -n "$SDK_MAX_COST" ]; then args+=(--max-cost "$SDK_MAX_COST"); fi
-          code=0
-          bun run src/bin.ts run --mode "$MODE" --batch "sdk-$RUN" "${args[@]}" \
-            --summary-out "$RUNNER_TEMP/run.json" > "$RUNNER_TEMP/run.stdout" || code=$?
+          FIRST_TASK_WORKFLOW_ARGS=$(jq -cn --args '$ARGS.positional' -- \
+            --mode "$MODE" --batch "sdk-$RUN" "${args[@]}") || exit 1
+          FIRST_TASK_WORKFLOW_ARGS="$FIRST_TASK_WORKFLOW_ARGS" FIRST_TASK_WORKFLOW_SUMMARY="$RUNNER_TEMP/run.json" \
+            FIRST_TASK_WORKFLOW_EXIT_FILE="$RUNNER_TEMP/run.exit" \
+            bun test test/matrix.workflow.test.ts > "$RUNNER_TEMP/run.stdout" || {
+              cat "$RUNNER_TEMP/run.stdout"
+              exit 1
+            }
+          code=$(cat "$RUNNER_TEMP/run.exit") || exit 1
           if [ ! -s "$RUNNER_TEMP/run.json" ]; then
             echo "::error::the batch wrote no summary (exit $code); its stdout is in run.stdout."
             cat "$RUNNER_TEMP/run.stdout" || true
@@ -797,9 +803,15 @@ jobs:
           # (host-cells-not-enabled) instead of running it. The plan job enabled them above.
           if [ "$HOST_AGENTS" = "true" ]; then args+=(--allow-host-cells); fi
           if [ -n "$HOST_MAX_COST" ]; then args+=(--max-cost "$HOST_MAX_COST"); fi
-          code=0
-          bun run src/bin.ts run --mode "$MODE" --batch "hosts-$RUN" "${args[@]}" \
-            --summary-out "$RUNNER_TEMP/run.json" > "$RUNNER_TEMP/run.stdout" || code=$?
+          FIRST_TASK_WORKFLOW_ARGS=$(jq -cn --args '$ARGS.positional' -- \
+            --mode "$MODE" --batch "hosts-$RUN" "${args[@]}") || exit 1
+          FIRST_TASK_WORKFLOW_ARGS="$FIRST_TASK_WORKFLOW_ARGS" FIRST_TASK_WORKFLOW_SUMMARY="$RUNNER_TEMP/run.json" \
+            FIRST_TASK_WORKFLOW_EXIT_FILE="$RUNNER_TEMP/run.exit" \
+            bun test test/matrix.workflow.test.ts > "$RUNNER_TEMP/run.stdout" || {
+              cat "$RUNNER_TEMP/run.stdout"
+              exit 1
+            }
+          code=$(cat "$RUNNER_TEMP/run.exit") || exit 1
           if [ ! -s "$RUNNER_TEMP/run.json" ]; then
             echo "::error::the batch wrote no summary (exit $code); its stdout is in run.stdout."
             cat "$RUNNER_TEMP/run.stdout" || true
@@ -973,7 +985,9 @@ jobs:
           fi
 
       - name: Harness selftest
-        run: pnpm run harness:selftest
+        env:
+          EXAMPLES_MANIFEST_ARGS: '["selftest"]'
+        run: bun test test/ci.workflow.test.ts
 
       # stdout is only the COMPOSIO_EXAMPLES_* exports. Provisioning diagnostics,
       # including one-time OAuth authorization URLs, stay visible on stderr. A
@@ -1013,7 +1027,8 @@ jobs:
             ARGS+=(--ids "$MANIFEST_IDS")
           fi
           ARGS+=(--exclude-toolkits "$MANIFEST_EXCLUDE_TOOLKITS")
-          pnpm run sweep -- "${ARGS[@]}"
+          EXAMPLES_MANIFEST_ARGS=$(jq -cn --args '$ARGS.positional' -- sweep "${ARGS[@]}")
+          EXAMPLES_MANIFEST_ARGS="$EXAMPLES_MANIFEST_ARGS" bun test test/ci.workflow.test.ts
 
       - name: Scan manifest sweep artifacts before upload
         id: scan
@@ -1167,11 +1182,10 @@ jobs:
           # Not configured in this repository yet; see the preflight job. Until it is, the
           # OpenRouter variants are blocked rows (missing-credential).
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          EXAMPLES_RUN_PUBLISHED: '1'
         run: |
           set -o pipefail
-          args=(--static-report-only)
-          if [ -n "${EXAMPLES_MAX_COST:-}" ]; then args+=(--max-cost "$EXAMPLES_MAX_COST"); fi
-          bun run src/bin.ts run "${args[@]}" | tee "$RUNNER_TEMP/examples.log"
+          bun test test/ci.workflow.test.ts | tee "$RUNNER_TEMP/examples.log"
 
       - name: Append the coverage counts to the job summary
         if: ${{ always() }}

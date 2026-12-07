@@ -228,7 +228,7 @@ interface Workspace {
   /** Installed versions by package name; empty for a workspace checkout, which installs nothing. */
   readonly versions: Readonly<Record<string, string>>;
   /** The interpreter or runner that executes a snippet, with its leading arguments. */
-  readonly execute: ReadonlyArray<string>;
+  readonly execute: readonly [command: string, ...args: string[]];
   /** Non-null executes the real checkout file instead of a snippet written into `directory`. */
   readonly source: CheckoutSource | null;
 }
@@ -309,10 +309,17 @@ export const workspace = (
       `${prefix}-${sha256(JSON.stringify(requested)).slice(0, 12)}`
     );
     const marker = path.join(directory, 'installed.json');
-    const execute =
+    const execute: Workspace['execute'] =
       plan.runtime === 'typescript'
         ? ['bun', 'run']
-        : [path.join(directory, '.venv', 'bin', 'python')];
+        : [
+            'uv',
+            'run',
+            '--no-project',
+            '--python',
+            path.join(directory, '.venv', 'bin', 'python'),
+            'python',
+          ];
     const cached = yield* fs
       .readFileString(marker)
       .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Installed)), Effect.option);
@@ -444,7 +451,7 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
       yield* fs
         .makeDirectory(home, { recursive: true })
         .pipe(Effect.mapError(fail(plan.id, 'cannot create home')));
-      const [command = 'false', ...leading] = params.workspace.execute;
+      const [command, ...leading] = params.workspace.execute;
       const spawn = (env: Record<string, string>) =>
         runCommand({
           command,
@@ -1005,8 +1012,8 @@ const runPlan = (
         );
         return results;
       }
-      const python = space.execute[0] ?? 'python3';
-      const compiled = yield* tool(python, ['-m', 'py_compile', file]);
+      const [command, ...args] = space.execute;
+      const compiled = yield* tool(command, [...args, '-m', 'py_compile', file]);
       const ok = Result.isSuccess(compiled) && compiled.success.exitCode === 0;
       results.push(
         check(
@@ -1019,7 +1026,8 @@ const runPlan = (
               : tail(compiled.success.stderr, 600)
         )
       );
-      const typed = yield* tool(python, [
+      const typed = yield* tool(command, [
+        ...args,
         '-m',
         'mypy',
         '--no-error-summary',

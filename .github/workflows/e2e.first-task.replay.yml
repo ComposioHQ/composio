@@ -208,16 +208,17 @@ jobs:
       # e2e.first-task.live.yml stop being merged.
       - name: Replay the matrix
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: bun run src/bin.ts run --mode replay --batch "$BATCH" > "$RUNNER_TEMP/replay.json"
+        run: |
+          FIRST_TASK_WORKFLOW_ARGS=$(jq -cn --args '$ARGS.positional' -- --mode replay --batch "$BATCH")
+          FIRST_TASK_WORKFLOW_ARGS="$FIRST_TASK_WORKFLOW_ARGS" FIRST_TASK_WORKFLOW_SUMMARY="$RUNNER_TEMP/replay.json" \
+            bun test test/matrix.workflow.test.ts
 
       - name: Check the published-examples inventory against its lock
-        if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.docs.outcome == 'success' }}
         working-directory: ts/e2e-tests/examples
-        run: |
-          if ! bun run src/bin.ts check; then
-            echo "::error::A published code block changed, moved or disappeared. If that is intended, run 'bun run src/bin.ts update' in ts/e2e-tests/examples and commit examples/."
-            exit 1
-          fi
+        env:
+          EXAMPLES_CHECK_INVENTORY: '1'
+        run: bun test
 
       - name: Append the matrix to the job summary
         if: ${{ always() }}

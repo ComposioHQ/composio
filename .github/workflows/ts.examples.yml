@@ -5,6 +5,7 @@ on:
     branches: [master, next, main]
     paths:
       - 'ts/examples/**'
+      - 'ts/e2e-tests/examples/test/ci.workflow.test.ts'
       - 'ts/packages/core/**'
       - 'ts/packages/providers/**'
       - '.oxlintrc.json'
@@ -20,6 +21,7 @@ on:
     branches: [master, next, main]
     paths:
       - 'ts/examples/**'
+      - 'ts/e2e-tests/examples/test/ci.workflow.test.ts'
       - 'ts/packages/core/**'
       - 'ts/packages/providers/**'
       - '.oxlintrc.json'
@@ -117,4 +119,7 @@ jobs:
         run: pnpm run build:packages
 
       - name: Run ${{ matrix.provider }} provider smoke
-        run: pnpm --filter ${{ matrix.provider }}-example --fail-if-no-match run smoke
+        working-directory: ts/e2e-tests/examples
+        env:
+          EXAMPLES_SMOKE_PROVIDER: ${{ matrix.provider }}
+        run: bun test test/ci.workflow.test.ts
