@@ -907,12 +907,10 @@ export class ToolRouterSession<
    * against the fresh `configVersion`.
    *
    * `experimental.sessionConfigId` applies a saved Session config, and `null`
-   * unlinks the session from its config. Combining a config id with `hooks` throws a
-   * `ValidationError` before any request. `toolkits`, `tools` and `tags` are
-   * sent alongside it unchanged; the API decides whether that combination is
-   * allowed. A 409 while applying a config means the session or the config
-   * changed; re-fetch the session and retry. Backend 400, 403 and 404 errors,
-   * for example for an archived or missing config, surface unchanged.
+   * clears it. Combining a config id with `hooks` throws a `ValidationError`
+   * before any request. A 409 while applying a config means the session or the
+   * config changed; re-fetch the session and retry. Backend 400, 403 and 404
+   * errors, for example for an archived or missing config, surface unchanged.
    *
    * `config`, `configVersion`, `preload`, `sandbox`, `warnings` and
    * `experimental.sourceSessionConfig` are refreshed in place only after a

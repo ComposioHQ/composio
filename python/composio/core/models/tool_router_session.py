@@ -327,8 +327,7 @@ class ToolRouterUpdateExperimentalConfig(te.TypedDict, total=False):
     fast_mode: t.Optional[bool]
     submit_feedback: t.Optional[t.Dict[str, bool]]
     session_config_id: t.Optional[str]
-    """Apply a saved Session config (``sc_…``), or ``None`` to unlink the
-    session from its config."""
+    """Apply a saved Session config (``sc_…``), or ``None`` to clear it."""
     no_elicitation_support_fallback: t.Literal["deny", "allow"]
     """What happens to a call that needs the user's approval when the
     session's MCP client can't ask the user: ``"deny"`` or ``"allow"``."""

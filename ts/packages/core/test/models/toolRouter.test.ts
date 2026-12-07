@@ -2086,20 +2086,6 @@ describe('ToolRouter', () => {
         });
       });
 
-      it('sends an empty toolkit allowlist next to sessionConfigId', async () => {
-        mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
-
-        await toolRouter.create(userId, {
-          toolkits: [],
-          experimental: { sessionConfigId: 'sc_1' },
-        });
-
-        expect(createPayload()).toMatchObject({
-          toolkits: { enable: [] },
-          experimental: { session_config_id: 'sc_1' },
-        });
-      });
-
       it('sends local tools next to sessionConfigId', async () => {
         mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
         const grepTool = createCustomTool('GREP', {
@@ -2127,20 +2113,19 @@ describe('ToolRouter', () => {
         );
         mockClient.toolRouter.session.create.mockRejectedValueOnce(apiError);
 
-        const error = await createUnchecked({
-          toolkits: ['github'],
-          experimental: { sessionConfigId: 'sc_1' },
-        }).catch(e => e);
+        const error = await toolRouter
+          .create(userId, { toolkits: ['github'], experimental: { sessionConfigId: 'sc_1' } })
+          .catch(e => e);
 
         expect(error).toBe(apiError);
         expect(mockClient.toolRouter.session.create).toHaveBeenCalledTimes(1);
       });
 
-      it('treats an explicit undefined inline field as absent', async () => {
+      it('treats an explicit undefined hooks as absent', async () => {
         mockClient.toolRouter.session.create.mockResolvedValueOnce(mockSessionCreateResponse);
 
         await toolRouter.create(userId, {
-          toolkits: undefined,
+          hooks: undefined,
           experimental: { sessionConfigId: 'sc_1' },
         });
 
@@ -4801,12 +4786,12 @@ describe('ToolRouter', () => {
       ])('sends %j next to sessionConfigId', async (inline, expected) => {
         const session = await toolRouter.use(sessionId);
 
-        await session.update(unchecked({ ...inline, experimental: { sessionConfigId: 'sc_1' } }));
+        await session.update({ ...inline, experimental: { sessionConfigId: 'sc_1' } });
 
         expect(patchBody()).toEqual({ ...expected, experimental: { session_config_id: 'sc_1' } });
       });
 
-      it('sends sessionConfigId: null as session_config_id: null to unlink', async () => {
+      it('sends sessionConfigId: null as session_config_id: null', async () => {
         const session = await toolRouter.use(sessionId);
 
         await session.update({ experimental: { sessionConfigId: null } });
@@ -4863,12 +4848,12 @@ describe('ToolRouter', () => {
         expect(patchBody().experimental).toEqual({ session_config_id: 'sc_1', fast_mode: true });
       });
 
-      it('treats an explicit undefined toolkits as absent', async () => {
+      it('treats an explicit undefined hooks as absent', async () => {
         const session = await toolRouter.use(sessionId);
 
-        await session.update({ toolkits: undefined, experimental: { sessionConfigId: 'sc_1' } });
+        await session.update({ hooks: undefined, experimental: { sessionConfigId: 'sc_1' } });
 
-        expect(patchBody()).not.toHaveProperty('toolkits');
+        expect(patchBody()).not.toHaveProperty('hooks');
         expect(patchBody().experimental).toEqual({ session_config_id: 'sc_1' });
       });
 

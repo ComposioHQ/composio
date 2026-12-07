@@ -62,9 +62,8 @@ function summaryMatchesClient(
   };
 }
 
-// The SDK sends inline access fields and local tools next to a saved Session
-// config; the API decides whether the combination is allowed. Hooks are the
-// one field the SDK still rejects alongside a config.
+// Inline access fields and local tools can be passed next to a saved Session
+// config. Hooks can't.
 declare const localTool: ReturnType<typeof experimental_createTool>;
 declare const localToolkit: ReturnType<typeof experimental_createToolkit>;
 
@@ -129,7 +128,7 @@ async function createFromSavedConfig(): Promise<void> {
   });
 
   // An explicit `undefined` counts as absent.
-  await composio.create('u', { toolkits: undefined, experimental: { sessionConfigId: 'sc_1' } });
+  await composio.create('u', { hooks: undefined, experimental: { sessionConfigId: 'sc_1' } });
 }
 
 async function createInline(): Promise<void> {
@@ -146,9 +145,8 @@ async function createInline(): Promise<void> {
   await composio.create('u', { mcp: true, toolkits: { disable: ['gmail'] } });
 }
 
-// On update, inline access fields are sent next to a saved Session config;
-// the API decides whether the combination is allowed. `null` unlinks the
-// session from its config. Hooks can't be combined with a config id.
+// On update, inline access fields can be passed next to a saved Session
+// config, and `null` clears it. Hooks can't be combined with a config id.
 async function updateAcceptsMixedInputs(): Promise<void> {
   const session = await composio.use('session_123');
   const experimental = { sessionConfigId: 'sc_1' };
@@ -175,7 +173,7 @@ async function updateWithSavedConfig(): Promise<void> {
     preload: null,
     experimental: { sessionConfigId: 'sc_1', fastMode: true },
   });
-  await session.update({ toolkits: undefined, experimental: { sessionConfigId: 'sc_1' } });
+  await session.update({ hooks: undefined, experimental: { sessionConfigId: 'sc_1' } });
   await session.update({ toolkits: ['gmail'], experimental: { fastMode: true } });
   await session.update({ toolkits: null, experimental: null });
 }
