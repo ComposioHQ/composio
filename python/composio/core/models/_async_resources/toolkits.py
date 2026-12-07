@@ -157,7 +157,7 @@ class AsyncToolkits(AsyncResource):
 
     async def authorize(self, *, user_id: str, toolkit: str) -> AsyncConnectionRequest:
         """Authorize a user to a toolkit"""
-        return await self.connected_accounts.initiate(
+        return await self.connected_accounts.link(
             user_id=user_id,
             auth_config_id=await self._get_auth_config_id(toolkit=toolkit),
         )

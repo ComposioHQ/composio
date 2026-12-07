@@ -518,7 +518,7 @@ export class Toolkits {
   ): Promise<ConnectionRequest> {
     // High-level helper that fans out to 3-4 network calls (toolkit retrieve,
     // optional authConfigs list, optional authConfigs create, then
-    // connectedAccounts.initiate). Forward the caller's signal to every
+    // connectedAccounts.link). Forward the caller's signal to every
     // underlying call so the whole composite is cancellable as a single unit.
     const toolkit = await this.getToolkitBySlug(toolkitSlug, requestOptions);
     const composioAuthConfig = new AuthConfigs(this.client);
@@ -577,9 +577,8 @@ export class Toolkits {
         );
       }
     }
-    // create the auth config
     const composioConnectedAccount = new ConnectedAccounts(this.client);
-    return await composioConnectedAccount.initiate(
+    return await composioConnectedAccount.link(
       userId,
       authConfigIdToUse,
       {

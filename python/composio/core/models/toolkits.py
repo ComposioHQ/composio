@@ -235,7 +235,7 @@ class Toolkits(Resource):
         :param toolkit: The slug of the toolkit to authorize.
         :return: The connection request.
         """
-        return self.connected_accounts.initiate(
+        return self.connected_accounts.link(
             user_id=user_id,
             auth_config_id=self._get_auth_config_id(
                 toolkit=toolkit,
