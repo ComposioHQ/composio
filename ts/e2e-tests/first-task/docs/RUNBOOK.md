@@ -116,7 +116,7 @@ in `ts/e2e-tests/examples`, which owns the published-examples inventory.
 
 ### Suite configuration
 
-`OPENROUTER_API_KEY` is the only new Actions secret used by this suite. It lets the OpenRouter cells call their models. The workflow reuses the repository's existing Composio, Anthropic, OpenAI, and Gemini secrets. To set the OpenRouter secret, run the command and enter the value at the prompt:
+`OPENROUTER_API_KEY` is the only new Actions secret used by this suite. It lets the OpenRouter cells call their models. The workflow reuses the repository's existing Composio, Anthropic, OpenAI, and Gemini secrets. Run this command and enter the OpenRouter key at the prompt.
 
 ```sh
 gh secret set OPENROUTER_API_KEY --repo ComposioHQ/composio
@@ -130,7 +130,7 @@ gh secret set OPENROUTER_API_KEY --repo ComposioHQ/composio
 | `FIRST_TASK_COMPOSIO_BINARY` | Lets the documented CLI command checks use a local build. |
 | `FIRST_TASK_REPLAY_CLI=1`, `FIRST_TASK_REPLAY_HOSTS=1` | Opt the Bun test runner into installing and driving the pinned CLI and coding agents for replay. Host replay uses the recording OS. |
 
-The workflows set `FIRST_TASK_WORKFLOW_ARGS`, `FIRST_TASK_WORKFLOW_SUMMARY`, and `FIRST_TASK_WORKFLOW_EXIT_FILE` to pass arguments and collect the exit status and report through `bun:test`. The examples jobs set `EXAMPLES_CHECK_INVENTORY`, `EXAMPLES_RUN_PUBLISHED`, `EXAMPLES_MAX_COST`, and `EXAMPLES_SMOKE_PROVIDER` to select their checks and budget. The SDK launcher sets `FIRST_TASK_SDK_RESOLVE_FROM` so the child loads the installed release. `FIRST_TASK_PARENT_MARKER` is a test value used to verify host environment isolation.
+The workflows set `FIRST_TASK_WORKFLOW_ARGS`, `FIRST_TASK_WORKFLOW_SUMMARY`, and `FIRST_TASK_WORKFLOW_EXIT_FILE` to pass arguments and collect the exit status and report through `bun:test`. The examples jobs set `EXAMPLES_CHECK_INVENTORY`, `EXAMPLES_RUN_PUBLISHED`, `EXAMPLES_MAX_COST`, and `EXAMPLES_SMOKE_PROVIDER` to select their checks and budget. `EXAMPLES_MANIFEST_ARGS` passes the manifest command and its arguments to `bun:test`. The SDK launcher sets `FIRST_TASK_SDK_RESOLVE_FROM` so the child loads the installed release. `FIRST_TASK_PARENT_MARKER` is a test value used to verify host environment isolation.
 
 ### Security of host cells
 
