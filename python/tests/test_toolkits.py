@@ -1,6 +1,7 @@
 """Tests for ``composio.toolkits``."""
 
 import asyncio
+import json
 from unittest.mock import Mock
 
 import httpx
@@ -125,7 +126,7 @@ class TestToolkitsAuthorize:
         allow_tracking.reset(token)
 
     @staticmethod
-    def _backend(requests: list):
+    def _backend(requests: list, *, managed: bool = True):
         def respond(request: httpx.Request) -> httpx.Response:
             route = f"{request.method} {request.url.path.split('/', 3)[-1]}"
             requests.append(route)
@@ -134,7 +135,12 @@ class TestToolkitsAuthorize:
                     200,
                     json={
                         "items": [
-                            {"id": "ac_managed", "created_at": "2026-01-01T00:00:00Z"}
+                            {
+                                "id": "ac_managed",
+                                "created_at": "2026-01-01T00:00:00Z",
+                                "auth_scheme": "OAUTH2" if managed else "S2S_OAUTH2",
+                                "is_composio_managed": managed,
+                            }
                         ],
                         "next_cursor": None,
                         "total_pages": 1,
@@ -154,6 +160,10 @@ class TestToolkitsAuthorize:
                     },
                 )
             if route == "POST connected_accounts/link":
+                assert json.loads(request.content) == {
+                    "user_id": "user_1",
+                    "auth_config_id": "ac_managed",
+                }
                 return httpx.Response(
                     201,
                     json={
@@ -163,37 +173,57 @@ class TestToolkitsAuthorize:
                         "connected_account_id": "ca_new",
                     },
                 )
+            if route == "POST connected_accounts" and not managed:
+                return httpx.Response(
+                    201,
+                    json={
+                        "id": "ca_new",
+                        "connection_data": {"val": {"status": "ACTIVE"}},
+                    },
+                )
             return httpx.Response(
                 400, json={"error": {"message": f"retired: {route}", "status": 400}}
             )
 
         return respond
 
-    def test_authorize_returns_a_link_connection_request(self):
+    @staticmethod
+    def _assert_request(request, requests, managed):
+        assert request.id == "ca_new"
+        if managed:
+            assert request.redirect_url == "https://connect.composio.dev/link/lt_1"
+            assert "POST connected_accounts/link" in requests
+            assert "POST connected_accounts" not in requests
+        else:
+            assert request.status == "ACTIVE"
+            assert request.redirect_url is None
+            assert "POST connected_accounts" in requests
+            assert "POST connected_accounts/link" not in requests
+
+    @pytest.mark.parametrize("managed", [True, False], ids=["managed_oauth", "s2s"])
+    def test_authorize_routes_connection(self, managed):
         requests: list = []
         client = HttpClient(
             provider="test",
             auth=ProjectAuth("test-api-key"),
             base_url="https://backend.invalid",
             http_client=httpx.Client(
-                transport=httpx.MockTransport(self._backend(requests))
+                transport=httpx.MockTransport(self._backend(requests, managed=managed))
             ),
             max_retries=0,
         )
 
         request = Toolkits(client=client).authorize(user_id="user_1", toolkit="github")
 
-        assert request.id == "ca_new"
-        assert request.redirect_url == "https://connect.composio.dev/link/lt_1"
-        assert "POST connected_accounts/link" in requests
-        assert "POST connected_accounts" not in requests
+        self._assert_request(request, requests, managed)
 
-    def test_async_authorize_returns_a_link_connection_request(self):
+    @pytest.mark.parametrize("managed", [True, False], ids=["managed_oauth", "s2s"])
+    def test_async_authorize_routes_connection(self, managed):
         requests: list = []
 
         async def exercise():
             http = httpx.AsyncClient(
-                transport=httpx.MockTransport(self._backend(requests))
+                transport=httpx.MockTransport(self._backend(requests, managed=managed))
             )
             async with AsyncHttpClient(
                 provider="test",
@@ -208,7 +238,4 @@ class TestToolkitsAuthorize:
 
         request = asyncio.run(exercise())
 
-        assert request.id == "ca_new"
-        assert request.redirect_url == "https://connect.composio.dev/link/lt_1"
-        assert "POST connected_accounts/link" in requests
-        assert "POST connected_accounts" not in requests
+        self._assert_request(request, requests, managed)

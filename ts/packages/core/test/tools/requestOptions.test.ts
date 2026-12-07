@@ -375,7 +375,11 @@ describe('Cancellation — composite operation forwarding', () => {
       .spyOn(AuthConfigs.prototype, 'list')
       .mockImplementation(async (_query, reqOpts) => {
         await mockClient.authConfigs.list({} as never, reqOpts);
-        return { items: [{ id: 'ac_existing' } as never], nextCursor: null, totalPages: 1 };
+        return {
+          items: [{ id: 'ac_existing', authScheme: 'OAUTH2', isComposioManaged: true } as never],
+          nextCursor: null,
+          totalPages: 1,
+        };
       });
     mockClient.authConfigs.list.mockResolvedValueOnce({
       items: [{ id: 'ac_existing' }],

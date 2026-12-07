@@ -3,4 +3,4 @@
 '@composio/python-sdk': patch
 ---
 
-Start `toolkits.authorize()` connections through the Connect Link endpoint. The legacy `POST /api/v3/connected_accounts` endpoint rejects Composio-managed OAuth auth configs, so `authorize()` failed with a 400 for the default managed setup. It now returns a connection request with a `redirectUrl` (`redirect_url` in Python) like `connectedAccounts.link()`.
+Start `toolkits.authorize()` connections for Composio-managed OAuth through Connect Link. The legacy endpoint rejects these auth configs. The returned request is initially `INITIATED`. Send the user to its `redirectUrl` (`redirect_url` in Python) to complete authorization. Custom auth configs and other schemes continue to use direct initiation.
