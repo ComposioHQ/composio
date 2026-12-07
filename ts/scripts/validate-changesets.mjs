@@ -109,19 +109,28 @@ export async function validateChangesets(
       .trim()
       .split('\n');
     const { packages } = await getPackages(cwd);
-    const cli = packages.find(pkg => pkg.packageJson.name === CLI_PACKAGE)?.packageJson;
-    const cliWorkspaceDependencies = new Set(
-      Object.entries({ ...cli?.dependencies, ...cli?.devDependencies })
-        .filter(([, range]) => String(range).startsWith('workspace:'))
-        .map(([name]) => name)
-    );
+    // The binary compiles every workspace package the CLI reaches, directly or transitively.
+    const manifests = new Map(packages.map(pkg => [pkg.packageJson.name, pkg.packageJson]));
+    const bundledInCli = new Set();
+    const pending = [CLI_PACKAGE];
+    while (pending.length) {
+      const manifest = manifests.get(pending.pop());
+      for (const [name, range] of Object.entries({
+        ...manifest?.dependencies,
+        ...manifest?.devDependencies,
+      }))
+        if (String(range).startsWith('workspace:') && !bundledInCli.has(name)) {
+          bundledInCli.add(name);
+          pending.push(name);
+        }
+    }
     const missing = missingReleaseNotes(
       paths,
       changesets,
       packages.map(pkg => ({
         name: pkg.packageJson.name,
         private: pkg.packageJson.private,
-        bundledInCli: cliWorkspaceDependencies.has(pkg.packageJson.name),
+        bundledInCli: bundledInCli.has(pkg.packageJson.name),
         directory: pkg.dir.slice(cwd.length + 1),
       })),
       process.env.SDK_RELEASE_PR_BODY ?? ''
