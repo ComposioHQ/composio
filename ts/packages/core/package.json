@@ -162,7 +162,7 @@
     "picocolors": "catalog:",
     "pusher-js": "^8.6.0",
     "semver": "^7.8.6",
-    "undici": "^7.30.2"
+    "undici": "^7.30.3"
   },
   "gitHead": "4fae6e54d5c150fba955cc5fa314281da5a1e064",
   "repository": {
