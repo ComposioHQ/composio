@@ -42,6 +42,7 @@ import {
   ARMS,
   assertJourneyDataClean,
   fingerprint,
+  prepareEvalOutput,
   previousRuns,
   readBatch,
   renderComparison,
@@ -314,16 +315,6 @@ process.on('SIGINT', () => {
   console.log('\ninterrupted: finishing the runs in flight, starting no more');
 });
 
-/** The one-off proxy token is replaceable; anything else unexpected refuses the write. */
-const redact = (text: string): string => {
-  const cleaned = text.replaceAll(proxy.token, '<proxy-token>');
-  assertJourneyDataClean(cleaned, {
-    credentials: [{ name: 'ANTHROPIC_API_KEY', value: apiKey! }],
-    source: 'eval log',
-  });
-  return cleaned;
-};
-
 const driverFor = (arm: Arm, budgetUsd: number, onEvent: (event: unknown) => void): Driver =>
   options.agent === 'claude-code'
     ? claudeCodeDriver({
@@ -359,6 +350,7 @@ const runOne = async (plan: Planned): Promise<void> => {
   const started = Date.now();
   const refusedBefore = proxy.refused().length;
   let run: JourneyRun | undefined;
+  let result: RunRecord;
   try {
     run = await runJourneyWith(
       plan.journey,
@@ -373,7 +365,7 @@ const runOne = async (plan: Planned): Promise<void> => {
     const infra = stop.startsWith('exited ') || refused.length > 0;
     const costUsd = run.usage?.costUsd ?? 0;
     spent += costUsd;
-    const result: RunRecord = {
+    result = {
       journey: plan.journey.id,
       split: plan.journey.split,
       arm: plan.arm,
@@ -383,12 +375,12 @@ const runOne = async (plan: Planned): Promise<void> => {
       checks: checks.map(check => ({
         name: check.name,
         ok: check.ok,
-        ...(check.ok ? {} : { seen: JSON.stringify(check.seen ?? null).slice(0, 500) }),
+        ...(check.ok ? {} : { seen: JSON.stringify(check.seen ?? null) }),
       })),
       detours: detours.map(detour => ({
         name: detour.name,
         ok: false,
-        seen: JSON.stringify(detour.seen ?? null).slice(0, 500),
+        seen: JSON.stringify(detour.seen ?? null),
       })),
       stop,
       modelTurns: run.transcript.modelTurns,
@@ -400,23 +392,8 @@ const runOne = async (plan: Planned): Promise<void> => {
       durationMs: Date.now() - started,
       ...(infra ? { error: `stop: ${stop}; proxy refused: ${refused.join('; ')}` } : {}),
     };
-    writeFileSync(
-      join(directory, 'logs', `${name}.json`),
-      redact(
-        JSON.stringify(
-          { ...result, transcript: run.transcript, requests: run.requests, events },
-          null,
-          2
-        )
-      )
-    );
-    record(result);
-    console.log(
-      `  ${result.outcome.padEnd(6)} ${name}  $${costUsd.toFixed(3)}  ${result.commands.length} cmd  ${detours.length} detour(s)`
-    );
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    record({
+    result = {
       journey: plan.journey.id,
       split: plan.journey.split,
       arm: plan.arm,
@@ -430,9 +407,32 @@ const runOne = async (plan: Planned): Promise<void> => {
       commands: [],
       costUsd: 0,
       durationMs: Date.now() - started,
-      error: redact(message).slice(0, 1000),
-    });
-    console.log(`  infra  ${name}  ${message.slice(0, 200)}`);
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+
+  try {
+    const details =
+      run === undefined
+        ? undefined
+        : { transcript: run.transcript, requests: run.requests, events };
+    const output = prepareEvalOutput(result, details, { proxyToken: proxy.token, apiKey: apiKey! });
+    const safe = output.record;
+    record(safe);
+    if (details !== undefined) {
+      if (output.log === null) {
+        console.warn(`  withheld the full log for ${name}`);
+      } else {
+        try {
+          writeFileSync(join(directory, 'logs', `${name}.json`), output.log);
+        } catch {
+          console.warn(`  could not write the full log for ${name}`);
+        }
+      }
+    }
+    console.log(
+      `  ${safe.outcome.padEnd(6)} ${name}  $${safe.costUsd.toFixed(3)}  ${safe.commands.length} cmd  ${safe.detours.length} detour(s)${safe.error === undefined ? '' : `  ${safe.error.slice(0, 200)}`}`
+    );
   } finally {
     await run?.rig.stop();
   }

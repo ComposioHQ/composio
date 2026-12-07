@@ -3,7 +3,7 @@
   "rowId": "cli-unknown-tool__staging__cli-direct__no-model__t1",
   "case": {
     "id": "cli-unknown-tool",
-    "sourceHash": "6b635007bdcc87ac"
+    "sourceHash": "b8315bcd0c64c637"
   },
   "model": null,
   "surface": {
@@ -35,6 +35,7 @@
     "firstAttempt": false,
     "recovered": true
   },
+  "regradedAt": "2026-12-07T12:57:53.770Z",
   "turns": {
     "llm": [],
     "backend": [
@@ -67,8 +68,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "7a1f5e05e540b73f3d4a00dd64275dcecf0b01b6dbe5cab4bbcbabf71fed6eb5",
-      "bytes": 2379304
+      "sha256": "7a6dff0c661c50280a1c9438392c1ea25c94120de3872829177ad17d61a9ba61",
+      "bytes": 2379289
     },
     {
       "path": "dashboard.cassette.json",

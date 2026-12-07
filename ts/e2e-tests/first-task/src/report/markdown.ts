@@ -114,6 +114,8 @@ const exercisedOf = (row: Row): string | null => {
   if (a.hostVersion !== undefined) {
     parts.push('host ' + (a.host === undefined ? '' : a.host + ' ') + a.hostVersion);
   }
+  if (a.hostToolDrift !== undefined)
+    parts.push('host tool definitions changed: ' + a.hostToolDrift);
   if (a.cliVersion !== undefined) parts.push('Composio CLI ' + a.cliVersion);
   if (a.permissionMode !== undefined) parts.push('permission mode ' + code(a.permissionMode));
   if (a.pluginInstalled !== undefined || a.pluginId !== undefined) {
@@ -305,6 +307,19 @@ const matrixSection = (
     const models = [...unique(ofCase.map(row => row.model?.label ?? ''))].sort(
       (a, b) => rank(a) - rank(b) || a.localeCompare(b)
     );
+    const modelTitle = (label: string): string => {
+      if (label === '') return '(no model)';
+      const model = config.models.find(candidate => candidate.label === label);
+      if (model?.standIn !== true) return cell(label);
+      const sent = unique(
+        ofCase.flatMap(row =>
+          row.model?.label === label && row.model.advertisedId !== null
+            ? [row.model.advertisedId]
+            : []
+        )
+      );
+      return sent.length === 0 ? cell(label) : cell(`${label} (stand-in: ${sent.join(', ')})`);
+    };
     const titleOf = (key: string): string => {
       const sample = ofCase.find(row => surfaceKey(row.surface) === key);
       return sample === undefined ? key : surfaceTitle(config, sample.surface);
@@ -315,7 +330,7 @@ const matrixSection = (
       table(
         ['Model', ...surfaces.map(titleOf)],
         models.map(model => [
-          model === '' ? '(no model)' : cell(model),
+          modelTitle(model),
           ...surfaces.map(surface =>
             matrixCell(
               ofCase.filter(

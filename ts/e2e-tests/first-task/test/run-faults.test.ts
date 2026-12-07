@@ -711,7 +711,7 @@ describe('the command line in replay mode', () => {
         rmSync(join(fixtures, name), { recursive: true, force: true });
       }
       writeFileSync(join(fixtures, INDEX_FILE), `${JSON.stringify(index, null, 2)}\n`);
-      const ran = replayCli(copy, ['--surface', 'host']);
+      const ran = replayCli(copy, ['--surface', 'host', '--allow-host-cells']);
       expect(ran.summary.rows.length).toBeGreaterThan(0);
       expect(ran.summary.rows.every(row => row.status === 'blocked')).toBe(true);
       expect(ran.summary.rows.some(row => row.blocked === 'no-recording')).toBe(true);

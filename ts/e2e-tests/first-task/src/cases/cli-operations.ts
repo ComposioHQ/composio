@@ -315,7 +315,7 @@ export const CLI_OPERATION_CASES: ReadonlyArray<CliOperationCase> = CLI_OPERATIO
       findings: [],
       userTurns: [request.request],
       session: { toolkits: null, search: true },
-      scorerRevision: 2,
+      scorerRevision: 3,
       guard: readOnlyGuard,
       grade: gradeCliOperation({ operation, ...request.spec }),
       rubrics: [],

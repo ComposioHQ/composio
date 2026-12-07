@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   assertJourneyDataClean,
   fingerprint,
+  prepareEvalOutput,
   renderComparison,
   summarize,
   type BatchInfo,
@@ -74,6 +75,32 @@ describe('journey persistence scanning', () => {
       expect(error?.message).toContain('Refusing to write');
       expect(error?.message).not.toContain(secret);
     }
+  });
+
+  it('retains a graded result with scrubbed evidence while withholding a sensitive full log', () => {
+    const apiKey = 'loopback-provider-key-that-must-not-be-written';
+    const options = { apiKey, proxyToken: 'loopback-proxy-token' };
+    const email = 'unexpected.person@example.org';
+    const result = run({
+      outcome: 'failed',
+      checks: [{ name: 'printed the expected reply', ok: false, seen: `contact ${email}` }],
+      commands: [{ command: `curl --header 'x-api-key: ${apiKey}'`, exitCode: 0 }],
+    });
+    const { record, log } = prepareEvalOutput(result, { events: [{ contact: email }] }, options);
+    expect(log).toBeNull();
+    expect(record.outcome).toBe('failed');
+    expect(record.checks[0]).toMatchObject({ name: 'printed the expected reply', ok: false });
+    expect(record.commands[0]?.exitCode).toBe(0);
+    expect(JSON.stringify(record)).not.toContain(apiKey);
+    expect(JSON.stringify(record)).not.toContain(email);
+
+    const failed = prepareEvalOutput(
+      run({ outcome: 'infra', error: `request failed with ${apiKey}` }),
+      undefined,
+      options
+    );
+    expect(failed.record.error).toContain('request failed');
+    expect(failed.record.error).not.toContain(apiKey);
   });
 });
 

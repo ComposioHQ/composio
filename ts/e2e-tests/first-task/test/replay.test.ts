@@ -28,16 +28,18 @@ import { committedFixtures, committedRowIds, readJson, replayRow } from './run-s
 const rowIds = committedRowIds();
 /**
  * A host bundle replays a real agent CLI and can take minutes, so this file replays one per
- * host (the first CLI case by row ID), and only on the OS host bundles are recorded on
- * (`recording.hostPlatform`). The replay batch replays every bundle it may and fails on any
- * that does not reproduce its verdict.
+ * host (the first CLI case by row ID), with an explicit opt-in on the recording OS.
+ * A CLI control replay also needs opt-in because it installs the standalone CLI.
  */
 const hostOf = (rowId: string): string | null => /__host-([a-z]+)-/.exec(rowId)?.[1] ?? null;
 const cliFirst = (rowId: string): number => (rowId.startsWith('cli-') ? 0 : 1);
-const hostsReplayHere = process.platform === firstTaskConfig.recording.hostPlatform;
+const hostsReplayHere =
+  process.env.FIRST_TASK_REPLAY_HOSTS === '1' &&
+  process.platform === firstTaskConfig.recording.hostPlatform;
 const replayedHere = rowIds.filter(
   (rowId, _, all) =>
-    hostOf(rowId) === null ||
+    (hostOf(rowId) === null &&
+      (process.env.FIRST_TASK_REPLAY_CLI === '1' || !rowId.includes('__cli-direct__'))) ||
     (hostsReplayHere &&
       rowId ===
         all

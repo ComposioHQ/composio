@@ -8,7 +8,7 @@ import { Effect } from 'effect';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { replayProblems, startReplay } from '../../first-task/src/llm/aimock';
+import { replayProblems, startRecording, startReplay } from '../../first-task/src/llm/aimock';
 import {
   json,
   platform,
@@ -110,6 +110,40 @@ afterEach(async () => {
 });
 
 describe('journey recording', () => {
+  it('only forwards requests authenticated with the recording key', async () => {
+    const upstream = startStub(request => textAnswer(request, 'Done.'));
+    stub = upstream;
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const clientApiKey = 'sk-aimock-current-recording';
+        const recorder = yield* startRecording({
+          fixturesDir: temporaryDirectory(),
+          clientApiKey,
+          providerKeys: { openai: REAL_KEY },
+          upstreams: { openai: upstream.url },
+        });
+        const request = (key?: string) =>
+          fetch(`${recorder.url}/v1/chat/completions`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              ...(key === undefined ? {} : { authorization: `Bearer ${key}` }),
+            },
+            body: JSON.stringify({ model: MODEL, messages: [{ role: 'user', content: 'Hello' }] }),
+          });
+        for (const key of [undefined, PLACEHOLDER_API_KEY]) {
+          const denied = yield* Effect.promise(() => request(key));
+          expect(denied.status).toBe(401);
+        }
+        expect(upstream.requests).toHaveLength(0);
+        const key = yield* recorder.providerCredential('openai');
+        const response = yield* Effect.promise(() => request(key));
+        expect(response.status).toBe(200);
+        expect(upstream.requests[0]?.headers.get('authorization')).toBe(`Bearer ${REAL_KEY}`);
+      }).pipe(Effect.scoped, Effect.provide(platform))
+    );
+  });
+
   it(
     'promotes a passing loopback recording and strictly replays the promoted fixture',
     async () => {
@@ -182,6 +216,71 @@ describe('journey recording', () => {
       expect(replayed.report.served).toEqual(recording.summary.turns);
       expect(replayed.checks.filter(check => !check.ok)).toEqual([]);
       expect(replayed.commands.map(command => command.command)).toEqual([COMMAND]);
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    'retains a clean transcript when the recorder rejects hidden provider reasoning',
+    async () => {
+      const unexpected = 'sk-ant-' + 'loopbackHiddenReasoning123';
+      stub = startStub(request =>
+        completion(
+          request,
+          { role: 'assistant', content: 'Clean answer.', reasoning_content: unexpected },
+          'stop'
+        )
+      );
+      const directory = temporaryDirectory();
+      const target = join(directory, `${journey.id}.openai.${MODEL}.json`);
+      const existing = '{"fixture":"keep-me"}\n';
+      writeFileSync(target, existing);
+      const transcriptDirectory = join(directory, 'transcripts');
+
+      await expect(
+        recordJourney({
+          journey,
+          provider: 'openai',
+          model: MODEL,
+          set: 'loopback-test',
+          apiKey: REAL_KEY,
+          upstream: stub.url,
+          fixtureTarget: target,
+          transcriptDirectory,
+        })
+      ).rejects.toThrow(/recording contains a credential/);
+      const transcript = readFileSync(join(transcriptDirectory, basename(target)), 'utf8');
+      expect(transcript).toContain('Clean answer.');
+      expect(transcript).not.toContain(unexpected);
+      expect(readFileSync(target, 'utf8')).toBe(existing);
+    },
+    TIMEOUT_MS
+  );
+
+  it(
+    'retains a transcript when the sole model request fails upstream',
+    async () => {
+      stub = startStub(() => json({ error: { message: 'Provider unavailable' } }, 503));
+      const directory = temporaryDirectory();
+      const target = join(directory, `${journey.id}.openai.${MODEL}.json`);
+
+      await expect(
+        recordJourney({
+          journey,
+          provider: 'openai',
+          model: MODEL,
+          set: 'loopback-test',
+          apiKey: REAL_KEY,
+          upstream: stub.url,
+          fixtureTarget: target,
+          transcriptDirectory: directory,
+        })
+      ).rejects.toThrow(/failed upstream|not recorded/);
+      expect(JSON.parse(readFileSync(target, 'utf8'))).toMatchObject({
+        reachedGoal: false,
+        modelTurns: 1,
+        stop: { provider: 'recording-request-failed' },
+      });
     },
     TIMEOUT_MS
   );

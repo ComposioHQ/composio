@@ -14,7 +14,7 @@
  * the batch was cut short and why. That is what a CI step timeout cannot give it: the rows it
  * did write, and a summary of what it reached.
  */
-import { Cause, Clock, Effect, Exit, Option, Semaphore } from 'effect';
+import { Cause, Clock, Deferred, Effect, Exit, Option, Semaphore } from 'effect';
 import { firstTaskConfig } from '../config';
 import type { Row } from '../domain';
 import type { PlannedCell } from '../plan';
@@ -267,7 +267,6 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
     const { budget } = params;
     const signals = yield* installBatchSignals(params.signals ?? processSignals);
     let spent = 0;
-    const unstarted: Array<string> = [];
     /** The cells the batch never started because it was cut short. */
     const cutShortIds: Array<string> = [];
     /** The stop that ended this batch, taken from the first cell that saw it. */
@@ -278,6 +277,7 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
      * settles, whatever the cell did.
      */
     const reserved = new Map<string, number>();
+    let budgetChanged = yield* Deferred.make<void>();
     const inFlight = (): number =>
       [...reserved.values()].reduce((total, ceiling) => total + ceiling, 0);
     /**
@@ -309,7 +309,18 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
         if (cell.blocked !== null) return blockedRow(cell, context, cell.blocked);
         // Money already committed is not recovered by starting another cell once the batch has
         // stopped, and a row that never started is the honest record of what was left.
-        const stop = yield* stopOf();
+        let stop = yield* stopOf();
+        const ceiling = budget.maxCellCost;
+        // Wait if only the reservations held by running cells keep this one from fitting.
+        while (
+          stop === null &&
+          cell.model !== null &&
+          spent + ceiling <= budget.maxBatchCost &&
+          spent + inFlight() + ceiling > budget.maxBatchCost
+        ) {
+          yield* Deferred.await(budgetChanged);
+          stop = yield* stopOf();
+        }
         if (stop !== null) {
           stopSeen.current ??= stop;
           cutShortIds.push(cell.rowId);
@@ -318,9 +329,7 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
         if (cell.model !== null) {
           // Worst case: this cell may spend its whole ceiling. Checking that against the cells
           // already in flight is what keeps a batch at concurrency 4 from crossing the cap by three.
-          const ceiling = budget.maxCellCost;
-          if (spent + inFlight() + ceiling > budget.maxBatchCost) {
-            unstarted.push(cell.rowId);
+          if (spent + ceiling > budget.maxBatchCost) {
             const detail = `not started: the batch has spent ${money(spent)} and committed ${money(inFlight())} of its ${money(budget.maxBatchCost)} to cells still running, leaving no room for this cell's ${money(ceiling)} ceiling`;
             return {
               ...notRunRow(cell, context),
@@ -368,11 +377,15 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
       cell =>
         Effect.gen(function* () {
           const row = yield* settle(cell);
+          const nextBudgetChange = yield* Deferred.make<void>();
           const held = reserved.get(cell.rowId) ?? 0;
           reserved.delete(cell.rowId);
           const spend = spendOfRow(row);
           // A cell that reported nothing keeps its reservation: the batch may have spent it.
           spent += spend.kind === 'known' ? spend.amount : held + spend.judgeCost;
+          const ready = budgetChanged;
+          budgetChanged = nextBudgetChange;
+          yield* Deferred.succeed(ready, undefined);
           yield* appends.withPermits(1)(params.sink(row));
           return row;
         }),
@@ -384,6 +397,9 @@ export const runBatch = <R, E>(params: BatchParams<R, E>): Effect.Effect<BatchRe
       const row = byId.get(cell.rowId);
       return row === undefined ? [] : [row];
     });
+    const unstarted = rows
+      .filter(row => row.status === 'not-run' && row.blocked?.reason === 'budget-exhausted')
+      .map(row => row.rowId);
     // The identity comes from the first cell's row context. A batch with no cells is never cut
     // short, so its summary is never printed.
     const identity = params.cells[0] === undefined ? null : params.rowContext(params.cells[0]);

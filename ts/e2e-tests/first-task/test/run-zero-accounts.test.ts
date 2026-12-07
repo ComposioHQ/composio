@@ -76,7 +76,11 @@ describe('zero connected accounts', () => {
     }
   });
 
-  for (const rowId of rowIds.filter(id => id.includes('__no-model__'))) {
+  for (const rowId of rowIds.filter(
+    id =>
+      id.includes('__no-model__') &&
+      (process.env.FIRST_TASK_REPLAY_CLI === '1' || !id.includes('__cli-direct__'))
+  )) {
     test(
       `${rowId} runs to a pass with zero connected accounts`,
       async () => {

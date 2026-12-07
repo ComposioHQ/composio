@@ -3,7 +3,7 @@
   "rowId": "cli-bad-argument__staging__cli-direct__no-model__t1",
   "case": {
     "id": "cli-bad-argument",
-    "sourceHash": "0dc3f05b4820da76"
+    "sourceHash": "e0f6eb129effd6ee"
   },
   "model": null,
   "surface": {
@@ -35,6 +35,7 @@
     "firstAttempt": false,
     "recovered": true
   },
+  "regradedAt": "2026-12-07T12:57:53.173Z",
   "turns": {
     "llm": [],
     "backend": [
@@ -59,8 +60,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "44ea7fbd6084060142de1ef36a3f4d184bb8be9ec3df51aba4a1e635e5e49385",
-      "bytes": 2369768
+      "sha256": "5a0d602c2879d651244b4618c378cac33c41520570707500cdf8a055fdf1123b",
+      "bytes": 2369780
     },
     {
       "path": "dashboard.cassette.json",

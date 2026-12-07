@@ -31,9 +31,9 @@ const ToolUseBlock = Schema.Struct({
 });
 
 const stopOf = (reason: string | null | undefined, calls: number): StopReason => {
+  if (reason === 'max_tokens') return 'max_tokens';
   if (calls > 0 || reason === 'tool_use') return 'tool_use';
   if (reason === 'end_turn' || reason === 'stop_sequence') return 'end';
-  if (reason === 'max_tokens') return 'max_tokens';
   return 'other';
 };
 

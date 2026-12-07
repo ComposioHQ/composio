@@ -106,6 +106,15 @@ describe('runBatch', () => {
     expect(started.length).toBe(cells.length - preassigned.length);
   });
 
+  test('cells wait for active reservations to settle before declaring the budget exhausted', async () => {
+    const { started, result } = await run(
+      cell => Effect.sleep('10 millis').pipe(Effect.as(passed(cell, 1))),
+      { concurrency: 4, maxBatchCost: 12, maxCellCost: 10 }
+    );
+    expect(started).toHaveLength(3);
+    expect(result.spent).toBe(3);
+  });
+
   test('a cell that fails, dies or never returns still gets its row', async () => {
     const runnable = cells.filter(cell => cell.blocked === null);
     const [failing, dying, hanging] = runnable;

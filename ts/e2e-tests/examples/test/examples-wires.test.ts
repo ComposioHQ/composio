@@ -100,6 +100,13 @@ describe('capture proxy rewrites', () => {
         ...(options.rewrite === undefined ? {} : { rewrite: options.rewrite }),
         ...(options.rewriteUrl === undefined ? {} : { rewriteUrl: options.rewriteUrl }),
       }).pipe(Effect.provideService(HttpClient.HttpClient, upstream));
+      const rejected = yield* Effect.tryPromise(() =>
+        fetch(`${proxy.baseUrl}${options.path}`, {
+          headers: { 'x-api-key': `wrong-${PLACEHOLDER}` },
+        })
+      );
+      expect(rejected.status).toBe(401);
+      expect(seen).toEqual([]);
       yield* Effect.tryPromise(() =>
         fetch(`${proxy.baseUrl}${options.path}`, {
           method: 'POST',

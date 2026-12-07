@@ -3,7 +3,7 @@
   "rowId": "cli-run-inline__staging__cli-direct__no-model__t1",
   "case": {
     "id": "cli-run-inline",
-    "sourceHash": "a05890ef4264470c"
+    "sourceHash": "356df6294c5caa78"
   },
   "model": null,
   "surface": {
@@ -35,6 +35,7 @@
     "firstAttempt": true,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.678Z",
   "turns": {
     "llm": [],
     "backend": [
@@ -58,8 +59,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "f2d399fc8cf3c5d5df7a46d554b1e7b43d7c446aa9eecd5688e07664052cee5f",
-      "bytes": 2368931
+      "sha256": "a95285ff5c2d635db6e5490e0c7214c4186b022622c497ebc6ed42aab6dc1116",
+      "bytes": 2368930
     },
     {
       "path": "dashboard.cassette.json",

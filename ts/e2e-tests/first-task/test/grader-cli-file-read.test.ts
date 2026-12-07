@@ -1,9 +1,8 @@
 /**
  * A CLI command can point at a file instead of printing a result: `composio tools info` prints
  * a "Schema Cache" path and a jq hint for the tool's input schema. A host that then reads that
- * file has been returned the result. Antigravity CLI reports a `read_file` only by its size
- * ("23 lines, 485 bytes"), so the read itself stands for the result there; a host that shows
- * what it read must show the expected fact. The trace below is the recorded agy row
+ * file has been returned the result when its contents show the expected fact. Antigravity CLI
+ * reports a `read_file` only by its size ("23 lines, 485 bytes"). The trace below is the recorded agy row
  * `cli-schema-lookup__staging__host-agy-default__gemini-4-neon__t1`, cut to the calls that
  * matter. No key, no network.
  */
@@ -108,12 +107,12 @@ const getSchemaFailed = shell(
 const toolsInfo = shell('composio tools info HACKERNEWS_GET_ITEM', TOOLS_INFO);
 
 describe('a file the CLI named is the result once the host has read it', () => {
-  test('the recorded agy row: tools info names the schema file and read_file reads it', async () => {
+  test('a size-only read cannot establish that the schema was returned', async () => {
     const run = await grade([getSchemaFailed, toolsInfo, readFile(SCHEMA_PATH)]);
-    expect(run.check('returned-the-result')).toMatchObject({ passed: true });
+    expect(run.check('returned-the-result')).toMatchObject({ passed: false });
     expect(run.check('returned-the-result')?.evidence).toContain('read_file');
-    expect(run.turn.passed).toBe(true);
-    expect(run.verdict.funnel.groundedAnswer).toBe(true);
+    expect(run.turn.passed).toBe(false);
+    expect(run.verdict.funnel.groundedAnswer).toBe(false);
   });
 
   test('without the read, the summary tools info printed is not the result', async () => {

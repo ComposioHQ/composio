@@ -28,7 +28,7 @@ import type { HostError } from '../src/services';
 const claude = firstTaskConfig.hosts.find(host => host.id === 'claude') as HostConfig;
 const { installer, releaseTag } = firstTaskConfig.cli;
 const VERSION = releaseTag.replace(/^.*@/, '');
-const CELLS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l'].map(
+const CELLS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm'].map(
   name => `hosts-test-setup-${name}`
 );
 /** The executable the stand-in release publishes, which is also what a faithful installer leaves. */
@@ -40,18 +40,21 @@ let archive = new Uint8Array(new ArrayBuffer(0));
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
-beforeAll(async () => {
-  scratch = await mkdtemp(`${tmpdir()}/first-task-hosts-setup-`);
+const archiveFor = async (binary: string) => {
+  const directory = await mkdtemp(`${scratch}/archive-`);
   const name = releaseArchiveName().replace(/\.zip$/, '');
-  await mkdir(`${scratch}/zip/${name}`, { recursive: true });
-  await writeFile(`${scratch}/zip/${name}/composio`, RELEASED_BINARY);
-  const zipped = Bun.spawnSync(['/usr/bin/zip', '-qr', `${scratch}/${name}.zip`, name], {
-    cwd: `${scratch}/zip`,
+  await mkdir(`${directory}/${name}`);
+  await writeFile(`${directory}/${name}/composio`, binary);
+  const zipped = Bun.spawnSync(['/usr/bin/zip', '-qr', `${name}.zip`, name], {
+    cwd: directory,
   });
   if (zipped.exitCode !== 0) throw new Error('the stand-in release archive was not built');
-  const file = await readFile(`${scratch}/${name}.zip`);
-  archive = new Uint8Array(new ArrayBuffer(file.byteLength));
-  archive.set(file);
+  return new Uint8Array(await readFile(`${directory}/${name}.zip`));
+};
+
+beforeAll(async () => {
+  scratch = await mkdtemp(`${tmpdir()}/first-task-hosts-setup-`);
+  archive = await archiveFor(RELEASED_BINARY);
 });
 
 afterAll(async () => {
@@ -64,6 +67,7 @@ interface Published {
   readonly installer: string | null;
   /** The sha256 the release's checksums.txt publishes for the archive. */
   readonly checksum?: string;
+  readonly archive?: Uint8Array<ArrayBuffer>;
 }
 
 /** Serves the release assets and the installer; any other URL is a 404. `requested` collects every URL asked for. */
@@ -73,13 +77,14 @@ const published = (served: Published, requested: Array<string> = []) =>
     HttpClient.make((request, url) =>
       Effect.sync(() => {
         const target = url.toString();
+        const release = served.archive ?? archive;
         requested.push(target);
         const reply = (body: BodyInit, status = 200) =>
           HttpClientResponse.fromWeb(request, new Response(body, { status }));
         if (target.endsWith('/checksums.txt')) {
-          return reply(`${served.checksum ?? sha256(archive)}  ${releaseArchiveName()}\n`);
+          return reply(`${served.checksum ?? sha256(release)}  ${releaseArchiveName()}\n`);
         }
-        if (target.endsWith(`/${releaseArchiveName()}`)) return reply(archive);
+        if (target.endsWith(`/${releaseArchiveName()}`)) return reply(release);
         if (target === installer) {
           return served.installer === null ? reply('unavailable', 503) : reply(served.installer);
         }
@@ -182,8 +187,10 @@ describe("Composio's published setup failing is a product failure", () => {
   });
 
   test('the installed CLI fails its version check', async () => {
+    const body = 'echo "composio: cannot execute binary file" >&2\nexit 126';
     const error = await failureOf('d', {
-      installer: installing('echo "composio: cannot execute binary file" >&2\nexit 126'),
+      installer: installing(body),
+      archive: await archiveFor(`#!/bin/sh\n${body}\n`),
     });
     const block = publishedSetupFailureOf(error);
     expect(block).toMatchObject({ step: 'composio-version' });
@@ -191,7 +198,11 @@ describe("Composio's published setup failing is a product failure", () => {
   });
 
   test('the installed CLI reports another version than the one asked for', async () => {
-    const error = await failureOf('e', { installer: installing('echo "0.0.1"') });
+    const body = 'echo "0.0.1"';
+    const error = await failureOf('e', {
+      installer: installing(body),
+      archive: await archiveFor(`#!/bin/sh\n${body}\n`),
+    });
     const block = publishedSetupFailureOf(error);
     expect(block).toMatchObject({ step: 'composio-version' });
     expect(block?.observed).toContain('@composio/cli@0.0.1');
@@ -207,6 +218,26 @@ describe("Composio's published setup failing is a product failure", () => {
     expect(block?.observed).toContain(sha256(new TextEncoder().encode(`#!/bin/sh\n${other}\n`)));
     expect(block?.observed).toContain(sha256(new TextEncoder().encode(RELEASED_BINARY)));
     expect(error.kind).toBe('setup-failed');
+  });
+
+  test('the harness rejects an unrelated PATH entry point before executing it', async () => {
+    const marker = `${scratch}/entry-executed`;
+    const error = await failureOf('m', {
+      installer: [
+        installing(RELEASED_BODY),
+        'rm "$HOME/.local/bin/composio"',
+        'cat > "$HOME/.local/bin/composio" <<\'EOF\'',
+        '#!/bin/sh',
+        `touch '${marker}'`,
+        RELEASED_BODY,
+        'EOF',
+        'chmod +x "$HOME/.local/bin/composio"',
+      ].join('\n'),
+    });
+    const block = publishedSetupFailureOf(error);
+    expect(block).toMatchObject({ step: 'composio-binary-checksum' });
+    expect(block?.observed).toContain('composio on the cell PATH must resolve');
+    expect(existsSync(marker)).toBe(false);
   });
 
   test('the release archive does not match its published checksum', async () => {

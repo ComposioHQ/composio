@@ -18,10 +18,11 @@ describe('a host bundle replayed on another OS', () => {
 
   test('replays on the OS it was recorded on, and other surfaces replay anywhere', () => {
     expect(hostPlatformBlock(host as never, recordedOn)).toBeNull();
+    expect(hostPlatformBlock(host as never, other, other)).toBeNull();
     expect(hostPlatformBlock(sdk as never, other)).toBeNull();
   });
 
-  test('does not turn the batch red, while any other block of a committed bundle does', () => {
+  test('deliberately blocked replays leave the batch green when other rows ran', () => {
     // The gate reads a row's surface as well: an sdk row here, so nothing about another OS's
     // host bundles is expected of it.
     const surface = { kind: 'sdk', entryPoint: 'typescript' } as const;
@@ -35,6 +36,8 @@ describe('a host bundle replayed on another OS', () => {
         indexedRowIds: ['committed'],
       });
     expect(problems('replay-platform-mismatch')).toEqual([]);
+    expect(problems('host-cells-not-enabled')).toEqual([]);
+    expect(problems('cli-replay-not-enabled')).toEqual([]);
     expect(problems('no-recording')).toEqual([
       'committed has a committed bundle and was blocked (no-recording)',
     ]);

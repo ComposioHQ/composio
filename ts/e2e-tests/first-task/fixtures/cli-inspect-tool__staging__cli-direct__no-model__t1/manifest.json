@@ -3,7 +3,7 @@
   "rowId": "cli-inspect-tool__staging__cli-direct__no-model__t1",
   "case": {
     "id": "cli-inspect-tool",
-    "sourceHash": "8e75032bbdf9d238"
+    "sourceHash": "098e29652557a23f"
   },
   "model": null,
   "surface": {
@@ -35,6 +35,7 @@
     "firstAttempt": true,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.290Z",
   "turns": {
     "llm": [],
     "backend": [

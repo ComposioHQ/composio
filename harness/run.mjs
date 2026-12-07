@@ -282,7 +282,7 @@ const applyTsCandidate = async (tarball) => {
   } else {
     writeFileSync(WORKSPACE_YAML, `${yaml}\noverrides:\n  '@composio/client': file:${tarball}\n`);
   }
-  await sh(['pnpm', 'install', '--no-frozen-lockfile']);
+  await sh(['pnpm', 'install', '--no-frozen-lockfile', '--ignore-scripts']);
   const candidate = await resolvedTsClient();
   assertTsCandidateApplied(baseline, candidate);
   console.log(`candidate @composio/client resolved: ${candidate.version} (${candidate.path})`);
@@ -299,7 +299,7 @@ const snapshotTsBaseline = () => snapshotFiles([WORKSPACE_YAML, LOCKFILE]);
 
 const restoreTsBaseline = async (snapshot) => {
   restoreFiles(snapshot);
-  await sh(['pnpm', 'install', '--frozen-lockfile']);
+  await sh(['pnpm', 'install', '--frozen-lockfile', '--ignore-scripts']);
 };
 
 /**

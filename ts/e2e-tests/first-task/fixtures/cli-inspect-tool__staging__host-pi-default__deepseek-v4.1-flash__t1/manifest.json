@@ -3,7 +3,7 @@
   "rowId": "cli-inspect-tool__staging__host-pi-default__deepseek-v4.1-flash__t1",
   "case": {
     "id": "cli-inspect-tool",
-    "sourceHash": "8e75032bbdf9d238"
+    "sourceHash": "098e29652557a23f"
   },
   "model": {
     "label": "deepseek-v4.1-flash",
@@ -41,6 +41,7 @@
     "firstAttempt": true,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.301Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -87,8 +88,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "2a14475f4a7183a9bd75422bca59ce0e9cedf51baea3ce0007ae14df76a19468",
-      "bytes": 106164
+      "sha256": "11be03757371a3bccf8718b3870ad802e6e7008d30d95ca5f77b7698fd1801cd",
+      "bytes": 106113
     },
     {
       "path": "dashboard.cassette.json",
@@ -107,8 +108,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "8a623d064738f8f0a6f8018ebaf307d785511a4ad95d12c001f799389d3db1b4",
-      "bytes": 2205
+      "sha256": "50aa2f3d9e67ac4958c7c0eb4a120cfe5630070a5cc67ba6aed0e5fbd229599f",
+      "bytes": 2187
     }
   ]
 }

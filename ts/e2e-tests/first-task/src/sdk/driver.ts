@@ -2,14 +2,12 @@
  * Runs an SDK entry point as its own process and speaks the driver protocol with it.
  *
  * Each entry point in `first-task.config.ts` names an artifact. A `published` artifact is
- * installed outside the workspace (npm into `composio-first-task-sdk/npm/<package>@<version>/`
- * under the OS temp directory, which `FIRST_TASK_SDK_CACHE` replaces; PyPI through
+ * installed outside the workspace (npm into the private SDK cache, which
+ * `FIRST_TASK_SDK_CACHE` replaces; PyPI through
  * `uv run --with`), a `checkout` artifact runs this repository's source. The driver scripts in
  * `drivers/` report which SDK they loaded and which base URL its client holds; both are checked
  * against the configuration before any request that carries the key.
  */
-import { realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import {
   Context,
@@ -26,6 +24,7 @@ import {
   Stream,
 } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import { cachePath, privateCacheDirectory } from '../cache-paths';
 import { firstTaskConfig, type SdkEntryPointConfig, type SdkEntryPointId } from '../config';
 import type { JsonObject, ToolDefinition } from '../domain';
 import {
@@ -184,19 +183,6 @@ export interface SdkArtifactLabel {
 
 const ManifestVersion = Schema.fromJsonString(Schema.Struct({ version: Schema.String }));
 
-/**
- * Where the installed SDK artifacts live: outside the checkout, because an npm install is not a
- * source file and a `node_modules` inside the worktree is a trap for every tool that walks it.
- * The OS temp directory is the deterministic default (same machine, same path, so an artifact
- * installed once is still there), and `FIRST_TASK_SDK_CACHE` overrides it.
- */
-const sdkCacheRoot = (path: Path.Path): string => {
-  const overridden = process.env.FIRST_TASK_SDK_CACHE;
-  return overridden === undefined || overridden === ''
-    ? path.join(realpathSync(tmpdir()), 'composio-first-task-sdk')
-    : path.resolve(overridden);
-};
-
 const sdkError = (entryPoint: string, operation: string, message: string, cause?: unknown) =>
   new SdkDriverError({ entryPoint, operation, message, ...(cause === undefined ? {} : { cause }) });
 
@@ -206,7 +192,6 @@ const locations = Effect.gen(function* () {
   return {
     packageRoot,
     repoRoot: path.resolve(packageRoot, '..', '..', '..'),
-    cacheRoot: sdkCacheRoot(path),
   };
 });
 
@@ -309,7 +294,7 @@ const make = Effect.gen(function* () {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const { packageRoot, repoRoot, cacheRoot } = yield* locations;
+  const { packageRoot, repoRoot } = yield* locations;
 
   /** Runs a setup command to completion and fails with its output when it exits non-zero. */
   const runSetup = (
@@ -339,7 +324,7 @@ const make = Effect.gen(function* () {
     );
 
   /** Installs one npm release into its own directory, once, and never into the workspace. */
-  const installNpm = (entryPoint: string, name: string, version: string) =>
+  const installNpm = (cacheRoot: string, entryPoint: string, name: string, version: string) =>
     Effect.gen(function* () {
       const target = path.join(cacheRoot, 'npm', `${name}@${version}`);
       const installed = yield* fs
@@ -381,6 +366,13 @@ const make = Effect.gen(function* () {
     Effect.gen(function* () {
       const artifact = entryPoint.artifact;
       const script = path.join(packageRoot, DRIVER_SCRIPT[entryPoint.id]);
+      const cacheRoot = yield* privateCacheDirectory(
+        cachePath('sdk', process.env.FIRST_TASK_SDK_CACHE)
+      ).pipe(
+        Effect.mapError(cause =>
+          sdkError(entryPoint.id, 'provision', 'cannot use the SDK cache', cause)
+        )
+      );
       const inherited = yield* inheritedEnv;
       const common = {
         ...inherited,
@@ -416,7 +408,12 @@ const make = Effect.gen(function* () {
             `the typescript entry point needs an npm artifact, not ${artifact.registry}`
           );
         }
-        const installation = yield* installNpm(entryPoint.id, artifact.package, artifact.version);
+        const installation = yield* installNpm(
+          cacheRoot,
+          entryPoint.id,
+          artifact.package,
+          artifact.version
+        );
         return {
           command: 'node',
           args: [script],

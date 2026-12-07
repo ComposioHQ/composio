@@ -32,7 +32,7 @@ import type { Row } from '../src/domain';
 import { JudgeEndpoints } from '../src/endpoints';
 import { MANIFEST_FILE } from '../src/fixtures/bundle';
 import { binaryNotInstalled } from '../src/hosts/blocked';
-import { hostsCacheRoot, onParentPath, packageRoot, type installCli } from '../src/hosts/home';
+import { hostToolsRoot, onParentPath, packageRoot, type installCli } from '../src/hosts/home';
 import { runHostCell } from '../src/hosts/runner';
 import { AIMOCK_PLACEHOLDER_KEY } from '../src/llm/aimock';
 import { HOST_NORMALIZATION } from '../src/llm/normalize';
@@ -77,7 +77,7 @@ const pi = firstTaskConfig.hosts.find(host => host.id === 'pi');
 /** The pinned Pi: on PATH, or installed into this package's cache by an earlier run. */
 const piInstalled =
   onParentPath('pi') !== null ||
-  existsSync(`${hostsCacheRoot}/_tools/mise-data/installs/pi/${pi?.version ?? ''}`);
+  existsSync(`${hostToolsRoot}/mise-data/installs/pi/${pi?.version ?? ''}`);
 
 /** Every request that reached a stand-in, with the credential it carried. */
 const seen: Array<{ origin: string; method: string; path: string; key: string | null }> = [];

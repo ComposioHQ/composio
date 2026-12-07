@@ -5,15 +5,13 @@
  * the published installer runs, because its `setup --target auto --yes --if-present` step only
  * configures hosts it can find on PATH at that moment.
  */
-import { realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Clock, Effect, Option, Schema, Semaphore } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
 import type * as Scope from 'effect/Scope';
+import { cachePath, privateCacheDirectory } from '../cache-paths';
 import { firstTaskConfig, type HostCondition, type HostConfig, type HostId } from '../config';
 import { HostError } from '../services';
 import {
@@ -40,29 +38,14 @@ export const packageRoot: string = fileURLToPath(new URL('../../', import.meta.u
   ''
 );
 
-/** The OS temp directory as the rest of the machine spells it (`/private/var` on macOS). */
-const tempRoot = realpathSync(tmpdir());
-
-/**
- * A cache directory outside the checkout, named under the OS temp directory, so a warm cache
- * lands in the same place on the same machine. An environment variable overrides it, as
- * `FIRST_TASK_EXAMPLES_CACHE` does for the examples cache.
- */
-const cacheDirectory = (variable: string, name: string): string => {
-  const overridden = process.env[variable];
-  return overridden === undefined || overridden === ''
-    ? `${tempRoot}/${name}`
-    : resolve(overridden);
-};
-
 /**
  * Where each run's logs are kept after it ends, one directory per run, grouped by cell. Kept
  * logs are not source files: the runs themselves live outside this repository, and a cache of
  * a few gigabytes inside the worktree is a trap for every tool that walks it. So this sits
- * under the OS temp directory too, where a kept run is found again on the same machine.
+ * in a private cache under the OS temp directory, where a kept run is found again on the same machine.
  * `FIRST_TASK_HOSTS_CACHE` overrides it; nothing prunes it yet, so remove it by hand.
  */
-export const hostsCacheRoot = cacheDirectory('FIRST_TASK_HOSTS_CACHE', 'composio-first-task-hosts');
+export const hostsCacheRoot = cachePath('hosts', process.env.FIRST_TASK_HOSTS_CACHE);
 
 /**
  * Shared, read-only downloads: a mise-managed host binary and the verified CLI release. They
@@ -70,8 +53,7 @@ export const hostsCacheRoot = cacheDirectory('FIRST_TASK_HOSTS_CACHE', 'composio
  * what it shows the model (Pi points at its own README), and a path into this repository
  * invites the agent to read the suite's sources and recorded answers.
  */
-export const hostToolsRoot = `${tempRoot}/composio-first-task-tools`;
-const toolsRoot = hostToolsRoot;
+export const hostToolsRoot = cachePath('tools');
 
 const SETUP_TIMEOUT_SECONDS = 300;
 
@@ -142,7 +124,10 @@ export const createLayout = (
 ): Effect.Effect<HostLayout, HostError, FileSystem.FileSystem | Scope.Scope> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const runs = `${hostsCacheRoot}/${cell}`;
+    const cache = yield* privateCacheDirectory(hostsCacheRoot).pipe(
+      orSetupFailure(host, 'host-cache')
+    );
+    const runs = `${cache}/${cell}`;
     yield* fs.makeDirectory(runs, { recursive: true });
     const kept = yield* fs.makeTempDirectory({ directory: runs, prefix: 'run-' });
     // Removed with everything in it when the scope closes, after the logs are copied out below.
@@ -209,7 +194,7 @@ export interface LocatedBinary {
   readonly source: 'path' | 'mise';
 }
 
-const miseEnvironment = (): Record<string, string> => ({
+const miseEnvironment = (toolsRoot: string): Record<string, string> => ({
   HOME: `${toolsRoot}/mise-home`,
   PATH: SYSTEM_PATH.join(':'),
   TERM: 'dumb',
@@ -229,7 +214,8 @@ const miseEnvironment = (): Record<string, string> => ({
  */
 const locateWithMise = (
   host: HostConfig,
-  mise: string
+  mise: string,
+  toolsRoot: string
 ): Effect.Effect<LocatedBinary, HostError, Platform> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -241,7 +227,7 @@ const locateWithMise = (
     const located = yield* runStep(host.id, 'mise-install', {
       command: mise,
       args: ['x', `${host.binary}@${host.version}`, '--', 'sh', '-c', `command -v ${host.binary}`],
-      env: miseEnvironment(),
+      env: miseEnvironment(toolsRoot),
       cwd: '/tmp',
       timeoutSeconds: 600,
     });
@@ -278,6 +264,9 @@ export const locateHostBinary = (
       if (!/(^|\/)mise$/.test(real)) return { path: onPath, source: 'path' as const };
     }
     // An earlier run's mise install is reused without starting mise again.
+    const toolsRoot = yield* privateCacheDirectory(hostToolsRoot).pipe(
+      orSetupFailure(host.id, 'host-tools-cache')
+    );
     const installed = `${toolsRoot}/mise-data/installs/${host.binary}/${host.version}`;
     for (const candidate of [`${installed}/${host.binary}`, `${installed}/bin/${host.binary}`]) {
       // On Linux, mise's npm layout has a directory named after the tool next to `bin/`.
@@ -297,7 +286,7 @@ export const locateHostBinary = (
         mise === null ? 'not on PATH, and mise is not available to install it' : 'not on PATH'
       );
     }
-    return yield* locateWithMise(host, mise);
+    return yield* locateWithMise(host, mise, toolsRoot);
   });
 
 export interface HostBinary extends LocatedBinary {
@@ -424,12 +413,13 @@ const checkingRelease = Semaphore.makeUnsafe(1);
 export const releaseFacts = (
   host: HostId,
   /** Where the checked facts are cached. Only a test names another place. */
-  cacheRoot: string = toolsRoot
+  cacheRoot: string = hostToolsRoot
 ): Effect.Effect<ReleaseFacts, HostError, Platform | HttpClient.HttpClient> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const tag = firstTaskConfig.cli.releaseTag;
-    const directory = `${cacheRoot}/release/${tag.replace(/[^0-9A-Za-z.-]+/g, '_')}`;
+    const root = yield* privateCacheDirectory(cacheRoot);
+    const directory = `${root}/release/${tag.replace(/[^0-9A-Za-z.-]+/g, '_')}`;
     const cached = `${directory}/facts.json`;
     const archiveName = releaseArchiveName();
     if (yield* fs.exists(cached)) {
@@ -674,13 +664,33 @@ export const installCli = (params: {
         )
       )
     );
+    if (binarySha256 !== release.binarySha256) {
+      return yield* publishedSetupFailed(
+        host.id,
+        'composio-binary-checksum',
+        `the installed executable hashes to ${binarySha256}; ${release.archiveName} of the release holds ${release.binarySha256}`
+      );
+    }
+    const env = {
+      ...baseEnvironment(layout, host.id),
+      ...composioEnvironment({ ...params.composio, userKey: null }),
+    };
+    const entryPoint = Bun.which('composio', { PATH: env.PATH ?? '' });
+    const resolved =
+      entryPoint === null
+        ? null
+        : yield* fs.realPath(entryPoint).pipe(Effect.orElseSucceed(() => null));
+    if (entryPoint !== `${layout.home}/.local/bin/composio` || resolved !== binaryPath) {
+      return yield* publishedSetupFailed(
+        host.id,
+        'composio-binary-checksum',
+        'composio on the cell PATH must resolve from ~/.local/bin/composio to the verified ~/.composio/composio'
+      );
+    }
     const reported = yield* runStep(host.id, 'composio-version', {
-      command: 'composio',
+      command: entryPoint,
       args: ['--version'],
-      env: {
-        ...baseEnvironment(layout, host.id),
-        ...composioEnvironment({ ...params.composio, userKey: null }),
-      },
+      env,
       cwd: layout.work,
       timeoutSeconds: 60,
     }).pipe(
@@ -711,23 +721,13 @@ export const installCli = (params: {
         tail(reported.stdout)
       );
     }
-    // The version line alone does not say which bytes answered it.
-    const binaryMatchesRelease = binarySha256 === release.binarySha256;
-    if (!binaryMatchesRelease) {
-      return yield* publishedSetupFailed(
-        host.id,
-        'composio-binary-checksum',
-        `the installed executable hashes to ${binarySha256}; ${release.archiveName} of the release holds ${release.binarySha256}`,
-        tail(reported.stdout)
-      );
-    }
     return {
       releaseTag,
       version,
       binaryPath,
       binarySha256,
       release,
-      binaryMatchesRelease,
+      binaryMatchesRelease: true,
       command: publishedInstallCommand(condition),
       pluginSetup: optOut ? 'opt-out' : 'default',
       installerSha256: sha256Hex(new TextEncoder().encode(script)),

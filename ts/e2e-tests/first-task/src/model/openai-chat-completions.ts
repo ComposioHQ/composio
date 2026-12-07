@@ -53,9 +53,9 @@ const ToolCalls = Schema.Array(
 );
 
 const stopOf = (reason: string | null | undefined, calls: number): StopReason => {
+  if (reason === 'length') return 'max_tokens';
   if (calls > 0 || reason === 'tool_calls') return 'tool_use';
   if (reason === 'stop') return 'end';
-  if (reason === 'length') return 'max_tokens';
   return 'other';
 };
 

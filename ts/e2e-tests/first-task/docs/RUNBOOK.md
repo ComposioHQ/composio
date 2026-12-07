@@ -260,14 +260,10 @@ acceptance paths cannot disagree about what "the same verdict" is.
 
 ### Recording identity
 
-The oldest committed bundles hold the recording account's project and owner IDs. They were
-recorded before the scanner learned to replace them, and they are already in this branch's
-history, so rewriting the corpus today would hide them from a diff without removing them from
-git. A re-recording replaces them, and the recorder refuses to write a new cassette that carries
-them. `test/scan-committed.test.ts` therefore scans every committed bundle, cassette and
-example inventory, with those values listed as stand-ins: anything else is a finding, at the
-same time as the rest of the keyless suite. A raw scan of the whole `fixtures/` tree is not the
-gate for that reason; it fails on the stand-ins by design.
+Recordings replace staging account identifiers with stable placeholders so requests and
+responses can still refer to the same account during replay. The keyless
+`test/scan-committed.test.ts` checks every committed bundle and cassette. Recording jobs also
+scan changed bundles against the actual credentials in their environment before upload.
 
 ### When a bundle goes stale
 
@@ -476,7 +472,8 @@ A `blocked` row always names one of these reasons, with a detail and the evidenc
 | `host-not-installed`           | The host CLI is missing and could not be installed.                                                                                           |
 | `host-version-mismatch`        | The host CLI reports a version other than the configured one.                                                                                 |
 | `host-cannot-run-unattended`   | The host could not run without a person, or its output could not be parsed.                                                                   |
-| `host-cells-not-enabled`       | A live or record run selected host cells without `--allow-host-cells`.                                                                        |
+| `host-cells-not-enabled`       | A run selected host cells without `--allow-host-cells`.                                                                                       |
+| `cli-replay-not-enabled`       | A replay selected standalone CLI controls without `--allow-cli-replay`.                                                                       |
 | `condition-not-established`    | The host session did not show the plugin state that the cell's condition requires.                                                            |
 | `environment-unreachable`      | The backend did not answer as the configured origin, or setup against it failed.                                                              |
 | `tool-catalog-missing`         | A toolkit or tool the cases depend on is not in the catalog.                                                                                  |
@@ -568,18 +565,17 @@ job examines the host CLIs only when the run starts host cells, and `preflight` 
 
 The examples job gives its keys only to the step that runs the examples and the step that
 scans the results. It installs the Composio CLI with the `install.sh` of the checkout, not
-with a downloaded script. Every step of that job runs in `ts/e2e-tests/examples`, except the
-installs, which name their own directory.
+with a downloaded script. The job runs the examples in `ts/e2e-tests/examples` and starts the
+artifact scan in `ts/e2e-tests/first-task`, where the scanner lives.
 
 The `report` job merges the SDK, host, and example batches with `report --merge`. It appends
 the merged matrix, which holds the defect list, and the output of `findings` to the job summary.
 It scans the tree it assembles before it uploads it, and it uploads the merged matrix and the
 output of `defects` with the batches they link to.
 
-The SDK and host jobs scan the rows and traces they wrote before uploading them, and they scan
-the bundle directories they promoted into `fixtures/` — the bundles this run changed, not the
-whole committed tree, which `test/scan-committed.test.ts` scans with its stand-in list. A record
-run of either kind therefore cannot leave an unscanned bundle in the checkout.
+The SDK and host jobs scan the rows and traces they wrote and upload bundles changed by the run.
+The host job uses macOS when host agents are enabled. The publisher scans and merges both jobs'
+changed bundles, rebuilds the index, and runs the committed-corpus check before opening a refresh PR.
 
 ### Schedules this suite consolidates
 
@@ -600,10 +596,13 @@ The consolidated jobs now own the coverage that the two daily example schedules 
   the full baseline manifest with `--llm mock` and excludes `googledrive`, because Drive has no
   staging auth. Dispatch inputs select the language, entry IDs, toolkit exclusions,
   baseline/candidate client, and mock/live model traffic. Candidate TypeScript and Python
-  artifacts come from HTTPS URLs, are required only for the selected candidate languages, and
-  are stored under `.artifacts/candidate` before being exported as `COMPOSIO_CLIENT_TARBALL` and
-  `COMPOSIO_CLIENT_WHEEL`. Live dispatches require both `OPENAI_API_KEY` and
-  `ANTHROPIC_API_KEY`; scheduled and mocked runs receive no provider keys. The job provisions
+  artifacts come from HTTPS URLs and are required only for selected candidate languages.
+  Repository owners approve the artifact bytes by setting the corresponding SHA-256 repository
+  variable, `FIRST_TASK_APPROVED_CANDIDATE_TARBALL_SHA256` or
+  `FIRST_TASK_APPROVED_CANDIDATE_WHEEL_SHA256`. The job checks the digest before exporting the
+  artifact path. A Python artifact URL must preserve its wheel filename. Hosted candidate sweeps
+  require mock model traffic. Baseline live sweeps require both provider keys and an empty
+  `max_cost`, because they do not report spend to the batch budget. The job provisions
   the selected resources with `--gc --initiate-missing`, loads the emitted
   `COMPOSIO_EXAMPLES_*` exports only after successful provisioning, and scans
   `.artifacts/examples-parity` before uploading `first-task-manifest-sweep`.

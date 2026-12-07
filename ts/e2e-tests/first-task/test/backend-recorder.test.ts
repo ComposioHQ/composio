@@ -250,8 +250,8 @@ describe('repeatable reads', () => {
       })
     );
     expect(report.unmatched).toEqual([]);
-    // The second POST was recorded and never asked for: only reads are repeatable.
-    expect(report.unused.map(each => `${each.index} ${each.method}`)).toEqual(['4 POST']);
+    // An identical GET can be skipped. The second POST and distinct GET answer must be served.
+    expect(report.unused.map(each => `${each.index} ${each.method}`)).toEqual(['4 POST', '5 GET']);
   });
 
   test('without the option, a GET beyond the recorded ones is unmatched as before', async () => {
@@ -338,6 +338,34 @@ describe('record', () => {
     expect(reply.status).toBe(201);
     expect(reply.json).toEqual(UPSTREAM_BODY);
     expect(reply.headers['set-cookie']).toBeUndefined();
+  });
+
+  test('requires the recording client key before adding the upstream project key', async () => {
+    const forwarded = await run(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-recorder-' });
+        const seen: Array<string | undefined> = [];
+        const upstream = HttpClient.make(request =>
+          Effect.sync(() => {
+            seen.push(request.headers['x-api-key']);
+            return HttpClientResponse.fromWeb(request, new Response('{}'));
+          })
+        );
+        const clientKey = 'first-task-test-client-key';
+        const recorder = yield* recordBackend({
+          mode: 'record',
+          cassettePath: path.join(dir, 'cassette.json'),
+          projectCredentials: { clientKey, upstreamKey: PROJECT_KEY },
+        }).pipe(Effect.provideService(HttpClient.HttpClient, upstream));
+        const url = `${recorder.baseUrl}${SESSION}`;
+        expect((yield* send('GET', url)).status).toBe(401);
+        expect((yield* send('GET', url, { headers: { 'x-api-key': clientKey } })).status).toBe(200);
+        return seen;
+      })
+    );
+    expect(forwarded).toEqual([PROJECT_KEY]);
   });
 
   test('never persists a credential header and scrubs key-shaped strings from bodies', async () => {

@@ -7,6 +7,7 @@
  */
 import { Data, Duration, Effect, Fiber, Formatter, Option, Stream } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import { uuidv7 } from 'uniku/uuid/v7';
 
 export interface CommandSpec {
   readonly command: string;
@@ -163,3 +164,6 @@ export const baseEnv = (home: string): Record<string, string> => ({
   PATH: process.env.PATH ?? '/usr/bin:/bin',
   NO_COLOR: '1',
 });
+
+/** Two independently randomized UUIDs keep the time-ordered IDs suitable for a local credential. */
+export const localProxyKey = (prefix: string): string => `${prefix}${uuidv7({})}-${uuidv7({})}`;

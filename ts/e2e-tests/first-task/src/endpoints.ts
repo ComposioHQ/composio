@@ -40,6 +40,7 @@ import {
   type RecordingSummary,
   type ReplayReport as AimockReplayReport,
 } from './llm/aimock';
+import { localProxyKey } from './process';
 import { scanFindings, restoreIdentities, scrub, scrubJson, SENSITIVE_HEADERS } from './scan/index';
 import { Endpoints, HostError, ModelError, SdkDriverError, type EndpointsShape } from './services';
 
@@ -285,20 +286,24 @@ export const endpointsRecord = (
       );
       const starting = (cause: { readonly message: string }) =>
         new EndpointsError({ operation: 'start-recorders', message: cause.message, cause });
+      const clientApiKey = localProxyKey('sk-aimock-');
+      const clientProjectKey = localProxyKey('ak_firsttask_');
       const llm = yield* startRecording({
         fixturesDir: path.join(options.directory, 'llm'),
         providerKeys,
+        clientApiKey,
         fileName: RECORDING_FILE,
       }).pipe(Effect.mapError(starting));
       const judge = yield* startRecording({
         fixturesDir: path.join(options.directory, 'judge'),
         providerKeys,
+        clientApiKey,
         fileName: RECORDING_FILE,
       }).pipe(Effect.mapError(starting));
       const backend = yield* startBackendRecorder({
         mode: 'record',
         cassettePath: path.join(options.directory, CASSETTE_FILE),
-        upstreamApiKey: projectKey,
+        projectCredentials: { clientKey: clientProjectKey, upstreamKey: projectKey },
         sanitize: cassetteSanitizer,
         ...(options.meta === undefined ? {} : { meta: options.meta }),
       }).pipe(Effect.mapError(starting));
@@ -309,12 +314,15 @@ export const endpointsRecord = (
         provider in providerKeys
           ? llm.providerCredential(provider)
           : Effect.fail(missingProviderKey(provider));
-      const subject = standInShape({
-        mode: 'record',
-        composioBaseUrl: backend.baseUrl,
-        providerBaseUrl: llm.providerBaseUrl,
-        providerCredential: credential,
-      });
+      const subject = {
+        ...standInShape({
+          mode: 'record',
+          composioBaseUrl: backend.baseUrl,
+          providerBaseUrl: llm.providerBaseUrl,
+          providerCredential: credential,
+        }),
+        composioProjectKey: Effect.succeed(clientProjectKey),
+      };
       const judgeShape: EndpointsShape = {
         ...subject,
         providerBaseUrl: judge.providerBaseUrl,

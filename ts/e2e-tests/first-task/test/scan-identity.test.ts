@@ -166,14 +166,14 @@ describe('restoreIdentities', () => {
 
 describe('the session info a recording reads', () => {
   /** Synthetic: the shape of GET /api/v3.1/auth/session/info, with made-up values. */
-  const ORG_UUID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
-  const PROJECT_UUID = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
-  const PROJECT_NAME = 'cp_8JUdzcLaLJGN';
-  const PROJECT_NANO_ID = 'pr_cySwK2Hu7faV';
-  const USER_UUID = 'f2b86eff-08c8-4ed6-bb6f-a670c11e0fea';
-  const WEBHOOK_SECRET = 'fedcba98-7654-4321-8fed-cba987654321';
+  const ORG_UUID = '10000000-0000-4000-8000-000000000001';
+  const PROJECT_UUID = '10000000-0000-4000-8000-000000000002';
+  const PROJECT_NAME = 'cp_fixture_project_name';
+  const PROJECT_NANO_ID = 'pr_fixture_project_nano_id';
+  const USER_UUID = '10000000-0000-4000-8000-000000000003';
+  const WEBHOOK_SECRET = '10000000-0000-4000-8000-000000000004';
   const sessionInfo = {
-    org_member: { id: '11111111-2222-4333-8444-555555555555', role: 'admin' },
+    org_member: { id: USER_UUID, role: 'admin' },
     project: {
       org: { id: ORG_ID, name: ORG_NAME, plan: 'HOBBY' },
       org_id: ORG_UUID,
@@ -186,10 +186,38 @@ describe('the session info a recording reads', () => {
     },
   };
 
+  test('learns the nested member and project IDs from the session response', () => {
+    const session = {
+      org_member: { id: USER_UUID },
+      project: { id: PROJECT_UUID, name: PROJECT_NAME, nano_id: PROJECT_NANO_ID },
+    };
+    expect(scrubJson(session, BARE)).toEqual({
+      org_member: { id: '<redacted:composio-user-id>' },
+      project: {
+        id: '<redacted:composio-project-id>',
+        name: '<redacted:composio-project-name>',
+        nano_id: '<redacted:composio-project-nano-id>',
+      },
+    });
+    expect(identitiesIn({ project: session.project })).toEqual([]);
+  });
+
+  test('learns the owner UUID from a consumer user ID without a separate user_id', () => {
+    const consumer_user_id = 'consumer-' + USER_UUID + '-' + ORG_ID;
+    expect(identitiesIn({ consumer_user_id })).toContainEqual({
+      kind: 'user-id',
+      value: USER_UUID,
+    });
+    expect(scrubJson({ consumer_user_id }, BARE)).toEqual({
+      consumer_user_id: 'consumer-<redacted:composio-user-id>-<redacted:composio-org-id>',
+    });
+  });
+
   test('the UUID under an org ID key is the org too, and the webhook secret is redacted', () => {
     const options: ScanOptions = { credentials: [], home: null };
     scrubJson(orgList, options);
     const scrubbed = scrubJson(sessionInfo, options);
+    expect(scrubbed.org_member.id).toBe('<redacted:composio-user-id>');
     expect(scrubbed.project).toEqual({
       org: { id: '<redacted:composio-org-id>', name: '<redacted:org-name>', plan: 'HOBBY' },
       org_id: '<redacted:composio-org-id:2>',
@@ -229,6 +257,7 @@ describe('the session info a recording reads', () => {
     expect(
       scanFindings(JSON.stringify(sessionInfo, null, 2), BARE).map(finding => finding.rule)
     ).toEqual([
+      'composio-user-id',
       'composio-org-id',
       'org-name',
       'composio-org-id',

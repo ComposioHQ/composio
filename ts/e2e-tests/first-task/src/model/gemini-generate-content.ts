@@ -67,9 +67,9 @@ const functionResponse = (call: AnsweredCall) => ({
 });
 
 const stopOf = (reason: string | undefined, calls: number): StopReason => {
+  if (reason === 'MAX_TOKENS') return 'max_tokens';
   if (calls > 0) return 'tool_use';
   if (reason === 'STOP') return 'end';
-  if (reason === 'MAX_TOKENS') return 'max_tokens';
   return 'other';
 };
 

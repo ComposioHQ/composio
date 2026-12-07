@@ -151,6 +151,7 @@ export default defineConfig({
       // The catalog lists 6.2 Sol and 6.2 Astra; Terra exists only as 6.1 and 5.6. The suite's
       // owner chose 6.1 Terra to stand for the requested model (2026-12-04).
       catalogId: 'gpt-6.1-terra',
+      standIn: true,
       price: {
         input: 1,
         output: 5,
@@ -201,6 +202,7 @@ export default defineConfig({
       // Argon is closed to new users and the API points to Carbon. The suite's owner chose
       // Carbon to stand for the requested model (2026-12-04).
       catalogId: 'gemini-4-carbon',
+      standIn: true,
       price: {
         input: 4,
         output: 20,

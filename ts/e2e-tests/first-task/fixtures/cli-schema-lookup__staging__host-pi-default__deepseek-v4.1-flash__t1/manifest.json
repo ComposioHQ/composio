@@ -3,7 +3,7 @@
   "rowId": "cli-schema-lookup__staging__host-pi-default__deepseek-v4.1-flash__t1",
   "case": {
     "id": "cli-schema-lookup",
-    "sourceHash": "5c208aa03c1f524f"
+    "sourceHash": "43513f65805473c8"
   },
   "model": {
     "label": "deepseek-v4.1-flash",
@@ -41,6 +41,7 @@
     "firstAttempt": true,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.758Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -66,8 +67,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "361c7701c1bce30d7a39d286eb1d8c69c2bef978a7b9524623ee3503a0a554c0",
-      "bytes": 2373446
+      "sha256": "a6aae42b80d76ef78a3bda7639d7a176e94fa7f9649dc6eee7af971c209c9776",
+      "bytes": 2373459
     },
     {
       "path": "dashboard.cassette.json",
@@ -86,8 +87,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "d104c76d264a6cd0d6b4fb367714190e7123958d1d32c655b01bfd08874a3ef9",
-      "bytes": 1860
+      "sha256": "f4cb37526f26aab912fd1ad390226b4381f541e2319c55980128b260c1671304",
+      "bytes": 1890
     }
   ]
 }

@@ -17,7 +17,7 @@ import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect, FileSystem, Layer } from 'effect';
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -48,7 +48,7 @@ export interface RecordJourneyOptions {
   readonly provider: Provider;
   readonly model: string;
   readonly set: string;
-  /** The real key, held only by the recorder. The journey still sends its placeholder. */
+  /** The real key, held only by the recorder. The journey sends a one-off local key. */
   readonly apiKey?: string;
   /** A loopback stand-in for the provider, for a rehearsal or a keyless integration test. */
   readonly upstream?: string;
@@ -90,23 +90,41 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
       const fixturesDir = yield* fs.makeTempDirectoryScoped({
         prefix: 'agent-journeys-recording-',
       });
+      const clientApiKey = `sk-aimock-${randomBytes(24).toString('hex')}`;
       const recorder = yield* startRecording({
         fixturesDir,
+        clientApiKey,
         providerKeys: options.apiKey === undefined ? {} : { [provider]: options.apiKey },
         ...(options.upstream === undefined ? {} : { upstreams: { [provider]: options.upstream } }),
       });
       const run = yield* Effect.tryPromise({
-        try: () => runJourney(journey, adapterFor(provider, model, recorder.url)),
+        try: () => {
+          const makeAdapter = adapterFor(provider, model, recorder.url, clientApiKey);
+          return runJourney(journey, inputs => {
+            const adapter = makeAdapter(inputs);
+            return {
+              ...adapter,
+              // Keep the commands and messages from earlier turns if the next request fails.
+              next: () =>
+                adapter.next().catch(() => ({
+                  text: '',
+                  calls: [],
+                  stopped: 'recording-request-failed',
+                })),
+            };
+          });
+        },
         catch: cause => new Error(`Journey ${journey.id} failed during recording`, { cause }),
       });
       yield* Effect.addFinalizer(() => Effect.promise(() => run.rig.stop()));
 
-      const summary = yield* recorder.finish;
       const checks = journey.checks(run);
-      const reachedGoal = checks.every(check => check.ok);
+      const requestFailed =
+        typeof run.transcript.stop !== 'string' &&
+        run.transcript.stop.provider === 'recording-request-failed';
+      const reachedGoal = !requestFailed && checks.every(check => check.ok);
       // Reported, never a failure: what the model tried on the way.
       const detours = journey.detours?.(run) ?? [];
-      const fixtureFile = yield* fs.readFileString(summary.file);
       const transcriptFile = JSON.stringify(
         {
           journey: journey.id,
@@ -132,14 +150,12 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
         2
       );
 
-      // Keep the shared scanner in front of both persistent outputs as well as the recorder's
-      // own guard. Do not scrub or re-serialize here: clean fixtures and transcripts retain
-      // their exact bytes, while an unexpected credential or identity rejects the recording.
-      const credentials =
-        options.apiKey === undefined
+      const credentials = [
+        { name: 'AIMOCK_CLIENT_API_KEY', value: clientApiKey },
+        ...(options.apiKey === undefined
           ? []
-          : [{ name: UPSTREAMS[provider].keyVariable, value: options.apiKey }];
-      assertJourneyDataClean(fixtureFile, { credentials, source: 'fixture' });
+          : [{ name: UPSTREAMS[provider].keyVariable, value: options.apiKey }]),
+      ];
       assertJourneyDataClean(transcriptFile, { credentials, source: 'transcript' });
 
       const stem = `${journey.id}.${provider}.${model}`;
@@ -164,6 +180,9 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
       }
       console.log(`transcript ${transcriptPath}`);
 
+      const summary = yield* recorder.finish;
+      const fixtureFile = yield* fs.readFileString(summary.file);
+      assertJourneyDataClean(fixtureFile, { credentials, source: 'fixture' });
       if (summary.upstreamErrors.length > 0) {
         throw new Error(
           `Refusing to promote: ${summary.upstreamErrors.length} upstream model failure(s): ${summary.upstreamErrors
@@ -171,6 +190,8 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
             .join('; ')}`
         );
       }
+      if (requestFailed)
+        throw new Error('The model request failed during recording. See the transcript.');
 
       let fixture: string | null = null;
       if (reachedGoal) {

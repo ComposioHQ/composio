@@ -3,7 +3,7 @@
   "rowId": "cli-dev-toolkit-lookup__staging__cli-direct__no-model__t1",
   "case": {
     "id": "cli-dev-toolkit-lookup",
-    "sourceHash": "f6e795e2e8676a45"
+    "sourceHash": "e3a3f8084b349871"
   },
   "model": null,
   "surface": {
@@ -35,6 +35,7 @@
     "firstAttempt": true,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.216Z",
   "turns": {
     "llm": [],
     "backend": [

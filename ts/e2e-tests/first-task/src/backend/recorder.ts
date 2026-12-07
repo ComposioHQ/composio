@@ -169,10 +169,9 @@ export interface RecordOptions {
   readonly origin?: string;
   readonly sanitize?: BodySanitizer;
   /**
-   * The real project key. When given, the recorder puts it on every upstream request in place
-   * of whatever the subject sent, so the subject only ever holds a placeholder.
+   * Exchange the per-recording client key for the real project key before forwarding.
    */
-  readonly upstreamApiKey?: string;
+  readonly projectCredentials?: { readonly clientKey: string; readonly upstreamKey: string };
   /** Literal values that must never be written, typically the project key in use. */
   readonly secrets?: ReadonlyArray<string>;
   readonly meta?: Readonly<Record<string, string>>;
@@ -186,7 +185,7 @@ export interface ReplayOptions {
   readonly sanitize?: BodySanitizer;
   /**
    * Serve a GET whose recorded exchanges are used up again from the last one served, and do
-   * not report a recorded GET as unused when an earlier exchange with the same request was
+   * not report a recorded GET as unused when the same request and answer were already
    * served. For a subject that reads the same catalog page a number of times that depends on
    * its own cache timers, as the CLI does; every other request still matches exactly once.
    */
@@ -314,6 +313,14 @@ const matchKey = (request: RecordedRequest): string =>
     request.path,
     request.query,
     request.requestBody === null ? '' : JSON.stringify(sortKeys(request.requestBody)),
+  ].join('\n');
+
+const responseKey = (exchange: Exchange): string =>
+  [
+    matchKey(exchange),
+    exchange.status,
+    stableStringify(exchange.responseHeaders),
+    stableStringify(exchange.responseBody),
   ].join('\n');
 
 const isTextual = (contentType: string): boolean =>
@@ -522,11 +529,7 @@ export const collapseRepeatedReads = (cassette: Cassette): Cassette => {
     ...cassette,
     exchanges: cassette.exchanges.filter(exchange => {
       if (exchange.method.toUpperCase() !== 'GET') return true;
-      const answer = [
-        matchKey(exchange),
-        exchange.status,
-        stableStringify(exchange.responseBody),
-      ].join('\n');
+      const answer = responseKey(exchange);
       if (seen.has(answer)) return false;
       seen.add(answer);
       return true;
@@ -551,6 +554,7 @@ export const replayBackend = (
       routes.set(route, (routes.get(route) ?? 0) + 1);
     }
     const served = new Set<number>();
+    const answeredReads = new Set<string>();
     const unmatched: Array<UnmatchedRequest> = [];
     /** For `repeatableReads`: the last exchange served for each GET request. */
     const lastRead = new Map<string, number>();
@@ -588,7 +592,10 @@ export const replayBackend = (
             );
           }
           served.add(index);
-          if (repeatable(recorded.method)) lastRead.set(key, index);
+          if (repeatable(recorded.method)) {
+            lastRead.set(key, index);
+            answeredReads.add(responseKey(exchange));
+          }
           return respond(exchange.status, exchange.responseHeaders, exchange.responseBody);
         }),
         Effect.catch(cause =>
@@ -611,7 +618,8 @@ export const replayBackend = (
           exchanges: served.size,
           unmatched: [...unmatched],
           unused: cassette.exchanges.flatMap((exchange, index) =>
-            served.has(index) || (repeatable(exchange.method) && lastRead.has(matchKey(exchange)))
+            served.has(index) ||
+            (repeatable(exchange.method) && answeredReads.has(responseKey(exchange)))
               ? []
               : [
                   {
@@ -667,9 +675,12 @@ export const recordBackend = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const client = yield* HttpClient.HttpClient;
-    const literals = [...(options.secrets ?? []), options.upstreamApiKey ?? ''].filter(
-      secret => secret !== ''
-    );
+    const credentials = options.projectCredentials;
+    const literals = [
+      ...(options.secrets ?? []),
+      credentials?.clientKey ?? '',
+      credentials?.upstreamKey ?? '',
+    ].filter(secret => secret !== '');
     // A slot is reserved when a request arrives, so exchanges keep arrival order even when
     // responses complete out of order.
     const slots: Array<Exchange | null> = [];
@@ -678,6 +689,10 @@ export const recordBackend = (
     const { server, baseUrl } = yield* listen;
     yield* server.serve(
       Effect.gen(function* () {
+        const inbound = yield* HttpServerRequest.HttpServerRequest;
+        if (credentials !== undefined && inbound.headers['x-api-key'] !== credentials.clientKey) {
+          return respond(401, {}, null);
+        }
         const { request, url, bytes, recorded } = yield* readRequest(literals, options.sanitize);
         const restore = options.sanitize?.restore;
         const headers = {
@@ -686,7 +701,7 @@ export const recordBackend = (
               .filter(([name]) => !REQUEST_HEADERS_DROPPED.has(name.toLowerCase()))
               .map(([name, value]) => [name, restore === undefined ? value : restore(value)])
           ),
-          ...(options.upstreamApiKey === undefined ? {} : { 'x-api-key': options.upstreamApiKey }),
+          ...(credentials === undefined ? {} : { 'x-api-key': credentials.upstreamKey }),
         };
         if (!HttpMethod.isHttpMethod(request.method)) {
           return respond(405, {}, null);

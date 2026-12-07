@@ -2,14 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { firstTaskConfig } from '../src/config';
 import { configProblems } from '../src/config-schema';
 import {
-  blocksHostCells,
   cellTokens,
   cheapestRunnableModel,
   cycleProblems,
   DEFAULT_COST_ASSUMPTIONS,
   describeCases,
   estimateCost,
-  gateHostCells,
+  gateExecutableCells,
   HOST_CELLS_REASON,
   observationCaseIds,
   planMatrix,
@@ -520,11 +519,12 @@ describe('what the plan prints for a reader', () => {
   });
 });
 
-describe('gateHostCells', () => {
+describe('gateExecutableCells', () => {
   const plan = planMatrix([SHARED]);
+  const opts = { allowHostCells: false, allowCliReplay: false };
 
   test('without an opt-in every host cell is blocked with a named reason and a way to allow it', () => {
-    const gated = gateHostCells(plan);
+    const gated = gateExecutableCells(plan, 'live', opts);
     expect(gated.totals.cells).toBe(plan.totals.cells);
     expect(gated.totals.host).toBe(plan.totals.host);
     expect(gated.totals.blocked).toBe(plan.totals.host);
@@ -544,7 +544,7 @@ describe('gateHostCells', () => {
 
   test('a cell the config already blocks keeps the reason the config gave', () => {
     const config = UNRESOLVED_CONFIG;
-    const gated = gateHostCells(planMatrix([SHARED], { config }));
+    const gated = gateExecutableCells(planMatrix([SHARED], { config }), 'replay', opts);
     const terra = gated.cells.filter(
       cell => cell.surface.kind === 'host' && cell.model?.label === 'gpt-6.2-terra'
     );
@@ -554,29 +554,28 @@ describe('gateHostCells', () => {
 
   test('a plan with no host cell is returned unchanged', () => {
     const sdkOnly = planMatrix([SHARED], { filters: { surface: ['sdk'] } });
-    expect(gateHostCells(sdkOnly).totals).toEqual(sdkOnly.totals);
+    expect(gateExecutableCells(sdkOnly, 'replay', opts).totals).toEqual(sdkOnly.totals);
   });
-});
-
-describe('blocksHostCells', () => {
-  test('a live or record run is gated without the flag; a replay never is', () => {
-    expect([blocksHostCells('live', false), blocksHostCells('record', false)]).toEqual([
-      true,
-      true,
-    ]);
-    expect([
-      blocksHostCells('live', true),
-      blocksHostCells('record', true),
-      blocksHostCells('replay', false),
-    ]).toEqual([false, false, false]);
-  });
-
-  test('with the flag the same host cells are planned, not blocked', () => {
-    // `--surface host` selects the cells; only --allow-host-cells allows them.
-    const selected = planMatrix([SHARED], { filters: { surface: ['host-codex-plugin'] } });
-    expect(selected.totals.host).toBe(3);
-    expect(selected.cells.every(cell => cell.blocked === null)).toBe(true);
-    expect(blocksHostCells('live', false)).toBe(true);
-    expect(gateHostCells(selected).totals.blocked).toBe(3);
+  test('replay requires independent opt-in for host agents and the standalone CLI', () => {
+    const matrix = planMatrix(describeCases(RUN_CASES).descriptors);
+    for (const allowHostCells of [false, true]) {
+      for (const allowCliReplay of [false, true]) {
+        const replay = gateExecutableCells(matrix, 'replay', { allowHostCells, allowCliReplay });
+        for (const [index, original] of matrix.cells.entries()) {
+          const cell = replay.cells[index];
+          if (original.blocked === null && original.surface.kind === 'host' && !allowHostCells) {
+            expect(cell?.blocked?.reason).toBe('host-cells-not-enabled');
+          } else if (
+            original.blocked === null &&
+            original.surface.kind === 'cli-direct' &&
+            !allowCliReplay
+          ) {
+            expect(cell?.blocked?.reason).toBe('cli-replay-not-enabled');
+          } else {
+            expect(cell).toEqual(original);
+          }
+        }
+      }
+    }
   });
 });

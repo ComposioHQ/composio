@@ -3,7 +3,7 @@
   "rowId": "cli-intent-search__staging__cli-direct__no-model__t1",
   "case": {
     "id": "cli-intent-search",
-    "sourceHash": "de96f9c3a11c0887"
+    "sourceHash": "07665f9a577f9831"
   },
   "model": null,
   "surface": {
@@ -35,6 +35,7 @@
     "firstAttempt": true,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.304Z",
   "turns": {
     "llm": [],
     "backend": [
@@ -53,8 +54,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "e018983d586b749da486772b550377fac106a76980887216b4cd682295f010f9",
-      "bytes": 13685
+      "sha256": "7dec11b7ed28915fe60839e1dce712ebcf9a0c8e6260804d7159369e72de49ae",
+      "bytes": 13671
     },
     {
       "path": "dashboard.cassette.json",

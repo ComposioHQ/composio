@@ -9,7 +9,7 @@ name: First Task E2E (replay)
 # referenced anywhere in this file, so it runs unchanged for forks and Dependabot. The network
 # is used for one thing only: installing the releases the config pins: the SDKs (npm, PyPI),
 # the Composio CLI (GitHub, composio.dev/install) for cli-direct rows, and the coding-agent
-# hosts for host rows, into ts/e2e-tests/first-task/.cache.
+# hosts for host rows. Standalone host and CLI replay runs only on the trusted next branch.
 #
 # Two jobs. `replay` runs on every pull request and push to next that touches the paths below,
 # and on manual dispatch. `host-bundles` replays the committed host bundles on macOS, where
@@ -181,25 +181,20 @@ jobs:
       # hundred KB of committed reports: under a second.
       #
       # `fixtures/` is scanned by `bun test` just below, through
-      # test/scan-committed.test.ts: it walks every committed bundle and cassette and fails on a
-      # secret or personal data outside the stand-ins recorded before the scanner learned to
-      # replace them (the recording account's project and owner). A raw scan of the whole tree
-      # cannot be the gate here: on today's corpus it fails on those known stand-ins, 744
-      # findings, in a tree that was committed before the rule existed and that a re-recording
-      # replaces. See "Recording identity" in docs/RUNBOOK.md.
+      # test/scan-committed.test.ts walks every committed bundle and cassette and fails on
+      # secrets or personal data. See "Recording identity" in docs/RUNBOOK.md.
       - name: Scan the committed reports
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun -e "$SCAN_TREE" reports
 
       # Keyless: graders against planted faults, wire adapters, the planner, the scanner,
-      # and a replay of every bundle under fixtures/ that must use each recorded turn once.
+      # and SDK replays that must use each recorded turn once.
       - name: Keyless tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun test
 
-      # One row per planned cell. A cell without a bundle is a blocked row (no-recording). Host
-      # bundles are recorded on macOS, so on this Linux runner host rows are blocked
-      # (replay-platform-mismatch) and do not fail the step. The step fails on a
+      # One row per planned cell. A cell without a bundle is a blocked row (no-recording).
+      # The default matrix leaves standalone host and CLI replay blocked. The step fails on a
       # stale or not-run row, on a blocked row that fixtures/index.json lists a bundle for,
       # when no row was executed, and on a failed row, unless its bundle records a failed
       # live verdict and the replay failed on the same checks: that row stays failed in the
@@ -244,12 +239,8 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # The job above runs on Linux, where every host bundle is a blocked row
-  # (`replay-platform-mismatch`): `recording.hostPlatform` is darwin, because the system tools
-  # on a host cell's PATH differ by OS. So nothing replayed the host bundles a record run
-  # promotes into fixtures/ -- 50 of them, 46.6 MB of the 90.9 MB the committed bundles hold --
-  # and a committed host bundle could start failing its own replay unnoticed. This job replays one
-  # committed host bundle per host, on the OS they were recorded on.
+  # The fork-runnable matrix leaves out standalone programs. This trusted-branch job
+  # replays the CLI controls and one committed host bundle per host, on the recording OS.
   #
   # Why it is not a pull-request check: one of the three committed host bundles fails today.
   # `cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1` recorded a passing live
@@ -262,12 +253,12 @@ jobs:
   # Keyless: the model and the judge are AIMock fixtures, the backend and dashboard are
   # recorded cassettes, and the suite installs the pinned host and CLI from the versions the
   # config names. The network is used for those installs and for nothing else. It runs the
-  # host bundle tests of test/replay.test.ts only: `-t '__host-'` selects the one-bundle-per-host
-  # tests (a host bundle replays a real agent CLI, so the file replays one per host), and the
-  # whole matrix is not replayed here.
+  # host and CLI control tests of test/replay.test.ts, with an explicit opt-in to both.
   host-bundles:
     name: Host bundles on the OS they were recorded on
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    if: >-
+      ${{ github.repository == 'ComposioHQ/composio' && github.ref == 'refs/heads/next'
+      && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
     runs-on: macos-latest
     timeout-minutes: 60
     defaults:
@@ -290,11 +281,13 @@ jobs:
 
       # A host bundle replays the pinned host and the pinned Composio CLI, installed into the
       # package's cache. No credential is read: the replay hands the cell stand-in keys.
-      - name: Replay one committed bundle per host
-        run: bun test test/replay.test.ts -t '__host-'
+      - name: Replay the CLI controls and one committed bundle per host
+        env:
+          FIRST_TASK_REPLAY_HOSTS: '1'
+          FIRST_TASK_REPLAY_CLI: '1'
+        run: bun test test/replay.test.ts -t '__host-|__cli-direct__'
 
-      # The Linux job blocks every host row on `replay-platform-mismatch`; this asserts both
-      # sides of that rule (`hostPlatformBlock`) next to the replay that depends on it. Keyless
+      # Assert both sides of the recording OS rule next to the replay that depends on it. Keyless
       # and a second long.
       - name: Check how a host bundle is blocked on another OS
         run: bun test test/replay-host-platform.test.ts

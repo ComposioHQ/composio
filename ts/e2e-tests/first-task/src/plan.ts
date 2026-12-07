@@ -128,11 +128,12 @@ const trialOfRowId = (rowId: string): number | null => {
  * The command that reruns exactly one row. It is meant to be pasted, so it names the package
  * directory, and a mode that spends money says so before it is run.
  */
-export const rerunCommand = (rowId: string, mode: Row['mode']): string =>
+export const rerunCommand = (rowId: string, mode: Row['mode'], option = ''): string =>
   'cd ts/e2e-tests/first-task && bun run src/bin.ts run --row ' +
   rowId +
   ' --mode ' +
   mode +
+  (option === '' ? '' : ' ' + option) +
   (mode === 'replay' ? '' : '  # spends money');
 
 const blockOf = (model: ModelConfig): BlockInfo | null => {
@@ -974,33 +975,40 @@ export const renderCostEstimate = (plan: Plan, estimate: CostEstimate): string =
 /** The reason a host cell is blocked when the invocation did not opt into host cells. */
 export const HOST_CELLS_REASON = 'host-cells-not-enabled' as const;
 
-const hostCellsBlocked = (cell: PlannedCell): BlockInfo => ({
-  reason: HOST_CELLS_REASON,
-  detail:
-    'a host cell starts a real coding agent with a shell and a network on this machine, ' +
-    'so this invocation has to opt in: pass --allow-host-cells',
-  evidence: rerunCommand(cell.rowId, 'live') + ' --allow-host-cells',
-});
+export const CLI_REPLAY_REASON = 'cli-replay-not-enabled' as const;
 
-/**
- * Whether a `run` leaves its host cells out: only a live or record run can start an agent, and
- * only an invocation that passed `--allow-host-cells` may. A replay starts none, so it is never
- * gated on this.
- */
-export const blocksHostCells = (mode: Row['mode'], allowHostCells: boolean): boolean =>
-  mode !== 'replay' && !allowHostCells;
-
-/**
- * Blocks every host cell of a plan. `plan` and `plan --json` are read-only and keep counting
- * host cells; a command that would start one (a live or record `run`, a `preflight` that
- * installs a host) applies this first, so no host runs unless the caller named it.
- */
-export const gateHostCells = (plan: Plan): Plan => {
-  const cells = plan.cells.map(cell =>
-    cell.surface.kind !== 'host' || cell.blocked !== null
-      ? cell
-      : { ...cell, blocked: hostCellsBlocked(cell) }
-  );
+/** A plan stays read-only. Running the cells that start or install standalone executables requires opt-in. */
+export const gateExecutableCells = (
+  plan: Plan,
+  mode: Row['mode'],
+  options: { readonly allowHostCells: boolean; readonly allowCliReplay: boolean }
+): Plan => {
+  const cells = plan.cells.map(cell => {
+    if (cell.blocked !== null) return cell;
+    if (cell.surface.kind === 'host' && !options.allowHostCells) {
+      return {
+        ...cell,
+        blocked: {
+          reason: HOST_CELLS_REASON,
+          detail:
+            'a host cell starts a real coding agent with a shell and a network; pass --allow-host-cells',
+          evidence: rerunCommand(cell.rowId, mode, '--allow-host-cells'),
+        },
+      };
+    }
+    if (cell.surface.kind === 'cli-direct' && mode === 'replay' && !options.allowCliReplay) {
+      return {
+        ...cell,
+        blocked: {
+          reason: CLI_REPLAY_REASON,
+          detail:
+            'a CLI replay installs and runs the standalone Composio CLI; pass --allow-cli-replay',
+          evidence: rerunCommand(cell.rowId, mode, '--allow-cli-replay'),
+        },
+      };
+    }
+    return cell;
+  });
   const blocked = cells.filter(cell => cell.blocked !== null).length;
   return {
     ...plan,

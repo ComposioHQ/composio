@@ -26,6 +26,7 @@
 import { Clock, Effect, FileSystem, Path, Result, Schema } from 'effect';
 import { HttpClient } from 'effect/http';
 import type { ChildProcessSpawner } from 'effect/process';
+import { localProxyKey } from '../process';
 import {
   Cassette,
   collapseRepeatedReads,
@@ -270,10 +271,12 @@ export const recordHostRow = (
     // this cell, and they hold the cell's paths until the bundle is assembled.
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-host-recording-' });
     const normalizer = newNormalizer();
+    const clientApiKey = localProxyKey('sk-aimock-');
     const recordModels = (channel: 'llm' | 'judge') =>
       startRecording({
         fixturesDir: path.join(directory, channel),
         providerKeys,
+        clientApiKey,
         fileName: RECORDING_FILE,
         normalizer,
         ...(input.modelUpstreams === undefined ? {} : { upstreams: input.modelUpstreams }),
@@ -461,6 +464,7 @@ const hostRecordingOf = (params: {
         },
         toolSchemaDigest: null,
         promptRevisionDigest: promptRevisionDigestOf(kase),
+        hostPlatform: process.platform,
         recordedAt: params.recordedAt,
         provenance: { batchId: context.batchId, repoSha: context.repoSha },
       },
@@ -517,10 +521,6 @@ export const replayHostRow = (
     if (indexed.success !== 'ok') {
       return staleRow(cell, rowContext, [indexStateProblem(cell.rowId, indexed.success)]);
     }
-    // A committed bundle that cannot replay on this OS; one that was never recorded is reported
-    // as such above, wherever the replay runs.
-    const platformBlock = hostPlatformBlock(cell);
-    if (platformBlock !== null) return blockedRow(cell, rowContext, platformBlock);
     const read = yield* Effect.result(readBundle(context.fixturesRoot, cell.rowId));
     if (Result.isFailure(read)) {
       const error = read.failure;
@@ -530,6 +530,8 @@ export const replayHostRow = (
     }
     const bundle = read.success;
     const { manifest } = bundle;
+    const platformBlock = hostPlatformBlock(cell, process.platform, manifest.hostPlatform);
+    if (platformBlock !== null) return blockedRow(cell, rowContext, platformBlock);
     const wire = providerOf(model).wire;
     if (
       isCapturedWire(wire) &&

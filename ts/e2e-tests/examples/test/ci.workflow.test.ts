@@ -49,20 +49,16 @@ test.skipIf(manifestArgs === undefined)(
   { timeout: 180 * 60 * 1000 }
 );
 
-for (const provider of ['openai', 'mastra']) {
-  test.skipIf(smokeProvider !== provider)(
-    `${provider} wraps direct and session tools on staging`,
-    async () => {
-      expect(process.env.COMPOSIO_API_KEY).toBeTruthy();
-      const child = Bun.spawn(
-        ['pnpm', '--filter', `${provider}-example`, '--fail-if-no-match', 'run', 'smoke'],
-        {
-          stdout: 'inherit',
-          stderr: 'inherit',
-        }
-      );
-      expect(await child.exited).toBe(0);
-    },
-    { timeout: 10 * 60 * 1000 }
-  );
-}
+test.skipIf(smokeProvider === undefined)(
+  `${smokeProvider ?? 'provider'} wraps direct and session tools on staging`,
+  async () => {
+    expect(smokeProvider).toMatch(/^[a-z0-9][a-z0-9-]*$/);
+    expect(process.env.COMPOSIO_API_KEY).toBeTruthy();
+    const child = Bun.spawn(
+      ['pnpm', '--filter', `${smokeProvider}-example`, '--fail-if-no-match', 'run', 'smoke'],
+      { stdout: 'inherit', stderr: 'inherit' }
+    );
+    expect(await child.exited).toBe(0);
+  },
+  { timeout: 10 * 60 * 1000 }
+);

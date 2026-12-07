@@ -294,6 +294,7 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
       versions: clean.meta.versions,
       toolSchemaDigest: clean.meta.toolSchemaDigest,
       promptRevisionDigest: clean.meta.promptRevisionDigest,
+      ...(clean.meta.hostPlatform === undefined ? {} : { hostPlatform: clean.meta.hostPlatform }),
       recordedAt: clean.meta.recordedAt,
       provenance: {
         batchId: clean.meta.provenance.batchId,

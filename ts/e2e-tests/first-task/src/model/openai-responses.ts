@@ -41,10 +41,10 @@ const FunctionCallItem = Schema.Struct({
 });
 
 const stopOf = (response: Response, calls: number): StopReason => {
-  if (calls > 0) return 'tool_use';
   if (response.status === 'incomplete') {
     return response.incomplete_details?.reason === 'max_output_tokens' ? 'max_tokens' : 'other';
   }
+  if (calls > 0) return 'tool_use';
   return response.status === 'completed' ? 'end' : 'other';
 };
 
@@ -116,11 +116,14 @@ export const openaiResponses: WireAdapter = context => {
         return {
           turn: {
             text,
-            toolCalls: calls.map(call => ({
-              id: call.call_id,
-              name: call.name,
-              arguments: parseArguments(call.arguments),
-            })),
+            toolCalls:
+              response.status === 'incomplete'
+                ? []
+                : calls.map(call => ({
+                    id: call.call_id,
+                    name: call.name,
+                    arguments: parseArguments(call.arguments),
+                  })),
             stop: stopOf(response, calls.length),
             observedModelId: response.model,
             usage: {

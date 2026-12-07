@@ -3,7 +3,7 @@
   "rowId": "cli-json-into-pipe__staging__cli-direct__no-model__t1",
   "case": {
     "id": "cli-json-into-pipe",
-    "sourceHash": "1b7856d7ea38ffda"
+    "sourceHash": "8af04e659104b2e3"
   },
   "model": null,
   "surface": {
@@ -35,6 +35,7 @@
     "firstAttempt": true,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.338Z",
   "turns": {
     "llm": [],
     "backend": [
@@ -57,8 +58,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "f82f7299eb1a5415feeae00b25266e9f8c7324f9d404aff201c4b506efa39055",
-      "bytes": 2368106
+      "sha256": "4300e53b7540135ce19118824bf82aec3f91141a70bb8c5ab44731ab3f479e97",
+      "bytes": 2368092
     },
     {
       "path": "dashboard.cassette.json",

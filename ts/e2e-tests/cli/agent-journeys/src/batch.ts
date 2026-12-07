@@ -21,6 +21,7 @@ import { z } from 'zod';
 import {
   credentialsFromEnv,
   scanFindings,
+  scrub,
   type EnvCredential,
   type ScanFinding,
 } from '../../../first-task/src/scan/index';
@@ -112,6 +113,49 @@ export const RunRecord = z.object({
   reusedFrom: z.string().optional(),
 });
 export type RunRecord = z.infer<typeof RunRecord>;
+
+/** Keep a scrubbed verdict even when the optional full log cannot pass the scanner. */
+export const prepareEvalOutput = (
+  run: RunRecord,
+  details: object | undefined,
+  options: { readonly proxyToken: string; readonly apiKey: string }
+): { readonly record: RunRecord; readonly log: string | null } => {
+  const scanOptions = {
+    credentials: [
+      ...credentialsFromEnv(process.env),
+      { name: 'ANTHROPIC_API_KEY', value: options.apiKey },
+      { name: 'MODEL_PROXY_TOKEN', value: options.proxyToken },
+    ],
+    allow: PERSISTENCE_ALLOW,
+  };
+  let log: string | null = null;
+  if (details !== undefined) {
+    try {
+      const text = JSON.stringify({ ...run, ...details }, null, 2).replaceAll(
+        options.proxyToken,
+        '<proxy-token>'
+      );
+      if (scanFindings(text, scanOptions).length === 0) log = text;
+    } catch {
+      // Full event logs are optional, including when a driver returns unserializable data.
+    }
+  }
+  const clean = (text: string) => scrub(text, scanOptions);
+  const cleanCheck = (check: RunRecord['checks'][number]) => ({
+    ...check,
+    name: clean(check.name),
+    ...(check.seen === undefined ? {} : { seen: clean(check.seen).slice(0, 500) }),
+  });
+  const record = {
+    ...run,
+    checks: run.checks.map(cleanCheck),
+    detours: run.detours.map(cleanCheck),
+    commands: run.commands.map(command => ({ ...command, command: clean(command.command) })),
+    stop: clean(run.stop),
+    ...(run.error === undefined ? {} : { error: clean(run.error).slice(0, 1000) }),
+  };
+  return { record, log };
+};
 
 export const BatchInfo = z.object({
   id: z.string(),

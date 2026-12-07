@@ -3,7 +3,7 @@
   "rowId": "cli-run-file__staging__host-claude-no-plugin__haiku-5.5__t1",
   "case": {
     "id": "cli-run-file",
-    "sourceHash": "b1930a1e5f6d7c57"
+    "sourceHash": "3f108ebe0d727c9a"
   },
   "model": {
     "label": "haiku-5.5",
@@ -45,6 +45,7 @@
     "firstAttempt": false,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.503Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -81,8 +82,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "6227d42718822fc7f287a0708020655e0bfe6c4b8ade5f372550bbf42cca40ef",
-      "bytes": 2414086
+      "sha256": "f6abf773b80a51ce0e8bab8ea73feba16f2995c4dbf7e5fd4d0d9a0a2892d0ae",
+      "bytes": 2414102
     },
     {
       "path": "dashboard.cassette.json",
@@ -101,8 +102,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "646e18b41417bffbb25b4cf442d46bf8b8f5b73b41ac1d166b7dad44820ff701",
-      "bytes": 1499
+      "sha256": "f89e4034280104a3c29c9b3c4f030e2c59559be3f5787726b1c4fdcff51adfd2",
+      "bytes": 1493
     }
   ]
 }

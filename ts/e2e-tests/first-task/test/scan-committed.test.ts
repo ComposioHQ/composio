@@ -24,28 +24,6 @@ const INTENTIONAL: ReadonlyArray<{
 }> = [
   // Hand-written host transcripts: the working directory a fake host reports.
   { under: 'test/fixtures/hosts/', values: ['/Users/dev', '/home/.claude'] },
-  // The recording account's project and owner, recorded before the scanner learned to replace
-  // them. They are already in the history of this branch, so rewriting the corpus today would
-  // hide them from a diff without removing them from git; a re-record replaces them, and the
-  // recorder refuses to write a new cassette that carries them. See "Recording identity".
-  {
-    under: 'fixtures/',
-    values: [
-      'f8adf3e2-079b-4cf7-a38b-950a069903d7', // project_id
-      'cp_8JUdzcLaLJGN', // project_name
-      'pr_cySwK2Hu7faV', // project_nano_id
-      'f2b86eff-08c8-4ed6-bb6f-a670c11e0fea', // user_id, and inside consumer-<user>-<org>
-    ],
-  },
-  {
-    under: 'test/fixtures/',
-    values: [
-      'f8adf3e2-079b-4cf7-a38b-950a069903d7',
-      'cp_8JUdzcLaLJGN',
-      'pr_cySwK2Hu7faV',
-      'f2b86eff-08c8-4ed6-bb6f-a670c11e0fea',
-    ],
-  },
 ];
 
 const walk = (directory: string): ReadonlyArray<string> =>

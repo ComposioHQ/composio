@@ -337,8 +337,8 @@ const codex: HostAdapter = {
         const plugin = pluginId.split('@')[0] ?? pluginId;
         // Plugin skills are listed in the prompt as `<plugin>:<skill>`.
         const skills = [
-          ...completed.stdout.matchAll(new RegExp(`- (${plugin}:[A-Za-z0-9_-]+):`, 'g')),
-        ].flatMap(match => match[1] ?? []);
+          ...completed.stdout.matchAll(/- ([A-Za-z0-9_.-]+:[A-Za-z0-9_-]+):/g),
+        ].flatMap(match => (match[1]?.startsWith(`${plugin}:`) === true ? [match[1]] : []));
         return {
           promptInputExitCode: String(completed.exitCode),
           promptInputPluginSkills: JSON.stringify([...new Set(skills)].sort()),

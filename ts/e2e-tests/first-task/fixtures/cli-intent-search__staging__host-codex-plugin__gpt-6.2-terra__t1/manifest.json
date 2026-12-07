@@ -3,7 +3,7 @@
   "rowId": "cli-intent-search__staging__host-codex-plugin__gpt-6.2-terra__t1",
   "case": {
     "id": "cli-intent-search",
-    "sourceHash": "de96f9c3a11c0887"
+    "sourceHash": "07665f9a577f9831"
   },
   "model": {
     "label": "gpt-6.2-terra",
@@ -41,6 +41,7 @@
     "firstAttempt": true,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.326Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -88,8 +89,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "f43e9663129ae817c479cfe9c6c78e5fffc506c83cd14cd438f7a11afcf52f1c",
-      "bytes": 2411391
+      "sha256": "a2ef97e8d7d7414a4099d0991c1ef0e8895c748aa0710f3afec3b9e62ed04bc8",
+      "bytes": 2411468
     },
     {
       "path": "dashboard.cassette.json",
@@ -108,8 +109,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "55b0c2770ba44be449fdf040881eda5e8d75d018f36901d736f7132b8abe4c2e",
-      "bytes": 1876
+      "sha256": "b0a1fd19766ba26f110d9b5b04ddfa3d09615dabee2057f82ce4acad758b8de5",
+      "bytes": 1866
     }
   ]
 }

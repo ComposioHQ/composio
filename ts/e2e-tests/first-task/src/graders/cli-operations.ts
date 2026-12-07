@@ -399,16 +399,14 @@ export const gradeCliOperation =
           : worked.filter(attempt => !showsItsTool(attempt) || attempt.command.includes(slug));
       const printed = completing.map(attempt => attempt.output).join('\n');
       const reads = namedFileReads(trace, completing);
-      // A host that shows what it read is held to it; one that reports only the size (agy) is
-      // taken at the file the CLI named.
+      // Size-only file reads show that a file was opened but provide no schema evidence.
       const output = [
         printed,
         ...reads.flatMap(read =>
           READ_SIZE_ONLY.test(read.event.result) ? [] : [read.event.result]
         ),
       ].join('\n');
-      const returned =
-        spec.returns.holds(output) || reads.some(read => READ_SIZE_ONLY.test(read.event.result));
+      const returned = spec.returns.holds(output);
       const subject = byId(spec.operation);
       const mistake = MISTAKES.includes(spec.operation);
       const actionable =

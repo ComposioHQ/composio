@@ -3,7 +3,7 @@
   "rowId": "cli-schema-lookup__staging__cli-direct__no-model__t1",
   "case": {
     "id": "cli-schema-lookup",
-    "sourceHash": "5c208aa03c1f524f"
+    "sourceHash": "43513f65805473c8"
   },
   "model": null,
   "surface": {
@@ -35,6 +35,7 @@
     "firstAttempt": true,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.727Z",
   "turns": {
     "llm": [],
     "backend": [
@@ -53,8 +54,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "50af75f78861f295942794d98d07692387fc8a4866a6ef09a7024c2e0dd23584",
-      "bytes": 2365932
+      "sha256": "2cc390cfafe77075239d4f98ded57b309a8d78a2a8123d06131cc84f5d928ecf",
+      "bytes": 2365945
     },
     {
       "path": "dashboard.cassette.json",

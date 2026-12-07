@@ -3,9 +3,8 @@
  * directory takes what it needs as a parameter, so the rules and checks can be tested with
  * fixture values and never name an environment variable or a version themselves.
  */
-import { realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { Effect, FileSystem, Layer, Path } from 'effect';
+import { cachePath, privateCacheDirectory } from '../../first-task/src/cache-paths';
 import { type Provider, type SdkEntryPointId, firstTaskConfig } from '../../first-task/src/config';
 import { Endpoints, HostError, ModelError, SdkDriverError } from '../../first-task/src/services';
 import type { ClassifyContext } from './classify';
@@ -117,20 +116,6 @@ export const EndpointsFromEnv: Layer.Layer<Endpoints> = Layer.succeed(
   })
 );
 
-/**
- * Where the examples cache lives: outside the checkout, because an installed virtualenv is
- * not a source file and a 21 GB one inside the worktree is a trap for every tool that walks
- * it. The OS temp directory is the deterministic default (same machine, same path, so a warm
- * entry still hits), and `FIRST_TASK_EXAMPLES_CACHE` overrides it. `first-task cache prune`
- * reclaims entries nothing has used for a while.
- */
-export const examplesCacheRoot = Effect.gen(function* () {
-  const path = yield* Path.Path;
-  const overridden = process.env.FIRST_TASK_EXAMPLES_CACHE;
-  if (overridden !== undefined && overridden !== '') return path.resolve(overridden);
-  return path.join(realpathSync(tmpdir()), 'composio-first-task-examples');
-});
-
 /** Where the examples package keeps its committed files, its cache and its run output. */
 export const examplePaths = Effect.gen(function* () {
   const path = yield* Path.Path;
@@ -140,7 +125,7 @@ export const examplePaths = Effect.gen(function* () {
     coverage: path.join(packageRoot, 'examples', 'coverage.md'),
     existingChecks: path.join(packageRoot, 'examples', 'existing-checks.md'),
     summary: path.join(packageRoot, 'examples', 'run-summary.json'),
-    cache: yield* examplesCacheRoot,
+    cache: cachePath('examples', process.env.FIRST_TASK_EXAMPLES_CACHE),
     results: path.join(packageRoot, 'results'),
   };
 });
@@ -186,6 +171,7 @@ export const runSuiteExamples = (
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const files = yield* examplePaths;
+    const cacheDir = yield* privateCacheDirectory(files.cache);
     const root = yield* repoRoot;
     const home = process.env.HOME ?? root;
     const head = yield* run({
@@ -206,7 +192,7 @@ export const runSuiteExamples = (
       batchId,
       repoSha,
       outDir: path.join(files.results, batchId, 'examples'),
-      cacheDir: files.cache,
+      cacheDir,
       cliBinary: (yield* fs.exists(binary)) ? binary : null,
       ...(only === undefined ? {} : { only }),
       // Without a tighter limit from the caller, the batch budget of the config bounds the run.
@@ -216,7 +202,7 @@ export const runSuiteExamples = (
     yield* writeExampleRows(rowsFile, rows);
     const checked =
       only === undefined || only.includes(STATIC_GROUP)
-        ? yield* typecheckPublished(loaded.inventory, { target: runTarget, cacheDir: files.cache })
+        ? yield* typecheckPublished(loaded.inventory, { target: runTarget, cacheDir })
         : null;
     return { rows, batchId, repoSha, ranAt, rowsFile, checked };
   });

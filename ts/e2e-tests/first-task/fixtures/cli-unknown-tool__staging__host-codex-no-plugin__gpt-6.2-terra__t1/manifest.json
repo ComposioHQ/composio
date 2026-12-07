@@ -3,7 +3,7 @@
   "rowId": "cli-unknown-tool__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
   "case": {
     "id": "cli-unknown-tool",
-    "sourceHash": "6b635007bdcc87ac"
+    "sourceHash": "b8315bcd0c64c637"
   },
   "model": {
     "label": "gpt-6.2-terra",
@@ -46,6 +46,7 @@
     "firstAttempt": false,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.786Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -83,8 +84,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "9d1659119990f29f1ef21e53a971db6c563f881cdbbc479d91eb76e8761fc45a",
-      "bytes": 1774
+      "sha256": "01c9c0ba285dd799c3edb0f7d49312f20ab36119da54f0abf59cfcf8158df09d",
+      "bytes": 1768
     }
   ]
 }

@@ -3,7 +3,7 @@
   "rowId": "cli-execute-by-slug__staging__cli-direct__no-model__t1",
   "case": {
     "id": "cli-execute-by-slug",
-    "sourceHash": "7d868d843b8855dc"
+    "sourceHash": "785a00b7422a9eae"
   },
   "model": null,
   "surface": {
@@ -35,6 +35,7 @@
     "firstAttempt": true,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.253Z",
   "turns": {
     "llm": [],
     "backend": [
@@ -57,8 +58,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "f2efed4d3beb57bc2b5e3d491bcb82b5ff44fd20e3be55cb9dea2ac73625db88",
-      "bytes": 2368108
+      "sha256": "8420a30f1a7091528256c7afe750eafec9a3b4510ffb15bcf1eb20a356a445c5",
+      "bytes": 2368094
     },
     {
       "path": "dashboard.cassette.json",

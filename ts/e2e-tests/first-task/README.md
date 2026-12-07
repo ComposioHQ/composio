@@ -104,7 +104,7 @@ isolate one step, such as a fixed lookup with no model, and never count as the h
 | `docs/`                               | The [runbook](docs/RUNBOOK.md) and the [authoring guide](docs/AUTHORING.md).                                                      |
 | `reports/`                            | The committed reports of published batches, one directory per run, each with a README and its matrix, rows, findings and defects. |
 | `results/`                            | Batch output. Git ignores it.                                                                                                     |
-| `.cache/`                             | Installed SDK releases, host CLIs, and CLI releases. Git ignores it.                                                              |
+| `composio-first-task-<uid>/`          | Private caches for installed SDK releases, host CLIs, and CLI releases under the OS temporary directory.                          |
 
 ## Configuration
 
@@ -243,23 +243,22 @@ This is an excerpt. The full summary also holds the batch ID, the mode, the path
 file and the report, the amount spent, and each row's turns, time, and cost. `problems` lists
 every reason the batch is not green.
 
-A live or record run starts a host cell only when it is told to. `--allow-host-cells` is the
-opt-in: without it, every host cell is written as a `blocked` row with the reason
-`host-cells-not-enabled`, and the run says how many it left out. The flag never changes which
-cells the filters select; `--surface host` selects host cells and does not start them. Replay
-starts no agent and needs no flag. Read
-[Security of host cells](docs/RUNBOOK.md#security-of-host-cells) before you pass it.
+`--allow-host-cells` opts into starting the real host agent in any mode. A selected host cell
+appears as `host-cells-not-enabled` without this flag. Read
+[Security of host cells](docs/RUNBOOK.md#security-of-host-cells) before enabling them.
 
 ```bash
 keyshroud run --only COMPOSIO_API_KEY,COMPOSIO_USER_API_KEY,ANTHROPIC_API_KEY -- \
   bun run src/bin.ts run --mode live --surface host --allow-host-cells
 ```
 
-#### Replay every committed bundle
+#### Replay committed bundles
 
 `run --mode replay` is the mode every pull-request check uses, and it is the default. It reads
 only the bundles `fixtures/index.json` lists, serves the recorded traffic on the loopback
-interface, and needs no keys. It still installs the releases the config pins.
+interface, and needs no keys. The default installs the pinned SDK releases. Pass
+`--allow-cli-replay` to install the standalone Composio CLI for control rows, and
+`--allow-host-cells` to replay with real host agents on the recording OS.
 
 ```bash
 bun run src/bin.ts run --mode replay
@@ -380,10 +379,10 @@ flags the operations use, and reports every operation that needs a login as `not
 
 ### Prune the cache
 
-The published-examples package gives every example its own workspace, in a cache outside the
-checkout: `composio-first-task-examples` in the system temporary directory, or the directory
-`FIRST_TASK_EXAMPLES_CACHE` names when it is set. `cache prune` removes the entries in it that
-nothing has used for a while.
+The published-examples package gives every example its own workspace under
+`<tmpdir>/composio-first-task-<uid>/examples`. `FIRST_TASK_EXAMPLES_CACHE` overrides that path.
+Use a private directory owned by your user when overriding it. `cache prune` removes entries
+that no run has used for a while.
 
 ```bash
 bun run src/bin.ts cache prune --dry-run

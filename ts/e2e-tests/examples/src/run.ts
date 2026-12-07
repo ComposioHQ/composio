@@ -39,7 +39,7 @@ import {
   variantId,
   variantsOf,
 } from './plan';
-import { type Completed, baseEnv, run as runCommand, tail } from './process';
+import { type Completed, baseEnv, localProxyKey, run as runCommand, tail } from './process';
 import {
   type CaptureProxy,
   type CapturedExchange,
@@ -119,7 +119,6 @@ type Services =
   | Endpoints;
 
 /** Never a real credential: the proxies recognise it and the providers reject it. */
-const PLACEHOLDER = 'first-task-placeholder-credential';
 
 interface ModelRoute {
   /** The variable the example's model SDK reads its base URL from. */
@@ -474,9 +473,10 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
         return { result, backend: fixture.exchanges(), model: [], modelsInCode: [] };
       }
 
+      const placeholder = localProxyKey('sk-first-task-');
       const backend = yield* startCaptureProxy({
         upstream: endpoints.composioBaseUrl,
-        placeholder: PLACEHOLDER,
+        placeholder,
         credentialHeaders: { 'x-api-key': params.projectKey },
         ...(user === null
           ? {}
@@ -486,7 +486,7 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
             }),
       }).pipe(Effect.mapError(fail(plan.id, 'cannot start the backend proxy')));
       const env: Record<string, string> = {
-        [options.target.projectKeyEnv]: PLACEHOLDER,
+        [options.target.projectKeyEnv]: placeholder,
         COMPOSIO_BASE_URL: backend.baseUrl,
       };
       let model: CaptureProxy | null = null;
@@ -496,7 +496,7 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
         const override = variant.override;
         model = yield* startCaptureProxy({
           upstream: endpoints.providerBaseUrl(variant.provider),
-          placeholder: PLACEHOLDER,
+          placeholder,
           credentialHeaders: route.credential(params.modelKey),
           rewrite: (_path: string, body: unknown) => {
             if (typeof body !== 'object' || body === null || !('model' in body)) return body;
@@ -513,7 +513,7 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
               : url.replace(`/models/${inPath}:`, `/models/${override}:`);
           },
         }).pipe(Effect.mapError(fail(plan.id, 'cannot start the model proxy')));
-        env[options.target.providerKeyEnv(route.keyOf)] = PLACEHOLDER;
+        env[options.target.providerKeyEnv(route.keyOf)] = placeholder;
         env[route.baseUrlEnv] = `${model.baseUrl}${route.basePath}`;
       }
       const result = yield* spawn(env);

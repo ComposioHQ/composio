@@ -141,16 +141,12 @@ A name `--only` does not know exits 2.
 
 ## Where the files come from and go
 
-Each example runs in its own workspace, in a cache outside the checkout:
-`composio-first-task-examples` in the system temporary directory, or the directory
-`FIRST_TASK_EXAMPLES_CACHE` names when it is set. An installed virtualenv is not a source file,
-and a 21 GB one inside the worktree is a trap for every tool that walks it.
+Each example runs in its own workspace under `<tmpdir>/composio-first-task-<uid>/examples`.
+`FIRST_TASK_EXAMPLES_CACHE` overrides that path. The cache directory must be private and owned
+by the current user.
 
 `bun run src/bin.ts cache prune` from `ts/e2e-tests/first-task` removes the entries nothing has
-used for a while. It derives the same path from `FIRST_TASK_EXAMPLES_CACHE` and the OS temporary
-directory. The two derivations are kept identical on purpose: first-task still works when it is
-copied on its own by the tests that replay a committed bundle, and a copy has no sibling package
-next to it. Change one, change the other.
+used for a while. Both packages use the same cache path and check its permissions before using it.
 
 Batch output goes to `results/<batch>/`, which Git ignores. The committed files stay in
 `examples/`.
@@ -164,6 +160,7 @@ across the package boundary by relative path. The full list:
 | Import                                                                                     | Why it stays in first-task                                                                                                                                                                                    |
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `../../first-task/src/config` — `firstTaskConfig`, `Provider`, `SdkEntryPointId`           | `first-task.config.ts` is the single configuration file: the staging origin, the models and their prices, the SDK and CLI releases. A second copy would drift, and the examples run against the same staging. |
+| `../../first-task/src/cache-paths` — `cachePath`, `privateCacheDirectory`                  | The cache runner and pruner use the same path and ownership checks.                                                                                                                                           |
 | `../../first-task/src/domain` — `Row`, `Check`, `BlockReason`, `rowIdOf`                   | The rows this package writes go into the same `rows.jsonl` and the same matrix report; the report decodes them with first-task's schema.                                                                      |
 | `../../first-task/src/rows` — `appendRow`                                                  | The one writer of `rows.jsonl`, with the scanner in front of it.                                                                                                                                              |
 | `../../first-task/src/model/pricing` — `NO_COST`, `costOfPrice`, `money`                   | The one cost rule. A reported cost wins, then the price table, and an unlisted model has no cost rather than a guessed one.                                                                                   |
@@ -197,8 +194,9 @@ suite with the others under `@e2e-tests/*`.
   as published ones, then scans and uploads `first-task-examples`.
 - The same live workflow's `manifest-sweep` job runs weekly and on dispatch. The schedule is
   always a full baseline mock sweep excluding `googledrive`. Dispatch inputs also support
-  narrowed selections, live models, and candidate TypeScript/Python client artifacts fetched
-  from HTTPS URLs. The job runs the manifest self-test and sweep through `bun:test`, then uploads
+  narrowed selections, live baseline models, and candidate TypeScript/Python clients with mock
+  models. Hosted candidate downloads require HTTPS URLs and repository-approved SHA-256
+  digests. The job runs the manifest self-test and sweep through `bun:test`, then uploads
   `first-task-manifest-sweep` after scanning it.
 - `.github/workflows/ts.examples.yml` runs the `openai` and `mastra` provider smokes through `bun:test` on
   same-repo pull requests and pushes. They call staging but no LLM; the staging project key is

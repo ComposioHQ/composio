@@ -84,6 +84,9 @@ catalogs:
     typescript:
       specifier: ^7.0.2
       version: 7.0.2
+    uniku:
+      specifier: ^0.9.0
+      version: 0.9.0
     vitest:
       specifier: ^5.1.0
       version: 5.1.0
@@ -467,6 +470,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
+      uniku:
+        specifier: 'catalog:'
+        version: 0.9.0
 
   ts/e2e-tests/runtimes/cloudflare/cf-workers-basic:
     dependencies:
@@ -1589,7 +1595,7 @@ importers:
         specifier: ^1.2.4
         version: 1.2.4
       uniku:
-        specifier: ^0.9.0
+        specifier: 'catalog:'
         version: 0.9.0
       xz-decompress:
         specifier: 0.2.3

@@ -204,12 +204,16 @@ export const startCaptureProxy = (
         const request = yield* HttpServerRequest.HttpServerRequest;
         const started = Date.now();
         const url = new URL(request.url, baseUrl);
+        const sentPlaceholder =
+          CREDENTIAL_HEADERS.some(name => {
+            const value = request.headers[name];
+            return value === options.placeholder || value === `Bearer ${options.placeholder}`;
+          }) || url.searchParams.get('key') === options.placeholder;
+        if (!sentPlaceholder) return fail(401, 'missing capture proxy credential');
+        if (url.searchParams.get('key') === options.placeholder) url.searchParams.delete('key');
         if (!HttpMethod.isHttpMethod(request.method)) return fail(405, 'unsupported method');
         const incoming =
           request.method === 'GET' || request.method === 'HEAD' ? '' : yield* request.text;
-        const sentPlaceholder = CREDENTIAL_HEADERS.some(name =>
-          (request.headers[name] ?? '').includes(options.placeholder)
-        );
         const parsed = jsonOrNull(incoming);
         const rewritten =
           parsed !== null && options.rewrite !== undefined
@@ -218,7 +222,11 @@ export const startCaptureProxy = (
         const outgoing = rewritten === parsed ? incoming : JSON.stringify(rewritten);
         const headers = {
           ...Object.fromEntries(
-            Object.entries(request.headers).filter(([name]) => !HOP_HEADERS.has(name.toLowerCase()))
+            Object.entries(request.headers).filter(
+              ([name]) =>
+                !HOP_HEADERS.has(name.toLowerCase()) &&
+                !CREDENTIAL_HEADERS.includes(name.toLowerCase())
+            )
           ),
           ...options.credentialHeaders,
         };

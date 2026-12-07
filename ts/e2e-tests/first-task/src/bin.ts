@@ -14,8 +14,6 @@
  *
  * Results go to stdout and progress to stderr. A command that finds failures exits non-zero.
  */
-import { realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import * as BunRuntime from '@effect/platform-bun/BunRuntime';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import {
@@ -31,6 +29,7 @@ import {
   Schema,
 } from 'effect';
 import { Command, Flag } from 'effect/cli';
+import { cachePath, privateCacheDirectory } from './cache-paths';
 import { firstTaskConfig } from './config';
 import type { Row } from './domain';
 import { EndpointsLive, LiveHttpClient } from './endpoints';
@@ -40,11 +39,10 @@ import { restsOnReference, stampReference } from './fixtures/reference';
 import { createLayout, installCli, packageRoot } from './hosts/home';
 import { runCliDirect } from './hosts/cli-direct';
 import {
-  blocksHostCells,
   cycleProblems,
   describeCases,
   estimateCost,
-  gateHostCells,
+  gateExecutableCells,
   HOST_CELLS_REASON,
   observationCaseIds,
   planMatrix,
@@ -404,8 +402,12 @@ const run = Command.make(
     ),
     allowHostCells: Flag.Boolean('allow-host-cells').pipe(
       Flag.withDescription(
-        'Start the planned host cells. A host cell runs a real coding agent with a shell and a network, so a live or record run without this flag writes them as blocked (host-cells-not-enabled)'
+        'Start the planned host cells. A host cell runs a real coding agent with a shell and a network in every mode'
       ),
+      Flag.withDefault(false)
+    ),
+    allowCliReplay: Flag.Boolean('allow-cli-replay').pipe(
+      Flag.withDescription('Install and run the standalone Composio CLI for CLI control replays'),
       Flag.withDefault(false)
     ),
   },
@@ -418,10 +420,7 @@ const run = Command.make(
       yield* Console.error('the filters match no planned cell');
       return yield* exitWith(1);
     }
-    // A replay starts no agent and hands out no key, so it is never gated on this. A live or
-    // record run that would start one host opts in per invocation, whatever the filters say:
-    // `--surface host` selects the cells, it does not allow them.
-    const gated = blocksHostCells(mode, flags.allowHostCells) ? gateHostCells(planned) : planned;
+    const gated = gateExecutableCells(planned, mode, flags);
     const hostsNotEnabled = gated.cells.filter(
       cell => cell.blocked?.reason === HOST_CELLS_REASON
     ).length;
@@ -696,24 +695,8 @@ const treeStats = (
 const mbText = (bytes: number): string => (bytes / 1_000_000).toFixed(1) + ' MB';
 
 /**
- * Where the published-examples package keeps its workspace cache: outside the checkout,
- * because an installed virtualenv is not a source file. `FIRST_TASK_EXAMPLES_CACHE` overrides
- * the OS temporary directory, which is the deterministic default, so a warm entry still hits.
- *
- * The examples package computes the same path in its `examplesCacheRoot`. It is derived here
- * too, rather than imported, because this package is copied on its own by tests that replay a
- * committed bundle, and a copy has no sibling package next to it.
- */
-const examplesCacheRoot = (path: Path.Path): string => {
-  const overridden = process.env.FIRST_TASK_EXAMPLES_CACHE;
-  if (overridden !== undefined && overridden !== '') return path.resolve(overridden);
-  return path.join(realpathSync(tmpdir()), 'composio-first-task-examples');
-};
-
-/**
- * The examples cache, wherever `examplesCacheRoot` puts it (outside the checkout), and a way to
- * reclaim it. `prune` removes the entries nobody has touched for `--older-than-days`; the
- * keys inside each entry are untouched, so a warm entry that survives still hits.
+ * `prune` removes example cache entries nobody has touched for `--older-than-days`.
+ * It leaves the keys inside surviving entries untouched, so warm entries still hit.
  */
 const cache = Command.make('cache').pipe(
   Command.withDescription('The examples cache: where it is and how to reclaim it'),
@@ -735,12 +718,12 @@ const cache = Command.make('cache').pipe(
       Effect.fn(function* (flags) {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = examplesCacheRoot(path);
+        const configured = cachePath('examples', process.env.FIRST_TASK_EXAMPLES_CACHE);
+        const exists = yield* fs.exists(configured);
+        const root = exists ? yield* privateCacheDirectory(configured) : configured;
         const days = Option.getOrElse(flags.olderThanDays, () => DEFAULT_PRUNE_AGE_DAYS);
         const now = yield* Clock.currentTimeMillis;
-        const entries = (yield* fs
-          .readDirectory(root)
-          .pipe(Effect.orElseSucceed((): Array<string> => []))).sort();
+        const entries = exists ? (yield* fs.readDirectory(root)).sort() : [];
         const removed: Array<{ readonly entry: string; readonly bytes: number }> = [];
         let freed = 0;
         for (const entry of entries) {

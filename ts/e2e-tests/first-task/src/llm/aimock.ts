@@ -563,11 +563,15 @@ export const replayProblems = (report: ReplayReport): ReadonlyArray<string> => [
   ...report.toolDrift.map(turn => `tool definitions changed since recording: ${turn}`),
 ];
 
-const handle = <Mode extends 'record' | 'replay'>(mode: Mode, url: string) => ({
+const handle = <Mode extends 'record' | 'replay'>(
+  mode: Mode,
+  url: string,
+  clientApiKey = AIMOCK_PLACEHOLDER_KEY
+) => ({
   mode,
   url,
   providerBaseUrl: (provider: Provider) => `${url}${pathPrefix(provider)}`,
-  providerCredential: () => Effect.succeed(AIMOCK_PLACEHOLDER_KEY),
+  providerCredential: () => Effect.succeed(clientApiKey),
 });
 
 const start = (mock: LLMock): Effect.Effect<string, AimockError, Scope.Scope> =>
@@ -836,6 +840,8 @@ export interface RecordOptions {
   readonly fixturesDir: string;
   /** Real provider keys. They stay in the recorder and are checked against the output. */
   readonly providerKeys: Readonly<Partial<Record<Provider, string>>>;
+  /** An AIMock placeholder key unique to this recording, required from its clients when set. */
+  readonly clientApiKey?: string;
   /** Origins to record from instead of the configured providers, for rehearsals and tests. */
   readonly upstreams?: Readonly<Partial<Record<Provider, string>>>;
   /** Name of the fixture file. */
@@ -990,6 +996,9 @@ export const startRecording = (
           // As in replay: without it Codex's custom tool calls are neither keyed nor recorded.
           responsesTools: 'extended',
           requestTransform: observe,
+          ...(options.clientApiKey === undefined
+            ? {}
+            : { auth: { apiKeys: [options.clientApiKey] } }),
           record: {
             // The request path already carries a provider's prefix, so upstream is an origin.
             providers: Object.fromEntries(
@@ -1215,9 +1224,11 @@ export const startRecording = (
       // Nothing that could carry a credential is written, whatever the recorder captured.
       const leaked = [output, captureOutput ?? ''].some(
         text =>
+          (options.clientApiKey !== undefined && text.includes(options.clientApiKey)) ||
           Object.values(options.providerKeys).some(
             key => key !== undefined && text.includes(key)
-          ) || CREDENTIAL_MARKERS.test(text)
+          ) ||
+          CREDENTIAL_MARKERS.test(text)
       );
       if (leaked) {
         return yield* new AimockError({
@@ -1251,5 +1262,5 @@ export const startRecording = (
       };
     });
 
-    return { ...handle('record', url), finish };
+    return { ...handle('record', url, options.clientApiKey), finish };
   });

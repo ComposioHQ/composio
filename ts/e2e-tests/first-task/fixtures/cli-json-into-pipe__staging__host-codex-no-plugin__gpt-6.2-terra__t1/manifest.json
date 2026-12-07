@@ -3,7 +3,7 @@
   "rowId": "cli-json-into-pipe__staging__host-codex-no-plugin__gpt-6.2-terra__t1",
   "case": {
     "id": "cli-json-into-pipe",
-    "sourceHash": "1b7856d7ea38ffda"
+    "sourceHash": "8af04e659104b2e3"
   },
   "model": {
     "label": "gpt-6.2-terra",
@@ -41,6 +41,7 @@
     "firstAttempt": false,
     "recovered": true
   },
+  "regradedAt": "2026-12-07T12:57:53.394Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -85,8 +86,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "e7e6747b224d8f19a7858389b2f79d27d4ee451f8b7e23011ee8ed834f1c91c3",
-      "bytes": 2454384
+      "sha256": "63ebdf8b2cf14c3207db402accf917d1b2e256888e411984360c050833afdbb4",
+      "bytes": 2454404
     },
     {
       "path": "dashboard.cassette.json",
@@ -105,8 +106,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "6063e037cc4b1f84328cacaa42513fbda9238ce82550208142aaf3197278cf68",
-      "bytes": 1609
+      "sha256": "2343e26fbb66f398130280cdf41e4b75d8abe2bad5c7640890f1de41bb79c68a",
+      "bytes": 1597
     }
   ]
 }

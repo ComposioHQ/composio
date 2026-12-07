@@ -38,7 +38,14 @@ import {
   wireCaptureBundleFile,
   type WireCapture,
 } from '../llm/wire-capture';
-import { describeCases, planMatrix, type BlockInfo, type PlannedCell } from '../plan';
+import {
+  CLI_REPLAY_REASON,
+  describeCases,
+  HOST_CELLS_REASON,
+  planMatrix,
+  type BlockInfo,
+  type PlannedCell,
+} from '../plan';
 import { blockedRow, staleRow } from '../rows';
 import { describeArtifact } from '../sdk/driver';
 import { RUN_CASES } from './cells';
@@ -169,14 +176,14 @@ export const noRecordingBlock = (rowId: string): BlockInfo => {
  */
 export const hostPlatformBlock = (
   cell: Pick<PlannedCell, 'surface'>,
-  platform: string = process.platform
+  platform: string = process.platform,
+  recordedOn: string = firstTaskConfig.recording.hostPlatform
 ): BlockInfo | null => {
-  const recordedOn = firstTaskConfig.recording.hostPlatform;
   if (cell.surface.kind !== 'host' || platform === recordedOn) return null;
   return {
     reason: 'replay-platform-mismatch',
     detail: `host bundles are recorded on ${recordedOn} and this replay runs on ${platform}`,
-    evidence: `recording.hostPlatform in first-task.config.ts is ${recordedOn}: the system tools a host cell finds on PATH differ by OS`,
+    evidence: 'the system tools a host cell finds on PATH differ by OS',
   };
 };
 
@@ -500,7 +507,10 @@ export const coverageOf = (
 ): RecordingCoverage | 'recorded' => {
   const reason = row.blocked?.reason;
   if (indexed.has(row.rowId)) {
-    return row.status === 'blocked' && reason !== 'replay-platform-mismatch'
+    return row.status === 'blocked' &&
+      reason !== 'replay-platform-mismatch' &&
+      reason !== HOST_CELLS_REASON &&
+      reason !== CLI_REPLAY_REASON
       ? 'unexercised'
       : 'recorded';
   }

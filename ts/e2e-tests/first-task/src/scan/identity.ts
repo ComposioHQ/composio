@@ -23,6 +23,22 @@ const PROJECT_NANO_ID_KEY = /^(?:project_?nano_?id|projectNanoId)$/;
 /** Keys whose string value is the user that owns the recording org. */
 const USER_ID_KEY = /^(?:user_?id|userId)$/;
 
+/** The consumer user ID contains the owner's UUID even when the response omits `user_id`. */
+const CONSUMER_USER_ID = /^consumer-([0-9a-f-]{36})-/i;
+
+const sessionIdentity = (
+  object: string | undefined,
+  key: string,
+  value: string
+): ReadonlyArray<Identity> => {
+  if (object === 'org_member' && key === 'id') return identity('user-id', value);
+  if (object !== 'project') return [];
+  if (key === 'id') return identity('project-id', value);
+  if (key === 'name') return identity('project-name', value);
+  if (key === 'nano_id') return identity('project-nano-id', value);
+  return [];
+};
+
 /** The same keys in JSON text: `"current_org_name": "…"`. */
 const ORG_NAME_FIELD =
   /"(?:current_org_name|org_?name|orgName|organization_?name|organizationName)"\s*:\s*"((?:\\.|[^"\\])*)"/g;
@@ -82,11 +98,19 @@ const inJsonText = (text: string, depth: number): ReadonlyArray<Identity> => {
   });
 };
 
-const inValue = (value: unknown, depth: number): ReadonlyArray<Identity> => {
+const inValue = (
+  value: unknown,
+  depth: number,
+  sessionObject?: string
+): ReadonlyArray<Identity> => {
   if (typeof value === 'string') return inText(value, depth);
   if (Array.isArray(value)) return value.flatMap(item => inValue(item, depth));
   if (typeof value !== 'object' || value === null) return [];
   const entries = Object.entries(value);
+  // Session info has sibling `org_member` and `project` objects. Their short keys identify
+  // the recording account, while an arbitrary `id` in tool output is not an account identity.
+  const isSession =
+    entries.some(([key]) => key === 'org_member') && entries.some(([key]) => key === 'project');
   const ownId = entries.find(([key]) => key === 'id')?.[1];
   // An org object, as the org list and the session info return it: `{ id: "ok_…", name }`.
   const org =
@@ -101,14 +125,17 @@ const inValue = (value: unknown, depth: number): ReadonlyArray<Identity> => {
   return [
     ...org,
     ...entries.flatMap(([key, item]) => {
-      if (typeof item !== 'string') return inValue(item, depth);
+      if (typeof item !== 'string') return inValue(item, depth, isSession ? key : undefined);
       if (ORG_ID_KEY.test(key)) return identity('org-id', item);
       if (ORG_NAME_KEY.test(key)) return identity('org-name', item);
       if (PROJECT_ID_KEY.test(key)) return identity('project-id', item);
       if (PROJECT_NAME_KEY.test(key)) return identity('project-name', item);
       if (PROJECT_NANO_ID_KEY.test(key)) return identity('project-nano-id', item);
       if (USER_ID_KEY.test(key)) return identity('user-id', item);
-      return inText(item, depth);
+      if (key === 'consumer_user_id') {
+        return identity('user-id', CONSUMER_USER_ID.exec(item)?.[1] ?? '');
+      }
+      return [...sessionIdentity(sessionObject, key, item), ...inText(item, depth)];
     }),
   ];
 };

@@ -79,6 +79,8 @@ export const Manifest = Schema.Struct({
   toolSchemaDigest: Schema.NullOr(Schema.String),
   /** Digest of the prompt, skill and rubric revisions the recording depends on. */
   promptRevisionDigest: Schema.NullOr(Schema.String),
+  /** Host recordings created before this field used the configured recording platform. */
+  hostPlatform: Schema.optional(Schema.String),
   recordedAt: Schema.String,
   provenance: Schema.Struct({
     batchId: Schema.String,

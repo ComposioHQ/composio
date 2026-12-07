@@ -3,7 +3,7 @@
   "rowId": "cli-intent-search__staging__host-claude-plugin__haiku-5.5__t1",
   "case": {
     "id": "cli-intent-search",
-    "sourceHash": "de96f9c3a11c0887"
+    "sourceHash": "07665f9a577f9831"
   },
   "model": {
     "label": "haiku-5.5",
@@ -44,6 +44,7 @@
     "firstAttempt": false,
     "recovered": false
   },
+  "regradedAt": "2026-12-07T12:57:53.306Z",
   "turns": {
     "llm": [
       "llm/recording.json#0",
@@ -71,8 +72,8 @@
   "files": [
     {
       "path": "backend.cassette.json",
-      "sha256": "1432904e7b64cc216045997735e871286217660cc34090dc6250cb1a974d53f6",
-      "bytes": 65773
+      "sha256": "c1aa65a4520967ae19cd0703cfbf38754cd593e8972b1753d05e9157342e0116",
+      "bytes": 65745
     },
     {
       "path": "dashboard.cassette.json",
@@ -91,8 +92,8 @@
     },
     {
       "path": "verdict.json",
-      "sha256": "a92286ed2435940839c8c7e87eda37331cf6a73d121ded82e6a28441791e6224",
-      "bytes": 1898
+      "sha256": "64d25abff5e039927451db01182e46ae44e9f307801dcf8fcfe5ffb63f832c91",
+      "bytes": 1885
     }
   ]
 }
