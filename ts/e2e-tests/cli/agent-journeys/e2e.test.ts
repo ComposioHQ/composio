@@ -8,10 +8,17 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { LLMock } from '@copilotkit/aimock';
 import { summarize, worldHash } from '@e2e-tests/cli-fake-backend';
 import { startCliRig } from '@e2e-tests/cli-fake-backend/rig';
+import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
+import * as BunPath from '@effect/platform-bun/BunPath';
+import { Effect, FileSystem, Layer, Path } from 'effect';
 import { join } from 'node:path';
+import {
+  replayProblems,
+  type ReplayReport,
+  startReplay,
+} from '../../first-task/src/llm/aimock';
 import { adapterFor } from './src/adapters';
 import { HAND_AUTHORED, listFixtures } from './src/fixtures';
 import { JOURNEYS, type JourneyRun } from './src/journeys';
@@ -23,6 +30,7 @@ const JOURNEY_TIMEOUT_MS = 1_200_000;
 process.env.AIMOCK_STRICT_TURN_INDEX = '1';
 
 const fixtures = listFixtures();
+const platform = Layer.mergeAll(BunFileSystem.layer, BunPath.layer);
 
 /**
  * How long the idle rig is left alone. Only a request sent on its own within
@@ -90,14 +98,32 @@ for (const journey of JOURNEYS) {
       const origin = fixture.model === HAND_AUTHORED ? 'hand-authored' : 'recorded';
 
       describe(`${fixture.provider} ${fixture.model} (${origin})`, () => {
-        let mock: LLMock;
+        let report: ReplayReport;
         let run: JourneyRun;
 
         beforeAll(async () => {
-          mock = new LLMock({ port: 0, strict: true, logLevel: 'silent' });
-          mock.loadFixtureFile(fixture.path);
-          const baseURL = await mock.start();
-          run = await runJourney(journey, adapterFor(fixture.provider, fixture.model, baseURL));
+          const outcome = await Effect.runPromise(
+            Effect.gen(function* () {
+              const fs = yield* FileSystem.FileSystem;
+              const path = yield* Path.Path;
+              const fixturesDir = yield* fs.makeTempDirectoryScoped({
+                prefix: 'agent-journeys-replay-',
+              });
+              yield* fs.writeFileString(
+                path.join(fixturesDir, path.basename(fixture.path)),
+                yield* fs.readFileString(fixture.path)
+              );
+              const replay = yield* startReplay({ fixturesDir });
+              const journeyRun = yield* Effect.tryPromise({
+                try: () =>
+                  runJourney(journey, adapterFor(fixture.provider, fixture.model, replay.url)),
+                catch: cause => new Error(`Journey ${journey.id} failed during replay`, { cause }),
+              });
+              return { run: journeyRun, report: yield* replay.report };
+            }).pipe(Effect.scoped, Effect.provide(platform))
+          );
+          run = outcome.run;
+          report = outcome.report;
           const attempts = startingWorlds.get(journey.id) ?? [];
           attempts.push({
             fixture: `${fixture.provider} ${fixture.model}`,
@@ -107,24 +133,18 @@ for (const journey of JOURNEYS) {
         }, JOURNEY_TIMEOUT_MS);
 
         afterAll(async () => {
-          // The container and the servers go away even when the log cannot be written.
+          // The container goes away even when the log cannot be written.
           try {
             await run?.rig.journey.writeDebugLog(
               join(import.meta.dir, `DEBUG.${journey.id}.${fixture.provider}.${fixture.model}.log`)
             );
           } finally {
             await run?.rig.stop();
-            await mock?.stop();
           }
         });
 
         it('replays every recorded turn, and nothing else', () => {
-          const requests = mock.getRequests();
-          expect(requests.map(request => request.response.status)).toEqual(requests.map(() => 200));
-          // Each fixture answered exactly one request: none skipped, none reused.
-          const served = requests.map(request => request.response.fixture);
-          expect(new Set(served).size).toBe(served.length);
-          expect(served).toHaveLength(mock.getFixtures().length);
+          expect(replayProblems(report)).toEqual([]);
         });
 
         it('ran at least one command, and every command reached the container', () => {
