@@ -24,20 +24,37 @@ export function findIgnoredChangesetReleases(changesetStatus, ignoredPackages) {
 }
 
 /**
- * A CLI note must target only the CLI, so SDK releases can leave it pending, and its file must
- * start with `cli-`, so SDK canary path filters can skip it.
+ * A CLI note must target only the CLI, so SDK releases can leave it pending. The `cli-` file
+ * prefix is reserved for CLI notes, because the SDK canary's path filter skips those files.
  */
 export function invalidCliChangesets(changesets) {
   return changesets.flatMap(note => {
     const names = (note.releases ?? []).map(release => release.name);
-    if (!names.includes(CLI_PACKAGE)) return [];
-    if (names.some(name => name !== CLI_PACKAGE))
+    const targetsCli = names.includes(CLI_PACKAGE);
+    const named = note.id.startsWith(CLI_CHANGESET_PREFIX);
+    if (targetsCli && names.some(name => name !== CLI_PACKAGE))
       return [`- ${note.id}: split it into an SDK changeset and a CLI changeset`];
-    if (!note.id.startsWith(CLI_CHANGESET_PREFIX))
+    if (targetsCli && !named)
       return [`- ${note.id}: rename it to .changeset/${CLI_CHANGESET_PREFIX}${note.id}.md`];
+    if (!targetsCli && named)
+      return [
+        `- ${note.id}: the ${CLI_CHANGESET_PREFIX} prefix is reserved for ${CLI_PACKAGE} notes; rename it`,
+      ];
     return [];
   });
 }
+
+/**
+ * The note a change under `pkg` needs: its own for a published package, and the CLI's for the CLI
+ * and the private workspace packages compiled into its binary.
+ */
+const releaseNoteTarget = pkg =>
+  !pkg.private ? pkg.name : pkg.name === CLI_PACKAGE || pkg.bundledInCli ? CLI_PACKAGE : undefined;
+
+/** Source the published artifact contains. The CLI also ships its skill files as written. */
+const isShippedSource = (pkg, path) =>
+  /\.(?:ts|tsx|js|mjs|json)$/.test(path) ||
+  (pkg.name === CLI_PACKAGE && path.startsWith(`${pkg.directory}/skills-src/`));
 
 export function missingReleaseNotes(changedPaths, changesets, packages, exemption = '') {
   if (/<!--\s*sdk-release-note-exempt:\s*(.{20,}?)\s*-->/s.test(exemption)) return [];
@@ -56,12 +73,9 @@ export function missingReleaseNotes(changedPaths, changesets, packages, exemptio
     )
       required.add('@composio/python-sdk');
     for (const pkg of packages) {
-      if (
-        (!pkg.private || pkg.name === CLI_PACKAGE) &&
-        path.startsWith(`${pkg.directory}/`) &&
-        /\.(?:ts|tsx|js|mjs|json)$/.test(path)
-      )
-        required.add(pkg.name);
+      const target = releaseNoteTarget(pkg);
+      if (target && path.startsWith(`${pkg.directory}/`) && isShippedSource(pkg, path))
+        required.add(target);
     }
   }
   const covered = new Set(
@@ -95,12 +109,19 @@ export async function validateChangesets(
       .trim()
       .split('\n');
     const { packages } = await getPackages(cwd);
+    const cli = packages.find(pkg => pkg.packageJson.name === CLI_PACKAGE)?.packageJson;
+    const cliWorkspaceDependencies = new Set(
+      Object.entries({ ...cli?.dependencies, ...cli?.devDependencies })
+        .filter(([, range]) => String(range).startsWith('workspace:'))
+        .map(([name]) => name)
+    );
     const missing = missingReleaseNotes(
       paths,
       changesets,
       packages.map(pkg => ({
         name: pkg.packageJson.name,
         private: pkg.packageJson.private,
+        bundledInCli: cliWorkspaceDependencies.has(pkg.packageJson.name),
         directory: pkg.dir.slice(cwd.length + 1),
       })),
       process.env.SDK_RELEASE_PR_BODY ?? ''

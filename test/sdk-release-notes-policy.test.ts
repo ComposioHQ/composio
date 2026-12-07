@@ -18,7 +18,13 @@ describe('SDK fragment policy', () => {
   const packages = [
     { name: '@composio/core', directory: 'ts/packages/core', private: false },
     { name: '@composio/cli', directory: 'ts/packages/cli', private: true },
-    { name: '@composio/cli-keyring', directory: 'ts/packages/cli-keyring', private: true },
+    {
+      name: '@composio/cli-keyring',
+      directory: 'ts/packages/cli-keyring',
+      private: true,
+      bundledInCli: true,
+    },
+    { name: 'private-example', directory: 'ts/examples/private', private: true },
   ];
   test('the workflow runs the merge checkout with both event SHAs', () => {
     const workflow = z
@@ -174,23 +180,41 @@ describe('SDK fragment policy', () => {
     ).toEqual([]);
     expect(
       missingReleaseNotes(
-        ['ts/packages/cli/test/src/index.test.ts', 'ts/packages/cli-keyring/src/index.ts'],
+        [
+          'ts/packages/cli/test/src/index.test.ts',
+          'ts/packages/cli/docs/adr/0001-decision.md',
+          'ts/examples/private/src/index.ts',
+        ],
         [],
         packages
       )
     ).toEqual([]);
   });
-  test('a CLI note targets only the CLI and is named cli-*', () => {
+  test('shipped skill files and private packages compiled into the CLI need a CLI note', () => {
+    expect(
+      missingReleaseNotes(
+        ['ts/packages/cli/skills-src/composio-cli/assets/agents/openai.yaml'],
+        [],
+        packages
+      )
+    ).toEqual(['@composio/cli']);
+    expect(missingReleaseNotes(['ts/packages/cli-keyring/src/index.ts'], [], packages)).toEqual([
+      '@composio/cli',
+    ]);
+  });
+  test('a CLI note targets only the CLI, and only CLI notes are named cli-*', () => {
     expect(
       invalidCliChangesets([
         { id: 'cli-fix', releases: [{ name: '@composio/cli' }] },
         { id: 'core-fix', releases: [{ name: '@composio/core' }] },
         { id: 'quick-snakes', releases: [{ name: '@composio/cli' }] },
         { id: 'cli-mixed', releases: [{ name: '@composio/cli' }, { name: '@composio/core' }] },
+        { id: 'cli-core-fix', releases: [{ name: '@composio/core' }] },
       ])
     ).toEqual([
       '- quick-snakes: rename it to .changeset/cli-quick-snakes.md',
       '- cli-mixed: split it into an SDK changeset and a CLI changeset',
+      '- cli-core-fix: the cli- prefix is reserved for @composio/cli notes; rename it',
     ]);
   });
   test('tests and a meaningful explicit exemption do not require SDK fragments', () => {

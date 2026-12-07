@@ -1,7 +1,7 @@
 export function missingReleaseNotes(
   changedPaths: string[],
   changesets: { id?: string; releases: { name: string; type: string }[] }[],
-  packages: { name: string; directory: string; private?: boolean }[],
+  packages: { name: string; directory: string; private?: boolean; bundledInCli?: boolean }[],
   exemption?: string
 ): string[];
 export const CLI_PACKAGE: '@composio/cli';

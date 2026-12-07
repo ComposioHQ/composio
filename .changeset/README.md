@@ -9,7 +9,9 @@ The private Python marker is versioned by Changesets and never published to npm.
 ## CLI notes
 
 The CLI ships as GitHub Release binaries, not through SDK releases. A CLI note targets
-only `@composio/cli`, and its file name starts with `cli-`:
+only `@composio/cli`, and its file name starts with `cli-` (a prefix reserved for CLI notes).
+Changes to the private workspace packages compiled into the binary, such as
+`@composio/cli-keyring`, need a CLI note too:
 
 ```md
 ---
