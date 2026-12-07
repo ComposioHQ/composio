@@ -49,6 +49,9 @@ const createMockClient = () => ({
     create: vi.fn(),
     list: vi.fn(),
   },
+  link: {
+    create: vi.fn(),
+  },
 });
 
 // Mock response data
@@ -434,7 +437,7 @@ describe('Toolkits', () => {
       ],
     };
 
-    it('should create auth config and initiate connection when no auth config exists', async () => {
+    it('should create auth config and start a link connection when no auth config exists', async () => {
       // Mock toolkit retrieval
       mockClient.toolkits.retrieve.mockResolvedValueOnce(mockToolkitResponse);
 
@@ -473,17 +476,11 @@ describe('Toolkits', () => {
         total_pages: 1,
       });
 
-      // Mock connection initiation
-      mockClient.connectedAccounts.create.mockResolvedValueOnce({
-        id: 'conn_123',
-        connectionData: {
-          type: 'OAUTH2',
-          val: {
-            status: 'INITIALIZING',
-            redirectUrl: 'https://auth.example.com/connect',
-            authScheme: 'OAUTH2',
-          },
-        },
+      mockClient.link.create.mockResolvedValueOnce({
+        link_token: 'lt_123',
+        redirect_url: 'https://auth.example.com/connect',
+        expires_at: '2026-12-05T00:10:00Z',
+        connected_account_id: 'conn_123',
       });
 
       const connectionRequest = await toolkits.authorize(userId, toolkitSlug);
@@ -510,24 +507,21 @@ describe('Toolkits', () => {
         },
         undefined
       );
-      expect(mockClient.connectedAccounts.create).toHaveBeenCalledWith(
+      expect(mockClient.link.create).toHaveBeenCalledWith(
         {
-          auth_config: {
-            id: 'auth_config_123',
-          },
-          connection: {
-            user_id: userId,
-          },
+          auth_config_id: 'auth_config_123',
+          user_id: userId,
         },
         undefined
       );
+      expect(mockClient.connectedAccounts.create).not.toHaveBeenCalled();
       expect(connectionRequest).toHaveProperty('id', 'conn_123');
       expect(connectionRequest).toHaveProperty('waitForConnection');
       expect(typeof connectionRequest.waitForConnection).toBe('function');
       expect(connectionRequest.redirectUrl).toBe('https://auth.example.com/connect');
     });
 
-    it('should use existing auth config to initiate connection', async () => {
+    it('should use existing auth config to start a link connection', async () => {
       // Mock toolkit retrieval
       mockClient.toolkits.retrieve.mockResolvedValueOnce(mockToolkitResponse);
 
@@ -560,16 +554,11 @@ describe('Toolkits', () => {
         total_pages: 1,
       });
 
-      // Mock connection initiation
-      mockClient.connectedAccounts.create.mockResolvedValueOnce({
-        id: 'conn_123',
-        connectionData: {
-          val: {
-            status: 'INITIALIZING',
-            redirectUrl: 'https://auth.example.com/connect',
-            authScheme: 'OAUTH2',
-          },
-        },
+      mockClient.link.create.mockResolvedValueOnce({
+        link_token: 'lt_123',
+        redirect_url: 'https://auth.example.com/connect',
+        expires_at: '2026-12-05T00:10:00Z',
+        connected_account_id: 'conn_123',
       });
 
       const connectionRequest = await toolkits.authorize(userId, toolkitSlug);
@@ -583,17 +572,14 @@ describe('Toolkits', () => {
         undefined
       );
       expect(mockClient.authConfigs.create).not.toHaveBeenCalled();
-      expect(mockClient.connectedAccounts.create).toHaveBeenCalledWith(
+      expect(mockClient.link.create).toHaveBeenCalledWith(
         {
-          auth_config: {
-            id: 'existing_auth_123',
-          },
-          connection: {
-            user_id: userId,
-          },
+          auth_config_id: 'existing_auth_123',
+          user_id: userId,
         },
         undefined
       );
+      expect(mockClient.connectedAccounts.create).not.toHaveBeenCalled();
       expect(connectionRequest).toHaveProperty('id', 'conn_123');
       expect(connectionRequest).toHaveProperty('waitForConnection');
       expect(typeof connectionRequest.waitForConnection).toBe('function');
