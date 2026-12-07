@@ -5,8 +5,8 @@
  * turn. So a Codex turn yields a single `model` event carrying the turn's whole usage; its
  * `toolCalls` list every command of the turn.
  */
-import { Schema } from 'effect';
-import type { TraceEvent } from '../domain';
+import { Option, Schema } from 'effect';
+import type { TokenUsage, TraceEvent } from '../domain';
 import {
   decodeLines,
   finalEvent,
@@ -92,6 +92,20 @@ export const unwrapShell = (command: string): string => {
 };
 
 const LOGIN = /401|unauthorized|not logged in|codex login|sign in|api key/i;
+
+/**
+ * The usage one completed turn reports: Codex sends it once, at the end of the turn, and only
+ * as a whole. Both counts are needed, as for the trace: a half-reported usage is no usage.
+ */
+export const codexUsageOnLine = (line: string): TokenUsage | null => {
+  if (!line.trimStart().startsWith('{')) return null;
+  const decoded = Schema.decodeUnknownOption(CodexLine)(line);
+  if (Option.isNone(decoded) || decoded.value.type !== 'turn.completed') return null;
+  const { input_tokens: input, output_tokens: output } = decoded.value.usage ?? {};
+  return input === undefined || output === undefined
+    ? null
+    : { inputTokens: input, outputTokens: output };
+};
 
 export const parseCodexStream = (lines: ReadonlyArray<string>, turn: number): ParsedTurn => {
   const { events: stream, unread } = decodeLines(CodexLine, lines);

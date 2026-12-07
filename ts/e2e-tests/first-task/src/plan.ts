@@ -12,7 +12,8 @@ import {
   type ModelConfig,
   type Provider,
 } from './config';
-import { rowIdOf, type BlockReason, type Row, type Surface } from './domain';
+import { rowIdOf, type BlockReason, type Row, type Surface, type TokenUsage } from './domain';
+import { costOf, money } from './model/pricing';
 
 /**
  * What the planner needs to know about a case. A `JourneyCase` satisfies it once
@@ -123,9 +124,16 @@ const trialOfRowId = (rowId: string): number | null => {
   return match?.[1] === undefined ? null : Number(match[1]);
 };
 
-/** The command that reruns exactly one row, from the package directory. */
+/**
+ * The command that reruns exactly one row. It is meant to be pasted, so it names the package
+ * directory, and a mode that spends money says so before it is run.
+ */
 export const rerunCommand = (rowId: string, mode: Row['mode']): string =>
-  'bun run src/bin.ts run --row ' + rowId + ' --mode ' + mode;
+  'cd ts/e2e-tests/first-task && bun run src/bin.ts run --row ' +
+  rowId +
+  ' --mode ' +
+  mode +
+  (mode === 'replay' ? '' : '  # spends money');
 
 const blockOf = (model: ModelConfig): BlockInfo | null => {
   if (model.catalogId !== null) return null;
@@ -607,6 +615,15 @@ export interface CostEstimate {
     readonly withinBatchBudget: boolean;
     readonly maxCellCost: number;
     readonly cellsOverCellBudget: ReadonlyArray<string>;
+    /** The examples job's own ceiling: it defaults to `maxBatchCost`. */
+    readonly examplesCeiling: number;
+    /** This batch's estimate plus the examples job's ceiling. */
+    readonly cycleEstimate: number;
+    /** What the jobs of a cycle may spend in total: three ceilings of `maxBatchCost`. */
+    readonly cycleCeiling: number;
+    readonly maxCycleCost: number;
+    /** False when the cycle's estimate, or its ceilings, pass `maxCycleCost`. */
+    readonly withinCycleBudget: boolean;
   };
   readonly notes: ReadonlyArray<string>;
 }
@@ -617,8 +634,6 @@ export interface EstimateOptions {
   /** Trial counts to project. Defaults to 1, 3, 5 and 10. */
   readonly projectTrials?: ReadonlyArray<number>;
 }
-
-const perMillion = (tokens: number, price: number): number => (tokens / 1_000_000) * price;
 
 /**
  * Tokens of one cell. The transcript grows with every call, so call `i` (from 0) sends
@@ -638,6 +653,16 @@ export const cellTokens = (
     outputTokens: modelCalls * assumptions.outputTokensPerCall,
   };
 };
+
+/**
+ * The jobs one live cycle consists of, each with its own `maxBatchCost` ceiling: the SDK
+ * batch, the host batch, and the published examples. `budget.maxCycleCost` bounds the three.
+ */
+const JOBS_PER_CYCLE = 3;
+
+/** A cost from the one rule in `model/pricing`, as a plain figure; 0 when the model is unpriced. */
+const costAmount = (usage: TokenUsage, model: ModelConfig): number =>
+  costOf(usage, model).amount ?? 0;
 
 /**
  * What the planned cells are expected to cost before any of them runs: tokens per cell
@@ -665,15 +690,19 @@ export const estimateCost = (
     const userTurns = cell.case.userTurns ?? assumptions.userTurns;
     // A cell with no model produces no answer to judge.
     const judgeOfCell =
-      cell.blocked !== null || cell.model === null || judgeModel?.price == null
+      cell.blocked !== null ||
+      cell.model === null ||
+      judgeModel === undefined ||
+      judgeModel.price == null
         ? 0
-        : perMillion(
-            userTurns * assumptions.judge.callsPerTurn * assumptions.judge.inputTokensPerCall,
-            judgeModel.price.input
-          ) +
-          perMillion(
-            userTurns * assumptions.judge.callsPerTurn * assumptions.judge.outputTokensPerCall,
-            judgeModel.price.output
+        : costAmount(
+            {
+              inputTokens:
+                userTurns * assumptions.judge.callsPerTurn * assumptions.judge.inputTokensPerCall,
+              outputTokens:
+                userTurns * assumptions.judge.callsPerTurn * assumptions.judge.outputTokensPerCall,
+            },
+            judgeModel
           );
     if (cell.model === null) {
       withoutModel += 1;
@@ -696,9 +725,10 @@ export const estimateCost = (
       cell.surface.kind === 'host' ? assumptions.host : assumptions.sdk,
       userTurns
     );
-    const cost =
-      perMillion(tokens.inputTokens, cell.model.price.input) +
-      perMillion(tokens.outputTokens, cell.model.price.output);
+    const cost = costAmount(
+      { inputTokens: tokens.inputTokens, outputTokens: tokens.outputTokens },
+      cell.model
+    );
     cells.push({
       rowId: cell.rowId,
       provider: cell.model.provider,
@@ -784,16 +814,87 @@ export const estimateCost = (
       cellsOverCellBudget: cells
         .filter(cell => cell.cost > config.budget.maxCellCost)
         .map(cell => cell.rowId),
+      examplesCeiling: config.budget.maxBatchCost,
+      cycleEstimate: total + config.budget.maxBatchCost,
+      cycleCeiling: JOBS_PER_CYCLE * config.budget.maxBatchCost,
+      maxCycleCost: config.budget.maxCycleCost,
+      withinCycleBudget:
+        total + config.budget.maxBatchCost <= config.budget.maxCycleCost &&
+        JOBS_PER_CYCLE * config.budget.maxBatchCost <= config.budget.maxCycleCost,
     },
     notes,
   };
 };
 
-const money = (currency: string, amount: number): string => currency + ' ' + amount.toFixed(4);
+/** Why a cycle is over its budget, or nothing when it is not. */
+export const cycleProblems = (estimate: CostEstimate): ReadonlyArray<string> => {
+  const { currency, budget } = estimate;
+  const problems: Array<string> = [];
+  if (budget.cycleEstimate > budget.maxCycleCost) {
+    problems.push(
+      'the cycle is estimated at ' +
+        money(currency, budget.cycleEstimate) +
+        ', over budget.maxCycleCost (' +
+        money(currency, budget.maxCycleCost) +
+        ')'
+    );
+  }
+  if (budget.cycleCeiling > budget.maxCycleCost) {
+    problems.push(
+      'the ceilings of the cycle add up to ' +
+        money(currency, budget.cycleCeiling) +
+        ', over budget.maxCycleCost (' +
+        money(currency, budget.maxCycleCost) +
+        ')'
+    );
+  }
+  return problems;
+};
+
+/** One planned cell as a text line: its status, the row ID a rerun needs, and its cost. */
+const cellLine = (
+  cell: PlannedCell,
+  currency: string,
+  priced: ReadonlyMap<string, number>,
+  unpriced: ReadonlySet<string>
+): string => {
+  const status =
+    cell.model === null
+      ? 'no-model'
+      : cell.blocked === null
+        ? 'ok'
+        : 'blocked:' + cell.blocked.reason;
+  const amount = priced.get(cell.rowId);
+  const cost =
+    amount !== undefined ? money(currency, amount) : unpriced.has(cell.rowId) ? 'unpriced' : '-';
+  return '    ' + status.padEnd(8) + ' ' + cell.rowId + '  ' + cost;
+};
+
+/**
+ * The planned cells, one line each, grouped by surface so 244 rows stay readable. Grouping
+ * keeps the plan's own order inside a surface, and the surfaces take the order they first
+ * appear in, which is the order the planner and `--json` use.
+ */
+const renderCells = (plan: Plan, estimate: CostEstimate): ReadonlyArray<string> => {
+  const priced = new Map(estimate.cells.map(cell => [cell.rowId, cell.cost]));
+  const unpriced = new Set(estimate.unpriced.map(cell => cell.rowId));
+  const groups = new Map<string, Array<string>>();
+  for (const cell of plan.cells) {
+    const key = surfaceKey(cell.surface);
+    const lines = groups.get(key) ?? [];
+    lines.push(cellLine(cell, estimate.currency, priced, unpriced));
+    groups.set(key, lines);
+  }
+  return [
+    'Cells, by surface (status rowId cost):',
+    ...[...groups].flatMap(([key, lines]) => ['  ' + key + ' (' + lines.length + ')', ...lines]),
+  ];
+};
 
 /** The estimate as the text `first-task plan` prints. */
 export const renderCostEstimate = (plan: Plan, estimate: CostEstimate): string => {
   const { currency } = estimate;
+  const { budget } = estimate;
   const lines = [
     'Planned cells: ' +
       plan.totals.cells +
@@ -833,9 +934,21 @@ export const renderCostEstimate = (plan: Plan, estimate: CostEstimate): string =
     '  total: ' +
       money(currency, estimate.total) +
       ' of a ' +
-      money(currency, estimate.budget.maxBatchCost) +
+      money(currency, budget.maxBatchCost) +
       ' batch budget' +
-      (estimate.budget.withinBatchBudget ? '' : ' (OVER BUDGET)'),
+      (budget.withinBatchBudget ? '' : ' (OVER BUDGET)'),
+    '  cycle: ' +
+      money(currency, budget.cycleEstimate) +
+      ' estimated for this batch plus a full examples job, and ' +
+      money(currency, budget.cycleCeiling) +
+      ' of job ceilings (' +
+      JOBS_PER_CYCLE +
+      ' x ' +
+      money(currency, budget.maxBatchCost) +
+      '), of a ' +
+      money(currency, budget.maxCycleCost) +
+      ' cycle budget (budget.maxCycleCost)' +
+      (budget.withinCycleBudget ? '' : ' (OVER CYCLE BUDGET)'),
     '',
     'Cells without a model: ' +
       estimate.withoutModel +
@@ -850,8 +963,48 @@ export const renderCostEstimate = (plan: Plan, estimate: CostEstimate): string =
       estimate.atTrials
         .map(entry => entry.trials + ' -> ' + money(currency, entry.total))
         .join(', '),
+    '',
+    ...renderCells(plan, estimate),
     ...estimate.notes.map(note => 'Note: ' + note),
     ...plan.diagnostics.map(diagnostic => 'Diagnostic: ' + diagnostic),
   ];
   return lines.join('\n');
+};
+
+/** The reason a host cell is blocked when the invocation did not opt into host cells. */
+export const HOST_CELLS_REASON = 'host-cells-not-enabled' as const;
+
+const hostCellsBlocked = (cell: PlannedCell): BlockInfo => ({
+  reason: HOST_CELLS_REASON,
+  detail:
+    'a host cell starts a real coding agent with a shell and a network on this machine, ' +
+    'so this invocation has to opt in: pass --allow-host-cells',
+  evidence: rerunCommand(cell.rowId, 'live') + ' --allow-host-cells',
+});
+
+/**
+ * Whether a `run` leaves its host cells out: only a live or record run can start an agent, and
+ * only an invocation that passed `--allow-host-cells` may. A replay starts none, so it is never
+ * gated on this.
+ */
+export const blocksHostCells = (mode: Row['mode'], allowHostCells: boolean): boolean =>
+  mode !== 'replay' && !allowHostCells;
+
+/**
+ * Blocks every host cell of a plan. `plan` and `plan --json` are read-only and keep counting
+ * host cells; a command that would start one (a live or record `run`, a `preflight` that
+ * installs a host) applies this first, so no host runs unless the caller named it.
+ */
+export const gateHostCells = (plan: Plan): Plan => {
+  const cells = plan.cells.map(cell =>
+    cell.surface.kind !== 'host' || cell.blocked !== null
+      ? cell
+      : { ...cell, blocked: hostCellsBlocked(cell) }
+  );
+  const blocked = cells.filter(cell => cell.blocked !== null).length;
+  return {
+    ...plan,
+    cells,
+    totals: { ...plan.totals, blocked, runnable: cells.length - blocked },
+  };
 };

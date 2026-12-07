@@ -240,12 +240,41 @@ const scrubJson = (value: unknown, literals: ReadonlyArray<string>, key?: string
   return value;
 };
 
+/**
+ * A body the recorder could not read as text is kept base64-encoded, and that is exactly the
+ * form no value comparison can check. Decode it when it is UTF-8, scrub what it says, and
+ * encode it again; when it is not UTF-8, scrub the base64 text itself, which still catches a
+ * credential whose whole base64 form stands in it.
+ */
+const scrubBase64Body = (
+  base64: string,
+  literals: ReadonlyArray<string>,
+  sanitize?: BodySanitizer
+): CassetteBody => {
+  let text: string | null = null;
+  try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(
+      new Uint8Array(Buffer.from(base64, 'base64'))
+    );
+  } catch {
+    text = null;
+  }
+  if (text === null) {
+    const scrubbed = scrubSecrets(base64, literals);
+    return { base64: sanitize === undefined ? scrubbed : sanitize.text(scrubbed) };
+  }
+  const scrubbed = scrubSecrets(text, literals);
+  const safe = sanitize === undefined ? scrubbed : sanitize.text(scrubbed);
+  return { base64: Buffer.from(safe, 'utf8').toString('base64') };
+};
+
 const scrubBody = (
   body: CassetteBody | null,
   literals: ReadonlyArray<string>,
   sanitize?: BodySanitizer
 ): CassetteBody | null => {
-  if (body === null || 'base64' in body) return body;
+  if (body === null) return null;
+  if ('base64' in body) return scrubBase64Body(body.base64, literals, sanitize);
   if ('json' in body) {
     const scrubbed = scrubJson(body.json, literals);
     // A cassette is written with sorted keys. The body is sorted here already, so the one a

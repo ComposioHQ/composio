@@ -5,6 +5,7 @@
  */
 import type { CaseVerdict } from '../case';
 import type { Row } from '../domain';
+import { clip } from '../graders/text';
 import type { HostBlock } from '../hosts/blocked';
 import type { ConditionState } from '../hosts/condition';
 import { publishedInstallCommand } from '../hosts/home';
@@ -12,8 +13,8 @@ import type { BlockInfo, PlannedCell } from '../plan';
 import { notRunRow, type RowContext } from '../rows';
 import type { HostRun } from '../services';
 
-const clip = (text: string, limit = 600): string =>
-  text.length > limit ? `${text.slice(0, limit)}…` : text;
+/** How much of a block's evidence a row quotes, in characters. */
+const EVIDENCE_LIMIT = 600;
 
 /** What a row says where the host exposes no figure: never a zero. */
 export const NOT_REPORTED = 'not reported by host';
@@ -52,7 +53,8 @@ export const setupFailedRow = (params: {
             evidence: clip(
               [block.observed, block.evidence]
                 .filter(part => part !== undefined && part !== '')
-                .join(' | ')
+                .join(' | '),
+              EVIDENCE_LIMIT
             ),
           },
         ],
@@ -83,7 +85,7 @@ export const conditionBlockOf = (state: ConditionState): BlockInfo | null =>
     : {
         reason: 'condition-not-established',
         detail: state.detail,
-        evidence: clip(state.evidence),
+        evidence: clip(state.evidence, EVIDENCE_LIMIT),
       };
 
 /**

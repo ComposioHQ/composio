@@ -11,6 +11,7 @@ import { Effect } from 'effect';
 import type { CaseVerdict } from '../case';
 import type { Check, Trace } from '../domain';
 import { SHELL, composioInvocations } from '../hosts/trace';
+import { clip } from './text';
 
 type ToolEvent = Extract<Trace['events'][number], { readonly type: 'tool' }>;
 
@@ -26,9 +27,6 @@ const WEB_TOOL = /web|fetch|browse/i;
 
 /** A shell command that reads the web itself instead of going through `composio`. */
 const SHELL_WEB = /\b(?:curl|wget|http|https|lynx|w3m)\b[^|;&]*https?:\/\//i;
-
-const clip = (text: string, limit = 160): string =>
-  text.length > limit ? `${text.slice(0, limit)}…` : text;
 
 const commandOf = (event: ToolEvent): string =>
   typeof event.arguments.command === 'string' ? event.arguments.command : '';

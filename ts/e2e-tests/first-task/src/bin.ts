@@ -8,13 +8,14 @@
  *   report --batch <dir>              matrix.md next to a batch's rows.jsonl
  *   report --merge <dir,dir,...>      one matrix.md from the latest row per row ID of several batches
  *   regrade --batch <dir>             grade a batch's stored traces again, offline, and accept the result
- *   examples check|update|run         the published-examples inventory
  *   findings                          the Search Problem Map, status from the checks that decide it
  *   defects                           failed rows as reproducible bugs, most urgent first
  *   cli-direct                        the Composio CLI driven directly, with no host
  *
  * Results go to stdout and progress to stderr. A command that finds failures exits non-zero.
  */
+import { realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import * as BunRuntime from '@effect/platform-bun/BunRuntime';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import {
@@ -33,21 +34,25 @@ import { Command, Flag } from 'effect/cli';
 import { firstTaskConfig } from './config';
 import type { Row } from './domain';
 import { EndpointsLive, LiveHttpClient } from './endpoints';
-import { examplesCheck, examplesRun, examplesUpdate, ExamplesLive } from './examples/cli';
-import { baseEnv, runCommand } from './examples/process';
+import { baseEnv, run as runCommand } from './process';
 import { fixturesRoot } from './fixtures/bundle';
 import { restsOnReference, stampReference } from './fixtures/reference';
 import { createLayout, installCli, packageRoot } from './hosts/home';
 import { runCliDirect } from './hosts/cli-direct';
 import {
+  blocksHostCells,
+  cycleProblems,
   describeCases,
   estimateCost,
+  gateHostCells,
+  HOST_CELLS_REASON,
   observationCaseIds,
   planMatrix,
   renderCostEstimate,
   type PlanFilters,
   type PlannedCell,
 } from './plan';
+import { priceAgeProblems } from './model/pricing';
 import {
   checkRepo,
   failedChecks,
@@ -81,6 +86,9 @@ const ROWS_FILE = 'rows.jsonl';
 const REPORT_FILE = 'matrix.md';
 const RESULTS_DIR = 'results';
 const MERGED_DIR = 'merged';
+const DAY_MS = 86_400_000;
+/** A cache entry nobody has touched for this long is reclaimed by `cache prune`. */
+const DEFAULT_PRUNE_AGE_DAYS = 14;
 
 /** A failed row of an observation-only case: it is reported apart and fails nothing. */
 const isObservation = (row: Row): boolean =>
@@ -204,6 +212,24 @@ const preflight = Command.make(
       Flag.withDescription('Do not install or examine the CLI hosts'),
       Flag.withDefault(false)
     ),
+    skipModels: Flag.Boolean('skip-models').pipe(
+      Flag.withDescription(
+        'Report the provider credentials without sending one paid probe per model; a batch probes the models of its own cells'
+      ),
+      Flag.withDefault(false)
+    ),
+    summaryOut: Flag.String('summary-out').pipe(
+      Flag.withDescription(
+        'Also write the batch summary JSON to this file, so a caller need not parse stdout'
+      ),
+      Flag.optional
+    ),
+    allowHostCells: Flag.Boolean('allow-host-cells').pipe(
+      Flag.withDescription(
+        'Install and examine the CLI hosts. A host cell starts a real coding agent with a shell, so examining one is opted into per invocation'
+      ),
+      Flag.withDefault(false)
+    ),
   },
   Effect.fn(function* (flags) {
     const path = yield* Path.Path;
@@ -212,6 +238,22 @@ const preflight = Command.make(
       flags.batch,
       () => `${startedAt.replace(/[:.]/g, '-')}-preflight`
     );
+    const stale = priceAgeProblems(firstTaskConfig, new Date(startedAt));
+    if (stale.length > 0) {
+      for (const line of stale) yield* Console.error(`stale price: ${line}`);
+      yield* Console.error(
+        'preflight refused: an estimate read from this table decides whether a batch is within its ceiling'
+      );
+      return yield* exitWith(1);
+    }
+    // The host check installs a coding agent and reads its version, so it is opted into per
+    // invocation like a host cell is. --skip-hosts is the explicit opt-out.
+    if (!flags.skipHosts && !flags.allowHostCells) {
+      yield* Console.error(
+        'preflight would install and examine the CLI hosts, which this invocation has not allowed: pass --allow-host-cells, or --skip-hosts to leave the hosts out'
+      );
+      return yield* exitWith(2);
+    }
     yield* Console.error(`preflight against ${firstTaskConfig.environment.composioBaseUrl} ...`);
     const all: ReadonlyArray<CheckId> = [
       'repo',
@@ -224,10 +266,11 @@ const preflight = Command.make(
       'cliRelease',
       'hosts',
     ];
+    const checks = all.filter(
+      id => !(flags.skipHosts && id === 'hosts') && !(flags.skipModels && id === 'models')
+    );
     const report = yield* runPreflight(
-      flags.skipHosts
-        ? { checks: all.filter(id => id !== 'hosts'), allowMise: true }
-        : { allowMise: true }
+      checks.length === all.length ? { allowMise: true } : { checks, allowMise: true }
     ).pipe(Effect.provide(liveLayer));
     const file = yield* writePreflight(path.join(yield* resultsRoot, batchId), report);
     yield* Console.error(renderPreflight(report));
@@ -250,12 +293,17 @@ const plan = Command.make(
     const { plan: planned, diagnostics } = planOf(flags);
     const estimate = estimateCost(planned);
     for (const line of diagnostics) yield* Console.error(`note: ${line}`);
+    // A price is what turns tokens into the figure the ceiling is compared with, so a table
+    // the config has outlived is a configuration problem and not a footnote on the total.
+    const stale = priceAgeProblems(firstTaskConfig, new Date(yield* Clock.currentTimeMillis));
+    for (const line of stale) yield* Console.error(`stale price: ${line}`);
     yield* flags.json
       ? json({
           totals: planned.totals,
           trials: planned.trials,
           diagnostics,
           estimate,
+          priceProblems: stale,
           cells: planned.cells.map(cell => ({
             rowId: cell.rowId,
             blocked: cell.blocked?.reason ?? null,
@@ -263,6 +311,10 @@ const plan = Command.make(
         })
       : Console.log(renderCostEstimate(planned, estimate));
     if (planned.cells.length === 0) yield* exitWith(1);
+    if (stale.length > 0) yield* exitWith(1);
+    const cycle = cycleProblems(estimate);
+    for (const line of cycle) yield* Console.error(`over cycle budget: ${line}`);
+    if (cycle.length > 0) yield* exitWith(1);
   })
 ).pipe(Command.withDescription('Print the matrix and its cost estimate, per trial count'));
 
@@ -344,6 +396,18 @@ const run = Command.make(
       ),
       Flag.optional
     ),
+    summaryOut: Flag.String('summary-out').pipe(
+      Flag.withDescription(
+        'Also write the batch summary JSON to this file, so a caller need not parse stdout'
+      ),
+      Flag.optional
+    ),
+    allowHostCells: Flag.Boolean('allow-host-cells').pipe(
+      Flag.withDescription(
+        'Start the planned host cells. A host cell runs a real coding agent with a shell and a network, so a live or record run without this flag writes them as blocked (host-cells-not-enabled)'
+      ),
+      Flag.withDefault(false)
+    ),
   },
   Effect.fn(function* (flags) {
     const path = yield* Path.Path;
@@ -354,20 +418,32 @@ const run = Command.make(
       yield* Console.error('the filters match no planned cell');
       return yield* exitWith(1);
     }
+    // A replay starts no agent and hands out no key, so it is never gated on this. A live or
+    // record run that would start one host opts in per invocation, whatever the filters say:
+    // `--surface host` selects the cells, it does not allow them.
+    const gated = blocksHostCells(mode, flags.allowHostCells) ? gateHostCells(planned) : planned;
+    const hostsNotEnabled = gated.cells.filter(
+      cell => cell.blocked?.reason === HOST_CELLS_REASON
+    ).length;
+    if (hostsNotEnabled > 0) {
+      yield* Console.error(
+        `${hostsNotEnabled} host cell(s) blocked: host-cells-not-enabled. A host cell starts a real coding agent with a shell and a network on this machine; pass --allow-host-cells to start them`
+      );
+    }
     const startedAt = new Date(yield* Clock.currentTimeMillis).toISOString();
     const batchId = Option.getOrElse(flags.batch, () => batchIdOf(startedAt, mode));
     const results = yield* resultsRoot;
     const batchDir = path.join(results, batchId);
     const rowsFile = path.join(batchDir, ROWS_FILE);
     yield* Console.error(
-      `${mode} batch ${batchId}: ${planned.cells.length} cell(s), ${planned.totals.blocked} blocked by config`
+      `${mode} batch ${batchId}: ${gated.cells.length} cell(s), ${gated.totals.blocked} blocked by config`
     );
 
     const live = mode === 'replay' ? null : yield* Layer.build(liveLayer);
     let report: PreflightReport | null = null;
     if (live !== null && !flags.skipPreflight) {
       yield* Console.error('preflight ...');
-      report = yield* batchPreflight(planned.cells).pipe(Effect.provide(live));
+      report = yield* batchPreflight(gated.cells).pipe(Effect.provide(live));
       yield* Console.error(renderPreflight(report));
       yield* writePreflight(batchDir, report).pipe(Effect.catch(message => Console.error(message)));
     }
@@ -387,7 +463,7 @@ const run = Command.make(
     };
 
     const outcome = yield* runBatch({
-      cells: planned.cells,
+      cells: gated.cells,
       budget: budgetFromConfig(Option.getOrUndefined(flags.maxCost)),
       rowContext: cell => rowContextOf(context, caseSourceHashOf(cell)),
       runCell: cell =>
@@ -410,7 +486,7 @@ const run = Command.make(
     });
 
     const written = latestRows(yield* readRows(rowsFile));
-    const plannedIds = planned.cells.map(cell => cell.rowId);
+    const plannedIds = gated.cells.map(cell => cell.rowId);
     const onlyThisPlan =
       written.length === plannedIds.length && written.every(row => plannedIds.includes(row.rowId));
     const reportFile = path.join(batchDir, REPORT_FILE);
@@ -432,13 +508,15 @@ const run = Command.make(
       indexedRowIds: mode === 'replay' ? yield* committedBundleRowIds(context.fixturesRoot) : [],
     });
     for (const problem of problems) yield* Console.error(`not green: ${problem}`);
-    yield* json({
+    // One value, printed and optionally written: a caller that needs the summary should read a
+    // file rather than parse a stream, so a stray line on stdout cannot be mistaken for it.
+    const summary = {
       batchId,
       mode,
       problems,
       rowsFile: path.relative(packageRoot, rowsFile),
       report: Result.isSuccess(reported) ? path.relative(packageRoot, reportFile) : null,
-      counts: countRows(finalRows, planned.cells.length),
+      counts: countRows(finalRows, gated.cells.length),
       spent: {
         amount: Number(outcome.spent.toFixed(6)),
         currency: firstTaskConfig.budget.currency,
@@ -456,7 +534,14 @@ const run = Command.make(
         recording: row.artifacts.recording ?? null,
         traceRef: row.traceRef,
       })),
-    });
+    };
+    yield* json(summary);
+    const summaryTo = Option.getOrUndefined(flags.summaryOut);
+    if (summaryTo !== undefined) {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      yield* fs.writeFileString(path.resolve(summaryTo), JSON.stringify(summary, null, 2) + '\n');
+    }
     if (problems.length > 0 || Result.isFailure(reported)) yield* exitWith(1);
   }, Effect.scoped)
 ).pipe(Command.withDescription('Run planned cells and write one row per cell'));
@@ -582,65 +667,112 @@ const regrade = Command.make(
   )
 );
 
-const examples = Command.make('examples').pipe(
-  Command.withDescription('The published-examples inventory'),
+/** Bytes of a directory tree, and the newest modification time in it. */
+const treeStats = (
+  root: string
+): Effect.Effect<{ bytes: number; newestMs: number }, never, FileSystem.FileSystem | Path.Path> =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const entries = yield* fs
+      .readDirectory(root, { recursive: true })
+      .pipe(Effect.orElseSucceed((): Array<string> => []));
+    let bytes = 0;
+    let newestMs = 0;
+    for (const entry of entries) {
+      const info = yield* fs.stat(path.join(root, entry)).pipe(Effect.option);
+      if (Option.isNone(info)) continue;
+      if (info.value.type !== 'File' && info.value.type !== 'SymbolicLink') continue;
+      bytes += Number(info.value.size);
+      const modified = Option.getOrUndefined(info.value.mtime);
+      if (modified !== undefined && modified.getTime() > newestMs) {
+        newestMs = modified.getTime();
+      }
+    }
+    return { bytes, newestMs };
+  });
+
+/** `12.3 MB` for a message, so what a prune freed is readable without arithmetic. */
+const mbText = (bytes: number): string => (bytes / 1_000_000).toFixed(1) + ' MB';
+
+/**
+ * Where the published-examples package keeps its workspace cache: outside the checkout,
+ * because an installed virtualenv is not a source file. `FIRST_TASK_EXAMPLES_CACHE` overrides
+ * the OS temporary directory, which is the deterministic default, so a warm entry still hits.
+ *
+ * The examples package computes the same path in its `examplesCacheRoot`. It is derived here
+ * too, rather than imported, because this package is copied on its own by tests that replay a
+ * committed bundle, and a copy has no sibling package next to it.
+ */
+const examplesCacheRoot = (path: Path.Path): string => {
+  const overridden = process.env.FIRST_TASK_EXAMPLES_CACHE;
+  if (overridden !== undefined && overridden !== '') return path.resolve(overridden);
+  return path.join(realpathSync(tmpdir()), 'composio-first-task-examples');
+};
+
+/**
+ * The examples cache, wherever `examplesCacheRoot` puts it (outside the checkout), and a way to
+ * reclaim it. `prune` removes the entries nobody has touched for `--older-than-days`; the
+ * keys inside each entry are untouched, so a warm entry that survives still hits.
+ */
+const cache = Command.make('cache').pipe(
+  Command.withDescription('The examples cache: where it is and how to reclaim it'),
   Command.withSubcommands([
     Command.make(
-      'check',
+      'prune',
       {
-        strict: Flag.Boolean('strict').pipe(
-          Flag.withDescription('Also fail on blocks the lock does not hold yet'),
+        olderThanDays: Flag.Int('older-than-days').pipe(
+          Flag.withDescription(
+            `Days an entry must be idle before it goes; defaults to ${DEFAULT_PRUNE_AGE_DAYS}`
+          ),
+          Flag.optional
+        ),
+        dryRun: Flag.Boolean('dry-run').pipe(
+          Flag.withDescription('Report what would go without removing anything'),
           Flag.withDefault(false)
         ),
       },
       Effect.fn(function* (flags) {
-        yield* exitWith(yield* examplesCheck(flags.strict).pipe(Effect.provide(ExamplesLive)));
-      })
-    ).pipe(Command.withDescription('Compare the working tree with the lock')),
-    Command.make(
-      'update',
-      {},
-      Effect.fn(function* () {
-        yield* exitWith(yield* examplesUpdate.pipe(Effect.provide(ExamplesLive)));
-      })
-    ).pipe(Command.withDescription('Rewrite the lock and coverage.md')),
-    Command.make(
-      'run',
-      {
-        only: Flag.String('only').pipe(
-          Flag.withDescription(
-            'Comma-separated run plan IDs, plan@model, or: typescript, python, cli, installer, offline, static. Any other name exits 2 and lists the valid ones'
-          ),
-          Flag.optional
-        ),
-        maxCost: Flag.Finite('max-cost').pipe(
-          Flag.withDescription(
-            'Stop starting model examples once this much is spent, in budget.currency; defaults to budget.maxBatchCost'
-          ),
-          Flag.optional
-        ),
-        staticReportOnly: Flag.Boolean('static-report-only').pipe(
-          Flag.withDescription(
-            'Print and record type-check failures without counting them in the exit code'
-          ),
-          Flag.withDefault(false)
-        ),
-      },
-      Effect.fn(function* (flags) {
-        const limits = Option.match(flags.maxCost, {
-          onNone: () => ({}),
-          onSome: maxCostUsd => ({ maxCostUsd }),
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = examplesCacheRoot(path);
+        const days = Option.getOrElse(flags.olderThanDays, () => DEFAULT_PRUNE_AGE_DAYS);
+        const now = yield* Clock.currentTimeMillis;
+        const entries = (yield* fs
+          .readDirectory(root)
+          .pipe(Effect.orElseSucceed((): Array<string> => []))).sort();
+        const removed: Array<{ readonly entry: string; readonly bytes: number }> = [];
+        let freed = 0;
+        for (const entry of entries) {
+          const dir = path.join(root, entry);
+          const stats = yield* treeStats(dir);
+          if (now - stats.newestMs < days * DAY_MS) continue;
+          if (!flags.dryRun) {
+            const gone = yield* fs
+              .remove(dir, { recursive: true, force: true })
+              .pipe(Effect.result);
+            if (Result.isFailure(gone)) {
+              yield* Console.error(`not removed: ${entry}: ${gone.failure.message}`);
+              continue;
+            }
+          }
+          removed.push({ entry, bytes: stats.bytes });
+          freed += stats.bytes;
+        }
+        yield* json({
+          root,
+          olderThanDays: days,
+          dryRun: flags.dryRun,
+          entries: entries.length,
+          removed: removed.length,
+          freedBytes: freed,
+          freed: mbText(freed),
+          names: removed.map(entry => entry.entry),
         });
-        yield* exitWith(
-          yield* examplesRun(listOf(flags.only), {
-            ...limits,
-            staticReportOnly: flags.staticReportOnly,
-          }).pipe(Effect.provide(ExamplesLive))
-        );
       })
     ).pipe(
       Command.withDescription(
-        'Execute examples and type-check snippets, then refresh coverage.md. Exits 1 when an example or a type-check failed'
+        'Remove the cache entries nothing has used for a while, and print what it freed'
       )
     ),
   ])
@@ -814,7 +946,7 @@ Command.make('first-task').pipe(
     run,
     report,
     regrade,
-    examples,
+    cache,
     findings,
     defects,
     cliDirect,

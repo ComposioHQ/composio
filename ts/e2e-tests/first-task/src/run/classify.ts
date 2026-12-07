@@ -5,6 +5,7 @@
 import { Data } from 'effect';
 import { firstTaskConfig, type ModelConfig } from '../config';
 import type { Trace } from '../domain';
+import { clip } from '../graders/text';
 import { hostBlockOf } from '../hosts/blocked';
 import { sameModel } from '../model/catalog';
 import type { BlockInfo } from '../plan';
@@ -19,15 +20,16 @@ export class CellBlocked extends Data.TaggedError('first-task/CellBlocked')<{
   readonly trace?: Trace;
 }> {}
 
-const clip = (text: string, limit = 600): string =>
-  text.length > limit ? `${text.slice(0, limit)}…` : text;
+/** How much of a blocked cell's evidence a row quotes, in characters. */
+const EVIDENCE_LIMIT = 600;
 
 type ModelFailure = Pick<ModelError, 'kind' | 'status' | 'model' | 'message'>;
 
 /** `who` names whose request failed: the subject model, or the judge. */
 export const blockFromModelFailure = (failure: ModelFailure, who: string): BlockInfo => {
   const evidence = clip(
-    `${who}: ModelError ${failure.kind}${failure.status === null ? '' : ` (HTTP ${failure.status})`} for ${failure.model}: ${failure.message}`
+    `${who}: ModelError ${failure.kind}${failure.status === null ? '' : ` (HTTP ${failure.status})`} for ${failure.model}: ${failure.message}`,
+    EVIDENCE_LIMIT
   );
   switch (failure.kind) {
     case 'missing-credential':
@@ -123,7 +125,8 @@ export const modelFailureIn = (text: string): ModelFailure | null => {
 
 export const blockFromSdkError = (error: SdkDriverError): CellBlocked => {
   const evidence = clip(
-    `SdkDriverError in ${error.entryPoint} ${error.operation}: ${error.message}`
+    `SdkDriverError in ${error.entryPoint} ${error.operation}: ${error.message}`,
+    EVIDENCE_LIMIT
   );
   if (error.operation === 'credential' && error.message.endsWith(' is not set')) {
     return new CellBlocked({
@@ -158,7 +161,7 @@ export const blockFromTrace = (trace: Trace): CellBlocked | null => {
     block: {
       reason: 'environment-unreachable',
       detail: 'a session operation failed outside the tool it was running',
-      evidence: clip(detail),
+      evidence: clip(detail, EVIDENCE_LIMIT),
     },
     // A journey that already called the model cannot be resumed, and starting it over
     // would spend the same again for an answer to a different conversation.
@@ -192,7 +195,8 @@ export const blockFromHostError = (error: HostError): BlockInfo => {
   const evidence = clip(
     [error.message, block?.step, block?.observed, block?.evidence]
       .filter(part => part !== undefined && part !== '')
-      .join(' | ')
+      .join(' | '),
+    EVIDENCE_LIMIT
   );
   const reasonOf = (): BlockInfo['reason'] => {
     switch (block?.reason ?? error.kind) {

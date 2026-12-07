@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writePreflight, type Checked, type PreflightReport } from '../src/preflight';
-import { findings, scrubbedWrite, type ScanOptions } from '../src/scan/index';
+import { scanFindings, scrubbedWrite, type ScanOptions } from '../src/scan/index';
 
 const BARE: ScanOptions = { credentials: [], home: null };
 
@@ -30,7 +30,7 @@ describe('scrubbedWrite', () => {
     expect(text).not.toContain(CANARY);
     expect(text).not.toContain('jane.doe');
     expect(text).not.toContain('janedoe');
-    expect(findings(text, BARE)).toEqual([]);
+    expect(scanFindings(text, BARE)).toEqual([]);
   });
 
   test('a JSON value stays valid JSON, with credential headers replaced whole', async () => {
@@ -48,7 +48,7 @@ describe('scrubbedWrite', () => {
       request: { headers: { authorization: '<redacted:header>', accept: '*/*' } },
       n: 1,
     });
-    expect(findings(text, BARE)).toEqual([]);
+    expect(scanFindings(text, BARE)).toEqual([]);
   });
 
   test('append adds one compact line per call, for a JSON Lines file', async () => {
@@ -99,7 +99,7 @@ describe('writePreflight', () => {
     expect(file).toBe(join(directory, 'preflight.json'));
     const text = readFileSync(file, 'utf8');
     expect(text).not.toContain(CANARY);
-    expect(findings(text, BARE)).toEqual([]);
+    expect(scanFindings(text, BARE)).toEqual([]);
     const written = JSON.parse(text) as PreflightReport;
     expect(written.environment.status).toBe('failed');
     expect(written.environment.detail).toContain('<redacted:header>');

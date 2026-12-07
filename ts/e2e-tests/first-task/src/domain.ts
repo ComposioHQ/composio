@@ -170,9 +170,13 @@ export const BlockReason = Schema.Literals([
   'host-version-mismatch',
   'host-cannot-run-unattended',
   'condition-not-established',
+  /** A live or record run that would start a coding-agent host without --allow-host-cells. */
+  'host-cells-not-enabled',
   'environment-unreachable',
   'tool-catalog-missing',
   'budget-exhausted',
+  /** The batch's own wall clock passed, or the process was signalled, before this cell started. */
+  'batch-cut-short',
   'replay-transport-unsupported',
   'replay-not-implemented',
   'replay-platform-mismatch',

@@ -18,7 +18,7 @@ import {
   type HostLayout,
   scrubber,
 } from './environment';
-import { type Completed, run, tail } from './process';
+import { type Completed, run, tail } from '../process';
 
 type Platform = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 

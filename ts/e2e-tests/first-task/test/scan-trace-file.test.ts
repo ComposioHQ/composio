@@ -17,7 +17,7 @@ import { describeCases, planMatrix } from '../src/plan';
 import { RUN_CASES, runCaseById } from '../src/run/cells';
 import type { BatchContext } from '../src/run/context';
 import { writeTraceFile } from '../src/run/trace-file';
-import { findings } from '../src/scan/index';
+import { scanFindings } from '../src/scan/index';
 
 const cell = planMatrix(describeCases(RUN_CASES).descriptors, {
   filters: { case: ['cli-identity'], host: ['pi'] },
@@ -96,7 +96,7 @@ describe('writeTraceFile', () => {
       expect(text).not.toContain(key);
       expect(text).not.toContain(cookie);
       expect(text).toContain('< date: Fri, 04 Dec 2026');
-      expect(findings(text, { credentials: [], home: null })).toEqual([]);
+      expect(scanFindings(text, { credentials: [], home: null })).toEqual([]);
     } finally {
       rmSync(resultsRoot, { recursive: true, force: true });
     }

@@ -6,7 +6,7 @@
  * it had.
  */
 import { Data, Effect } from 'effect';
-import type { TurnVerdict } from '../domain';
+import type { Funnel, TurnVerdict } from '../domain';
 import { scrub } from '../scan/index';
 import { failedCheckIds, type LiveVerdict, type Manifest } from './manifest';
 
@@ -85,14 +85,40 @@ const shownChecks = (ids: ReadonlyArray<string>): string =>
   ids.length === 0 ? 'no failed check' : ids.join(', ');
 
 /**
+ * What a replay holds of the verdict it reached. The row a replay writes has all of these; a
+ * caller that only holds per-turn verdicts leaves the rest out, and those comparisons are then
+ * not made.
+ */
+export interface ReplayedVerdict {
+  readonly turns: ReadonlyArray<TurnVerdict>;
+  readonly firstAttempt?: boolean;
+  readonly recovered?: boolean;
+  readonly funnel?: Funnel;
+}
+
+/** The verdict fields a bundle's `verdict.json` keeps, and a replay has to reproduce. */
+export type LiveVerdictFields = Pick<
+  LiveVerdict,
+  'passed' | 'turns' | 'firstAttempt' | 'recovered' | 'funnel'
+>;
+
+const FUNNEL_STEPS = ['setup', 'discovery', 'correctTool', 'execution', 'groundedAnswer'] as const;
+
+/** A funnel step as a sentence's object: reached, missed, or never got there. */
+const funnelState = (value: boolean | null): string =>
+  value === null ? 'not reached' : value ? 'reached' : 'missed';
+
+/**
  * How a replayed verdict differs from the last live one: a turn that passed on one side
- * only, or a turn that failed on both and not on the same decisive checks. Empty when the
- * replay reproduced the live verdict, passed or failed. `null` is a replay that produced no
- * verdict at all.
+ * only, a turn that failed on both and not on the same decisive checks, a funnel that stopped
+ * somewhere else, or a different first attempt / recovery. The last two are what `regrade`
+ * compares (`sameGrading`), so the replay compares them too: the two acceptance paths must not
+ * disagree about what "the same verdict" is. Empty when the replay reproduced the live verdict,
+ * passed or failed. `null` is a replay that produced no verdict at all.
  */
 export const verdictDifferences = (
-  live: Pick<LiveVerdict, 'passed' | 'turns'>,
-  replayed: { readonly turns: ReadonlyArray<TurnVerdict> } | null
+  live: LiveVerdictFields,
+  replayed: ReplayedVerdict | null
 ): ReadonlyArray<string> => {
   if (replayed === null) return ['the replay produced no verdict'];
   if (replayed.turns.length !== live.turns.length) {
@@ -103,7 +129,24 @@ export const verdictDifferences = (
         replayed.turns.length,
     ];
   }
-  return live.turns.flatMap((turn, index) => {
+  const fields: ReadonlyArray<string> = [
+    ...(replayed.firstAttempt === undefined || replayed.firstAttempt === live.firstAttempt
+      ? []
+      : [`the live run's firstAttempt was ${live.firstAttempt} and the replay's is ${replayed.firstAttempt}`]),
+    ...(replayed.recovered === undefined || replayed.recovered === live.recovered
+      ? []
+      : [`the live run's recovered was ${live.recovered} and the replay's is ${replayed.recovered}`]),
+    ...(replayed.funnel === undefined
+      ? []
+      : FUNNEL_STEPS.flatMap(step =>
+          replayed.funnel?.[step] === live.funnel[step]
+            ? []
+            : [
+                `the funnel step ${step} ${funnelState(live.funnel[step])} live and ${funnelState(replayed.funnel?.[step] ?? null)} in the replay`,
+              ]
+        )),
+  ];
+  const turns = live.turns.flatMap((turn, index) => {
     const again = replayed.turns[index];
     if (again === undefined) return [];
     const then = failedCheckIds(turn);
@@ -128,6 +171,8 @@ export const verdictDifferences = (
             ')',
         ];
   });
+  // The headline first: a row that disagrees about it has already departed from its recording.
+  return [...fields, ...turns];
 };
 
 /**
@@ -135,9 +180,9 @@ export const verdictDifferences = (
  * When the replayed verdict is given, it also has to be the last live verdict.
  */
 export const verifyReplay = (
-  bundle: ReplayExpectation & { readonly verdict?: Pick<LiveVerdict, 'passed' | 'turns'> },
+  bundle: ReplayExpectation & { readonly verdict?: LiveVerdictFields },
   report: ReplayReport,
-  replayed?: { readonly turns: ReadonlyArray<TurnVerdict> } | null
+  replayed?: ReplayedVerdict | null
 ): Effect.Effect<void, ReplayMismatch> => {
   const issues = replayIssues(bundle, report);
   const verdict =

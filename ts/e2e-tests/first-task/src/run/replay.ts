@@ -26,6 +26,7 @@ import { checkBundle, failedCheckIds } from '../fixtures/manifest';
 import { referenceArtifacts, restsOnReference } from '../fixtures/reference';
 import { replayIssues, verdictDifferences } from '../fixtures/replay';
 import { aimockChannelReport, backendChannelReport, cassetteFromBundle } from '../fixtures/reports';
+import { gradedFieldsOf } from '../graders/derive';
 import {
   replaySupport,
   unsupportedReplayWires,
@@ -37,9 +38,10 @@ import {
   wireCaptureBundleFile,
   type WireCapture,
 } from '../llm/wire-capture';
-import type { BlockInfo, PlannedCell } from '../plan';
+import { describeCases, planMatrix, type BlockInfo, type PlannedCell } from '../plan';
 import { blockedRow, staleRow } from '../rows';
 import { describeArtifact } from '../sdk/driver';
+import { RUN_CASES } from './cells';
 import { rowContextOf, type BatchContext } from './context';
 import { executeSdkCell, outcomeOf, rowOfExecuted, type SdkCellInput } from './sdk-cell';
 import { writeTraceFile } from './trace-file';
@@ -350,7 +352,15 @@ export const replayCell = (
     const digestNow = toolSchemaDigest(executed.subject.tools);
     const outcome = outcomeOf(sdkInput, executed);
     const verdict = Result.isSuccess(executed.graded) ? executed.graded.success : null;
-    const differences = verdictDifferences(bundle.verdict, verdict);
+    // The whole headline, not only the per-turn verdicts: `regrade` compares `firstAttempt` and
+    // `recovered` too, and the two acceptance paths must agree about "the same verdict".
+    // The headline is derived exactly as `rowOfExecuted` derives it, so the comparison cannot
+    // drift from the row it is grading.
+    const graded =
+      verdict === null
+        ? null
+        : gradedFieldsOf(executed.subject.trace, verdict, { attempts: executed.attempts });
+    const differences = verdictDifferences(bundle.verdict, graded);
     const equalsLive = differences.length === 0;
 
     const mismatch =
@@ -439,23 +449,87 @@ export const reproducesLiveFailure = (row: Row): boolean =>
  *   reproduction of a failed live verdict: the model failing the case is what the matrix
  *   shows, and the replay doing so again is the replay working.
  * - No row ran at all: a batch in which everything is blocked proves nothing.
- * - In replay, a blocked row that `indexedRowIds` (the committed bundles) holds a bundle for.
+ * - In replay, a blocked row that `indexedRowIds` (the committed bundles) holds a bundle for:
+ *   a bundle that exists and was not exercised.
+ * - In replay, a run of the whole matrix in which planned cells have no committed bundle at
+ *   all. One row with a verdict beside a hundred cells that were never recorded is not a green
+ *   replay of the matrix. A cell that is deliberately not recorded (`RecordingCoverage`) is
+ *   expected, and a scoped rerun answers for its own cells only.
  */
-export const batchProblems = (params: {
+export interface BatchProblemParams {
   readonly mode: Row['mode'];
   readonly rows: ReadonlyArray<Row>;
   readonly indexedRowIds: ReadonlyArray<string>;
-}): ReadonlyArray<string> => {
+  /**
+   * Every row ID of the matrix this run is measured against. Defaults to the plan the checkout
+   * makes. A batch whose rows cover all of it claims to replay the whole matrix, and is then
+   * answerable for the cells that have no bundle at all; a batch that covers part of it says
+   * nothing about the rest.
+   */
+  readonly matrixRowIds?: ReadonlyArray<string>;
+}
+
+/**
+ * Where a planned cell stands with the committed bundles, named so the gate can be read:
+ *
+ * - `deliberately-unrecorded`: no bundle is expected. A host cell on another OS
+ *   (`replay-platform-mismatch`), a row the config puts out of scope (`excluded`), a wire AIMock
+ *   cannot replay (`replay-transport-unsupported`), and a cell the plan already blocks (its row
+ *   carries that block's own reason, never `no-recording`).
+ * - `missing`: a cell of this matrix that should have a bundle and has none.
+ * - `unexercised`: a committed bundle that was not exercised, because its row did not run.
+ */
+export type RecordingCoverage = 'deliberately-unrecorded' | 'missing' | 'unexercised';
+
+/**
+ * A host cell's bundles are recorded on one OS, and a host cell that was never recorded is
+ * reported as `no-recording` wherever the replay runs (`host-recording.ts` checks the index
+ * before the platform). So the platform is what tells the two apart: on this OS its absence is
+ * expected, on the recording OS it is a gap.
+ */
+export const recordedElsewhere = (
+  surface: Row['surface'],
+  platform: string = process.platform
+): boolean => surface.kind === 'host' && platform !== firstTaskConfig.recording.hostPlatform;
+
+/** Where one row stands with the committed bundles: `recorded`, or one of the three others. */
+export const coverageOf = (
+  row: Row,
+  indexed: ReadonlySet<string>,
+  platform: string = process.platform
+): RecordingCoverage | 'recorded' => {
+  const reason = row.blocked?.reason;
+  if (indexed.has(row.rowId)) {
+    return row.status === 'blocked' && reason !== 'replay-platform-mismatch'
+      ? 'unexercised'
+      : 'recorded';
+  }
+  if (
+    row.status === 'excluded' ||
+    reason === 'replay-platform-mismatch' ||
+    reason === 'replay-transport-unsupported' ||
+    recordedElsewhere(row.surface, platform)
+  ) {
+    return 'deliberately-unrecorded';
+  }
+  // A cell the plan already blocks carries that block's own reason and is never recorded.
+  return reason === 'no-recording' ? 'missing' : 'deliberately-unrecorded';
+};
+
+export const batchProblems = (params: BatchProblemParams): ReadonlyArray<string> => {
   const { mode, rows, indexedRowIds } = params;
   const count = (status: Row['status']) => rows.filter(row => row.status === status).length;
   const failed = rows.filter(row => row.status === 'failed' && !reproducesLiveFailure(row));
-  const blockedWithBundle = rows.filter(
-    row =>
-      mode === 'replay' &&
-      row.status === 'blocked' &&
-      row.blocked?.reason !== 'replay-platform-mismatch' &&
-      indexedRowIds.includes(row.rowId)
-  );
+  const indexed = new Set(indexedRowIds);
+  // Live and record batches say nothing about bundles: their rows are the run itself.
+  const standing = mode === 'replay' ? rows.map(row => coverageOf(row, indexed)) : [];
+  const unexercised = rows.filter((_, index) => standing[index] === 'unexercised');
+  const matrix = mode === 'replay' ? (params.matrixRowIds ?? wholeMatrixRowIds()) : [];
+  const covered = new Set(rows.map(row => row.rowId));
+  const claimsWholeMatrix = matrix.length > 0 && matrix.every(rowId => covered.has(rowId));
+  // `missing`: only a run that claims the whole matrix is answerable for the cells it never
+  // had a bundle for. What `deliberately-unrecorded` covers never reaches this list.
+  const missing = claimsWholeMatrix ? rows.filter((_, index) => standing[index] === 'missing') : [];
   return [
     ...(failed.length === 0
       ? []
@@ -477,12 +551,26 @@ export const batchProblems = (params: {
       : [
           `no row was executed: ${rows.length} planned, ${count('blocked')} blocked, ${count('excluded')} excluded`,
         ]),
-    ...blockedWithBundle.map(
+    ...unexercised.map(
       row =>
         `${row.rowId} has a committed bundle and was blocked (${row.blocked?.reason ?? 'no reason given'})`
     ),
+    ...(missing.length === 0
+      ? []
+      : [
+          `${missing.length} of ${matrix.length} planned cell(s) have no committed bundle, and this run replays the whole matrix: ${missing
+            .map(row => row.rowId)
+            .join(', ')}`,
+        ]),
   ];
 };
+
+/**
+ * Every cell the planner makes for this checkout, before any filter. Read here, at call time,
+ * because the planner's cases live in `./cells`, which imports this module.
+ */
+const wholeMatrixRowIds = (): ReadonlyArray<string> =>
+  planMatrix(describeCases(RUN_CASES).descriptors).cells.map(cell => cell.rowId);
 
 /** Row IDs of the committed bundles, as `index.json` lists them. Empty when it cannot be read. */
 export const committedBundleRowIds = (

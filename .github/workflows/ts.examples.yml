@@ -74,3 +74,47 @@ jobs:
       # Prove the Cloudflare Workers entry bundles without secrets or deploying.
       - name: Cloudflare Workers dry-run build
         run: pnpm exec turbo cf:dry-run --filter='./ts/examples/*'
+
+  provider-smoke:
+    name: ${{ matrix.provider }} provider smoke (staging)
+    # Fork pull requests keep only the keyless examples job above: they cannot
+    # receive the staging project key, and must never wait for it.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [openai, mastra]
+    env:
+      COMPOSIO_BASE_URL: https://staging-backend.composio.dev
+      COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          enable-turbo-cache: 'true'
+
+      # These smoke scripts call no LLM, but they do call staging and otherwise
+      # self-skip. An eligible run without its project key must be red.
+      - name: Require the staging project key
+        run: |
+          set -euo pipefail
+          if [ -z "${COMPOSIO_API_KEY:-}" ]; then
+            echo "::error::COMPOSIO_API_KEY is required for the ${{ matrix.provider }} provider smoke."
+            exit 1
+          fi
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build SDK packages
+        run: pnpm run build:packages
+
+      - name: Run ${{ matrix.provider }} provider smoke
+        run: pnpm --filter ${{ matrix.provider }}-example --fail-if-no-match run smoke

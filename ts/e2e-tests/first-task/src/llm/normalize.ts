@@ -30,6 +30,7 @@
  * always did, so every SDK bundle keeps its keys byte for byte. A fixture file records the
  * `id` of the normalization it was keyed with, and a replay refuses a file keyed another way.
  */
+import { digestOf, sha256 } from '../fixtures/digest';
 import type { HostLayout } from '../hosts/environment';
 
 export interface RequestNormalizer {
@@ -52,7 +53,23 @@ export interface CellPathsListener {
   readonly hostBinary: (path: string) => void;
 }
 
-export interface HostNormalizer extends RequestNormalizer, CellPathsListener {}
+export interface HostNormalizer extends RequestNormalizer, CellPathsListener {
+  /**
+   * What the turn keys dropped: the tool results whose text `toolResultKey` replaced with
+   * nothing. A replay serves the recorded answer whatever the tool returned, so this count and
+   * digest are the only visible record of what the tool did return (`host-recording.ts` puts
+   * them on the replayed row).
+   */
+  readonly unkeyedToolResults: () => ToolResultTally;
+}
+
+/** The tool results a host turn key does not cover, as the row reports them. */
+export interface ToolResultTally {
+  /** Distinct results, by their portable text. */
+  readonly count: number;
+  /** Digest of those texts, sorted, so the same run reports the same value. */
+  readonly digest: string;
+}
 
 /** The `id` of the host normalization. Change it when `key` or the placeholders change. */
 export const HOST_NORMALIZATION = 'host-cell-v2';
@@ -116,6 +133,8 @@ export const hostNormalizer = (machine: {
   readonly home: string | null;
 }): HostNormalizer => {
   const cell = new Map<string, string>();
+  // Digests of the tool results the turn keys drop, portable so two runs of one cell compare.
+  const unkeyed = new Set<string>();
   const roots = (): ReadonlyArray<Root> => {
     return [
       ...[...cell].flatMap(([placeholder, path]) => [
@@ -148,7 +167,11 @@ export const hostNormalizer = (machine: {
     // the output: the call's ID is still part of the key, and the model's answers are served
     // as recorded. A replay therefore reproduces the verdict from the recorded answers and
     // backend traffic; it does not show the agent would have read the same output again.
-    toolResultKey: () => '',
+    toolResultKey: text => {
+      unkeyed.add(sha256(portable(text)));
+      return '';
+    },
+    unkeyedToolResults: () => ({ count: unkeyed.size, digest: digestOf([...unkeyed].sort()) }),
     portable,
     local,
     key: text =>

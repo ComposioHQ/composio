@@ -15,6 +15,7 @@ import {
   isPrivateIdentity,
   isSecretField,
   isStandIn,
+  MIN_CREDENTIAL_LENGTH,
   RULES,
   SECRET_PLACEHOLDER,
   SENSITIVE_HEADERS,
@@ -29,6 +30,7 @@ export { identitiesIn, usernamesFromEnv } from './identity';
 export {
   IDENTITY_PLACEHOLDERS,
   identityPlaceholder,
+  MIN_CREDENTIAL_LENGTH,
   RULE_IDS,
   SENSITIVE_HEADERS,
   type EnvCredential,
@@ -52,7 +54,7 @@ export interface ScanOptions {
 }
 
 /** Where a finding sits. The matched text is deliberately not part of it. */
-export interface Finding {
+export interface ScanFinding {
   readonly rule: string;
   /**
    * The file a finding is in, relative to the scanned root, or the label of a text. It is
@@ -65,7 +67,7 @@ export interface Finding {
   readonly column: number;
 }
 
-const describe = (finding: Finding): string => {
+const describe = (finding: ScanFinding): string => {
   const source = finding.source === null ? '' : finding.source + ':';
   return finding.where === 'path'
     ? finding.rule + ' in the path ' + (finding.source ?? '') + ' (column ' + finding.column + ')'
@@ -74,11 +76,11 @@ const describe = (finding: Finding): string => {
 
 /** Something that must not be written was found. The message names rules and places only. */
 export class UncleanError extends Data.TaggedError('first-task/UncleanError')<{
-  readonly findings: ReadonlyArray<Finding>;
+  readonly findings: ReadonlyArray<ScanFinding>;
   readonly message: string;
 }> {}
 
-const uncleanError = (findings: ReadonlyArray<Finding>): UncleanError =>
+const uncleanError = (findings: ReadonlyArray<ScanFinding>): UncleanError =>
   new UncleanError({
     findings,
     message:
@@ -155,6 +157,19 @@ export const restoreIdentities = (text: string): string => {
   }
   return restored;
 };
+
+/**
+ * Credentials present in `env` that the scanner cannot replace, because a value shorter than
+ * `MIN_CREDENTIAL_LENGTH` is too likely to occur by chance to be rewritten everywhere. Names
+ * only: the value never leaves the scan module. A run whose credential is on this list keeps
+ * that value out of nothing, so preflight reports it rather than passing silently.
+ */
+export const unscannableCredentials = (
+  env: Readonly<Record<string, string | undefined>>
+): ReadonlyArray<string> =>
+  credentialsFromEnv(env)
+    .filter(credential => credential.value.length < MIN_CREDENTIAL_LENGTH)
+    .map(credential => credential.name);
 
 const uniqueIdentities = (identities: ReadonlyArray<Identity>): ReadonlyArray<Identity> => [
   ...new Map(
@@ -300,12 +315,12 @@ const displaySource = (source: string, context: ScanContext): string => {
   return clean ? scrubbed : SOURCE_WITHHELD;
 };
 
-const findingsIn = (
+const scanFindingsIn = (
   text: string,
   context: ScanContext,
   source: string | null,
-  where: Finding['where']
-): ReadonlyArray<Finding> => {
+  where: ScanFinding['where']
+): ReadonlyArray<ScanFinding> => {
   const hits = RULES.reduce<Array<Hit>>((kept, rule) => {
     // A value two rules recognize is one finding, named by the more specific rule.
     const fresh = pending(text, context, rule.find(text, context)).filter(
@@ -319,11 +334,11 @@ const findingsIn = (
 };
 
 /** Every finding in a text, in order of position. Empty when the text is clean. */
-export const findings = (
+export const scanFindings = (
   text: string,
   options?: ScanOptions & { readonly source?: string }
-): ReadonlyArray<Finding> =>
-  findingsIn(text, contextOf(options, text), options?.source ?? null, 'content');
+): ReadonlyArray<ScanFinding> =>
+  scanFindingsIn(text, contextOf(options, text), options?.source ?? null, 'content');
 
 const treeFindings = (root: string, context: ScanContext) =>
   Effect.gen(function* () {
@@ -332,11 +347,14 @@ const treeFindings = (root: string, context: ScanContext) =>
     const entries = (yield* fs.readDirectory(root, { recursive: true })).sort();
     const perEntry = yield* Effect.forEach(entries, entry =>
       Effect.gen(function* () {
-        const inName = findingsIn(entry, context, entry, 'path');
+        const inName = scanFindingsIn(entry, context, entry, 'path');
         const info = yield* fs.stat(path.join(root, entry));
         if (info.type !== 'File') return inName;
         const content = yield* fs.readFileString(path.join(root, entry));
-        return [...inName, ...findingsIn(content, withShown(context, content), entry, 'content')];
+        return [
+          ...inName,
+          ...scanFindingsIn(content, withShown(context, content), entry, 'content'),
+        ];
       })
     );
     return perEntry.flat();
@@ -362,7 +380,7 @@ export function assertClean(
   const context = contextOf(options, typeof target === 'string' ? target : undefined);
   const found =
     typeof target === 'string'
-      ? Effect.succeed(findingsIn(target, context, options?.source ?? null, 'content'))
+      ? Effect.succeed(scanFindingsIn(target, context, options?.source ?? null, 'content'))
       : treeFindings(target.tree, context);
   return Effect.flatMap(found, list =>
     list.length === 0 ? Effect.void : Effect.fail(uncleanError(list))

@@ -8,7 +8,6 @@
  */
 import { Clock, Effect, Option, Result } from 'effect';
 import type { GuardDecision } from '../case';
-import type { ModelPrice } from '../config';
 import {
   UNPARSED_ARGUMENTS_KEY,
   type JsonObject,
@@ -20,6 +19,7 @@ import {
   type Trace,
   type TraceEvent,
 } from '../domain';
+import { costOfPrice, type TokenPrice } from '../model/pricing';
 import type { ModelConversation, ModelError, SdkDriverError, SdkToolOutcome } from '../services';
 import { callShapeOf } from './multi-execute';
 
@@ -46,14 +46,15 @@ export interface JourneyLimits {
 /** What one model response cost, or `null` when neither the provider nor a price table says. */
 export type CostOf = (usage: TokenUsage) => number | null;
 
-/** The provider-reported cost when there is one, otherwise tokens times the configured price. */
+/**
+ * The cost rule of `src/model/pricing.ts`, read as the figure the loop's ceiling compares.
+ * The basis is dropped here and only here: the loop spends a number, the row keeps the basis
+ * when the trace is priced again from the same usage.
+ */
 export const costFromPrice =
-  (price: ModelPrice | null): CostOf =>
-  usage => {
-    if (usage.reportedCost !== undefined) return usage.reportedCost;
-    if (price === null) return null;
-    return (usage.inputTokens * price.input + usage.outputTokens * price.output) / 1_000_000;
-  };
+  (price: TokenPrice | null): CostOf =>
+  usage =>
+    costOfPrice(usage, price).amount;
 
 export { UNPARSED_ARGUMENTS_KEY };
 

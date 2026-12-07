@@ -11,6 +11,18 @@ const ORG_ID_KEY = /^(?:org_?id|orgId|organization_?id|organizationId|current_or
 /** Keys whose string value is the account's org name (`whoami` prints `current_org_name`). */
 const ORG_NAME_KEY = /^(?:current_org_name|org_?name|orgName|organization_?name|organizationName)$/;
 
+/**
+ * Keys whose string value identifies the project the recording org owns. The session info
+ * returns all of them beside the org ID, and a project ID is as good a handle on the account
+ * as the org ID is.
+ */
+const PROJECT_ID_KEY = /^(?:project_?id|projectId)$/;
+const PROJECT_NAME_KEY = /^(?:project_?name|projectName)$/;
+const PROJECT_NANO_ID_KEY = /^(?:project_?nano_?id|projectNanoId)$/;
+
+/** Keys whose string value is the user that owns the recording org. */
+const USER_ID_KEY = /^(?:user_?id|userId)$/;
+
 /** The same keys in JSON text: `"current_org_name": "…"`. */
 const ORG_NAME_FIELD =
   /"(?:current_org_name|org_?name|orgName|organization_?name|organizationName)"\s*:\s*"((?:\\.|[^"\\])*)"/g;
@@ -92,6 +104,10 @@ const inValue = (value: unknown, depth: number): ReadonlyArray<Identity> => {
       if (typeof item !== 'string') return inValue(item, depth);
       if (ORG_ID_KEY.test(key)) return identity('org-id', item);
       if (ORG_NAME_KEY.test(key)) return identity('org-name', item);
+      if (PROJECT_ID_KEY.test(key)) return identity('project-id', item);
+      if (PROJECT_NAME_KEY.test(key)) return identity('project-name', item);
+      if (PROJECT_NANO_ID_KEY.test(key)) return identity('project-nano-id', item);
+      if (USER_ID_KEY.test(key)) return identity('user-id', item);
       return inText(item, depth);
     }),
   ];

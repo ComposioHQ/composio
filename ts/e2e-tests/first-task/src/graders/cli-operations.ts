@@ -19,6 +19,7 @@ import {
   type OperationOutcome,
 } from '../hosts/cli-direct';
 import { type ComposioInvocation, composioInvocations, SHELL, shellSegments } from '../hosts/trace';
+import { clip } from './text';
 
 type ToolEvent = Extract<Trace['events'][number], { readonly type: 'tool' }>;
 
@@ -44,9 +45,6 @@ const SHELL_READERS: ReadonlyArray<string> = ['cat', 'jq'];
 
 /** How Antigravity CLI reports a `read_file`: the file's size, not what it holds. */
 const READ_SIZE_ONLY = /^\s*\d+ lines?, \d+ bytes?\s*$/;
-
-const clip = (text: string, limit = 160): string =>
-  text.length > limit ? `${text.slice(0, limit)}…` : text;
 
 /** Splits one simple command into words, undoing its quotes. */
 export const wordsOf = (command: string): ReadonlyArray<string> => {

@@ -7,18 +7,61 @@ import { Effect, Schema } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import type { ChildProcessSpawner } from 'effect/process';
 import { firstTaskConfig, type HostConfig, type HostId, type ModelConfig } from '../config';
+import type { TokenUsage } from '../domain';
+import { costOf } from '../model/pricing';
 import type { HostError } from '../services';
-import { parseAgyStream } from './agy-stream';
+import { agyUsageOnLine, parseAgyStream } from './agy-stream';
 import { setupFailed } from './blocked';
-import { parseClaudeStream } from './claude-stream';
-import { parseCodexStream } from './codex-stream';
+import { claudeUsageOnLine, parseClaudeStream } from './claude-stream';
+import { codexUsageOnLine, parseCodexStream } from './codex-stream';
 import { hostConfigDirectory, type HostLayout } from './environment';
 import { runStep } from './home';
 import { parsePiStream } from './pi-stream';
-import { tail } from './process';
+import { tail } from '../process';
 import type { ParsedTurn } from './trace';
 
 type Platform = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
+
+/** New money one stream line adds to the turn it belongs to. Zero when it reports none. */
+export type LineMeter = (line: string) => number;
+
+/**
+ * What one line reports about a model request's usage, when it reports any. `key` names the
+ * request the count belongs to: a stream that repeats a snapshot of one request's usage (Claude
+ * Code) is charged the growth of that snapshot, and a line that reports a request once and for
+ * all (Codex, Antigravity CLI) passes `null`.
+ */
+type UsageOnLine = (
+  line: string
+) => { readonly key: string | null; readonly usage: TokenUsage } | null;
+
+/**
+ * Prices a host's usage with the suite's own price table, so a turn's cost is noticed while it
+ * runs instead of only after the host reports a total. Null when the config has no price for the
+ * model: an unpriced stream stays unmetered, and the runner charges it its ceiling instead
+ * (`runner.ts`). A host that caches prices its cached tokens as input here, so the figure is an
+ * upper bound on the provider's own: a ceiling that errs high stops a cell early, never late.
+ */
+const meterOfUsage = (model: ModelConfig, usageOnLine: UsageOnLine): LineMeter | null => {
+  if (model.price === null) return null;
+  const highest = new Map<string, TokenUsage>();
+  return line => {
+    const found = usageOnLine(line);
+    if (found === null) return 0;
+    if (found.key === null) return costOf(found.usage, model).amount ?? 0;
+    const before = highest.get(found.key) ?? { inputTokens: 0, outputTokens: 0 };
+    const now = {
+      inputTokens: Math.max(before.inputTokens, found.usage.inputTokens),
+      outputTokens: Math.max(before.outputTokens, found.usage.outputTokens),
+    };
+    highest.set(found.key, now);
+    const grown = {
+      inputTokens: now.inputTokens - before.inputTokens,
+      outputTokens: now.outputTokens - before.outputTokens,
+    };
+    return costOf(grown, model).amount ?? 0;
+  };
+};
 
 export interface PrepareContext {
   readonly layout: HostLayout;
@@ -83,8 +126,8 @@ export interface HostAdapter {
    * far (for Codex, the commands, since its stream does not show requests).
    */
   readonly modelCallCounter: () => (line: string) => number;
-  /** Cost a stream line reports for one model request, for hosts with no budget flag of their own. */
-  readonly lineCost: ((line: string) => number) | null;
+  /** Cost a stream line reports for one model request, and how a host is priced while it runs. */
+  readonly lineCost: (model: ModelConfig) => LineMeter | null;
   /** How the cell's cost bound is enforced, as the report shows it. */
   readonly costBound: string;
   /** Whether the session reported the plugin as loaded. Null when the stream cannot tell. */
@@ -193,8 +236,9 @@ const claude: HostAdapter = {
       return seen.size;
     };
   },
-  lineCost: null,
-  costBound: 'host flag --max-budget-usd',
+  lineCost: model => meterOfUsage(model, claudeUsageOnLine),
+  costBound:
+    'host flag --max-budget-usd; the runner stops the stream once the same spend, priced from the table, passes what is left of the cell ceiling',
   sessionLoadedPlugin: (facts, pluginId) =>
     facts.sessionPlugins === undefined ? null : facts.sessionPlugins.includes(`"${pluginId}`),
   recordedModel: noRecordedModel,
@@ -261,8 +305,13 @@ const codex: HostAdapter = {
   modelCallCounter: countLines(
     line => line.includes('"type":"item.completed"') && line.includes('"type":"command_execution"')
   ),
-  lineCost: null,
-  costBound: 'none in the host; the runner bounds wall time and commands per turn',
+  lineCost: model =>
+    meterOfUsage(model, line => {
+      const usage = codexUsageOnLine(line);
+      return usage === null ? null : { key: null, usage };
+    }),
+  costBound:
+    'none in the host; the runner stops the stream once the usage the turn reports, priced from the table, passes what is left of the cell ceiling, and bounds wall time and commands per turn',
   sessionLoadedPlugin: () => null,
   recordedModel: (layout, sessionId) =>
     Effect.gen(function* () {
@@ -391,7 +440,7 @@ const pi: HostAdapter = {
   ),
   // A finished assistant message carries that request's cost: the provider's figure when it sent
   // one, otherwise pi's estimate, which is zero for a model pi has no prices for.
-  lineCost: line =>
+  lineCost: () => line =>
     line.includes('"type":"message_end"') && line.includes('"role":"assistant"')
       ? Number(/"cost":\{[^}]*"total":([0-9.eE+-]+)/.exec(line)?.[1] ?? 0)
       : 0,
@@ -475,8 +524,13 @@ const agy: HostAdapter = {
   modelCallCounter: countLines(
     line => line.includes('"step_type":"agent_response"') && line.includes('"state":"DONE"')
   ),
-  lineCost: null,
-  costBound: 'none in the host; the runner bounds wall time and model calls per turn',
+  lineCost: model =>
+    meterOfUsage(model, line => {
+      const usage = agyUsageOnLine(line);
+      return usage === null ? null : { key: null, usage };
+    }),
+  costBound:
+    'none in the host; the runner stops the stream once the usage each finished step reports, priced from the table, passes what is left of the cell ceiling, and bounds wall time and model calls per turn',
   sessionLoadedPlugin: () => null,
   recordedModel: noRecordedModel,
   pluginProbe: noPluginProbe,

@@ -12,7 +12,11 @@
  * substitutes a neighbour. Preflight re-resolves every model against the live catalog and
  * records the ID observed at inference separately.
  */
-import { defineConfig } from './src/config-schema';
+import {
+  DEFAULT_BATCH_WALL_TIME_SECONDS,
+  DEFAULT_MAX_PRICE_AGE_DAYS,
+  defineConfig,
+} from './src/config-schema';
 
 export default defineConfig({
   environment: {
@@ -30,6 +34,13 @@ export default defineConfig({
     currency: 'USD',
     /** New cells with a model stop being scheduled once the batch has spent this much. */
     maxBatchCost: 60,
+    /**
+     * One live cycle is three jobs: the SDK batch, the host batch and the published examples,
+     * each capped by `maxBatchCost` on its own. Their sum is the most a cycle can spend
+     * (60 x 3 = 180), named once here so a fourth job or a raised per-job ceiling cannot creep
+     * in unstated: the planner refuses a cycle whose estimate, or whose ceilings, pass it.
+     */
+    maxCycleCost: 180,
     /** One cell is cut off (and fails as over budget) past this. */
     maxCellCost: 6,
     /** Model calls allowed per user turn before the turn fails as not converging. */
@@ -37,6 +48,12 @@ export default defineConfig({
     maxOutputTokensPerCall: 4096,
     /** Wall time for one cell, both user turns included. */
     cellWallTimeSeconds: 900,
+    /**
+     * The whole batch's wall clock: no cell starts past it, and the rows that never started say
+     * the batch was cut short. The default is derived from the CI step timeouts; see
+     * `DEFAULT_BATCH_WALL_TIME_SECONDS`.
+     */
+    batchWallTimeSeconds: DEFAULT_BATCH_WALL_TIME_SECONDS,
     /** One model request may wait this long before it counts as a provider timeout. */
     modelRequestTimeoutSeconds: 180,
     /** One SDK driver operation: a session request or a tool call against the backend. */
@@ -49,6 +66,13 @@ export default defineConfig({
     /** Trials per cell. Raise only after reading the cost estimate `first-task plan` prints. */
     trials: 1,
   },
+
+  /**
+   * The hand-entered prices below are read from the named source on `checkedOn`. The planner
+   * and preflight refuse a table older than this, so an old price is a decision somebody
+   * makes (`checkedOn` moves, or the threshold does) and never a silent drift in the estimate.
+   */
+  prices: { maxAgeDays: DEFAULT_MAX_PRICE_AGE_DAYS },
 
   /** No system prompt: the subject receives the user request and the session's tools, nothing else. */
   subject: { systemPrompt: null },

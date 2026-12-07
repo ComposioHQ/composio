@@ -1,0 +1,5 @@
+# Committed inventory, reports and run summary: collapsed in diffs, left out of language statistics.
+examples/inventory.lock.json linguist-generated=true
+examples/run-summary.json linguist-generated=true
+examples/coverage.md linguist-generated=true
+examples/existing-checks.md linguist-generated=true

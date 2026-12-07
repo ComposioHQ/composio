@@ -2,7 +2,7 @@
  * Claude Code's `--output-format stream-json --verbose` stream, as printed by 2.1.335.
  */
 import { Option, Schema } from 'effect';
-import type { TraceEvent } from '../domain';
+import type { TokenUsage, TraceEvent } from '../domain';
 import {
   decodeLines,
   finalEvent,
@@ -118,6 +118,26 @@ const ENDED: Readonly<Record<string, Extract<TraceEvent, { type: 'final' }>['end
 };
 
 const LOGIN = /\/login|invalid api key|not logged in|authentication_error|oauth/i;
+
+/**
+ * The usage one model request reports, keyed by the message it belongs to. Every event of a
+ * message repeats its usage as a snapshot taken while it streams, so a caller that prices the
+ * stream charges each message once, by the largest count it has seen for it.
+ */
+export const claudeUsageOnLine = (
+  line: string
+): { readonly key: string; readonly usage: TokenUsage } | null => {
+  if (!line.trimStart().startsWith('{')) return null;
+  const decoded = Schema.decodeUnknownOption(ClaudeLine)(line);
+  if (Option.isNone(decoded)) return null;
+  const event = decoded.value;
+  const usage = event.message?.usage;
+  if (event.type !== 'assistant' || usage === undefined) return null;
+  return {
+    key: event.message?.id ?? 'message-without-an-id',
+    usage: { inputTokens: inputTokens(usage), outputTokens: usage.output_tokens ?? 0 },
+  };
+};
 
 interface PendingCall {
   readonly name: string;

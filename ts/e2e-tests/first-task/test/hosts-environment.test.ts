@@ -15,7 +15,7 @@ import {
   type HostLayout,
   scrubber,
 } from '../src/hosts/environment';
-import { run } from '../src/hosts/process';
+import { run } from '../src/process';
 
 const HOSTS = ['claude', 'codex', 'pi', 'agy'] as const;
 

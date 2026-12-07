@@ -11,7 +11,7 @@ import { firstTaskConfig, type FirstTaskConfig } from '../config';
 import type { TraceEvent } from '../domain';
 import type { CellPathsListener } from '../llm/normalize';
 import { Endpoints, type HostCell, type HostError, type HostRun, HostRunner } from '../services';
-import { ADAPTERS, type HostAdapter, type Prepared } from './adapters';
+import { ADAPTERS, type HostAdapter, type LineMeter, type Prepared } from './adapters';
 import {
   cannotRunUnattended,
   cellNameOf,
@@ -38,7 +38,7 @@ import {
   pluginSetupFault,
   takeInventory,
 } from './inventory';
-import { causeText, runLines, type Streamed, tail } from './process';
+import { causeText, runLines, type Streamed, tail } from '../process';
 import {
   composioInvocations,
   finalEvent,
@@ -154,6 +154,38 @@ const settleTurn = (params: {
   });
 
 /**
+ * How one turn's stream is stopped: past the model-call cap, or once the money the stream has
+ * reported so far for the turn passes what is left of the cell ceiling. `meter` prices the
+ * host's own usage (`adapters.ts`) and is null when this runner cannot price the stream.
+ */
+export const streamStop = (params: {
+  readonly modelCalls: (line: string) => number;
+  readonly maxModelCalls: number;
+  readonly meter: LineMeter | null;
+  readonly remainingBudget: number;
+}): ((line: string) => string | null) => {
+  let spent = 0;
+  return line => {
+    if (params.modelCalls(line) > params.maxModelCalls) return 'max-model-calls';
+    spent += params.meter?.(line) ?? 0;
+    return spent > params.remainingBudget ? 'budget' : null;
+  };
+};
+
+/**
+ * What a turn is charged when nothing about its spend can be read: the whole cell ceiling. A
+ * host whose stream carries neither usage nor a cost cannot be metered in flight, so the turn it
+ * did run is charged the most it could have spent rather than read as free; the cell then starts
+ * no other turn. Every model in `first-task.config.ts` has a price, so this only fires for a
+ * model the price table cannot price.
+ */
+export const unmeteredTurnCharge = (params: {
+  readonly meter: LineMeter | null;
+  readonly reported: number | null;
+  readonly maxCellCost: number;
+}): number => (params.meter === null && params.reported === null ? params.maxCellCost : 0);
+
+/**
  * Runs a cell end to end. Blocks are checked cheapest first and in a fixed order: host binary,
  * its version, the provider credential, the Composio user key; only then is anything installed.
  */
@@ -257,8 +289,12 @@ export const runHostCell = (
     let sessionFacts: Readonly<Record<string, string>> = {};
     let observedModelId: string | null = null;
     let costReported: number | null = null;
+    // Money charged to a turn the stream could not report: the cell ceiling, once (`unmeteredTurnCharge`).
+    let unmetered = 0;
     let turnsRun = 0;
     const turnTimings: Array<NonNullable<HostRun['turnTimings']>[number]> = [];
+
+    const meter = adapter.lineCost(model);
 
     for (const [index, prompt] of cell.userTurns.entries()) {
       const turn = index + 1;
@@ -268,7 +304,7 @@ export const runHostCell = (
         events.push(finalEvent(turn, '', 'timeout', 'no wall time was left for this turn'));
         break;
       }
-      const remainingBudget = Math.max(0.01, budget.maxCellCost - (costReported ?? 0));
+      const remainingBudget = Math.max(0.01, budget.maxCellCost - (costReported ?? 0) - unmetered);
       const command = adapter.turnCommand({
         prepared,
         prompt,
@@ -277,7 +313,6 @@ export const runHostCell = (
         wallSeconds,
       });
       const modelCalls = adapter.modelCallCounter();
-      let turnCost = 0;
       const turnStartedAtMs = Date.now();
       const streamed = yield* runLines({
         command: host.binary,
@@ -286,11 +321,12 @@ export const runHostCell = (
         env,
         cwd: layout.work,
         timeout: `${wallSeconds} seconds`,
-        stop: line => {
-          if (modelCalls(line) > budget.maxModelCallsPerTurn) return 'max-model-calls';
-          turnCost += adapter.lineCost?.(line) ?? 0;
-          return turnCost > remainingBudget ? 'budget' : null;
-        },
+        stop: streamStop({
+          modelCalls,
+          maxModelCalls: budget.maxModelCallsPerTurn,
+          meter,
+          remainingBudget,
+        }),
       }).pipe(
         Effect.mapError(failure =>
           setupFailed(host.id, 'host-run', failure.message, causeText(failure.cause))
@@ -318,10 +354,19 @@ export const runHostCell = (
       sessionId = outcome.parsed.sessionId ?? sessionId;
       observedModelId = outcome.parsed.observedModelId ?? observedModelId;
       const cost = outcome.parsed.cost;
-      if (cost !== null)
+      if (cost !== null) {
         costReported = cost.scope === 'session' ? cost.amount : (costReported ?? 0) + cost.amount;
+      } else if (unmetered === 0) {
+        unmetered = unmeteredTurnCharge({
+          meter,
+          reported: costReported,
+          maxCellCost: budget.maxCellCost,
+        });
+      }
 
       if (outcome.final.ended !== 'answered') break;
+      // The ceiling is charged to a turn nothing could report: another turn would be unmetered too.
+      if (unmetered > 0) break;
       if (turn < cell.userTurns.length && sessionId === null) {
         return yield* malformedOutput(
           host.id,
@@ -356,6 +401,11 @@ export const runHostCell = (
         condition,
         permissionMode: adapter.permissionMode,
         costBound: adapter.costBound,
+        ...(unmetered > 0
+          ? {
+              unmeteredTurnCeiling: `the runner could not price this host's stream, so it charged the turn it ran the whole cell ceiling of ${firstTaskConfig.budget.currency} ${unmetered.toFixed(2)} and started no other`,
+            }
+          : {}),
         modelCallGranularity: adapter.modelCallGranularity,
         modelArgument: prepared.modelId,
         credentialNames: JSON.stringify(

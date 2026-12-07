@@ -11,7 +11,7 @@ import type { ChildProcessSpawner } from 'effect/process';
 import { firstTaskConfig, type HostCondition, type HostConfig, type HostId } from '../config';
 import type { PublishedSetupStep } from './blocked';
 import { baseEnvironment, hostConfigDirectory, type HostLayout } from './environment';
-import { run } from './process';
+import { run } from '../process';
 
 type Platform = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 

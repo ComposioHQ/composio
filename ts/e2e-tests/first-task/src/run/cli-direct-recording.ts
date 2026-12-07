@@ -405,7 +405,16 @@ export const replayCliDirectRow = (
       backend: backendChannelReport(bundle.present.backend, reports.backend),
       dashboard: backendChannelReport(bundle.present.dashboard ?? [], reports.dashboard),
     });
-    const differences = verdictDifferences(bundle.verdict, { turns: row.turns });
+    // The whole headline, not only the per-turn verdicts, exactly as the SDK replay compares
+    // it: `regrade`, `outcomeOf` and the SDK path all derive `firstAttempt`, `recovered` and
+    // the funnel, so a CLI replay that lost a recovery or stopped at another funnel step is a
+    // difference here too.
+    const differences = verdictDifferences(bundle.verdict, {
+      turns: row.turns,
+      firstAttempt: row.firstAttempt,
+      recovered: row.recovered,
+      funnel: row.funnel,
+    });
     const equalsLive = differences.length === 0;
     const mismatch =
       issues.length === 0

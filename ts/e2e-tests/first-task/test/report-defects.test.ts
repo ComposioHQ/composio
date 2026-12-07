@@ -192,7 +192,7 @@ describe('defect groups', () => {
       'named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1'
     );
     expect(connection?.cheapestRerun).toBe(
-      'bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode live'
+      'cd ts/e2e-tests/first-task && bun run src/bin.ts run --row named-app-restricted-session__staging__sdk-typescript__deepseek-v4.1-flash__t1 --mode live  # spends money'
     );
     expect(connection?.likelyOwner).toBe(DEFECT_REGISTRY['no-connection-change']?.owner);
     expect(connection?.verifyBy).toContain('check no-connection-change passes on a live rerun of');
@@ -302,7 +302,7 @@ describe('defect groups', () => {
     expect(text).toContain('#1  retrieved-comment  [' + COMMENT + ']');
     expect(text).toContain('likely owner: Tool Router search');
     expect(text).toContain(
-      'cheapest rerun: bun run src/bin.ts run --row migration-decision__staging__'
+      'cheapest rerun: cd ts/e2e-tests/first-task && bun run src/bin.ts run --row migration-decision__staging__'
     );
     const markdown = await Effect.runPromise(renderReport({ rows }));
     const section = markdown.split('## Defects')[1]?.split('\n## ')[0] ?? '';

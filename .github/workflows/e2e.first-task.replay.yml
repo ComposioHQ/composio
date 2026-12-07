@@ -2,14 +2,18 @@ name: First Task E2E (replay)
 
 # Replays every committed first-task bundle through the current agent loop, graders and
 # SDK drivers, and checks the published-examples inventory against its lock. See
-# ts/e2e-tests/first-task/README.md.
+# ts/e2e-tests/first-task/README.md and its docs/RUNBOOK.md, and ts/e2e-tests/examples.
 #
-# Nothing in this job is real: the model is replayed (AIMock), the Composio backend is a
-# recorded cassette served on the loopback interface, and the judge is replayed. No secret
-# is referenced anywhere in this file, so it runs unchanged for forks and Dependabot.
-# The network is used for one thing only: installing the releases the config pins: the SDKs
-# (npm, PyPI) and the Composio CLI (GitHub, composio.dev/install) for cli-direct rows, into
-# ts/e2e-tests/first-task/.cache.
+# Nothing in this workflow is real: the model is replayed (AIMock), the Composio backend is a
+# recorded cassette served on the loopback interface, and the judge is replayed. No secret is
+# referenced anywhere in this file, so it runs unchanged for forks and Dependabot. The network
+# is used for one thing only: installing the releases the config pins: the SDKs (npm, PyPI),
+# the Composio CLI (GitHub, composio.dev/install) for cli-direct rows, and the coding-agent
+# hosts for host rows, into ts/e2e-tests/first-task/.cache.
+#
+# Two jobs. `replay` runs on every pull request and push to next that touches the paths below,
+# and on manual dispatch. `host-bundles` replays the committed host bundles on macOS, where
+# they were recorded, and runs only on a schedule or on dispatch: see that job.
 #
 # The live counterpart is e2e.first-task.live.yml.
 
@@ -18,6 +22,7 @@ on:
     branches: [next]
     paths:
       - 'ts/e2e-tests/first-task/**'
+      - 'ts/e2e-tests/examples/**'
       - 'ts/packages/core/**'
       # The python-async entry point runs the checkout, so a source change can change a replay.
       - 'python/composio/**'
@@ -48,6 +53,7 @@ on:
   pull_request:
     paths:
       - 'ts/e2e-tests/first-task/**'
+      - 'ts/e2e-tests/examples/**'
       - 'ts/packages/core/**'
       # The python-async entry point runs the checkout, so a source change can change a replay.
       - 'python/composio/**'
@@ -75,11 +81,23 @@ on:
       - '.github/workflows/e2e.first-task.replay.yml'
       # test/workflows.test.ts runs the batch gate and the plan step of the live workflow.
       - '.github/workflows/e2e.first-task.live.yml'
+  # Host bundles replay only on the OS they were recorded on (`recording.hostPlatform`,
+  # darwin), and one committed host bundle fails its own replay today: see the `host-bundles`
+  # job below. That job therefore runs on a schedule and on demand, never on a pull request or
+  # a push, where it would be red for a reason reviewers already know. Every other job here is
+  # unchanged: no secret, on every pull request that touches the suite.
+  schedule:
+    # Saturday 09:10 UTC. The live batch records Wednesdays at 08:40, the other weekly jobs run
+    # Monday 06:00 and Friday 06:30, and the staging nightlies run 05:00-07:00.
+    - cron: '10 9 * * 6'
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Host bundles only replay on the OS they were recorded on, so the job that replays them runs
+# on macOS and only on a schedule or on demand. See the `host-bundles` job.
 permissions:
   contents: read
 
@@ -93,10 +111,27 @@ env:
   OPENAI_API_KEY: ''
   GEMINI_API_KEY: ''
   OPENROUTER_API_KEY: ''
+  # The suite's scanner over a directory, run from the package as: bun -e "$SCAN_TREE" <dir>.
+  # It fails on any secret or personal data, by pattern and by the value of every credential
+  # in the environment, and names the rule and the place, never the value. It is the same
+  # definition as SCAN_TREE in e2e.first-task.live.yml, where the paid jobs hold keys; this
+  # file cannot read that one, and both must stay identical. Every credential above is blank
+  # here, so the scan is by pattern unless a pull request's environment holds one of the
+  # repository's secrets, which it does not.
+  SCAN_TREE: |
+    import { Effect } from 'effect';
+    import * as BunServices from '@effect/platform-bun/BunServices';
+    import { assertClean } from './src/scan/index';
+    await Effect.runPromise(
+      assertClean({ tree: process.argv[1] }).pipe(Effect.provide(BunServices.layer))
+    );
 
 jobs:
   replay:
     name: Replay committed bundles
+    # The schedule is there for `host-bundles`; a scheduled run would replay the whole matrix
+    # for no new information, because a merge to next runs this job anyway. A dispatch runs it.
+    if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     defaults:
@@ -139,6 +174,23 @@ jobs:
       - name: Typecheck
         run: pnpm run typecheck
 
+      # A commit can add or edit a report without ever going through the record job of the live
+      # workflow, and no test reads `reports/`: the replay below says a bundle still reaches its
+      # recorded verdict, and nothing about whether the files in the tree may be committed or
+      # uploaded. This is the scan the live workflow runs over what it promotes, over a few
+      # hundred KB of committed reports: under a second.
+      #
+      # `fixtures/` is scanned by `bun test` just below, through
+      # test/scan-committed.test.ts: it walks every committed bundle and cassette and fails on a
+      # secret or personal data outside the stand-ins recorded before the scanner learned to
+      # replace them (the recording account's project and owner). A raw scan of the whole tree
+      # cannot be the gate here: on today's corpus it fails on those known stand-ins, 744
+      # findings, in a tree that was committed before the rule existed and that a re-recording
+      # replaces. See "Recording identity" in docs/RUNBOOK.md.
+      - name: Scan the committed reports
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun -e "$SCAN_TREE" reports
+
       # Keyless: graders against planted faults, wire adapters, the planner, the scanner,
       # and a replay of every bundle under fixtures/ that must use each recorded turn once.
       - name: Keyless tests
@@ -160,9 +212,10 @@ jobs:
 
       - name: Check the published-examples inventory against its lock
         if: ${{ !cancelled() && steps.docs.outcome == 'success' }}
+        working-directory: ts/e2e-tests/examples
         run: |
-          if ! bun run src/bin.ts examples check; then
-            echo "::error::A published code block changed, moved or disappeared. If that is intended, run 'bun run src/bin.ts examples update' in ts/e2e-tests/first-task and commit examples/."
+          if ! bun run src/bin.ts check; then
+            echo "::error::A published code block changed, moved or disappeared. If that is intended, run 'bun run src/bin.ts update' in ts/e2e-tests/examples and commit examples/."
             exit 1
           fi
 
@@ -189,3 +242,58 @@ jobs:
           path: ts/e2e-tests/first-task/results/${{ env.BATCH }}/
           retention-days: 14
           if-no-files-found: ignore
+
+  # The job above runs on Linux, where every host bundle is a blocked row
+  # (`replay-platform-mismatch`): `recording.hostPlatform` is darwin, because the system tools
+  # on a host cell's PATH differ by OS. So nothing replayed the host bundles a record run
+  # promotes into fixtures/ -- 50 of them, 46.6 MB of the 90.9 MB the committed bundles hold --
+  # and a committed host bundle could start failing its own replay unnoticed. This job replays one
+  # committed host bundle per host, on the OS they were recorded on.
+  #
+  # Why it is not a pull-request check: one of the three committed host bundles fails today.
+  # `cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1` recorded a passing live
+  # verdict, and its replay makes one more `GET /api/v3.1/toolkits?limit=50` than the cassette
+  # holds, so the row fails as an unmatched exchange and turn 1's `met-the-error` check fails
+  # ("the mistaken call was never made"). That is the suite doing its job on a stale bundle, and
+  # it is not something a pull request introduces. Until the bundle is recorded again, this job
+  # runs on a schedule and on demand only, as `on:` says.
+  #
+  # Keyless: the model and the judge are AIMock fixtures, the backend and dashboard are
+  # recorded cassettes, and the suite installs the pinned host and CLI from the versions the
+  # config names. The network is used for those installs and for nothing else. It runs the
+  # host bundle tests of test/replay.test.ts only: `-t '__host-'` selects the one-bundle-per-host
+  # tests (a host bundle replays a real agent CLI, so the file replays one per host), and the
+  # whole matrix is not replayed here.
+  host-bundles:
+    name: Host bundles on the OS they were recorded on
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ts/e2e-tests/first-task
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          cache-save: false
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # A host bundle replays the pinned host and the pinned Composio CLI, installed into the
+      # package's cache. No credential is read: the replay hands the cell stand-in keys.
+      - name: Replay one committed bundle per host
+        run: bun test test/replay.test.ts -t '__host-'
+
+      # The Linux job blocks every host row on `replay-platform-mismatch`; this asserts both
+      # sides of that rule (`hostPlatformBlock`) next to the replay that depends on it. Keyless
+      # and a second long.
+      - name: Check how a host bundle is blocked on another OS
+        run: bun test test/replay-host-platform.test.ts

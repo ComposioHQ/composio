@@ -1,8 +1,8 @@
 /**
  * Antigravity CLI's `agy -p --output-format stream-json` stream, as printed by agy 1.5.23.
  */
-import { Schema } from 'effect';
-import type { TraceEvent } from '../domain';
+import { Option, Schema } from 'effect';
+import type { TokenUsage, TraceEvent } from '../domain';
 import {
   decodeLines,
   finalEvent,
@@ -81,6 +81,26 @@ export const commandOutput = (
 };
 
 const LOGIN = /authentication required|sign in|log ?in|GEMINI_API_KEY|unauthenticated|oauth/i;
+
+/**
+ * The usage one finished model step reports. Antigravity CLI sends it with the step that is
+ * DONE, which is the only state its stream settles usage on.
+ */
+export const agyUsageOnLine = (line: string): TokenUsage | null => {
+  if (!line.trimStart().startsWith('{')) return null;
+  const decoded = Schema.decodeUnknownOption(AgyLine)(line);
+  if (Option.isNone(decoded)) return null;
+  const step = decoded.value.step_update;
+  if (step === undefined || step.step_type !== 'agent_response' || step.state !== 'DONE') {
+    return null;
+  }
+  return step.usage === undefined
+    ? null
+    : {
+        inputTokens: (step.usage.input_tokens ?? 0) + (step.usage.cache_read_tokens ?? 0),
+        outputTokens: step.usage.output_tokens ?? 0,
+      };
+};
 
 export const parseAgyStream = (lines: ReadonlyArray<string>, turn: number): ParsedTurn => {
   const { events: stream, unread } = decodeLines(AgyLine, lines);

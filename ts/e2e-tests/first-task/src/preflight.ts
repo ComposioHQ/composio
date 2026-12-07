@@ -10,7 +10,6 @@ import { firstTaskConfig, modelByLabel, type ModelConfig } from './config';
 import type { HostCondition, HostId, Provider } from './config-schema';
 import { CLOUDFLARE_DOCS_HOST, CLOUDFLARE_MIGRATION_GUIDE_URL } from './cases/expectations';
 import { credentialBound, proveComposioOrigin } from './endpoints';
-import { runCommand } from './examples/process';
 import { digestOf } from './fixtures/digest';
 import type { Manifest } from './fixtures/manifest';
 import { referenceChange } from './fixtures/reference';
@@ -18,8 +17,9 @@ import { checksumLineFor, packageRoot, releaseArchiveName } from './hosts/home';
 import { preflightHost, type HostPreflight } from './hosts/preflight';
 import { listCatalog, probeToolCalling, resolveAgainst } from './model/catalog';
 import type { BlockInfo, PlannedCell } from './plan';
+import { run } from './process';
 import { blockFromModelFailure } from './run/classify';
-import { scrubbedWrite } from './scan/index';
+import { MIN_CREDENTIAL_LENGTH, scrubbedWrite, unscannableCredentials } from './scan/index';
 import { describeArtifact } from './sdk/driver';
 import { Endpoints, type ModelError } from './services';
 
@@ -291,7 +291,7 @@ export const checkRepo: Effect.Effect<
   never,
   ChildProcessSpawner.ChildProcessSpawner
 > = Effect.gen(function* () {
-  const completed = yield* runCommand({
+  const completed = yield* run({
     command: 'git',
     args: ['rev-parse', 'HEAD'],
     env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
@@ -650,6 +650,15 @@ const checkCredentials: Effect.Effect<Checked<ReadonlyArray<CredentialData>>> = 
     ...providers,
   ];
   const absent = data.filter(credential => !credential.present).map(credential => credential.name);
+  // A credential the scanner can never replace is a silent gap in every scan this run does, so
+  // it fails here by name, where the operator can shorten nothing and rotate it.
+  const unscannable = unscannableCredentials(process.env);
+  if (unscannable.length > 0) {
+    return failed(
+      `too short to scrub, so no scan protects them: ${unscannable.join(', ')} (min ${MIN_CREDENTIAL_LENGTH} characters)`,
+      data
+    );
+  }
   return absent.length === 0
     ? ok(`all ${data.length} present`, data)
     : failed(`absent: ${absent.join(', ')}`, data);
@@ -987,7 +996,7 @@ const checkHosts = (scope: PreflightScope): Effect.Effect<Checked<HostsData>, ne
         host => host.plugin !== null && pairs.some(pair => pair.host === host.id)
       ),
       host =>
-        runCommand({
+        run({
           command: 'git',
           args: ['ls-remote', `https://github.com/${host.plugin?.repository}.git`, 'HEAD'],
           env: { PATH: process.env.PATH ?? '/usr/bin:/bin', GIT_TERMINAL_PROMPT: '0' },

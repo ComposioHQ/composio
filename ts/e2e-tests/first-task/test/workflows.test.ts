@@ -20,6 +20,8 @@ interface Step {
   readonly if?: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly run?: string;
+  readonly with?: Readonly<Record<string, string>>;
+  readonly 'working-directory'?: string;
 }
 
 interface Job {
@@ -28,10 +30,25 @@ interface Job {
   readonly uses?: string;
   readonly env?: Readonly<Record<string, string>>;
   readonly steps?: ReadonlyArray<Step>;
+  readonly outputs?: Readonly<Record<string, string>>;
+  readonly 'runs-on'?: string;
+  readonly 'timeout-minutes'?: number;
+  readonly environment?: string;
+  readonly strategy?: {
+    readonly matrix?: { readonly provider?: ReadonlyArray<string> };
+  };
 }
 
 interface Workflow {
-  readonly on: Readonly<Record<string, { readonly paths?: ReadonlyArray<string> } | null>>;
+  readonly on: Readonly<
+    Record<
+      string,
+      {
+        readonly paths?: ReadonlyArray<string>;
+        readonly inputs?: Readonly<Record<string, { readonly default?: string | boolean }>>;
+      } | null
+    >
+  >;
   readonly env?: Readonly<Record<string, string>>;
   readonly jobs: Readonly<Record<string, Job>>;
 }
@@ -42,6 +59,9 @@ const workflow = (name: string): Workflow =>
 
 const live = workflow('e2e.first-task.live.yml');
 const replay = workflow('e2e.first-task.replay.yml');
+const tsExamples = workflow('ts.examples.yml');
+const legacyManifest = workflow('examples-live.yml');
+const legacyNightly = workflow('ts.examples-nightly.yml');
 
 const jobOf = (name: string): Job => {
   const job = live.jobs[name];
@@ -388,6 +408,216 @@ describe('what each job of the live workflow holds', () => {
       }
     }
   });
+
+  test('the host steps opt into host cells, and the planner never sees the flag', () => {
+    // Without the flag a live or record run writes every host cell as a blocked row.
+    const preflight = stepOf('preflight', 'Run preflight').run ?? '';
+    expect(preflight).toContain('if [ "$HOST_AGENTS" = "true" ]; then');
+    expect(preflight).toContain('flags+=(--allow-host-cells)');
+    expect(preflight).toContain('flags+=(--skip-hosts)');
+    const run = stepOf('hosts', 'Run the host cells and the CLI control rows');
+    expect(run.env?.HOST_AGENTS).toBe(expression('needs.plan.outputs.host-agents'));
+    const script = run.run ?? '';
+    expect(script).toContain('args+=(--allow-host-cells)');
+    // `plan` takes no --allow-host-cells: it lists host cells either way, and passing it would
+    // make the planner fail before a cell runs.
+    const plan = script.split('\n').find(line => line.includes('src/bin.ts plan')) ?? '';
+    expect(plan).toContain('plan "${args[@]}"');
+    expect(plan).not.toContain('allow-host-cells');
+  });
+
+  test('the host job scans the bundles a record run may have promoted', () => {
+    const scan = stepOf('hosts', 'Scan rows, traces and bundles before they are uploaded');
+    expect(scan.run).toContain('bun -e "$SCAN_TREE" "results/hosts-$RUN"');
+    expect(scan.run).toContain('git ls-files --others --modified --exclude-standard -- fixtures');
+    expect(scan.run).toContain('bun -e "$SCAN_TREE" "$bundle"');
+    // A raw scan of the whole tree is not the gate: it fails on the stand-ins the committed
+    // corpus carries by design, which test/scan-committed.test.ts is the one to allow.
+    expect(scan.run).not.toContain('"$SCAN_TREE" fixtures');
+    expect(stepOf('hosts', 'Upload rows, matrix and sanitized traces').if).toBe(
+      expression("always() && steps.scan.outcome == 'success'")
+    );
+  });
+
+  test('the report job scans the tree it assembles before it uploads it', () => {
+    const scan = stepOf('report', 'Scan the merged matrix and the batches it links to');
+    expect(scan.id).toBe('scan');
+    expect(scan.if).toBe(expression('always()'));
+    expect(scan.run).toContain('bun -e "$SCAN_TREE" results');
+    const upload = (jobOf('report').steps ?? []).find(step =>
+      step.uses?.startsWith('actions/upload-artifact')
+    );
+    expect(upload?.with?.name).toBe('first-task-report');
+    expect(upload?.with?.path).toContain('ts/e2e-tests/first-task/results/');
+    expect(upload?.if).toBe(expression("always() && steps.scan.outcome == 'success'"));
+  });
+});
+
+describe('the scan on the pull-request path', () => {
+  const stepIn = (job: string, name: string): Step => {
+    const step = (replay.jobs[job]?.steps ?? []).find(each => each.name === name);
+    if (step === undefined) throw new Error(job + ' has no step ' + name);
+    return step;
+  };
+
+  test('the replay job scans the committed reports before it trusts them', () => {
+    const scan = stepIn('replay', 'Scan the committed reports');
+    expect(scan.run).toContain('bun -e "$SCAN_TREE" reports');
+    const names = (replay.jobs.replay?.steps ?? []).map(step => step.name ?? '');
+    expect(names.indexOf('Scan the committed reports')).toBeLessThan(
+      names.indexOf('Keyless tests')
+    );
+    expect(names.indexOf('Scan the committed reports')).toBeLessThan(
+      names.indexOf('Replay the matrix')
+    );
+    // Committed bundles are scanned by test/scan-committed.test.ts, which the keyless tests
+    // run: it carries the stand-ins a raw scan of the tree would fail on.
+    expect(names).toContain('Keyless tests');
+  });
+
+  test('the scan is one definition, copied, and both copies run the same import', () => {
+    // The two files cannot read each other's env, so the definition is duplicated; a change to
+    // one that is not made to the other is a scan that no longer matches the paid jobs.
+    expect(replay.env?.SCAN_TREE).toBe(live.env?.SCAN_TREE);
+  });
+
+  test('the host bundles replay on macOS, keyless, on a schedule and on demand only', () => {
+    const job = replay.jobs['host-bundles'];
+    if (job === undefined) throw new Error('the replay workflow has no host-bundles job');
+    // One committed host bundle is failing its own replay today, so a pull-request trigger
+    // would be red for a reason reviewers already know.
+    expect(job.if ?? '').toContain("github.event_name == 'workflow_dispatch'");
+    expect(job.if ?? '').toContain("github.event_name == 'schedule'");
+    expect(job['runs-on']).toBe('macos-latest');
+    expect(job['timeout-minutes']).toBeGreaterThan(0);
+    expect(holdsSecret(job.env)).toBe(false);
+    for (const step of job.steps ?? []) expect(holdsSecret(step.env)).toBe(false);
+    // One bundle per host, not the whole matrix.
+    const run = (job.steps ?? []).find(
+      step => step.name === 'Replay one committed bundle per host'
+    );
+    expect(run?.run).toBe("bun test test/replay.test.ts -t '__host-'");
+    // The Linux job keeps its pull-request triggers; the schedule only brings the macOS one.
+    expect(replay.jobs.replay?.if).toBe(expression("github.event_name != 'schedule'"));
+    for (const event of ['push', 'pull_request']) {
+      expect(replay.on[event]?.paths ?? []).toContain('ts/e2e-tests/first-task/**');
+    }
+  });
+});
+
+describe('the consolidated provider and manifest coverage', () => {
+  test('the manifest sweep runs weekly and defaults on for dispatch', () => {
+    const sweep = jobOf('manifest-sweep');
+    expect(live.on.workflow_dispatch?.inputs?.manifest_sweep?.default).toBe(true);
+    expect(sweep.needs).toBe('plan');
+    expect(sweep.if).toBe(
+      expression(
+        "needs.plan.result == 'success' && (github.event_name == 'schedule' || inputs.manifest_sweep)"
+      )
+    );
+    expect(sweep.environment).toBe('staging');
+    expect(sweep['timeout-minutes']).toBe(60);
+    expect(sweep.env?.COMPOSIO_BASE_URL).toBe('https://staging-backend.composio.dev');
+    expect(jobOf('report-failure').needs).toContain('manifest-sweep');
+  });
+
+  test('the full manifest uses aimock, provisioned ids and no provider key', () => {
+    const sweep = jobOf('manifest-sweep');
+    expect(stepOf('manifest-sweep', 'Harness selftest').run).toBe('pnpm run harness:selftest');
+    const provision = stepOf('manifest-sweep', 'Provision selected example resources');
+    expect(provision.id).toBe('provision');
+    expect(provision.env?.COMPOSIO_API_KEY).toBe(expression('secrets.COMPOSIO_API_KEY'));
+    expect(provision.run).toContain(
+      'pnpm run provision -- --gc --initiate-missing --exclude-toolkits googledrive > /tmp/examples-provision.env'
+    );
+    const run = stepOf('manifest-sweep', 'Run the full manifest with mocked models');
+    expect(run.if).toBe(expression("steps.provision.outcome == 'success'"));
+    expect(run.env?.COMPOSIO_API_KEY).toBe(expression('secrets.COMPOSIO_API_KEY'));
+    expect(run.run).toContain('source /tmp/examples-provision.env');
+    expect(run.run).toContain(
+      'pnpm run sweep -- --client baseline --llm mock --exclude-toolkits googledrive'
+    );
+    expect(run.run).not.toContain('--llm live');
+    for (const name of providerKeys) {
+      expect(sweep.env?.[name]).toBeUndefined();
+      for (const step of sweep.steps ?? []) expect(step.env?.[name]).toBeUndefined();
+    }
+  });
+
+  test('the manifest artifacts are scanned with the project key before upload', () => {
+    const scan = stepOf('manifest-sweep', 'Scan manifest sweep artifacts before upload');
+    expect(scan.id).toBe('scan');
+    expect(scan.if).toBe(expression('always()'));
+    expect(scan['working-directory']).toBe('ts/e2e-tests/first-task');
+    expect(scan.env?.COMPOSIO_API_KEY).toBe(expression('secrets.COMPOSIO_API_KEY'));
+    expect(scan.run).toContain(
+      'bun -e "$SCAN_TREE" "$GITHUB_WORKSPACE/.artifacts/examples-parity"'
+    );
+    const upload = (jobOf('manifest-sweep').steps ?? []).find(step =>
+      step.uses?.startsWith('actions/upload-artifact')
+    );
+    expect(upload?.with?.name).toBe('first-task-manifest-sweep');
+    expect(upload?.with?.path).toBe('.artifacts/examples-parity/');
+    expect(upload?.if).toBe(expression("always() && steps.scan.outcome == 'success'"));
+    const names = (jobOf('manifest-sweep').steps ?? []).map(step => step.name ?? '');
+    expect(names.indexOf('Scan manifest sweep artifacts before upload')).toBeLessThan(
+      names.indexOf('Upload manifest sweep results and traces')
+    );
+  });
+
+  test('the examples package exposes the root harness without moving it', () => {
+    const manifest = JSON.parse(
+      readFileSync(join(repoRoot, 'ts/e2e-tests/examples/package.json'), 'utf8')
+    ) as { readonly scripts: Readonly<Record<string, string>> };
+    expect(manifest.scripts['sweep']).toBe('node ../../../harness/run.mjs sweep');
+    expect(manifest.scripts['provision']).toBe('node ../../../scripts/examples-provision.mjs');
+    expect(manifest.scripts['harness:selftest']).toBe('node ../../../harness/run.mjs selftest');
+  });
+
+  test('source examples build the workspace SDKs before they run', () => {
+    const build = stepOf('examples', 'Build SDK packages');
+    expect(build['working-directory']).toBe(expression('github.workspace'));
+    expect(build.run).toBe('pnpm run build:packages');
+    const names = (jobOf('examples').steps ?? []).map(step => step.name ?? '');
+    expect(names.indexOf('Build SDK packages')).toBeLessThan(
+      names.indexOf('Run the published examples')
+    );
+  });
+
+  test('provider smoke requires a staging key and never runs for a fork pull request', () => {
+    const smoke = tsExamples.jobs['provider-smoke'];
+    if (smoke === undefined) throw new Error('ts.examples.yml has no provider-smoke job');
+    expect(smoke.if).toBe(
+      expression(
+        "github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository"
+      )
+    );
+    expect(smoke.environment).toBe('staging');
+    expect(smoke.strategy?.matrix?.provider).toEqual(['openai', 'mastra']);
+    expect(smoke.env?.COMPOSIO_BASE_URL).toBe('https://staging-backend.composio.dev');
+    expect(smoke.env?.COMPOSIO_API_KEY).toBe(expression('secrets.COMPOSIO_API_KEY'));
+    const requireKey = (smoke.steps ?? []).find(
+      step => step.name === 'Require the staging project key'
+    );
+    expect(requireKey?.run).toContain('if [ -z "${COMPOSIO_API_KEY:-}" ]; then');
+    expect(requireKey?.run).toContain('exit 1');
+    const run = (smoke.steps ?? []).find(step => step.name?.endsWith('provider smoke'));
+    expect(run?.run).toBe(
+      'pnpm --filter ${{ matrix.provider }}-example --fail-if-no-match run smoke'
+    );
+    for (const name of providerKeys) expect(smoke.env?.[name]).toBeUndefined();
+  });
+
+  test('the legacy workflows have no cron and keep manual comparison inputs', () => {
+    for (const file of [legacyManifest, legacyNightly]) {
+      expect(file.on.schedule).toBeUndefined();
+      // An input-less `workflow_dispatch:` is a YAML null, but the trigger is present.
+      expect('workflow_dispatch' in file.on).toBe(true);
+    }
+    expect(legacyManifest.on.workflow_dispatch?.inputs?.client?.default).toBe('baseline');
+    expect(legacyManifest.on.workflow_dispatch?.inputs?.client_tarball_url).toBeDefined();
+    expect(legacyManifest.on.workflow_dispatch?.inputs?.client_wheel_url).toBeDefined();
+  });
 });
 
 describe('a dispatch limit and the examples', () => {
@@ -396,9 +626,11 @@ describe('a dispatch limit and the examples', () => {
     runStep(settle.run ?? '', {
       LIMIT: '',
       SDK_RESULT: 'success',
+      SDK_UPPER: '',
       SDK_SPENT: '',
       SDK_SHARE: '',
       HOST_RESULT: 'success',
+      HOST_UPPER: '',
       HOST_SPENT: '',
       HOST_SHARE: '',
       ...env,
@@ -411,9 +643,11 @@ describe('a dispatch limit and the examples', () => {
     expect(settle.env).toEqual({
       LIMIT: expression('inputs.max_cost'),
       SDK_RESULT: expression('needs.sdk-matrix.result'),
+      SDK_UPPER: expression('needs.sdk-matrix.outputs.spent-upper'),
       SDK_SPENT: expression('needs.sdk-matrix.outputs.spent'),
       SDK_SHARE: expression('needs.plan.outputs.sdk-max-cost'),
       HOST_RESULT: expression('needs.hosts.result'),
+      HOST_UPPER: expression('needs.hosts.outputs.spent-upper'),
       HOST_SPENT: expression('needs.hosts.outputs.spent'),
       HOST_SHARE: expression('needs.plan.outputs.host-max-cost'),
     });
@@ -430,26 +664,111 @@ describe('a dispatch limit and the examples', () => {
 
   test.skipIf(jq === null)('a limit leaves what the batches did not spend', () => {
     expect(
-      left({ LIMIT: '5', SDK_SPENT: '1.5', HOST_RESULT: 'skipped' }).outputs.EXAMPLES_MAX_COST
+      left({ LIMIT: '5', SDK_UPPER: '1.5', HOST_RESULT: 'skipped' }).outputs.EXAMPLES_MAX_COST
     ).toBe('3.5');
     // The dispatch of USD 0: nothing was spent and nothing may be.
     expect(
-      left({ LIMIT: '0', SDK_RESULT: 'skipped', HOST_SPENT: '0' }).outputs.EXAMPLES_MAX_COST
+      left({ LIMIT: '0', SDK_RESULT: 'skipped', HOST_UPPER: '0' }).outputs.EXAMPLES_MAX_COST
     ).toBe('0');
     expect(
-      left({ LIMIT: '5', SDK_SPENT: '4.2', HOST_SPENT: '1.3' }).outputs.EXAMPLES_MAX_COST
+      left({ LIMIT: '5', SDK_UPPER: '4.2', HOST_UPPER: '1.3' }).outputs.EXAMPLES_MAX_COST
     ).toBe('0');
   });
 
-  test.skipIf(jq === null)('a batch that did not report its spend counts at its share', () => {
+  test.skipIf(jq === null)('the upper bound of a batch wins over the total it reported', () => {
+    // The total a run reports is a floor. Settling the examples against it would hand them
+    // budget the SDK batch may already have spent.
     expect(
-      left({ LIMIT: '5', SDK_RESULT: 'failure', SDK_SHARE: '3', HOST_SPENT: '1' }).outputs
+      left({ LIMIT: '5', SDK_UPPER: '4.25', SDK_SPENT: '1.5', HOST_UPPER: '0.5' }).outputs
         .EXAMPLES_MAX_COST
-    ).toBe('1');
-    // Without a share to go by, the whole limit counts as spent.
+    ).toBe('0.25');
     expect(
-      left({ LIMIT: '5', SDK_RESULT: 'failure', HOST_SPENT: '1' }).outputs.EXAMPLES_MAX_COST
+      left({ LIMIT: '5', SDK_UPPER: '5', SDK_SPENT: '0.1', HOST_RESULT: 'skipped' }).outputs
+        .EXAMPLES_MAX_COST
     ).toBe('0');
+  });
+
+  test.skipIf(jq === null)(
+    'a batch that reported nothing counts at its total, then its share',
+    () => {
+      expect(
+        left({ LIMIT: '5', SDK_RESULT: 'failure', SDK_SHARE: '3', HOST_SPENT: '1' }).outputs
+          .EXAMPLES_MAX_COST
+      ).toBe('1');
+      // Without a share to go by, the whole limit counts as spent.
+      expect(
+        left({ LIMIT: '5', SDK_RESULT: 'failure', HOST_SPENT: '1' }).outputs.EXAMPLES_MAX_COST
+      ).toBe('0');
+    }
+  );
+
+  test.skipIf(jq === null)('a batch with no readable bound is named in a warning', () => {
+    const ran = left({ LIMIT: '5', SDK_SPENT: '1.5', HOST_RESULT: 'skipped' });
+    expect(ran.output).toContain('::warning::the SDK batch wrote no readable upper bound');
+    expect(ran.summary).toContain('The SDK batch wrote no readable bound');
+  });
+});
+
+describe('the upper bound a batch reports instead of its total', () => {
+  const ceiling = firstTaskConfig.budget.maxCellCost;
+  const boundOf = (rows: ReadonlyArray<unknown>) => {
+    const dir = scratch();
+    writeFileSync(join(dir, 'rows.jsonl'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+    const ran = Bun.spawnSync(
+      [
+        jq ?? 'jq',
+        '-rn',
+        ...['--argjson', 'ceiling', String(ceiling)],
+        ...['--slurpfile', 'rows', join(dir, 'rows.jsonl')],
+        live.env?.COST_BOUND ?? '',
+      ],
+      { stdout: 'pipe', stderr: 'pipe' }
+    );
+    return {
+      exitCode: ran.exitCode,
+      bound: JSON.parse(ran.stdout.toString() || 'null') as { upper: number; unknown: number },
+    };
+  };
+
+  test.skipIf(jq === null)(
+    'sums what a row cost and charges the ceiling for an unknown cost',
+    () => {
+      const priced = {
+        cost: { amount: 0.25, currency: 'USD', basis: 'reported' },
+        model: { label: 'm' },
+      };
+      const unpriced = {
+        cost: { amount: null, currency: 'USD', basis: 'none' },
+        model: { label: 'm' },
+      };
+      const unmetered = { cost: { amount: null, currency: 'USD', basis: 'none' }, model: null };
+      const free = { cost: { amount: 0, currency: 'USD', basis: 'no-model' }, model: null };
+      // A row with no cost field at all is an unknown cost too, not a zero.
+      const bare = { model: { label: 'm' } };
+      expect(boundOf([priced, unpriced, unmetered, free]).bound).toEqual({
+        upper: 0.25 + ceiling,
+        unknown: 1,
+      });
+      expect(boundOf([priced, bare]).bound).toEqual({ upper: 0.25 + ceiling, unknown: 1 });
+      // Every row accounted for: the bound is the total, which is what the summary should say.
+      expect(boundOf([priced, free]).bound).toEqual({ upper: 0.25, unknown: 0 });
+      expect(boundOf([]).bound).toEqual({ upper: 0, unknown: 0 });
+    }
+  );
+
+  test('both paid batches report it, and warn when a row ends with no cost', () => {
+    for (const [job, step] of [
+      ['sdk-matrix', 'Run the SDK cells'],
+      ['hosts', 'Run the host cells and the CLI control rows'],
+    ] as const) {
+      const script = stepOf(job, step).run ?? '';
+      expect(script).toContain('--slurpfile rows "$rows" "$COST_BOUND"');
+      expect(script).toContain('echo "spent-upper=$upper" >> "$GITHUB_OUTPUT"');
+      expect(script).toContain('row(s) ended with no cost');
+      // A step output the job does not declare reaches the examples job as an empty string,
+      // which would silently fall back to the reported total.
+      expect(jobOf(job).outputs?.['spent-upper']).toBe(expression('steps.run.outputs.spent-upper'));
+    }
   });
 });
 

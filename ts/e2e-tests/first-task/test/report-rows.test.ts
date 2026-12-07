@@ -162,7 +162,10 @@ describe('rows for cells that did not execute', () => {
       dependencies: { model: 'none', backend: 'none', judge: 'none' },
       cost: { amount: null, basis: 'none' },
       traceRef: null,
-      rerun: 'bun run src/bin.ts run --row ' + blocked.rowId + ' --mode replay',
+      rerun:
+        'cd ts/e2e-tests/first-task && bun run src/bin.ts run --row ' +
+        blocked.rowId +
+        ' --mode replay',
     });
   });
 

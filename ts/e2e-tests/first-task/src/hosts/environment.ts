@@ -23,7 +23,8 @@ export interface HostLayout {
    * empty. It sits outside this repository, like `work`: the home, the host's config and the
    * shims all show up in what a host tells the model, and a path into the repository leads the
    * agent to the suite's own sources and recorded answers. The logs are copied to
-   * `.cache/hosts/<cell>/run-<id>` (the same run name) when the run ends.
+   * `<hostsCacheRoot>/<cell>/run-<id>` (the same run name) when the run ends, which is outside
+   * this repository too.
    */
   readonly root: string;
   readonly home: string;

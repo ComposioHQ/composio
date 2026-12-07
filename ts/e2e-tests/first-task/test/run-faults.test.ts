@@ -318,21 +318,31 @@ describe('a bundle recorded from a failed live run', () => {
     reseal(copy.dir);
     return copy;
   };
-  /** Rewrites the bundle's live verdict to the given turns, as a failed live run records it. */
-  const recordVerdict = (dir: string, turns: Row['turns']): void => {
+  /**
+   * Rewrites the bundle's live verdict to what a failed live run of this trace would record: the
+   * graded turns, funnel and first-attempt fields the replay of this bundle derives.
+   */
+  const recordVerdict = (
+    dir: string,
+    row: Pick<Row, 'turns' | 'funnel' | 'firstAttempt' | 'recovered'>
+  ): void => {
     const verdictFile = join(dir, 'verdict.json');
     writeJson(verdictFile, {
       ...readJson<Record<string, unknown>>(verdictFile),
       passed: false,
-      turns,
+      turns: row.turns,
+      funnel: row.funnel,
+      firstAttempt: row.firstAttempt,
+      recovered: row.recovered,
     });
     const manifestFile = join(dir, 'manifest.json');
     const manifest = readJson<{ lastLiveVerdict: Record<string, unknown> }>(manifestFile);
     manifest.lastLiveVerdict = {
       ...manifest.lastLiveVerdict,
       status: 'failed',
-      turns: turns.map(turn => ({ turn: turn.turn, passed: turn.passed })),
-      firstAttempt: false,
+      turns: row.turns.map(turn => ({ turn: turn.turn, passed: turn.passed })),
+      firstAttempt: row.firstAttempt,
+      recovered: row.recovered,
     };
     writeJson(manifestFile, manifest);
     reseal(dir);
@@ -348,7 +358,7 @@ describe('a bundle recorded from a failed live run', () => {
       expect(live.statusDetail).toContain('differs from the last live verdict (passed');
       expect(reproducesLiveFailure(live)).toBe(false);
 
-      recordVerdict(dir, live.turns);
+      recordVerdict(dir, live);
       const row = await replayRow(lookupRow ?? '', root);
       expect(row.status).toBe('failed');
       expect(row.statusDetail).toContain('reproduces the last live verdict, which failed');
@@ -373,7 +383,7 @@ describe('a bundle recorded from a failed live run', () => {
 
       // The recorded verdict says the live run failed, and the replay now passes.
       const passes = copyBundle(lookupRow ?? '');
-      recordVerdict(passes.dir, live.turns);
+      recordVerdict(passes.dir, live);
       const row = await replayRow(lookupRow ?? '', passes.root);
       expect(row.status).toBe('failed');
       expect(row.statusDetail).toContain('differs from the last live verdict (failed');
@@ -384,15 +394,15 @@ describe('a bundle recorded from a failed live run', () => {
       expect(batchProblems({ mode: 'replay', rows: [row], indexedRowIds: [] })).toHaveLength(1);
 
       // It still fails, on another check than the one the live run failed.
-      recordVerdict(
-        failing.dir,
-        live.turns.map(turn => ({
+      recordVerdict(failing.dir, {
+        ...live,
+        turns: live.turns.map(turn => ({
           ...turn,
           checks: turn.checks.map(check =>
             check.passed ? check : { ...check, id: 'some-other-check' }
           ),
-        }))
-      );
+        })),
+      });
       const other = await replayRow(lookupRow ?? '', failing.root);
       expect(other.status).toBe('failed');
       expect(other.statusDetail).toContain('differs from the last live verdict (failed');
@@ -490,9 +500,15 @@ describe('which recordings are promoted', () => {
     reseal(dir);
     const live = await replayRow(lookupRow ?? '', root);
     const recording = await recordingFrom(root, lookupRow ?? '');
+    // The verdict a failed live run of this bundle earns: everything derived from its trace.
     return {
       ...recording,
-      verdict: { ...recording.verdict, turns: live.turns, firstAttempt: false },
+      verdict: {
+        turns: live.turns,
+        funnel: live.funnel,
+        firstAttempt: live.firstAttempt,
+        recovered: live.recovered,
+      },
     };
   };
 

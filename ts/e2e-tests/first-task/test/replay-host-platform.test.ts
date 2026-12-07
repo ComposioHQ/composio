@@ -22,9 +22,12 @@ describe('a host bundle replayed on another OS', () => {
   });
 
   test('does not turn the batch red, while any other block of a committed bundle does', () => {
-    const passed = { rowId: 'other', status: 'passed', blocked: null } as unknown as Row;
+    // The gate reads a row's surface as well: an sdk row here, so nothing about another OS's
+    // host bundles is expected of it.
+    const surface = { kind: 'sdk', entryPoint: 'typescript' } as const;
+    const passed = { rowId: 'other', status: 'passed', blocked: null, surface } as unknown as Row;
     const blocked = (reason: string) =>
-      ({ rowId: 'committed', status: 'blocked', blocked: { reason } }) as unknown as Row;
+      ({ rowId: 'committed', status: 'blocked', blocked: { reason }, surface }) as unknown as Row;
     const problems = (reason: string) =>
       batchProblems({
         mode: 'replay',

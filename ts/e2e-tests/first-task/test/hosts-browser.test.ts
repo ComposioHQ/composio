@@ -8,7 +8,7 @@ import * as BunServices from '@effect/platform-bun/BunServices';
 import { Effect } from 'effect';
 import { baseEnvironment } from '../src/hosts/environment';
 import { BROWSER_LOG, BROWSER_OPENERS, createLayout, hostsCacheRoot } from '../src/hosts/home';
-import { run } from '../src/hosts/process';
+import { run } from '../src/process';
 
 const CELL = 'hosts-test-browser';
 

@@ -72,7 +72,12 @@ import {
   type AimockHandle,
   type RecordingSummary,
 } from '../llm/aimock';
-import { hostNormalizer, mapStrings, type HostNormalizer } from '../llm/normalize';
+import {
+  hostNormalizer,
+  mapStrings,
+  type HostNormalizer,
+  type ToolResultTally,
+} from '../llm/normalize';
 import { isCapturedWire, WireCapture, wireCaptureBundleFile } from '../llm/wire-capture';
 import { NO_COST } from '../model/pricing';
 import { blockedRow, staleRow } from '../rows';
@@ -91,6 +96,15 @@ import {
   wireCaptureArtifact,
 } from './replay';
 import { JUDGE_COST_ARTIFACT } from './sdk-cell';
+
+/**
+ * The row artifact that says what a host turn key does not cover: a replay serves the recorded
+ * answer whatever the tool returned, and this is what the tool did return (`llm/normalize.ts`).
+ */
+export const UNKEYED_TOOL_RESULTS_ARTIFACT = 'hostUnkeyedToolResults';
+
+export const unkeyedToolResultsNote = (tally: ToolResultTally): string =>
+  `${tally.count} distinct tool result(s), ${tally.digest}: a host turn key drops tool output (llm/normalize.ts), so a replay serves the recorded answer whatever the tool returned`;
 
 /** The row artifact that says what a replayed host row ran against. */
 export const HOST_REPLAY_DEPENDENCIES_ARTIFACT = 'hostReplayDependencies';
@@ -626,14 +640,34 @@ export const replayHostRow = (
         : 'the replay did not match its recording: ' +
           issues.map(issue => `${issue.kind} ${issue.channel} turn ${issue.turn}`).join('; ');
     const graded = row.status === 'passed' || row.status === 'failed';
-    // Nothing a replay recorded ran (the host or the CLI could not be installed, say): the
-    // row's own block says why, and there is no verdict to compare.
     const { [JUDGE_COST_ARTIFACT]: _judgeCost, ...ranArtifacts } = row.artifacts;
-    if (!graded && mismatch === null) {
+    // Nothing a replay recorded ran (the host or the CLI could not be installed, say): there is
+    // no verdict to compare, so the row keeps its own status and block, and the recording is
+    // not exercised. That is the normal path for an unusable recording, not a mismatch: every
+    // recorded turn being unused is what "the cell never ran" looks like, and calling it a
+    // failed replay would report an infrastructure outage as the model failing the case. The
+    // batch still goes red, because `batchProblems` treats a blocked row that has a committed
+    // bundle as a problem.
+    if (!graded) {
+      const unused = (['llm', 'judge', 'backend', 'dashboard'] as const).flatMap(channel => {
+        const count = issues.filter(issue => issue.channel === channel).length;
+        return count === 0 ? [] : [`${count} ${channel}`];
+      });
+      const statusDetail =
+        unused.length === 0
+          ? row.statusDetail
+          : `${row.statusDetail === undefined ? '' : row.statusDetail + '; '}the recording was not exercised: ${unused.join(', ')} recorded turn(s) unused`;
       return {
         ...row,
+        ...(statusDetail === undefined ? {} : { statusDetail }),
         cost: NO_COST,
-        artifacts: { ...ranArtifacts, ...recordingFacts },
+        artifacts: {
+          ...ranArtifacts,
+          ...recordingFacts,
+          [REPRODUCED_ARTIFACT]: 'false',
+          replayIssues: String(issues.length),
+          [UNKEYED_TOOL_RESULTS_ARTIFACT]: unkeyedToolResultsNote(normalizer.unkeyedToolResults()),
+        },
         dependencies,
       };
     }
@@ -642,9 +676,15 @@ export const replayHostRow = (
     // host version is what guards them, so a drift is noted on the row and does not make the
     // bundle stale the way a changed SDK tool schema does.
     const toolDrift = [...models.llm.toolDrift, ...models.judge.toolDrift];
-    const differences = graded
-      ? verdictDifferences(bundle.verdict, { turns: row.turns })
-      : ['the replay produced no verdict'];
+    // A host's tool outcomes are not part of its turn keys (`llm/normalize.ts`): a command that
+    // exited 0 live can exit 1 in a replay, so `firstAttempt` and `recovered` — which turn on
+    // whether any call was troubled — are not something a host recording pins. The funnel and
+    // every per-turn verdict are compared here; the SDK replays, whose whole trace comes out of
+    // the recording, compare the headline too (`replay.ts`).
+    const differences = verdictDifferences(bundle.verdict, {
+      turns: row.turns,
+      funnel: row.funnel,
+    });
     const equalsLive = differences.length === 0;
     const diverged =
       mismatch === null && !equalsLive
@@ -657,19 +697,15 @@ export const replayHostRow = (
             .map(turn => `turn ${turn.turn} (${failedCheckIds(turn).join(', ')})`)
             .join('; ')}`
         : undefined;
-    const status: Row['status'] =
+    // A row that ran to a verdict is never blocked, and keeps the verdict it reached.
+    const status: 'passed' | 'failed' =
       mismatch !== null ? 'failed' : diverged !== null ? 'failed' : row.status;
-    // A cell that never ran leaves every recorded turn unused; its own block says why.
-    const notRun =
-      !graded && row.blocked !== null && row.blocked !== undefined
-        ? ` (the cell did not run: ${row.blocked.reason}: ${row.blocked.detail})`
-        : '';
     const statusDetail =
-      mismatch === null ? (diverged ?? reproducedFailure ?? row.statusDetail) : mismatch + notRun;
+      mismatch === null ? (diverged ?? reproducedFailure ?? row.statusDetail) : mismatch;
     return {
       ...row,
       status,
-      blocked: status === 'blocked' ? row.blocked : null,
+      blocked: null,
       ...(statusDetail === undefined ? {} : { statusDetail }),
       // A replay spends nothing: what the recorded answers report was spent when recording.
       cost: NO_COST,
@@ -679,6 +715,7 @@ export const replayHostRow = (
         ...recordingFacts,
         [REPRODUCED_ARTIFACT]: String(equalsLive),
         replayIssues: String(issues.length),
+        [UNKEYED_TOOL_RESULTS_ARTIFACT]: unkeyedToolResultsNote(normalizer.unkeyedToolResults()),
         ...(toolDrift.length === 0 ? {} : { hostToolDrift: toolDrift.join(', ') }),
         ...wireCaptureArtifact(models),
       },

@@ -21,6 +21,7 @@ import {
   PLACEHOLDERS,
   type HostNormalizer,
 } from '../src/llm/normalize';
+import { unkeyedToolResultsNote } from '../src/run/host-recording';
 
 const PACKAGE = '/Users/dev/composio/ts/e2e-tests/first-task';
 const HOME = '/Users/dev';
@@ -179,6 +180,41 @@ describe('the host normalization of a turn key', () => {
     expect(
       key(changed(1, { content: 'Use Composio to fetch Hacker News item 8864.' }))
     ).not.toEqual(key(base));
+  });
+
+  test('a changed tool result still hits the recorded answer, and the row says so', () => {
+    const [run] = runs;
+    const pi = shapes.pi;
+    if (pi === undefined) throw new Error('pi');
+    const base = pi(run);
+    const changed = base.map((message, at) =>
+      at === 3 ? { ...message, content: 'completely different output' } : message
+    );
+    const keyWith = (normalizer: HostNormalizer, messages: ReadonlyArray<Message>) =>
+      turnKeyOf({ model: 'm', messages }, normalizer.key, normalizer.toolResultKey);
+    /** One normalizer per request, as one replay has: the tally is what that turn dropped. */
+    const tallyOf = (messages: ReadonlyArray<Message>, of: Run = run) => {
+      const normalizer = normalizerOf(of);
+      keyWith(normalizer, messages);
+      return normalizer.unkeyedToolResults();
+    };
+    // The design, unchanged: tool output is not part of a host turn key, so the recorded answer
+    // is served whatever the tool returned.
+    expect(keyWith(normalizerOf(run), changed)).toEqual(keyWith(normalizerOf(run), base));
+    // The consequence is now visible: the results the key dropped, and a digest of them.
+    const recorded = tallyOf(base);
+    const replayed = tallyOf(changed);
+    expect(recorded.count).toBe(1);
+    expect(recorded.digest).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(replayed.count).toBe(1);
+    expect(replayed.digest).not.toBe(recorded.digest);
+    expect(unkeyedToolResultsNote(recorded)).toContain('a host turn key drops tool output');
+    expect(unkeyedToolResultsNote(recorded)).toContain(recorded.digest);
+    expect(unkeyedToolResultsNote(replayed)).not.toBe(unkeyedToolResultsNote(recorded));
+    // Two runs of one cell report the same digest, cell paths replaced by placeholders.
+    const other = runs[1];
+    if (other === undefined) throw new Error('two runs');
+    expect(tallyOf(shapes.pi?.(other) ?? [], other)).toEqual(recorded);
   });
 
   test('without a normalization a key is exactly the one hashed as sent', () => {

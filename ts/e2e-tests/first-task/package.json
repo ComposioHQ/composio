@@ -15,9 +15,6 @@
     "report": "bun run src/bin.ts report",
     "regrade": "bun run src/bin.ts regrade",
     "findings": "bun run src/bin.ts findings",
-    "examples:check": "bun run src/bin.ts examples check",
-    "examples:update": "bun run src/bin.ts examples update",
-    "examples:run": "bun run src/bin.ts examples run",
     "cli-direct": "bun run src/bin.ts cli-direct"
   },
   "devDependencies": {

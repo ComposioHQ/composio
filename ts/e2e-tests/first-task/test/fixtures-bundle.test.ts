@@ -8,27 +8,23 @@ import { firstTaskConfig } from '../src/config';
 import type { ToolDefinition } from '../src/domain';
 import {
   aimockTurnId,
-  caseSourceHash,
-  checkBundle,
-  checkIndex,
   failedEvidenceDir,
   fixturesRoot,
-  indexStateOf,
   promoteRecording,
   readBundle,
-  readIndex,
-  rebuildIndex,
-  replayIssues,
-  toolSchemaDigest,
-  verdictDifferences,
-  verifyReplay,
   writeBundle,
   writeFailedEvidence,
-  type CurrentState,
-  type Manifest,
   type Recording,
+} from '../src/fixtures/bundle';
+import { checkIndex, indexStateOf, readIndex, rebuildIndex } from '../src/fixtures/bundle-index';
+import { caseSourceHash, toolSchemaDigest } from '../src/fixtures/digest';
+import { checkBundle, type CurrentState, type Manifest } from '../src/fixtures/manifest';
+import {
+  replayIssues,
+  verdictDifferences,
+  verifyReplay,
   type ReplayReport,
-} from '../src/fixtures/index';
+} from '../src/fixtures/replay';
 import { planMatrix } from '../src/plan';
 import { countRows } from '../src/report/index';
 import { staleRow } from '../src/rows';
@@ -738,7 +734,20 @@ describe('verifyReplay', () => {
   });
 
   test('the replayed verdict has to be the last live one, passed or failed', async () => {
-    const live = { passed: false, turns: [turnVerdict(1, true), turnVerdict(2, false)] };
+    const funnel = {
+      setup: true,
+      discovery: true,
+      correctTool: true,
+      execution: true,
+      groundedAnswer: false,
+    };
+    const live = {
+      passed: false,
+      turns: [turnVerdict(1, true), turnVerdict(2, false)],
+      firstAttempt: false,
+      recovered: false,
+      funnel,
+    };
     const bundle = { ...expectation, verdict: live };
     expect(verdictDifferences(live, live)).toEqual([]);
     await Effect.runPromise(verifyReplay(bundle, exact, live));
@@ -777,6 +786,37 @@ describe('verifyReplay', () => {
     expect(verdictDifferences(live, { turns: [turnVerdict(1, true)] })).toEqual([
       'the live run graded 2 turn(s) and the replay 1',
     ]);
+  });
+
+  test('the headline the row reports is compared too, as `regrade` compares it', () => {
+    const live = {
+      passed: true,
+      turns: [turnVerdict(1, true), turnVerdict(2, true)],
+      firstAttempt: true,
+      recovered: false,
+      funnel: {
+        setup: true,
+        discovery: true,
+        correctTool: true,
+        execution: true,
+        groundedAnswer: true,
+      },
+    };
+    // Same per-turn verdicts, different headline: this is what the replay path used to ignore.
+    expect(
+      verdictDifferences(live, {
+        turns: live.turns,
+        firstAttempt: false,
+        recovered: true,
+        funnel: { ...live.funnel, discovery: null },
+      })
+    ).toEqual([
+      "the live run's firstAttempt was true and the replay's is false",
+      "the live run's recovered was false and the replay's is true",
+      'the funnel step discovery reached live and not reached in the replay',
+    ]);
+    // A caller that holds only per-turn verdicts compares only those.
+    expect(verdictDifferences(live, { turns: live.turns })).toEqual([]);
   });
 
   test('a bundle read from disk is checked the same way', async () => {

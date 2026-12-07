@@ -19,8 +19,10 @@ runs call-for-call.
 `COMPOSIO_BASE_URL` picks the backend and defaults to staging. Any bare `https`
 root is accepted; a URL carrying a path, query, fragment, or embedded
 credentials is refused, because the tracers pin the backend host and the
-provisioner appends its own paths. `.github/workflows/examples-live.yml` sets
-staging explicitly, so CI is unaffected by the default.
+provisioner appends its own paths. The consolidated `manifest-sweep` job in
+`.github/workflows/e2e.first-task.live.yml` sets staging explicitly for its weekly and
+dispatched mock sweeps. `.github/workflows/examples-live.yml` remains available for manual
+candidate-client comparison and narrowed or live reruns.
 
 Point this at a project whose data you are willing to have the examples touch.
 `scripts/examples-provision.mjs --gc` deletes examples-owned resources older

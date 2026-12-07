@@ -2,11 +2,15 @@ import { describe, expect, test } from 'bun:test';
 import { firstTaskConfig } from '../src/config';
 import { configProblems } from '../src/config-schema';
 import {
+  blocksHostCells,
   cellTokens,
   cheapestRunnableModel,
+  cycleProblems,
   DEFAULT_COST_ASSUMPTIONS,
   describeCases,
   estimateCost,
+  gateHostCells,
+  HOST_CELLS_REASON,
   observationCaseIds,
   planMatrix,
   renderCostEstimate,
@@ -203,10 +207,17 @@ describe('planMatrix', () => {
     expect(probe.cells[0]?.rowId).toBe('session-probe__staging__sdk-typescript__no-model__t1');
   });
 
-  test('the rerun command names the row and the mode', () => {
+  test('the rerun command names the package, the row and the mode', () => {
     expect(rerunCommand('hn-research__staging__sdk-typescript__haiku-5.5__t1', 'replay')).toBe(
-      'bun run src/bin.ts run --row hn-research__staging__sdk-typescript__haiku-5.5__t1 --mode replay'
+      'cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__sdk-typescript__haiku-5.5__t1 --mode replay'
     );
+  });
+
+  test('a rerun that spends money says so, and a replay does not', () => {
+    for (const mode of ['live', 'record'] as const) {
+      expect(rerunCommand('a__b', mode)).toEndWith('# spends money');
+    }
+    expect(rerunCommand('a__b', 'replay')).not.toContain('#');
   });
 });
 
@@ -433,5 +444,139 @@ describe('the configured matrix', () => {
     expect(Math.abs(tokens.inputTokens - 181_028) / 181_028).toBeLessThan(0.02);
     // A single-turn case makes whole calls: 3.5 per turn rounds up.
     expect(cellTokens(DEFAULT_COST_ASSUMPTIONS.sdk, 1).modelCalls).toBe(4);
+  });
+});
+
+describe('what the plan prints for a reader', () => {
+  const plan = planMatrix([SHARED]);
+  const text = renderCostEstimate(plan, estimateCost(plan, { assumptions: ASSUMPTIONS }));
+
+  test('the plain-text plan lists every planned cell, row ID included', () => {
+    // The README promises that `plan` lists the planned cells; a row ID is what reruns one.
+    expect(text).toContain('Cells, by surface (status rowId cost):');
+    for (const cell of plan.cells) expect(text).toContain(cell.rowId);
+    expect(text).toContain('  sdk-typescript (' + plan.totals.sdk / 3 + ')');
+    // The status, the row ID and the cost are one line, so a reader can copy the row.
+    expect(text).toMatch(/\n {4}ok +hn-research__staging__sdk-typescript__haiku-5\.5__t1 {2}USD /);
+    // A cell with no model has nothing to price.
+    const probe = planMatrix([{ id: 'session-probe', split: 'diagnostic', needsModel: false }]);
+    expect(renderCostEstimate(probe, estimateCost(probe, { assumptions: ASSUMPTIONS }))).toContain(
+      'no-model session-probe__staging__sdk-typescript__no-model__t1'
+    );
+    // A blocked cell says which reason blocked it, and still shows its row ID.
+    const blocked = planMatrix([SHARED], { config: UNRESOLVED_CONFIG });
+    expect(
+      renderCostEstimate(blocked, estimateCost(blocked, { config: UNRESOLVED_CONFIG }))
+    ).toContain('blocked:model-not-listed');
+  });
+
+  test('the totals come last, unchanged by the listing', () => {
+    expect(text).toContain('Planned cells: 50 (SDK 33, host 17, other 0); blocked by config: 0');
+    expect(text).toContain('total: USD 2.4300 of a USD 60.0000 batch budget');
+  });
+
+  test('the cycle ceiling is printed beside the per-batch one', () => {
+    const estimate = estimateCost(plan, { assumptions: ASSUMPTIONS });
+    expect(estimate.budget.maxCycleCost).toBe(firstTaskConfig.budget.maxCycleCost);
+    expect(estimate.budget.cycleCeiling).toBe(3 * firstTaskConfig.budget.maxBatchCost);
+    expect(estimate.budget.examplesCeiling).toBe(firstTaskConfig.budget.maxBatchCost);
+    expect(estimate.budget.cycleEstimate).toBeCloseTo(
+      estimate.total + firstTaskConfig.budget.maxBatchCost,
+      10
+    );
+    expect(estimate.budget.withinCycleBudget).toBe(true);
+    expect(text).toContain('cycle: ');
+    expect(text).toContain('cycle budget (budget.maxCycleCost)');
+    expect(cycleProblems(estimate)).toEqual([]);
+  });
+
+  test('a cycle over its budget is named, and the plan says so', () => {
+    const config = { ...firstTaskConfig, budget: { ...firstTaskConfig.budget, maxCycleCost: 20 } };
+    const over = planMatrix([SHARED], { config });
+    const estimate = estimateCost(over, { config, assumptions: ASSUMPTIONS });
+    expect(estimate.budget.withinCycleBudget).toBe(false);
+    const problems = cycleProblems(estimate);
+    // The estimate and the ceilings are both over, and each says so on its own line.
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toContain('the cycle is estimated at');
+    expect(problems[0]).toContain('budget.maxCycleCost (USD 20.0000)');
+    expect(problems[1]).toContain('the ceilings of the cycle add up to');
+    expect(renderCostEstimate(over, estimate)).toContain('(OVER CYCLE BUDGET)');
+
+    // A ceiling sum above the ceiling is the other way to be over, and it names the sum.
+    const raised = {
+      ...firstTaskConfig,
+      budget: { ...firstTaskConfig.budget, maxBatchCost: 60, maxCycleCost: 120 },
+    };
+    const ceilings = cycleProblems(
+      estimateCost(planMatrix([SHARED], { config: raised }), {
+        config: raised,
+        assumptions: ASSUMPTIONS,
+      })
+    );
+    expect(
+      ceilings.some(line => line.includes('the ceilings of the cycle add up to USD 180.0000'))
+    ).toBe(true);
+  });
+});
+
+describe('gateHostCells', () => {
+  const plan = planMatrix([SHARED]);
+
+  test('without an opt-in every host cell is blocked with a named reason and a way to allow it', () => {
+    const gated = gateHostCells(plan);
+    expect(gated.totals.cells).toBe(plan.totals.cells);
+    expect(gated.totals.host).toBe(plan.totals.host);
+    expect(gated.totals.blocked).toBe(plan.totals.host);
+    expect(gated.totals.runnable).toBe(plan.totals.cells - plan.totals.host);
+    for (const cell of gated.cells) {
+      if (cell.surface.kind !== 'host') {
+        expect(cell.blocked).toBeNull();
+        continue;
+      }
+      expect(cell.blocked?.reason).toBe(HOST_CELLS_REASON);
+      expect(cell.blocked?.reason).toBe('host-cells-not-enabled');
+      expect(cell.blocked?.detail).toContain('--allow-host-cells');
+      expect(cell.blocked?.evidence).toContain('--allow-host-cells');
+      expect(cell.blocked?.evidence).toContain(cell.rowId);
+    }
+  });
+
+  test('a cell the config already blocks keeps the reason the config gave', () => {
+    const config = UNRESOLVED_CONFIG;
+    const gated = gateHostCells(planMatrix([SHARED], { config }));
+    const terra = gated.cells.filter(
+      cell => cell.surface.kind === 'host' && cell.model?.label === 'gpt-6.2-terra'
+    );
+    expect(terra.length).toBeGreaterThan(0);
+    expect(new Set(terra.map(cell => cell.blocked?.reason))).toEqual(new Set(['model-not-listed']));
+  });
+
+  test('a plan with no host cell is returned unchanged', () => {
+    const sdkOnly = planMatrix([SHARED], { filters: { surface: ['sdk'] } });
+    expect(gateHostCells(sdkOnly).totals).toEqual(sdkOnly.totals);
+  });
+});
+
+describe('blocksHostCells', () => {
+  test('a live or record run is gated without the flag; a replay never is', () => {
+    expect([blocksHostCells('live', false), blocksHostCells('record', false)]).toEqual([
+      true,
+      true,
+    ]);
+    expect([
+      blocksHostCells('live', true),
+      blocksHostCells('record', true),
+      blocksHostCells('replay', false),
+    ]).toEqual([false, false, false]);
+  });
+
+  test('with the flag the same host cells are planned, not blocked', () => {
+    // `--surface host` selects the cells; only --allow-host-cells allows them.
+    const selected = planMatrix([SHARED], { filters: { surface: ['host-codex-plugin'] } });
+    expect(selected.totals.host).toBe(3);
+    expect(selected.cells.every(cell => cell.blocked === null)).toBe(true);
+    expect(blocksHostCells('live', false)).toBe(true);
+    expect(gateHostCells(selected).totals.blocked).toBe(3);
   });
 });

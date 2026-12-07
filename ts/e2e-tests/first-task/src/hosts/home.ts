@@ -7,6 +7,7 @@
  */
 import { realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Clock, Effect, Option, Schema, Semaphore } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
@@ -30,7 +31,7 @@ import {
   type HostLayout,
   SYSTEM_PATH,
 } from './environment';
-import { causeText, type Completed, type CommandSpec, ProcessFailure, run, tail } from './process';
+import { causeText, type Completed, type CommandSpec, ProcessFailure, run, tail } from '../process';
 
 type Platform = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 
@@ -39,11 +40,29 @@ export const packageRoot: string = fileURLToPath(new URL('../../', import.meta.u
   ''
 );
 
+/** The OS temp directory as the rest of the machine spells it (`/private/var` on macOS). */
+const tempRoot = realpathSync(tmpdir());
+
 /**
- * Where each run's logs are kept after it ends, one directory per run, grouped by cell.
- * Git-ignored with the rest of `.cache`. The run itself happens outside the repository.
+ * A cache directory outside the checkout, named under the OS temp directory, so a warm cache
+ * lands in the same place on the same machine. An environment variable overrides it, as
+ * `FIRST_TASK_EXAMPLES_CACHE` does for the examples cache.
  */
-export const hostsCacheRoot = `${packageRoot}/.cache/hosts`;
+const cacheDirectory = (variable: string, name: string): string => {
+  const overridden = process.env[variable];
+  return overridden === undefined || overridden === ''
+    ? `${tempRoot}/${name}`
+    : resolve(overridden);
+};
+
+/**
+ * Where each run's logs are kept after it ends, one directory per run, grouped by cell. Kept
+ * logs are not source files: the runs themselves live outside this repository, and a cache of
+ * a few gigabytes inside the worktree is a trap for every tool that walks it. So this sits
+ * under the OS temp directory too, where a kept run is found again on the same machine.
+ * `FIRST_TASK_HOSTS_CACHE` overrides it; nothing prunes it yet, so remove it by hand.
+ */
+export const hostsCacheRoot = cacheDirectory('FIRST_TASK_HOSTS_CACHE', 'composio-first-task-hosts');
 
 /**
  * Shared, read-only downloads: a mise-managed host binary and the verified CLI release. They
@@ -51,7 +70,7 @@ export const hostsCacheRoot = `${packageRoot}/.cache/hosts`;
  * what it shows the model (Pi points at its own README), and a path into this repository
  * invites the agent to read the suite's sources and recorded answers.
  */
-export const hostToolsRoot = `${realpathSync(tmpdir())}/composio-first-task-tools`;
+export const hostToolsRoot = `${tempRoot}/composio-first-task-tools`;
 const toolsRoot = hostToolsRoot;
 
 const SETUP_TIMEOUT_SECONDS = 300;
@@ -106,7 +125,7 @@ const pinnedCliVersion = (): string =>
  * shims, logs, host config) and its working directory. Nothing of it sits inside this
  * repository, so neither the paths a host shows the model nor `which composio` lead the agent
  * to the suite's sources, fixtures and recorded answers. A directory of the same name under
- * `.cache/hosts/<cell>` receives the run's logs when the scope closes; the rest goes then,
+ * `hostsCacheRoot/<cell>` receives the run's logs when the scope closes; the rest goes then,
  * the home included, because every home holds its own copy of the CLI. Nothing that exists is
  * reused or removed, so runs that share a cell name (trials, cases, two batches at once) never
  * touch each other's files.

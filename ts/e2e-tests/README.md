@@ -4,59 +4,29 @@ End-to-end tests for `@composio/core` and the CLI across different runtimes.
 
 ## Directory Structure
 
-```
-ts/e2e-tests/
-├── _utils/                                  # Shared test infrastructure
-│   ├── Dockerfile.node                      # Docker image for Node.js tests
-│   ├── Dockerfile.cli                       # Docker image for CLI tests (scratch)
-│   ├── scripts/                             # Docker build and cleanup scripts
-│   │   ├── docker-build.ts                  # Pre-build images for all Node/CLI versions
-│   │   └── docker-clean.ts                  # Remove all e2e Docker images
-│   ├── src/                                 # TypeScript runner utilities
-│   │   ├── config.ts                        # Configuration utilities
-│   │   ├── const.ts                         # Well-known Node.js versions and timeouts
-│   │   ├── e2e.ts                           # Main e2e test entry point
-│   │   ├── image-lifecycle.ts               # Docker image build/run utilities
-│   │   ├── index.ts                         # Public exports
-│   │   ├── runner.ts                        # Docker test runner
-│   │   ├── sanitize.ts                      # Output sanitization utilities
-│   │   ├── types.ts                         # TypeScript type definitions
-│   │   └── volume.ts                        # Docker volume management
-│   └── README.md                            # Utils documentation
-├── first-task/                              # First-task suite: models, SDKs, and coding-agent hosts against staging (Bun, no Docker)
-├── runtimes/
-    ├── node/                                # Node.js runtime tests
-    │   ├── cjs-basic/                       # Node.js 22 require(esm) interop tests
-    │   ├── claude-agent-sdk/                # @composio/claude-agent-sdk + Claude Agent SDK MCP tests
-    │   ├── custom-tools/                    # Custom local tools execution (session.execute, proxyExecute, Zod validation)
-    │   ├── esm-basic/                       # ESM compatibility tests
-    │   ├── eve/                             # @composio/eve in a built eve server: restart and steering (no API keys)
-    │   ├── eve-live/                        # @composio/eve in a built eve server against the live API and Claude
-    │   ├── google-adk/                      # @composio/google-adk agent in @google/adk against the live API and Gemini
-    │   ├── google-genai/                    # @composio/google tool loop with @google/genai against the live API and Gemini
-    │   ├── json-schema-to-zod-v3/           # @composio/json-schema-to-zod + Zod v3 tests
-    │   ├── json-schema-to-zod-v4/           # @composio/json-schema-to-zod + Zod v4 tests
-    │   ├── mastra-tool-router-zod-v4/       # @composio/mastra Tool Router + Zod v4 tests
-    │   ├── openai-zod4-compat/              # OpenAI + Zod v4 compatibility tests
-    │   ├── tool-router-files/              # Tool Router session files (list, upload, download, delete)
-    │   ├── tool-router-pagination/          # Tool Router session.toolkits() cursor pagination
-    │   ├── tool-router-proxy-execute/       # Tool Router proxyExecute session option (live API)
-    │   ├── tool-router-session-update/      # Tool Router session.update() with default options (live API)
-    │   └── typescript-mjs-import-nodenext/  # TypeScript moduleResolution: nodenext tests
-    ├── cloudflare/                          # Cloudflare runtime tests
-    │   ├── cf-workers-basic/                # Basic Cloudflare Workers tests
-    │   ├── cf-workers-files/                # Cloudflare Workers file handling tests
-    │   └── cf-workers-tool-router-ai/       # Cloudflare Workers AI SDK tool router tests
-    └── convex/                              # Convex runtime tests (local backend, no API keys)
-        └── convex-basic/                    # @composio/core and @composio/convex deployed to Convex
-└── cli/                                     # CLI runtime tests (scratch)
-    ├── version/                             # composio version command tests
-    ├── whoami/                              # composio whoami command tests
-    └── toolkits/                            # composio toolkits command tests
-        ├── list/                            # composio toolkits list tests
-        ├── info/                            # composio toolkits info tests
-        └── search/                          # composio toolkits search tests
-```
+One row per directory. Each suite has its own `README.md` with the cases it covers, and its own
+`package.json` with the `test:e2e` script the root commands below call. The counts are the
+directories on disk.
+
+| Directory                  | Covers                                                                                                                                                                                                                                                                                              | Needs Docker                    | Needs keys                                                                                              | How to run                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `_utils/`                  | The shared runner: Docker image build and lifecycle, fixtures, output sanitizing, the `e2e()` entry point. Not a suite.                                                                                                                                                                             | Builds the images               | None                                                                                                    | Through the suites below                                                     |
+| `runtimes/node/` (19)      | `@composio/core` and the provider packages on Node.js: CJS/ESM interop, custom tools, file round trip, eve, Google ADK and GenAI, Tool Router (files, pagination, `proxyExecute`, `session.update`), zod compatibility, Vercel AI SDK, Claude Agent SDK.                                            | Yes, one image per Node version | `COMPOSIO_API_KEY` in the suites that call the live API, `GEMINI_API_KEY` in `google-genai`             | `pnpm test:e2e:node`, or `bun test e2e.test.ts` in one directory             |
+| `runtimes/cloudflare/` (3) | `@composio/core` inside workerd: Workers basics, file handling, and Tool Router with Workers AI.                                                                                                                                                                                                    | No: `wrangler` and miniflare    | Yes, a real `COMPOSIO_API_KEY`; `OPENAI_API_KEY` for the Workers AI suite                               | `pnpm test:e2e:cloudflare`                                                   |
+| `runtimes/convex/` (1)     | `@composio/core` and `@composio/convex` deployed to a local Convex backend behind a mock API.                                                                                                                                                                                                       | No                              | No: a stand-in key and a local mock backend                                                             | `pnpm test:e2e:convex`                                                       |
+| `cli/` (13 packages)       | The standalone CLI binary in a fresh container: `version`, `whoami`, `toolkits` (`list`, `info`, `search`), `operations`, `run`, `setup-plugins`, `upgrade`, `install`, `agent-signin`, and the agent journeys. `fake-backend` is the server several of them drive.                                 | Yes, a scratch image            | `ANTHROPIC_API_KEY` for the agent journeys; none elsewhere                                              | `pnpm test:e2e:cli`, `pnpm test:e2e:install`, or `bun test` in one directory |
+| `first-task/`              | Models, SDK entry points and coding-agent hosts against the staging backend, graded row by row, plus a keyless replay of the committed bundles. Bun and Effect, no image. See [`first-task/README.md`](./first-task/README.md).                                                                     | No                              | None for replay, `plan` and the tests; staging project, user and provider keys for live and record runs | From `ts/e2e-tests/first-task`: `bun test`, `bun run src/bin.ts run`         |
+| `examples/`                | Every code block Composio publishes, in the READMEs, the docs, `ts/examples` and `python/examples`: classified, checked against a committed lock, run against staging, and type-checked against the published packages. Bun and Effect, no image. See [`examples/README.md`](./examples/README.md). | No                              | None for `check`, `update` and the tests; staging project and provider keys to run the examples         | From `ts/e2e-tests/examples`: `bun test`, `bun run src/bin.ts check`         |
+
+The Node suites are `cjs-basic`, `claude-agent-sdk`, `custom-tools`, `esm-basic`, `eve`,
+`eve-live`, `file-roundtrip`, `google-adk`, `google-genai`, `json-schema-to-zod-v4`,
+`mastra-tool-router-zod-v4`, `openai-zod4-compat`, `tool-router-files`,
+`tool-router-pagination`, `tool-router-proxy-execute`, `tool-router-session-update`,
+`typescript-mjs-import-nodenext`, `vercel-ai-sdk-v6` and `vercel-ai-sdk-v7`. The Workers
+suites are `cf-workers-basic`, `cf-workers-files` and `cf-workers-tool-router-ai`, and the
+Convex suite is `convex-basic`. The CLI packages are `agent-journeys`, `agent-signin`,
+`fake-backend`, `install`, `operations`, `run`, `setup-plugins`, `toolkits/info`,
+`toolkits/list`, `toolkits/search`, `upgrade`, `version` and `whoami`.
 
 ## Running Tests
 
@@ -114,7 +84,26 @@ bun run src/bin.ts run        # replay the matrix from committed recordings, no 
 bun run src/bin.ts plan       # list the cells of a live run and estimate their cost
 ```
 
-Live runs target staging and cost money. See [`first-task/README.md`](./first-task/README.md) for the commands, credentials, and report format.
+Live runs target staging and cost money. See [`first-task/README.md`](./first-task/README.md) for the commands, and its [`docs/RUNBOOK.md`](./first-task/docs/RUNBOOK.md) for the modes, the credentials, the security of host cells, and the report format.
+
+### Published Examples Package Only
+
+The published-examples package is keyless for `check`, `update`, and its tests, and
+`pnpm test:e2e` runs those tests with the rest. Run its commands from `ts/e2e-tests/examples`:
+
+```bash
+bun test                          # keyless tests
+bun run src/bin.ts check           # compare every published block with the committed lock
+bun run src/bin.ts run             # run the executable examples against staging, refresh coverage.md
+pnpm run harness:selftest         # verify the root manifest harness
+```
+
+`check` needs `bun install --frozen-lockfile` in `docs/` first, because it runs the docs' own
+code-example extractor. See [`examples/README.md`](./examples/README.md) for the flags, the exit
+codes, the files it commits, and the `provision` and `sweep` wrappers. The consolidated live
+workflow owns the weekly full-manifest mock sweep; the two legacy example workflows are
+manual-only. See the [runbook](./first-task/docs/RUNBOOK.md#schedules-this-suite-consolidates)
+for job ownership and the staging OAuth prerequisite.
 
 ## Adding New Tests
 

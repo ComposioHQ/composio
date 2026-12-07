@@ -2,11 +2,14 @@
  * Runs an SDK entry point as its own process and speaks the driver protocol with it.
  *
  * Each entry point in `first-task.config.ts` names an artifact. A `published` artifact is
- * installed outside the workspace (npm into `.cache/sdk/npm/<package>@<version>/`, PyPI
- * through `uv run --with`), a `checkout` artifact runs this repository's source. The driver
- * scripts in `drivers/` report which SDK they loaded and which base URL its client holds;
- * both are checked against the configuration before any request that carries the key.
+ * installed outside the workspace (npm into `composio-first-task-sdk/npm/<package>@<version>/`
+ * under the OS temp directory, which `FIRST_TASK_SDK_CACHE` replaces; PyPI through
+ * `uv run --with`), a `checkout` artifact runs this repository's source. The driver scripts in
+ * `drivers/` report which SDK they loaded and which base URL its client holds; both are checked
+ * against the configuration before any request that carries the key.
  */
+import { realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import {
   Context,
@@ -181,6 +184,19 @@ export interface SdkArtifactLabel {
 
 const ManifestVersion = Schema.fromJsonString(Schema.Struct({ version: Schema.String }));
 
+/**
+ * Where the installed SDK artifacts live: outside the checkout, because an npm install is not a
+ * source file and a `node_modules` inside the worktree is a trap for every tool that walks it.
+ * The OS temp directory is the deterministic default (same machine, same path, so an artifact
+ * installed once is still there), and `FIRST_TASK_SDK_CACHE` overrides it.
+ */
+const sdkCacheRoot = (path: Path.Path): string => {
+  const overridden = process.env.FIRST_TASK_SDK_CACHE;
+  return overridden === undefined || overridden === ''
+    ? path.join(realpathSync(tmpdir()), 'composio-first-task-sdk')
+    : path.resolve(overridden);
+};
+
 const sdkError = (entryPoint: string, operation: string, message: string, cause?: unknown) =>
   new SdkDriverError({ entryPoint, operation, message, ...(cause === undefined ? {} : { cause }) });
 
@@ -190,7 +206,7 @@ const locations = Effect.gen(function* () {
   return {
     packageRoot,
     repoRoot: path.resolve(packageRoot, '..', '..', '..'),
-    cacheRoot: path.join(packageRoot, '.cache', 'sdk'),
+    cacheRoot: sdkCacheRoot(path),
   };
 });
 
@@ -445,6 +461,9 @@ const make = Effect.gen(function* () {
       const uv = [
         'run',
         '--no-project',
+        // A published release must not resolve through an active checkout virtualenv: uv
+        // otherwise prefers it, and the driver would silently test the workspace instead.
+        '--isolated',
         '--python',
         PYTHON_VERSION,
         '--with',

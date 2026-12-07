@@ -33,6 +33,8 @@ import { WireCapture, wireCaptureBundleFile } from '../llm/wire-capture';
 import { sha256 } from './digest';
 import { failedCheckIds, LiveVerdict, Manifest, type FileDigest } from './manifest';
 import type { ReplayExpectation } from './replay';
+// The index half of the format reads this module's types; the binding is used inside effects.
+import { rebuildIndex } from './bundle-index';
 
 /** An AIMock fixture file. Only the list of fixtures is interpreted here. */
 export interface AimockFixtureFile {
@@ -116,10 +118,10 @@ export class BundleError extends Data.TaggedError('first-task/BundleError')<{
 
 export const MANIFEST_FILE = 'manifest.json';
 export const EVIDENCE_FILE = 'evidence.json';
-export const INDEX_FILE = 'index.json';
 export const FAILED_EVIDENCE_DIR = 'failed-evidence';
 
-const ROW_ID = /^[a-z0-9][a-z0-9_.-]*$/;
+/** A row ID is a directory name here: lower case, and nothing a path or a shell reads twice. */
+export const ROW_ID = /^[a-z0-9][a-z0-9_.-]*$/;
 const FIXTURE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*\.json$/;
 
 /**
@@ -133,7 +135,7 @@ export const isFixtureFileName = (name: string): boolean => FIXTURE_FILE_NAME.te
  * directories on disk, so a rebuild sees every bundle either as it was or as it will be, and
  * two rebuilds of one process cannot finish in another order than they scanned in.
  */
-const changingFixtures = Semaphore.makeUnsafe(1);
+export const changingFixtures = Semaphore.makeUnsafe(1);
 
 /** The ID of fixture `index` of an AIMock file: what a replayer reports as served. */
 export const aimockTurnId = (channel: 'llm' | 'judge', file: string, index: number): string =>
@@ -149,16 +151,16 @@ const aimockTurnIds = (
       (files[file]?.fixtures ?? []).map((_, index) => aimockTurnId(channel, file, index))
     );
 
-const toJsonText = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
+export const toJsonText = (value: unknown): string => JSON.stringify(value, null, 2) + '\n';
 
 /**
  * Recorded exchanges, traces and verdicts are written on one line: they are generated, read only
  * by the harness, and pretty-printing them is what made a bundle cost thousands of diff lines.
  * The manifest and the index stay indented, since those are what a reviewer reads.
  */
-const toRecordedJsonText = (value: unknown): string => JSON.stringify(value) + '\n';
+export const toRecordedJsonText = (value: unknown): string => JSON.stringify(value) + '\n';
 
-const passed = (verdict: Recording['verdict']): boolean =>
+export const passed = (verdict: Recording['verdict']): boolean =>
   verdict.turns.length > 0 && verdict.turns.every(turn => turn.passed);
 
 /** `<package>/<recording.fixturesDir>`. */
@@ -168,15 +170,15 @@ export const fixturesRoot = (packageRoot: string): Effect.Effect<string, never, 
     return path.join(packageRoot, firstTaskConfig.recording.fixturesDir);
   });
 
-interface PreparedFile {
+export interface PreparedFile {
   readonly path: string;
   readonly text: string;
 }
 
-const VERDICT_FILE = 'verdict.json';
+export const VERDICT_FILE = 'verdict.json';
 
 /** The verdict as the manifest keeps it: per turn, whether it passed and on which checks it failed. */
-const briefOf = (verdict: LiveVerdict): Manifest['lastLiveVerdict'] => ({
+export const briefOf = (verdict: LiveVerdict): Manifest['lastLiveVerdict'] => ({
   status: verdict.passed ? 'passed' : 'failed',
   turns: verdict.turns.map(turn => ({
     turn: turn.turn,
@@ -397,7 +399,7 @@ const writeFiles = (dir: string, rowId: string, files: ReadonlyArray<PreparedFil
     )
   );
 
-type Services = FileSystem.FileSystem | Path.Path;
+export type Services = FileSystem.FileSystem | Path.Path;
 
 /**
  * Writes an accepted bundle to `<root>/<rowId>/`, replacing any earlier one. The recording
@@ -684,352 +686,6 @@ export const readFailedEvidence = (
     readRecording(dir, rowId, EVIDENCE_FILE)
   );
 
-export const FixtureIndex = Schema.Struct({
-  format: Schema.Number,
-  bundles: Schema.Array(
-    Schema.Struct({
-      rowId: Schema.String,
-      caseId: Schema.String,
-      caseSourceHash: Schema.String,
-      surface: Schema.String,
-      model: Schema.NullOr(Schema.String),
-      recordedAt: Schema.String,
-      /** Digest of `manifest.json`, which in turn holds the digest of every other file. */
-      manifestSha256: Schema.String,
-      files: Schema.Number,
-    })
-  ),
-});
-export type FixtureIndex = typeof FixtureIndex.Type;
-
-const indexError = (path: string, message: string, cause?: unknown): BundleError =>
-  new BundleError({ kind: 'io', rowId: '', path, message, cause });
-
-/** The index entries of the bundles that are on disk now, ordered by row ID. */
-const scanBundles = (root: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    if (!(yield* fs.exists(root))) return [];
-    const names = (yield* fs.readDirectory(root)).sort();
-    const entries = yield* Effect.forEach(names, name =>
-      Effect.gen(function* () {
-        const manifestPath = path.join(root, name, MANIFEST_FILE);
-        if (!ROW_ID.test(name)) return [];
-        if ((yield* fs.stat(path.join(root, name))).type !== 'Directory') return [];
-        if (!(yield* fs.exists(manifestPath))) return [];
-        const text = yield* fs.readFileString(manifestPath);
-        const manifest = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest))(
-          text
-        ).pipe(
-          Effect.mapError(
-            cause =>
-              new BundleError({
-                kind: 'malformed',
-                rowId: name,
-                path: MANIFEST_FILE,
-                message: name + '/' + MANIFEST_FILE + ' is malformed: ' + cause.message,
-                cause,
-              })
-          )
-        );
-        return [
-          {
-            rowId: manifest.rowId,
-            caseId: manifest.case.id,
-            caseSourceHash: manifest.case.sourceHash,
-            surface: surfaceKey(manifest.surface),
-            model: manifest.model?.label ?? null,
-            recordedAt: manifest.recordedAt,
-            manifestSha256: sha256(text),
-            files: manifest.files.length,
-          },
-        ];
-      })
-    );
-    return entries.flat();
-  }).pipe(
-    Effect.catchTag('PlatformError', cause =>
-      Effect.fail(indexError(root, 'cannot list bundles: ' + cause.message, cause))
-    )
-  );
-
-/** Reads `index.json`. A fixtures directory without one has an empty index. */
-export const readIndex = (root: string): Effect.Effect<FixtureIndex, BundleError, Services> =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const file = path.join(root, INDEX_FILE);
-    const read = Effect.gen(function* () {
-      if (!(yield* fs.exists(file))) return null;
-      return yield* fs.readFileString(file);
-    }).pipe(
-      Effect.mapError(cause => indexError(INDEX_FILE, 'cannot read: ' + cause.message, cause))
-    );
-    const text = yield* read;
-    if (text === null) return { format: firstTaskConfig.recording.format, bundles: [] };
-    return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(FixtureIndex))(text).pipe(
-      Effect.mapError(cause =>
-        indexError(INDEX_FILE, INDEX_FILE + ' is malformed: ' + cause.message, cause)
-      )
-    );
-  });
-
-/**
- * Replaces `index.json` in one step: the new index is written beside it and renamed over it,
- * so a reader finds the earlier index or the new one, never part of either.
- */
-const writeIndex = (root: string, index: FixtureIndex) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const file = path.join(root, INDEX_FILE);
-    // Named after the process, so two processes never write the same staged file.
-    const staged = file + '.' + process.pid + '.writing';
-    yield* fs.makeDirectory(root, { recursive: true });
-    yield* fs.writeFileString(staged, toJsonText(index)).pipe(
-      Effect.andThen(fs.rename(staged, file)),
-      Effect.onError(() => Effect.ignore(fs.remove(staged, { force: true })))
-    );
-  }).pipe(
-    Effect.mapError(cause => indexError(INDEX_FILE, 'cannot write: ' + cause.message, cause))
-  );
-
-/**
- * Rewrites `index.json` from the bundles on disk. The result depends on nothing else. Within
- * one process a rebuild scans and writes before the next one scans, so the rebuild that
- * follows the last bundle written lists every bundle.
- */
-export const rebuildIndex = (root: string): Effect.Effect<FixtureIndex, BundleError, Services> =>
-  Effect.gen(function* () {
-    const index: FixtureIndex = {
-      format: firstTaskConfig.recording.format,
-      bundles: yield* scanBundles(root),
-    };
-    yield* writeIndex(root, index);
-    return index;
-  }).pipe(changingFixtures.withPermits(1));
-
-export interface IndexCheck {
-  /** Indexed and not on disk: restore these from the committed bundle set. */
-  readonly missing: ReadonlyArray<string>;
-  /** On disk and not indexed: a bundle was added without `rebuildIndex`. */
-  readonly unindexed: ReadonlyArray<string>;
-  /** On disk with a manifest other than the indexed one. */
-  readonly changed: ReadonlyArray<string>;
-}
-
-/**
- * Compares `index.json` with the bundles on disk. After a cache eviction or a partial
- * checkout, `missing` names exactly the bundles to restore from the committed set.
- */
-export const checkIndex = (root: string): Effect.Effect<IndexCheck, BundleError, Services> =>
-  Effect.gen(function* () {
-    const index = yield* readIndex(root);
-    const onDisk = new Map((yield* scanBundles(root)).map(entry => [entry.rowId, entry]));
-    const indexed = new Map(index.bundles.map(entry => [entry.rowId, entry]));
-    return {
-      missing: [...indexed.keys()].filter(rowId => !onDisk.has(rowId)),
-      unindexed: [...onDisk.keys()].filter(rowId => !indexed.has(rowId)),
-      changed: [...indexed.values()]
-        .filter(entry => {
-          const present = onDisk.get(entry.rowId);
-          return present !== undefined && present.manifestSha256 !== entry.manifestSha256;
-        })
-        .map(entry => entry.rowId),
-    };
-  });
-
-/**
- * `ok`: indexed, on disk, and the manifest is the indexed one. `absent`: neither indexed nor
- * on disk, so the row was never recorded. `missing`: indexed and not on disk. `unindexed`:
- * on disk and not indexed. `changed`: the manifest is not the one the index holds.
- */
-export type IndexState = 'ok' | 'absent' | 'missing' | 'unindexed' | 'changed';
-
-/** Where one row stands between `index.json` and the bundles on disk. */
-export const indexStateOf = (
-  root: string,
-  rowId: string
-): Effect.Effect<IndexState, BundleError, Services> =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    if (!ROW_ID.test(rowId)) {
-      return yield* new BundleError({
-        kind: 'invalid-name',
-        rowId,
-        path: null,
-        message: 'not a row ID',
-      });
-    }
-    const indexed = (yield* readIndex(root)).bundles.find(entry => entry.rowId === rowId);
-    const manifestPath = path.join(root, rowId, MANIFEST_FILE);
-    const text = yield* Effect.gen(function* () {
-      if (!(yield* fs.exists(manifestPath))) return null;
-      return yield* fs.readFileString(manifestPath);
-    }).pipe(
-      Effect.mapError(
-        cause =>
-          new BundleError({
-            kind: 'io',
-            rowId,
-            path: MANIFEST_FILE,
-            message: 'cannot read: ' + cause.message,
-            cause,
-          })
-      )
-    );
-    if (text === null) return indexed === undefined ? 'absent' : 'missing';
-    if (indexed === undefined) return 'unindexed';
-    return indexed.manifestSha256 === sha256(text) ? 'ok' : 'changed';
-  });
-
-/** What an offline regrade puts in place of a bundle's verdict. */
-export interface BundleRegrade {
-  /** The source hash of the case as it is graded now. */
-  readonly caseSourceHash: string;
-  /** The verdict the current graders give the bundle's live run. */
-  readonly verdict: Recording['verdict'];
-  readonly regradedAt: string;
-}
-
-/** A regraded bundle, scrubbed and scanned, not yet on disk. */
-export interface PreparedRegrade {
-  readonly dir: string;
-  readonly rowId: string;
-  readonly manifest: Manifest;
-  /** `verdict.json`, then the manifest that vouches for it. */
-  readonly files: ReadonlyArray<PreparedFile>;
-}
-
-/**
- * Lays out a bundle whose live run was graded again offline. `verdict.json` takes the new
- * verdict; the manifest takes the case source hash it was graded under, the verdict in
- * brief, `regradedAt` and the digest of the new `verdict.json`. The recorded model turns,
- * the cassette, the judge exchanges and the trace keep their bytes and their digests.
- * Nothing is written: `writeRegrade` does that, and `reindexBundles` then makes the index
- * vouch for the new manifest.
- */
-export const prepareRegrade = (
-  bundle: Bundle,
-  regrade: BundleRegrade,
-  options?: ScanOptions
-): Effect.Effect<PreparedRegrade, BundleError | UncleanError> =>
-  Effect.gen(function* () {
-    const rowId = bundle.manifest.rowId;
-    if (regrade.verdict.turns.length === 0) {
-      return yield* new BundleError({
-        kind: 'not-graded',
-        rowId,
-        path: VERDICT_FILE,
-        message: 'a regrade with no graded turn has no verdict for a replay to reproduce',
-      });
-    }
-    const clean = scrubJson(regrade, options);
-    const verdict: LiveVerdict = {
-      ...bundle.verdict,
-      passed: passed(clean.verdict),
-      turns: clean.verdict.turns,
-      funnel: clean.verdict.funnel,
-      firstAttempt: clean.verdict.firstAttempt,
-      recovered: clean.verdict.recovered,
-    };
-    const verdictText = toRecordedJsonText(verdict);
-    const {
-      lastLiveVerdict: _before,
-      regradedAt: _earlier,
-      turns,
-      files,
-      ...recordedFrom
-    } = bundle.manifest;
-    const manifest: Manifest = {
-      ...recordedFrom,
-      case: { id: recordedFrom.case.id, sourceHash: clean.caseSourceHash },
-      lastLiveVerdict: briefOf(verdict),
-      regradedAt: clean.regradedAt,
-      turns,
-      files: files.map(file =>
-        file.path === VERDICT_FILE
-          ? {
-              path: file.path,
-              sha256: sha256(verdictText),
-              bytes: new TextEncoder().encode(verdictText).length,
-            }
-          : file
-      ),
-    };
-    const encoded = yield* Schema.encodeEffect(Manifest)(manifest).pipe(
-      Effect.mapError(
-        cause =>
-          new BundleError({
-            kind: 'malformed',
-            rowId,
-            path: MANIFEST_FILE,
-            message: 'manifest is invalid: ' + cause.message,
-            cause,
-          })
-      )
-    );
-    const prepared = [
-      { path: VERDICT_FILE, text: verdictText },
-      { path: MANIFEST_FILE, text: toJsonText(encoded) },
-    ];
-    yield* Effect.forEach(
-      prepared,
-      file => assertClean(file.text, { ...options, source: file.path }),
-      { discard: true }
-    );
-    return { dir: bundle.dir, rowId, manifest, files: prepared };
-  });
-
-/** Writes a prepared regrade over the bundle it was prepared from. */
-export const writeRegrade = (
-  prepared: PreparedRegrade
-): Effect.Effect<void, BundleError, Services> =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    yield* Effect.forEach(
-      prepared.files,
-      file => fs.writeFileString(path.join(prepared.dir, file.path), file.text),
-      { discard: true }
-    ).pipe(
-      Effect.mapError(
-        cause =>
-          new BundleError({
-            kind: 'io',
-            rowId: prepared.rowId,
-            path: null,
-            message: 'cannot write: ' + cause.message,
-            cause,
-          })
-      )
-    );
-  });
-
-/**
- * Brings the index entries of the given rows up to date with their manifests on disk. Only
- * rows the index already lists are touched: a bundle that was never promoted stays out, and
- * every other entry keeps the manifest digest it had.
- */
-export const reindexBundles = (
-  root: string,
-  rowIds: ReadonlyArray<string>
-): Effect.Effect<FixtureIndex, BundleError, Services> =>
-  Effect.gen(function* () {
-    const current = yield* readIndex(root);
-    const onDisk = new Map((yield* scanBundles(root)).map(entry => [entry.rowId, entry]));
-    const index: FixtureIndex = {
-      format: current.format,
-      bundles: current.bundles.map(entry =>
-        rowIds.includes(entry.rowId) ? (onDisk.get(entry.rowId) ?? entry) : entry
-      ),
-    };
-    yield* writeIndex(root, index);
-    return index;
-  }).pipe(changingFixtures.withPermits(1));
-
 /**
  * Accepts a graded live recording: writes its bundle and brings the index up to date. Each
  * promotion rewrites the whole index from what is on disk once its own bundle is in place,
@@ -1047,3 +703,26 @@ export const promoteRecording = (
     yield* rebuildIndex(root);
     return written;
   });
+
+/**
+ * The index and regrade halves of the format live beside this module. Their names stay
+ * importable from here, so every caller and the workflow's inline `rebuildIndex` keep one
+ * path; `bundle.ts` (this file) holds the types, the write side and the read side.
+ */
+export {
+  checkIndex,
+  FixtureIndex,
+  INDEX_FILE,
+  indexStateOf,
+  readIndex,
+  rebuildIndex,
+  reindexBundles,
+  type IndexCheck,
+  type IndexState,
+} from './bundle-index';
+export {
+  prepareRegrade,
+  writeRegrade,
+  type BundleRegrade,
+  type PreparedRegrade,
+} from './bundle-regrade';

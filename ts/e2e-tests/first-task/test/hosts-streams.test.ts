@@ -8,11 +8,18 @@
  * outside the config, because the configured Gemini 4 Neon never answered in headless mode.
  */
 import { describe, expect, test } from 'bun:test';
+import { join } from 'node:path';
+import * as BunServices from '@effect/platform-bun/BunServices';
+import { Effect } from 'effect';
+import { firstTaskConfig, modelByLabel } from '../src/config';
 import type { TraceEvent } from '../src/domain';
+import { ADAPTERS } from '../src/hosts/adapters';
 import { commandOutput, parseAgyStream } from '../src/hosts/agy-stream';
 import { parseClaudeStream } from '../src/hosts/claude-stream';
 import { parseCodexStream, unwrapShell } from '../src/hosts/codex-stream';
 import { parsePiStream } from '../src/hosts/pi-stream';
+import { runLines } from '../src/process';
+import { streamStop, unmeteredTurnCharge } from '../src/hosts/runner';
 import type { ParsedTurn } from '../src/hosts/trace';
 
 type Host = 'claude' | 'codex' | 'pi' | 'agy';
@@ -235,4 +242,125 @@ test('unwrapShell undoes the quoting Codex adds and leaves other commands alone'
   expect(unwrapShell('/bin/zsh -lc "env | tr \\"\\\\n\\" \\" \\""')).toBe('env | tr "\\n" " "');
   expect(unwrapShell(`bash -c 'echo '\\''quoted'\\'''`)).toBe("echo 'quoted'");
   expect(unwrapShell('composio whoami')).toBe('composio whoami');
+});
+
+/**
+ * What a host's stream is charged while a turn runs. Before this, only Pi reported a cost per
+ * request, so the runner's cell-ceiling stop could not fire for Claude Code, Codex or
+ * Antigravity CLI: their streams report usage, and the price table in the config prices it.
+ */
+describe('a host turn is priced while it runs', () => {
+  /** The model each recorded stream belongs to, as `first-task.config.ts` prices it. */
+  const pricedAs: Record<'claude' | 'codex' | 'agy' | 'pi', string> = {
+    claude: 'haiku-5.5',
+    codex: 'gpt-6.2-terra',
+    pi: 'deepseek-v4.1-flash',
+    // Antigravity's recording used a model outside the config; only the price matters here.
+    agy: 'gemini-4-argon',
+  };
+  const modelOf = (host: keyof typeof pricedAs) => {
+    const model = modelByLabel(pricedAs[host]);
+    if (model === undefined) throw new Error(`${pricedAs[host]} is not configured`);
+    return model;
+  };
+
+  /**
+   * A stream read the way the runner reads it: the counter, then the money left. A meter is
+   * stateful (one that prices a repeated usage snapshot charges only its growth), so it is
+   * called exactly once per line, from the stop.
+   */
+  const readTurn = (
+    host: keyof typeof pricedAs,
+    lines: ReadonlyArray<string>,
+    remainingBudget: number
+  ) => {
+    const priced = ADAPTERS[host].lineCost(modelOf(host));
+    let spent = 0;
+    const meter = (line: string): number => {
+      const grewBy = priced?.(line) ?? 0;
+      spent += grewBy;
+      return grewBy;
+    };
+    const stop = streamStop({
+      modelCalls: ADAPTERS[host].modelCallCounter(),
+      maxModelCalls: firstTaskConfig.budget.maxModelCallsPerTurn,
+      meter: priced === null ? null : meter,
+      remainingBudget,
+    });
+    let stoppedAt: string | null = null;
+    for (const line of lines) {
+      const reason = stop(line);
+      if (reason !== null) {
+        stoppedAt = reason;
+        break;
+      }
+    }
+    return { spent, stoppedAt };
+  };
+
+  for (const host of ['claude', 'codex', 'agy', 'pi'] as const) {
+    test(`${host}: the recorded turn is priced above nothing`, async () => {
+      const lines = await linesOf(host, 1);
+      const { spent, stoppedAt } = readTurn(host, lines, Number.MAX_SAFE_INTEGER);
+      expect(stoppedAt).toBeNull();
+      expect(spent).toBeGreaterThan(0);
+    });
+
+    test(`${host}: the runner stops the stream once the turn passes what is left`, async () => {
+      const lines = await linesOf(host, 1);
+      const whole = readTurn(host, lines, Number.MAX_SAFE_INTEGER).spent;
+      const { spent, stoppedAt } = readTurn(host, lines, whole / 2);
+      expect(stoppedAt).toBe('budget');
+      expect(spent).toBeGreaterThan(whole / 2);
+    });
+  }
+
+  test('claude: a message whose usage repeats is charged once, for its fullest count', async () => {
+    const lines = (await linesOf('claude', 1)).filter(line => line.includes('"type":"assistant"'));
+    const meter = ADAPTERS.claude.lineCost(modelOf('claude'));
+    const once = meter?.(lines[0] ?? '') ?? 0;
+    const twice = once + (meter?.(lines[0] ?? '') ?? 0);
+    expect(once).toBeGreaterThan(0);
+    expect(twice).toBeCloseTo(once, 12);
+  });
+
+  test('a model the table cannot price is metered by no line, and charged its ceiling instead', () => {
+    const unpriced = { ...modelOf('claude'), price: null };
+    expect(ADAPTERS.claude.lineCost(unpriced)).toBeNull();
+    expect(unmeteredTurnCharge({ meter: null, reported: null, maxCellCost: 0.5 })).toBe(0.5);
+    // A host that reported a cost of its own needs no fallback, and a metered one neither.
+    expect(unmeteredTurnCharge({ meter: null, reported: 0.1, maxCellCost: 0.5 })).toBe(0);
+    expect(
+      unmeteredTurnCharge({
+        meter: ADAPTERS.claude.lineCost(modelOf('claude')),
+        reported: null,
+        maxCellCost: 0.5,
+      })
+    ).toBe(0);
+  });
+
+  test('the stop reads the recorded stream a process really prints', async () => {
+    // The same predicate, fed by `runLines` rather than by a loop: what the runner does.
+    const lines = await linesOf('claude', 1);
+    const whole = readTurn('claude', lines, Number.MAX_SAFE_INTEGER).spent;
+    const streamed = await Effect.runPromise(
+      runLines({
+        command: 'cat',
+        args: [join(import.meta.dir, 'fixtures/hosts/claude-turn-1.jsonl')],
+        env: {},
+        cwd: import.meta.dir,
+        timeout: '30 seconds',
+        stop: streamStop({
+          modelCalls: ADAPTERS.claude.modelCallCounter(),
+          maxModelCalls: firstTaskConfig.budget.maxModelCallsPerTurn,
+          meter: ADAPTERS.claude.lineCost(modelOf('claude')),
+          remainingBudget: whole / 2,
+        }),
+      }).pipe(Effect.provide(BunServices.layer))
+    );
+    expect(streamed.end).toEqual({ by: 'stop', reason: 'budget' });
+    // The line that crossed the ceiling is part of what the parser then reads.
+    expect(streamed.lines.length).toBeGreaterThan(0);
+    expect(streamed.lines.length).toBeLessThan(lines.filter(line => line.trim() !== '').length);
+  });
 });

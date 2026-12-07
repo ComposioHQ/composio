@@ -8,9 +8,11 @@ TypeScript runtime and CLI end-to-end test guidance.
 
 `ts/e2e-tests/first-task/` is different: a Bun and Effect suite with no Docker image that runs first-task cases across models, SDK entry points, and coding-agent hosts against staging. Read `first-task/README.md` before changing it.
 
+`ts/e2e-tests/examples/` is its own Bun and Effect package: it inventories the code snippets in `docs/` and the READMEs and checks that they still compile and run. It shares `first-task.config.ts` and the scanner with `first-task`, and `first-task` does not import it. Read `examples/README.md` before changing it.
+
 ## Skill Routing
 
-Use `typescript-testing` for runtime E2E selection. Use `cli-e2e` for tests under `ts/e2e-tests/cli/`. Use `effect-v4` for code under `ts/e2e-tests/first-task/`.
+Use `typescript-testing` for runtime E2E selection. Use `cli-e2e` for tests under `ts/e2e-tests/cli/`. Use `effect-v4` for code under `ts/e2e-tests/first-task/` and `ts/e2e-tests/examples/`.
 
 ## Commands
 

@@ -31,6 +31,7 @@ import { firstTaskConfig } from '../src/config';
 import type { Row } from '../src/domain';
 import { JudgeEndpoints } from '../src/endpoints';
 import { MANIFEST_FILE } from '../src/fixtures/bundle';
+import { binaryNotInstalled } from '../src/hosts/blocked';
 import { hostsCacheRoot, onParentPath, packageRoot, type installCli } from '../src/hosts/home';
 import { runHostCell } from '../src/hosts/runner';
 import { AIMOCK_PLACEHOLDER_KEY } from '../src/llm/aimock';
@@ -43,12 +44,13 @@ import {
   HOST_REPLAY_DEPENDENCIES_ARTIFACT,
   recordHostRow,
   replayHostRow,
+  UNKEYED_TOOL_RESULTS_ARTIFACT,
 } from '../src/run/host-recording';
 import { PROMOTED } from '../src/run/record';
-import { REPRODUCED_ARTIFACT } from '../src/run/replay';
-import { findings } from '../src/scan/index';
+import { batchProblems, committedBundleRowIds, REPRODUCED_ARTIFACT } from '../src/run/replay';
+import { scanFindings } from '../src/scan/index';
 import { Endpoints, HostError, type EndpointsShape } from '../src/services';
-import { readJson, reseal } from './run-support';
+import { committedFixtures, readJson, reseal } from './run-support';
 
 const USER_KEY = 'uak_hostRecordTest0123456789';
 const PROVIDER_KEY = 'test-provider-key-hostRecord0123456789';
@@ -361,6 +363,57 @@ afterAll(async () => {
   for (const root of runRoots) rmSync(root, { recursive: true, force: true });
 });
 
+/**
+ * A committed host bundle, replayed on a machine where the host cannot run. The cell did not
+ * run at all, so every recorded turn is unused: that is an infrastructure outage, and the row
+ * must say so with its own block rather than reading as the model failing the case.
+ */
+describe('a host bundle whose cell cannot run', () => {
+  const rowId = 'cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1';
+  const unavailable = (): Promise<Row> => {
+    const planned = planMatrix(describeCases(RUN_CASES).descriptors, {
+      filters: { case: ['cli-bad-argument'], host: ['claude'] },
+    }).cells.find(each => each.rowId === rowId);
+    if (planned === undefined) throw new Error(`the plan has no cell ${rowId}`);
+    const plannedCase = runCaseById(planned.case.id);
+    if (plannedCase === undefined) throw new Error(`${planned.case.id} is not registered`);
+    return Effect.runPromise(
+      replayHostRow({
+        cell: planned,
+        kase: plannedCase,
+        context: contextOf('replay', committedFixtures),
+        caseSourceHash: sourceHashOf(plannedCase),
+        // The host is not installed here: the cell is blocked before anything runs.
+        drive: () => Effect.fail(binaryNotInstalled('claude', 'claude', 'not on PATH')),
+        writeTrace: false,
+        now: new Date(),
+      }).pipe(Effect.provide(Layer.mergeAll(BunServices.layer, FetchHttpClient.layer)))
+    );
+  };
+
+  test(
+    'keeps its own block instead of reporting a failed replay, and still turns the batch red',
+    async () => {
+      const row = await unavailable();
+      expect(row.status).toBe('blocked');
+      expect(row.blocked?.reason).toBe('host-not-installed');
+      expect(row.statusDetail).toContain('the recording was not exercised');
+      expect(row.artifacts.replayIssues).not.toBe('0');
+      expect(row.artifacts[REPRODUCED_ARTIFACT]).toBe('false');
+      // The unused turns are detail on a row that says why it could not run, never a verdict.
+      expect(row.turns).toEqual([]);
+      // A blocked row that has a committed bundle is exactly what the batch must report.
+      const indexed = await Effect.runPromise(
+        committedBundleRowIds(committedFixtures).pipe(Effect.provide(BunServices.layer))
+      );
+      expect(batchProblems({ mode: 'replay', rows: [row], indexedRowIds: indexed })).toContain(
+        `${rowId} has a committed bundle and was blocked (host-not-installed)`
+      );
+    },
+    HOST_TIMEOUT
+  );
+});
+
 describe.skipIf(!piInstalled)('a host cell, recorded and replayed', () => {
   test(
     'records the real host against a recorder per model and Composio origin, and promotes the run',
@@ -426,7 +479,7 @@ describe.skipIf(!piInstalled)('a host cell, recorded and replayed', () => {
       const where = file.slice(dir.length);
       expect({
         where,
-        findings: findings(text, {
+        findings: scanFindings(text, {
           credentials: [
             { name: 'COMPOSIO_USER_API_KEY', value: USER_KEY },
             { name: 'OPENROUTER_API_KEY', value: PROVIDER_KEY },
@@ -468,6 +521,11 @@ describe.skipIf(!piInstalled)('a host cell, recorded and replayed', () => {
         artifacts: { [REPRODUCED_ARTIFACT]: 'true', replayIssues: '0', lastLiveVerdict: 'passed' },
       });
       expect(row.artifacts[HOST_REPLAY_DEPENDENCIES_ARTIFACT]).toContain('AIMock fixtures');
+      // The turn key drops tool output: the row says what the tools did return.
+      expect(row.artifacts[UNKEYED_TOOL_RESULTS_ARTIFACT]).toContain(
+        'a host turn key drops tool output'
+      );
+      expect(row.artifacts[UNKEYED_TOOL_RESULTS_ARTIFACT]).toMatch(/1 distinct tool result/);
       const verdictOf = (each: Row) =>
         each.turns.map(turn => ({
           turn: turn.turn,

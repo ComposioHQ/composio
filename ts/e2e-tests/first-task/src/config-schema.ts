@@ -9,6 +9,29 @@ export type Provider = 'anthropic' | 'openai' | 'gemini' | 'openrouter';
 export type Wire =
   'anthropic-messages' | 'openai-responses' | 'gemini-generate-content' | 'openai-chat-completions';
 
+/**
+ * How old a hand-entered `price` row may be before the commands that estimate or spend refuse
+ * it. An estimate, and the ceiling it is compared with, are only as good as the table they
+ * read, so a stale table is a configuration problem and not a footnote. Ninety days is the
+ * longest a price is likely to hold without a published change: longer-lived tables are how a
+ * budget quietly stops buying what it names.
+ */
+export const DEFAULT_MAX_PRICE_AGE_DAYS = 90;
+
+/**
+ * The whole-batch wall clock. A batch stops starting cells this long after it begins; the cells
+ * still running settle, or are ended by their own cell timeout, and what never started is
+ * written as a row that says the batch was cut short. It is derived from the CI step timeouts:
+ * both batches run in their own step, `sdk-matrix` at 210 minutes and `host-matrix` at 150
+ * (`.github/workflows/e2e.first-task.live.yml`), so the shorter step is the one that bounds it.
+ * 120 minutes leaves 30 minutes of that step for the cells still running when it passes: the
+ * longest cell is `cellWallTimeSeconds` plus the grace the batch allows over the loop's own
+ * bound (900 s + 120 s, so at most 17 minutes), and a batch that is cut short still has to
+ * write and read its rows. The SDK step then has 90 minutes to spare, and the deadline is what
+ * a batch reports instead of a step timeout that kills it with no summary.
+ */
+export const DEFAULT_BATCH_WALL_TIME_SECONDS = 120 * 60;
+
 export type SdkEntryPointId = 'typescript' | 'python-sync' | 'python-async';
 export type HostId = 'claude' | 'codex' | 'agy' | 'pi';
 export type HostCondition = 'plugin' | 'no-plugin' | 'default';
@@ -119,10 +142,21 @@ export interface FirstTaskConfig {
   readonly budget: {
     readonly currency: 'USD';
     readonly maxBatchCost: number;
+    /**
+     * The ceiling of one live cycle: the SDK batch, the host batch and the examples job, each
+     * capped by `maxBatchCost` on its own. `plan` fails when the cycle's estimate, or the sum
+     * of the ceilings that bound it, passes this. Never below `maxBatchCost`.
+     */
+    readonly maxCycleCost: number;
     readonly maxCellCost: number;
     readonly maxModelCallsPerTurn: number;
     readonly maxOutputTokensPerCall: number;
     readonly cellWallTimeSeconds: number;
+    /**
+     * The whole batch's wall clock, which bounds it as `cellWallTimeSeconds` bounds one cell:
+     * no cell starts after it. See `DEFAULT_BATCH_WALL_TIME_SECONDS`.
+     */
+    readonly batchWallTimeSeconds: number;
     readonly modelRequestTimeoutSeconds: number;
     /** One SDK driver operation (a tool call, a session request) may wait this long. */
     readonly toolCallTimeoutSeconds: number;
@@ -132,6 +166,8 @@ export interface FirstTaskConfig {
     readonly concurrency: number;
     readonly trials: number;
   };
+  /** The guard on the hand-entered `price` rows; see `DEFAULT_MAX_PRICE_AGE_DAYS`. */
+  readonly prices: { readonly maxAgeDays: number };
   readonly subject: { readonly systemPrompt: string | null };
   readonly judge: { readonly model: string; readonly maxOutputTokens: number };
   readonly providers: Readonly<Record<Provider, ProviderConfig>>;
@@ -205,6 +241,19 @@ export const configProblems = (value: FirstTaskConfig): ReadonlyArray<string> =>
   }
   if (!labels.has(value.judge.model))
     problems.push(`judge model ${value.judge.model} is not in models`);
+  if (value.budget.maxCycleCost < value.budget.maxBatchCost) {
+    problems.push('budget.maxCycleCost is below budget.maxBatchCost: one batch could exceed it');
+  }
+  if (!Number.isInteger(value.prices.maxAgeDays) || value.prices.maxAgeDays < 1) {
+    problems.push('prices.maxAgeDays must be a positive whole number of days');
+  }
+  // A batch window shorter than one cell's bound can never let even a first cell settle on its
+  // own terms, so it is a configuration mistake rather than a tight run.
+  if (value.budget.batchWallTimeSeconds < value.budget.cellWallTimeSeconds) {
+    problems.push(
+      'budget.batchWallTimeSeconds is below budget.cellWallTimeSeconds: one cell could outlast the whole batch'
+    );
+  }
   const url = new URL(value.environment.composioBaseUrl);
   if (
     url.protocol !== 'https:' ||

@@ -1,13 +1,13 @@
 name: Examples Manifest Sweep (staging)
 
-# Runs the example entrypoints from examples-manifest.json against the
-# STAGING backend using a dedicated, disposable examples project — never
-# the org's main key. Non-blocking by design: scheduled + on demand, never a
-# required PR check. Local runs and CI share the same code path
-# (harness/run.mjs sweep).
+# Legacy, manual-only manifest runner. The weekly full-manifest mock sweep and
+# provisioning now run in e2e.first-task.live.yml's manifest-sweep job. Keep
+# dispatch here for candidate-client comparison and narrowed/live reruns.
+#
+# Runs against the STAGING backend using a dedicated, disposable examples
+# project — never the org's main key. Local runs and CI share the same code
+# path (harness/run.mjs sweep).
 on:
-  schedule:
-    - cron: '0 7 * * *' # 07:00 UTC nightly
   workflow_dispatch:
     inputs:
       lang:

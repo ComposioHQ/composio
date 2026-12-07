@@ -7,7 +7,7 @@ import * as Path from 'effect/Path';
 import {
   assertClean,
   credentialsFromEnv,
-  findings,
+  scanFindings,
   scrub,
   scrubJson,
   type ScanOptions,
@@ -34,7 +34,7 @@ const SECRETS: ReadonlyArray<{ readonly rule: string; readonly value: string }> 
 ];
 
 const rulesOf = (text: string, options: ScanOptions = BARE): ReadonlyArray<string> =>
-  findings(text, options).map(finding => finding.rule);
+  scanFindings(text, options).map(finding => finding.rule);
 
 const failure = (text: string, options: ScanOptions = BARE) =>
   Effect.runPromise(Effect.flip(assertClean(text, options)));
@@ -278,7 +278,7 @@ describe('scrub and assertClean together', () => {
   });
 
   test('every finding is located by line and column', () => {
-    const located = findings('ok\n  mail someone@example.com\n/home/someone', {
+    const located = scanFindings('ok\n  mail someone@example.com\n/home/someone', {
       ...BARE,
       source: 'out.txt',
     });
@@ -366,7 +366,7 @@ describe('scrub and assertClean together', () => {
     const key = SECRETS[0]?.value ?? 'unreachable';
     const options = { ...BARE, source: 'someone@example.com/' + key + '.log' };
     const shown = '<redacted:email>/<redacted:anthropic-key>.log';
-    expect(findings('mail other@example.org', options).map(finding => finding.source)).toEqual([
+    expect(scanFindings('mail other@example.org', options).map(finding => finding.source)).toEqual([
       shown,
     ]);
     const error = await Effect.runPromise(
@@ -456,7 +456,7 @@ describe('scrub reaches a fixed point', () => {
       const input = Array.from({ length: 1 + Math.floor(random() * 6) }, pick).join('');
       const output = scrub(input, options);
       // Inputs are synthetic, so a failing one can be shown; only its position is kept short.
-      if (findings(output, options).length > 0) residual.push(JSON.stringify(input));
+      if (scanFindings(output, options).length > 0) residual.push(JSON.stringify(input));
       if (scrub(output, options) !== output) unstable.push(JSON.stringify(input));
       if (literals.some(literal => output.includes(literal))) leaked.push(JSON.stringify(input));
     }
@@ -524,7 +524,7 @@ describe('a header dump that holds written line breaks', () => {
     expect(text).not.toContain(key);
     expect(text).toContain('> x-api-key: <redacted:header>\\\\n< set-cookie: <redacted:header>');
     expect(text).toContain('< date: Fri, 04 Dec 2026');
-    expect(findings(text, BARE)).toEqual([]);
+    expect(scanFindings(text, BARE)).toEqual([]);
   });
 
   test('a value glued to a written line break is still a finding up to the break', () => {

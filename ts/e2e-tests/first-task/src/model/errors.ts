@@ -4,6 +4,7 @@
  * carries an error, and the 502 AIMock's recorder answers with for any upstream failure.
  */
 import { Option, Schema } from 'effect';
+import { clip } from '../graders/text';
 import { ModelError } from '../services';
 
 const ErrorDetail = Schema.Struct({
@@ -32,14 +33,12 @@ export interface ErrorDetails {
 const scalar = (value: unknown): string | undefined =>
   typeof value === 'string' ? value : typeof value === 'number' ? String(value) : undefined;
 
+/** How much of a provider's error body is quoted in `ErrorDetails.message`. */
 const MAX_MESSAGE = 500;
-
-const clip = (text: string): string =>
-  text.length > MAX_MESSAGE ? `${text.slice(0, MAX_MESSAGE)}…` : text;
 
 export const errorDetails = (body: string): ErrorDetails =>
   Option.match(decodeErrorBody(body), {
-    onNone: () => ({ message: clip(body.trim()), labels: [] }),
+    onNone: () => ({ message: clip(body.trim(), MAX_MESSAGE), labels: [] }),
     onSome: decoded => {
       const detail = typeof decoded.error === 'string' ? { message: decoded.error } : decoded.error;
       const fields: { type?: unknown; code?: unknown; status?: unknown } = detail ?? {};
@@ -48,7 +47,7 @@ export const errorDetails = (body: string): ErrorDetails =>
         .filter(label => label !== undefined)
         .map(label => label.toLowerCase());
       const message = scalar(detail?.message) ?? scalar(decoded.message) ?? body.trim();
-      return { message: clip(message), labels };
+      return { message: clip(message, MAX_MESSAGE), labels };
     },
   });
 

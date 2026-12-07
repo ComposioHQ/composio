@@ -16,7 +16,13 @@ import type { Row } from '../src/domain';
 import { checkIndex, MANIFEST_FILE } from '../src/fixtures/bundle';
 import { describeCases, planMatrix } from '../src/plan';
 import { RUN_CASES } from '../src/run/cells';
-import { batchProblems, committedBundleRowIds, reproducesLiveFailure } from '../src/run/replay';
+import {
+  batchProblems,
+  committedBundleRowIds,
+  coverageOf,
+  recordedElsewhere,
+  reproducesLiveFailure,
+} from '../src/run/replay';
 import { committedFixtures, committedRowIds, readJson, replayRow } from './run-support';
 
 const rowIds = committedRowIds();
@@ -228,6 +234,91 @@ describe('what keeps a batch from being green', () => {
       '1 row(s) are stale: a',
       '1 row(s) are not-run: b',
     ]);
+  });
+
+  test('a whole-matrix replay answers for the cells it has no bundle for', () => {
+    const matrix = ['a', 'b', 'c', 'd'];
+    const rows = [
+      base('a', 'replay'),
+      blocked('b', 'replay', 'no-recording'),
+      // A host cell whose bundle is replayed on another OS is blocked for that reason here.
+      {
+        ...blocked('c', 'replay', 'no-recording'),
+        blocked: { reason: 'replay-platform-mismatch' as const, detail: 'd', evidence: 'e' },
+      },
+      // A row the config puts out of scope.
+      { ...base('d', 'replay'), status: 'excluded' as const },
+    ];
+    expect(
+      batchProblems({ mode: 'replay', rows, indexedRowIds: [], matrixRowIds: matrix })
+    ).toEqual([
+      '1 of 4 planned cell(s) have no committed bundle, and this run replays the whole matrix: b',
+    ]);
+    // A scoped run answers only for the cells it planned: this batch is half the matrix.
+    expect(
+      batchProblems({
+        mode: 'replay',
+        rows: rows.slice(0, 2),
+        indexedRowIds: [],
+        matrixRowIds: matrix,
+      })
+    ).toEqual([]);
+  });
+
+  test('each planned cell has one standing, and only one of them is a gap', () => {
+    const indexed = new Set(['recorded', 'unexercised']);
+    expect(coverageOf(base('recorded', 'replay'), indexed)).toBe('recorded');
+    expect(coverageOf(blocked('unexercised', 'replay', 'no-recording'), indexed)).toBe(
+      'unexercised'
+    );
+    expect(coverageOf(blocked('gap', 'replay', 'no-recording'), indexed)).toBe('missing');
+    expect(coverageOf({ ...base('out-of-scope', 'replay'), status: 'excluded' }, indexed)).toBe(
+      'deliberately-unrecorded'
+    );
+    // A cell the plan blocks never reaches a recording: its own reason says so.
+    expect(coverageOf(blocked('planned-block', 'replay', 'missing-credential'), indexed)).toBe(
+      'deliberately-unrecorded'
+    );
+  });
+
+  test('a host cell is only missing where its bundles are recorded', () => {
+    const hostRow: Row = {
+      ...blocked('host-cell', 'replay', 'no-recording'),
+      surface: { kind: 'host', host: 'agy', condition: 'default' },
+    };
+    const recording = firstTaskConfig.recording.hostPlatform;
+    const elsewhere = recording === 'linux' ? 'darwin' : 'linux';
+    // Off the recording OS its absence is expected, on it the cell is a gap in the corpus.
+    expect(recordedElsewhere(hostRow.surface, elsewhere)).toBe(true);
+    expect(recordedElsewhere(hostRow.surface, recording)).toBe(false);
+    expect(recordedElsewhere({ kind: 'sdk', entryPoint: 'typescript' }, elsewhere)).toBe(false);
+  });
+
+  test('the coverage problem is about the matrix, not about the rows a run happens to cover', () => {
+    // Rows that cover the whole matrix and one that ran: a hundred unrecorded cells beside one
+    // verdict is what used to exit 0.
+    const matrix = Array.from({ length: 12 }, (_, index) => `cell-${index}`);
+    const rows: ReadonlyArray<Row> = matrix.map((rowId, index) =>
+      index === 0 ? base(rowId, 'replay') : blocked(rowId, 'replay', 'no-recording')
+    );
+    const problems = batchProblems({
+      mode: 'replay',
+      rows,
+      indexedRowIds: [],
+      matrixRowIds: matrix,
+    });
+    expect(problems).toEqual([
+      '11 of 12 planned cell(s) have no committed bundle, and this run replays the whole matrix: cell-1, cell-2, cell-3, cell-4, cell-5, cell-6, cell-7, cell-8, cell-9, cell-10, cell-11',
+    ]);
+    // The same rows against a matrix one cell larger: the batch no longer claims all of it.
+    expect(
+      batchProblems({
+        mode: 'replay',
+        rows,
+        indexedRowIds: [],
+        matrixRowIds: [...matrix, 'cell-12'],
+      })
+    ).toEqual([]);
   });
 
   test('a host cell with no bundle is blocked as no-recording, before anything is installed', async () => {

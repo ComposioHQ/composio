@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import {
-  findings,
+  scanFindings,
   forgetLearnedIdentities,
   identitiesIn,
   learnedIdentities,
@@ -37,7 +37,7 @@ describe('composio-org-id', () => {
     expect(scrub(text, BARE)).toBe(
       'org <redacted:composio-org-id> user consumer-0f0e-<redacted:composio-org-id> done'
     );
-    expect(findings(text, BARE).map(finding => finding.rule)).toEqual([
+    expect(scanFindings(text, BARE).map(finding => finding.rule)).toEqual([
       'composio-org-id',
       'composio-org-id',
     ]);
@@ -50,7 +50,7 @@ describe('composio-org-id', () => {
       'look_at_this_value',
       'tok_abcdefghijkl',
     ]) {
-      expect(findings(text, BARE)).toEqual([]);
+      expect(scanFindings(text, BARE)).toEqual([]);
       expect(scrub(text, BARE)).toBe(text);
     }
   });
@@ -114,7 +114,7 @@ describe('org identities a value shows', () => {
 
   test('the check finds an org name the text itself shows', () => {
     const text = '{"current_org_name": "' + ORG_NAME + '"}';
-    expect(findings(text, BARE).map(finding => finding.rule)).toEqual(['org-name']);
+    expect(scanFindings(text, BARE).map(finding => finding.rule)).toEqual(['org-name']);
   });
 
   test('with no identities option, an org seen once is replaced in later texts too', () => {
@@ -167,12 +167,20 @@ describe('restoreIdentities', () => {
 describe('the session info a recording reads', () => {
   /** Synthetic: the shape of GET /api/v3.1/auth/session/info, with made-up values. */
   const ORG_UUID = '0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+  const PROJECT_UUID = '5c6d7e8f-9a0b-4c1d-8e2f-3a4b5c6d7e8f';
+  const PROJECT_NAME = 'cp_8JUdzcLaLJGN';
+  const PROJECT_NANO_ID = 'pr_cySwK2Hu7faV';
+  const USER_UUID = 'f2b86eff-08c8-4ed6-bb6f-a670c11e0fea';
   const WEBHOOK_SECRET = 'fedcba98-7654-4321-8fed-cba987654321';
   const sessionInfo = {
     org_member: { id: '11111111-2222-4333-8444-555555555555', role: 'admin' },
     project: {
       org: { id: ORG_ID, name: ORG_NAME, plan: 'HOBBY' },
       org_id: ORG_UUID,
+      project_id: PROJECT_UUID,
+      project_name: PROJECT_NAME,
+      project_nano_id: PROJECT_NANO_ID,
+      user_id: USER_UUID,
       webhook_secret: WEBHOOK_SECRET,
       webhook_url: null,
     },
@@ -185,26 +193,66 @@ describe('the session info a recording reads', () => {
     expect(scrubbed.project).toEqual({
       org: { id: '<redacted:composio-org-id>', name: '<redacted:org-name>', plan: 'HOBBY' },
       org_id: '<redacted:composio-org-id:2>',
+      project_id: '<redacted:composio-project-id>',
+      project_name: '<redacted:composio-project-name>',
+      project_nano_id: '<redacted:composio-project-nano-id>',
+      user_id: '<redacted:composio-user-id>',
       webhook_secret: '<redacted:secret>',
       webhook_url: null,
     });
     const text = JSON.stringify(scrubbed, null, 2);
     expect(text).not.toContain(ORG_UUID);
+    expect(text).not.toContain(PROJECT_UUID);
+    expect(text).not.toContain(PROJECT_NAME);
+    expect(text).not.toContain(PROJECT_NANO_ID);
+    expect(text).not.toContain(USER_UUID);
     expect(text).not.toContain(WEBHOOK_SECRET);
-    expect(findings(text, options)).toEqual([]);
+    expect(scanFindings(text, options)).toEqual([]);
     expect(restoreIdentities('<redacted:composio-org-id:2>')).toBe(ORG_UUID);
     expect(restoreIdentities('<redacted:composio-org-id>')).toBe(ORG_ID);
+    expect(restoreIdentities('<redacted:composio-project-id>')).toBe(PROJECT_UUID);
+    expect(restoreIdentities('<redacted:composio-user-id>')).toBe(USER_UUID);
+  });
+
+  test('a user ID inside a session key is replaced where it stands as a whole word', () => {
+    const key = 'consumer-' + USER_UUID + '-suffix';
+    expect(
+      scrub(key, {
+        credentials: [],
+        home: null,
+        identities: [{ kind: 'user-id', value: USER_UUID }],
+      })
+    ).toBe('consumer-<redacted:composio-user-id>-suffix');
   });
 
   test('the check finds both in a body nothing scrubbed', () => {
     expect(
-      findings(JSON.stringify(sessionInfo, null, 2), BARE).map(finding => finding.rule)
-    ).toEqual(['composio-org-id', 'org-name', 'composio-org-id', 'secret-field']);
+      scanFindings(JSON.stringify(sessionInfo, null, 2), BARE).map(finding => finding.rule)
+    ).toEqual([
+      'composio-org-id',
+      'org-name',
+      'composio-org-id',
+      'composio-project-id',
+      'composio-project-name',
+      'composio-project-nano-id',
+      'composio-user-id',
+      'secret-field',
+    ]);
   });
 
-  test('a UUID under another key is not an org', () => {
-    expect(identitiesIn({ id: ORG_UUID, project_id: ORG_UUID })).toEqual([]);
+  test('a UUID under no known key is not an identity', () => {
+    expect(identitiesIn({ id: ORG_UUID })).toEqual([]);
     expect(identitiesIn({ org_id: ORG_UUID })).toEqual([{ kind: 'org-id', value: ORG_UUID }]);
+    expect(identitiesIn({ project_id: PROJECT_UUID })).toEqual([
+      { kind: 'project-id', value: PROJECT_UUID },
+    ]);
+    expect(identitiesIn({ project_name: PROJECT_NAME })).toEqual([
+      { kind: 'project-name', value: PROJECT_NAME },
+    ]);
+    expect(identitiesIn({ project_nano_id: PROJECT_NANO_ID })).toEqual([
+      { kind: 'project-nano-id', value: PROJECT_NANO_ID },
+    ]);
+    expect(identitiesIn({ user_id: USER_UUID })).toEqual([{ kind: 'user-id', value: USER_UUID }]);
   });
 });
 

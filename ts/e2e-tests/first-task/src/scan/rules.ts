@@ -13,9 +13,18 @@ export interface EnvCredential {
 
 /**
  * Whose identity a private value gives away: the Composio org of the account that recorded
- * (its ID and its name), or the account of the machine that ran the suite.
+ * (its ID and its name), the project that org owns (`project_id`, `project_name`,
+ * `project_nano_id` on the session info), the user that owns it, or the account of the machine
+ * that ran the suite.
  */
-export type IdentityKind = 'org-id' | 'org-name' | 'username';
+export type IdentityKind =
+  | 'org-id'
+  | 'org-name'
+  | 'project-id'
+  | 'project-name'
+  | 'project-nano-id'
+  | 'user-id'
+  | 'username';
 
 /**
  * A private value learned at runtime, never written in source: an org as the account's own
@@ -60,6 +69,10 @@ export const TEMP_PLACEHOLDER = '<tmp>';
 export const IDENTITY_PLACEHOLDERS: Readonly<Record<IdentityKind, string>> = {
   'org-id': '<redacted:composio-org-id>',
   'org-name': '<redacted:org-name>',
+  'project-id': '<redacted:composio-project-id>',
+  'project-name': '<redacted:composio-project-name>',
+  'project-nano-id': '<redacted:composio-project-nano-id>',
+  'user-id': '<redacted:composio-user-id>',
   username: '<redacted:username>',
 };
 
@@ -76,6 +89,10 @@ export const identityPlaceholder = (kind: IdentityKind, ordinal: number): string
 const IDENTITY_RULE_IDS: Readonly<Record<IdentityKind, string>> = {
   'org-id': 'composio-org-id',
   'org-name': 'org-name',
+  'project-id': 'composio-project-id',
+  'project-name': 'composio-project-name',
+  'project-nano-id': 'composio-project-nano-id',
+  'user-id': 'composio-user-id',
   username: 'username',
 };
 
@@ -84,6 +101,13 @@ export const ORG_ID = /^ok_[A-Za-z0-9_-]{8,}$/;
 
 /** The UUID the backend also identifies an org by (`project.org_id` in the session info). */
 const ORG_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A project's ID and the nano IDs the backend also gives it (`project_name`, `project_nano_id`). */
+const PROJECT_NAME_ID = /^cp_[A-Za-z0-9_-]{4,}$/;
+const PROJECT_NANO_ID = /^pr_[A-Za-z0-9_-]{4,}$/;
+
+/** A project named after its org (`<org>_first_project`): a word, spaces, dots and dashes. */
+const NAMED_PROJECT = /^[A-Za-z0-9][A-Za-z0-9 _.-]{7,}$/;
 
 /** Header names whose value is a credential or a session, whatever it looks like. */
 export const SENSITIVE_HEADERS: ReadonlyArray<string> = [
@@ -158,12 +182,18 @@ const literal = (id: string, needle: string, replacement: string, text: string):
 };
 
 /** A value shorter than this is too likely to occur by chance to be replaced everywhere. */
-const MIN_CREDENTIAL_LENGTH = 8;
+export const MIN_CREDENTIAL_LENGTH = 8;
 
 /** The forms a credential takes on the wire: verbatim, inside a JSON string, in a URL. */
 const encodings = (value: string): ReadonlyArray<string> => [
   ...new Set([value, JSON.stringify(value).slice(1, -1), encodeURIComponent(value)]),
 ];
+
+/**
+ * The credential as a base64 blob. Tokens reach a cassette inside a base64 body or a base64
+ * cursor, and a base64 of the whole value is the one form a value comparison can still meet.
+ */
+const base64Of = (value: string): string => Buffer.from(value, 'utf8').toString('base64');
 
 const withoutOverlaps = (hits: ReadonlyArray<Hit>): ReadonlyArray<Hit> => {
   const sorted = [...hits].sort((a, b) => a.start - b.start || b.end - a.end);
@@ -183,7 +213,7 @@ const environmentCredentials: Rule = {
         .filter(credential => credential.value.length >= MIN_CREDENTIAL_LENGTH)
         .sort((a, b) => b.value.length - a.value.length || a.name.localeCompare(b.name))
         .flatMap(credential =>
-          encodings(credential.value).flatMap(encoded =>
+          [...encodings(credential.value), base64Of(credential.value)].flatMap(encoded =>
             literal(
               'environment-credential',
               encoded,
@@ -196,6 +226,16 @@ const environmentCredentials: Rule = {
 };
 
 const headerNames = SENSITIVE_HEADERS.map(name => name.replace(/-/g, '[-_]')).join('|');
+
+/** A header serialized as a pair: `{"name": "x-api-key", "value": "…"}`. */
+const jsonHeaderPair = pattern(
+  'sensitive-header',
+  new RegExp(
+    '"name"\\s*:\\s*"(?:' + headerNames + ')"\\s*,\\s*"value"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"',
+    'i'
+  ),
+  { group: 1, replacement: HEADER_PLACEHOLDER }
+);
 
 /** "authorization": "…" in JSON, with a string or an array of strings as the value. */
 const jsonHeader = pattern(
@@ -230,7 +270,52 @@ const jsonHeaderArrayTail: Rule = {
   },
 };
 
-/** The same pair one level down: JSON carried inside a JSON string. */
+/**
+ * An org name's URL slug: the form the backend and the dashboard use in paths and queries, and
+ * the form the name itself never appears in.
+ */
+const orgSlug = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+/**
+ * The slug of a known org, replaced only where it stands as a URL path segment or a query
+ * value. Prose is left alone: an org called `Acme` must not turn every use of that word into
+ * a placeholder.
+ */
+const orgSlugInUrl: Rule = {
+  id: 'org-slug',
+  find: (text, context) => {
+    const hits: Array<Hit> = [];
+    const slugs = new Set(
+      context.identities
+        .filter(each => each.kind === 'org-name')
+        .filter(each => isPrivateIdentity({ kind: 'org-name', value: each.value }))
+        .map(each => orgSlug(each.value))
+        .filter(slug => slug.length >= 3)
+    );
+    for (const slug of slugs) {
+      for (let at = text.indexOf(slug); at !== -1; at = text.indexOf(slug, at + slug.length)) {
+        const before = text[at - 1] ?? '';
+        const after = text[at + slug.length] ?? '';
+        if (/[A-Za-z0-9_-]/.test(before) || /[A-Za-z0-9_-]/.test(after)) continue;
+        const inPath = before === '/';
+        const inQuery = /[?&][A-Za-z0-9_.-]+=$/.test(text.slice(Math.max(0, at - 64), at));
+        if (!inPath && !inQuery) continue;
+        hits.push({
+          rule: 'org-slug',
+          start: at,
+          end: at + slug.length,
+          replacement: '<redacted:org-slug>',
+        });
+      }
+    }
+    return withoutOverlaps(hits);
+  },
+};
+
 const escapedJsonHeader = pattern(
   'sensitive-header',
   new RegExp('\\\\"(?:' + headerNames + ')\\\\"\\s*:\\s*\\\\"((?:(?!\\\\").)*?)\\\\"', 'i'),
@@ -364,6 +449,10 @@ const homePaths: ReadonlyArray<Rule> = [
 const MIN_IDENTITY_LENGTH: Readonly<Record<IdentityKind, number>> = {
   'org-id': 11,
   'org-name': 3,
+  'project-id': 36,
+  'project-name': 8,
+  'project-nano-id': 8,
+  'user-id': 36,
   username: 4,
 };
 
@@ -420,7 +509,14 @@ export const isPrivateIdentity = (identity: Identity): boolean => {
   if (/[<>]/.test(value) || /[\r\n]/.test(value)) return false;
   switch (kind) {
     case 'org-id':
+    case 'user-id':
       return ORG_ID.test(value) || ORG_UUID.test(value);
+    case 'project-id':
+      return ORG_UUID.test(value);
+    case 'project-name':
+      return PROJECT_NAME_ID.test(value) || NAMED_PROJECT.test(value);
+    case 'project-nano-id':
+      return PROJECT_NANO_ID.test(value);
     case 'org-name':
       return !NOT_AN_ORG_NAME.has(value.toLowerCase());
     case 'username':
@@ -439,6 +535,10 @@ export const isPrivateIdentity = (identity: Identity): boolean => {
 const WORD_CHARS: Readonly<Record<IdentityKind, RegExp>> = {
   'org-id': /[A-Za-z0-9_]/,
   'org-name': /[A-Za-z0-9]/,
+  'project-id': /[A-Za-z0-9_]/,
+  'project-name': /[A-Za-z0-9_]/,
+  'project-nano-id': /[A-Za-z0-9_]/,
+  'user-id': /[A-Za-z0-9_]/,
   username: /[A-Za-z0-9_]/,
 };
 
@@ -501,7 +601,14 @@ const identityRule = (kind: IdentityKind): Rule => ({
  * The identities known by value. The org ID shape is matched by `composio-org-id` too; the
  * literal gives each known org ID its own placeholder, and catches the UUID an org also goes by.
  */
-const identities: ReadonlyArray<Rule> = [identityRule('org-name'), identityRule('username')];
+const identities: ReadonlyArray<Rule> = [
+  identityRule('org-name'),
+  identityRule('project-id'),
+  identityRule('project-name'),
+  identityRule('project-nano-id'),
+  identityRule('user-id'),
+  identityRule('username'),
+];
 
 /**
  * Applied in this order. Values known exactly come first, then whole header and secret field
@@ -512,12 +619,14 @@ export const RULES: ReadonlyArray<Rule> = [
   jsonHeader,
   jsonHeaderArrayTail,
   escapedJsonHeader,
+  jsonHeaderPair,
   headerLine,
   jsonSecretField,
   escapedJsonSecretField,
   // Before the `ok_` key shape, which would give every org ID the first org's placeholder.
   identityRule('org-id'),
   ...keyShapes,
+  orgSlugInUrl,
   email,
   ...homePaths,
   // After the home paths, so a username inside `/Users/<name>` goes with its path.
