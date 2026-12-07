@@ -237,18 +237,21 @@ describe('journey recording', () => {
       writeFileSync(target, existing);
       const transcriptDirectory = join(directory, 'transcripts');
 
-      await expect(
-        recordJourney({
-          journey,
-          provider: 'openai',
-          model: MODEL,
-          set: 'loopback-test',
-          apiKey: REAL_KEY,
-          upstream: stub.url,
-          fixtureTarget: target,
-          transcriptDirectory,
-        })
-      ).rejects.toThrow(/recording contains a credential/);
+      const failure = await recordJourney({
+        journey,
+        provider: 'openai',
+        model: MODEL,
+        set: 'loopback-test',
+        apiKey: REAL_KEY,
+        upstream: stub.url,
+        fixtureTarget: target,
+        transcriptDirectory,
+      }).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure).toHaveProperty(
+        'message',
+        expect.stringMatching(/recording contains a credential/)
+      );
       const transcript = readFileSync(join(transcriptDirectory, basename(target)), 'utf8');
       expect(transcript).toContain('Clean answer.');
       expect(transcript).not.toContain(unexpected);
@@ -264,18 +267,21 @@ describe('journey recording', () => {
       const directory = temporaryDirectory();
       const target = join(directory, `${journey.id}.openai.${MODEL}.json`);
 
-      await expect(
-        recordJourney({
-          journey,
-          provider: 'openai',
-          model: MODEL,
-          set: 'loopback-test',
-          apiKey: REAL_KEY,
-          upstream: stub.url,
-          fixtureTarget: target,
-          transcriptDirectory: directory,
-        })
-      ).rejects.toThrow(/failed upstream|not recorded/);
+      const failure = await recordJourney({
+        journey,
+        provider: 'openai',
+        model: MODEL,
+        set: 'loopback-test',
+        apiKey: REAL_KEY,
+        upstream: stub.url,
+        fixtureTarget: target,
+        transcriptDirectory: directory,
+      }).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(Error);
+      expect(failure).toHaveProperty(
+        'message',
+        expect.stringMatching(/failed upstream|not recorded/)
+      );
       expect(JSON.parse(readFileSync(target, 'utf8'))).toMatchObject({
         reachedGoal: false,
         modelTurns: 1,

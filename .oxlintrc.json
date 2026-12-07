@@ -144,6 +144,17 @@
       }
     },
     {
+      // These tests use void expressions to pin inferred types or to implement no-op callbacks.
+      "files": [
+        "ts/packages/core/type-tests/**/*.ts",
+        "ts/packages/json-schema-to-zod/test/{property-semantics,types}.test.ts",
+        "test/issue-triage-adapters.test.ts"
+      ],
+      "rules": {
+        "typescript/no-meaningless-void-operator": "off"
+      }
+    },
+    {
       // Scripts that run on Bun with Effect platform services only.
       "files": [
         "scripts/lib/**/*.ts",

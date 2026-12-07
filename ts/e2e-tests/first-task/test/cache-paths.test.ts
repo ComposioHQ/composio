@@ -20,12 +20,14 @@ test('rejects a cache that is open to other users or reached through a symlink',
   const cache = join(scratch, 'shared');
   await mkdir(cache);
   await chmod(cache, 0o755);
-  await expect(Effect.runPromise(privateCacheDirectory(cache))).rejects.toThrow('Cannot use cache');
+  const sharedFailure = await Effect.runPromise(Effect.flip(privateCacheDirectory(cache)));
+  expect(sharedFailure.message).toContain('Cannot use cache');
 
   await chmod(cache, 0o700);
   const link = join(scratch, 'cache-link');
   await symlink(cache, link);
-  await expect(Effect.runPromise(privateCacheDirectory(link))).rejects.toThrow('Cannot use cache');
+  const linkFailure = await Effect.runPromise(Effect.flip(privateCacheDirectory(link)));
+  expect(linkFailure.message).toContain('Cannot use cache');
 });
 
 test('rejects a private cache entry if its parent allows other users to replace it', async () => {
@@ -34,5 +36,6 @@ test('rejects a private cache entry if its parent allows other users to replace 
   await chmod(parent, 0o777);
   const cache = join(parent, 'cache');
   await mkdir(cache, { mode: 0o700 });
-  await expect(Effect.runPromise(privateCacheDirectory(cache))).rejects.toThrow('Cannot use cache');
+  const sharedFailure = await Effect.runPromise(Effect.flip(privateCacheDirectory(cache)));
+  expect(sharedFailure.message).toContain('Cannot use cache');
 });

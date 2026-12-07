@@ -27,10 +27,12 @@ import * as BunServices from '@effect/platform-bun/BunServices';
 import { Effect, FileSystem, Layer } from 'effect';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 import { sourceHashOf } from '../src/cases/index';
+import { forgetLearnedIdentities } from '../src/scan/index';
 import { firstTaskConfig } from '../src/config';
 import type { Row } from '../src/domain';
 import { JudgeEndpoints } from '../src/endpoints';
 import { MANIFEST_FILE } from '../src/fixtures/bundle';
+import type { Manifest } from '../src/fixtures/manifest';
 import { binaryNotInstalled } from '../src/hosts/blocked';
 import { hostToolsRoot, onParentPath, packageRoot, type installCli } from '../src/hosts/home';
 import { runHostCell } from '../src/hosts/runner';
@@ -357,6 +359,7 @@ const filesUnder = (dir: string): ReadonlyArray<string> =>
 let recorded: Row | null = null;
 
 afterAll(async () => {
+  forgetLearnedIdentities();
   await staging?.stop(true);
   await provider?.stop(true);
   rmSync(scratch, { recursive: true, force: true });
@@ -370,7 +373,7 @@ afterAll(async () => {
  */
 describe('a host bundle whose cell cannot run', () => {
   const rowId = 'cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1';
-  const unavailable = (): Promise<Row> => {
+  const unavailable = (fixturesRoot: string): Promise<Row> => {
     const planned = planMatrix(describeCases(RUN_CASES).descriptors, {
       filters: { case: ['cli-bad-argument'], host: ['claude'] },
     }).cells.find(each => each.rowId === rowId);
@@ -381,7 +384,7 @@ describe('a host bundle whose cell cannot run', () => {
       replayHostRow({
         cell: planned,
         kase: plannedCase,
-        context: contextOf('replay', committedFixtures),
+        context: contextOf('replay', fixturesRoot),
         caseSourceHash: sourceHashOf(plannedCase),
         // The host is not installed here: the cell is blocked before anything runs.
         drive: () => Effect.fail(binaryNotInstalled('claude', 'claude', 'not on PATH')),
@@ -394,7 +397,15 @@ describe('a host bundle whose cell cannot run', () => {
   test(
     'keeps its own block instead of reporting a failed replay, and still turns the batch red',
     async () => {
-      const row = await unavailable();
+      const fixturesRoot = mkdtempSync(join(scratch, 'unavailable-host-'));
+      const dir = join(fixturesRoot, rowId);
+      cpSync(join(committedFixtures, rowId), dir, { recursive: true });
+      const file = join(dir, MANIFEST_FILE);
+      const manifest = readJson<Manifest>(file);
+      writeFileSync(file, JSON.stringify({ ...manifest, hostPlatform: process.platform }));
+      reseal(dir);
+
+      const row = await unavailable(fixturesRoot);
       expect(row.status).toBe('blocked');
       expect(row.blocked?.reason).toBe('host-not-installed');
       expect(row.statusDetail).toContain('the recording was not exercised');
@@ -404,7 +415,7 @@ describe('a host bundle whose cell cannot run', () => {
       expect(row.turns).toEqual([]);
       // A blocked row that has a committed bundle is exactly what the batch must report.
       const indexed = await Effect.runPromise(
-        committedBundleRowIds(committedFixtures).pipe(Effect.provide(BunServices.layer))
+        committedBundleRowIds(fixturesRoot).pipe(Effect.provide(BunServices.layer))
       );
       expect(batchProblems({ mode: 'replay', rows: [row], indexedRowIds: indexed })).toContain(
         `${rowId} has a committed bundle and was blocked (host-not-installed)`

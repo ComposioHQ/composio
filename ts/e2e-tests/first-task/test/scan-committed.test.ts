@@ -6,12 +6,12 @@
  * The published-examples inventory moved to `ts/e2e-tests/examples`; its own
  * `test/scan-committed.test.ts` scans it with this same scanner.
  */
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { firstTaskConfig } from '../src/config';
 import { packageRoot } from '../src/hosts/home';
-import { scanFindings, type ScanFinding } from '../src/scan/index';
+import { forgetLearnedIdentities, scanFindings, type ScanFinding } from '../src/scan/index';
 
 /**
  * Stand-in values that are meant to be in a committed file, by the directory they may
@@ -54,6 +54,9 @@ const scan = (file: string): ReadonlyArray<ScanFinding> => {
 };
 
 describe('committed generated files', () => {
+  beforeAll(forgetLearnedIdentities);
+  afterAll(forgetLearnedIdentities);
+
   test('there are bundles, cassettes and host output to scan', () => {
     for (const under of [
       firstTaskConfig.recording.fixturesDir + '/',

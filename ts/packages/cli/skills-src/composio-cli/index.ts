@@ -289,10 +289,8 @@ const renderCommand = (build: SkillBuildContext, command: SkillCommand) => {
   }
 
   const examples = (command.examples ?? []).filter(example => isEnabledForBuild(build, example));
-  if (examples.length > 0) {
-    for (const example of examples) {
-      lines.push('', renderExample(example));
-    }
+  for (const example of examples) {
+    lines.push('', renderExample(example));
   }
 
   const flags = (command.flags ?? []).filter(flag => isEnabledForBuild(build, flag));
