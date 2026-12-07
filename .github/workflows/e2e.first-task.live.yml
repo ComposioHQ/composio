@@ -830,13 +830,17 @@ jobs:
         run: |
           set -euo pipefail
           fetch_candidate() {
-            local url="$1" sha="$2" output="$3"
+            local url="$1" sha="$2" output="$3" actual
             if [[ "$url" != https://* || ! "$sha" =~ ^[A-Fa-f0-9]{64}$ ]]; then
               echo "::error::Candidate $output requires an HTTPS URL and a repository-approved SHA-256 digest."
               exit 1
             fi
             curl -fsSL --proto '=https' --proto-redir '=https' -o "$output" -- "$url"
-            printf '%s  %s\n' "$sha" "$output" | sha256sum --check --strict
+            actual="$(sha256sum "$output")"
+            if [[ "${actual%% *}" != "$(printf '%s' "$sha" | tr 'A-F' 'a-f')" ]]; then
+              echo "::error::Candidate $output does not match its repository-approved SHA-256 digest."
+              exit 1
+            fi
           }
           mkdir -p .artifacts/candidate
           if [ "$LANG_INPUT" = "all" ] || [ "$LANG_INPUT" = "ts" ]; then

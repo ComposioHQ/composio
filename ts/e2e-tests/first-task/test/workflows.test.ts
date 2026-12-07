@@ -755,10 +755,13 @@ describe('the consolidated provider and manifest coverage', () => {
       const env = {
         LANG_INPUT: 'ts',
         CLIENT_TARBALL_URL: 'https://example.test/composio-client.tgz',
-        CLIENT_TARBALL_SHA256: new Bun.CryptoHasher('sha256').update('candidate').digest('hex'),
+        CLIENT_TARBALL_SHA256: new Bun.CryptoHasher('sha256')
+          .update('candidate')
+          .digest('hex')
+          .toUpperCase(),
       };
       const approved = runStep(script, env, scratch());
-      expect(approved.exitCode).toBe(0);
+      expect(approved.exitCode, approved.output).toBe(0);
       expect(approved.outputs.COMPOSIO_CLIENT_TARBALL).toEndWith('/composio-client.tgz');
       const refused = runStep(script, { ...env, CLIENT_TARBALL_SHA256: '0'.repeat(64) }, scratch());
       expect(refused.exitCode).not.toBe(0);
