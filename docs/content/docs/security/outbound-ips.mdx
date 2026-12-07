@@ -8,7 +8,7 @@ Some services only accept requests from IP addresses you trust, such as a Salesf
 
 ## IP addresses
 
-In Composio Cloud, requests to connected services, including OAuth authorization, token refreshes, and tool calls, come from these addresses:
+In Composio Cloud's US region, requests to connected services, including OAuth authorization, token refreshes, and tool calls, come from these addresses:
 
 - `52.72.72.59/32`
 - `54.243.138.89/32`
@@ -16,6 +16,8 @@ In Composio Cloud, requests to connected services, including OAuth authorization
 - `34.233.50.61/32`
 
 Add all four. Requests can come from any of them, so a partial list makes connections fail intermittently.
+
+The [EU region](/docs/deployment/eu-region#ip-allowlists) sends requests from its own addresses, not from these.
 
 A [BYOC deployment](/docs/deployment/byoc) or a self-hosted installation sends requests from its own network, not from these addresses. Allowlist that network's egress addresses instead.
 
