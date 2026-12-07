@@ -1,7 +1,7 @@
 import { BadRequestError, type RequestOptions } from '@composio/client/effect';
 import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, FileSystem, Option } from 'effect';
-import { afterEach, vi } from 'bun:test';
+import { vi } from 'bun:test';
 import { PassThrough } from 'node:stream';
 import type {
   SessionCreateParams,
@@ -31,10 +31,6 @@ const noActiveConnection = {
 };
 
 describe('CLI: composio proxy', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it('parses curl-style header values', () => {
     expect(parseProxyHeader('content-type: application/json')).toEqual({
       name: 'content-type',

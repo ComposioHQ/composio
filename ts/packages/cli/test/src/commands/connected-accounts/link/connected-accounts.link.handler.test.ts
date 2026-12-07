@@ -1,4 +1,4 @@
-import { afterEach, mock, vi } from 'bun:test';
+import { afterEach, vi } from 'bun:test';
 import { mocked } from 'test/__utils__/test-state';
 import { Auth, make, type ComposioClientShape } from '@composio/client/effect';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
@@ -46,14 +46,13 @@ import {
 } from 'test/__utils__/layers/connected-accounts';
 import { hostOnlyEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
 import { makeOrgProject } from 'test/__utils__/models/account';
+import { mockOpen } from 'test/__utils__/module-mocks';
 import { exitCodeOf } from 'test/__utils__/exit-code';
 import { redirectedTerminalUI } from 'test/__utils__/services/redirected-terminal-ui';
 import { TerminalUITest, terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 import open from 'open';
 
-await mock.module('open', () => ({
-  default: vi.fn(async () => undefined),
-}));
+await mockOpen();
 
 afterEach(() => {
   vi.clearAllMocks();

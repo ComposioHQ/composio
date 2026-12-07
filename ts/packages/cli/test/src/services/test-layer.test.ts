@@ -1,6 +1,5 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
-import { vi } from 'bun:test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect, Exit, Layer } from 'effect';
@@ -61,7 +60,6 @@ describe('TestLayer', () => {
       expect(sessionInfo.project.org.id).toBe('org_selected');
       expect(consumerProject.consumer_user_id).toBe('consumer-user-org_selected');
       expect(fetchSpy).not.toHaveBeenCalled();
-      vi.restoreAllMocks();
     })
   );
 

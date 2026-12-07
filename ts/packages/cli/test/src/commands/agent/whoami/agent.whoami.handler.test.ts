@@ -1,7 +1,6 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
-import { afterEach, vi } from 'bun:test';
 import { runAgentWhoami } from 'src/commands/agent/whoami/agent.whoami.handler';
 import { readStoredAgentIdentity, writeStoredAgentIdentity } from 'src/services/agents';
 import { MockConsole } from 'test/__utils__';
@@ -12,10 +11,6 @@ import { exitCodeOf } from 'test/__utils__/exit-code';
 const decoration = Effect.map(MockConsole.getLines({ stripAnsi: true }), lines => lines.join('\n'));
 
 describe('runAgentWhoami', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect(
     '[Given] a stored agent key [Then] refreshes and saves the identity, and prints its summary',
     () => {

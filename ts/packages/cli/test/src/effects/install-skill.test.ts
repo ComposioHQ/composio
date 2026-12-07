@@ -1,4 +1,4 @@
-import { unstubAllGlobals, stubValue } from 'test/__utils__/test-state';
+import { stubValue } from 'test/__utils__/test-state';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { vi } from 'bun:test';
 import { Config, ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from 'effect';
@@ -147,15 +147,8 @@ const startSkillReleaseServer = (skillZip: Uint8Array) =>
     );
   });
 
-/** Scoped stub of Bun.which that misses, so release resolution takes the HTTP path. */
-const stubBunWhichMiss = Effect.acquireRelease(
-  Effect.sync(() => vi.spyOn(Bun, 'which').mockReturnValue(null)),
-  () =>
-    Effect.sync(() => {
-      unstubAllGlobals();
-      vi.restoreAllMocks();
-    })
-);
+/** Stub of Bun.which that misses, so release resolution takes the HTTP path. */
+const stubBunWhichMiss = Effect.sync(() => vi.spyOn(Bun, 'which').mockReturnValue(null));
 
 type TargetSetup = (
   fs: FileSystem.FileSystem,
@@ -313,7 +306,7 @@ describe('install-skill', () => {
 
   it.effect('installs from the packaged release tag when package metadata differs', () => {
     const installDir = tempy.temporaryDirectory();
-    const restoreExecPath = stubValue(process, 'execPath', `${installDir}/composio`);
+    stubValue(process, 'execPath', `${installDir}/composio`);
     let requestedReleasePath = '';
 
     return Effect.gen(function* () {
@@ -353,7 +346,7 @@ describe('install-skill', () => {
           path.join(home, '.agents', 'skills', 'composio-cli', SKILL_RELEASE_TAG_FILENAME)
         )
       ).toBe(`${packagedReleaseTag}\n`);
-    }).pipe(Effect.provide(TestPlatform), Effect.ensuring(Effect.sync(() => restoreExecPath())));
+    }).pipe(Effect.provide(TestPlatform));
   });
 
   it.effect('falls back to the latest inferred channel for source and development runs', () =>

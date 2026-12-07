@@ -1,6 +1,5 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
-import * as dispatchModule from 'src/analytics/dispatch';
-import { afterEach, mock, vi } from 'bun:test';
+import { afterEach } from 'bun:test';
 import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Console, DateTime, Effect, Exit, Fiber, Option } from 'effect';
 import { TestClock } from 'effect/testing';
@@ -12,6 +11,7 @@ import {
   TIMEOUT_WITHOUT_POLL_MESSAGE,
 } from 'src/commands/login/login.format';
 import { cli, cliExit, MockConsole, TestLive } from 'test/__utils__';
+import { mockApolloIdentityLink, mockOpen } from 'test/__utils__/module-mocks';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 import * as constants from 'src/constants';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
@@ -24,9 +24,7 @@ import { makeSessionInfo } from 'test/__utils__/models/account';
 import type { MockAccountRequest } from 'test/__utils__/services/test-layer';
 import { routeRequests, type StubRoute } from 'test/__utils__/services/stub-composio-client';
 
-await mock.module('open', () => ({
-  default: vi.fn(async () => undefined),
-}));
+await mockOpen();
 
 const analyticsMocks = {
   linkCalls: [] as Array<{ apolloUserId: string; loggedInAtLinkTime: boolean }>,
@@ -34,17 +32,11 @@ const analyticsMocks = {
 
 // Records each identity link and whether the credential had already been
 // stored via ctx.login at call time — the link-after-persistence ordering.
-await mock.module('src/analytics/dispatch', () => {
-  const actual = dispatchModule;
-  return {
-    ...actual,
-    analyticsIdentityLinkingEnabled: Effect.succeed(true),
-    linkApolloIdentityForAnalytics: ((apolloUserId: string) =>
-      Effect.map(ComposioUserContext, ctx => {
-        analyticsMocks.linkCalls.push({ apolloUserId, loggedInAtLinkTime: ctx.isLoggedIn() });
-      })) as unknown as typeof actual.linkApolloIdentityForAnalytics,
-  };
-});
+await mockApolloIdentityLink(apolloUserId =>
+  Effect.map(ComposioUserContext, ctx => {
+    analyticsMocks.linkCalls.push({ apolloUserId, loggedInAtLinkTime: ctx.isLoggedIn() });
+  })
+);
 
 const mockFetchResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -123,7 +115,6 @@ const runWithAdvancingClock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 describe('CLI: composio login', () => {
   afterEach(() => {
-    vi.restoreAllMocks();
     analyticsMocks.linkCalls.length = 0;
   });
 

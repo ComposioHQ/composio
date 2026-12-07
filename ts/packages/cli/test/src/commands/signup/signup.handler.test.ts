@@ -1,7 +1,6 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
 import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
-import { afterEach, vi } from 'bun:test';
 import { runSignup } from 'src/commands/signup/signup.handler';
 import type { AgentIdentity } from 'src/services/agents';
 import { TerminalUI } from 'src/services/terminal-ui';
@@ -37,10 +36,6 @@ const capturingTest = () => {
 const noLogin = capturingTest();
 
 describe('runSignup', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   layer(noLogin.layer)(it => {
     it.effect(
       '[Given] --no-login [Then] names `composio signup` and prints the summary as data',

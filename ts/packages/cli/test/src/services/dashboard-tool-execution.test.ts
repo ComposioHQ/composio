@@ -1,4 +1,4 @@
-import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
+import { stubEnv } from 'test/__utils__/test-state';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -547,10 +547,6 @@ describe('DashboardToolExecution', () => {
 describe('DashboardToolExecution install ID header', () => {
   const INSTALL_ID = '6f1d2c1e-8a4b-4c0e-9f55-2f0d6d1b7a31';
 
-  afterEach(() => {
-    unstubAllEnvs();
-  });
-
   const analyticsStatePath = (home: string) => path.join(home, '.composio', 'analytics.json');
 
   const homeWithAnalyticsState = (contents: string) => {
@@ -631,10 +627,6 @@ describe('DashboardToolExecution agent session headers', () => {
   // A made-up host session ID and the agent session ID it derives to for host `claude`.
   const CLAUDE_SESSION = '00000000-0000-4000-8000-000000000001';
   const CLAUDE_AGENT_SESSION_ID = 'df095fd9-410b-5ec9-b678-4ed04b5ab2dd';
-
-  afterEach(() => {
-    unstubAllEnvs();
-  });
 
   /**
    * Sets every agent session variable, blank unless named, so the shell or agent host that

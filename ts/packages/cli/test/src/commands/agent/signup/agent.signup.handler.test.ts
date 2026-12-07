@@ -1,7 +1,6 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
-import { afterEach, vi } from 'bun:test';
 import {
   runAgentSignup,
   type AgentSignupParams,
@@ -56,10 +55,6 @@ const summaryJson = (identity: ReturnType<typeof makeAgentIdentity>, loggedIn: b
   });
 
 describe('runAgentSignup', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect(
     '[Given] no stored identity [Then] signs up, waits, stores the identity, and logs in',
     () => {

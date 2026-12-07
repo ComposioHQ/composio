@@ -1,8 +1,5 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
-import { KeyringError } from '@composio/cli-keyring';
-import * as keyringModule from '@composio/cli-keyring/effect';
-import { mock, vi } from 'bun:test';
-import { afterEach, describe, expect, it } from '@voila.dev/effect-bun-test';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { ConfigProvider, Effect, Fiber, Layer } from 'effect';
@@ -18,25 +15,10 @@ import { cliDebugFlagsLayer } from 'src/services/runtime-flags';
 import { ToolkitSlugCatalog } from 'src/services/toolkit-slug-catalog';
 import { ToolsExecutor, ToolsExecutorLive } from 'src/services/tools-executor';
 import { ComposioUserContextLive } from 'src/services/user-context';
-import { clearInProcessMemos } from 'src/utils/memoize-in-process';
 import { TerminalUITest } from 'test/__utils__/services/terminal-ui-test';
+import { mockKeyringWithoutCredentials } from 'test/__utils__/module-mocks';
 
-// Exercise real user-context/config resolution without opening the OS credential store.
-await mock.module('@composio/cli-keyring/effect', () => {
-  const actual = keyringModule;
-  return {
-    ...actual,
-    KeyringLiveWithBackend: () =>
-      Layer.succeed(actual.KeyringService, {
-        getPassword: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        getSecret: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        setPassword: () => Effect.die(new Error('Unexpected credential write')),
-        setSecret: () => Effect.die(new Error('Unexpected credential write')),
-        deleteCredential: () => Effect.die(new Error('Unexpected credential deletion')),
-        isAvailable: Effect.succeed(true),
-      }),
-  };
-});
+await mockKeyringWithoutCredentials();
 
 const BASE_URL = 'https://backend.composio.dev';
 
@@ -106,11 +88,6 @@ const pendingRequest = () => {
 const requestUrl = (call: readonly unknown[] | undefined) => new URL(String(call?.[0]));
 
 describe('interrupting a single-shot client request', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    clearInProcessMemos();
-  });
-
   it.effect('connectedAccounts.list aborts the in-flight request', () =>
     Effect.gen(function* () {
       const pending = pendingRequest();

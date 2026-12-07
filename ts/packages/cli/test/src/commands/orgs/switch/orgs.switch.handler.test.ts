@@ -1,5 +1,4 @@
-import * as dispatchModule from 'src/analytics/dispatch';
-import { afterEach, mock } from 'bun:test';
+import { afterEach } from 'bun:test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
@@ -17,22 +16,17 @@ import { MockConsole } from 'test/__utils__';
 import type { MockAccountRequest, MockRequestScope } from 'test/__utils__/layers/accounts';
 import { makeShadowClient } from 'test/__utils__/layers/shadow-client';
 import { makeSessionInfo } from 'test/__utils__/models/account';
+import { mockApolloIdentityLink } from 'test/__utils__/module-mocks';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 
 const analytics = { linked: [] as Array<string> };
 
 // Records each analytics identity link instead of enqueueing an event.
-await mock.module('src/analytics/dispatch', () => {
-  const actual = dispatchModule;
-  return {
-    ...actual,
-    analyticsIdentityLinkingEnabled: Effect.succeed(true),
-    linkApolloIdentityForAnalytics: ((apolloUserId: string) =>
-      Effect.sync(() => {
-        analytics.linked.push(apolloUserId);
-      })) as unknown as typeof actual.linkApolloIdentityForAnalytics,
-  };
-});
+await mockApolloIdentityLink(apolloUserId =>
+  Effect.sync(() => {
+    analytics.linked.push(apolloUserId);
+  })
+);
 
 afterEach(() => {
   analytics.linked.length = 0;

@@ -1,7 +1,6 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
-import { afterEach, vi } from 'bun:test';
 import { runAgentInbox } from 'src/commands/agent/inbox/agent.inbox.handler';
 import { writeStoredAgentIdentity } from 'src/services/agents';
 import { MockConsole } from 'test/__utils__';
@@ -24,10 +23,6 @@ const inbox = {
 };
 
 describe('runAgentInbox', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect(
     '[Given] a stored agent key [Then] fetches up to --limit messages and forces the JSON to stdout',
     () => {

@@ -1,6 +1,6 @@
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import { Effect, FileSystem } from 'effect';
-import { afterEach, beforeEach, setSystemTime } from 'bun:test';
+import { afterEach, beforeEach, mock, setSystemTime } from 'bun:test';
 import { restoreStubbedValues, stubEnv, unstubAllEnvs, unstubAllGlobals } from './test-state';
 import { clearInProcessMemos } from 'src/utils/memoize-in-process';
 
@@ -30,6 +30,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  mock.restore();
   setSystemTime();
   restoreStubbedValues();
   unstubAllEnvs();

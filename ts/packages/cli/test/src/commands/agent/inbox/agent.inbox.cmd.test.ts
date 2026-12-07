@@ -3,17 +3,12 @@ import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import * as FileSystem from 'effect/FileSystem';
 import { Effect } from 'effect';
 import path from 'node:path';
-import { afterEach, vi } from 'bun:test';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { writeStoredAgentIdentity } from 'src/services/agents';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 import { agentsJsonResponse, makeAgentIdentity } from 'test/__utils__/models/agent';
 
 describe('CLI: composio agent inbox', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   layer(TestLive())(it => {
     it.effect('agent inbox prints only JSON', () =>
       Effect.gen(function* () {

@@ -1,5 +1,4 @@
-import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
-import { afterEach } from 'bun:test';
+import { stubEnv } from 'test/__utils__/test-state';
 import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import {
@@ -92,10 +91,6 @@ describe('debug flag precedence', () => {
 });
 
 describe('telemetry debug mode', () => {
-  afterEach(() => {
-    unstubAllEnvs();
-  });
-
   it.effect('[Given] the bootstrap provided the flag [Then] it wins over the environment', () =>
     Effect.gen(function* () {
       stubEnv('COMPOSIO_CLI_TELEMETRY_DEBUG', '');

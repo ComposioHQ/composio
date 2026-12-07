@@ -44,7 +44,7 @@
     "build": "tsdown",
     "bin": "./dist/composio",
     "test": "pnpm run validate:skills && pnpm run validate:boundaries && pnpm run validate:command-tests && pnpm run test:unit",
-    "test:unit": "bun test --parallel=4 --timeout=15000 --only-failures ./test",
+    "test:unit": "bun test --parallel=4 --only-failures ./test",
     "prepublishOnly": "pnpm run build && pnpm run build:binary",
     "typecheck:src": "tsc --noEmit -p ./tsconfig.src.json",
     "typecheck:test": "tsc --noEmit -p ./tsconfig.test.json",

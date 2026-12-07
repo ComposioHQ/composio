@@ -1,9 +1,6 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
 import assert from 'node:assert/strict';
-import { KeyringError } from '@composio/cli-keyring';
-import * as keyringModule from '@composio/cli-keyring/effect';
-import { mock, vi } from 'bun:test';
-import { afterEach, describe, expect, it } from '@voila.dev/effect-bun-test';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { ConfigProvider, Effect, Fiber, Layer } from 'effect';
@@ -31,23 +28,9 @@ import { makeOrgProject, makeSessionInfo } from 'test/__utils__/models/account';
 import { makeToolkitFixture } from 'test/__utils__/models/toolkits';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 import { exitCodeOf } from 'test/__utils__/exit-code';
+import { mockKeyringWithoutCredentials } from 'test/__utils__/module-mocks';
 
-// Exercise real user-context/config resolution without opening the OS credential store.
-await mock.module('@composio/cli-keyring/effect', () => {
-  const actual = keyringModule;
-  return {
-    ...actual,
-    KeyringLiveWithBackend: () =>
-      Layer.succeed(actual.KeyringService, {
-        getPassword: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        getSecret: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        setPassword: () => Effect.die(new Error('Unexpected credential write')),
-        setSecret: () => Effect.die(new Error('Unexpected credential write')),
-        deleteCredential: () => Effect.die(new Error('Unexpected credential deletion')),
-        isAvailable: Effect.succeed(true),
-      }),
-  };
-});
+await mockKeyringWithoutCredentials();
 
 const BASE_URL = 'https://backend.composio.dev';
 
@@ -105,10 +88,6 @@ const toolkitListItem = (slug: string) => ({
 });
 
 describe('composio-clients', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   describe('account helpers', () => {
     it.effect('[Given] orgId [Then] session info carries x-org-id without x-project-id', () =>
       Effect.gen(function* () {
@@ -748,10 +727,6 @@ describe('composio-clients', () => {
 });
 
 describe('ComposioToolkitsRepository toolkit lists', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   // The real repository over the real client, with no `ProjectContext`: the
   // consumer-mode setup, where only an explicit scope names a project.
   const repositoryLayer = () =>

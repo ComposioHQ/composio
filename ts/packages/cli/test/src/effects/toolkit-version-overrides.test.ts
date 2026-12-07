@@ -1,5 +1,5 @@
-import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
-import { describe, it, expect, afterEach } from '@voila.dev/effect-bun-test';
+import { stubEnv } from 'test/__utils__/test-state';
+import { describe, it, expect } from '@voila.dev/effect-bun-test';
 
 import { ConfigProvider, Effect } from 'effect';
 import { liveEnvConfigProvider } from 'test/__utils__';
@@ -14,11 +14,6 @@ import {
 } from 'src/effects/toolkit-version-overrides';
 
 describe('toolkit-version-overrides', () => {
-  afterEach(() => {
-    // Clean up env vars after each test
-    unstubAllEnvs();
-  });
-
   describe('getToolkitVersionOverrides', () => {
     it.effect('should return empty map when no env vars set', () =>
       Effect.gen(function* () {

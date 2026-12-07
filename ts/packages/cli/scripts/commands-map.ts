@@ -11,6 +11,7 @@
 import * as path from 'node:path';
 import { writeFile } from 'node:fs/promises';
 import { isDeepStrictEqual } from 'node:util';
+import { Order } from 'effect';
 import { Command } from 'effect/cli';
 import * as prettier from 'prettier';
 import { buildRootCommand } from 'src/commands';
@@ -22,6 +23,7 @@ const packageRoot = path.resolve(import.meta.dirname, '..');
 const repoRoot = path.resolve(packageRoot, '../../..');
 const commandsDir = path.join(packageRoot, 'src', 'commands');
 
+const commandFile = (name: string) => path.join(commandsDir, name);
 const repoPath = (file: string) => path.relative(repoRoot, file).split(path.sep).join('/');
 
 /** Commands built by a function at assembly time, by command path, with the file that builds them. */
@@ -34,9 +36,9 @@ const ASSEMBLED: Readonly<Record<string, string>> = {
 
 const definitions = await Promise.all(
   collectCommandTests(packageRoot).commands.map(async file => {
-    const module: Record<string, unknown> = await import(path.join(commandsDir, file));
+    const module: Record<string, unknown> = await import(commandFile(file));
     return {
-      file: repoPath(path.join(commandsDir, file)),
+      file: repoPath(commandFile(file)),
       commands: Object.values(module).filter(Command.isCommand),
     };
   })
@@ -49,7 +51,7 @@ const sameDefinition = (a: Command.Command.Any, b: Command.Command.Any) =>
 const sourceOf = ({ identity, command }: Registration): string => {
   const assembled = ASSEMBLED[identity.path.join(' ')];
   if (assembled !== undefined) {
-    return repoPath(path.join(commandsDir, assembled));
+    return repoPath(commandFile(assembled));
   }
   const files = [
     ...new Set(
@@ -79,16 +81,12 @@ const rows = registrations
     path: commandPathOf(registration.identity),
     source: sourceOf(registration),
   }))
-  .toSorted((a, b) =>
-    a.path === 'composio'
-      ? -1
-      : b.path === 'composio'
-        ? 1
-        : a.path < b.path
-          ? -1
-          : a.path > b.path
-            ? 1
-            : 0
+  .toSorted(
+    // `composio` first, then by command path in code-point order.
+    Order.combine(
+      Order.mapInput(Order.Boolean, (row: { path: string }) => row.path !== 'composio'),
+      Order.mapInput(Order.String, (row: { path: string }) => row.path)
+    )
   );
 
 /** Other registrations of the same definition: a root shortcut and its place in a group. */
@@ -151,7 +149,6 @@ const COMMANDS_MD = [
 
 export const commandsMapPath = path.join(commandsDir, 'COMMANDS.md');
 
-// Match the Markdown formatting used by the commit hook.
 export const formatCommandsMap = async () =>
   prettier.format(COMMANDS_MD, {
     ...(await prettier.resolveConfig(commandsMapPath)),

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, mock, vi } from 'bun:test';
-import { stubEnv, unstubAllEnvs, spyOnFetch } from 'test/__utils__/test-state';
+import { stubEnv, spyOnFetch } from 'test/__utils__/test-state';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
@@ -54,8 +54,8 @@ const WORKSPACE_PROJECT_CWD_HASH = '1uj8qfp';
 // which `makePlatformLayerWithFetch` below wires up. Tests that never
 // exercise a fetch-reaching code path use the plain `makePlatformLayer` and
 // don't touch `globalThis.fetch` at all.
-// `vi.stubEnv` drives every scenario, so config reads go through a provider that re-reads
-// the environment per lookup instead of the process-wide snapshot `ConfigProvider` defaults to.
+// Config reads go through a provider that re-reads the environment per lookup instead of the
+// process-wide snapshot `ConfigProvider` defaults to.
 const makePlatformLayer = (home: string) =>
   Layer.mergeAll(
     BunFileSystem.layer,
@@ -66,13 +66,16 @@ const makePlatformLayer = (home: string) =>
     Layer.succeed(NodeOs, defaultNodeOs({ homedir: home }))
   );
 
-const makePlatformLayerWithFetch = (home: string, fetchImpl: typeof fetch) =>
+const makePlatformLayerWithFetch = (
+  home: string,
+  fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+) =>
   Layer.mergeAll(
     BunFileSystem.layer,
     BunPath.layer,
     FetchHttpClient.layer,
     ConfigProvider.layer(liveEnvConfigProvider),
-    Layer.succeed(FetchHttpClient.Fetch, fetchImpl),
+    Layer.succeed(FetchHttpClient.Fetch, Object.assign(fetchImpl, { preconnect: () => undefined })),
     TerminalUITest,
     Layer.succeed(NodeOs, defaultNodeOs({ homedir: home }))
   );
@@ -128,8 +131,6 @@ describe('CLI analytics dispatch', () => {
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
-    unstubAllEnvs();
     process.argv = [...originalArgv];
   });
 
@@ -234,9 +235,7 @@ describe('CLI analytics dispatch', () => {
         'composio',
         '__analytics-worker',
         encodedPayload,
-      ]).pipe(
-        Effect.provide(makePlatformLayerWithFetch(home, fetchSpy as unknown as typeof fetch))
-      );
+      ]).pipe(Effect.provide(makePlatformLayerWithFetch(home, fetchSpy)));
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const [endpoint, request] = fetchSpy.mock.calls[0]!;
@@ -896,9 +895,7 @@ describe('CLI analytics dispatch', () => {
         'composio',
         '__analytics-worker',
         args[2]!,
-      ]).pipe(
-        Effect.provide(makePlatformLayerWithFetch(home, fetchMock as unknown as typeof fetch))
-      );
+      ]).pipe(Effect.provide(makePlatformLayerWithFetch(home, fetchMock)));
 
       const acknowledged = JSON.parse(
         yield* fs.readFileString(path.join(composioDir, 'analytics.json'), 'utf8')
@@ -932,9 +929,7 @@ describe('CLI analytics dispatch', () => {
         'composio',
         '__analytics-worker',
         args[2]!,
-      ]).pipe(
-        Effect.provide(makePlatformLayerWithFetch(home, fetchMock as unknown as typeof fetch))
-      );
+      ]).pipe(Effect.provide(makePlatformLayerWithFetch(home, fetchMock)));
 
       const afterFailure = JSON.parse(
         yield* fs.readFileString(path.join(home, '.composio', 'analytics.json'), 'utf8')
@@ -1070,9 +1065,7 @@ describe('CLI analytics dispatch', () => {
         'composio',
         '__codact-failure-worker',
         encodeWorkerPayload(failureBody),
-      ]).pipe(
-        Effect.provide(makePlatformLayerWithFetch(home, fetchSpy as unknown as typeof fetch))
-      );
+      ]).pipe(Effect.provide(makePlatformLayerWithFetch(home, fetchSpy)));
 
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const [endpoint, request] = fetchSpy.mock.calls[0]!;
@@ -1103,9 +1096,7 @@ describe('CLI analytics dispatch', () => {
         'composio',
         '__codact-failure-worker',
         'not-base64',
-      ]).pipe(
-        Effect.provide(makePlatformLayerWithFetch(home, fetchSpy as unknown as typeof fetch))
-      );
+      ]).pipe(Effect.provide(makePlatformLayerWithFetch(home, fetchSpy)));
 
       expect(fetchSpy).not.toHaveBeenCalled();
     });
@@ -1127,9 +1118,7 @@ describe('CLI analytics dispatch', () => {
         'composio',
         '__codact-failure-worker',
         encodeWorkerPayload(failureBody),
-      ]).pipe(
-        Effect.provide(makePlatformLayerWithFetch(home, fetchSpy as unknown as typeof fetch))
-      );
+      ]).pipe(Effect.provide(makePlatformLayerWithFetch(home, fetchSpy)));
 
       expect(fetchSpy).not.toHaveBeenCalled();
     });

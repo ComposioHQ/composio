@@ -1,16 +1,11 @@
-import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
+import { stubEnv } from 'test/__utils__/test-state';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import { cli, pkg, TestLive, MockConsole } from 'test/__utils__';
-import { afterEach } from 'bun:test';
 
 describe('CLI: composio', () => {
-  afterEach(() => {
-    unstubAllEnvs();
-  });
-
   // v4 migration note: v3's `Command.run` returned a `ValidationError.CommandMismatch` for the
   // caller to render by hand. `effect/cli`'s `Command.runWith` renders parse/validation
   // errors itself (see `src/invocation/invocation.ts` module docs) before re-failing with

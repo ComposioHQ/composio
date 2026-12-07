@@ -1,11 +1,6 @@
 import assert from 'node:assert/strict';
-import {
-  stubGlobal,
-  unstubAllGlobals,
-  spyOnFetch,
-  routeHttpsThroughMockFetch,
-} from 'test/__utils__/test-state';
-import { afterEach, describe, expect, it } from '@voila.dev/effect-bun-test';
+import { stubGlobal, spyOnFetch, routeHttpsThroughMockFetch } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { vi, beforeEach } from 'bun:test';
 import { createHash } from 'node:crypto';
 import * as os from 'node:os';
@@ -179,11 +174,6 @@ describe('readRunStagedFiles', () => {
 });
 
 describe('uploadToolInputFiles — sensitive-path guard (issue #3746)', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it('ignores malformed composition branches without hiding valid schemas', () => {
     expect(
       schemaHasFileUploadable({
@@ -318,11 +308,6 @@ describe('uploadToolInputFiles — sensitive-path guard (issue #3746)', () => {
 });
 
 describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   // A throwaway tree of harmless files:
   //   <base>/project            the invocation's working directory
   //   <base>/project-sibling    shares the working directory's name as a prefix
@@ -649,11 +634,6 @@ describe('uploadToolInputFiles — local upload scope (SEC-2606)', () => {
 });
 
 describe('uploadToolInputFiles — MIME type of a local file (issue #4984)', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
   const canvaSchema = {
     type: 'object',
@@ -793,11 +773,6 @@ describe('uploadToolInputFiles — MIME type of a local file (issue #4984)', () 
 });
 
 describe('uploadToolInputFiles — presigned-URL request', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('fails with the API failure, worded as before, when the request is refused', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-upload-'));
     const file = path.join(root, 'document.pdf');
@@ -890,11 +865,6 @@ describe('uploadToolInputFiles — presigned-URL request', () => {
 });
 
 describe('uploadToolInputFiles — URL SSRF boundary', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('rejects an unsafe source before requesting an upload destination', () =>
     Effect.gen(function* () {
       const fsApi = yield* FileSystem.FileSystem;
@@ -956,11 +926,6 @@ describe('uploadToolInputFiles — URL SSRF boundary', () => {
 });
 
 describe('uploadToolInputFiles — URL download size cap', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('rejects a remote file that declares a body above the cap before buffering it', () => {
     const { client, requests } = makeClient();
     const oversized = String(MAX_URL_UPLOAD_SIZE_BYTES + 1);
@@ -1232,7 +1197,7 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
           file: { name: 'photo.jpg', s3key: 's3key-123' },
         });
         expect(requests).toHaveLength(1);
-      }).pipe(Effect.ensuring(Effect.sync(() => unstubAllGlobals())))
+      })
     )
   );
 
@@ -1259,7 +1224,7 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
           note: 'keep',
         });
         expect(requests).toHaveLength(1);
-      }).pipe(Effect.ensuring(Effect.sync(() => unstubAllGlobals())))
+      })
     )
   );
 
@@ -1297,11 +1262,6 @@ describe('uploadToolInputFiles — local file for an input that is not file_uplo
 });
 
 describe('multiple PowerPoint images', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-    vi.restoreAllMocks();
-  });
-
   it.effect('keeps each nested image reference paired with its uploaded bytes', () => {
     const root = mkdtempSync(path.join(os.tmpdir(), 'composio-multiple-images-'));
     const first = path.join(root, 'first.png');

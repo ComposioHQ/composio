@@ -1,9 +1,7 @@
-import { unstubAllEnvs } from 'test/__utils__/test-state';
 import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect, Exit, Fiber, Latch, Redacted } from 'effect';
 import { TestClock } from 'effect/testing';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
-import { afterEach, vi } from 'bun:test';
 import { SkillInstallError } from 'src/effects/install-skill';
 import { CommandRunner } from 'src/services/command-runner';
 import { SetupProcessError } from 'src/services/setup';
@@ -235,11 +233,6 @@ const makeFakeHosts = (
 };
 
 describe('CLI: composio setup', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    unstubAllEnvs();
-  });
-
   const freshClaude = makeFakeHosts({ claude: { available: true } });
   layer(
     TestLive({

@@ -3,7 +3,6 @@ import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import * as FileSystem from 'effect/FileSystem';
 import { Effect, Option } from 'effect';
 import path from 'node:path';
-import { afterEach, vi } from 'bun:test';
 import * as constants from 'src/constants';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import type { AgentIdentity } from 'src/services/agents';
@@ -41,10 +40,6 @@ const stubAgentsApi = (body: AgentIdentity) =>
   );
 
 describe('CLI: composio signup', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   layer(TestLive())('[Given] no login', it => {
     it.effect('[Then] signs up an agent, waits for it, and logs the CLI in', () =>
       Effect.gen(function* () {

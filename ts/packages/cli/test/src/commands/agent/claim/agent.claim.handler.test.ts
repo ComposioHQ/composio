@@ -1,7 +1,6 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
-import { afterEach, vi } from 'bun:test';
 import { runAgentClaim } from 'src/commands/agent/claim/agent.claim.handler';
 import { writeStoredAgentIdentity } from 'src/services/agents';
 import { MockConsole } from 'test/__utils__';
@@ -10,10 +9,6 @@ import { agentsJsonResponse, makeAgentIdentity } from 'test/__utils__/models/age
 import { exitCodeOf } from 'test/__utils__/exit-code';
 
 describe('runAgentClaim', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect(
     '[Given] a stored agent key [Then] posts the invite and prints what the API returned',
     () => {

@@ -1,5 +1,5 @@
 import { spyOnFetch, routeHttpsThroughMockFetch } from 'test/__utils__/test-state';
-import { afterEach, beforeEach, mock, vi } from 'bun:test';
+import { afterEach, beforeEach, vi } from 'bun:test';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -31,16 +31,13 @@ import {
   type DashboardTestRequest,
 } from 'test/__utils__';
 import { exitCodeOf } from 'test/__utils__/exit-code';
+import { mockPublicDnsLookup, mockRedactPassthrough } from 'test/__utils__/module-mocks';
 import type { TestLiveInput } from 'test/__utils__/services/test-layer';
 
 beforeEach(routeHttpsThroughMockFetch);
 
-// Keep command output assertions independent of the CI runner's redaction setting.
-await mock.module('src/ui/redact', () => ({ redact: ({ value }: { value: string }) => value }));
-
-await mock.module('node:dns/promises', () => ({
-  lookup: vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }]),
-}));
+await mockRedactPassthrough();
+await mockPublicDnsLookup();
 
 const DEFAULT_DASHBOARD = 'https://dashboard.composio.dev';
 
@@ -212,7 +209,6 @@ describe('CLI: composio execute transport', () => {
     );
   });
   afterEach(() => {
-    vi.restoreAllMocks();
     temporaryCacheDirs.forEach(directory => fs.rmSync(directory, { recursive: true, force: true }));
     temporaryCacheDirs.length = 0;
   });

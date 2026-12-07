@@ -48,7 +48,7 @@ describe('ComposioCliUserConfig', () => {
     const fakeExecPath = path.join(installDir, 'composio');
     fs.writeFileSync(fakeExecPath, 'fake binary');
     fs.writeFileSync(path.join(installDir, 'release-tag.txt'), '@composio/cli@1.2.4-beta.5\n');
-    const restoreExecPath = stubValue(process, 'execPath', fakeExecPath);
+    stubValue(process, 'execPath', fakeExecPath);
     const map = new Map() satisfies Map<string, string>;
     const NodeOsTest = Layer.succeed(NodeOs, defaultNodeOs({ homedir: cwd }));
     const CliUserConfigTest = Layer.provideMerge(
@@ -60,10 +60,7 @@ describe('ComposioCliUserConfig', () => {
       const config = yield* ComposioCliUserConfig;
       assertEquals(config.channel, 'beta');
       assertEquals(config.isExperimentalFeatureEnabled('listen'), true);
-    }).pipe(
-      Effect.provide(CliUserConfigTest),
-      Effect.ensuring(Effect.sync(() => restoreExecPath()))
-    );
+    }).pipe(Effect.provide(CliUserConfigTest));
   });
 
   it.effect('defaults experimental features on in beta releases', () => {

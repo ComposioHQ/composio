@@ -341,7 +341,7 @@ describe('getUpdateStatus', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       const { getUpdateStatus } = createUpdateChecker(config);
 
@@ -361,7 +361,7 @@ describe('getUpdateStatus', () => {
     Effect.gen(function* () {
       const config = makeConfig({
         currentVersion: '0.2.0',
-        fetchFn: vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('offline')),
       });
       const { getUpdateStatus } = createUpdateChecker(config);
 
@@ -382,7 +382,7 @@ describe('getUpdateStatus', () => {
     Effect.gen(function* () {
       const config = makeConfig({
         currentVersion: '0.2.0',
-        fetchFn: vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('offline')),
       });
       const lastChecked = '2020-01-01T00:00:00.000Z';
       writeState(config, { lastChecked, latestVersion: '0.2.0' });
@@ -422,7 +422,7 @@ describe('getUpdateStatus', () => {
       const fetchFn = vi.fn();
       const config = makeConfig({
         currentVersion: '0.2.0',
-        fetchFn: fetchFn as unknown as typeof fetch,
+        fetchFn,
       });
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.2.1' });
       const { getUpdateStatus } = createUpdateChecker(config);
@@ -468,14 +468,10 @@ describe('checkForUpdate', () => {
     setSystemTime(pinnedNow);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
   it.effect('skips fetch when cache is fresh', () =>
     Effect.gen(function* () {
       const fetchFn = vi.fn();
-      const config = makeConfig({ fetchFn: fetchFn as unknown as typeof fetch });
+      const config = makeConfig({ fetchFn });
       writeState(config, {
         lastChecked: new Date().toISOString(),
         latestVersion: '0.2.0',
@@ -495,7 +491,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       writeState(config, { lastChecked: stale, latestVersion: '0.2.0' });
       const { checkForUpdate } = createUpdateChecker(config);
@@ -514,7 +510,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.4.0', '0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -532,7 +528,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.5.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       mkdirSync(dirname(config.stateFile), { recursive: true });
       writeFileSync(config.stateFile, 'garbage');
@@ -559,7 +555,7 @@ describe('checkForUpdate', () => {
                   assets: [{ name: 'composio-darwin-aarch64.zip' }],
                 },
               ]),
-          }) as unknown as typeof fetch,
+          }),
         });
         const { checkForUpdate } = createUpdateChecker(config);
 
@@ -587,7 +583,7 @@ describe('checkForUpdate', () => {
                   assets: [{ name: 'composio-darwin-aarch64.zip' }],
                 },
               ]),
-          }) as unknown as typeof fetch,
+          }),
         });
         const stale = staleLastChecked;
         writeState(config, { lastChecked: stale, latestVersion: '0.3.0' });
@@ -607,7 +603,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: false,
           status: 500,
-        }) as unknown as typeof fetch,
+        }),
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -621,7 +617,7 @@ describe('checkForUpdate', () => {
   it.effect('does not create authoritative state after a network error', () =>
     Effect.gen(function* () {
       const config = makeConfig({
-        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')),
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -634,7 +630,7 @@ describe('checkForUpdate', () => {
   it.effect('throttles repeated network errors without creating authoritative state', () =>
     Effect.gen(function* () {
       const fetchFn = vi.fn().mockRejectedValue(new Error('DNS failed'));
-      const config = makeConfig({ fetchFn: fetchFn as unknown as typeof fetch });
+      const config = makeConfig({ fetchFn });
       const { checkForUpdate } = createUpdateChecker(config);
 
       yield* checkForUpdate;
@@ -649,7 +645,7 @@ describe('checkForUpdate', () => {
   it.effect('preserves stale successful state after a network error', () =>
     Effect.gen(function* () {
       const config = makeConfig({
-        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')),
       });
       const previousState: UpdateCheckState = {
         lastChecked: staleLastChecked,
@@ -679,7 +675,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       const failingFiber = yield* Effect.forkChild(
         createUpdateChecker(failingConfig).checkForUpdate
@@ -709,8 +705,7 @@ describe('checkForUpdate', () => {
       yield* Effect.sync(() =>
         setSystemTime(new Date(successfulAt.getTime() + failingConfig.checkIntervalMs + 1))
       );
-      yield* createUpdateChecker(makeConfig({ fetchFn: recoveryFetch as unknown as typeof fetch }))
-        .checkForUpdate;
+      yield* createUpdateChecker(makeConfig({ fetchFn: recoveryFetch })).checkForUpdate;
 
       expect(recoveryFetch).toHaveBeenCalledTimes(1);
       const refreshedState: UpdateCheckState = JSON.parse(
@@ -729,7 +724,7 @@ describe('checkForUpdate', () => {
       });
       const config = makeConfig({
         accessToken: 'ghp_secret123',
-        fetchFn: fetchFn as unknown as typeof fetch,
+        fetchFn,
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -749,7 +744,7 @@ describe('checkForUpdate', () => {
       });
       const config = makeConfig({
         accessToken: undefined,
-        fetchFn: fetchFn as unknown as typeof fetch,
+        fetchFn,
       });
       const { checkForUpdate } = createUpdateChecker(config);
 

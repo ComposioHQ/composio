@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { stubGlobal, unstubAllGlobals } from 'test/__utils__/test-state';
-import { afterEach, describe, expect, it } from 'bun:test';
+import { restoreGlobalsAfterTest, stubGlobal } from 'test/__utils__/test-state';
+import { beforeEach, describe, expect, it } from 'bun:test';
 import { installRunHelpers } from 'src/services/run-helpers-runtime';
 import { makeSessionInfo, TIMESTAMP } from 'test/__utils__/models/account';
 
@@ -93,9 +93,8 @@ const errorMessageOf = (outcome: { readonly error: unknown }) => {
 const failurePrefix = `Composio proxy request failed with status 402: ${walletEnvelope.message}`;
 
 describe('run proxy() wallet refusals', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-    Reflect.deleteProperty(globalThis, 'proxy');
+  beforeEach(() => {
+    restoreGlobalsAfterTest('proxy');
   });
 
   it('[Given] a consumer admin of a verified workspace [Then] links its add-funds page and sends the refused call once', async () => {

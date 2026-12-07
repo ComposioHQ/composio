@@ -1,7 +1,4 @@
-import { recordTrackedEvent } from 'test/__utils__/tracked-events';
-import * as dispatchModule from 'src/analytics/dispatch';
-import { afterEach, beforeEach, mock } from 'bun:test';
-import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
+import { stubEnv } from 'test/__utils__/test-state';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, layer } from '@voila.dev/effect-bun-test';
@@ -12,15 +9,11 @@ import { NodeOs } from 'src/services/node-os';
 import { SetupSkillInstaller } from 'src/services/setup-skill-installer';
 import { getTerminalCapabilities, TerminalUI } from 'src/services/terminal-ui';
 import { cli, TestLive } from 'test/__utils__';
+import { mockTrackedEventDispatch } from 'test/__utils__/module-mocks';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
-import { eventsNamed, trackedEvents } from 'test/__utils__/tracked-events';
+import { eventsNamed } from 'test/__utils__/tracked-events';
 
-await mock.module('src/analytics/dispatch', () => {
-  return {
-    ...dispatchModule,
-    trackCliEventEffect: recordTrackedEvent,
-  };
-});
+await mockTrackedEventDispatch();
 
 type AgentHost = 'claude' | 'codex';
 
@@ -171,14 +164,6 @@ const decliningUI = TerminalUI.of({
 });
 
 describe('CLI: composio setup telemetry', () => {
-  beforeEach(() => {
-    trackedEvents.length = 0;
-  });
-
-  afterEach(() => {
-    unstubAllEnvs();
-  });
-
   const hostSignals = makeFakeHosts({ claude: { available: true } });
   layer(
     TestLive({

@@ -1,5 +1,4 @@
-import * as dispatchModule from 'src/analytics/dispatch';
-import { afterEach, mock, vi } from 'bun:test';
+import { afterEach } from 'bun:test';
 import {
   APIConnectionError,
   Auth,
@@ -51,26 +50,19 @@ import { mockAccountResources, type MockRequestScope } from 'test/__utils__/laye
 import { PendingLoginSessionTest } from 'test/__utils__/layers/pending-login-session';
 import { hostOnlyEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
 import { makeSessionInfo } from 'test/__utils__/models/account';
+import { mockApolloIdentityLink, mockOpen } from 'test/__utils__/module-mocks';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 
-await mock.module('open', () => ({
-  default: vi.fn(async () => undefined),
-}));
+await mockOpen();
 
 const analytics = { linked: [] as Array<string> };
 
 // Records each analytics identity link instead of enqueueing an event.
-await mock.module('src/analytics/dispatch', () => {
-  const actual = dispatchModule;
-  return {
-    ...actual,
-    analyticsIdentityLinkingEnabled: Effect.succeed(true),
-    linkApolloIdentityForAnalytics: ((apolloUserId: string) =>
-      Effect.sync(() => {
-        analytics.linked.push(apolloUserId);
-      })) as unknown as typeof actual.linkApolloIdentityForAnalytics,
-  };
-});
+await mockApolloIdentityLink(apolloUserId =>
+  Effect.sync(() => {
+    analytics.linked.push(apolloUserId);
+  })
+);
 
 afterEach(() => {
   analytics.linked.length = 0;

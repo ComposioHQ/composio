@@ -1,6 +1,4 @@
-import { recordTrackedEvent } from 'test/__utils__/tracked-events';
-import * as dispatchModule from 'src/analytics/dispatch';
-import { mock } from 'bun:test';
+import { mockTrackedEventDispatch } from 'test/__utils__/module-mocks';
 import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 
 import { Cause, Effect } from 'effect';
@@ -19,12 +17,7 @@ import { commandIdentity } from 'test/__utils__/command-identity';
 import { trackedEvents } from 'test/__utils__/tracked-events';
 
 // Records instead of dispatching, so a double that reached the real sink would show up below.
-await mock.module('src/analytics/dispatch', () => {
-  return {
-    ...dispatchModule,
-    trackCliEventEffect: recordTrackedEvent,
-  };
-});
+await mockTrackedEventDispatch();
 
 describe('TestLive invocation hooks and telemetry sink', () => {
   layer(TestLive())(it => {

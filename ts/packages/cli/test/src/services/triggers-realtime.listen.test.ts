@@ -1,8 +1,6 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
-import { KeyringError } from '@composio/cli-keyring';
-import * as keyringModule from '@composio/cli-keyring/effect';
-import { mock, vi } from 'bun:test';
-import { afterEach, beforeEach, describe, expect, it } from '@voila.dev/effect-bun-test';
+import { mock } from 'bun:test';
+import { beforeEach, describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { ConfigProvider, Deferred, Effect, Exit, Fiber, Layer } from 'effect';
@@ -10,23 +8,9 @@ import { TestClock } from 'effect/testing';
 import * as tempy from 'tempy';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { TriggerRealtimeSubscriptionError, TriggersRealtime } from 'src/services/triggers-realtime';
+import { mockKeyringWithoutCredentials } from 'test/__utils__/module-mocks';
 
-// Exercise real user-context/config resolution without opening the OS credential store.
-await mock.module('@composio/cli-keyring/effect', () => {
-  const actual = keyringModule;
-  return {
-    ...actual,
-    KeyringLiveWithBackend: () =>
-      Layer.succeed(actual.KeyringService, {
-        getPassword: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        getSecret: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        setPassword: () => Effect.die(new Error('Unexpected credential write')),
-        setSecret: () => Effect.die(new Error('Unexpected credential write')),
-        deleteCredential: () => Effect.die(new Error('Unexpected credential deletion')),
-        isAvailable: Effect.succeed(true),
-      }),
-  };
-});
+await mockKeyringWithoutCredentials();
 
 type ChannelAuthorizer = (
   params: { readonly channelName: string; readonly socketId: string },
@@ -118,10 +102,6 @@ const realtimeResponses: Record<string, unknown> = {
 describe('TriggersRealtime.listenInProject', () => {
   beforeEach(() => {
     pusher.reset();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
   });
 
   // Ctrl-C while the socket connects or the channel is authorized must still cancel the listener,

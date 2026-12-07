@@ -1,4 +1,4 @@
-import { stubEnv, unstubAllGlobals } from 'test/__utils__/test-state';
+import { stubEnv } from 'test/__utils__/test-state';
 import { CommandInputError } from 'src/commands/errors';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -150,8 +150,6 @@ describe('CLI: composio run', () => {
       .mockReset()
       .mockImplementation(() => Effect.succeed(ChildProcessSpawner.ExitCode(0)));
     childRunning.mockReset().mockImplementation(() => false);
-    unstubAllGlobals();
-    vi.restoreAllMocks();
   });
 
   layer(RunTestLive())(it => {

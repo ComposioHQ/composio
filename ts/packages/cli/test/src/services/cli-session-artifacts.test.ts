@@ -1,6 +1,6 @@
-import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
+import { stubEnv } from 'test/__utils__/test-state';
 import { describe, expect, layer } from '@voila.dev/effect-bun-test';
-import { afterEach, beforeEach, vi } from 'bun:test';
+import { beforeEach } from 'bun:test';
 import { ConfigProvider, Effect, Option } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
@@ -15,7 +15,7 @@ import { ComposioCliUserConfig } from 'src/services/cli-user-config';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { TestLive } from 'test/__utils__';
 
-// Backed by the live `process.env` record so `vi.stubEnv` calls made inside a test are
+// Backed by the live `process.env` record so environment changes made inside a test are
 // observed by later config reads; `ConfigProvider.fromEnv()` would snapshot the environment.
 const environmentTestConfigProvider = ConfigProvider.fromEnvRecord(process.env);
 
@@ -27,10 +27,6 @@ describe('CLI session artifacts', () => {
   beforeEach(() => {
     stubEnv('COMPOSIO_SESSION_DIR', undefined);
     stubEnv('COMPOSIO_CACHE_DIR', undefined);
-  });
-
-  afterEach(() => {
-    unstubAllEnvs();
   });
 
   layer(TestLive({ baseConfigProvider: environmentTestConfigProvider }))(it => {

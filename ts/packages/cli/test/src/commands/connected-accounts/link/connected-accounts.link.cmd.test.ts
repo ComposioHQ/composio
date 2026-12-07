@@ -1,10 +1,11 @@
-import { afterEach, mock, vi } from 'bun:test';
+import { afterEach, vi } from 'bun:test';
 import { mocked } from 'test/__utils__/test-state';
 import { BadRequestError } from '@composio/client/effect';
 import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Console, Effect } from 'effect';
 import { cli, TestLive, MockConsole } from 'test/__utils__';
 import { exitCodeOf } from 'test/__utils__/exit-code';
+import { mockOpen } from 'test/__utils__/module-mocks';
 import { makeSessionInfo } from 'test/__utils__/models/account';
 import type { MockRequestScope } from 'test/__utils__/services/test-layer';
 import type { TestLiveInput } from 'test/__utils__/services/test-layer';
@@ -14,9 +15,7 @@ import { ComposioUserContext } from 'src/services/user-context';
 import { redirectedTerminalUI } from 'test/__utils__/services/redirected-terminal-ui';
 import open from 'open';
 
-await mock.module('open', () => ({
-  default: vi.fn(async () => undefined),
-}));
+await mockOpen();
 
 /** The command's JSON result: `ui.output` prints it as the last console line. */
 const parseLastLine = (lines: ReadonlyArray<string>): unknown => JSON.parse(String(lines.at(-1)));
@@ -131,7 +130,6 @@ describe('CLI: composio dev connected-accounts link', () => {
   );
 
   afterEach(() => {
-    vi.restoreAllMocks();
     vi.clearAllMocks();
   });
 

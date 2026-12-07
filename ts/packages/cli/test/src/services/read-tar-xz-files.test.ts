@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, mock, vi } from 'bun:test';
+import { describe, expect, it, mock, vi } from 'bun:test';
 import { stubValue } from 'test/__utils__/test-state';
 import { spawnSync } from 'node:child_process';
 import { readTarXzFiles } from 'src/services/read-tar-xz-files';
@@ -22,7 +22,7 @@ await mock.module('xz-decompress', () => ({
 
 const ARCHIVE_ROOT = 'composio-darwin-aarch64';
 
-// Vitest uses Node. Run the path checks with Bun's tar reader and the real XZ
+// Run the path checks with Bun's tar reader and the real XZ
 // decoder. Each fixture contains a candidate binary followed by the invalid entry.
 const READ_ARCHIVE = `
   import { readTarXzFiles } from './src/services/read-tar-xz-files';

@@ -1,5 +1,4 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
-import { afterEach, vi } from 'bun:test';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import {
@@ -10,10 +9,6 @@ import {
 } from 'src/services/agents';
 
 describe('agent service response boundaries', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it('normalizes known keys while preserving forward-compatible fields', () => {
     const identity = normalizeAgentIdentity({
       agent_key: 'agent_test_key',

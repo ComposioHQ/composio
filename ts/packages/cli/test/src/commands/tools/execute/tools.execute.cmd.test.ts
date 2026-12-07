@@ -1,5 +1,5 @@
 import { spyOnFetch, routeHttpsThroughMockFetch } from 'test/__utils__/test-state';
-import { afterEach, beforeEach, mock, vi } from 'bun:test';
+import { beforeEach, vi } from 'bun:test';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -21,6 +21,7 @@ import * as toolPermissions from 'src/services/tool-permissions';
 import * as redactModule from 'src/ui/redact';
 import { cli, TestLive, MockConsole } from 'test/__utils__';
 import { liveEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
+import { mockPublicDnsLookup, mockRedactPassthrough } from 'test/__utils__/module-mocks';
 import type { TestLiveInput } from 'test/__utils__/services/test-layer';
 import { parseParallelExecuteArgs } from 'src/commands/tools/execute/tools.execute.parallel-argv';
 import { ComposioCliUserConfig } from 'src/services/cli-user-config';
@@ -30,12 +31,8 @@ import { redirectedTerminalUI } from 'test/__utils__/services/redirected-termina
 
 beforeEach(routeHttpsThroughMockFetch);
 
-// Keep command output assertions independent of the CI runner's redaction setting.
-await mock.module('src/ui/redact', () => ({ redact: ({ value }: { value: string }) => value }));
-
-await mock.module('node:dns/promises', () => ({
-  lookup: vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }]),
-}));
+await mockRedactPassthrough();
+await mockPublicDnsLookup();
 
 const testConfigProvider = ConfigProvider.fromEnv({
   env: { COMPOSIO_USER_API_KEY: 'test_api_key' },
@@ -268,9 +265,6 @@ describe('CLI: composio execute', () => {
     vi.spyOn(consumerShortTermCache, 'refreshConsumerConnectedToolkitsCache').mockImplementation(
       () => Effect.succeed(['gmail', 'github'])
     );
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
   });
 
   let recordedSessionCreateParams: Array<Record<string, unknown>> = [];
@@ -3593,7 +3587,7 @@ describe('CLI: composio execute', () => {
   )('[Given] CI redaction enabled [Then] redacts id-like fields and logId', it => {
     it.effect('redacts id, threadId, logId but preserves labelIds', () =>
       Effect.gen(function* () {
-        // The suite's `afterEach` restores this spy.
+        // The test preload restores this spy.
         vi.spyOn(redactModule, 'redact').mockImplementation(
           (({ prefix }: { value: string; prefix?: string }) =>
             `${prefix ?? ''}<REDACTED>`) as typeof redactModule.redact

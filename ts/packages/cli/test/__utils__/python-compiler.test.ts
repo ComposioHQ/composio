@@ -197,8 +197,6 @@ print(f_string)
 def test_function():
   return undefined_variable
     `;
-    // Note: Python syntax validation won't catch undefined variables - only syntax errors
-    // This should pass syntax validation but would fail at runtime
     assertPythonIsValid({ files: { 'undefined_var.py': code } });
   });
 

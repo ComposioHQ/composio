@@ -1,5 +1,4 @@
-import { vi } from 'bun:test';
-import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
+import { stubEnv } from 'test/__utils__/test-state';
 import path from 'node:path';
 import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
@@ -403,8 +402,6 @@ describe('CLI: composio generate py', () => {
             // Check that slack.py does NOT contain a version comment
             const slackSourceCode = yield* fs.readFileString(path.join(outputDir, 'slack.py'));
             expect(slackSourceCode).not.toContain('@toolkit-version');
-
-            unstubAllEnvs();
           })
       );
 
@@ -428,8 +425,6 @@ describe('CLI: composio generate py', () => {
 
             const slackSourceCode = yield* fs.readFileString(path.join(outputDir, 'slack.py'));
             expect(slackSourceCode).toContain('# @toolkit-version: 20250815_00');
-
-            unstubAllEnvs();
           })
       );
 
@@ -449,8 +444,6 @@ describe('CLI: composio generate py', () => {
 
             const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
             expect(gmailSourceCode).not.toContain('@toolkit-version');
-
-            unstubAllEnvs();
           })
       );
 
@@ -477,8 +470,6 @@ describe('CLI: composio generate py', () => {
             // gmail.py should NOT have version comment
             const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
             expect(gmailSourceCode).not.toContain('@toolkit-version');
-
-            unstubAllEnvs();
           })
       );
 
@@ -498,8 +489,6 @@ describe('CLI: composio generate py', () => {
 
             const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.py'));
             expect(gmailSourceCode).toContain('# @toolkit-version: 20250901_00');
-
-            unstubAllEnvs();
           })
       );
     });

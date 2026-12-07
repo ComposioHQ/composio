@@ -1,7 +1,6 @@
-import { recordTrackedEvent } from 'test/__utils__/tracked-events';
-import * as dispatchModule from 'src/analytics/dispatch';
-import { afterEach, beforeEach, mock, setSystemTime, vi } from 'bun:test';
-import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
+import { mockTrackedEventDispatch } from 'test/__utils__/module-mocks';
+import { afterEach, beforeEach, setSystemTime, vi } from 'bun:test';
+import { stubEnv } from 'test/__utils__/test-state';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { ConfigProvider, Effect, Layer } from 'effect';
@@ -29,12 +28,7 @@ import { commandIdentity } from 'test/__utils__/command-identity';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 import { trackedEvents } from 'test/__utils__/tracked-events';
 
-await mock.module('src/analytics/dispatch', () => {
-  return {
-    ...dispatchModule,
-    trackCliEventEffect: recordTrackedEvent,
-  };
-});
+await mockTrackedEventDispatch();
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -50,8 +44,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
-  unstubAllEnvs();
-  trackedEvents.length = 0;
   rmSync(tempDir, { recursive: true, force: true });
 });
 

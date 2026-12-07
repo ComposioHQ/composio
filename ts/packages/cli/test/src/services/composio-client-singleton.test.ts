@@ -1,8 +1,7 @@
-import { KeyringError } from '@composio/cli-keyring';
-import * as keyringModule from '@composio/cli-keyring/effect';
-import { mock, vi } from 'bun:test';
-import { stubEnv, unstubAllEnvs, spyOnFetch } from 'test/__utils__/test-state';
-import { afterEach, describe, expect, it } from '@voila.dev/effect-bun-test';
+import { vi } from 'bun:test';
+import { stubEnv, spyOnFetch } from 'test/__utils__/test-state';
+import { mockKeyringWithoutCredentials } from 'test/__utils__/module-mocks';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
@@ -19,22 +18,7 @@ import { APP_VERSION } from 'src/constants';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { withoutClientNotices } from 'src/effects/without-client-notices';
 
-// Exercise real user-context/config resolution without opening the OS credential store.
-await mock.module('@composio/cli-keyring/effect', () => {
-  const actual = keyringModule;
-  return {
-    ...actual,
-    KeyringLiveWithBackend: () =>
-      Layer.succeed(actual.KeyringService, {
-        getPassword: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        getSecret: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        setPassword: () => Effect.die(new Error('Unexpected credential write')),
-        setSecret: () => Effect.die(new Error('Unexpected credential write')),
-        deleteCredential: () => Effect.die(new Error('Unexpected credential deletion')),
-        isAvailable: Effect.succeed(true),
-      }),
-  };
-});
+await mockKeyringWithoutCredentials();
 
 const withConfigLayer = (map: Map<string, string>, homedir: string) =>
   Layer.mergeAll(
@@ -118,11 +102,6 @@ const listTools = (client: ComposioClientShape) =>
   client.tools.list({ limit: 1, toolkit_versions: 'latest' });
 
 describe('ComposioClientSingleton headers', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    unstubAllEnvs();
-  });
-
   it.effect('uses x-user-api-key and never x-api-key', () => {
     const fetchSpy = spyOnFetch().mockResolvedValue(okResponse());
     const homedir = tempy.temporaryDirectory();
@@ -595,11 +574,6 @@ describe('ComposioClientSingleton headers', () => {
 });
 
 describe('ComposioClientSingleton client', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    unstubAllEnvs();
-  });
-
   const baseConfig = (entries: ReadonlyArray<readonly [string, string]> = []) =>
     new Map([['COMPOSIO_BASE_URL', 'https://backend.composio.dev'], ...entries]);
 

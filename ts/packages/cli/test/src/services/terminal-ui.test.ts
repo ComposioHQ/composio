@@ -17,8 +17,7 @@ import { escapeTerminalLines, escapeTerminalText } from 'src/ui/escape-terminal-
 import { TestLive, MockConsole } from 'test/__utils__';
 
 await mock.module('@clack/prompts', () => {
-  const actual = p;
-  return { ...actual, confirm: vi.fn(), select: vi.fn() };
+  return { ...p, confirm: vi.fn(), select: vi.fn() };
 });
 
 class TestFailure extends Data.TaggedError('test/TestFailure')<{

@@ -2,14 +2,14 @@ import { request as httpRequest, type IncomingMessage } from 'node:http';
 import * as https from 'node:https';
 import { withHttpServer } from 'test/__utils__/http-server';
 import assert from 'node:assert/strict';
-import { stubEnv, stubGlobal, unstubAllGlobals } from 'test/__utils__/test-state';
+import { restoreGlobalsAfterTest, stubEnv, stubGlobal } from 'test/__utils__/test-state';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import { inspect } from 'node:util';
 import { Predicate } from 'effect';
 import { isBlockedSensitiveFileUploadPath } from '@composio/core';
-import { afterEach, describe, expect, it, onTestFinished, vi } from 'bun:test';
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'bun:test';
 import { agentSessionHeaders } from 'src/services/agent-session';
 import { cliRequestHeaders } from 'src/services/client-provenance';
 import { installRunHelpers, parseJson } from 'src/services/run-helpers-runtime';
@@ -26,9 +26,6 @@ const installedGlobalNames = [
   '__composioRunContext',
   '__composioConsumerContext',
 ];
-const originalGlobalDescriptors = new Map(
-  installedGlobalNames.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
-);
 
 const readInstalledFunction = (name: string): ((...args: ReadonlyArray<unknown>) => unknown) => {
   const value: unknown = Reflect.get(globalThis, name);
@@ -53,16 +50,8 @@ describe('parseJson', () => {
 });
 
 describe('run-helpers-runtime', () => {
-  afterEach(() => {
-    unstubAllGlobals();
-    installedGlobalNames.forEach(name => {
-      const descriptor = originalGlobalDescriptors.get(name);
-      if (descriptor) {
-        Object.defineProperty(globalThis, name, descriptor);
-      } else {
-        Reflect.deleteProperty(globalThis, name);
-      }
-    });
+  beforeEach(() => {
+    restoreGlobalsAfterTest(...installedGlobalNames);
   });
 
   it('[Given] installed helpers [Then] every documented global is defined', async () => {

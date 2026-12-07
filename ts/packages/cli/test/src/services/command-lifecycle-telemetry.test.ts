@@ -1,6 +1,4 @@
-import { recordTrackedEvent } from 'test/__utils__/tracked-events';
-import * as dispatchModule from 'src/analytics/dispatch';
-import { afterEach, mock } from 'bun:test';
+import { mockTrackedEventDispatch } from 'test/__utils__/module-mocks';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
@@ -16,16 +14,7 @@ import { TerminalUITest } from 'test/__utils__/services/terminal-ui-test';
 import { commandTelemetryContext } from 'test/__utils__/telemetry-context';
 import { trackedEvents } from 'test/__utils__/tracked-events';
 
-await mock.module('src/analytics/dispatch', () => {
-  return {
-    ...dispatchModule,
-    trackCliEventEffect: recordTrackedEvent,
-  };
-});
-
-afterEach(() => {
-  trackedEvents.length = 0;
-});
+await mockTrackedEventDispatch();
 
 const TelemetryLive = Layer.provide(
   CommandLifecycleTelemetry.Default,

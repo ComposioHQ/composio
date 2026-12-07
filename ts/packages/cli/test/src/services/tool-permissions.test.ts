@@ -1,11 +1,11 @@
 import * as permissionUiModule from 'src/services/permission-ui';
-import { mock, setSystemTime, vi } from 'bun:test';
+import { mock, setSystemTime } from 'bun:test';
 import { stubEnv } from 'test/__utils__/test-state';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { afterEach, beforeEach, describe, expect, it } from '@voila.dev/effect-bun-test';
+import { beforeEach, describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Config, ConfigProvider, Effect, Layer, Logger, Option, References } from 'effect';
 
 // Enhanced controls are disabled on darwin-x64, so pin the platform: these
@@ -150,10 +150,6 @@ describe('tool permissions', () => {
     // Fake ONLY `Date`: the SUT's cache reads/writes run on the live Effect
     // runtime, so real timers and microtasks must keep running.
     setSystemTime(PINNED_TIME);
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
   });
 
   it('maps forward-version permission modes to interactive safe defaults', () => {

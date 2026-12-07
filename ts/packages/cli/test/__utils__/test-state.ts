@@ -17,22 +17,19 @@ export function unstubAllEnvs() {
   originalEnv.clear();
 }
 
+const restoreValues: Array<() => void> = [];
+
 export function stubValue<T extends object, K extends keyof T>(object: T, name: K, value: T[K]) {
   const descriptor = Object.getOwnPropertyDescriptor(object, name);
   Object.defineProperty(object, name, { value });
-  const restore = () => {
+  restoreValues.push(() => {
     if (descriptor) Object.defineProperty(object, name, descriptor);
     else Reflect.deleteProperty(object, name);
-    restoreValues.delete(restore);
-  };
-  restoreValues.add(restore);
-  return restore;
+  });
 }
 
-const restoreValues = new Set<() => void>();
-
 export function restoreStubbedValues() {
-  for (const restore of [...restoreValues].reverse()) restore();
+  for (const restore of restoreValues.splice(0).reverse()) restore();
 }
 
 export function stubGlobal(name: PropertyKey, value: unknown) {
@@ -43,6 +40,15 @@ export function stubGlobal(name: PropertyKey, value: unknown) {
     throw new Error(`Stub a property of ${String(name)} instead of replacing the global`);
   }
   Object.defineProperty(globalThis, name, { value, writable: true, configurable: true });
+}
+
+/** Restores these globals after the test, for code under test that defines them itself. */
+export function restoreGlobalsAfterTest(...names: PropertyKey[]) {
+  for (const name of names) {
+    if (!originalGlobals.has(name)) {
+      originalGlobals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+    }
+  }
 }
 
 export function unstubAllGlobals() {

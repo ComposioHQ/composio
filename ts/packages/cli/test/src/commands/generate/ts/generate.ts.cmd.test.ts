@@ -1,5 +1,4 @@
-import { vi } from 'bun:test';
-import { stubEnv, unstubAllEnvs } from 'test/__utils__/test-state';
+import { stubEnv } from 'test/__utils__/test-state';
 import path from 'node:path';
 import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
@@ -1437,8 +1436,6 @@ describe('CLI: composio generate ts', () => {
               // Check that slack.ts does NOT contain a version comment (no override for it)
               const slackSourceCode = yield* fs.readFileString(path.join(outputDir, 'slack.ts'));
               expect(slackSourceCode).not.toContain('@toolkit-version');
-
-              unstubAllEnvs();
             })
         );
 
@@ -1464,8 +1461,6 @@ describe('CLI: composio generate ts', () => {
               // Check that slack.ts contains the version comment
               const slackSourceCode = yield* fs.readFileString(path.join(outputDir, 'slack.ts'));
               expect(slackSourceCode).toContain('@toolkit-version: 20250815_00');
-
-              unstubAllEnvs();
             })
         );
 
@@ -1486,8 +1481,6 @@ describe('CLI: composio generate ts', () => {
               // Check that gmail.ts does NOT contain a version comment
               const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.ts'));
               expect(gmailSourceCode).not.toContain('@toolkit-version');
-
-              unstubAllEnvs();
             })
         );
 
@@ -1524,8 +1517,6 @@ describe('CLI: composio generate ts', () => {
               // gmail.ts should NOT have version comment (no GMAIL override set)
               const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.ts'));
               expect(gmailSourceCode).not.toContain('@toolkit-version');
-
-              unstubAllEnvs();
             })
         );
 
@@ -1560,8 +1551,6 @@ describe('CLI: composio generate ts', () => {
               // gmail.ts should have version comment
               const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.ts'));
               expect(gmailSourceCode).toContain('@toolkit-version: 20250901_00');
-
-              unstubAllEnvs();
             })
         );
 
@@ -1584,8 +1573,6 @@ describe('CLI: composio generate ts', () => {
               // even though the version override only affects tool schema fetching with --type-tools
               const gmailSourceCode = yield* fs.readFileString(path.join(outputDir, 'gmail.ts'));
               expect(gmailSourceCode).toContain('@toolkit-version: 20250901_00');
-
-              unstubAllEnvs();
             })
         );
       });

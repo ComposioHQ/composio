@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, setSystemTime, vi } from 'bun:test';
+import { beforeEach, setSystemTime, vi } from 'bun:test';
 import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import * as FileSystem from 'effect/FileSystem';
 import { ConfigProvider, DateTime, Effect, Option } from 'effect';
@@ -37,11 +37,6 @@ describe('consumer short-term cache', () => {
   beforeEach(() => {
     // Fake ONLY Date so real timers and promise scheduling keep working.
     setSystemTime(new Date(PINNED_NOW));
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
   });
 
   layer(TestLive({ baseConfigProvider: defaultTestConfigProvider }))(

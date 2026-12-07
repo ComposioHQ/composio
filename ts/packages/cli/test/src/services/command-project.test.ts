@@ -1,6 +1,5 @@
 import { spyOnFetch } from 'test/__utils__/test-state';
-import { afterEach, describe, expect, it } from '@voila.dev/effect-bun-test';
-import { vi } from 'bun:test';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { APIConnectionError } from '@composio/client/effect';
@@ -111,10 +110,6 @@ const orgList = (ids: ReadonlyArray<string>, nextCursor: string | null = null) =
   });
 
 describe('resolveCommandProject', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect('fails with missing_org before any request when no org is configured', () =>
     Effect.gen(function* () {
       const fetchSpy = spyOnFetch();
@@ -304,10 +299,6 @@ const requestOf = (call: ReadonlyArray<unknown> | undefined) => {
 const SESSION_INFO_PATH = '/api/v3.1/auth/session/info';
 
 describe('resolveDeveloperProjectOrDefault', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect('uses the directory project, with no notice and no request, when it is usable', () =>
     Effect.gen(function* () {
       const fetchSpy = spyOnFetch();

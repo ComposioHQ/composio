@@ -1,4 +1,3 @@
-import { unstubAllEnvs } from 'test/__utils__/test-state';
 import { VERSION as clientLibraryVersion } from '@composio/client/effect';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -598,7 +597,6 @@ describe('CLI analytics setup runtime-context events', () => {
 describe('CLI analytics journey taxonomy', () => {
   afterEach(() => {
     configureCliAnalyticsReleaseVersion(APP_VERSION);
-    unstubAllEnvs();
   });
 
   /** The context of a root command whose name is its family, or the generic `version`. */

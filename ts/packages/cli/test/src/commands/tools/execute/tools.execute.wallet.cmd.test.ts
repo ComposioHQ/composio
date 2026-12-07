@@ -1,6 +1,4 @@
-import { recordTrackedEvent } from 'test/__utils__/tracked-events';
-import * as dispatchModule from 'src/analytics/dispatch';
-import { afterEach, beforeEach, mock, vi } from 'bun:test';
+import { beforeEach, vi } from 'bun:test';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { APIConnectionError, APIError } from '@composio/client/effect';
 import { ConfigProvider, Effect, Exit, Option, Schema } from 'effect';
@@ -11,22 +9,15 @@ import { ToolFileUploadError } from 'src/services/tool-file-uploads';
 import type { OrganizationSummary } from 'src/services/composio-account';
 import { cli, dashboardProcedureResult, TestLive, type DashboardTestRequest } from 'test/__utils__';
 import { exitCodeOf } from 'test/__utils__/exit-code';
+import { mockPublicDnsLookup, mockTrackedEventDispatch } from 'test/__utils__/module-mocks';
 import type { AccountTestData, MockAccountRequest } from 'test/__utils__/layers/accounts';
 import { makeSessionInfo } from 'test/__utils__/models/account';
 import { redirectedTerminalUI } from 'test/__utils__/services/redirected-terminal-ui';
 import type { TestLiveInput } from 'test/__utils__/services/test-layer';
-import { eventsNamed, trackedEvents } from 'test/__utils__/tracked-events';
+import { eventsNamed } from 'test/__utils__/tracked-events';
 
-await mock.module('src/analytics/dispatch', () => {
-  return {
-    ...dispatchModule,
-    trackCliEventEffect: recordTrackedEvent,
-  };
-});
-
-await mock.module('node:dns/promises', () => ({
-  lookup: vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }]),
-}));
+await mockTrackedEventDispatch();
+await mockPublicDnsLookup();
 
 const DASHBOARD = 'https://dashboard.composio.dev';
 const ORG_ID = 'org_test';
@@ -162,7 +153,6 @@ const failureOf = (exit: Exit.Exit<unknown, unknown>) =>
 
 describe('CLI billing recovery after composio execute', () => {
   beforeEach(() => {
-    trackedEvents.length = 0;
     vi.spyOn(composioAccount, 'getLatestToolVersion').mockImplementation(() =>
       Effect.fail(
         new APIConnectionError({
@@ -181,10 +171,6 @@ describe('CLI billing recovery after composio execute', () => {
       () => Effect.succeed(['gmail', 'github', 'slack'])
     );
   });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect(
     '[Given] a workspace admin [Then] stdout and stderr carry the add-credits link of that workspace',
     () =>

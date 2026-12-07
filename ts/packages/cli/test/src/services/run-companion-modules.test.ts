@@ -1,5 +1,5 @@
 import { mock, vi, test } from 'bun:test';
-import { stubEnv, stubGlobal, unstubAllEnvs, unstubAllGlobals } from 'test/__utils__/test-state';
+import { stubEnv, stubGlobal } from 'test/__utils__/test-state';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -148,8 +148,6 @@ const listFilesRecursively = (directory: string): ReadonlyArray<string> =>
 describe('run-companion-modules', () => {
   afterEach(() => {
     extractZipMock.mockReset();
-    unstubAllGlobals();
-    unstubAllEnvs();
   });
 
   it('pins the legacy placeholder list to the ten paths released clients require', () => {
