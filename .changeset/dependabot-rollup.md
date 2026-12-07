@@ -9,7 +9,6 @@
 '@composio/json-schema-to-zod': patch
 '@composio/langchain': patch
 '@composio/mastra': patch
-'@composio/openai-agents': patch
 '@composio/slim': patch
 ---
 
