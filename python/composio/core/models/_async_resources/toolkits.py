@@ -18,7 +18,7 @@ from composio.client.types import (
     toolkit_retrieve_scopes_grant_context_response,
 )
 from composio.core.models.base import AsyncResource
-from composio.core.models.toolkits import AuthFieldsT
+from composio.core.models.toolkits import AuthConfig, AuthFieldsT, _uses_managed_link
 from composio.utils.pydantic import none_to_omit
 
 from .connected_accounts import AsyncConnectedAccounts, AsyncConnectionRequest
@@ -135,8 +135,8 @@ class AsyncToolkits(AsyncResource):
         """List all categories of toolkits."""
         return (await self._client.toolkits.retrieve_categories()).items
 
-    async def _get_auth_config_id(self, toolkit: str) -> str:
-        """Get the auth config ID for a toolkit."""
+    async def _get_auth_config(self, toolkit: str) -> AuthConfig:
+        """Get the auth config for a toolkit."""
         auth_configs = await self._client.auth_configs.list(toolkit_slug=toolkit)
         if len(auth_configs.items) > 0:
             auth_config, *_ = sorted(
@@ -144,7 +144,7 @@ class AsyncToolkits(AsyncResource):
                 key=lambda x: t.cast(str, x.created_at),
                 reverse=True,
             )
-            return auth_config.id
+            return auth_config
         return (
             await self._client.auth_configs.create(
                 toolkit={"slug": toolkit},
@@ -153,13 +153,17 @@ class AsyncToolkits(AsyncResource):
                     "tool_access_config": {"tools_for_connected_account_creation": []},
                 },
             )
-        ).auth_config.id
+        ).auth_config
 
     async def authorize(self, *, user_id: str, toolkit: str) -> AsyncConnectionRequest:
-        """Authorize a user to a toolkit"""
+        """Authorize a user. For managed OAuth, send them to the returned Connect Link."""
+        auth_config = await self._get_auth_config(toolkit=toolkit)
+        if _uses_managed_link(auth_config):
+            return await self.connected_accounts.link(
+                user_id=user_id, auth_config_id=auth_config.id
+            )
         return await self.connected_accounts.initiate(
-            user_id=user_id,
-            auth_config_id=await self._get_auth_config_id(toolkit=toolkit),
+            user_id=user_id, auth_config_id=auth_config.id
         )
 
     async def get_connected_account_initiation_fields(
