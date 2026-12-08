@@ -4,8 +4,6 @@ description: Composio's EU region is a separate deployment in AWS Frankfurt. Use
 keywords: [EU region, Europe, European Union, data residency, Frankfurt, eu-central-1, region, multi-region, backend-eu.composio.dev, dashboard-eu.composio.dev, base URL, COMPOSIO_BASE_URL, OAuth redirect URI]
 ---
 
-When your customers ask where their data is kept, the answer includes the tool calls your agent makes, the logs of those calls, and the OAuth tokens for their users' accounts. The Composio EU region keeps all of that in the EU.
-
 The EU region is an independent deployment in AWS Frankfurt (`eu-central-1`). It has its own API, dashboard, databases, and file storage, and shares none of them with the US region. You create your organization and API keys in the EU region, and we handle your users' connections, tool calls, and logs there.
 
 ## EU endpoints
@@ -89,7 +87,7 @@ Sessions, tools, and user IDs then work as they do in the US region. See [Config
 
 ## Where your data is kept
 
-As an example, a support agent looks up a Linear issue for a user in Berlin. Your backend sends the request to `backend-eu.composio.dev` with an EU API key. Our API in Frankfurt finds the user's Linear connection, decrypts the token in memory, and calls Linear. The result returns to your application, and we write the log entry in the EU region.
+A tool call that you send to `backend-eu.composio.dev` runs in Frankfurt. Our API finds the user's connection, decrypts the token in memory, and calls the app. The result returns to your application, and we write the log entry in the EU region.
 
 <Figure
   src="/images/eu-region/region-boundary.svg"
