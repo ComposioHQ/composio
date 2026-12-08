@@ -14,7 +14,7 @@ import { digestOf } from './fixtures/digest';
 import type { Manifest } from './fixtures/manifest';
 import { referenceChange } from './fixtures/reference';
 import { checksumLineFor, packageRoot, releaseArchiveName } from './hosts/home';
-import { preflightHost, type HostPreflight } from './hosts/preflight';
+import type { HostPreflight } from './hosts/preflight';
 import { listCatalog, probeToolCalling, resolveAgainst } from './model/catalog';
 import type { BlockInfo, PlannedCell } from './plan';
 import { run } from './process';
@@ -184,7 +184,7 @@ export const CHECK_IDS: ReadonlyArray<CheckId> = [
 ];
 
 export interface PreflightScope {
-  /** Checks to run; every other one is reported as skipped. Defaults to all. */
+  /** Checks to run. Without an explicit list, host checks are skipped. */
   readonly checks?: ReadonlyArray<CheckId>;
   /** Model labels to resolve and probe. Defaults to every configured model. */
   readonly models?: ReadonlyArray<string>;
@@ -976,6 +976,7 @@ export const githubApiQuota: Effect.Effect<GithubApiQuota | null, never, HttpCli
 
 const checkHosts = (scope: PreflightScope): Effect.Effect<Checked<HostsData>, never, Services> =>
   Effect.gen(function* () {
+    const { preflightHost } = yield* Effect.promise(() => import('./hosts/preflight'));
     const pairs =
       scope.hosts ??
       firstTaskConfig.hosts.flatMap(host =>
@@ -1071,8 +1072,7 @@ export const runPreflight = (
   scope: PreflightScope = {}
 ): Effect.Effect<PreflightReport, never, Services> =>
   Effect.gen(function* () {
-    const wanted = (id: CheckId): boolean =>
-      scope.checks === undefined || scope.checks.includes(id);
+    const wanted = (id: CheckId): boolean => scope.checks?.includes(id) ?? id !== 'hosts';
     const generatedAt = new Date(yield* Clock.currentTimeMillis).toISOString();
     const report = yield* Effect.all(
       {

@@ -19,15 +19,16 @@ import {
 } from '../endpoints';
 import { usageOf } from '../graders/derive';
 import { costOf, NO_COST, sumCosts } from '../model/pricing';
-import type { BlockInfo, PlannedCell } from '../plan';
+import {
+  executableBlockOf,
+  type BlockInfo,
+  type ExecutableOptions,
+  type PlannedCell,
+} from '../plan';
 import { blockedRow, notRunRow } from '../rows';
 import type { Endpoints } from '../services';
 import type { CellBlocked } from './classify';
-import { runCliDirectRow } from './cli-direct-cell';
-import { recordCliDirectRow, replayCliDirectRow } from './cli-direct-recording';
 import { rowContextOf, userIdOf, type BatchContext } from './context';
-import { runHostRow } from './host-cell';
-import { recordHostRow, replayHostRow } from './host-recording';
 import { recordingOf, settleRecording } from './record';
 import { replayCell } from './replay';
 import { executeSdkCell, outcomeOf, rowOfExecuted, type SdkCellInput } from './sdk-cell';
@@ -42,7 +43,7 @@ export const runCaseById = (id: string): FirstTaskCase | undefined =>
 /** The services a live or record batch reaches the outside world through. */
 export type LiveServices = Endpoints | JudgeEndpoints | Capture | HttpClient.HttpClient;
 
-export interface CellRunner {
+export interface CellRunner extends ExecutableOptions {
   readonly context: BatchContext;
   /** Built once per batch. Null in replay, which reaches nothing outside the process. */
   readonly live: Context.Context<LiveServices> | null;
@@ -240,12 +241,16 @@ export const runPlannedCell = (
     }
     const caseSourceHash = sourceHashOf(kase);
     const rowContext = rowContextOf(context, caseSourceHash);
-    if (cell.blocked !== null) return blockedRow(cell, rowContext, cell.blocked);
+    const block = executableBlockOf(cell, context.mode, runner);
+    if (block !== null) return blockedRow(cell, rowContext, block);
 
     if (context.mode === 'replay') {
       if (cell.surface.kind === 'cli-direct') {
         // The pinned CLI release is downloaded again, so this replay reaches GitHub; the
         // Composio backend and dashboard are the recorded cassettes.
+        const { replayCliDirectRow } = yield* Effect.promise(
+          () => import('./cli-direct-recording')
+        );
         return yield* replayCliDirectRow({
           cell,
           kase,
@@ -258,6 +263,7 @@ export const runPlannedCell = (
       if (cell.surface.kind === 'host') {
         // The pinned host and CLI are installed again, so this replay reaches the network for
         // them; the model, the judge, the backend and the dashboard are the recording.
+        const { replayHostRow } = yield* Effect.promise(() => import('./host-recording'));
         return yield* replayHostRow({
           cell,
           kase,
@@ -288,15 +294,23 @@ export const runPlannedCell = (
     }
     if (cell.surface.kind === 'host') {
       const input = { cell, kase, context, caseSourceHash };
-      return yield* (context.mode === 'record' ? recordHostRow(input) : runHostRow(input)).pipe(
-        Effect.provide(live)
-      );
+      if (context.mode === 'record') {
+        const { recordHostRow } = yield* Effect.promise(() => import('./host-recording'));
+        return yield* recordHostRow(input).pipe(Effect.provide(live));
+      }
+      const { runHostRow } = yield* Effect.promise(() => import('./host-cell'));
+      return yield* runHostRow(input).pipe(Effect.provide(live));
     }
     if (cell.surface.kind === 'cli-direct') {
       const input = { cell, kase, context, caseSourceHash };
-      return yield* (
-        context.mode === 'record' ? recordCliDirectRow(input) : runCliDirectRow(input)
-      ).pipe(Effect.provide(live));
+      if (context.mode === 'record') {
+        const { recordCliDirectRow } = yield* Effect.promise(
+          () => import('./cli-direct-recording')
+        );
+        return yield* recordCliDirectRow(input).pipe(Effect.provide(live));
+      }
+      const { runCliDirectRow } = yield* Effect.promise(() => import('./cli-direct-cell'));
+      return yield* runCliDirectRow(input).pipe(Effect.provide(live));
     }
     if (cell.surface.kind !== 'sdk') {
       return {

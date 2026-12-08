@@ -10,7 +10,6 @@ import { Effect } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import type { ChildProcessSpawner } from 'effect/process';
 import type { HostId } from '../config';
-import { missingFlags } from './adapters';
 import {
   baseEnvironment,
   type ComposioTarget,
@@ -18,7 +17,7 @@ import {
   type HostLayout,
   scrubber,
 } from './environment';
-import { type Completed, run, tail } from '../process';
+import { type Completed, missingFlags, run, tail } from '../process';
 
 type Platform = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 

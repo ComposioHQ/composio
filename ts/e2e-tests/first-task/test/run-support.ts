@@ -12,7 +12,13 @@ import { firstTaskConfig } from '../src/config';
 import type { Row } from '../src/domain';
 import { INDEX_FILE, MANIFEST_FILE } from '../src/fixtures/bundle';
 import { packageRoot } from '../src/hosts/home';
-import { describeCases, planMatrix, surfaceKey, type PlannedCell } from '../src/plan';
+import {
+  describeCases,
+  planMatrix,
+  surfaceKey,
+  type ExecutableOptions,
+  type PlannedCell,
+} from '../src/plan';
 import { RUN_CASES, runPlannedCell } from '../src/run/cells';
 import type { BatchContext } from '../src/run/context';
 
@@ -47,11 +53,17 @@ export const replayContext = (fixturesRoot: string): BatchContext => ({
 });
 
 /** Replays one row from `fixturesRoot` exactly as `run --mode replay` does: no live services. */
-export const replayRow = (rowId: string, fixturesRoot: string = committedFixtures): Promise<Row> =>
+export const replayRow = (
+  rowId: string,
+  fixturesRoot: string = committedFixtures,
+  options: ExecutableOptions = {}
+): Promise<Row> =>
   Effect.runPromise(
-    runPlannedCell(cellOf(rowId), { context: replayContext(fixturesRoot), live: null }).pipe(
-      Effect.provide(BunServices.layer)
-    )
+    runPlannedCell(cellOf(rowId), {
+      context: replayContext(fixturesRoot),
+      live: null,
+      ...options,
+    }).pipe(Effect.provide(BunServices.layer))
   );
 
 /**

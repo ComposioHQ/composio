@@ -537,13 +537,3 @@ const agy: HostAdapter = {
 };
 
 export const ADAPTERS: Readonly<Record<HostId, HostAdapter>> = { claude, codex, agy, pi };
-
-/** Options are present in a help text when each appears as a whole word. */
-export const missingFlags = (help: string, flags: ReadonlyArray<string>): ReadonlyArray<string> =>
-  flags.filter(
-    flag =>
-      !new RegExp(
-        `(^|[^A-Za-z0-9-])${flag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9-])`,
-        'm'
-      ).test(help)
-  );

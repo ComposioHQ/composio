@@ -6,6 +6,7 @@ and the commands. Run every command on this page from `ts/e2e-tests/first-task`.
 
 ## Contents
 
+- [Run a prompt change](#run-a-prompt-change)
 - [Modes: what is real in live, record, and replay](#modes-what-is-real-in-live-record-and-replay)
   - [What is verified in replay today](#what-is-verified-in-replay-today)
 - [Credentials](#credentials)
@@ -23,6 +24,32 @@ and the commands. Run every command on this page from `ts/e2e-tests/first-task`.
 - [Blocked reasons](#blocked-reasons)
 - [CI workflows](#ci-workflows)
   - [Schedules this suite consolidates](#schedules-this-suite-consolidates)
+
+## Run a prompt change
+
+Choose the case and model to run through the controlled TypeScript tool loop. Live runs call
+staging and may incur provider charges. Use the project key, the model provider's key, and
+the judge's key when the case uses a judge.
+
+```bash
+bun run src/bin.ts eval --case migration-decision --model haiku-5.5 --mode live --dry-run
+keyshroud run --only COMPOSIO_API_KEY,ANTHROPIC_API_KEY -- \
+  bun run src/bin.ts eval --case migration-decision --model haiku-5.5 --mode live
+```
+
+The live command reports the first failed funnel step and check when available. It writes the
+trace and verdict under `results/eval/`. Use the same case and model before and after an edit.
+The default `eval` mode replays an existing SDK recording, using its recorded model and backend
+responses. Use live mode to measure a new prompt, model, or tool policy.
+
+The [standalone core](AUTHORING.md#add-a-controlled-evaluation) also supports single-trace
+recordings for re-running a grader on frozen evidence. A core replay reruns the grader with
+the supplied judge, if it uses one. Use `run --mode replay` for strict SDK, model, and backend
+request matching against the product bundles.
+
+Existing bundles and case IDs require no migration. `run` and `plan` still select product
+matrix cells. Local scripts can switch to `eval` when they only need the TypeScript SDK.
+`preflight` now skips host checks unless you set `--allow-host-cells`.
 
 ## Modes: what is real in live, record, and replay
 
@@ -135,6 +162,11 @@ The workflows set `FIRST_TASK_WORKFLOW_ARGS`, `FIRST_TASK_WORKFLOW_SUMMARY`, and
 
 ### Security of host cells
 
+Use a host cell when the result depends on the coding agent's actual setup, permissions,
+tool discovery, or shell. Host runs can vary with the OS, installed tools, and live network
+responses, including during replay. Use the controlled loop for prompt, routing, and
+tool-policy checks that depend only on the tools you supply.
+
 A host cell runs a real coding agent with a shell and an open network. Claude Code runs with
 `--permission-mode dontAsk --allowedTools=Bash,WebSearch,WebFetch`, Codex with
 `sandbox_mode="danger-full-access"`, Antigravity CLI with `--dangerously-skip-permissions`, and
@@ -176,8 +208,8 @@ batch with host cells receives:
   environment variables or key files, or sends data to a server that the task did not name.
 
 On your own machine, pass a batch with host cells only the keys its cells need.
-`keyshroud run --only <names>` does that. A live or record run starts a host cell only when it
-is given `--allow-host-cells`; without it, every host cell is a `blocked` row with the reason
+`keyshroud run --only <names>` does that. Every mode requires `--allow-host-cells` before
+it starts a host cell. Without the flag, the row is blocked with the reason
 `host-cells-not-enabled`.
 
 #### Host cells are opt-in in the live workflow
@@ -607,7 +639,7 @@ run selects the whole matrix. In a dispatch with a planner filter it holds none 
 model. Each batch still runs its own preflight, which probes only the models of its planned
 cells. Those probes are one small request per model and do not count against `max_cost`. The
 job examines the host CLIs only when the run starts host cells, and `preflight` is given
-`--allow-host-cells` then; otherwise it gets `--skip-hosts`.
+`--allow-host-cells` when hosts are enabled. The workflow passes `--skip-hosts` otherwise.
 
 The examples job gives its keys only to the step that runs the examples and the step that
 scans the results. It installs the Composio CLI with the `install.sh` of the checkout, not

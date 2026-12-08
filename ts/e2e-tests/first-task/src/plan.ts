@@ -977,38 +977,46 @@ export const HOST_CELLS_REASON = 'host-cells-not-enabled' as const;
 
 export const CLI_REPLAY_REASON = 'cli-replay-not-enabled' as const;
 
-/** A plan stays read-only. Running the cells that start or install standalone executables requires opt-in. */
+/** Installers and standalone binaries sit behind execution-time opt-ins. */
+export interface ExecutableOptions {
+  readonly allowHostCells?: boolean;
+  readonly allowCliReplay?: boolean;
+}
+
+export const executableBlockOf = (
+  cell: PlannedCell,
+  mode: Row['mode'],
+  options: ExecutableOptions
+): BlockInfo | null => {
+  if (cell.blocked !== null) return cell.blocked;
+  if (cell.surface.kind === 'host' && options.allowHostCells !== true) {
+    return {
+      reason: HOST_CELLS_REASON,
+      detail:
+        'a host cell starts a real coding agent with a shell and a network; pass --allow-host-cells',
+      evidence: rerunCommand(cell.rowId, mode, '--allow-host-cells'),
+    };
+  }
+  if (cell.surface.kind === 'cli-direct' && mode === 'replay' && options.allowCliReplay !== true) {
+    return {
+      reason: CLI_REPLAY_REASON,
+      detail: 'a CLI replay installs and runs the standalone Composio CLI; pass --allow-cli-replay',
+      evidence: rerunCommand(cell.rowId, mode, '--allow-cli-replay'),
+    };
+  }
+  return null;
+};
+
+/** A plan stays read-only. Count blocks before preflight probes or allocates a batch. */
 export const gateExecutableCells = (
   plan: Plan,
   mode: Row['mode'],
-  options: { readonly allowHostCells: boolean; readonly allowCliReplay: boolean }
+  options: ExecutableOptions
 ): Plan => {
-  const cells = plan.cells.map(cell => {
-    if (cell.blocked !== null) return cell;
-    if (cell.surface.kind === 'host' && !options.allowHostCells) {
-      return {
-        ...cell,
-        blocked: {
-          reason: HOST_CELLS_REASON,
-          detail:
-            'a host cell starts a real coding agent with a shell and a network; pass --allow-host-cells',
-          evidence: rerunCommand(cell.rowId, mode, '--allow-host-cells'),
-        },
-      };
-    }
-    if (cell.surface.kind === 'cli-direct' && mode === 'replay' && !options.allowCliReplay) {
-      return {
-        ...cell,
-        blocked: {
-          reason: CLI_REPLAY_REASON,
-          detail:
-            'a CLI replay installs and runs the standalone Composio CLI; pass --allow-cli-replay',
-          evidence: rerunCommand(cell.rowId, mode, '--allow-cli-replay'),
-        },
-      };
-    }
-    return cell;
-  });
+  const cells = plan.cells.map(cell => ({
+    ...cell,
+    blocked: executableBlockOf(cell, mode, options),
+  }));
   const blocked = cells.filter(cell => cell.blocked !== null).length;
   return {
     ...plan,

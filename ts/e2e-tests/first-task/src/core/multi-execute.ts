@@ -3,7 +3,7 @@
  * scores by tool slug (the guard, the loop, the graders) has to read the inner calls.
  */
 import { Option, Schema } from 'effect';
-import type { JsonObject } from '../domain';
+import type { JsonObject } from './trace';
 
 export const MULTI_EXECUTE_TOOL = 'COMPOSIO_MULTI_EXECUTE_TOOL';
 

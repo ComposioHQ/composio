@@ -441,7 +441,9 @@ describe('replaying a cli-direct cell', () => {
 
   test('a cli-direct row with no bundle is blocked as no-recording, before anything is installed', async () => {
     const empty = mkdtempSync(join(tmpdir(), 'first-task-cli-empty-'));
-    const row = await replayRow(cell.rowId, empty);
+    const disabled = await replayRow(cell.rowId, empty);
+    expect(disabled.blocked?.reason).toBe('cli-replay-not-enabled');
+    const row = await replayRow(cell.rowId, empty, { allowCliReplay: true });
     expect(row).toMatchObject({ status: 'blocked', blocked: { reason: 'no-recording' } });
   });
 });

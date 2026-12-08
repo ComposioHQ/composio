@@ -6,8 +6,8 @@
 import { Clock, Effect, Result } from 'effect';
 import type { GuardDecision } from '../case';
 import type { JsonObject, Trace, TraceEvent } from '../domain';
-import type { JourneySession } from './agent-loop';
-import { MULTI_EXECUTE_TOOL } from './multi-execute';
+import type { JourneySession } from '../core/adapters';
+import { MULTI_EXECUTE_TOOL } from '../core/multi-execute';
 
 export interface FixedLookup {
   readonly slug: string;

@@ -8,11 +8,33 @@ package: see [`ts/e2e-tests/examples`](../../examples/README.md).
 
 ## Contents
 
-- [Add a case](#add-a-case)
+- [Add a controlled evaluation](#add-a-controlled-evaluation)
+- [Add a product case](#add-a-product-case)
 - [Add a grader](#add-a-grader)
 - [The inventory of published examples](#the-inventory-of-published-examples)
 
-## Add a case
+## Add a controlled evaluation
+
+1. Define an `EvaluationCase` with an ID, one or more user turns, a tool guard, and a grader.
+   Grade the visible trace. For a routing check, require the expected tool call and the
+   result needed to support the answer.
+2. Pass the case and a `ModelConversation` and `JourneySession` to `evaluate`. Supply the tools
+   and limits explicitly. Use a scripted model and tools for a keyless test, or pass an open
+   SDK session and a provider adapter. The loop dispatches only listed tools and applies your
+   guard before dispatch.
+3. Use `recordTrace` with a redactor to capture frozen evidence. Serialize the result as JSON.
+   Use `decodeRecording` and `replayGrade` to grade it again. Inspect the redacted trace before
+   sharing it. A grader that uses a judge needs a scripted judge for offline replay.
+
+The complete example uses just Effect and `src/core/`. Run it with
+`bun test test/core-evaluation.test.ts`. See [the example case](../test/core-evaluation.test.ts).
+
+For staging comparisons, add your case to `ALL_CASES` as a `FirstTaskCase` and use
+`bun run src/bin.ts eval --case <id> --model <label> --mode live`. This path keeps the SDK
+session setup and needs no product matrix rule. Add a matrix rule when the case belongs in
+release reporting.
+
+## Add a product case
 
 1. Define a `FirstTaskCase` in `src/cases/`. Give it an `id`, a `title`, a `split`, the
    `findings` it relates to, the `userTurns`, the `session` with its toolkits and whether

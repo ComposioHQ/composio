@@ -2,6 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { Effect, Schema } from 'effect';
 import type { GuardDecision } from '../src/case';
 import { readOnlyGuard } from '../src/cases/guard';
+import type { JourneySession } from '../src/core/adapters';
+import { runJourney, type JourneyLimits } from '../src/core/agent-loop';
+import { UNPARSED_ARGUMENTS_KEY } from '../src/core/trace';
 import {
   Trace,
   type JsonObject,
@@ -10,13 +13,6 @@ import {
   type ToolResult,
   type TraceEvent,
 } from '../src/domain';
-import {
-  UNPARSED_ARGUMENTS_KEY,
-  costFromPrice,
-  runJourney,
-  type JourneyLimits,
-  type JourneySession,
-} from '../src/loop/agent-loop';
 import { runFixedLookup } from '../src/loop/fixed-lookup';
 import {
   ModelError,
@@ -539,17 +535,6 @@ describe('runJourney', () => {
       script: [calls([SEARCH, { queries: [] }]), says('ok')],
     });
     expect(shape(trace)).toContain(`tool:1:${SEARCH}:error`);
-  });
-});
-
-describe('costFromPrice', () => {
-  test('prefers what the provider reported over the price table', () => {
-    const price = { input: 2, output: 10, source: 'test', checkedOn: '2026-12-03' };
-    expect(costFromPrice(price)({ inputTokens: 1_000_000, outputTokens: 100_000 })).toBe(3);
-    expect(
-      costFromPrice(price)({ inputTokens: 1_000_000, outputTokens: 0, reportedCost: 0.5 })
-    ).toBe(0.5);
-    expect(costFromPrice(null)({ inputTokens: 10, outputTokens: 10 })).toBeNull();
   });
 });
 

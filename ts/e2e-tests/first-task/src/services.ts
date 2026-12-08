@@ -4,35 +4,20 @@
  */
 import { Context, Data, type Effect, type Scope } from 'effect';
 import type { HostCondition, HostConfig, ModelConfig, SdkEntryPointConfig } from './config';
-import type { JsonObject, ModelTurn, ToolDefinition, ToolResult, Trace } from './domain';
+import type {
+  SdkDriverError,
+  JourneySession,
+  ModelConversation,
+  ModelError,
+} from './core/adapters';
+import type { ToolDefinition, Trace } from './domain';
 
-/** A model request that could not produce a turn. `kind` separates infrastructure from the model. */
-export class ModelError extends Data.TaggedError('first-task/ModelError')<{
-  readonly kind:
-    | 'missing-credential'
-    | 'model-not-found'
-    | 'timeout'
-    | 'rate-limited'
-    | 'provider-error'
-    | 'no-fixture-match'
-    | 'malformed-response';
-  readonly model: string;
-  readonly status: number | null;
-  readonly message: string;
-  readonly cause?: unknown;
-}> {}
-
-/**
- * One conversation with one model. The adapter owns the provider-native transcript, so
- * provider state that must be echoed back (thinking blocks, reasoning items, thought
- * signatures) never passes through a lossy neutral form.
- */
-export interface ModelConversation {
-  readonly user: (text: string) => Effect.Effect<ModelTurn, ModelError>;
-  readonly toolResults: (
-    results: ReadonlyArray<ToolResult>
-  ) => Effect.Effect<ModelTurn, ModelError>;
-}
+export {
+  ModelError,
+  SdkDriverError,
+  type ModelConversation,
+  type SdkToolOutcome,
+} from './core/adapters';
 
 export interface ModelClientShape {
   readonly open: (params: {
@@ -49,14 +34,6 @@ export class ModelClient extends Context.Service<ModelClient, ModelClientShape>(
   'first-task/ModelClient'
 ) {}
 
-/** The SDK entry point failed outside a tool's own result (spawn, protocol, HTTP). */
-export class SdkDriverError extends Data.TaggedError('first-task/SdkDriverError')<{
-  readonly entryPoint: string;
-  readonly operation: string;
-  readonly message: string;
-  readonly cause?: unknown;
-}> {}
-
 /** What an SDK entry point reports about itself and the session it created. */
 export interface SdkSessionInfo {
   readonly sessionId: string;
@@ -68,27 +45,12 @@ export interface SdkSessionInfo {
   readonly effectiveBaseUrl: string;
 }
 
-/** The result of executing one session tool, exactly as the SDK returned it. */
-export interface SdkToolOutcome {
-  /** The SDK's response serialized as JSON: what a developer's tool loop hands the model. */
-  readonly content: string;
-  /** False when the SDK reported an error or a failed result. */
-  readonly successful: boolean;
-}
-
 /**
  * One tool-router session opened through one SDK entry point. Every entry point speaks
  * this same interface, so a model's behavior can be compared across the three.
  */
-export interface SdkSession {
+export interface SdkSession extends JourneySession {
   readonly info: SdkSessionInfo;
-  /** The session's tools as raw JSON Schema definitions, with no provider wrapping. */
-  readonly tools: Effect.Effect<ReadonlyArray<ToolDefinition>, SdkDriverError>;
-  /** Executes a session tool (a meta tool such as COMPOSIO_SEARCH_TOOLS) by name. */
-  readonly execute: (
-    name: string,
-    args: JsonObject
-  ) => Effect.Effect<SdkToolOutcome, SdkDriverError>;
 }
 
 export interface SdkSessionOptions {

@@ -1,9 +1,6 @@
-/**
- * What a case is: a request, an initial environment, a stopping rule and a scorer.
- * Runners know nothing about any particular case; they run `userTurns` against a surface
- * and hand the trace to `grade`.
- */
+/** A controlled case with the metadata needed for first-task product reporting. */
 import { Context, Data, type Effect } from 'effect';
+import type { EvaluationCase } from './core/case';
 import type { Funnel, Trace, TurnVerdict } from './domain';
 
 /** One field a judge must fill for an answer. */
@@ -49,30 +46,19 @@ export interface CaseVerdict {
   readonly funnel: Funnel;
 }
 
-/** How a tool call is treated before it runs. */
-export type GuardDecision =
-  { readonly allow: true } | { readonly allow: false; readonly reason: string };
+export type { GuardDecision } from './core/case';
 
-export interface JourneyCase {
-  readonly id: string;
+export interface JourneyCase extends EvaluationCase<CaseVerdict, JudgeError, Judge> {
   readonly title: string;
-  /** `dev` cases may be tuned against; `held-out` paraphrases only verify; `diagnostic` cases are cheap probes. */
+  /** Dev cases may be tuned against, held-out paraphrases only verify, and diagnostics isolate one step. */
   readonly split: 'dev' | 'held-out' | 'diagnostic';
   /** Search Problem Map findings (`01` … `11`) this case measures. */
   readonly findings: ReadonlyArray<string>;
-  /** The user's messages, verbatim. The subject sees nothing else. */
-  readonly userTurns: ReadonlyArray<string>;
   /** Initial environment: a fresh user with no connected accounts, plus these session settings. */
   readonly session: {
     readonly toolkits: ReadonlyArray<string> | null;
     readonly search: boolean;
   };
-  /** Bump when the scorer changes: it is part of the case's source hash. */
+  /** Bump when the scorer changes. This revision is part of the case's source hash. */
   readonly scorerRevision: number;
-  /**
-   * Decides whether a session tool call may execute. Research-only cases refuse writes
-   * here, before execution, and the refusal is recorded as a `blocked` tool event.
-   */
-  readonly guard: (name: string, args: { readonly [key: string]: unknown }) => GuardDecision;
-  readonly grade: (trace: Trace) => Effect.Effect<CaseVerdict, JudgeError, Judge>;
 }

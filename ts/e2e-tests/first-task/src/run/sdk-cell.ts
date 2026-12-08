@@ -16,7 +16,7 @@ import { Capture, JudgeEndpoints, type Captured } from '../endpoints';
 import { toolSchemaDigest } from '../fixtures/digest';
 import { casePassed, firstCorrectAnswerMsOf, gradedFieldsOf, usageOf } from '../graders/derive';
 import { makeModelJudge } from '../judge/model-judge';
-import { costFromPrice, runJourney } from '../loop/agent-loop';
+import { runJourney } from '../core/agent-loop';
 import { runFixedLookup } from '../loop/fixed-lookup';
 import { limitsFromConfig } from '../loop/limits';
 import { openConversation } from '../model/client';
@@ -179,7 +179,7 @@ const runSubject = (
       tools,
       userTurns: kase.userTurns,
       guard: kase.guard,
-      costOf: costFromPrice(model.price),
+      costOf: usage => costOf(usage, model).amount,
       limits: limitsFromConfig(),
     });
     return { ...base, trace };

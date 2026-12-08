@@ -167,3 +167,13 @@ export const baseEnv = (home: string): Record<string, string> => ({
 
 /** Two independently randomized UUIDs keep the time-ordered IDs suitable for a local credential. */
 export const localProxyKey = (prefix: string): string => `${prefix}${uuidv7({})}-${uuidv7({})}`;
+
+/** Options are present in a help text when each appears as a whole word. */
+export const missingFlags = (help: string, flags: ReadonlyArray<string>): ReadonlyArray<string> =>
+  flags.filter(
+    flag =>
+      !new RegExp(
+        `(^|[^A-Za-z0-9-])${flag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^A-Za-z0-9-])`,
+        'm'
+      ).test(help)
+  );

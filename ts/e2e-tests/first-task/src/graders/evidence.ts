@@ -33,7 +33,7 @@ import {
 import { CLOUDFLARE_DOCS_HOST } from '../cases/expectations';
 import type { JsonObject, Trace, TraceEvent } from '../domain';
 import { composioCommandsIn, shellSegments, type ShellSegment } from '../hosts/trace';
-import { callShapeOf } from '../loop/multi-execute';
+import { callShapeOf } from '../core/multi-execute';
 import {
   embeddedJson,
   embeddedPython,

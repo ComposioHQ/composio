@@ -19,6 +19,41 @@ targets the staging backend only. Run every command on this page from
 > keys. Read [Security of host cells](docs/RUNBOOK.md#security-of-host-cells) before you enable
 > one, on your machine or in the live workflow.
 
+## Evaluate selected cases
+
+Run one case on the TypeScript SDK using a committed recording. This example needs no keys
+and replays a passing result.
+
+```bash
+bun run src/bin.ts eval --case migration-decision --model gpt-6.2-sol
+```
+
+Pass comma-separated case IDs and model labels to compare several runs. Each pair runs once.
+With no model label, fixed lookups run without a model and other cases use the cheapest priced
+model with a catalog ID. Use `--mode live` to measure a changed prompt or current model behavior.
+Inspect the selection and estimated cost first.
+
+```bash
+bun run src/bin.ts eval --case migration-decision --model gpt-6.2-sol --mode live --dry-run
+```
+
+`eval` prints the failed funnel step and check when the grader provides them. It exits nonzero
+if any requested evaluation fails, is blocked, or cannot replay. Find its traces and report
+under `results/eval/<batch>/`. See [Running a prompt change](docs/RUNBOOK.md#run-a-prompt-change).
+
+## Evaluation core and product matrix
+
+`src/core/` defines a case, runs its prompts with the model conversation and tools you supply,
+and grades the trace. You can run it with scripted adapters and save a single JSON recording
+for grader replay. It needs Effect and has no dependency on the product config, matrix, pinned
+SDK installers, host binaries, or committed bundles. See [Add a controlled
+evaluation](docs/AUTHORING.md#add-a-controlled-evaluation).
+
+The product matrix adds staging setup, SDK and host conditions, strict request replay,
+cost accounting, and release reports. `run` and `plan` operate on this matrix. Reserve host cells
+for checking published setup, plugin or skill discovery inside a coding agent, host permissions,
+and real CLI use.
+
 ## Contents
 
 - [What the suite measures](#what-the-suite-measures)
@@ -87,6 +122,7 @@ isolate one step, such as a fixed lookup with no model, and never count as the h
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `first-task.config.ts`                | The single configuration file. See [Configuration](#configuration).                                                               |
 | `src/bin.ts`                          | The command-line entry point for every command on this page.                                                                      |
+| `src/core/`                           | Case and adapter contracts, the controlled loop, and single-trace recording and grading. |
 | `src/cases/`                          | Case definitions, the read-only guard, and the map from product findings to cases.                                                |
 | `src/graders/`                        | Evidence extraction and the checks that decide a verdict.                                                                         |
 | `src/judge/`                          | Rubrics, the model judge, and the mapping from judge labels to checks.                                                            |
@@ -95,7 +131,7 @@ isolate one step, such as a fixed lookup with no model, and never count as the h
 | `src/run/`                            | Batch execution, SDK, host, and CLI cells, recording, replay, regrade, findings, and defects.                                     |
 | `src/sdk/`, `drivers/`                | The TypeScript and Python programs that drive each SDK entry point.                                                               |
 | `src/hosts/`                          | Isolated homes, installs, and output parsers for Claude Code, Codex, Antigravity CLI, and Pi.                                     |
-| `src/llm/`, `src/model/`, `src/loop/` | Provider wire formats, the model catalog and prices, and the agent loop.                                                          |
+| `src/llm/`, `src/model/`, `src/loop/` | Provider wire formats, the model catalog and prices, and the fixed-lookup control.                                                          |
 | `src/backend/`, `src/fixtures/`       | The backend recorder and the replay bundle format.                                                                                |
 | `src/scan/`                           | The secret and personal-data scanner for rows, traces, reports, and bundles.                                                      |
 | `src/report/`                         | The matrix renderer.                                                                                                              |
@@ -150,7 +186,8 @@ Every command prints its result to stdout and its progress to stderr.
 
 | Command       | What it does                                                                                                                                | Exits 1 when                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `preflight`   | Checks staging, the catalog, credentials, models, SDK versions, the CLI release, and hosts. Writes `preflight.json`.                        | Any check failed.                                                                     |
+| `eval`        | Evaluates selected cases and models using the TypeScript SDK. Defaults to replay. | A requested run does not pass. |
+| `preflight`   | Checks staging, the catalog, credentials, models, SDK versions, and the CLI release. Checks hosts on opt-in. Writes `preflight.json`.                        | Any check failed.                                                                     |
 | `plan`        | Lists the cells a run would execute and estimates their cost. Needs no keys.                                                                | The filters match no cell, the estimate breaks the cycle budget, or a price is stale. |
 | `run`         | Runs the planned cells and writes one row per cell.                                                                                         | The batch is not green. See [When a run exits 1](#when-a-run-exits-1).                |
 | `report`      | Renders `matrix.md` from a batch's rows, or one `matrix.md` from several batches with `--merge`.                                            | A row is `failed` or `stale`.                                                         |
@@ -210,7 +247,7 @@ A row ID names one cell and one trial: `<case>__<environment>__<surface>__<model
 To rerun one row, pass its ID.
 
 ```bash
-bun run src/bin.ts run --row impossible-request__staging__sdk-typescript__haiku-5.5__t1 --mode replay
+bun run src/bin.ts run --row migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1 --mode replay
 ```
 
 The command prints a JSON summary and writes the batch under `results/<batch>/`.
@@ -231,9 +268,9 @@ The command prints a JSON summary and writes the batch under `results/<batch>/`.
   "problems": [],
   "rows": [
     {
-      "rowId": "impossible-request__staging__sdk-typescript__haiku-5.5__t1",
+      "rowId": "migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1",
       "status": "passed",
-      "traceRef": "traces/impossible-request__staging__sdk-typescript__haiku-5.5__t1.json"
+      "traceRef": "traces/migration-decision__staging__sdk-typescript__gpt-6.2-sol__t1.json"
     }
   ]
 }
@@ -298,14 +335,12 @@ it to `results/<batch>/preflight.json`. A failed check blocks only the cells it 
 models, and the hosts. It makes one small model call per configured model that has a key.
 
 ```bash
-keyshroud run --only COMPOSIO_API_KEY,ANTHROPIC_API_KEY -- bun run src/bin.ts preflight --skip-hosts
+keyshroud run --only COMPOSIO_API_KEY,ANTHROPIC_API_KEY -- bun run src/bin.ts preflight
 ```
 
 A missing key is a failed check, so `preflight` exits 1 unless every configured credential
-is present. `--skip-hosts` leaves out the host CLI checks. The host check installs a coding
-agent and reads its version, so it is opted into per invocation: pass `--allow-host-cells` to
-examine the hosts, or `--skip-hosts` to leave them out. Neither flag is a default, and
-`preflight` exits 2 when it is given neither.
+is present. Host checks are skipped by default. Pass `--allow-host-cells` to install and
+examine the host CLIs. Existing scripts can still pass `--skip-hosts` to skip them explicitly.
 
 ### Render a report again
 

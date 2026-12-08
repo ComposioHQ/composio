@@ -25,7 +25,7 @@
  */
 import type { GuardDecision } from '../case';
 import type { JsonObject } from '../domain';
-import { MULTI_EXECUTE_TOOL, callShapeOf } from '../loop/multi-execute';
+import { MULTI_EXECUTE_TOOL, callShapeOf } from '../core/multi-execute';
 import { NO_AUTH_TOOLKITS } from './expectations';
 
 export type ToolKind =

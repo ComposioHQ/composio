@@ -88,7 +88,10 @@ describe('committed replay bundles', () => {
       // A replay must not depend on a key; none is given to it even when the shell has one.
       const saved = credentialNames.map(name => [name, process.env[name]] as const);
       for (const name of credentialNames) delete process.env[name];
-      const row = await replayRow(rowId).finally(() => {
+      const row = await replayRow(rowId, committedFixtures, {
+        allowHostCells: hostsReplayHere,
+        allowCliReplay: process.env.FIRST_TASK_REPLAY_CLI === '1',
+      }).finally(() => {
         for (const [name, value] of saved) if (value !== undefined) process.env[name] = value;
       });
 
@@ -326,7 +329,9 @@ describe('what keeps a batch from being green', () => {
   test('a host cell with no bundle is blocked as no-recording, before anything is installed', async () => {
     expect(hostCell).toBeDefined();
     const empty = mkdtempSync(join(tmpdir(), 'first-task-host-empty-'));
-    const row = await replayRow(hostCell?.rowId ?? '', empty);
+    const disabled = await replayRow(hostCell?.rowId ?? '', empty);
+    expect(disabled.blocked?.reason).toBe('host-cells-not-enabled');
+    const row = await replayRow(hostCell?.rowId ?? '', empty, { allowHostCells: true });
     expect(row.status).toBe('blocked');
     expect(row.blocked?.reason).toBe('no-recording');
     expect(row.artifacts).toEqual({});

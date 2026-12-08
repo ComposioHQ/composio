@@ -15,8 +15,9 @@ import {
   type ModelConfig,
   modelByLabel,
 } from '../config';
+import { missingFlags } from '../process';
 import { Endpoints, type HostError } from '../services';
-import { ADAPTERS, missingFlags, piListsModel } from './adapters';
+import { ADAPTERS, piListsModel } from './adapters';
 import { type HostBlockReason, hostBlockOf } from './blocked';
 import { baseEnvironment, hostConfigDirectory, type HostLayout } from './environment';
 import { createLayout, type HostBinary, linkHostBinary, runStep } from './home';

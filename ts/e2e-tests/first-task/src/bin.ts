@@ -2,6 +2,7 @@
 /**
  * The first-task command line.
  *
+ *   eval --case <id> [--model <label>]   run selected cases through the controlled loop
  *   preflight                         what is true right now, as results/<batch>/preflight.json
  *   plan [filters] [--trials N]       the matrix and what it would cost
  *   run --mode live|record|replay     run planned cells, one row each
@@ -30,15 +31,16 @@ import {
 } from 'effect';
 import { Command, Flag } from 'effect/cli';
 import { cachePath, privateCacheDirectory } from './cache-paths';
-import { firstTaskConfig } from './config';
+import { ALL_CASES } from './cases';
+import { firstTaskConfig, modelByLabel } from './config';
 import type { Row } from './domain';
 import { EndpointsLive, LiveHttpClient } from './endpoints';
 import { baseEnv, run as runCommand } from './process';
 import { fixturesRoot } from './fixtures/bundle';
 import { restsOnReference, stampReference } from './fixtures/reference';
 import { createLayout, installCli, packageRoot } from './hosts/home';
-import { runCliDirect } from './hosts/cli-direct';
 import {
+  cheapestRunnableModel,
   cycleProblems,
   describeCases,
   estimateCost,
@@ -47,10 +49,11 @@ import {
   observationCaseIds,
   planMatrix,
   renderCostEstimate,
+  type Plan,
   type PlanFilters,
   type PlannedCell,
 } from './plan';
-import { priceAgeProblems } from './model/pricing';
+import { money, priceAgeProblems } from './model/pricing';
 import {
   checkRepo,
   failedChecks,
@@ -67,7 +70,7 @@ import { appendRow, latestRows, mergeRows, readRows, sortRows } from './rows';
 import { budgetFromConfig, runBatch, spendOf } from './run/batch';
 import { caseSourceHashOf, runCaseById, runPlannedCell, RUN_CASES } from './run/cells';
 import { batchIdOf, rowContextOf, type BatchContext } from './run/context';
-import { activationNote, defectGroups, renderDefects } from './run/defects';
+import { activationNote, defectGroups, firstFailureOf, renderDefects } from './run/defects';
 import {
   findingsReport,
   MUTATION_TESTS,
@@ -207,7 +210,7 @@ const preflight = Command.make(
       Flag.optional
     ),
     skipHosts: Flag.Boolean('skip-hosts').pipe(
-      Flag.withDescription('Do not install or examine the CLI hosts'),
+      Flag.withDescription('Leave host checks out, even with --allow-host-cells'),
       Flag.withDefault(false)
     ),
     skipModels: Flag.Boolean('skip-models').pipe(
@@ -244,14 +247,6 @@ const preflight = Command.make(
       );
       return yield* exitWith(1);
     }
-    // The host check installs a coding agent and reads its version, so it is opted into per
-    // invocation like a host cell is. --skip-hosts is the explicit opt-out.
-    if (!flags.skipHosts && !flags.allowHostCells) {
-      yield* Console.error(
-        'preflight would install and examine the CLI hosts, which this invocation has not allowed: pass --allow-host-cells, or --skip-hosts to leave the hosts out'
-      );
-      return yield* exitWith(2);
-    }
     yield* Console.error(`preflight against ${firstTaskConfig.environment.composioBaseUrl} ...`);
     const all: ReadonlyArray<CheckId> = [
       'repo',
@@ -265,11 +260,13 @@ const preflight = Command.make(
       'hosts',
     ];
     const checks = all.filter(
-      id => !(flags.skipHosts && id === 'hosts') && !(flags.skipModels && id === 'models')
+      id =>
+        (id !== 'hosts' || (flags.allowHostCells && !flags.skipHosts)) &&
+        (id !== 'models' || !flags.skipModels)
     );
-    const report = yield* runPreflight(
-      checks.length === all.length ? { allowMise: true } : { checks, allowMise: true }
-    ).pipe(Effect.provide(liveLayer));
+    const report = yield* runPreflight({ checks, allowMise: flags.allowHostCells }).pipe(
+      Effect.provide(liveLayer)
+    );
     const file = yield* writePreflight(path.join(yield* resultsRoot, batchId), report);
     yield* Console.error(renderPreflight(report));
     yield* Console.error(`written: ${file}`);
@@ -316,12 +313,20 @@ const plan = Command.make(
   })
 ).pipe(Command.withDescription('Print the matrix and its cost estimate, per trial count'));
 
-const describeRow = (row: Row): string =>
+const evalFailureOf = (row: Row): string => {
+  const phase = Object.entries(row.funnel).find(([, passed]) => passed === false)?.[0];
+  const failure = firstFailureOf(row);
+  return [phase, failure.turn === null ? null : `turn ${failure.turn}`, failure.operation]
+    .filter(part => part != null)
+    .join(' / ');
+};
+
+const describeRow = (row: Row, quick = false): string =>
   `${row.status.padEnd(8)} ${row.rowId}${
     row.blocked === null ? '' : `  [${row.blocked.reason}] ${row.blocked.detail.slice(0, 160)}`
   }${row.statusDetail === undefined ? '' : `  ${row.statusDetail.slice(0, 200)}`}${
     row.cost.amount === null ? '' : `  ${row.cost.currency} ${spendOf(row).toFixed(4)}`
-  }`;
+  }${quick && row.status === 'failed' ? `  [${evalFailureOf(row)}]` : ''}`;
 
 /** What the scanner refused is not written; the cell still gets its row, saying so. */
 const withheld = (row: Row, why: string): Row => ({
@@ -370,57 +375,60 @@ const batchPreflight = (cells: ReadonlyArray<PlannedCell>) => {
   return runPreflight({ checks, models, hosts: distinctHosts, allowMise: true });
 };
 
-const run = Command.make(
-  'run',
-  {
-    mode: Flag.Literals('mode', ['live', 'record', 'replay']).pipe(
-      Flag.withDescription(
-        'live: real services; record: live and keep a replay bundle; replay: recorded only'
-      ),
-      Flag.withDefault('replay')
+const batchFlags = {
+  mode: Flag.Literals('mode', ['live', 'record', 'replay']).pipe(
+    Flag.withDescription(
+      'live: real services; record: live and keep a replay bundle; replay: recorded only'
     ),
-    ...filterFlags,
-    batch: Flag.String('batch').pipe(
-      Flag.withDescription('Batch directory name under results/; defaults to a new one'),
-      Flag.optional
+    Flag.withDefault('replay')
+  ),
+  batch: Flag.String('batch').pipe(
+    Flag.withDescription('Batch directory name under results/; defaults to a new one'),
+    Flag.optional
+  ),
+  skipPreflight: Flag.Boolean('skip-preflight').pipe(
+    Flag.withDescription('Start cells without the preflight that would block unrunnable ones'),
+    Flag.withDefault(false)
+  ),
+  maxCost: Flag.Finite('max-cost').pipe(
+    Flag.withDescription(
+      'Lower the batch cost cap for this run, in budget.currency; it never raises budget.maxBatchCost'
     ),
-    skipPreflight: Flag.Boolean('skip-preflight').pipe(
-      Flag.withDescription('Start cells without the preflight that would block unrunnable ones'),
-      Flag.withDefault(false)
+    Flag.optional
+  ),
+  summaryOut: Flag.String('summary-out').pipe(
+    Flag.withDescription(
+      'Also write the batch summary JSON to this file, so a caller need not parse stdout'
     ),
-    maxCost: Flag.Finite('max-cost').pipe(
-      Flag.withDescription(
-        'Lower the batch cost cap for this run, in budget.currency; it never raises budget.maxBatchCost'
-      ),
-      Flag.optional
-    ),
-    summaryOut: Flag.String('summary-out').pipe(
-      Flag.withDescription(
-        'Also write the batch summary JSON to this file, so a caller need not parse stdout'
-      ),
-      Flag.optional
-    ),
-    allowHostCells: Flag.Boolean('allow-host-cells').pipe(
-      Flag.withDescription(
-        'Start the planned host cells. A host cell runs a real coding agent with a shell and a network in every mode'
-      ),
-      Flag.withDefault(false)
-    ),
-    allowCliReplay: Flag.Boolean('allow-cli-replay').pipe(
-      Flag.withDescription('Install and run the standalone Composio CLI for CLI control replays'),
-      Flag.withDefault(false)
-    ),
-  },
-  Effect.fn(function* (flags) {
+    Flag.optional
+  ),
+};
+
+type BatchFlags = {
+  readonly mode: Row['mode'];
+  readonly batch: Option.Option<string>;
+  readonly skipPreflight: boolean;
+  readonly maxCost: Option.Option<number>;
+  readonly summaryOut: Option.Option<string>;
+};
+
+const runPlan = (
+  planned: Plan,
+  flags: BatchFlags,
+  execution: {
+    readonly allowHostCells: boolean;
+    readonly allowCliReplay: boolean;
+    readonly quick?: boolean;
+  }
+) =>
+  Effect.gen(function* () {
     const path = yield* Path.Path;
     const mode = flags.mode;
-    const { plan: planned, diagnostics } = planOf(flags);
-    for (const line of diagnostics) yield* Console.error(`note: ${line}`);
     if (planned.cells.length === 0) {
       yield* Console.error('the filters match no planned cell');
       return yield* exitWith(1);
     }
-    const gated = gateExecutableCells(planned, mode, flags);
+    const gated = gateExecutableCells(planned, mode, execution);
     const hostsNotEnabled = gated.cells.filter(
       cell => cell.blocked?.reason === HOST_CELLS_REASON
     ).length;
@@ -431,7 +439,8 @@ const run = Command.make(
     }
     const startedAt = new Date(yield* Clock.currentTimeMillis).toISOString();
     const batchId = Option.getOrElse(flags.batch, () => batchIdOf(startedAt, mode));
-    const results = yield* resultsRoot;
+    const root = yield* resultsRoot;
+    const results = execution.quick ? path.join(root, 'eval') : root;
     const batchDir = path.join(results, batchId);
     const rowsFile = path.join(batchDir, ROWS_FILE);
     yield* Console.error(
@@ -468,7 +477,7 @@ const run = Command.make(
       runCell: cell =>
         Effect.andThen(
           Console.error(`start    ${cell.rowId}`),
-          runPlannedCell(cell, { context, live })
+          runPlannedCell(cell, { context, live, ...execution })
         ).pipe(
           Effect.map(row => stampReference(row, runCaseById(cell.case.id), context.reference))
         ),
@@ -480,7 +489,7 @@ const run = Command.make(
             const notice = withheld(row, error.message);
             return Effect.as(appendRow(rowsFile, notice), notice);
           }),
-          Effect.flatMap(kept => Console.error(describeRow(scrubJson(kept))))
+          Effect.flatMap(kept => Console.error(describeRow(scrubJson(kept), execution.quick)))
         ),
     });
 
@@ -500,12 +509,19 @@ const run = Command.make(
     // The summary and the exit status are built from the rows as they were written, so what
     // the scanner replaced or withheld on disk is not printed here either.
     const finalRows = written.filter(row => plannedIds.includes(row.rowId));
-    const problems = batchProblems({
-      mode,
-      // An observation is reported apart: for the exit status it ran and is not a failure.
-      rows: finalRows.map(row => (isObservation(row) ? { ...row, status: 'passed' } : row)),
-      indexedRowIds: mode === 'replay' ? yield* committedBundleRowIds(context.fixturesRoot) : [],
-    });
+    const problems = execution.quick
+      ? finalRows.flatMap(row =>
+          row.status === 'passed'
+            ? []
+            : [`${row.case.id} / ${row.model?.label ?? 'no model'}: ${row.status}`]
+        )
+      : batchProblems({
+          mode,
+          // An observation is reported apart: for the exit status it ran and is not a failure.
+          rows: finalRows.map(row => (isObservation(row) ? { ...row, status: 'passed' } : row)),
+          indexedRowIds:
+            mode === 'replay' ? yield* committedBundleRowIds(context.fixturesRoot) : [],
+        });
     for (const problem of problems) yield* Console.error(`not green: ${problem}`);
     // One value, printed and optionally written: a caller that needs the summary should read a
     // file rather than parse a stream, so a stray line on stdout cannot be mistaken for it.
@@ -542,8 +558,125 @@ const run = Command.make(
       yield* fs.writeFileString(path.resolve(summaryTo), JSON.stringify(summary, null, 2) + '\n');
     }
     if (problems.length > 0 || Result.isFailure(reported)) yield* exitWith(1);
-  }, Effect.scoped)
-).pipe(Command.withDescription('Run planned cells and write one row per cell'));
+  }).pipe(Effect.scoped);
+
+const run = Command.make(
+  'run',
+  {
+    ...batchFlags,
+    ...filterFlags,
+    allowHostCells: Flag.Boolean('allow-host-cells').pipe(
+      Flag.withDescription(
+        'Start the planned host cells. A host cell runs a real coding agent with a shell and a network in every mode'
+      ),
+      Flag.withDefault(false)
+    ),
+    allowCliReplay: Flag.Boolean('allow-cli-replay').pipe(
+      Flag.withDescription('Install and run the standalone Composio CLI for CLI control replays'),
+      Flag.withDefault(false)
+    ),
+  },
+  Effect.fn(function* (flags) {
+    const { plan: planned, diagnostics } = planOf(flags);
+    for (const line of diagnostics) yield* Console.error(`note: ${line}`);
+    yield* runPlan(planned, flags, flags);
+  })
+).pipe(Command.withDescription('Run the product matrix and write one row per cell'));
+
+const evalCases = Command.make(
+  'eval',
+  {
+    case: Flag.String('case').pipe(Flag.withDescription('Case IDs, comma-separated')),
+    model: filterFlags.model,
+    mode: Flag.Literals('mode', ['live', 'replay']).pipe(
+      Flag.withDescription('Replay from committed SDK recordings or evaluate live against staging'),
+      Flag.withDefault('replay')
+    ),
+    maxCost: batchFlags.maxCost,
+    dryRun: Flag.Boolean('dry-run').pipe(
+      Flag.withDescription('Print the selection and cost without running it'),
+      Flag.withDefault(false)
+    ),
+  },
+  Effect.fn(function* (flags) {
+    const ids = listOf(Option.some(flags.case)) ?? [];
+    const labels = listOf(flags.model);
+    const cases = ALL_CASES.filter(kase => ids.includes(kase.id));
+    const unknownCases = ids.filter(id => !cases.some(kase => kase.id === id));
+    const unknownModels = (labels ?? []).filter(label => modelByLabel(label) === undefined);
+    if (
+      cases.length === 0 ||
+      unknownCases.length > 0 ||
+      labels?.length === 0 ||
+      unknownModels.length > 0
+    ) {
+      if (cases.length === 0 || unknownCases.length > 0) {
+        yield* Console.error(`Choose case IDs from: ${ALL_CASES.map(kase => kase.id).join(', ')}`);
+      }
+      if (labels?.length === 0 || unknownModels.length > 0) {
+        yield* Console.error(
+          `Choose model labels from: ${firstTaskConfig.models.map(model => model.label).join(', ')}`
+        );
+      }
+      return yield* exitWith(2);
+    }
+
+    const cheapest = cheapestRunnableModel();
+    if (
+      labels === undefined &&
+      cheapest === undefined &&
+      cases.some(kase => kase.fixedLookup === undefined)
+    ) {
+      yield* Console.error('No priced, runnable model in the config. Choose a model with --model.');
+      return yield* exitWith(2);
+    }
+    const planned = planMatrix(
+      cases.map(kase => ({
+        id: kase.id,
+        split: kase.split,
+        needsModel: labels !== undefined || kase.fixedLookup === undefined,
+        surfaces: [{ kind: 'sdk', entryPoint: 'typescript' }],
+        userTurns: kase.userTurns.length,
+        sdkModels: labels ?? (cheapest === undefined ? [] : [cheapest.label]),
+      })),
+      { trials: 1 }
+    );
+    if (flags.dryRun) {
+      for (const cell of planned.cells) {
+        const label = cell.model?.label ?? 'no model';
+        yield* Console.log(
+          `${cell.case.id} / ${label}${cell.blocked === null ? '' : ` [${cell.blocked.reason}]`}`
+        );
+      }
+      if (flags.mode === 'live') {
+        const cost = estimateCost(planned);
+        const unpriced = cost.unpriced.filter(cell => !cell.blocked).length;
+        yield* Console.log(
+          `Estimated live cost including judge: ${money(cost.currency, cost.total)}` +
+            (unpriced > 0 || cost.judge.cost === null ? ' plus any unpriced usage' : '')
+        );
+      } else {
+        yield* Console.log('Replay has no provider spend.');
+      }
+      return;
+    }
+    yield* runPlan(
+      planned,
+      {
+        mode: flags.mode,
+        maxCost: flags.maxCost,
+        batch: Option.none(),
+        skipPreflight: false,
+        summaryOut: Option.none(),
+      },
+      { allowHostCells: false, allowCliReplay: false, quick: true }
+    );
+  })
+).pipe(
+  Command.withDescription(
+    'Evaluate selected cases on the TypeScript SDK through the controlled tool loop'
+  )
+);
 
 /** A batch directory, given as a path or as its name under results/. */
 const batchDirOf = (given: string) =>
@@ -883,6 +1016,7 @@ const cliDirect = Command.make(
     const host = firstTaskConfig.hosts.find(candidate => candidate.id === flags.host);
     if (host === undefined) return yield* exitWith(2);
     const outcome = yield* Effect.gen(function* () {
+      const { runCliDirect } = yield* Effect.promise(() => import('./hosts/cli-direct'));
       const endpoints = yield* Endpoints;
       const userKey = yield* Effect.option(endpoints.composioUserKey);
       const composio = {
@@ -924,6 +1058,7 @@ const cliDirect = Command.make(
 Command.make('first-task').pipe(
   Command.withDescription('First-task end-to-end suite'),
   Command.withSubcommands([
+    evalCases,
     preflight,
     plan,
     run,
