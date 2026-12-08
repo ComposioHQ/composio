@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'bun:test';
@@ -11,10 +11,6 @@ import { describe, expect, it } from 'bun:test';
  * test finds one in any tracked file except documentation and vendored sources.
  */
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../../../../..');
-const ALLOWED = new Set([
-  'ts/packages/cli/scripts/_shared.ts',
-  'ts/packages/cli/test/src/scripts/executable-build-paths.test.ts',
-]);
 const COMPILE_FLAG = /(?<![\w-])--compile(?![\w-])/;
 
 const findCompileFlags = (relativePath: string, contents: string): ReadonlyArray<string> =>
@@ -24,24 +20,38 @@ const findCompileFlags = (relativePath: string, contents: string): ReadonlyArray
       COMPILE_FLAG.test(line) ? [`${relativePath}:${index + 1}: ${line.trim()}`] : []
     );
 
-const trackedFiles = (): ReadonlyArray<string> =>
-  execFileSync('git', ['ls-files', '--stage', '-z'], { cwd: REPO_ROOT, encoding: 'utf8' })
-    .split('\0')
-    // `<mode> <object> <stage>\t<path>`; symlinks and submodules point at content listed elsewhere.
-    .flatMap(entry => {
-      const [meta = '', relativePath = ''] = entry.split('\t');
-      return /^100(644|755) /.test(meta) ? [relativePath] : [];
-    })
-    .filter(
-      relativePath =>
-        !ALLOWED.has(relativePath) &&
-        !relativePath.endsWith('.md') &&
-        !relativePath.startsWith('ts/vendor/')
-    );
+const trackedFilesContainingCompile = (): ReadonlyArray<string> => {
+  // Let Git find literal candidates in the working tree before checking flag boundaries.
+  const result = spawnSync(
+    'git',
+    [
+      'grep',
+      '--no-recurse-submodules',
+      '--files-with-matches',
+      '--null',
+      '--fixed-strings',
+      '-e',
+      '--compile',
+      '--',
+      '.',
+      ':(exclude,glob)**/*.md',
+      ':(exclude)ts/vendor',
+      ':(exclude)ts/packages/cli/scripts/_shared.ts',
+      ':(exclude)ts/packages/cli/test/src/scripts/executable-build-paths.test.ts',
+    ],
+    { cwd: REPO_ROOT, encoding: 'utf8' }
+  );
+
+  if (result.status === 1) return []; // git grep found no candidates.
+  if (result.status !== 0) {
+    throw new Error(`git grep failed: ${result.stderr}`, { cause: result.error });
+  }
+  return result.stdout.split('\0').filter(Boolean);
+};
 
 describe('CLI executable builds', () => {
   it('compile only through compileExecutable in scripts/_shared.ts', () => {
-    const offenders = trackedFiles().flatMap(relativePath => {
+    const offenders = trackedFilesContainingCompile().flatMap(relativePath => {
       const contents = readFileSync(path.join(REPO_ROOT, relativePath), 'utf8');
       return findCompileFlags(relativePath, contents);
     });
