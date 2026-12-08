@@ -540,7 +540,7 @@ release = [
 [package.metadata]
 requires-dist = [
     { name = "certifi", specifier = ">=2026.10.19" },
-    { name = "composio-client", specifier = "==2.6.0" },
+    { name = "composio-client", specifier = "==2.6.1" },
     { name = "json-schema-to-pydantic", specifier = ">=0.4.11,<1" },
     { name = "jsonschema", specifier = ">=4.23.0,<5" },
     { name = "openai", specifier = ">=2.48.0,<4" },
@@ -596,16 +596,16 @@ requires-dist = [
 
 [[package]]
 name = "composio-client"
-version = "2.6.0"
+version = "2.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4c/74/d9e708844a692ad0729773d787a04d34da5f5d78656cdde9b2f71d963193/composio_client-2.6.0.tar.gz", hash = "sha256:70a5040ba8a1678bda623f64b04feb6f9166ee1b35b0dcf356655b5f0a34b998", size = 589233, upload-time = "2026-12-08T13:23:20.339Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f0/44/ea950d5650a25b7342a81f5a9deec18d1d3d80b5fbf2ec641581c7c9fedc/composio_client-2.6.1.tar.gz", hash = "sha256:346ae26ad7b795995ddfaa0f9653ebd3c0d11f464ae90b77a10d11606d4ec798", size = 589224, upload-time = "2026-12-08T18:04:03.349Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f8/48/7c1f209e4e4de0dea69c13de57b5b5396790d86c9309230262275fffcebd/composio_client-2.6.0-py3-none-any.whl", hash = "sha256:4281ebeab8f5090521076dcf42f46189be7dab6cf986223ee0414bc9ef502181", size = 489846, upload-time = "2026-12-08T13:23:18.68Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/ab/9e14c0099d0d91c68ad96ce826acb4bfa66e3d59c1fa0be35737f2e49df4/composio_client-2.6.1-py3-none-any.whl", hash = "sha256:4f97dd1c079f315df6b0c245c87b34e189af3bd15b8b6b93e992eedae875350e", size = 489845, upload-time = "2026-12-08T18:04:01.808Z" },
 ]
 
 [[package]]

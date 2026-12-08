@@ -28,8 +28,8 @@ catalogs:
       specifier: ^5.20261202.1
       version: 5.20261202.1
     '@composio/client':
-      specifier: 2.6.0
-      version: 2.6.0
+      specifier: 2.6.1
+      version: 2.6.1
     '@copilotkit/aimock':
       specifier: 1.49.1
       version: 1.49.1
@@ -333,7 +333,7 @@ importers:
     devDependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.6.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       '@e2e-tests/utils':
         specifier: workspace:*
         version: link:../../_utils
@@ -1254,7 +1254,7 @@ importers:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.6.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       '@composio/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -1499,7 +1499,7 @@ importers:
         version: link:../cli-keyring
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.6.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       '@composio/core':
         specifier: workspace:*
         version: link:../core
@@ -1611,7 +1611,7 @@ importers:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.6.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1645,7 +1645,7 @@ importers:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.6.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       '@composio/json-schema-to-zod':
         specifier: workspace:*
         version: link:../json-schema-to-zod
@@ -2139,7 +2139,7 @@ importers:
     dependencies:
       '@composio/client':
         specifier: 'catalog:'
-        version: 2.6.0(effect@4.2.0)
+        version: 2.6.1(effect@4.2.0)
       '@composio/json-schema-to-zod':
         specifier: workspace:*
         version: link:../json-schema-to-zod
@@ -2789,8 +2789,8 @@ packages:
     resolution: {integrity: sha512-dTmUJzXSuayBK+hZydEaXd2mhx61qWQwkwaBBY6LyEOVx/L9aQU5ac8eFNEsd9nrD1+zb9zvDCphLSe8g1F4Qw==}
     engines: {node: '>=0.1.90'}
 
-  '@composio/client@2.6.0':
-    resolution: {integrity: sha512-ZE1pKm6MDD5M4v1H97hrIMhkItP6rC8Wus0yw/Ify/kv70Oe7D7p7IA+v+x2mN2AkDlnFXI2+91m45gA00ZXlg==}
+  '@composio/client@2.6.1':
+    resolution: {integrity: sha512-Sy1qNY180bwoar0oq8ZENupM+lsBtJvIWt4of5zBl2vHWIEhEQKhlr1CLkW9D5+evlZl8i9maqX+VecsUGjzRg==}
     engines: {node: '>=22'}
     peerDependencies:
       effect: '*'
@@ -8950,7 +8950,7 @@ snapshots:
 
   '@colors/colors@1.6.1': {}
 
-  '@composio/client@2.6.0(effect@4.2.0)':
+  '@composio/client@2.6.1(effect@4.2.0)':
     optionalDependencies:
       effect: 4.2.0
 
