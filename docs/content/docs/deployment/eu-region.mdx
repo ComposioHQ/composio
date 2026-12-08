@@ -116,18 +116,18 @@ Tool search runs in the EU as well. When your agent searches for a tool, Composi
 
 ## What leaves the region
 
-| Destination | What it receives | When |
+The EU region covers the data that Composio stores and processes. The flows in this table go to systems outside it.
+
+| Flow | Where it goes | What it carries |
 | --- | --- | --- |
-| The app's own API | Tool calls and OAuth token requests, carrying the user's credential | Always |
-| Other tool vendors | Your agent's request, for tools such as web search that call a third-party service | When your agent uses one of those tools |
-| SDK usage reporting | The SDK method name, the SDK version, and the runtime | Until you turn it off |
-| Billing | Usage counts for your organization, under its Composio organization ID | For each billable call |
+| Tool calls and OAuth token requests | The app's own API, wherever the app hosts it. For example, a call to a Notion workspace hosted in the US goes to the US. | The request and the user's credential for that app |
+| Tools that rely on another vendor, such as web search | That vendor's API | Your agent's request |
+| SDK usage reports | An endpoint that both regions share | The SDK method name, the SDK version, and the runtime |
+| Billing | One billing system in the United States that serves both regions | How many billable calls your organization made, under its Composio organization ID. No tool inputs, tool results, or user IDs. |
 
-Each app decides where it keeps its own data. For example, if Notion hosts a workspace in the US, the request to Notion goes to the US. The EU region covers the tokens and logs that Composio holds.
+Each app decides where it keeps its own data. The EU region covers the tokens and logs that Composio holds for that app.
 
-The SDKs send anonymous usage reports to an endpoint that both regions share. To turn off this reporting, set `allowTracking: false` in TypeScript or `allow_tracking=False` in Python.
-
-One billing system in the United States serves both regions. It receives how many billable calls your organization made. It doesn't receive tool inputs, tool results, or your users' IDs.
+To turn off SDK usage reports, set `allowTracking: false` in TypeScript or `allow_tracking=False` in Python.
 
 ## OAuth apps
 
