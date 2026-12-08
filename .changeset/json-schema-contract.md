@@ -1,7 +1,7 @@
 ---
-'@composio/core': major
-'@composio/slim': major
-'@composio/json-schema-to-zod': major
+'@composio/core': minor
+'@composio/slim': minor
+'@composio/json-schema-to-zod': minor
 '@composio/anthropic': minor
 '@composio/claude-agent-sdk': minor
 '@composio/cloudflare': minor
@@ -16,7 +16,7 @@
 '@composio/openai-agents': minor
 '@composio/typesafe': minor
 '@composio/vercel': minor
-'@composio/python-sdk': major
+'@composio/python-sdk': minor
 ---
 
 Both SDKs now interpret tool input schemas under one written contract, version 1 (`test/fixtures/json-schema/CONTRACT.md`), and read the same regression data. Schemas the contract does not support fail when a tool is built, with an error that names the fix, instead of failing or silently misbehaving when the tool runs.
