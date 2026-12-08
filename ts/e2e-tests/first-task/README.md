@@ -5,56 +5,54 @@ coding agent such as Claude Code, gets a plain-language request and the Composio
 project has. The suite records what the model did, grades the answer against the data the
 tools returned, and reports the cost of each successful task.
 
-Use it to answer three questions about a release:
+Run the commands on this page from `ts/e2e-tests/first-task` after installing the workspace
+dependencies. The suite uses Bun and Effect. Live and record runs target staging.
 
-- Does the first task complete, per model, per SDK entry point, and per coding-agent host?
-- Where does a failed task stop: setup, discovery, the choice of tool, execution, or the answer?
-- What does a successful task cost, counting the attempts that failed?
-
-The package is `@e2e-tests/first-task`. It runs on Bun and Effect, uses no Docker image, and
-targets the staging backend only. Run every command on this page from
-`ts/e2e-tests/first-task`.
-
-> **A host cell runs a real coding agent with a shell and an open network**, and holds live
-> keys. Read [Security of host cells](docs/RUNBOOK.md#security-of-host-cells) before you enable
-> one, on your machine or in the live workflow.
+| If you want to | Use |
+| --- | --- |
+| Compare cases, prompts, or models locally | [`eval` with the SDK tool loop](#evaluate-selected-cases) |
+| Write a standalone check for a tool-routing decision | [The evaluation core](docs/AUTHORING.md#add-a-controlled-evaluation) |
+| Measure first-task completion and cost for a release | [`plan` and `run` for the product matrix](#plan-a-run-and-see-its-cost) |
+| Verify published setup, plugin discovery, permissions, or CLI usage inside a real coding agent | [An opt-in host cell](docs/RUNBOOK.md#run-a-coding-agent-host) |
+| Replace one stale recording | [`refresh` for the affected row](docs/RUNBOOK.md#refresh-a-bundle) |
 
 ## Evaluate selected cases
 
-Run one case on the TypeScript SDK using a committed recording. This example needs no keys
-and replays a passing result.
+Run a fixed lookup on the TypeScript SDK using a committed recording. The summary reports
+one pass and zero provider spend.
 
 ```bash
-bun run eval --case migration-decision --model gpt-6.2-sol
+bun run eval --case seed-hn-8863
 ```
 
-Run `bun run eval --list` to see case IDs and model labels. Pass comma-separated IDs and
-labels to compare several runs. Each pair runs once. Use `--entry-point python-sync` or
-`--entry-point python-async` to evaluate a Python SDK.
-With no model label, fixed lookups run without a model and other cases use the cheapest priced
-model with a catalog ID. Use `--mode live` to measure a changed prompt or current model behavior.
-Inspect the selection and estimated cost first.
+Run `bun run eval --list` to see case IDs and model labels. Pass comma-separated IDs and labels
+to compare several runs. Each selected pair runs once. Pick an SDK with `--entry-point`. With no
+model label, fixed lookups run without a model and other cases use the cheapest priced model
+with a catalog ID.
+
+To measure a changed prompt or current model behavior, preview the cost with `--dry-run`
+before running live against staging.
 
 ```bash
 bun run eval --case migration-decision --model gpt-6.2-sol --mode live --dry-run
 ```
 
-`eval` prints the failed funnel step and check when the grader provides them. It exits nonzero
-if any requested evaluation fails, is blocked, or cannot replay. Find its traces and report
-under `results/eval/<batch>/`. See [Running a prompt change](docs/RUNBOOK.md#run-a-prompt-change).
+The progress log shows the first failed funnel step and check when the grader provides them.
+The command exits nonzero if any requested run fails or is blocked. The JSON summary points to the traces and report under `results/eval/<batch>/`.
+See [Run a prompt change](docs/RUNBOOK.md#run-a-prompt-change).
 
 ## Evaluation core and product matrix
 
-`src/core/` defines a case, runs its prompts with the model conversation and tools you supply,
-and grades the trace. You can run it with scripted adapters and save a single JSON recording
-for grader replay. It needs Effect and has no dependency on the product config, matrix, pinned
-SDK installers, host binaries, or committed bundles. See [Add a controlled
-evaluation](docs/AUTHORING.md#add-a-controlled-evaluation).
+`src/core/` runs a case with the model conversation, tools, guard, limits, and grader you supply.
+The loop dispatches the supplied tools without launching a coding-agent host. Scripted adapters
+run keyless. A single JSON trace lets you grade the same evidence again.
+The core only depends on Effect and its supplied adapters. See
+[Add a controlled evaluation](docs/AUTHORING.md#add-a-controlled-evaluation).
 
-The product matrix adds staging setup, SDK and host conditions, strict request replay,
-cost accounting, and release reports. `run` and `plan` operate on this matrix. Reserve host cells
-for checking published setup, plugin or skill discovery inside a coding agent, host permissions,
-and real CLI use.
+Both `eval` and the matrix use that loop for SDK cases. They add staging setup and strict
+request replay with indexed bundles. The product matrix also plans release coverage, runs CLI
+controls and opted-in hosts, and aggregates the funnel and cost per successful first task.
+See [Migration notes](docs/RUNBOOK.md#migration-notes) for existing scripts, cases, and bundles.
 
 ## Contents
 
@@ -62,10 +60,11 @@ and real CLI use.
 - [Where the rest of the documentation is](#where-the-rest-of-the-documentation-is)
 - [Layout](#layout)
 - [Configuration](#configuration)
+- [Migration notes](docs/RUNBOOK.md#migration-notes)
 - [Commands](#commands)
   - [Plan a run and see its cost](#plan-a-run-and-see-its-cost)
   - [Run cells](#run-cells)
-    - [Replay every committed bundle](#replay-every-committed-bundle)
+    - [Replay committed bundles](#replay-committed-bundles)
     - [When a run exits 1](#when-a-run-exits-1)
   - [Check the environment](#check-the-environment)
   - [Render a report again](#render-a-report-again)
@@ -76,7 +75,7 @@ and real CLI use.
 
 ## What the suite measures
 
-A **case** is one user request with the session it runs in and the grader that scores it. A
+A **case** defines the task, its user turns, the session, and the grader. A
 **cell** is one case on one surface with one model. A **row** is the result of one trial of
 one cell. Every planned cell produces exactly one row, including the cells that could not run.
 
@@ -115,7 +114,7 @@ isolate one step, such as a fixed lookup with no model, and never count as the h
 | Read                                             | For                                                                                                                                                                                                          |
 | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md)               | Modes, credentials, [security of host cells](docs/RUNBOOK.md#security-of-host-cells), reading a result, replay bundles and staleness, the graders, judge calibration, blocked reasons, and the CI workflows. |
-| [docs/AUTHORING.md](docs/AUTHORING.md)           | Adding a case, and adding a grader.                                                                                                                                                                          |
+| [docs/AUTHORING.md](docs/AUTHORING.md)           | Writing cases and graders and registering host descriptors.                                                                                                                                                                          |
 | [`../examples/README.md`](../examples/README.md) | The published-examples inventory: does every code snippet in the docs and the READMEs still compile and run. It is a separate package.                                                                       |
 
 ## Layout
@@ -158,12 +157,13 @@ the config. Don't repeat them anywhere else.
 | The model that judges answers                | `judge`                                                         |
 | An SDK release under test                    | `sdkEntryPoints`                                                |
 | A host CLI version or its conditions         | `hosts`                                                         |
+| A host installation method, invocation, permissions, or output parser | `src/hosts/descriptors.ts` |
 | The Composio CLI release hosts install       | `cli.releaseTag`                                                |
 | Spending and time limits                     | `budget`                                                        |
 | Which cases run on which surfaces and models | `matrix`                                                        |
 | How long a replay bundle stays valid         | `recording.maxAgeDays`                                          |
 
-The types and the meaning of each field are in `src/config-schema.ts`.
+The product configuration types are in `src/config-schema.ts`. See the [host descriptor guide](docs/AUTHORING.md#add-or-update-a-host-descriptor) for host protocol fields.
 
 Two limits in `budget` bound what a run can spend. `maxBatchCost` applies to one `run`
 command. Once the batch has spent that much, no further cell starts, and the remaining cells
@@ -283,14 +283,8 @@ This is an excerpt. The full summary also holds the batch ID, the mode, the path
 file and the report, the amount spent, and each row's turns, time, and cost. `problems` lists
 every reason the batch is not green.
 
-`--allow-host-cells` opts into starting the real host agent in any mode. A selected host cell
-appears as `host-cells-not-enabled` without this flag. Read
-[Security of host cells](docs/RUNBOOK.md#security-of-host-cells) before enabling them.
-
-```bash
-keyshroud run --only COMPOSIO_API_KEY,COMPOSIO_USER_API_KEY,ANTHROPIC_API_KEY -- \
-  bun run src/bin.ts run --mode live --surface host --allow-host-cells
-```
+Pass `--allow-host-cells` to opt into real host execution in any mode. Selected hosts show
+`host-cells-not-enabled` by default. See [Run a coding-agent host](docs/RUNBOOK.md#run-a-coding-agent-host).
 
 #### Replay committed bundles
 
@@ -305,7 +299,7 @@ bun run src/bin.ts run --mode replay
 bun run src/bin.ts run --mode replay --surface sdk
 ```
 
-A replay must use every recorded turn exactly once and reach the recorded verdict. A bundle that
+A replay must account for every recorded exchange and reproduce the verdict. A bundle that
 no longer matches the code or the config is `stale`, and a replay that disagrees with the
 recorded verdict is `failed`. See [Replay bundles](docs/RUNBOOK.md#replay-bundles).
 
@@ -318,15 +312,12 @@ problem in these cases.
   `failed` row does not count when its bundle records a failed live verdict and the replay
   failed on the same checks.
 - No row was executed. A batch in which every row is blocked proves nothing.
-- In replay mode, a row is `blocked` although `fixtures/index.json` lists a bundle for it.
+- An indexed replay row is blocked unexpectedly. Host and CLI opt-out and host recording-OS
+  mismatch are expected blocks.
+- A full-matrix replay is missing a required recording.
 
-Live and record runs need keys. See [Credentials](docs/RUNBOOK.md#credentials). This live run
-executes one fixed lookup with no model, so it costs nothing and needs only the project key.
-
-```bash
-keyshroud run --only COMPOSIO_API_KEY -- \
-  bun run src/bin.ts run --mode live --case seed-hn-8863 --entry-point typescript
-```
+Live and record runs need [staging credentials](docs/RUNBOOK.md#credentials). Select the fixed
+lookup with `eval` when you only want the model-free diagnostic.
 
 In live and record mode, `run` first runs a preflight scoped to the planned cells and writes
 it to `results/<batch>/preflight.json`. A failed check blocks only the cells it affects. Pass

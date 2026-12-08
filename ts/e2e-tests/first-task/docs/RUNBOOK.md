@@ -7,10 +7,12 @@ and the commands. Run every command on this page from `ts/e2e-tests/first-task`.
 ## Contents
 
 - [Run a prompt change](#run-a-prompt-change)
+- [Migration notes](#migration-notes)
 - [Modes: what is real in live, record, and replay](#modes-what-is-real-in-live-record-and-replay)
   - [What is verified in replay today](#what-is-verified-in-replay-today)
 - [Credentials](#credentials)
   - [Security of host cells](#security-of-host-cells)
+  - [Run a coding-agent host](#run-a-coding-agent-host)
     - [Host cells are opt-in in the live workflow](#host-cells-are-opt-in-in-the-live-workflow)
 - [Read a result: from a matrix cell to its evidence](#read-a-result-from-a-matrix-cell-to-its-evidence)
 - [Replay bundles](#replay-bundles)
@@ -27,9 +29,13 @@ and the commands. Run every command on this page from `ts/e2e-tests/first-task`.
 
 ## Run a prompt change
 
-Run `bun run eval --list` to find a case and model. The controlled loop uses TypeScript by default. Live runs call
-staging and may incur provider charges. Use the project key, the model provider's key, and
-the judge's key when the case uses a judge.
+Use the same case, model, and SDK before and after an edit. Find the available cases and
+models with `bun run eval --list`. The controlled loop uses TypeScript by default. Pass
+`--entry-point python-sync` or `--entry-point python-async` to evaluate Python.
+
+Live evaluations call staging and may incur provider charges. Pass the project key and the
+selected model's provider key. Cases that use the judge also need its provider key. The first
+model request is part of the case.
 
 ```bash
 bun run eval --case migration-decision --model haiku-5.5 --mode live --dry-run
@@ -37,20 +43,30 @@ keyshroud run --only COMPOSIO_API_KEY,ANTHROPIC_API_KEY -- \
   bun run eval --case migration-decision --model haiku-5.5 --mode live
 ```
 
-The live command reports the first failed funnel step and check when available. It writes the
-trace and verdict under `results/eval/`. Its first model request is part of the case, so an
-evaluation spends no extra call probing the model before the run. Use the same case and model before and after an edit.
-The default `eval` mode replays an existing SDK recording, using its recorded model and backend
-responses. Use live mode to measure a new prompt, model, or tool policy.
+Check the first failed funnel step and deciding check on stderr. The summary gives the block
+reason when setup prevented the run. Open the trace and verdict under `results/eval/` to see
+what evidence the grader used.
 
-The [standalone core](AUTHORING.md#add-a-controlled-evaluation) also supports single-trace
-recordings for re-running a grader on frozen evidence. A core replay reruns the grader with
-the supplied judge, if it uses one. Use `run --mode replay` for strict SDK, model, and backend
-request matching against the product bundles.
+A live run measures changes to the prompt, model, or tools. The default `eval` mode checks
+reproducibility using an indexed SDK bundle. For a standalone grader test, use
+`recordTrace` and `replayGrade` with a saved trace. See
+[Add a controlled evaluation](AUTHORING.md#add-a-controlled-evaluation).
 
-Existing bundles and case IDs require no migration. `run` and `plan` still select product
-matrix cells. Local scripts can switch to `eval` when they only need the TypeScript SDK.
-`preflight` now skips host checks unless you set `--allow-host-cells`.
+## Migration notes
+
+| If you have | What to do |
+| --- | --- |
+| An indexed product bundle | Keep its files and index entry. The format, row IDs, and replay checks are compatible with prior recordings. New recordings use the compact model fixture layout. |
+| An existing product case | Keep its registry and matrix rule. Retain the case ID to preserve row IDs. Use `eval` for a local SDK comparison. |
+| A new experiment without a product matrix rule | Use a standalone `EvaluationCase`, or register a `FirstTaskCase` in `ALL_CASES` and run `eval --mode live`. Add a matrix rule and replay recordings when the experiment becomes release coverage. |
+| A grader-only update | Bump `scorerRevision` and try offline `regrade`. Use the resulting `needsLiveRerun` list to identify rows that need a new recording. |
+| Changed user turns, session, model ID, or SDK or host version | Preview and refresh the affected product rows. Restore missing or edited files from Git when the recorded inputs still match. |
+| A script using `plan`, `run`, or `preflight --skip-hosts` | Keep the command. To examine a real host, pass `--allow-host-cells` explicitly. |
+| A harness import from `src/loop/agent-loop.ts` or `src/hosts/adapters.ts` | Use `src/core/agent-loop.ts` or `HOST_DESCRIPTORS` from `src/hosts/descriptors.ts`. The shared `turnCommand` reads the descriptor's invocation and permissions. |
+
+A core trace recording is a separate input to `replayGrade`. Leave it with the authored
+evaluation. The product fixture index lists validated SDK, CLI, and host bundles.
+See [Refresh a bundle](#refresh-a-bundle) and [After a grader change](#after-a-grader-change).
 
 ## Modes: what is real in live, record, and replay
 
@@ -71,10 +87,10 @@ The modes differ in three more ways.
 - In live mode, the suite sends a keyless request to the configured backend before it hands the
   project key to anything. A backend that does not answer as the configured origin blocks the
   cell.
-- In record mode, the SDK under test holds a placeholder key. Only the recorders hold the real
-  keys, so a recording cannot contain one.
-- In replay mode, the HTTP client refuses every host except the loopback interface. A replay
-  that needs a request the bundle does not hold fails. It never reaches a real service.
+- In SDK record mode, the SDK and model adapters receive placeholder keys. The recorders use
+  real keys upstream and scrub their outputs before those outputs enter a bundle.
+- In SDK replay mode, the backend, subject model, and judge use loopback endpoints. An unmatched
+  request fails. A cold cache may download the pinned SDK releases.
 
 `cli-direct` cells record and replay. In record mode, one recorder
 stands in for the backend and one for the dashboard, which `composio execute` goes through,
@@ -101,25 +117,19 @@ they execute.
 
 ### What is verified in replay today
 
-Host bundles are recorded on macOS (`recording.hostPlatform` is `darwin`), because a host cell's
-PATH tools differ by operating system. What that means for a committed bundle:
+The default local `bun test test/replay.test.ts` replays the indexed SDK bundles and checks
+the index. The Linux pull-request workflow also replays the product matrix. It leaves
+standalone rows blocked as `host-cells-not-enabled` or `cli-replay-not-enabled`.
 
-- 50 host bundles are committed under `fixtures/`: 17 for Claude Code, 26 for Codex and 7 for
-  Pi. Together they are 46.6 MB of the 90.9 MB the committed bundles hold, measured as the sum
-  of the files' own sizes.
-- On the Linux replay runner (`e2e.first-task.replay.yml`) every one of them is a `blocked` row
-  with the reason `replay-platform-mismatch`. They are not absent: a host cell that has a bundle
-  is blocked there on purpose, and only a host cell with no bundle at all is `no-recording`.
-- On macOS, `test/replay.test.ts` replays one bundle per host (the first CLI case by row ID),
-  and only on the OS host bundles are recorded on. That is 3 of the 50: one Claude Code, one
-  Codex, and one Pi bundle.
-- The other 47 host bundles are replayed by no automated job. The `host-bundles` job of the
-  replay workflow replays the same 3, on a schedule and on demand; see [CI
-  workflows](#ci-workflows).
-- `agy` (Antigravity CLI) has no bundle at all, so its host cells are `no-recording` everywhere.
+On the recording OS, opt into standalone test replays with `FIRST_TASK_REPLAY_HOSTS=1` and
+`FIRST_TASK_REPLAY_CLI=1`. The trusted macOS workflow uses both flags. It exercises the CLI
+controls and one bundle per host with a committed recording. The host replay CLI separately
+checks the recording OS and reports `replay-platform-mismatch` if it differs. See
+[CI workflows](#ci-workflows).
 
-The SDK and `cli-direct` bundles are the other case: there are 151 of them, `test/replay.test.ts`
-replays every one on any OS, and the replay job replays the whole matrix.
+The index currently lists 139 SDK bundles, 12 CLI control bundles, and 50 host bundles for
+Claude Code, Codex, and Pi. Antigravity CLI appears in the live matrix. Its rows yield
+`no-recording` when selected for replay with host execution enabled.
 
 ## Credentials
 
@@ -245,6 +255,30 @@ provider per host. Each host's cells also need `COMPOSIO_API_KEY` and the judge'
 Set the variable only after every one of those keys meets the rules above. To turn host cells
 off again, delete the variable.
 
+### Run a coding-agent host
+
+Use a host cell when published setup, plugin discovery, or actual CLI behavior decides the
+result. The host runs a shell with network access under the suite user. Read the credential
+and isolation requirements before starting the cell. See [Security of host cells](#security-of-host-cells).
+
+For example, select one Claude Code plugin case and preview its cost.
+
+```bash
+bun run src/bin.ts plan --case migration-decision --host claude --condition plugin --model haiku-5.5
+```
+
+With dedicated staging keys and a capped provider key, run the selected case.
+
+```bash
+keyshroud run --only COMPOSIO_API_KEY,COMPOSIO_USER_API_KEY,ANTHROPIC_API_KEY -- \
+  bun run src/bin.ts run --case migration-decision --host claude --condition plugin \
+    --model haiku-5.5 --mode live --allow-host-cells
+```
+
+For a keyless host replay, pass a committed row ID to `run --mode replay --row` and include
+`--allow-host-cells` on the recording OS. Host binaries and the CLI may install, and the
+agent's own shell or web tools can still use the network.
+
 ## Read a result: from a matrix cell to its evidence
 
 A batch directory holds everything about one run.
@@ -297,11 +331,11 @@ A replay reads only bundles that the index lists.
 | File                      | Contents                                                                                                                                                                                                                                                                                              |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `manifest.json`           | The row and case IDs, the case source hash, the model, the SDK, CLI, host, and plugin versions, a digest of the tool definitions, a digest of the judge prompts, the recording time, the batch and commit it came from, the live verdict, the number of recorded turns, and a checksum of every file. |
-| `llm/recording.json`      | The model's requests and responses. Absent for cases that run with no model.                                                                                                                                                                                                                          |
+| `llm/recording.json`      | Request match keys and the model's responses. Absent for cases that run with no model.                                                                                                                                                                                                                          |
 | `llm.wire.json`           | The wire capture of the provider's own response bodies, for the wires that cannot be rebuilt from `llm/recording.json` (Gemini). Checksummed in the manifest, and its absence makes a replay refuse the bundle. Present only when the model's wire needed it.                                         |
 | `judge.wire.json`         | The same capture for the judge's model, when its wire needed it.                                                                                                                                                                                                                                      |
 | `backend.cassette.json`   | Every request to the Composio backend with its response.                                                                                                                                                                                                                                              |
-| `dashboard.cassette.json` | Every request to the Composio dashboard with its response. Present only in `cli-direct` bundles.                                                                                                                                                                                                      |
+| `dashboard.cassette.json` | Every request to the Composio dashboard with its response. Present in CLI control bundles and required in current host bundles.                                                                                                                                                                                                      |
 | `judge/recording.json`    | The judge's requests and responses. Absent when no check uses the judge.                                                                                                                                                                                                                              |
 | `trace.json`              | The trace of the live run.                                                                                                                                                                                                                                                                            |
 | `verdict.json`            | The verdict of the live run. A replay must reproduce it.                                                                                                                                                                                                                                              |
@@ -588,15 +622,14 @@ binary, version check, checksum, or plugin setup gives a `failed` row at the fun
 step, with the first failed operation `setup:<step>`. Network failures during setup stay
 `blocked`.
 
-Blocked rows stay in the report so that the planned total always equals the sum of the
-statuses. They do not fail `run`, with the two exceptions in
-[When a run exits 1](../README.md#when-a-run-exits-1).
+Blocked rows stay in the report. See [When a run exits 1](../README.md#when-a-run-exits-1) for
+the matrix gate and [Evaluate selected cases](../README.md#evaluate-selected-cases) for local runs.
 
 ## CI workflows
 
 | Workflow                                      | Runs                                                                                                                             | Real dependencies                                            |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `.github/workflows/e2e.first-task.replay.yml` | On pull requests and pushes to `next` that touch the suite, the core SDK, the Python SDK or its lockfile, or published examples. | None. It references no secret.                               |
+| `.github/workflows/e2e.first-task.replay.yml` | On pull requests and pushes to `next` that touch the suite, the core SDK, the Python SDK or its lockfile, or published examples. | Keyless. Cold caches may download pinned artifacts.                               |
 | `.github/workflows/e2e.first-task.live.yml`   | Weekly, and on manual dispatch.                                                                                                  | Models, staging, the judge, and hosts when they are enabled. |
 
 The replay workflow runs the typecheck, a scan of the committed reports, `bun test`,
@@ -606,20 +639,14 @@ replay fails on the same checks. The matrix still shows the row as `failed`.
 
 Two things about that job are worth knowing. `bun test` scans every committed bundle and
 cassette with `test/scan-committed.test.ts`, so a pull request that adds or edits one is scanned
-before review; the committed reports are scanned by the step before it. And every host bundle
-is a `blocked` row there, because the job runs on Linux: see [What is verified in replay
-today](#what-is-verified-in-replay-today).
+before review. The workflow scans committed reports in the preceding step. The Linux replay
+job leaves standalone execution disabled. See [What is verified in replay today](#what-is-verified-in-replay-today).
 
-The replay workflow also has a `host-bundles` job that runs on `macos-latest` and replays one
-committed host bundle per host (`bun test test/replay.test.ts -t '__host-'`), keyless, with no
-matrix run. It runs on a weekly schedule and on manual dispatch, never on a pull request or a
-push: one committed Claude Code bundle fails its own replay today, and a red check on every pull
-request would be noise reviewers already know about. The failure is real and worth fixing: the
-bundle is `cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1`, it recorded a passing
-live verdict, and its replay makes one more `GET /api/v3.1/toolkits?limit=50` than the cassette
-holds, so the row fails as an unmatched exchange and its turn fails on `met-the-error`. Record
-that row again ([Refresh a bundle](#refresh-a-bundle)) and the job can become a pull-request
-check.
+The trusted `host-bundles` job uses `macos-latest` on schedule and manual dispatch. It opts
+into the CLI controls and one bundle per recorded host in `test/replay.test.ts`. The documented
+Claude Code replay gap is `cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1`.
+Its replay requested an extra toolkit-list exchange, and the cassette had no answer. See
+[Refresh a bundle](#refresh-a-bundle).
 
 The live workflow runs in the `staging` environment. Its `plan` job prints the cost estimate
 before any paid job starts. The SDK cells run as one batch. The host cells and the

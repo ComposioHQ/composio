@@ -16,59 +16,69 @@ package: see [`ts/e2e-tests/examples`](../../examples/README.md).
 
 ## Add a controlled evaluation
 
-1. Define an `EvaluationCase` with an ID, one or more user turns, a tool guard, and a grader.
-   Grade the visible trace. For a routing check, require the expected tool call and the
-   result needed to support the answer.
-2. Pass the case and a `ModelConversation` and `JourneySession` to `evaluate`. Supply the tools
-   and limits explicitly. Use a scripted model and tools for a keyless test, or pass an open
-   SDK session and a provider adapter. The loop dispatches only listed tools and applies your
-   guard before dispatch.
-3. Use `recordTrace` with a redactor to capture frozen evidence. Serialize the result as JSON.
-   Use `decodeRecording` and `replayGrade` to grade it again. Inspect the redacted trace before
-   sharing it. A grader that uses a judge needs a scripted judge for offline replay.
+Use the core when a case can be judged from the conversation and tool results. A routing
+check can require an expected tool call, a successful result, and an answer grounded in that
+result. Use scripted adapters for repeatable checks of guard and grader behavior. Use live
+`eval` to measure how current models respond to changes.
 
-The complete example uses just Effect and `src/core/`. Run it with
-`bun test test/core-evaluation.test.ts`. See [the example case](../test/core-evaluation.test.ts).
+1. Define an `EvaluationCase` with an ID, user turns, a tool guard, and a grader. The verdict
+   shape belongs to the case. For example, a routing grader can return the expected and
+   actual tool names along with its verdict.
+2. Call `evaluate(case, runtime)` from `src/core/evaluate.ts`. The runtime supplies the
+   `ModelConversation`, `JourneySession`, limits, and cost function. An SDK session can supply
+   the tools directly. The loop calls only listed tools and applies the guard before dispatch.
+3. Inspect the returned `trace` and `verdict`. A grader error stays in the verdict `Result`,
+   so you can still inspect the trace.
+4. Pass the trace and a redactor to `recordTrace`. Serialize the returned recording to JSON.
+   Use `decodeRecording` and `replayGrade` to grade that evidence again. Inspect the redacted
+   trace before sharing it. Supply a scripted judge if the grader needs one for offline replay.
 
-For staging comparisons, add your case to `ALL_CASES` as a `FirstTaskCase` and use
-`bun run eval --case <id> --model <label> --mode live`. Use this path for early prompt and
-skill experiments that benefit from live feedback and can do without permanent recordings.
-Add a product matrix rule when the case belongs in release reporting.
+The runnable example uses a scripted model, a `get_status` tool, and a grader that requires
+both the call and the grounded answer. The test then replays the redacted evidence.
+See [Standalone evaluation example](../test/core-evaluation.test.ts).
+
+```bash
+bun test test/core-evaluation.test.ts
+```
+
+### Run a new case against staging
+
+Define a `FirstTaskCase` in `src/cases/` and register it in `ALL_CASES` in
+`src/cases/index.ts`. Alongside the prompts, guard, and grader, set the session's toolkit
+restriction and search setting. Set the title, split, findings, `scorerRevision`, and rubrics.
+Use empty findings and rubric arrays when the case has none.
+
+Use toolkits that require no connected account. Keep the prompt in the user's language and
+the tool policy read-only. The case appears in `bun run eval --list` as soon as you register it.
+Use `eval --mode live --dry-run` to preview its cost before a live run.
+See [Run a prompt change](RUNBOOK.md#run-a-prompt-change).
+
+Keep exploratory cases in the eval registry while you tune prompts or skills. When you need
+repeatable offline grading, save a redacted trace. Add a product matrix rule when the case
+belongs in release reporting.
 
 ## Add a product case
 
-1. Define a `FirstTaskCase` in `src/cases/`. Give it an `id`, a `title`, a `split`, the
-   `findings` it relates to, the `userTurns`, the `session` with its toolkits and whether
-   search is on, a `scorerRevision`, the `guard`, the `grade` function, and its `rubrics`.
-   Write the request the way a user would. Don't name a tool, an ID, or the expected answer.
-2. Add the case to `ALL_CASES` in `src/cases/index.ts`. A case that only hosts run goes in
-   `HOST_ONLY_CASES` in `src/cases/first-run.ts`.
-3. Write the grader in `src/graders/`. Add a known-good trace and planted faults to
-   `test/grader-mutation.test.ts`.
-4. If the grader needs the judge, add a rubric to `src/judge/rubrics.ts`, map its labels in
-   `src/judge/decisions.ts`, add labelled answers to the calibration set, and run the
-   calibration.
-5. Name the case in exactly one rule of `matrix` in `first-task.config.ts`. The planner reports
-   a case that no rule names and does not plan it.
-6. Run the keyless tests, then check the plan and its cost.
+1. Start with a registered `FirstTaskCase`. If the case depends on a real host, register it
+   in `HOST_ONLY_CASES` in `src/cases/first-run.ts`.
+2. Write the grader in `src/graders/` and add a known-good trace and planted faults to
+   `test/grader-mutation.test.ts`. Follow [Add a grader](#add-a-grader) for judge cases.
+3. Add a rule to `matrix` in `first-task.config.ts`. A case can also have a model-free rule
+   for its fixed lookup. Each rule must produce distinct row IDs.
+4. Check the grader, registry, and plan.
 
    ```bash
-   bun test
+   bun test test/grader-mutation.test.ts test/cases-registry.test.ts test/plan-matrix.test.ts
    bun run src/bin.ts plan --case <id>
    ```
 
-7. Run the case live on one cheap model. Read the trace before you trust the verdict.
-8. Record the cells you want replayed in pull requests, and commit the bundles.
+5. Run a narrow live selection. Read the trace before you trust the verdict.
+6. Record the required replay rows and commit their bundles. See
+   [Refresh a bundle](RUNBOOK.md#refresh-a-bundle).
 
-The cases use toolkits that need no authentication, so a new project can run them with no
-connected account. Keep new cases read-only.
-
-When you change a request, a session, or what a grader requires, raise the case's
-`scorerRevision`. The source hash changes, and the old bundles become stale instead of
-replaying against a grader they were not recorded for. After a grader-only change, `regrade`
-brings the bundles up to date without a new recording. See
-[After a grader change](RUNBOOK.md#after-a-grader-change). A changed request or session needs a
-new recording.
+Raise `scorerRevision` when the grader changes. Offline `regrade` can update the verdict
+when the recorded traffic still answers the same requests. A changed user prompt or
+session needs a new recording. See [Migration notes](RUNBOOK.md#migration-notes).
 
 ## Add a grader
 
@@ -127,10 +137,12 @@ what the agent can do with its shell and credentials. See [Security of host cell
    events. Set the model-call and timing fields to match what the host actually reports.
    Add a `prepare`, `modelProbe`, or plugin hook when the protocol needs it. Hosts that take
    the configured model ID directly can use the default preparation.
-4. For a new host ID, add it to `HostId` and the `Surface` schema. Register its binary,
-   version, model labels, and plugin conditions in `first-task.config.ts`. Register its
-   clean-home paths in `src/hosts/environment.ts` and its inventory reader in
-   `src/hosts/inventory.ts`. Add stream and invocation examples to the keyless tests.
+4. For a new host ID, add it to `HostId` in `src/config-schema.ts` and the `Surface` schema
+   in `src/domain.ts`. Register its pinned binary, model labels, credential name, and plugin
+   conditions in `first-task.config.ts`. Register its clean-home paths in
+   `src/hosts/environment.ts` and its inventory reader in `src/hosts/inventory.ts`.
+5. Add representative stream and command examples to the keyless tests. Cover both prompt
+   transport and session resume. Confirm help probes match the unattended flags.
 
 ```bash
 bun run typecheck
@@ -138,9 +150,11 @@ bun test test/hosts-invocation.test.ts test/hosts-streams.test.ts test/host-reco
 bun run src/bin.ts plan --surface host
 ```
 
-The invocation tests cover the first request and resume for all four hosts. For real-host
-verification, select the host and pass `--allow-host-cells`. A committed host recording still
-requires the OS on which it was recorded. See [Host replay coverage](RUNBOOK.md#what-is-verified-in-replay-today).
+Check that the plan contains the expected host and plugin conditions. When you change an
+existing host's command or parser, replay one of its bundles on the recording OS. Refresh
+only the affected rows when the replay no longer matches. See
+[Run a coding-agent host](RUNBOOK.md#run-a-coding-agent-host) and
+[Host replay coverage](RUNBOOK.md#what-is-verified-in-replay-today).
 
 ## The inventory of published examples
 
