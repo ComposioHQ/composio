@@ -27,8 +27,8 @@ describe('release-only diff validation', () => {
         {
           name: '@composio/python-sdk',
           oldVersion: '0.35.1',
-          newVersion: '1.0.0',
-          type: 'major' as const,
+          newVersion: '0.36.0',
+          type: 'minor' as const,
           language: 'python' as const,
           changesets: [],
         },
@@ -50,12 +50,12 @@ describe('release-only diff validation', () => {
       ']',
     ].join('\n');
     const bump = (contents: string) =>
-      contents.replace('"0.35.1"', '"1.0.0"').replace('>=0.35.1,<1', '>=1.0.0,<2');
+      contents.replace('"0.35.1"', '"0.36.0"').replace('>=0.35.1,<1', '>=0.36.0,<1');
     const files = [
       {
         path: 'python/package.json',
         before: '{"name":"@composio/python-sdk","version":"0.35.1"}',
-        after: '{"name":"@composio/python-sdk","version":"1.0.0"}',
+        after: '{"name":"@composio/python-sdk","version":"0.36.0"}',
       },
       { path: 'python/providers/example/pyproject.toml', before: project, after: bump(project) },
       { path: 'python/providers/example/setup.py', before: setup, after: bump(setup) },
@@ -65,7 +65,11 @@ describe('release-only diff validation', () => {
       validate(
         [
           ...files,
-          { path: 'uv.lock', before: lock, after: bump(lock).replace('>=0.35.1,<1', '>=1.0.0,<2') },
+          {
+            path: 'uv.lock',
+            before: lock,
+            after: bump(lock).replace('>=0.35.1,<1', '>=0.36.0,<1'),
+          },
         ],
         plan,
         []
