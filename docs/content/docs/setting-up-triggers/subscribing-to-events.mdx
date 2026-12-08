@@ -329,7 +329,7 @@ This is the V3 payload, the default for new organizations. See [webhook payload 
 
 ## Delivery and retries
 
-A delivery succeeds only when your endpoint responds with `200` or `201` within 3 seconds. Composio treats anything else as a failed attempt: another status code (including `202`, `204`, `429`, and `5xx`), a timeout, or a connection error.
+A delivery succeeds when your endpoint responds with any `2xx` status within 3 seconds. Composio treats anything else as a failed attempt: a non-`2xx` status (including `429` and `5xx`), a timeout, or a connection error.
 
 Composio retries a failed delivery up to 3 times with exponential backoff, so an event gets at most 4 attempts:
 
