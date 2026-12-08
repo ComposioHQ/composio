@@ -819,6 +819,27 @@ Local tools work automatically with Composio's meta tools:
 Local tools are not supported in the sandbox.
 </Callout>
 
+## Execution modifiers
+
+Pass `beforeExecute` and `afterExecute` to `session.tools()` in TypeScript. In Python,
+pass `before_execute` and `after_execute` in `modifiers`. The before modifier runs once
+per provider call and receives the full arguments. The after modifier runs once when the
+call returns a result, before the agent sees it.
+
+- A direct call to a preloaded local tool reports its registered slug and toolkit. A
+  standalone local tool reports the toolkit as `custom`.
+- A `COMPOSIO_MULTI_EXECUTE_TOOL` call reports the whole batch and its merged response.
+
+In a mixed batch, the SDK processes the remote part first. If the backend asks for
+approval or other input, the provider receives the request before any local handler
+starts. The continuation state belongs to the remote part of the batch.
+[Direct session execution methods](/docs/sessions/executing-tools#handling-requests-for-user-input)
+carry that state for backend execution. If a local handler asks for input through
+`ctx.execute()` or `ctx.proxyExecute()`, the remote part may already have finished.
+
+These modifiers run in your application. [Session hooks](/docs/hooks) apply to configured
+toolkit operations on the backend.
+
 ## Context object (`ctx`)
 
 Every local tool's `execute` function receives `(input, ctx)`. Use `ctx` to access the current user, make authenticated API requests, or call other Composio tools.

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import fc from 'fast-check';
 import { dereferenceJsonSchema } from '@composio/core/utils/json-schema';
 import { printTypeFromJsonSchema } from 'src/generation/typescript/json-schema-type';

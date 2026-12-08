@@ -1,6 +1,6 @@
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Clock, Effect, Fiber, FileSystem, Layer, Option, Path, PlatformError } from 'effect';
 import { TestClock } from 'effect/testing';
 import { AtomicReplaceError, atomicReplaceFile } from 'src/utils/atomic-replace';

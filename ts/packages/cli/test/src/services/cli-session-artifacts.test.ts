@@ -1,5 +1,6 @@
-import { describe, expect, layer } from '@effect/vitest';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { stubEnv } from 'test/__utils__/test-state';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
+import { beforeEach } from 'bun:test';
 import { ConfigProvider, Effect, Option } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
@@ -14,7 +15,7 @@ import { ComposioCliUserConfig } from 'src/services/cli-user-config';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { TestLive } from 'test/__utils__';
 
-// Backed by the live `process.env` record so `vi.stubEnv` calls made inside a test are
+// Backed by the live `process.env` record so environment changes made inside a test are
 // observed by later config reads; `ConfigProvider.fromEnv()` would snapshot the environment.
 const environmentTestConfigProvider = ConfigProvider.fromEnvRecord(process.env);
 
@@ -24,12 +25,8 @@ const cacheEnabledTestConfigProvider = ConfigProvider.fromEnvRecord({
 
 describe('CLI session artifacts', () => {
   beforeEach(() => {
-    vi.stubEnv('COMPOSIO_SESSION_DIR', undefined);
-    vi.stubEnv('COMPOSIO_CACHE_DIR', undefined);
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
+    stubEnv('COMPOSIO_SESSION_DIR', undefined);
+    stubEnv('COMPOSIO_CACHE_DIR', undefined);
   });
 
   layer(TestLive({ baseConfigProvider: environmentTestConfigProvider }))(it => {
@@ -49,14 +46,14 @@ describe('CLI session artifacts', () => {
         );
 
         yield* config.update({ artifactDirectory: Option.some(configuredRoot) });
-        vi.stubEnv('COMPOSIO_SESSION_DIR', sessionRoot);
-        vi.stubEnv('COMPOSIO_CACHE_DIR', cacheRoot);
+        stubEnv('COMPOSIO_SESSION_DIR', sessionRoot);
+        stubEnv('COMPOSIO_CACHE_DIR', cacheRoot);
         expect(yield* root).toBe(sessionRoot);
 
-        vi.stubEnv('COMPOSIO_SESSION_DIR', ' ');
+        stubEnv('COMPOSIO_SESSION_DIR', ' ');
         expect(yield* root).toBe(cacheRoot);
 
-        vi.stubEnv('COMPOSIO_CACHE_DIR', ' ');
+        stubEnv('COMPOSIO_CACHE_DIR', ' ');
         expect(yield* root).toBe(configuredRoot);
 
         yield* config.update({ artifactDirectory: Option.none() });
@@ -102,7 +99,7 @@ describe('CLI session artifacts', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const artifactsRoot = tempy.temporaryDirectory();
-        vi.stubEnv('COMPOSIO_SESSION_DIR', artifactsRoot);
+        stubEnv('COMPOSIO_SESSION_DIR', artifactsRoot);
 
         const filePath = yield* storeCliSessionArtifact({
           contents: '{}',
@@ -126,7 +123,7 @@ describe('CLI session artifacts', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
         const artifactsRoot = tempy.temporaryDirectory();
-        vi.stubEnv('COMPOSIO_SESSION_DIR', artifactsRoot);
+        stubEnv('COMPOSIO_SESSION_DIR', artifactsRoot);
 
         const filePath = yield* storeCliSessionArtifact({
           contents: '{"session":true}',
@@ -144,7 +141,7 @@ describe('CLI session artifacts', () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const artifactsRoot = tempy.temporaryDirectory();
-        vi.stubEnv('COMPOSIO_SESSION_DIR', artifactsRoot);
+        stubEnv('COMPOSIO_SESSION_DIR', artifactsRoot);
 
         yield* appendCliSessionHistory({ entry: { sequence: 1 }, ...sessionScope });
         yield* appendCliSessionHistory({ entry: { sequence: 2 }, ...sessionScope });
@@ -166,7 +163,7 @@ describe('CLI session artifacts', () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const rootFile = yield* fs.makeTempFileScoped();
-        vi.stubEnv('COMPOSIO_SESSION_DIR', rootFile);
+        stubEnv('COMPOSIO_SESSION_DIR', rootFile);
 
         yield* appendCliSessionHistory({ entry: { sequence: 1 }, ...sessionScope });
 

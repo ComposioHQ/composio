@@ -1,4 +1,4 @@
-import { describe, expect, it, layer } from '@effect/vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { Cause, ConfigProvider, Effect, Exit, FileSystem, Path } from 'effect';
 import { buildRootCommand } from 'src/commands';
 import { CommandInputError } from 'src/commands/errors';

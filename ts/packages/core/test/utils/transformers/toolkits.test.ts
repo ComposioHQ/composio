@@ -171,6 +171,22 @@ describe('transformToolkitRetrieveResponse', () => {
     expect(details?.requiredScopes).toEqual(['offline_access']);
   });
 
+  it.each([{ allScopes: null }, { allScopes: [] }, { allScopes: ['read', 'write'] }])(
+    'preserves the scope catalog $allScopes',
+    ({ allScopes }) => {
+      const toolkit = {
+        ...rawToolkit,
+        auth_config_details: rawToolkit.auth_config_details?.map(detail => ({
+          ...detail,
+          all_scopes: allScopes,
+        })),
+      };
+      expect(transformToolkitRetrieveResponse(toolkit).authConfigDetails?.[0].allScopes).toEqual(
+        allScopes
+      );
+    }
+  );
+
   it('maps connection revocation support and preserves an omitted value', () => {
     expect(
       transformToolkitRetrieveResponse(rawToolkit).authConfigDetails?.[0]
@@ -278,6 +294,7 @@ describe('transformToolkitRetrieveResponse', () => {
       .authConfigDetails?.[0];
     expect(details).not.toHaveProperty('authHintUrl');
     expect(details).not.toHaveProperty('requiredScopes');
+    expect(details).not.toHaveProperty('allScopes');
   });
 
   /**

@@ -1,23 +1,17 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
-import { afterEach, vi } from 'vitest';
 import { writeStoredAgentIdentity } from 'src/services/agents';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 import { agentsJsonResponse, makeAgentIdentity } from 'test/__utils__/models/agent';
 import { exitCodeOf } from 'test/__utils__/exit-code';
 
 describe('CLI: composio agent whoami', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   layer(TestLive())(it => {
     it.effect('[Given] a stored agent identity [Then] prints its summary as JSON', () =>
       Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
-        vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-          agentsJsonResponse(makeAgentIdentity())
-        );
+        spyOnFetch().mockImplementation(async () => agentsJsonResponse(makeAgentIdentity()));
 
         yield* cli(['agent', 'whoami']);
 

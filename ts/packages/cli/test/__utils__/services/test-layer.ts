@@ -966,12 +966,6 @@ export const TestLayer = (input?: TestLiveInput) =>
     )
   );
 
-// Run @effect/vitest suite with TestLive layer
-export const runEffect =
-  (input?: TestLiveInput) =>
-  <E, A>(self: Effect.Effect<A, E, CliCommand.Environment>): Promise<A> =>
-    Effect.provide(self, TestLayer(input)).pipe(Effect.scoped, Effect.runPromise);
-
 function setupFixtureFolder({ fixture, tempDir }: { fixture?: string; tempDir: string }) {
   return Effect.gen(function* () {
     if (fixture === undefined) {

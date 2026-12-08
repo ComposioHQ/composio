@@ -1,4 +1,4 @@
 interface:
   display_name: "Composio CLI"
-  short_description: "Execute-first help for the Composio CLI"
-  default_prompt: "Use $composio-cli to find the right Composio CLI command and run it safely."
+  short_description: "Work with your apps and live web data"
+  default_prompt: "Use $composio-cli to summarize my unread email and link to the messages."

@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest';
-import { vi } from 'vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { mock } from 'bun:test';
+import { beforeEach, describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { ConfigProvider, Deferred, Effect, Exit, Fiber, Layer } from 'effect';
@@ -7,25 +8,9 @@ import { TestClock } from 'effect/testing';
 import * as tempy from 'tempy';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { TriggerRealtimeSubscriptionError, TriggersRealtime } from 'src/services/triggers-realtime';
+import { mockKeyringWithoutCredentials } from 'test/__utils__/module-mocks';
 
-// Exercise real user-context/config resolution without opening the OS credential store.
-vi.mock('@composio/cli-keyring/effect', async importOriginal => {
-  const actual = await importOriginal<typeof import('@composio/cli-keyring/effect')>();
-  const { Effect, Layer } = await import('effect');
-  const { KeyringError } = await import('@composio/cli-keyring');
-  return {
-    ...actual,
-    KeyringLiveWithBackend: () =>
-      Layer.succeed(actual.KeyringService, {
-        getPassword: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        getSecret: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        setPassword: () => Effect.die(new Error('Unexpected credential write')),
-        setSecret: () => Effect.die(new Error('Unexpected credential write')),
-        deleteCredential: () => Effect.die(new Error('Unexpected credential deletion')),
-        isAvailable: Effect.succeed(true),
-      }),
-  };
-});
+await mockKeyringWithoutCredentials();
 
 type ChannelAuthorizer = (
   params: { readonly channelName: string; readonly socketId: string },
@@ -40,7 +25,7 @@ interface ConstructedPusher {
 
 // The realtime client, replaced by one that records how it was built and lets a test emit the
 // channel's events. Each `listenInProject` builds one client, so `reset` starts a fresh record.
-const pusher = vi.hoisted(() => {
+const pusher = (() => {
   const state = {
     constructed: undefined as unknown as Promise<ConstructedPusher>,
     announce: (_value: ConstructedPusher) => undefined as void,
@@ -55,9 +40,9 @@ const pusher = vi.hoisted(() => {
   };
   state.reset();
   return state;
-});
+})();
 
-vi.mock('pusher-js', () => {
+await mock.module('pusher-js', () => {
   class FakePusher {
     constructor(
       key: string,
@@ -119,16 +104,12 @@ describe('TriggersRealtime.listenInProject', () => {
     pusher.reset();
   });
 
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   // Ctrl-C while the socket connects or the channel is authorized must still cancel the listener,
   // so the cooperative stop is registered only once Pusher confirms the subscription.
   it.live(
     '[Given] a pending subscription [Then] onSubscribed waits for Pusher to confirm it',
     () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+      spyOnFetch().mockImplementation(async input =>
         Response.json(realtimeResponses[new URL(new Request(input).url).pathname])
       );
 
@@ -159,7 +140,7 @@ describe('TriggersRealtime.listenInProject', () => {
   it.live(
     '[Given] Pusher resubscribes after a reconnect [Then] the listener keeps handling events',
     () => {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+      spyOnFetch().mockImplementation(async input =>
         Response.json(realtimeResponses[new URL(new Request(input).url).pathname])
       );
 
@@ -195,7 +176,7 @@ describe('TriggersRealtime.listenInProject', () => {
   );
 
   it.live('[Given] Pusher rejects the subscription [Then] the listener fails', () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+    spyOnFetch().mockImplementation(async input =>
       Response.json(realtimeResponses[new URL(new Request(input).url).pathname])
     );
 
@@ -224,7 +205,7 @@ describe('TriggersRealtime.listenInProject', () => {
   });
 
   it.effect('sweeps expired chunks while no events arrive', () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async input =>
+    spyOnFetch().mockImplementation(async input =>
       Response.json(realtimeResponses[new URL(new Request(input).url).pathname])
     );
 
@@ -272,7 +253,7 @@ describe('TriggersRealtime.listenInProject', () => {
       // `channel_data` only belongs to presence channels.
       '/api/v3.1/cli/realtime/auth': { auth: 'pk_test:signature', channel_data: '{"user_id":"1"}' },
     };
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    spyOnFetch().mockImplementation(async (input, init) => {
       const request = new Request(input, init);
       const path = new URL(request.url).pathname;
       const text = await request.text();

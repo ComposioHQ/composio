@@ -19,6 +19,7 @@ on:
       - 'test/json-schema-*.ts'
       - 'tsconfig.json-schema.json'
       - 'test/fixtures/mime/**'
+      - 'python/tests/fixtures/session-execution/**'
       - 'turbo.jsonc'
   pull_request:
     branches: [master, next, main]
@@ -38,6 +39,7 @@ on:
       - 'test/json-schema-*.ts'
       - 'tsconfig.json-schema.json'
       - 'test/fixtures/mime/**'
+      - 'python/tests/fixtures/session-execution/**'
       - 'turbo.jsonc'
 
 concurrency:
@@ -111,6 +113,6 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Package-scoped turbo invocation so the CLI's dependency builds
-      # (test dependsOn ^build) still run before its vitest suite.
+      # (test dependsOn ^build) still run before its Bun test suite.
       - name: Run CLI Tests
         run: pnpm exec turbo run test --filter=@composio/cli

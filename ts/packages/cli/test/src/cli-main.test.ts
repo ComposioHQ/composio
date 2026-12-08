@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Schema } from 'effect';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import * as tempy from 'tempy';
 import { withHttpServer } from 'test/__utils__/http-server';
 
@@ -97,7 +97,7 @@ describe('CLI backend of a stored login', () => {
     expect(run(['version']).stderr).not.toContain('sends your stored API key');
     // `--version` runs no command, so no invocation hook.
     expect(run(['--version'], mismatched).stderr).not.toContain('sends your stored API key');
-  });
+  }, 15_000); // Three cold CLI starts share the test's budget in parallel CI.
 
   it('sends requests to the stored backend and explains a rejected key', async () => {
     const requests: Array<{ url?: string; key?: string | string[] }> = [];

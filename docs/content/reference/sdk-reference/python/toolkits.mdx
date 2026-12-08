@@ -239,7 +239,7 @@ def list_categories()
 
 ### authorize()
 
-Authorize a user to a toolkit  If auth config is not found, it will be created using composio managed auth.
+Authorize a user to a toolkit  If auth config is not found, it will be created using composio managed auth. For Composio-managed OAuth, send the user to the returned Connect Link.
 
 ```python signature
 def authorize(*, user_id: str, toolkit: str)
@@ -298,4 +298,4 @@ def get_auth_config_creation_fields(toolkit: str, auth_scheme: AuthSchemeL, requ
 
 ---
 
-[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/toolkits.py#L33)
+[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/toolkits.py#L46)

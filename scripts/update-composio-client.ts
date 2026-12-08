@@ -12,7 +12,7 @@ export const paths = [
   'python/setup.py',
   'uv.lock',
   '.changeset/composio-client-update.md',
-  'ts/packages/cli/CHANGELOG.md',
+  '.changeset/cli-composio-client-update.md',
 ] as const;
 
 // The pattern admits only X.Y.Z; semver round-trips it, so whitespace and
@@ -117,27 +117,40 @@ export function catalogVersion(content: string) {
   return onePin(content, catalogPattern, 'catalog');
 }
 
-export function planUpdates(
-  files: Record<string, string>,
-  targetInput: string,
-  existingCandidate?: string
-) {
-  const target = decode(stableVersion)(targetInput);
-  const current = [
+const pinPaths = ['pnpm-workspace.yaml', 'python/pyproject.toml', 'python/setup.py'] as const;
+function clientPins(files: Record<string, string>) {
+  return [
     catalogVersion(required(files, 'pnpm-workspace.yaml')),
     onePin(required(files, 'python/pyproject.toml'), pythonPattern, 'Python pyproject'),
     onePin(required(files, 'python/setup.py'), pythonPattern, 'Python setup'),
   ];
+}
+
+export function planUpdates(
+  files: Record<string, string>,
+  targetInput: string,
+  existingCandidate?: string,
+  openPrFiles?: Record<string, string>
+) {
+  const target = decode(stableVersion)(targetInput);
+  const current = clientPins(files);
+  const pending = openPrFiles ? clientPins(openPrFiles) : [];
   if (current[1] !== current[2])
     throw new Error('Python client pins disagree; reconcile metadata first');
   if (
-    [...current, ...(existingCandidate ? [decode(stableVersion)(existingCandidate)] : [])].some(
-      version => compare(version, target) > 0
-    )
+    [
+      ...current,
+      ...pending,
+      ...(existingCandidate ? [decode(stableVersion)(existingCandidate)] : []),
+    ].some(version => compare(version, target) > 0)
   ) {
     throw new Error(`Refusing to downgrade a current or pending client pin to ${target}`);
   }
   const changed: Record<string, string> = {};
+  // A repeat dispatch or schedule must preserve commits on the open PR.
+  if (openPrFiles && pending.every(version => version === target)) {
+    return { changed, typescript: false, python: false };
+  }
   const releases: string[] = [];
   if (current[0] !== target) {
     changed['pnpm-workspace.yaml'] = required(files, 'pnpm-workspace.yaml').replace(
@@ -145,20 +158,10 @@ export function planUpdates(
       `$1${target}$3`
     );
     releases.push("'@composio/core': patch");
-    const changelog = required(files, 'ts/packages/cli/CHANGELOG.md');
-    const header = '# @composio/cli\n\n## Unreleased\n';
-    const marker = '### Patch Changes\n';
-    if (!changelog.startsWith(header)) {
-      throw new Error('CLI changelog is missing its Unreleased section');
-    }
-    const nextRelease = changelog.indexOf('\n## ', header.length);
-    const end = nextRelease === -1 ? changelog.length : nextRelease;
-    const unreleased = changelog.slice(header.length, end);
-    const note = `- Update @composio/client to ${target} to include the latest API changes.\n`;
-    const updated = unreleased.includes(marker)
-      ? unreleased.replace(marker, `${marker}\n${note}`)
-      : `\n${marker}\n${note}${unreleased}`;
-    changed['ts/packages/cli/CHANGELOG.md'] = `${header}${updated}${changelog.slice(end)}`;
+    // The CLI ships the shared catalog's client too. Its note is a separate changeset because SDK
+    // releases leave CLI notes pending; a newer client update replaces an unreleased one.
+    changed['.changeset/cli-composio-client-update.md'] =
+      `---\n'@composio/cli': patch\n---\n\nUpdate @composio/client to ${target} to include the latest API changes.\n`;
   }
   if (current[1] !== target) {
     releases.push("'@composio/python-sdk': patch");
@@ -348,6 +351,7 @@ export const prepare = (
   options: {
     eventName: string;
     event: unknown;
+    openPrHead?: string;
     registry?: (url: string) => Effect.Effect<unknown, ClientUpdateError>;
     runCommand?: (
       args: string[],
@@ -393,12 +397,7 @@ export const prepare = (
     yield* checked(() => verifyReleases(version, npmExact, pypiExact));
     const files = Object.fromEntries(
       yield* Effect.all(
-        [
-          'pnpm-workspace.yaml',
-          'python/pyproject.toml',
-          'python/setup.py',
-          'ts/packages/cli/CHANGELOG.md',
-        ].map(path =>
+        pinPaths.map(path =>
           Effect.gen(function* () {
             return [path, yield* read(resolve(root, path))];
           })
@@ -413,12 +412,25 @@ export const prepare = (
     );
     const existing =
       candidate.exitCode === 0 ? yield* checked(() => catalogVersion(candidate.stdout)) : undefined;
-    const plan = yield* checked(() => planUpdates(files, version, existing));
+    let openPrFiles: Record<string, string> | undefined;
+    if (options.openPrHead) {
+      const head = yield* checked(() => decode(sha)(options.openPrHead));
+      openPrFiles = Object.fromEntries(
+        yield* Effect.forEach(pinPaths, path =>
+          git(['show', `${head}:${path}`], root).pipe(
+            Effect.map(result => [path, result.stdout] as const)
+          )
+        )
+      );
+    }
+    const plan = yield* checked(() => planUpdates(files, version, existing, openPrFiles));
     const changed = Object.keys(plan.changed).length > 0;
     yield* setOutput('changed', String(changed));
     yield* setOutput('version', version);
     if (!changed) {
-      yield* Effect.sync(() => console.log(`All client pins already use ${version}`));
+      yield* Effect.sync(() =>
+        console.log(`Client ${version} is already pinned on next or its open update PR`)
+      );
       return;
     }
     for (const [path, content] of Object.entries(plan.changed)) {
@@ -499,6 +511,7 @@ if (import.meta.main) {
         ? yield* read(process.env.GITHUB_EVENT_PATH)
         : '{}';
       yield* prepare(root, {
+        openPrHead: process.env.OPEN_CLIENT_UPDATE_HEAD,
         eventName: process.env.GITHUB_EVENT_NAME ?? 'workflow_dispatch',
         event: yield* checked(() => JSON.parse(eventText)),
       });

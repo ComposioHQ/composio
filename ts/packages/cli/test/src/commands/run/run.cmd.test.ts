@@ -1,10 +1,11 @@
+import { stubEnv } from 'test/__utils__/test-state';
 import { CommandInputError } from 'src/commands/errors';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { describe, expect, layer } from '@effect/vitest';
-import { assertDefined } from '@effect/vitest/utils';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
+import { assertDefined } from '@voila.dev/effect-bun-test/utils';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import * as Path from 'effect/Path';
 import * as FileSystem from 'effect/FileSystem';
@@ -25,7 +26,7 @@ import {
 } from 'effect';
 import { TestClock } from 'effect/testing';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
-import { afterEach, beforeEach, it, vi } from 'vitest';
+import { afterEach, beforeEach, it, vi } from 'bun:test';
 import { buildRunHelpersSource, inferCliInvocationPrefix } from 'src/commands/run/run.handler';
 import {
   extractInlineExecuteToolSlugs,
@@ -95,6 +96,9 @@ const stubHandle = (command: ChildProcess.Command): ChildProcessSpawner.ChildPro
   ChildProcessSpawner.makeHandle({
     pid: ChildProcessSpawner.ProcessId(STUB_CHILD_PID),
     exitCode: Effect.suspend(() => commandRuns(command)),
+    exitStatus: Effect.suspend(() => commandRuns(command)).pipe(
+      Effect.map(code => ({ _tag: 'Exited' as const, code }))
+    ),
     isRunning: Effect.sync(() => childRunning()),
     kill: () => Effect.void,
     stdin: Sink.drain,
@@ -149,8 +153,6 @@ describe('CLI: composio run', () => {
       .mockReset()
       .mockImplementation(() => Effect.succeed(ChildProcessSpawner.ExitCode(0)));
     childRunning.mockReset().mockImplementation(() => false);
-    vi.unstubAllGlobals();
-    vi.restoreAllMocks();
   });
 
   layer(RunTestLive())(it => {
@@ -600,7 +602,7 @@ describe('CLI: composio run', () => {
       CODEX_SESSION_ID: '',
       CODEX_THREAD_ID: '',
       ...overrides,
-    }).forEach(([name, value]) => vi.stubEnv(name, value));
+    }).forEach(([name, value]) => stubEnv(name, value));
 
   const agentSessionForwarding: ReadonlyArray<{
     readonly name: string;
@@ -803,11 +805,13 @@ describe('CLI: composio run', () => {
           const failure = yield* cli(['run']).pipe(Effect.flip);
 
           expect(failure).toBeInstanceOf(CommandInputError);
-          expect(failure).toMatchObject({
-            message: expect.stringContaining(
-              'Provide inline code or use --file to run a script file.'
-            ),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              message: expect.stringContaining(
+                'Provide inline code or use --file to run a script file.'
+              ),
+            })
+          );
           // Nothing was set up before the check, so no child process was started.
           expect(commandRuns).not.toHaveBeenCalled();
         })

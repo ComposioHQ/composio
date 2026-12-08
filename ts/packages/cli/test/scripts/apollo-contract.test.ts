@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import { checkApolloContract, renderReport } from '../../scripts/apollo-contract';
@@ -28,10 +28,12 @@ describe('Apollo contract check', () => {
       );
       expect(requests).toHaveLength(1);
       expect(result.results).toHaveLength(10);
-      expect(result.results[0]?.outcome).toMatchObject({
-        status: 'fail',
-        detail: expect.stringContaining(`HTTP ${status}:`),
-      });
+      expect<unknown>(result.results[0]?.outcome).toEqual(
+        expect.objectContaining({
+          status: 'fail',
+          detail: expect.stringContaining(`HTTP ${status}:`),
+        })
+      );
       expect(result.results[0]?.outcome.detail).toContain('rejected');
       expect(result.results.slice(1).every(result => result.outcome.status === 'not run')).toBe(
         true

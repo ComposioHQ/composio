@@ -1,5 +1,5 @@
 import type { ComposioClientShape } from '@composio/client/effect';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Layer, Option } from 'effect';
 import {
   actingUser,

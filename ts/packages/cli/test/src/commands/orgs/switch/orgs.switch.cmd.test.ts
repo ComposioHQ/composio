@@ -1,30 +1,24 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { afterEach } from 'bun:test';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import path from 'node:path';
-import { afterEach, vi } from 'vitest';
 import * as constants from 'src/constants';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 import { makeSessionInfo } from 'test/__utils__/models/account';
+import { mockApolloIdentityLink } from 'test/__utils__/module-mocks';
 import type { MockAccountRequest, MockRequestScope } from 'test/__utils__/services/test-layer';
 
-const analyticsMocks = vi.hoisted(() => ({
+const analyticsMocks = {
   linkCalls: [] as string[],
-}));
+};
 
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const actual = await importOriginal<typeof import('src/analytics/dispatch')>();
-  const { Effect } = await import('effect');
-  return {
-    ...actual,
-    analyticsIdentityLinkingEnabled: Effect.succeed(true),
-    linkApolloIdentityForAnalytics: ((apolloUserId: string) =>
-      Effect.sync(() => {
-        analyticsMocks.linkCalls.push(apolloUserId);
-      })) as unknown as typeof actual.linkApolloIdentityForAnalytics,
-  };
-});
+await mockApolloIdentityLink(apolloUserId =>
+  Effect.sync(() => {
+    analyticsMocks.linkCalls.push(apolloUserId);
+  })
+);
 
 // The fixture stores a login with current org `org_test` and test user id `global-default`.
 const FIXTURE_WITH_TEST_USER = 'global-test-user-id';
@@ -45,7 +39,6 @@ const readStoredUserConfig = Effect.gen(function* () {
 
 describe('CLI: composio orgs switch', () => {
   afterEach(() => {
-    vi.restoreAllMocks();
     analyticsMocks.linkCalls.length = 0;
   });
 

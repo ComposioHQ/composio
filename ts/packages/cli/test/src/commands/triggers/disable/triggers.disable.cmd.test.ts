@@ -1,4 +1,5 @@
-import { assert, describe, expect, layer } from '@effect/vitest';
+import assert from 'node:assert/strict';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { isUsageFailure } from 'src/commands/errors';
 import { ConfigProvider, Effect, Layer } from 'effect';
 import { ComposioToolkitsRepository } from 'src/services/composio-clients';
@@ -49,14 +50,16 @@ describe('CLI: composio dev triggers disable', () => {
             Effect.flip
           );
 
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            command: 'dev triggers disable',
-            option: '<id>',
-            message: expect.stringMatching(
-              /^Missing required argument: <id>\nTry specifying a trigger ID, e\.g\.:\n> composio dev triggers disable "trg_123"/
-            ),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              command: 'dev triggers disable',
+              option: '<id>',
+              message: expect.stringMatching(
+                /^Missing required argument: <id>\nTry specifying a trigger ID, e\.g\.:\n> composio dev triggers disable "trg_123"/
+              ),
+            })
+          );
           // The invocation prints the message on stderr, and nothing else.
           assert(isUsageFailure(failure));
           expect(yield* MockConsole.getLines()).toEqual([failure.message]);
@@ -72,11 +75,13 @@ describe('CLI: composio dev triggers disable', () => {
         Effect.gen(function* () {
           const failure = yield* cli(['dev', 'triggers', 'disable', 'trg_123']).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            option: '--dangerously-allow',
-            message: expect.stringContaining('requires explicit acknowledgement'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              option: '--dangerously-allow',
+              message: expect.stringContaining('requires explicit acknowledgement'),
+            })
+          );
         })
       );
     }
@@ -95,10 +100,12 @@ describe('CLI: composio dev triggers disable', () => {
             '--dangerously-allow',
           ]).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            message: expect.stringContaining('developer.destructive_actions'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              message: expect.stringContaining('developer.destructive_actions'),
+            })
+          );
         })
       );
     }

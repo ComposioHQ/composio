@@ -227,6 +227,7 @@ const resolveRunHelperContext = () =>
       apiKey,
       baseURL: userContext.data.baseURL,
       ...(forwardWebURL ? { webURL: userContext.data.webURL } : {}),
+      dashboardURL: userContext.data.webURL,
       orgId,
       ...Option.match(agentSession, {
         onNone: () => ({}),

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import { NodeProcess } from 'src/services/node-process';

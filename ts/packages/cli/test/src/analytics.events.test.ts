@@ -2,8 +2,8 @@ import { VERSION as clientLibraryVersion } from '@composio/client/effect';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as tempy from 'tempy';
-import { it } from '@effect/vitest';
-import { afterEach, describe, expect, vi } from 'vitest';
+import { it } from '@voila.dev/effect-bun-test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect, Layer, Option } from 'effect';
@@ -78,14 +78,16 @@ describe('CLI analytics execute failure events', () => {
       input: { slug: 'GITHUB_GET_ME' },
       cliVersion: '0.4.2',
     });
-    expect(getPrimaryLifecycleSucceededEvent(context)?.properties).toMatchObject({
-      client_name: '@composio/cli',
-      client_version: '0.4.2',
-      client_library: '@composio/client',
-      client_library_version: clientLibraryVersion,
-      execution_channel: 'tool_router',
-      duration_ms: expect.any(Number),
-    });
+    expect<unknown>(getPrimaryLifecycleSucceededEvent(context)?.properties).toEqual(
+      expect.objectContaining({
+        client_name: '@composio/cli',
+        client_version: '0.4.2',
+        client_library: '@composio/client',
+        client_library_version: clientLibraryVersion,
+        execution_channel: 'tool_router',
+        duration_ms: expect.any(Number),
+      })
+    );
   });
 
   it('marks cached-schema validation failures as fast_fail', () => {
@@ -193,21 +195,23 @@ describe('CLI analytics execute failure events', () => {
       requestId: 'req_123',
     });
 
-    expect(body).toMatchObject({
-      failure_type: 'wrong_tool_slug',
-      tool_info: {
-        toolkit: 'github',
-      },
-      ctx: {
-        invalid_tool_slug: 'GITHUB_MAKE_ISSUE',
-      },
-      session: {
-        source: 'cli',
-        command_path: 'execute',
-        cli_version: expect.any(String),
-      },
-      request_id: 'req_123',
-    });
+    expect<unknown>(body).toEqual(
+      expect.objectContaining({
+        failure_type: 'wrong_tool_slug',
+        tool_info: {
+          toolkit: 'github',
+        },
+        ctx: {
+          invalid_tool_slug: 'GITHUB_MAKE_ISSUE',
+        },
+        session: expect.objectContaining({
+          source: 'cli',
+          command_path: 'execute',
+          cli_version: expect.any(String),
+        }),
+        request_id: 'req_123',
+      })
+    );
   });
 });
 
@@ -274,14 +278,16 @@ describe('CLI analytics setup and install lifecycle events', () => {
     expect(invoked?.name).toBe(CLI_ANALYTICS_EVENTS.CLI_SETUP_INVOKED);
     expect(succeeded?.name).toBe(CLI_ANALYTICS_EVENTS.CLI_SETUP_SUCCEEDED);
     expect(failed?.name).toBe(CLI_ANALYTICS_EVENTS.CLI_SETUP_FAILED);
-    expect(invoked?.properties).toMatchObject({
-      command_path: 'setup',
-      operation: 'uninstall',
-      target: 'codex',
-      yes: true,
-      if_present: false,
-      stdout_is_tty: expect.any(Boolean),
-    });
+    expect<unknown>(invoked?.properties).toEqual(
+      expect.objectContaining({
+        command_path: 'setup',
+        operation: 'uninstall',
+        target: 'codex',
+        yes: true,
+        if_present: false,
+        stdout_is_tty: expect.any(Boolean),
+      })
+    );
   });
 
   it('tracks shell installation separately from plugin setup', () => {
@@ -425,8 +431,8 @@ describe('CLI analytics setup runtime-context events', () => {
         client_name: '@composio/cli',
         client_version: APP_VERSION,
         client_language: 'typescript',
-        client_runtime: 'nodejs',
-        client_runtime_version: process.versions.node,
+        client_runtime: 'bun',
+        client_runtime_version: Bun.version,
         client_library: '@composio/client',
         client_library_version: clientLibraryVersion,
         client_framework: 'cli',
@@ -438,7 +444,7 @@ describe('CLI analytics setup runtime-context events', () => {
   });
 
   // Execute, search, link, connections, listen and proxy each used to report their own class.
-  it.each([
+  test.each([
     { path: ['execute'], family: 'execute' },
     { path: ['search'], family: 'search' },
     { path: ['link'], family: 'link' },
@@ -591,7 +597,6 @@ describe('CLI analytics setup runtime-context events', () => {
 describe('CLI analytics journey taxonomy', () => {
   afterEach(() => {
     configureCliAnalyticsReleaseVersion(APP_VERSION);
-    vi.unstubAllEnvs();
   });
 
   /** The context of a root command whose name is its family, or the generic `version`. */
@@ -620,7 +625,7 @@ describe('CLI analytics journey taxonomy', () => {
     [['version'], 'other'],
   ];
 
-  it.each(lifecycleCases)('stamps %j lifecycle events with journey_stage %s', (argv, stage) => {
+  test.each(lifecycleCases)('stamps %j lifecycle events with journey_stage %s', (argv, stage) => {
     const context = contextFor(argv);
 
     expect(getPrimaryLifecycleInvokedEvent(context)?.properties?.journey_stage).toBe(stage);
@@ -630,7 +635,7 @@ describe('CLI analytics journey taxonomy', () => {
     ).toBe(stage);
   });
 
-  it.each(Object.values(CLI_ANALYTICS_EVENTS))(
+  test.each(Object.values(CLI_ANALYTICS_EVENTS))(
     'maps analytics event %s to a declared journey stage',
     name => {
       expect(CLI_JOURNEY_STAGES).toContain(CLI_EVENT_JOURNEY_STAGES[name]);
@@ -674,7 +679,7 @@ describe('CLI analytics journey taxonomy', () => {
     const properties = getPrimaryLifecycleInvokedEvent(contextFor(['login']))?.properties;
 
     expect(properties?.cli_channel).toBe(inferSkillReleaseChannel(APP_VERSION));
-    expect(CLI_RELEASE_CHANNELS).toContain(properties?.cli_channel);
+    expect<unknown>(CLI_RELEASE_CHANNELS).toContain(properties?.cli_channel);
   });
 
   it.effect('uses beta release metadata even when the package version is stable', () => {
@@ -813,7 +818,7 @@ describe('CLI analytics journey taxonomy', () => {
     expect(shellDelegations[0]).toContain('COMPOSIO_CLI_INVOCATION_ORIGIN=installer');
   });
 
-  it.each(['zsh', 'bash', 'fish'])(
+  test.each(['zsh', 'bash', 'fish'])(
     'keeps the %s installer variant from invoking the CLI itself',
     shell => {
       const variantScript = readFileSync(

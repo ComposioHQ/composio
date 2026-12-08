@@ -1,5 +1,5 @@
 import type { TriggerInstanceListActiveParams } from '@composio/client/resources/trigger-instances';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Console, Effect, Layer, Option } from 'effect';
 import {
   runTriggersStatus,

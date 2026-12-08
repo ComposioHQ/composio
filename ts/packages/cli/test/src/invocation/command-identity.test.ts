@@ -1,4 +1,4 @@
-import { describe, expect, it, layer } from '@effect/vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { Cause, Data, Effect, Option, Ref } from 'effect';
 import type { Command } from 'effect/cli';
 import {
@@ -184,10 +184,12 @@ describe('lifecycle telemetry from the command identity', () => {
     ({ args, path, family, outcome }) =>
       Effect.gen(function* () {
         const events = yield* lifecycleOf(args);
-        expect(events.map(({ event, path, family }) => ({ event, path, family }))).toEqual([
-          { event: 'invoked', path, family },
-          { event: outcome, path, family },
-        ]);
+        expect<unknown>(events.map(({ event, path, family }) => ({ event, path, family }))).toEqual(
+          [
+            { event: 'invoked', path, family },
+            { event: outcome, path, family },
+          ]
+        );
       })
   );
 
@@ -343,7 +345,7 @@ describe('lifecycle telemetry from the command identity', () => {
   )('omits unparsed input for `$args` ($outcome)', ({ command, fields, args, outcome }) =>
     Effect.gen(function* () {
       const events = yield* lifecycleOf(args);
-      expect(events.map(({ event }) => event)).toEqual(['invoked', outcome]);
+      expect<unknown>(events.map(({ event }) => event)).toEqual(['invoked', outcome]);
       events.forEach(({ call }) => {
         const event =
           call.event === 'failed'

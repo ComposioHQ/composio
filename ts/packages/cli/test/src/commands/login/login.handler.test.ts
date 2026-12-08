@@ -1,3 +1,4 @@
+import { afterEach } from 'bun:test';
 import {
   APIConnectionError,
   Auth,
@@ -7,7 +8,7 @@ import {
 } from '@composio/client/effect';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Console, DateTime, Effect, Fiber, Layer, Option } from 'effect';
 import { TestClock } from 'effect/testing';
 import { HttpClient } from 'effect/http';
@@ -49,28 +50,19 @@ import { mockAccountResources, type MockRequestScope } from 'test/__utils__/laye
 import { PendingLoginSessionTest } from 'test/__utils__/layers/pending-login-session';
 import { hostOnlyEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
 import { makeSessionInfo } from 'test/__utils__/models/account';
+import { mockApolloIdentityLink, mockOpen } from 'test/__utils__/module-mocks';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
-import { afterEach, vi } from 'vitest';
 
-vi.mock('open', () => ({
-  default: vi.fn(async () => undefined),
-}));
+await mockOpen();
 
-const analytics = vi.hoisted(() => ({ linked: [] as Array<string> }));
+const analytics = { linked: [] as Array<string> };
 
 // Records each analytics identity link instead of enqueueing an event.
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const actual = await importOriginal<typeof import('src/analytics/dispatch')>();
-  const { Effect } = await import('effect');
-  return {
-    ...actual,
-    analyticsIdentityLinkingEnabled: Effect.succeed(true),
-    linkApolloIdentityForAnalytics: ((apolloUserId: string) =>
-      Effect.sync(() => {
-        analytics.linked.push(apolloUserId);
-      })) as unknown as typeof actual.linkApolloIdentityForAnalytics,
-  };
-});
+await mockApolloIdentityLink(apolloUserId =>
+  Effect.sync(() => {
+    analytics.linked.push(apolloUserId);
+  })
+);
 
 afterEach(() => {
   analytics.linked.length = 0;

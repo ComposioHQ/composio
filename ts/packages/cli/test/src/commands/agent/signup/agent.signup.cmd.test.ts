@@ -1,8 +1,8 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import * as FileSystem from 'effect/FileSystem';
 import { Effect, Option } from 'effect';
 import path from 'node:path';
-import { afterEach, vi } from 'vitest';
 import * as constants from 'src/constants';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { ComposioUserContext } from 'src/services/user-context';
@@ -11,20 +11,17 @@ import { agentsJsonResponse, makeAgentIdentity } from 'test/__utils__/models/age
 import { exitCodeOf } from 'test/__utils__/exit-code';
 
 describe('CLI: composio agent signup', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   layer(TestLive())(it => {
     it.effect('agent signup works when the CLI is not signed in', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockImplementation(async () => agentsJsonResponse(makeAgentIdentity()));
+        const fetchSpy = spyOnFetch().mockImplementation(async () =>
+          agentsJsonResponse(makeAgentIdentity())
+        );
 
         yield* cli(['agent', 'signup']);
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           expect.stringContaining('/api/signup'),
           expect.objectContaining({ method: 'POST' })
         );
@@ -60,15 +57,14 @@ describe('CLI: composio agent signup', () => {
   layer(TestLive())(it => {
     it.effect('[Given] --no-wait -f [Then] starts a fresh signup and stays logged out', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockImplementation(async () =>
-            agentsJsonResponse(makeAgentIdentity({ status: 'PENDING', composio: undefined }))
-          );
+        const fetchSpy = spyOnFetch().mockImplementation(async () =>
+          agentsJsonResponse(makeAgentIdentity({ status: 'PENDING', composio: undefined }))
+        );
 
         yield* cli(['agent', 'signup', '--no-wait', '-f']);
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           expect.stringContaining('/api/signup?wait=0'),
           expect.objectContaining({ method: 'POST' })
         );

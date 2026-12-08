@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect, FileSystem, Path, PlatformError } from 'effect';
 import { cli, TestLive, MockConsole } from 'test/__utils__';
 import { retryHint } from 'src/effects/retry-advice';
@@ -213,10 +213,12 @@ describe('CLI: composio dev init', () => {
 
             const failure = yield* cli(['dev', 'init', '--yes']).pipe(Effect.flip);
 
-            expect(failure).toMatchObject({
-              _tag: 'commands/CommandInputError',
-              message: expect.stringContaining('Refusing to use a symbolic link for .env.local'),
-            });
+            expect<unknown>(failure).toEqual(
+              expect.objectContaining({
+                _tag: 'commands/CommandInputError',
+                message: expect.stringContaining('Refusing to use a symbolic link for .env.local'),
+              })
+            );
             expect(yield* fs.readLink(envPath)).toBe(linkTarget);
             if (targetExists) {
               expect(yield* fs.readFileString(linkTarget)).toBe(generatedEnv);
@@ -237,10 +239,12 @@ describe('CLI: composio dev init', () => {
 
           const failure = yield* cli(['dev', 'init', '--yes']).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            message: expect.stringContaining('.env.local because it is not a regular file'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              message: expect.stringContaining('.env.local because it is not a regular file'),
+            })
+          );
           expect(yield* modeOf(fs, envPath)).toBe(0o755);
         })
       );

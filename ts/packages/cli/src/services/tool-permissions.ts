@@ -355,9 +355,15 @@ const fetchConsumerConfig = (client: ComposioClientShape) =>
   );
 
 // A read, though it is a POST, so it is retried like one.
+/** The mode a consumer call gets when no override covers its tool or account. */
+const CONSUMER_DEFAULT_PERMISSION = 'ask_every_call' satisfies PermissionDefaultMode;
+
 const resolveConsumerPermissions = (client: ComposioClientShape, connectedAccountIds: string[]) =>
   client._internal.consumer.permissions
-    .resolve({ connected_account_ids: connectedAccountIds, default: 'ask_every_call' }, idempotent)
+    .resolve(
+      { connected_account_ids: connectedAccountIds, default: CONSUMER_DEFAULT_PERMISSION },
+      idempotent
+    )
     .pipe(
       decodeResponse(PermissionResolveResponseSchema, {
         path: CONSUMER_PERMISSIONS_RESOLVE_PATH,
@@ -412,13 +418,23 @@ export const refreshConsumerPermissionSnapshot = (params: {
                 error
               ).pipe(
                 Effect.as({
-                  permissions: { default: 'ask_every_call' } as ToolRouterPermissionsConfig,
+                  permissions: {
+                    default: CONSUMER_DEFAULT_PERMISSION,
+                  } as ToolRouterPermissionsConfig,
                   resolveFailed: true,
                 })
               )
             )
           )
-        : { permissions: undefined, resolveFailed: false };
+        : {
+            // With no connected account there are no account overrides to resolve, but the
+            // org's policy still applies: a call on no account or on the instant account
+            // gets the same default the resolve would return.
+            permissions: enhancedControlsEnabled
+              ? ({ default: CONSUMER_DEFAULT_PERMISSION } as ToolRouterPermissionsConfig)
+              : undefined,
+            resolveFailed: false,
+          };
 
     const snapshot: ConsumerPermissionSnapshot = {
       orgId: params.orgId,

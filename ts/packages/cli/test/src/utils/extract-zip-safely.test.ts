@@ -1,8 +1,8 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { describe, expect, it } from '@effect/vitest';
-import { onTestFinished } from 'vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
+import { onTestFinished, test } from 'bun:test';
 import {
   extractZipSafely,
   isSymlinkZipEntry,
@@ -51,13 +51,13 @@ describe('extractZipSafely', () => {
     expect(fs.readFileSync(path.join(dir, 'sub', 'b.txt'), 'utf8').trim()).toBe('world');
   });
 
-  it.each([
+  test.each([
     ['symlink-absolute.zip', 'escape-abs'],
     ['symlink-relative.zip', 'escape-rel'],
   ])('refuses %s and plants nothing', async (fixture, entryName) => {
     const dir = makeTempDir();
 
-    await expect(extractZipSafely(path.join(FIXTURES_DIR, fixture), dir)).rejects.toThrow(
+    expect(extractZipSafely(path.join(FIXTURES_DIR, fixture), dir)).rejects.toThrow(
       UnsafeZipEntryError
     );
 

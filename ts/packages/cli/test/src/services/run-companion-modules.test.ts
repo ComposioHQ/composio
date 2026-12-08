@@ -1,11 +1,12 @@
+import { mock, vi, test } from 'bun:test';
+import { stubEnv, stubGlobal } from 'test/__utils__/test-state';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { afterEach, describe, expect, it, layer } from '@effect/vitest';
+import { afterEach, describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
-import { vi } from 'vitest';
 import {
   listMissingInstalledRunCompanionModules,
   loadInstalledCompanionModule,
@@ -20,7 +21,7 @@ import {
 } from 'src/services/run-companion-modules';
 
 describe('Windows companion repair asset selection', () => {
-  it.each([
+  test.each([
     ['arm64', 'composio-windows-aarch64.zip'],
     ['x64', 'composio-windows-x64.zip'],
     ['ia32', undefined],
@@ -29,8 +30,8 @@ describe('Windows companion repair asset selection', () => {
   });
 });
 
-const extractZipMock = vi.hoisted(() => vi.fn());
-vi.mock('extract-zip', () => ({ default: extractZipMock }));
+const extractZipMock = vi.fn();
+await mock.module('extract-zip', () => ({ default: extractZipMock }));
 
 const TEST_RELEASE_TAG = '@composio/cli@0.3.0-test';
 const TEST_BINARY_ASSET_NAMES = [
@@ -86,8 +87,8 @@ const stubRepairFetch = () => {
         : new Response(new Uint8Array([1]), { status: 200 })
     )
   );
-  vi.stubGlobal('fetch', fetchMock);
-  vi.stubEnv('GITHUB_TAG', TEST_RELEASE_TAG);
+  stubGlobal('fetch', fetchMock);
+  stubEnv('GITHUB_TAG', TEST_RELEASE_TAG);
   return fetchMock;
 };
 
@@ -147,8 +148,6 @@ const listFilesRecursively = (directory: string): ReadonlyArray<string> =>
 describe('run-companion-modules', () => {
   afterEach(() => {
     extractZipMock.mockReset();
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
   });
 
   it('pins the legacy placeholder list to the ten paths released clients require', () => {
@@ -493,7 +492,7 @@ describe('run-companion-modules', () => {
             headers: { 'content-type': 'application/json' },
           })
         );
-        vi.stubGlobal('fetch', fetchMock);
+        stubGlobal('fetch', fetchMock);
 
         return Effect.gen(function* () {
           const error = yield* repairMissingInstalledRunCompanionModules({
@@ -503,7 +502,7 @@ describe('run-companion-modules', () => {
           }).pipe(Effect.flip);
 
           expect(error.message).toContain("Unable to restore the CLI's bundled support files");
-          expect(fetchMock).toHaveBeenCalledOnce();
+          expect(fetchMock).toHaveBeenCalledTimes(1);
         }).pipe(
           Effect.ensuring(
             Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }))
@@ -524,11 +523,11 @@ describe('run-companion-modules', () => {
             headers: { 'content-type': 'application/json' },
           })
         );
-        vi.stubGlobal('fetch', fetchMock);
-        vi.stubEnv('GITHUB_TAG', '@composio/cli@9.9.9-test');
-        vi.stubEnv('GITHUB_API_BASE_URL', 'https://github-proxy.test');
-        vi.stubEnv('GITHUB_OWNER', 'fork-owner');
-        vi.stubEnv('GITHUB_REPO', 'fork-repo');
+        stubGlobal('fetch', fetchMock);
+        stubEnv('GITHUB_TAG', '@composio/cli@9.9.9-test');
+        stubEnv('GITHUB_API_BASE_URL', 'https://github-proxy.test');
+        stubEnv('GITHUB_OWNER', 'fork-owner');
+        stubEnv('GITHUB_REPO', 'fork-repo');
 
         return Effect.gen(function* () {
           yield* repairMissingInstalledRunCompanionModules({
@@ -537,7 +536,7 @@ describe('run-companion-modules', () => {
             appVersion: '0.0.0-test',
           }).pipe(Effect.flip);
 
-          expect(fetchMock).toHaveBeenCalledOnce();
+          expect(fetchMock).toHaveBeenCalledTimes(1);
           const [[requestUrl]] = fetchMock.mock.calls;
           expect(String(requestUrl)).toBe(
             'https://github-proxy.test/repos/fork-owner/fork-repo/releases/tags/%40composio%2Fcli%409.9.9-test'
@@ -565,13 +564,13 @@ describe('run-companion-modules', () => {
             headers: { 'content-type': 'application/json' },
           })
         );
-        vi.stubGlobal('fetch', fetchMock);
-        vi.stubEnv('GITHUB_TAG', undefined);
-        vi.stubEnv('GITHUB_API_BASE_URL', undefined);
-        vi.stubEnv('GITHUB_OWNER', undefined);
-        vi.stubEnv('GITHUB_REPO', undefined);
-        vi.stubEnv('COMPOSIO_GITHUB_TAG', '@composio/cli@8.8.8-test');
-        vi.stubEnv('COMPOSIO_GITHUB_API_BASE_URL', 'https://prefixed-proxy.test');
+        stubGlobal('fetch', fetchMock);
+        stubEnv('GITHUB_TAG', undefined);
+        stubEnv('GITHUB_API_BASE_URL', undefined);
+        stubEnv('GITHUB_OWNER', undefined);
+        stubEnv('GITHUB_REPO', undefined);
+        stubEnv('COMPOSIO_GITHUB_TAG', '@composio/cli@8.8.8-test');
+        stubEnv('COMPOSIO_GITHUB_API_BASE_URL', 'https://prefixed-proxy.test');
 
         return Effect.gen(function* () {
           yield* repairMissingInstalledRunCompanionModules({
@@ -580,7 +579,7 @@ describe('run-companion-modules', () => {
             appVersion: '0.0.0-test',
           }).pipe(Effect.flip);
 
-          expect(fetchMock).toHaveBeenCalledOnce();
+          expect(fetchMock).toHaveBeenCalledTimes(1);
           const [[requestUrl]] = fetchMock.mock.calls;
           expect(String(requestUrl)).toBe(
             'https://prefixed-proxy.test/repos/ComposioHQ/composio/releases/tags/%40composio%2Fcli%408.8.8-test'

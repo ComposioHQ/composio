@@ -3,7 +3,7 @@
  * of the groups above it. Command identity depends on it (`src/commands/registration.ts`) and the
  * framework does not document it: if an `effect` upgrade changes it, these cases fail first.
  */
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect, Exit, Option, Ref } from 'effect';
 import { CliError, Command } from 'effect/cli';
 import { NotLoggedInError } from 'src/commands/errors';

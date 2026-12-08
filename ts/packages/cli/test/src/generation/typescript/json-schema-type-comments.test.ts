@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import { generateTypeFromJsonSchema } from 'src/generation/typescript/generate-type-from-json-schema';
 import { TOOLS_TYPES_GITHUB } from 'test/__mocks__/tools-types-github';

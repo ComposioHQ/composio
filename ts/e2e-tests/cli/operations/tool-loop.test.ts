@@ -6,7 +6,12 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
-import { CONSUMER_PROJECT, CONSUMER_USER_ID } from '@e2e-tests/cli-fake-backend';
+import {
+  CONSUMER_PROJECT,
+  CONSUMER_USER_ID,
+  errorEnvelope,
+  ORG,
+} from '@e2e-tests/cli-fake-backend';
 import { startCliRig, type CliRig } from '@e2e-tests/cli-fake-backend/rig';
 import { z } from 'zod';
 import {
@@ -71,6 +76,55 @@ describe('tool loop: search, execute, link, execute', () => {
           'No active connection found for toolkit "slack". Run `composio link slack`, then retry.',
         slug: 'ToolRouterV2_NoActiveConnection',
       });
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    'shows the billed workspace in both execute JSON and the error thrown by run',
+    async () => {
+      const wallet = errorEnvelope({
+        status: 402,
+        code: 5508,
+        slug: 'Metering_WalletBalanceExhausted',
+        message: 'Wallet balance is exhausted.',
+      });
+      const url = `${rig.fake.docker.https}/${encodeURIComponent(ORG.name)}/~/connect/team/budget?add-funds=true`;
+      const expected = `Open: ${url}`;
+      const disarm = rig.fake.faults.inject({
+        route: 'dashboard.execute',
+        fault: {
+          kind: 'status',
+          status: 200,
+          body: { result: { data: { json: { ok: false, status: 402, ...wallet } } } },
+        },
+      });
+      const disarmProxy = rig.fake.faults.inject({
+        route: /proxy_execute$/,
+        fault: { kind: 'status', status: 402, body: wallet },
+      });
+      try {
+        const direct = await rig.run(EXECUTE_SLACK);
+        expect(direct.exitCode).toBe(1);
+        const result = stdoutJson(direct, ExecutionResult);
+        expect(result.action_url).toBe(url);
+        expect(result.error?.split('\n')).toContain(expected);
+
+        const script = await rig.run(
+          `composio run 'await execute("SLACK_SEND_MESSAGE", { channel: "general", text: "hello" })'`
+        );
+        expect(script.exitCode).toBe(1);
+        expect(clean(script.stderr)).toContain(expected);
+
+        const proxy = await rig.run(
+          `composio run 'const request = await proxy("slack"); await request("/api/test")'`
+        );
+        expect(proxy.exitCode).toBe(1);
+        expect(clean(proxy.stderr)).toContain(expected);
+      } finally {
+        disarmProxy();
+        disarm();
+      }
     },
     TEST_TIMEOUT_MS
   );

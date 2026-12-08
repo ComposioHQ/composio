@@ -72,7 +72,7 @@ export const cliSkillCommands = ({ excerptsOnly }: { excerptsOnly: boolean }): S
   return [
     standaloneExamples,
     ['pnpm', 'exec', 'turbo', 'run', 'typecheck', '--filter=@composio/cli'],
-    ['pnpm', '--filter', '@composio/cli', 'exec', 'vitest', 'run', ...cliContractTests],
+    ['pnpm', '--filter', '@composio/cli', 'exec', 'bun', 'test', '--isolate', ...cliContractTests],
   ];
 };
 

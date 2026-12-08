@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import semver from 'semver';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 
 import {
   ReleaseManifest,

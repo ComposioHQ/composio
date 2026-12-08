@@ -76,7 +76,7 @@
     "name": "Perplexity AI",
     "logo": "https://logos.composio.dev/api/perplexityai",
     "category": "artificial intelligence",
-    "toolCount": 28,
+    "toolCount": 50,
     "triggerCount": 0,
     "instant": {
       "supported": true
@@ -275,7 +275,7 @@
     "name": "Snowflake",
     "logo": "https://logos.composio.dev/api/snowflake",
     "category": "databases",
-    "toolCount": 17,
+    "toolCount": 409,
     "triggerCount": 0
   },
   {
@@ -318,7 +318,7 @@
     "name": "People Data Labs",
     "logo": "https://logos.composio.dev/api/peopledatalabs",
     "category": "people & contact data",
-    "toolCount": 27,
+    "toolCount": 31,
     "triggerCount": 0,
     "instant": {
       "supported": true
@@ -1075,7 +1075,7 @@
     "name": "Zoho Books",
     "logo": "https://logos.composio.dev/api/zoho_books",
     "category": "accounting",
-    "toolCount": 326,
+    "toolCount": 327,
     "triggerCount": 0
   },
   {
@@ -1379,7 +1379,7 @@
     "name": "Gorgias",
     "logo": "https://logos.composio.dev/api/gorgias",
     "category": "crm",
-    "toolCount": 51,
+    "toolCount": 56,
     "triggerCount": 0
   },
   {
@@ -1607,6 +1607,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "auth0",
+    "name": "Auth0",
+    "logo": "https://logos.composio.dev/api/auth0",
+    "category": "security & identity tools",
+    "toolCount": 469,
+    "triggerCount": 0
+  },
+  {
     "slug": "zoominfo",
     "name": "Zoominfo",
     "logo": "https://logos.composio.dev/api/zoominfo",
@@ -1715,7 +1723,7 @@
     "name": "ActiveCampaign",
     "logo": "https://logos.composio.dev/api/active_campaign",
     "category": "marketing automation",
-    "toolCount": 510,
+    "toolCount": 511,
     "triggerCount": 0
   },
   {
@@ -2504,6 +2512,14 @@
     "logo": "https://logos.composio.dev/api/amazingmarvin",
     "category": "productivity",
     "toolCount": 11,
+    "triggerCount": 0
+  },
+  {
+    "slug": "amazon_connect",
+    "name": "Amazon Connect",
+    "logo": "https://logos.composio.dev/api/amazon_connect",
+    "category": "customer support",
+    "toolCount": 405,
     "triggerCount": 0
   },
   {
@@ -3411,7 +3427,7 @@
     "name": "Black Forest Labs",
     "logo": "https://logos.composio.dev/api/bfl",
     "category": "media generation",
-    "toolCount": 14,
+    "toolCount": 15,
     "triggerCount": 0,
     "instant": {
       "supported": true
@@ -4172,7 +4188,7 @@
     "name": "Census Bureau",
     "logo": "https://logos.composio.dev/api/census_bureau",
     "category": "analytics",
-    "toolCount": 81,
+    "toolCount": 95,
     "triggerCount": 0
   },
   {
@@ -5045,6 +5061,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "corpoapi",
+    "name": "CorpoAPI",
+    "logo": "https://logos.composio.dev/api/corpoapi",
+    "category": "business intelligence",
+    "toolCount": 18,
+    "triggerCount": 0
+  },
+  {
     "slug": "corrently",
     "name": "Corrently",
     "logo": "https://logos.composio.dev/api/corrently",
@@ -5503,7 +5527,7 @@
     "name": "DeepSeek",
     "logo": "https://logos.composio.dev/api/deepseek",
     "category": "artificial intelligence",
-    "toolCount": 6,
+    "toolCount": 19,
     "triggerCount": 0,
     "instant": {
       "supported": true
@@ -5654,6 +5678,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "dialogflow_cx",
+    "name": "Dialogflow CX",
+    "logo": "https://logos.composio.dev/api/dialogflow_cx",
+    "category": "ai chatbots",
+    "toolCount": 158,
+    "triggerCount": 0
+  },
+  {
     "slug": "dice_mcp",
     "name": "Dice MCP",
     "logo": "https://logos.composio.dev/api/dice_mcp",
@@ -5731,6 +5763,14 @@
     "logo": "https://logos.composio.dev/api/disqus",
     "category": "social media accounts",
     "toolCount": 148,
+    "triggerCount": 0
+  },
+  {
+    "slug": "district_mcp",
+    "name": "District MCP",
+    "logo": "https://logos.composio.dev/api/district_mcp",
+    "category": "model context protocol",
+    "toolCount": 10,
     "triggerCount": 0
   },
   {
@@ -6437,7 +6477,7 @@
     "name": "Erpnext",
     "logo": "https://logos.composio.dev/api/erpnext",
     "category": "accounting",
-    "toolCount": 50,
+    "toolCount": 52,
     "triggerCount": 0
   },
   {
@@ -6870,7 +6910,7 @@
     "name": "Finnhub",
     "logo": "https://logos.composio.dev/api/finnhub",
     "category": "market data",
-    "toolCount": 11,
+    "toolCount": 116,
     "triggerCount": 0,
     "instant": {
       "supported": true
@@ -7220,7 +7260,7 @@
     "name": "FullStory",
     "logo": "https://logos.composio.dev/api/fullstory",
     "category": "analytics",
-    "toolCount": 30,
+    "toolCount": 60,
     "triggerCount": 0
   },
   {
@@ -7866,7 +7906,7 @@
     "name": "Grafana",
     "logo": "https://logos.composio.dev/api/grafana",
     "category": "developer tools",
-    "toolCount": 20,
+    "toolCount": 25,
     "triggerCount": 0
   },
   {
@@ -8209,6 +8249,14 @@
     "logo": "https://logos.composio.dev/api/here",
     "category": "places & weather",
     "toolCount": 99,
+    "triggerCount": 0
+  },
+  {
+    "slug": "hevy",
+    "name": "Hevy",
+    "logo": "https://logos.composio.dev/api/hevy",
+    "category": "fitness",
+    "toolCount": 24,
     "triggerCount": 0
   },
   {
@@ -8612,7 +8660,7 @@
     "name": "Icypeas",
     "logo": "https://logos.composio.dev/api/icypeas",
     "category": "people & contact data",
-    "toolCount": 22,
+    "toolCount": 24,
     "triggerCount": 0,
     "instant": {
       "supported": true
@@ -9431,6 +9479,14 @@
     "logo": "https://logos.composio.dev/api/kontent_ai",
     "category": "documents",
     "toolCount": 7,
+    "triggerCount": 0
+  },
+  {
+    "slug": "kore_ai",
+    "name": "Kore.ai XO",
+    "logo": "https://logos.composio.dev/api/kore_ai",
+    "category": "ai agents",
+    "toolCount": 293,
     "triggerCount": 0
   },
   {
@@ -10541,11 +10597,27 @@
     "triggerCount": 0
   },
   {
+    "slug": "microsoft_dataverse",
+    "name": "Microsoft Dataverse",
+    "logo": "https://logos.composio.dev/api/microsoft_dataverse",
+    "category": "databases",
+    "toolCount": 27,
+    "triggerCount": 0
+  },
+  {
     "slug": "microsoft_defender",
     "name": "Microsoft Defender",
     "logo": "https://logos.composio.dev/api/microsoft_defender",
     "category": "security & identity tools",
     "toolCount": 89,
+    "triggerCount": 0
+  },
+  {
+    "slug": "microsoft_dynamics_365_business_central",
+    "name": "Microsoft Dynamics 365 Business Central",
+    "logo": "https://logos.composio.dev/api/microsoft_dynamics_365_business_central",
+    "category": "accounting",
+    "toolCount": 298,
     "triggerCount": 0
   },
   {
@@ -10677,6 +10749,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "millionphones",
+    "name": "MillionPhones",
+    "logo": "https://logos.composio.dev/api/millionphones",
+    "category": "sales & crm",
+    "toolCount": 18,
+    "triggerCount": 0
+  },
+  {
     "slug": "mindbody",
     "name": "Mindbody",
     "logo": "https://logos.composio.dev/api/mindbody",
@@ -10761,6 +10841,14 @@
     "instant": {
       "supported": true
     }
+  },
+  {
+    "slug": "mixcloud",
+    "name": "Mixcloud",
+    "logo": "https://logos.composio.dev/api/mixcloud",
+    "category": "video & audio",
+    "toolCount": 48,
+    "triggerCount": 0
   },
   {
     "slug": "mixmax",
@@ -11354,7 +11442,7 @@
     "name": "Nutshell",
     "logo": "https://logos.composio.dev/api/nutshell",
     "category": "crm",
-    "toolCount": 78,
+    "toolCount": 116,
     "triggerCount": 0
   },
   {
@@ -13160,7 +13248,7 @@
     "name": "QuickBooks",
     "logo": "https://logos.composio.dev/api/quickbooks",
     "category": "accounting",
-    "toolCount": 119,
+    "toolCount": 124,
     "triggerCount": 0
   },
   {
@@ -13964,6 +14052,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "schooldigger",
+    "name": "SchoolDigger",
+    "logo": "https://logos.composio.dev/api/schooldigger",
+    "category": "education",
+    "toolCount": 8,
+    "triggerCount": 0
+  },
+  {
     "slug": "scorecard_mcp",
     "name": "Scorecard MCP",
     "logo": "https://logos.composio.dev/api/scorecard_mcp",
@@ -14060,6 +14156,14 @@
     "logo": "https://logos.composio.dev/api/screwtape",
     "category": "ai safety compliance detection",
     "toolCount": 49,
+    "triggerCount": 0
+  },
+  {
+    "slug": "scrubby",
+    "name": "Scrubby",
+    "logo": "https://logos.composio.dev/api/scrubby",
+    "category": "email",
+    "toolCount": 5,
     "triggerCount": 0
   },
   {
@@ -14520,6 +14624,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "shutterstock",
+    "name": "Shutterstock",
+    "logo": "https://logos.composio.dev/api/shutterstock",
+    "category": "images & design",
+    "toolCount": 112,
+    "triggerCount": 0
+  },
+  {
     "slug": "sideshow",
     "name": "Sideshow",
     "logo": "https://logos.composio.dev/api/sideshow",
@@ -14921,10 +15033,10 @@
   },
   {
     "slug": "soundcloud",
-    "name": "SoundCloud",
+    "name": "Soundcloud",
     "logo": "https://logos.composio.dev/api/soundcloud",
     "category": "video & audio",
-    "toolCount": 52,
+    "toolCount": 67,
     "triggerCount": 0
   },
   {
@@ -14932,7 +15044,7 @@
     "name": "Sourcegraph",
     "logo": "https://logos.composio.dev/api/sourcegraph",
     "category": "developer tools",
-    "toolCount": 8,
+    "toolCount": 15,
     "triggerCount": 0
   },
   {
@@ -15557,7 +15669,7 @@
     "name": "Teamwork",
     "logo": "https://logos.composio.dev/api/teamwork",
     "category": "project management",
-    "toolCount": 32,
+    "toolCount": 36,
     "triggerCount": 0
   },
   {
@@ -15744,7 +15856,7 @@
     "name": "Ticktick",
     "logo": "https://logos.composio.dev/api/ticktick",
     "category": "productivity",
-    "toolCount": 23,
+    "toolCount": 49,
     "triggerCount": 0
   },
   {
@@ -15769,6 +15881,14 @@
     "logo": "https://logos.composio.dev/api/tidy",
     "category": "scheduling & booking",
     "toolCount": 10,
+    "triggerCount": 0
+  },
+  {
+    "slug": "tidycal",
+    "name": "TidyCal",
+    "logo": "https://logos.composio.dev/api/tidycal",
+    "category": "scheduling & booking",
+    "toolCount": 65,
     "triggerCount": 0
   },
   {
@@ -16463,7 +16583,7 @@
     "name": "Vapi",
     "logo": "https://logos.composio.dev/api/vapi",
     "category": "audio & speech",
-    "toolCount": 44,
+    "toolCount": 159,
     "triggerCount": 0
   },
   {
@@ -16490,7 +16610,7 @@
     "name": "Vast.ai",
     "logo": "https://logos.composio.dev/api/vast_ai",
     "category": "artificial intelligence",
-    "toolCount": 3,
+    "toolCount": 6,
     "triggerCount": 0
   },
   {
@@ -16774,6 +16894,14 @@
     "triggerCount": 0
   },
   {
+    "slug": "wealthnow",
+    "name": "Wealthnow",
+    "logo": "https://logos.composio.dev/api/wealthnow",
+    "category": "analytics",
+    "toolCount": 365,
+    "triggerCount": 0
+  },
+  {
     "slug": "weaviate_mcp",
     "name": "Weaviate MCP",
     "logo": "https://logos.composio.dev/api/weaviate_mcp",
@@ -16798,6 +16926,14 @@
     "logo": "https://logos.composio.dev/api/webcrawlerapi",
     "category": "ai web scraping",
     "toolCount": 10,
+    "triggerCount": 0
+  },
+  {
+    "slug": "webex_calling",
+    "name": "Webex Calling",
+    "logo": "https://logos.composio.dev/api/webex_calling",
+    "category": "phone & sms",
+    "toolCount": 1168,
     "triggerCount": 0
   },
   {
@@ -16949,7 +17085,7 @@
     "name": "Wistia",
     "logo": "https://logos.composio.dev/api/wistia",
     "category": "video & audio",
-    "toolCount": 16,
+    "toolCount": 165,
     "triggerCount": 0
   },
   {
@@ -17436,6 +17572,14 @@
     "logo": "https://logos.composio.dev/api/zoho_sign",
     "category": "signatures",
     "toolCount": 43,
+    "triggerCount": 0
+  },
+  {
+    "slug": "zoho_survey",
+    "name": "Zoho Survey",
+    "logo": "https://logos.composio.dev/api/zoho_survey",
+    "category": "forms & surveys",
+    "toolCount": 2,
     "triggerCount": 0
   },
   {

@@ -15,8 +15,8 @@
     "@composio/convex": "workspace:^",
     "@convex-dev/agent": "^0.7.11",
     "ai": "catalog:",
-    "convex": "^1.51.0",
-    "convex-helpers": "^0.1.137"
+    "convex": "^1.51.1",
+    "convex-helpers": "^0.1.138"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

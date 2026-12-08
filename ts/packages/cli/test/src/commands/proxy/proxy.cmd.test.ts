@@ -1,7 +1,7 @@
 import { BadRequestError, type RequestOptions } from '@composio/client/effect';
-import { describe, expect, it, layer } from '@effect/vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, FileSystem, Option } from 'effect';
-import { afterEach, vi } from 'vitest';
+import { vi } from 'bun:test';
 import { PassThrough } from 'node:stream';
 import type {
   SessionCreateParams,
@@ -31,10 +31,6 @@ const noActiveConnection = {
 };
 
 describe('CLI: composio proxy', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it('parses curl-style header values', () => {
     expect(parseProxyHeader('content-type: application/json')).toEqual({
       name: 'content-type',
@@ -268,7 +264,7 @@ describe('CLI: composio proxy', () => {
             return lines.join('\n');
           }).pipe(Effect.provide(live));
 
-          expect(createParams).toEqual({
+          expect<unknown>(createParams).toEqual({
             user_id: 'consumer-user-org_test',
             connected_accounts: { gmail: 'con_gmail_work' },
             manage_connections: { enable: false },
@@ -317,12 +313,14 @@ describe('CLI: composio proxy', () => {
             '-d',
             `@${bodyFile}`,
           ]).pipe(Effect.flip);
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            command: 'proxy',
-            option: '--data',
-            message: expect.stringContaining('outside the current working directory'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              command: 'proxy',
+              option: '--data',
+              message: expect.stringContaining('outside the current working directory'),
+            })
+          );
         })
       );
     }
@@ -708,7 +706,7 @@ describe('CLI: composio proxy', () => {
             'post',
           ]).pipe(Effect.flip, Effect.provide(live));
 
-          expect(createParams?.connected_accounts).toEqual({ gmail: 'con_gmail_work' });
+          expect<unknown>(createParams?.connected_accounts).toEqual({ gmail: 'con_gmail_work' });
           expect(failure).toBeInstanceOf(toolPermissions.ToolPermissionDeniedError);
           expect(failure).toMatchObject({ deniedBy: 'permissions', toolSlug: 'gmail' });
           expect(proxyCalled).toBe(false);

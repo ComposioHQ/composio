@@ -1,17 +1,5 @@
 import * as BunPath from '@effect/platform-bun/BunPath';
-import {
-  Data,
-  Effect,
-  Match,
-  Option,
-  Predicate,
-  Record as EffectRecord,
-  Schedule,
-  Scope,
-  Stream,
-  Context,
-  Layer,
-} from 'effect';
+import { Data, Effect, Match, Option, Schedule, Scope, Stream, Context, Layer } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
@@ -21,16 +9,19 @@ import { detectPlatform, type PlatformArch } from 'src/effects/detect-platform';
 import { CompareSemverError, semverComparator } from 'src/effects/compare-semver';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import {
+  fetchCliReleaseByTag,
   fetchLatestCliRelease,
-  GitHubRelease,
+  fetchLatestStableTagFromMetadata,
+  fetchReleaseFromDownloadPath,
+  isOfficialReleaseSource,
+  type GitHubRelease,
   type GitHubReleaseAsset,
 } from 'src/effects/resolve-cli-release';
-import { parseChecksumsText, sha256Hex } from 'src/utils/checksums';
+import { parseChecksumsText, readSha256, sha256Hex } from 'src/utils/checksums';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
 
 // Note: `node:zlib` does not support Github's zip files
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
-import { renderPrettyError } from './utils/pretty-error';
 import { TerminalUI } from './terminal-ui';
 import { NodeOs } from './node-os';
 import { recordLatestStableRelease } from './update-check';
@@ -92,54 +83,49 @@ interface UpgradeBinaryContext {
 }
 
 /**
- * Fetch latest release from GitHub
+ * The release a tag names, with its assets, for the official source read from the release
+ * download path when its checksums.txt lists this platform's binary. None otherwise.
+ */
+const fetchOfficialReleaseFromDownloadPath = (
+  { githubConfig, httpClient }: UpgradeBinaryContext,
+  tag: string,
+  platformArch: PlatformArch
+): Effect.Effect<Option.Option<GitHubRelease>> =>
+  isOfficialReleaseSource(githubConfig)
+    ? fetchReleaseFromDownloadPath({ githubConfig, httpClient, tag }).pipe(
+        Effect.map(Option.filter(release => hasPlatformBinaryAsset(release, platformArch)))
+      )
+    : Effect.succeedNone;
+
+/**
+ * Fetch the release a tag names: from the official release download path, outside the REST
+ * API's rate limit, when it has this platform's binary, otherwise from the release API.
  */
 const fetchGitHubRelease = (
-  { githubConfig, httpClient }: UpgradeBinaryContext,
-  tag: string
+  ctx: UpgradeBinaryContext,
+  tag: string,
+  platformArch: PlatformArch
 ): Effect.Effect<GitHubRelease, UpgradeBinaryError, never> =>
   Effect.gen(function* () {
-    const encodedTag = encodeURIComponent(tag);
-    const url = `${githubConfig.apiBaseUrl}/repos/${githubConfig.owner}/${githubConfig.repo}/releases/tags/${encodedTag}`;
-    const fetchErrorMessage = `Failed to fetch tags/${tag} release from GitHub`;
-    yield* Effect.logDebug(`GET ${url}`);
-
-    const response = yield* httpClient.get(url).pipe(
-      Effect.mapError(
-        cause =>
-          new UpgradeBinaryError({
-            cause,
-            message: fetchErrorMessage,
-          })
-      )
-    );
-
-    if (response.status < 200 || response.status >= 300) {
-      const pretty = yield* response.json.pipe(
-        Effect.map(json =>
-          Predicate.isObject(json) ? renderPrettyError(EffectRecord.toEntries(json)) : ''
+    const { githubConfig, httpClient } = ctx;
+    const direct = yield* fetchOfficialReleaseFromDownloadPath(ctx, tag, platformArch);
+    return yield* Option.match(direct, {
+      onSome: Effect.succeed,
+      onNone: () =>
+        fetchCliReleaseByTag({ githubConfig, httpClient, tag }).pipe(
+          Effect.mapError(
+            error =>
+              new UpgradeBinaryError({
+                cause: error,
+                message: Match.value(error.reason).pipe(
+                  Match.when('rate-limit', () => error.message),
+                  Match.when('decode', () => 'Failed to parse GitHub release JSON response'),
+                  Match.orElse(() => `Failed to fetch tags/${tag} release from GitHub`)
+                ),
+              })
+          )
         ),
-        Effect.catch(() => Effect.succeed(''))
-      );
-
-      const cause = pretty ? `HTTP ${response.status}\n${pretty}` : `HTTP ${response.status}`;
-      return yield* Effect.fail(
-        new UpgradeBinaryError({
-          cause,
-          message: fetchErrorMessage,
-        })
-      );
-    }
-
-    return yield* HttpClientResponse.schemaBodyJson(GitHubRelease)(response).pipe(
-      Effect.mapError(
-        cause =>
-          new UpgradeBinaryError({
-            cause,
-            message: 'Failed to parse GitHub release JSON response',
-          })
-      )
-    );
+    });
   });
 
 const fetchLatestRelease = (
@@ -160,7 +146,16 @@ const fetchLatestRelease = (
           yield* Effect.logDebug(
             `No tag specified, resolving latest package-scoped CLI ${prerelease ? 'beta' : 'stable'} release`
           );
-          const latest = yield* fetchLatestCliRelease({
+          // The metadata branch tracks stable releases of the official source only.
+          const metadataTag =
+            !prerelease && isOfficialReleaseSource(githubConfig)
+              ? yield* fetchLatestStableTagFromMetadata(httpClient)
+              : Option.none<string>();
+          const fromMetadata = yield* Option.match(metadataTag, {
+            onNone: () => Effect.succeedNone,
+            onSome: tag => fetchOfficialReleaseFromDownloadPath(ctx, tag, platformArch),
+          });
+          const fetchLatestFromApi = fetchLatestCliRelease({
             assetDescription: getBinaryAssetName(platformArch),
             channel: prerelease ? 'beta' : 'stable',
             githubConfig,
@@ -174,6 +169,7 @@ const fetchLatestRelease = (
                   message: Match.value(error.reason).pipe(
                     Match.when('request', () => 'Failed to fetch releases from GitHub'),
                     Match.when('http-status', () => 'Failed to fetch releases from GitHub'),
+                    Match.when('rate-limit', () => error.message),
                     Match.when('decode', () => 'Failed to parse GitHub releases JSON response'),
                     Match.when(
                       'not-found',
@@ -190,6 +186,10 @@ const fetchLatestRelease = (
                 })
             )
           );
+          const latest = yield* Option.match(fromMetadata, {
+            onSome: Effect.succeed,
+            onNone: () => fetchLatestFromApi,
+          });
 
           yield* Effect.logDebug(`Resolved latest CLI release tag: ${latest.tag_name}`);
           // Only an unpinned stable lookup answers what the update-check cache stores.
@@ -200,7 +200,7 @@ const fetchLatestRelease = (
         }),
         onSome: Effect.fn(function* (tag) {
           yield* Effect.logDebug(`Using tag: ${tag}`);
-          const release = yield* fetchGitHubRelease(ctx, tag);
+          const release = yield* fetchGitHubRelease(ctx, tag, platformArch);
 
           return release;
         }),
@@ -375,9 +375,6 @@ const fetchChecksums = (
 
     return yield* response.text.pipe(Effect.option, Effect.map(Option.map(parseChecksumsText)));
   });
-
-const readSha256 = (value: string | undefined) =>
-  /^[a-f0-9]{64}$/iu.test(value ?? '') ? value?.toLowerCase() : undefined;
 
 /**
  * Verify SHA-256 checksum of downloaded data against expected hash.

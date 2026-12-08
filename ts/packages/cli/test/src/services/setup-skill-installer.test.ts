@@ -3,7 +3,7 @@ import { HttpClient, HttpClientResponse } from 'effect/http';
 import * as Path from 'effect/Path';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect, Layer } from 'effect';
 import * as tempy from 'tempy';
 import { SKILL_RELEASE_TAG_FILENAME } from 'src/effects/install-skill';

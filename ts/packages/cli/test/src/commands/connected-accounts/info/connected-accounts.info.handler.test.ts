@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Console, Effect, Layer, Option } from 'effect';
 import { runConnectedAccountsInfo } from 'src/commands/connected-accounts/info/connected-accounts.info.handler';
 import { MISSING_ID_MESSAGE, missingIdHint } from 'src/commands/connected-accounts/format';

@@ -54,6 +54,9 @@
     "unicorn/no-useless-fallback-in-spread": "off",
     "unicorn/no-thenable": "off",
     "unicorn/no-empty-file": "off",
+    // New in oxlint 1.96. Type tests mark compile-time-only bindings as used
+    // with `void binding;`, which this rule reports.
+    "typescript/no-meaningless-void-operator": "off",
     "no-restricted-globals": ["error", "Buffer"],
     "no-restricted-imports": [
       "error",
@@ -160,18 +163,38 @@
               { "name": "node:crypto", "message": "Use Web Crypto API instead." },
               { "name": "buffer", "message": "Use Uint8Array instead." },
               { "name": "node:buffer", "message": "Use Uint8Array instead." },
-              { "name": "process", "message": "Read environment variables through effect/Config and arguments through Stdio." },
-              { "name": "node:process", "message": "Read environment variables through effect/Config and arguments through Stdio." },
-              { "name": "os", "message": "Use an Effect service instead of importing node:os directly." },
-              { "name": "node:os", "message": "Use an Effect service instead of importing node:os directly." },
-              { "name": "child_process", "message": "Use ChildProcess from effect/process instead." },
-              { "name": "node:child_process", "message": "Use ChildProcess from effect/process instead." },
+              {
+                "name": "process",
+                "message": "Read environment variables through effect/Config and arguments through Stdio."
+              },
+              {
+                "name": "node:process",
+                "message": "Read environment variables through effect/Config and arguments through Stdio."
+              },
+              {
+                "name": "os",
+                "message": "Use an Effect service instead of importing node:os directly."
+              },
+              {
+                "name": "node:os",
+                "message": "Use an Effect service instead of importing node:os directly."
+              },
+              {
+                "name": "child_process",
+                "message": "Use ChildProcess from effect/process instead."
+              },
+              {
+                "name": "node:child_process",
+                "message": "Use ChildProcess from effect/process instead."
+              },
               { "name": "fs", "message": "Use FileSystem from effect instead." },
               { "name": "node:fs", "message": "Use FileSystem from effect instead." },
               { "name": "path", "message": "Use Path from effect instead." },
               { "name": "node:path", "message": "Use Path from effect instead." }
             ],
-            "patterns": [{ "group": ["fs/*", "node:fs/*"], "message": "Use FileSystem from effect instead." }]
+            "patterns": [
+              { "group": ["fs/*", "node:fs/*"], "message": "Use FileSystem from effect instead." }
+            ]
           }
         ],
         "eslint-js/no-restricted-syntax": [
@@ -369,11 +392,11 @@
           },
           {
             "selector": "MemberExpression[object.name='Effect'][property.name=/^run/]",
-            "message": "Run Effects through @effect/vitest (it.effect, it.live) instead of Effect.run* in tests."
+            "message": "Run Effects through @voila.dev/effect-bun-test (it.effect, it.live) instead of Effect.run* in tests."
           },
           {
             "selector": "CallExpression[callee.object.name='Date'][callee.property.name='now']",
-            "message": "Tests must be deterministic: pin time with vi.setSystemTime / TestClock-relative fixtures, use crypto.randomUUID() for unique names."
+            "message": "Tests must be deterministic: pin time with setSystemTime / TestClock-relative fixtures, use crypto.randomUUID() for unique names."
           }
         ]
       }

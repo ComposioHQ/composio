@@ -74,6 +74,7 @@ import {
 } from '../utils/transformers/toolRouterResponseTransform';
 import { ComposioRequestCancelledError } from '../errors/SDKErrors';
 import { isRateLimitResponse } from '../utils/rateLimit';
+import { executeWithSessionModifiers } from '../utils/sessionExecuteModifiers';
 
 const TOOL_ROUTER_SESSION_TOOLS_PAGE_LIMIT = 500;
 
@@ -1469,63 +1470,49 @@ export class Tools<
       modifiedParams = fileModifiedParams.arguments ?? {};
     }
 
-    // Apply beforeExecute modifier after file preprocessing so the hook sees
-    // the same arguments that will be sent to the Tool Router.
-    if (modifiers?.beforeExecute) {
-      modifiedParams = await modifiers.beforeExecute({
-        toolSlug,
-        toolkitSlug,
-        sessionId: body.sessionId,
-        params: modifiedParams,
-      });
-    }
+    // The modifiers run after file preprocessing so the hook sees the same
+    // arguments that will be sent to the Tool Router.
+    return executeWithSessionModifiers(
+      modifiers,
+      { toolSlug, toolkitSlug, sessionId: body.sessionId },
+      modifiedParams,
+      async params => {
+        const executePayload: SessionExecuteParams = {
+          tool_slug: toolSlug,
+          arguments: params,
+          // Provider-wrapped session tools are agentic calls, so they opt into
+          // direct tool offload when the backend session workbench allows it.
+          enable_auto_workbench_offload: true,
+        };
+        if (options?.experimental) {
+          executePayload.experimental = options.experimental;
+        }
 
-    const executePayload: SessionExecuteParams = {
-      tool_slug: toolSlug,
-      arguments: modifiedParams,
-      // Provider-wrapped session tools are agentic calls, so they opt into
-      // direct tool offload when the backend session workbench allows it.
-      enable_auto_workbench_offload: true,
-    };
-    if (options?.experimental) {
-      executePayload.experimental = options.experimental;
-    }
+        const response = await withCancellation(
+          () =>
+            this.client.toolRouter.session.execute(
+              body.sessionId,
+              executePayload,
+              withoutRetries(requestOptions)
+            ),
+          requestOptions?.signal
+        ).catch((error: unknown) => {
+          throw handleToolExecutionError(toolSlug, error as Error);
+        });
 
-    const response = await withCancellation(
-      () =>
-        this.client.toolRouter.session.execute(
-          body.sessionId,
-          executePayload,
-          withoutRetries(requestOptions)
-        ),
-      requestOptions?.signal
-    ).catch((error: unknown) => {
-      throw handleToolExecutionError(toolSlug, error as Error);
-    });
-
-    const { data, error, logId, resultType, instantCharge } = transformExecuteResponse(
-      response,
-      toolSlug
+        const { data, error, logId, resultType, instantCharge } = transformExecuteResponse(
+          response,
+          toolSlug
+        );
+        return {
+          data,
+          error,
+          successful: isExecutionSuccessful({ resultType }),
+          logId,
+          ...(instantCharge !== undefined && { instantCharge }),
+        };
+      }
     );
-    let result: ToolExecuteResponse = {
-      data,
-      error,
-      successful: isExecutionSuccessful({ resultType }),
-      logId,
-      ...(instantCharge !== undefined && { instantCharge }),
-    };
-
-    // Apply afterExecute modifier if provided
-    if (modifiers?.afterExecute) {
-      result = await modifiers.afterExecute({
-        toolSlug,
-        toolkitSlug,
-        sessionId: body.sessionId,
-        result,
-      });
-    }
-
-    return result;
   }
 
   /**

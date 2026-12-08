@@ -71,6 +71,7 @@ describe('canary workflow', () => {
         '!ts/packages/cli/**',
         'python/**',
         '.changeset/**',
+        '!.changeset/cli-*.md',
         'scripts/sdk-release/**',
         '.github/workflows/sdk.release.canary.yml',
       ],

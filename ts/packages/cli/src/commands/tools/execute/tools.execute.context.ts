@@ -6,10 +6,14 @@ import { resolveCliSessionArtifacts } from 'src/services/cli-session-artifacts';
 import { resolveCommandProject } from 'src/services/command-project';
 import { ComposioClientSingleton } from 'src/services/composio-clients';
 import type { ToolkitProjectScope } from 'src/services/composio-clients';
-import { resolveConnectedAccountForToolkit } from 'src/services/connected-account-selection';
+import {
+  isInstantAccountSelector,
+  resolveConnectedAccountForToolkit,
+} from 'src/services/connected-account-selection';
 import { resolveConsumerExecutionTransport } from 'src/services/dashboard-tool-execution';
 import { getOrFetchToolInputDefinition } from 'src/services/tool-input-validation';
 import type { ToolExecuteParams } from 'src/services/tools-executor';
+import { isMetaToolSlug } from 'src/utils/meta-tool-slugs';
 import { injectSingleFileArgument, parseArguments, resolveInput } from './tools.execute.arguments';
 
 export type RunToolsExecuteParams = {
@@ -71,12 +75,18 @@ export const prepareExecuteCall = (
       params.slug,
       toolkitProjectScope(resolvedProject)
     );
-    const selectedConnectedAccountId = yield* resolveConnectedAccountForToolkit({
-      client,
-      toolkitSlug,
-      userId: resolvedUserId,
-      selector: params.account,
-    });
+    // The instant account is not one of the user's accounts, so it is not matched against them.
+    // Meta tools pick accounts per inner call, so for them the selector keeps its old meaning.
+    const useInstantAccount =
+      isInstantAccountSelector(params.account) && !isMetaToolSlug(params.slug);
+    const selectedConnectedAccountId = useInstantAccount
+      ? undefined
+      : yield* resolveConnectedAccountForToolkit({
+          client,
+          toolkitSlug,
+          userId: resolvedUserId,
+          selector: params.account,
+        });
     const args = Option.isSome(params.file)
       ? yield* getOrFetchToolInputDefinition(params.slug, {
           orgId: resolvedProject.orgId,
@@ -134,6 +144,7 @@ export const prepareExecuteCall = (
                 [toolkitSlug]: selectedConnectedAccountId,
               }
             : undefined,
+        useInstantAccount,
         cacheScope:
           resolvedProject.projectType === 'CONSUMER' && resolvedProject.consumerUserId
             ? {

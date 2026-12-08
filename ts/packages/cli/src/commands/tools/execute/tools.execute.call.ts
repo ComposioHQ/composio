@@ -25,11 +25,16 @@ export const checkPreparedCallConnection = (
   Effect.gen(function* () {
     const { slug, resolvedProject, resolvedUserId } = call;
     const debug = options.debug ? perfDebugLog : () => Effect.void;
-    if (options.skipChecks || options.skipConnectionCheck) {
-      yield* debug('execute.connected_toolkits.skipped', {
-        slug,
-        reason: options.skipChecks ? 'skip-checks' : 'skip-connection-check',
-      });
+    // The instant account needs no connection of the user's.
+    const skipReason = options.skipChecks
+      ? 'skip-checks'
+      : options.skipConnectionCheck
+        ? 'skip-connection-check'
+        : call.executeParams.useInstantAccount
+          ? 'instant-account'
+          : undefined;
+    if (skipReason) {
+      yield* debug('execute.connected_toolkits.skipped', { slug, reason: skipReason });
       return Option.none();
     }
     if (resolvedProject.projectType !== 'CONSUMER') return Option.none();

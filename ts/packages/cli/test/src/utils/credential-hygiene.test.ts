@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { redactSensitiveLogValue } from 'src/utils/redact-sensitive';
 
 describe('credential hygiene', () => {

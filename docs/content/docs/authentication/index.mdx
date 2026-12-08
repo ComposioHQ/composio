@@ -67,6 +67,12 @@ The agent posts the Connect Link straight into the conversation. The user clicks
 
 You can also call `COMPOSIO_MANAGE_CONNECTIONS` yourself, intercept the Connect Link, and surface it wherever you need: DM it to the user, render it in your own UI, or email it. See [redirect auth links](/examples/general-agent-with-pi#redirect-auth-links) for a worked example.
 
+### Wait for the user to connect
+
+To let the agent wait for the user to finish signing in, set `waitForConnections` in the TypeScript `manageConnections` options or `wait_for_connections` in the Python `manage_connections` options to true when you create the session. For the Sessions API, set `manage_connections.enable_wait_for_connections` to `true`.
+
+The setting is off by default. When enabled, the agent can call `COMPOSIO_WAIT_FOR_CONNECTIONS` after sharing the Connect Link and resume once the connection is ready.
+
 ### Render connection links as cards
 
 Your chat UI can render the result of `COMPOSIO_MANAGE_CONNECTIONS` as a card with a connect button. Keep the returned URL unchanged. The button opens the hosted authentication flow; you control the card's layout and copy.
