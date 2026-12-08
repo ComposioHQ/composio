@@ -13,7 +13,14 @@ import {
   requestedStableByDefault,
   stableByDefault,
 } from './channel';
-import { LANGUAGES, Language, PRIMARY_TARGETS, PYTHON_RELEASE_MARKER, languageOf } from './lanes';
+import {
+  LANGUAGES,
+  Language,
+  PRIMARY_TARGETS,
+  PYTHON_RELEASE_MARKER,
+  isCliChangeset,
+  languageOf,
+} from './lanes';
 import {
   discoverPythonPackages,
   synchronizePythonMetadata,
@@ -128,6 +135,8 @@ const loadInputs = (cwd: string) =>
     const changesets = (yield* Schema.decodeUnknownEffect(Schema.Array(Changeset))(
       yield* fromPromise(() => readChangesets(cwd))
     ))
+      // CLI notes stay on disk for the CLI changelog, and never change an SDK plan.
+      .filter(note => !isCliChangeset(note))
       .toSorted(byId)
       .map(toNewChangeset);
     const allowed = new Set(

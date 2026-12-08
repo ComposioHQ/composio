@@ -391,6 +391,69 @@ if (
   }
 }
 
+{
+  // A private package that reaches the CLI binary only through another one still needs a CLI note.
+  const fixtureDir = mkdtempSync(join(tmpdir(), 'composio-cli-bundled-'));
+  const git = (...args) =>
+    spawnSync(
+      'git',
+      [
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.test',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
+      { cwd: fixtureDir, encoding: 'utf8' }
+    );
+  const writeJson = (path, value) => {
+    mkdirSync(join(fixtureDir, path, '..'), { recursive: true });
+    writeFileSync(join(fixtureDir, path), JSON.stringify(value));
+  };
+  try {
+    writeJson('package.json', { name: 'fixture', private: true, workspaces: ['packages/*'] });
+    writeFileSync(join(fixtureDir, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
+    writeJson('.changeset/config.json', { ignore: [] });
+    writeJson('packages/cli/package.json', {
+      name: '@composio/cli',
+      version: '0.0.0',
+      private: true,
+      dependencies: { '@composio/direct': 'workspace:*' },
+    });
+    writeJson('packages/direct/package.json', {
+      name: '@composio/direct',
+      version: '0.0.0',
+      private: true,
+      dependencies: { '@composio/transitive': 'workspace:*' },
+    });
+    writeJson('packages/transitive/package.json', {
+      name: '@composio/transitive',
+      version: '0.0.0',
+      private: true,
+    });
+    git('init', '-q', '--initial-branch=next');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD').stdout.trim();
+    writeFileSync(join(fixtureDir, 'packages/transitive/index.ts'), 'export {};\n');
+    git('add', '.');
+    git('commit', '-qm', 'change');
+    let validationError = '';
+    try {
+      await validateChangesets(fixtureDir, base, 'HEAD');
+    } catch (error) {
+      validationError = error instanceof Error ? error.message : String(error);
+    }
+    if (!validationError.includes('require release notes for: @composio/cli')) {
+      throw new Error('a transitively bundled private package must require a CLI note');
+    }
+  } finally {
+    rmSync(fixtureDir, { recursive: true, force: true });
+  }
+}
+
 if (changesetConfig.baseBranch !== 'next') {
   throw new Error('changesets must compare against next, the active release branch');
 }

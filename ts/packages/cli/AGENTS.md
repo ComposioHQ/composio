@@ -282,7 +282,7 @@ Use the repo-local `cli-release` skill before building or publishing first-party
 
 - A push to `next` touching CLI paths publishes a rolling beta automatically.
 - The normal stable path promotes an existing tested beta through the `promote-stable` workflow action.
-- `@composio/cli` is ignored by Changesets. Never add a changeset targeting it; it stalls the TypeScript SDK release action. Put human-facing CLI notes in `CHANGELOG.md` directly.
+- Record a user-visible change as a changeset that targets only `@composio/cli`, in a file named `.changeset/cli-*.md` (`pnpm changeset`, then rename the file). The `SDK release note` check requires one for changes to CLI source, the shipped `skills-src/` files, or the private workspace packages compiled into the binary (such as `@composio/cli-keyring`), unless the PR body carries an `sdk-release-note-exempt` comment. SDK releases leave CLI notes pending; the stable release's changelog PR files them in `CHANGELOG.md` and the docs changelog. Never edit `CHANGELOG.md` by hand.
 - `package.json` uses a private development sentinel and is never a
   binary-release authority. For an intentional minor or major release,
   dispatch `build-beta` with its optional version input, verify that beta, then
