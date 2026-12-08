@@ -87,13 +87,14 @@ The tag run then:
 2. Logs in to npm through trusted publishing for every planned package and prints npm's answer for each. If npm refuses any package, the job fails before uploading anything and names the package and npm's reason. See [npm trusted publishing](#npm-trusted-publishing).
 3. Uploads only the files npm and PyPI are missing. An existing file with identical bytes is accepted; different bytes stop the run with a conflict. npm versions are uploaded under a release-only dist-tag. npm scans each new version before serving it, which takes about 5 to 15 minutes, so the job polls with backoff for up to 20 minutes for each upload to become visible and for its provenance; a re-run during the scan does not upload again. Once every upload is visible and each tarball's provenance names `sdk.release.yml` at this release's tag and describes the reviewed bytes, the channel's tag (`latest` or `beta`) moves forward and the release-only tag is removed. A failed provenance check leaves the channel tag where it was.
 4. Checks what users get: `npm audit signatures` passes on a fresh install, each PyPI file is attested by `sdk.release.yml` in `pypi-release`, and `pypi-attestations` verifies the signature.
-5. For a stable release, opens a docs PR that pins the released npm versions in `docs/package.json` and `docs/bun.lock`. Merging that PR after its checks pass is what makes twoslash type-check the docs against the released types.
+5. For a stable release, creates a GitHub Release for each published package, once its registry job has verified it. TypeScript packages are tagged `<package>@<version>` and the Python train `py@<version>`, at the release tag's commit. Each body is the package's changelog section for that version. A release that already exists is left alone, and none becomes the repository's latest release, which stays the CLI's. A beta gets none. If this job fails, the request issue still says Published, with a note to re-run the failed jobs.
+6. For a stable release, opens a docs PR that pins the released npm versions in `docs/package.json` and `docs/bun.lock`. Merging that PR after its checks pass is what makes twoslash type-check the docs against the released types.
 
 The last job of each stage shows the outcome on the request issue, including failed and cancelled jobs.
 
 ## Canaries
 
-`sdk.release.canary.yml` runs on every push to `next` that changes `ts/packages` (except the CLI), `python`, `.changeset` or `scripts/sdk-release`. Nobody requests or approves it. The review of the merged PR is the review.
+`sdk.release.canary.yml` runs on every push to `next` that changes `ts/packages` (except the CLI), `python`, `.changeset` (except CLI notes) or `scripts/sdk-release`. Nobody requests or approves it. The review of the merged PR is the review.
 
 1. A build job with no credentials plans the canary versions in its checkout, builds the npm tarballs and the `composio` wheel and sdist, and installs them in a clean project like a user would. It commits nothing.
 2. The npm job publishes the tarballs with provenance under `canary` through the `npm-canary` environment. It checks that provenance names `sdk.release.canary.yml` on `refs/heads/next`, and fails if `latest` or `beta` moved.
@@ -164,7 +165,9 @@ One changeset can cover both languages:
 Describe the public behavior and any migration steps.
 ```
 
-Put prose types such as `Array<Tool>` in code spans because summaries become MDX. Docs-only, tests-only, internal tooling, and CLI-only changes need no SDK note. If a source change doesn't affect public behavior, add `<!-- sdk-release-note-exempt: explain why public SDK behavior is unchanged -->` (at least 20 characters in the reason) to the PR description.
+A CLI change gets its own changeset that targets only `@composio/cli`, in a file named `.changeset/cli-*.md`. SDK releases leave it pending; see [Release CLI binaries](#release-cli-binaries).
+
+Put prose types such as `Array<Tool>` in code spans because summaries become MDX. Docs-only, tests-only, and internal tooling changes need no note. If a source change doesn't affect public behavior, add `<!-- sdk-release-note-exempt: explain why public SDK behavior is unchanged -->` (at least 20 characters in the reason) to the PR description.
 
 ## Documentation
 
@@ -255,5 +258,6 @@ dispatch authorizes publication, with no separate approver or release credential
    `cli.changelog.yml` on `next`.
 5. After the bot PR merges and deploys, verify the entry on the docs site.
 
-`@composio/cli` stays excluded from Changesets. Add CLI release notes under
-`## Unreleased` in `ts/packages/cli/CHANGELOG.md`.
+CLI release notes are `.changeset/cli-*.md` changesets that target only
+`@composio/cli`. The changelog PR files the ones a stable release shipped under its
+version and deletes them. Never edit `ts/packages/cli/CHANGELOG.md` by hand.

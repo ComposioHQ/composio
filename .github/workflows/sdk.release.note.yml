@@ -2,7 +2,7 @@ name: SDK release note
 
 # Runs on every PR to next, with no path filter, so `next` can require it: a check that a
 # path filter skips never reports, and a required one would then block the PR forever.
-# The validator passes PRs that don't change published SDK behavior.
+# The validator passes PRs that don't change published SDK or CLI behavior.
 on:
   pull_request:
     branches: [next]
@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm-bun
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Require a changeset for published SDK behavior
+      - name: Require a changeset for published SDK and CLI behavior
         env:
           SDK_RELEASE_NOTE_BASE: ${{ github.event.pull_request.base.sha }}
           SDK_RELEASE_NOTE_HEAD: ${{ github.event.pull_request.head.sha }}

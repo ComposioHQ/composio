@@ -13,6 +13,8 @@ on:
       - '!ts/packages/cli/**'
       - 'python/**'
       - '.changeset/**'
+      # CLI notes never change an SDK canary.
+      - '!.changeset/cli-*.md'
       - 'scripts/sdk-release/**'
       - '.github/workflows/sdk.release.canary.yml'
   workflow_dispatch:

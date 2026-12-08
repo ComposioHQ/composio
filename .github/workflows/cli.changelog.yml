@@ -66,11 +66,12 @@ jobs:
           commit-message: 'docs(cli): update the stable changelog'
           title: 'docs(cli): update the stable changelog'
           body: |
-            Move the notes included in published stable binaries into their version sections.
-            Add those same notes to the public docs changelog.
-            Notes added after those releases stay under Unreleased.
+            File the CLI changesets included in published stable binaries under their versions.
+            Add those same notes to the public docs changelog and delete the consumed changesets.
+            Changesets added after those releases stay pending.
 
             [Changelog workflow run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
           add-paths: |
             ts/packages/cli/CHANGELOG.md
             docs/content/changelog/*-cli-*.mdx
+            .changeset
