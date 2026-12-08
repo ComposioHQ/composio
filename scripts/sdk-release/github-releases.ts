@@ -60,10 +60,7 @@ const CreatedRelease = Schema.Struct({ html_url: Schema.String });
 /** The commit a tag points to, through an annotated tag object, or `None` when there is no tag. */
 const taggedCommit = (tag: string) =>
   Effect.gen(function* () {
-    const ref = yield* requestOptional(
-      `${REPOSITORY_PATH}/git/ref/tags/${encodeURIComponent(tag)}`,
-      TagRef
-    );
+    const ref = yield* requestOptional(`${REPOSITORY_PATH}/git/ref/tags/${tag}`, TagRef);
     if (ref._tag === 'None') return Option.none<string>();
     const target =
       ref.value.object.type === 'tag'
