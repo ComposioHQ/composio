@@ -125,13 +125,13 @@ Tool search runs in the EU as well. When your agent searches for a tool, Composi
 | The app's own API | Tool calls and OAuth token requests, carrying the user's credential | Always |
 | Other tool vendors | Your agent's request, for tools such as web search that call a third-party service | When your agent uses one of those tools |
 | SDK usage reporting | The SDK method name, the SDK version, and the runtime | Until you turn it off |
-| Billing | Usage records with identifiers, such as your organization, project, user, and session IDs. Tool inputs and results aren't included. | For each billable call |
+| Billing | Usage counts for your organization, under its Composio organization ID | For each billable call |
 
 Each app decides where it keeps its own data. For example, if Notion hosts a workspace in the US, the request to Notion goes to the US. The EU region covers the tokens and logs that Composio holds.
 
 The SDKs send anonymous usage reports to an endpoint that both regions share. To turn off this reporting, set `allowTracking: false` in TypeScript or `allow_tracking=False` in Python.
 
-One billing system in the United States serves both regions. Its usage records carry the user IDs you pass to Composio, so use IDs that contain no personal data, such as your internal user ID.
+One billing system in the United States serves both regions. It receives how many billable calls your organization made. It doesn't receive tool inputs, tool results, or your users' IDs.
 
 ## OAuth apps
 
