@@ -11,6 +11,7 @@ gallery:
   order: 6
 ---
 
+
 Build a script that turns "Look up the Hacker News user 'pg'" into a tool call. TypeSafe's Jev selects the tool. Your code supplies the username, then Composio runs the call.
 
 This example uses public Hacker News data, so you need no connected account. It follows the runnable [TypeScript examples](https://github.com/ComposioHQ/composio/tree/next/ts/examples/typesafe) and [Python demo](https://github.com/ComposioHQ/composio/blob/next/python/providers/typesafe/typesafe_demo.py).
@@ -27,6 +28,66 @@ Save the following script. `username` represents a value supplied by your applic
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import json
+
+from composio import AsyncComposio
+from composio_typesafe import TypesafeProvider
+
+user_id = "example-user"
+username = "pg"
+request = f"Look up the Hacker News user '{username}'"
+known_arguments = {"HACKERNEWS_GET_USER": {"username": username}}
+
+
+async def main():
+    async with AsyncComposio(provider=TypesafeProvider()) as composio:
+        provider = composio.provider
+        assert isinstance(provider, TypesafeProvider)
+        tool_set = await composio.tools.get(
+            user_id=user_id,
+            tools=[
+                "HACKERNEWS_GET_USER",
+                "HACKERNEWS_GET_TOP_STORIES",
+                "HACKERNEWS_SEARCH_POSTS",
+            ],
+        )
+        decision = await provider.adecide(tool_set, request)
+        print(json.dumps(decision, indent=2))
+
+        if decision["kind"] == "abstain":
+            print(f"No tool call: {decision['reason']}")
+            return
+
+        if decision["risk"] != "read_only":
+            print(f"This example does not execute {decision['risk']} tools.")
+            return
+
+        if decision["kind"] == "partial":
+            print("Arguments to supply:", decision["missing"])
+
+        result = await provider.aexecute(
+            user_id,
+            decision,
+            arguments=known_arguments.get(decision["tool"], {}),
+        )
+        print(result["data"])
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+Run the script in the environment where you installed the packages:
+
+```bash
+python select-tool.py
+```
+</Tab>
+<Tab value="Sync">
 ```python title="select-tool.py"
 import json
 
@@ -81,6 +142,8 @@ Run the script in the environment where you installed the packages:
 ```bash
 python select-tool.py
 ```
+</Tab>
+</Tabs>
 
 </Tab>
 <Tab value="TypeScript">
@@ -166,6 +229,41 @@ Install the OpenAI provider alongside the packages above:
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+<PackageInstall packages="composio-openai" ecosystem="python" />
+
+```python
+import asyncio
+from composio import AsyncComposio
+from composio_openai import OpenAIProvider
+from composio_typesafe import TypesafeProvider
+
+typesafe = TypesafeProvider()
+
+
+async def main():
+    async with AsyncComposio(provider=OpenAIProvider()) as composio:
+        request = "What are the top stories on Hacker News right now?"
+
+        raw = await composio.tools.get_raw_composio_tools(toolkits=["hackernews"], limit=50)
+        shortlist = await typesafe.ashortlist_tools(raw, request, k=3)
+        tools = await composio.tools.get(
+            user_id="example-user",
+            tools=[tool.slug for tool in shortlist["tools"]],
+        )
+        print(shortlist["scores"])
+        print(f"Prepared {len(tools)} tools for OpenAI")
+
+
+asyncio.run(main())
+```
+
+```bash
+python shortlist-tools.py
+```
+</Tab>
+<Tab value="Sync">
 <PackageInstall packages="composio-openai" ecosystem="python" />
 
 ```python title="shortlist-tools.py"
@@ -190,6 +288,8 @@ print(f"Prepared {len(tools)} tools for OpenAI")
 ```bash
 python shortlist-tools.py
 ```
+</Tab>
+</Tabs>
 
 </Tab>
 <Tab value="TypeScript">

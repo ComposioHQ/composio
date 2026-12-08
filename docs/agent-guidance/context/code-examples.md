@@ -31,6 +31,31 @@ curl https://backend.composio.dev/api/v3.1/tools \
 - Versioned migration labels may share a suffix such as `(previous)` or `(current)`. A suffix never implicitly waives the API option. Current operations need an API tab; obsolete names may use a precise `no-api` marker pointing to the current replacement.
 - A polling helper still has an HTTP equivalent. Show the initial request and the polling/terminal states, not only the first request.
 
+### Python execution mode
+
+Converted pages keep one Python language tab and nest the existing Fumadocs tabs inside it:
+
+````mdx
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# AsyncComposio example, including an async entry point and client shutdown
+```
+</Tab>
+<Tab value="Sync">
+```python
+# Equivalent supported Composio example
+```
+</Tab>
+</Tabs>
+</Tab>
+````
+
+Async comes first and is the default. Keep `groupId="language"` and its values unchanged, including `API` for curl. The separate `python-mode` preference synchronizes both modes across converted blocks without replacing saved TypeScript or API preferences. Pages without both variants keep their existing Python tab.
+
+Check async calls against the local SDK and use the framework's async execution path. Prefer complete examples with `asyncio.run(main())` and `async with AsyncComposio(...)`. Preserve local synchronous operations, such as property access and modifier registration. Until a stable package exports `AsyncComposio`, record a merge gate in the PR description and verify the released wheel before merging. Write public examples for that stable release with normal package installation. The Python mode selector links to the [Python async migration guide](/docs/migration-guide/python-async); keep migration policy there instead of repeating it at the start of each page.
+
 ### Plain Markdown
 
 FAQ and KB Markdown uses consecutive headings at the same depth:
@@ -124,3 +149,7 @@ A `# type: ignore` must name its mypy error codes, such as `# type: ignore[arg-t
 Maintained TypeScript guides use the SDK/provider versions pinned in `docs/package.json` and `docs/bun.lock`. The separate reference checker uses workspace source by default and checks packaged declarations and reference bytes during release. See `twoslash.md` for coverage and annotations.
 
 All static checks are offline with respect to Composio: no credentials, accounts, tool execution, or authenticated API requests are needed. They do not prove response schemas beyond the committed contract, jq correctness, live endpoint behavior, cross-language semantic equivalence, or justified exemption reasons. Review those against SDK implementation and schema evidence, and inspect the rendered options and agent Markdown.
+
+All current Python example areas use the `python-mode` group, including local-only operations whose code is identical in both modes. Async comes first. Use the shared `Tabs` binding for MDX, and nested `Async` / `Sync` headings inside the Python option for plain Markdown. Close the nested group with `<!-- end-python-modes -->`. Toolkit FAQs render these headings with the same persistent tabs.
+
+The OpenAPI renderer adds the mode selector to generated Python HTTP request examples. SDK reference usage examples come from `python/scripts/generate-docs.py`, with reviewed async counterparts in `python/scripts/async-reference-examples.md`. A changed sync docstring invalidates its counterpart's source digest. Method signatures still describe the specific class being documented. Frozen release snapshots and historical changelog or previous-SDK examples retain their published API contracts.
