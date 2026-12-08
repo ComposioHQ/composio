@@ -1,7 +1,7 @@
 import { getPackages } from '@manypkg/get-packages';
-import { Config, Console, Effect, Path, Schema } from 'effect';
+import { Config, Console, Effect, Option, Path, Schema } from 'effect';
 import { pythonVersion } from './channel';
-import { GitHub, REPOSITORY_PATH, Sha, request, requestOptional } from './github';
+import { GitHub, REPOSITORY_PATH, Sha, TagRef, request, requestOptional } from './github';
 import { PYTHON_RELEASE_MARKER, type Language } from './lanes';
 import { ensure, fail, fromPromise, readFile, readJson, runMain } from './runtime';
 import { BATCH_PATH, ReleaseBatch, channelOf } from './source';
@@ -57,10 +57,29 @@ export const plannedReleases = <E, R>(
 const ExistingRelease = Schema.Struct({ id: Schema.Number });
 const CreatedRelease = Schema.Struct({ html_url: Schema.String });
 
+/** The commit a tag points to, through an annotated tag object, or `None` when there is no tag. */
+const taggedCommit = (tag: string) =>
+  Effect.gen(function* () {
+    const ref = yield* requestOptional(
+      `${REPOSITORY_PATH}/git/ref/tags/${encodeURIComponent(tag)}`,
+      TagRef
+    );
+    if (ref._tag === 'None') return Option.none<string>();
+    const target =
+      ref.value.object.type === 'tag'
+        ? (yield* request('GET', `${REPOSITORY_PATH}/git/tags/${ref.value.object.sha}`, TagRef))
+            .object
+        : ref.value.object;
+    yield* ensure(target.type === 'commit', `${tag} does not point to a commit`);
+    return Option.some(target.sha);
+  });
+
 /**
  * Creates each missing release at `sha`, which also creates its tag. A release that exists is left
- * as it is, so a re-run only adds the ones an earlier attempt missed. None becomes the repository's
- * latest release: that one is the CLI's, which installers download.
+ * as it is, so a re-run only adds the ones an earlier attempt missed. GitHub ignores
+ * `target_commitish` for a tag that already exists, so a tag at another commit stops the release
+ * instead. None becomes the repository's latest release: that one is the CLI's, which installers
+ * download.
  */
 export const createReleases = (releases: ReadonlyArray<PackageRelease>, sha: string) =>
   Effect.forEach(releases, ({ tag, body }) =>
@@ -70,6 +89,9 @@ export const createReleases = (releases: ReadonlyArray<PackageRelease>, sha: str
         ExistingRelease
       );
       if (existing._tag === 'Some') return yield* Console.log(`${tag} already has a release`);
+      const tagged = yield* taggedCommit(tag);
+      if (tagged._tag === 'Some' && tagged.value !== sha)
+        return yield* fail(`${tag} already points to ${tagged.value}, not the released ${sha}`);
       const created = yield* request('POST', `${REPOSITORY_PATH}/releases`, CreatedRelease, {
         tag_name: tag,
         target_commitish: sha,

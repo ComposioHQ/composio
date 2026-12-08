@@ -6,13 +6,14 @@ import {
   packageTag,
   plannedReleases,
 } from '../scripts/sdk-release/github-releases';
-import { batch, betaBatch, head } from './sdk-release-controller-fixture';
+import { base, batch, betaBatch, head } from './sdk-release-controller-fixture';
 import {
   fetchInputUrl,
   json,
   readJsonRequestBody,
   readText,
   runRelease,
+  type Fetch,
 } from './sdk-release-harness';
 
 const changelog = `# @composio/core
@@ -87,8 +88,35 @@ describe('package GitHub Releases', () => {
     );
   });
 
-  test('creates only the missing releases, at the tagged commit, without becoming latest', async () => {
+  /** A GitHub that has the releases and tags given, and records the releases created. */
+  const fakeReleases = (
+    releases: ReadonlyArray<string>,
+    tags: Readonly<Record<string, { type: string; sha: string }>>,
+    annotated: Readonly<Record<string, { type: string; sha: string }>> = {}
+  ) => {
     const created: unknown[] = [];
+    const fetch: Fetch = async (input, init) => {
+      const path = decodeURIComponent(new URL(fetchInputUrl(input)).pathname).replace(
+        '/repos/ComposioHQ/composio',
+        ''
+      );
+      const release = /^\/releases\/tags\/(.+)$/.exec(path)?.[1];
+      if (release) return releases.includes(release) ? json({ id: 1 }) : json({}, 404);
+      const tag = /^\/git\/ref\/tags\/(.+)$/.exec(path)?.[1];
+      if (tag) return tags[tag] ? json({ object: tags[tag] }) : json({}, 404);
+      const object = /^\/git\/tags\/(.+)$/.exec(path)?.[1];
+      if (object && annotated[object]) return json({ object: annotated[object] });
+      if (path === '/releases' && init?.method === 'POST') {
+        created.push(await readJsonRequestBody(init.body));
+        return json({ html_url: 'https://github.com/ComposioHQ/composio/releases/1' }, 201);
+      }
+      throw new Error(`unexpected ${init?.method ?? 'GET'} ${path}`);
+    };
+    return { created, fetch };
+  };
+
+  test('creates only the missing releases, at the tagged commit, without becoming latest', async () => {
+    const github = fakeReleases(['@composio/core@1.0.1'], {});
     await runRelease(
       createReleases(
         [
@@ -97,24 +125,9 @@ describe('package GitHub Releases', () => {
         ],
         head
       ),
-      async (input, init) => {
-        const path = new URL(fetchInputUrl(input)).pathname.replace(
-          '/repos/ComposioHQ/composio',
-          ''
-        );
-        if (path === '/releases/tags/%40composio%2Fcore%401.0.1') return json({ id: 1 });
-        if (path === '/releases/tags/py%400.35.1') return json({ message: 'Not Found' }, 404);
-        if (path === '/releases' && init?.method === 'POST') {
-          created.push(await readJsonRequestBody(init.body));
-          return json(
-            { html_url: 'https://github.com/ComposioHQ/composio/releases/tag/py%400.35.1' },
-            201
-          );
-        }
-        throw new Error(`unexpected ${init?.method ?? 'GET'} ${path}`);
-      }
+      github.fetch
     );
-    expect(created).toEqual([
+    expect(github.created).toEqual([
       {
         tag_name: 'py@0.35.1',
         target_commitish: head,
@@ -125,6 +138,36 @@ describe('package GitHub Releases', () => {
         make_latest: 'false',
       },
     ]);
+  });
+
+  test('releases a tag that already points to the released commit, directly or annotated', async () => {
+    const github = fakeReleases(
+      [],
+      { 'py@0.35.1': { type: 'commit', sha: head }, 'py@0.35.2': { type: 'tag', sha: base } },
+      { [base]: { type: 'commit', sha: head } }
+    );
+    await runRelease(
+      createReleases(
+        [
+          { tag: 'py@0.35.1', body: 'one' },
+          { tag: 'py@0.35.2', body: 'two' },
+        ],
+        head
+      ),
+      github.fetch
+    );
+    expect(github.created).toHaveLength(2);
+  });
+
+  test('a tag at another commit stops the release, since GitHub would keep that commit', async () => {
+    const github = fakeReleases([], { '@composio/core@1.0.1': { type: 'commit', sha: base } });
+    await expect(
+      runRelease(
+        createReleases([{ tag: '@composio/core@1.0.1', body: 'notes' }], head),
+        github.fetch
+      )
+    ).rejects.toThrow(`@composio/core@1.0.1 already points to ${base}, not the released ${head}`);
+    expect(github.created).toEqual([]);
   });
 
   test('the workflow releases after either registry job verified, with write access only there', async () => {
