@@ -20,6 +20,7 @@ import {
   shouldPublishToolkit,
   transformAuthConfigField,
   transformAuthConfigDetail,
+  toToolkitListItem,
   transformToolkit,
 } from "../../scripts/generate-toolkits";
 import {
@@ -92,6 +93,18 @@ describe("transformToolkit", () => {
   test("omits composioManagedAuthSchemes entirely when empty (not an empty array)", () => {
     const toolkit = transformToolkit({ slug: "test" });
     expect(toolkit).not.toHaveProperty("composioManagedAuthSchemes");
+  });
+
+  test("list item flags managedAuth when any Composio-managed auth scheme exists", () => {
+    const managed = toToolkitListItem(
+      transformToolkit({ slug: "gmail", composio_managed_auth_schemes: ["OAUTH2"] })
+    );
+    expect(managed.managedAuth).toBe(true);
+    expect(managed).not.toHaveProperty("composioManagedAuthSchemes");
+    expect(managed).not.toHaveProperty("tools");
+
+    const unmanaged = toToolkitListItem(transformToolkit({ slug: "composio" }));
+    expect(unmanaged.managedAuth).toBe(false);
   });
 
   test("empty-string name falls back to the original-casing slug", () => {
