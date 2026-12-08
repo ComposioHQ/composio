@@ -8,7 +8,7 @@ from setuptools import setup
 
 setup(
     name="composio_typesafe",
-    version="0.35.1",
+    version="0.36.0",
     author="Composio",
     author_email="tech@composio.dev",
     description="Use Composio tools with TypeSafe's Jev model: a tool call, a partial call, or an abstention, each with a confidence score.",
@@ -21,6 +21,6 @@ setup(
         "Operating System :: OS Independent",
     ],
     python_requires=">=3.11,<3.16",
-    install_requires=["typesafe-sdk>=0.6.0,<0.7.0", "composio>=0.35.1,<1"],
+    install_requires=["typesafe-sdk>=0.6.0,<0.7.0", "composio>=0.36.0,<1"],
     include_package_data=True,
 )
