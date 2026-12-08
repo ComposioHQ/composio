@@ -153,7 +153,7 @@ Toolkits that use an API key work without an OAuth app.
 
 ## IP allowlists
 
-Requests from the EU region to apps come from the EU region's own IP addresses, not from the [US region's addresses](/docs/security/outbound-ips). If an app accepts requests only from trusted IP addresses, [contact Composio](https://composio.dev/contact?utm_source=docs) for the EU addresses.
+Requests from the EU region to apps, including OAuth authorization, token refreshes, and tool calls, come from three IP addresses in AWS Frankfurt. The US region uses different addresses. If an app accepts requests only from trusted IP addresses, add the [EU region's outbound IP addresses](/docs/security/outbound-ips#eu-region) to its allowlist.
 
 ## Features available only in the US region
 
