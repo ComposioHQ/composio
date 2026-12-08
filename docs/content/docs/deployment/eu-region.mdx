@@ -29,10 +29,6 @@ The two regions share no database, credential store, or log pipeline, and neithe
 - An API key works only with the API host of its own region.
 - You can use both regions at the same time. Your code picks the region with the base URL and API key.
 
-## Features available only in the US region
-
-[Instant tools](/docs/instant-tools), [Firewall](/docs/firewall), and [Composio Connect](/docs/composio-connect) are available only in the US region. Composio Connect is the shared MCP server at `connect.composio.dev/mcp`. It is separate from the connect links that your users open to connect an account, which work in the EU region.
-
 ## Point your client at the EU region
 
 Sign in at [dashboard-eu.composio.dev](https://dashboard-eu.composio.dev?utm_source=docs&utm_medium=content&utm_campaign=eu-region) to create a project and an API key. Set the EU base URL when you initialize the client. Then create a session for your user.
@@ -152,6 +148,10 @@ Toolkits that use an API key work without an OAuth app.
 ## IP allowlists
 
 Requests from the EU region to apps come from the EU region's own IP addresses, not from the [US region's addresses](/docs/security/outbound-ips). If an app accepts requests only from trusted IP addresses, [contact Composio](https://composio.dev/contact?utm_source=docs) for the EU addresses.
+
+## Features available only in the US region
+
+[Instant tools](/docs/instant-tools) and [Firewall](/docs/firewall) are available only in the US region.
 
 ## Serve existing users from the EU region
 
