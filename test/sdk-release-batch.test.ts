@@ -21,6 +21,58 @@ const validate = (
 ) => runRelease(validateReleaseDiff(files, plan, outputs));
 
 describe('release-only diff validation', () => {
+  test('accepts synchronized Python provider requirements and rejects unrelated lock edits', async () => {
+    const plan = {
+      releases: [
+        {
+          name: '@composio/python-sdk',
+          oldVersion: '0.35.1',
+          newVersion: '1.0.0',
+          type: 'major' as const,
+          language: 'python' as const,
+          changesets: [],
+        },
+      ],
+      changesets: [],
+      retainedChangesets: [],
+    };
+    const project = '[project]\nversion = "0.35.1"\ndependencies = ["composio>=0.35.1,<1"]';
+    const setup = 'setup(version="0.35.1", install_requires=["composio>=0.35.1,<1"])';
+    const lock = [
+      '[[package]]',
+      'name = "composio-provider"',
+      'version = "0.35.1"',
+      'source = { editable = "python/providers/example" }',
+      '[package.metadata]',
+      'requires-dist = [',
+      '    { name = "composio", specifier = ">=0.35.1,<1" },',
+      '    { name = "example", specifier = ">=0.35.1,<1" },',
+      ']',
+    ].join('\n');
+    const bump = (contents: string) =>
+      contents.replace('"0.35.1"', '"1.0.0"').replace('>=0.35.1,<1', '>=1.0.0,<2');
+    const files = [
+      {
+        path: 'python/package.json',
+        before: '{"name":"@composio/python-sdk","version":"0.35.1"}',
+        after: '{"name":"@composio/python-sdk","version":"1.0.0"}',
+      },
+      { path: 'python/providers/example/pyproject.toml', before: project, after: bump(project) },
+      { path: 'python/providers/example/setup.py', before: setup, after: bump(setup) },
+    ];
+    await validate([...files, { path: 'uv.lock', before: lock, after: bump(lock) }], plan, []);
+    await expect(
+      validate(
+        [
+          ...files,
+          { path: 'uv.lock', before: lock, after: bump(lock).replace('>=0.35.1,<1', '>=1.0.0,<2') },
+        ],
+        plan,
+        []
+      )
+    ).rejects.toThrow('Release changes dependency resolution');
+  });
+
   test('source edits and lock dependency changes fail release-only validation', async () => {
     const plan = { releases: [], changesets: [], retainedChangesets: [] };
     await expect(
