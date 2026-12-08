@@ -27,18 +27,19 @@ and the commands. Run every command on this page from `ts/e2e-tests/first-task`.
 
 ## Run a prompt change
 
-Choose the case and model to run through the controlled TypeScript tool loop. Live runs call
+Run `bun run eval --list` to find a case and model. The controlled loop uses TypeScript by default. Live runs call
 staging and may incur provider charges. Use the project key, the model provider's key, and
 the judge's key when the case uses a judge.
 
 ```bash
-bun run src/bin.ts eval --case migration-decision --model haiku-5.5 --mode live --dry-run
+bun run eval --case migration-decision --model haiku-5.5 --mode live --dry-run
 keyshroud run --only COMPOSIO_API_KEY,ANTHROPIC_API_KEY -- \
-  bun run src/bin.ts eval --case migration-decision --model haiku-5.5 --mode live
+  bun run eval --case migration-decision --model haiku-5.5 --mode live
 ```
 
 The live command reports the first failed funnel step and check when available. It writes the
-trace and verdict under `results/eval/`. Use the same case and model before and after an edit.
+trace and verdict under `results/eval/`. Its first model request is part of the case, so an
+evaluation spends no extra call probing the model before the run. Use the same case and model before and after an edit.
 The default `eval` mode replays an existing SDK recording, using its recorded model and backend
 responses. Use live mode to measure a new prompt, model, or tool policy.
 
@@ -166,6 +167,10 @@ Use a host cell when the result depends on the coding agent's actual setup, perm
 tool discovery, or shell. Host runs can vary with the OS, installed tools, and live network
 responses, including during replay. Use the controlled loop for prompt, routing, and
 tool-policy checks that depend only on the tools you supply.
+
+The host runner accepts macOS and Linux on arm64 and x64. Preflight checks the pinned binary
+and required flags on the current machine. Host replay also requires the recording's OS.
+See [Host descriptors](AUTHORING.md#add-or-update-a-host-descriptor).
 
 A host cell runs a real coding agent with a shell and an open network. Claude Code runs with
 `--permission-mode dontAsk --allowedTools=Bash,WebSearch,WebFetch`, Codex with
@@ -311,8 +316,12 @@ acceptance paths cannot disagree about what "the same verdict" is.
 
 ### Recording identity
 
-Recordings replace staging account identifiers with stable placeholders so requests and
-responses can still refer to the same account during replay. The keyless
+The recorders scrub the model fixture files, provider wire captures, and backend cassettes
+before writing them. AIMock uses a private temporary spool for upstream responses and
+removes it when the recorder closes. The compact model fixtures keep request digests in
+place of repeated prompt text. Credentials and staging account identifiers get stable
+placeholders where replay can use them. A recording whose redaction changes its replay
+verdict is kept as failed evidence. The keyless
 `test/scan-committed.test.ts` checks every committed bundle and cassette. Recording jobs also
 scan changed bundles against the actual credentials in their environment before upload.
 
@@ -325,7 +334,7 @@ config it was recorded from. The row's detail names one or more of these reasons
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `format-changed`                                                        | `recording.format` in the config changed.                                                                                                                                           |
 | `case-source-changed`                                                   | The case's user turns, session, `scorerRevision`, or a rubric revision changed.                                                                                                     |
-| `prompt-revision-changed`                                               | A judge prompt changed.                                                                                                                                                             |
+| `prompt-revision-changed`                                               | The subject system prompt or judge configuration changed.                                                                                                                                                             |
 | `tool-schema-changed`                                                   | The tool definitions given to the model differ from the recorded ones (SDK and CLI rows; a host row notes it in `hostToolDrift`, since a host describes its platform in its tools). |
 | `sdk-version-changed`                                                   | The SDK release in the config changed.                                                                                                                                              |
 | `model-id-changed`                                                      | The model's catalog ID changed.                                                                                                                                                     |
@@ -344,25 +353,36 @@ replay check green.
 
 ### Refresh a bundle
 
-1. Record the row. You need the project key and the key of the row's model provider. Rows that
-   use the judge also need `ANTHROPIC_API_KEY`.
+Use `refresh` for the exact row from the replay summary. Restore missing or edited files from
+Git when the recording still matches the suite. Use [regrade](#after-a-grader-change) for
+scorer-only changes.
+
+1. Preview the estimate. The dry run needs no keys.
+
+   ```bash
+   bun run src/bin.ts refresh --row impossible-request__staging__sdk-typescript__haiku-5.5__t1 --dry-run
+   ```
+
+2. Record and verify the row. This uses staging and spends provider credits. Provide the
+   project key and model provider key. Cases that use the judge also need
+   `ANTHROPIC_API_KEY`. For host rows, review the host policy before passing
+   `--allow-host-cells`. See [Security of host cells](#security-of-host-cells).
 
    ```bash
    keyshroud run --only COMPOSIO_API_KEY,ANTHROPIC_API_KEY -- \
-     bun run src/bin.ts run --mode record --row impossible-request__staging__sdk-typescript__haiku-5.5__t1
+     bun run src/bin.ts refresh --row impossible-request__staging__sdk-typescript__haiku-5.5__t1
    ```
 
-2. Read the row's `recording` field in the JSON summary. `promoted` means the bundle in
-   `fixtures/` and the index were replaced. `promoted (last live verdict: failed)` means the
-   same for a row that failed live.
-3. Run `bun test test/replay.test.ts` to replay every committed bundle without keys.
-4. Commit the changed files under `fixtures/`.
+3. Read `recording` in the summary. `promoted` or `promoted (last live verdict: failed)`
+   means the exact bytes passed strict replay and replaced the bundle and its index entry.
+   The summary includes a `verify` command for that row if you want to replay it again.
+   Commit the changed bundle and `fixtures/index.json`.
 
-A recording becomes a bundle only when the row was graded live, passed or failed, without an
-infrastructure retry, no upstream request failed, every backend request matched, the recording
-passed the scanner, and it then replayed to the same verdict from a scratch directory with no
-keys. Otherwise the suite keeps the recording under `results/<batch>/failed-evidence/<rowId>/`
-and leaves `fixtures/` unchanged.
+`refresh` exits successfully when promotion succeeds. The row still reports its live verdict.
+If replay disagrees or promotion fails, the previous recording remains indexed and the new
+evidence is kept under `results/<batch>/failed-evidence/<rowId>/` when it can be saved safely.
+Use separate checkouts for concurrent recording processes that would write to the same
+fixtures directory.
 
 A row that failed live therefore replaces its bundle with one that records the failure. The
 replay then reproduces the failed verdict, the matrix shows the row as `failed`, and the replay
@@ -634,12 +654,9 @@ unknown says how many in a warning and in the job summary. A batch that wrote no
 bound, or reported nothing at all, counts at its share of the limit; without a share to go by,
 the whole limit counts as spent.
 
-The `preflight` job probes every configured model. It holds the provider keys only when the
-run selects the whole matrix. In a dispatch with a planner filter it holds none and probes no
-model. Each batch still runs its own preflight, which probes only the models of its planned
-cells. Those probes are one small request per model and do not count against `max_cost`. The
-job examines the host CLIs only when the run starts host cells, and `preflight` is given
-`--allow-host-cells` when hosts are enabled. The workflow passes `--skip-hosts` otherwise.
+The standalone `preflight` job checks staging and releases without provider keys. Each paid
+batch probes its own models. The host batch checks its binaries on macOS when it has agent
+cells. CLI-only control batches run on Linux and receive no model keys.
 
 The examples job gives its keys only to the step that runs the examples and the step that
 scans the results. It installs the Composio CLI with the `install.sh` of the checkout, not

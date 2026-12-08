@@ -42,6 +42,17 @@ export type FixtureIndex = typeof FixtureIndex.Type;
 const indexError = (path: string, message: string, cause?: unknown): BundleError =>
   new BundleError({ kind: 'io', rowId: '', path, message, cause });
 
+const entryOf = (manifest: Manifest, text: string): FixtureIndex['bundles'][number] => ({
+  rowId: manifest.rowId,
+  caseId: manifest.case.id,
+  caseSourceHash: manifest.case.sourceHash,
+  surface: surfaceKey(manifest.surface),
+  model: manifest.model?.label ?? null,
+  recordedAt: manifest.recordedAt,
+  manifestSha256: sha256(text),
+  files: manifest.files.length,
+});
+
 /** The index entries of the bundles that are on disk now, ordered by row ID. */
 const scanBundles = (root: string) =>
   Effect.gen(function* () {
@@ -70,18 +81,7 @@ const scanBundles = (root: string) =>
               })
           )
         );
-        return [
-          {
-            rowId: manifest.rowId,
-            caseId: manifest.case.id,
-            caseSourceHash: manifest.case.sourceHash,
-            surface: surfaceKey(manifest.surface),
-            model: manifest.model?.label ?? null,
-            recordedAt: manifest.recordedAt,
-            manifestSha256: sha256(text),
-            files: manifest.files.length,
-          },
-        ];
+        return [entryOf(manifest, text)];
       })
     );
     return entries.flat();
@@ -131,6 +131,18 @@ const writeIndex = (root: string, index: FixtureIndex) =>
   }).pipe(
     Effect.mapError(cause => indexError(INDEX_FILE, 'cannot write: ' + cause.message, cause))
   );
+
+/** Update just the verified entry. The caller holds the bundle replacement lock. */
+export const indexPromotedBundle = (root: string, manifest: Manifest, text: string) =>
+  Effect.gen(function* () {
+    const current = yield* readIndex(root);
+    const accepted = entryOf(manifest, text);
+    const bundles = [
+      ...current.bundles.filter(entry => entry.rowId !== accepted.rowId),
+      accepted,
+    ].sort((a, b) => (a.rowId < b.rowId ? -1 : a.rowId > b.rowId ? 1 : 0));
+    yield* writeIndex(root, { format: firstTaskConfig.recording.format, bundles });
+  });
 
 /**
  * Rewrites `index.json` from the bundles on disk. The result depends on nothing else. Within

@@ -14,6 +14,7 @@ import type * as Scope from 'effect/Scope';
 import { cachePath, privateCacheDirectory } from '../cache-paths';
 import { firstTaskConfig, type HostCondition, type HostConfig, type HostId } from '../config';
 import { HostError } from '../services';
+import type { HostInstallation } from './descriptors';
 import {
   binaryNotInstalled,
   publishedSetupFailed,
@@ -29,7 +30,15 @@ import {
   type HostLayout,
   SYSTEM_PATH,
 } from './environment';
-import { causeText, type Completed, type CommandSpec, ProcessFailure, run, tail } from '../process';
+import {
+  causeText,
+  type Completed,
+  type CommandSpec,
+  ProcessFailure,
+  run,
+  shellQuote,
+  tail,
+} from '../process';
 
 type Platform = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 
@@ -63,8 +72,6 @@ export const sha256Hex = (bytes: Uint8Array): string =>
 /** The first `x.y.z` in a `--version` line, which is where all four hosts and the CLI put it. */
 export const versionIn = (output: string): string | null =>
   /\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?/.exec(output)?.[0] ?? null;
-
-const shellQuote = (value: string): string => `'${value.replaceAll("'", "'\\''")}'`;
 
 /**
  * Runs a setup command, turning a process that could not start or overran into the cell's
@@ -245,13 +252,19 @@ const locateWithMise = (
     };
   });
 
+interface LocateOptions {
+  readonly method: HostInstallation['method'];
+  readonly allowMise: boolean;
+  readonly skipPath?: boolean;
+}
+
 /**
  * Finds the host's real binary: on the developer's PATH, else through mise. The parent PATH is
  * read here only to find the file; the cell's PATH never contains it.
  */
 export const locateHostBinary = (
   host: HostConfig,
-  options: { readonly allowMise: boolean; readonly skipPath?: boolean }
+  options: LocateOptions
 ): Effect.Effect<LocatedBinary, HostError, Platform> =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -262,6 +275,9 @@ export const locateHostBinary = (
       // is not the binary: the pinned version is installed through mise below instead.
       const real = yield* fs.realPath(onPath).pipe(Effect.orElseSucceed(() => onPath));
       if (!/(^|\/)mise$/.test(real)) return { path: onPath, source: 'path' as const };
+    }
+    if (options.method === 'path') {
+      return yield* binaryNotInstalled(host.id, host.binary, 'not on PATH');
     }
     // An earlier run's mise install is reused without starting mise again.
     const toolsRoot = yield* privateCacheDirectory(hostToolsRoot).pipe(
@@ -315,7 +331,7 @@ const writeShim = (
 export const linkHostBinary = (
   layout: HostLayout,
   host: HostConfig,
-  options: { readonly allowMise: boolean; readonly enforceVersion: boolean }
+  options: LocateOptions & { readonly enforceVersion: boolean }
 ): Effect.Effect<HostBinary, HostError, Platform> =>
   Effect.gen(function* () {
     const first = yield* linkLocated(layout, host, yield* locateHostBinary(host, options));
@@ -325,7 +341,8 @@ export const linkHostBinary = (
       options.enforceVersion &&
       first.version !== host.version &&
       first.source === 'path' &&
-      options.allowMise
+      options.allowMise &&
+      options.method === 'path-or-mise'
         ? yield* linkLocated(
             layout,
             host,

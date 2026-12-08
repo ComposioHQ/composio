@@ -245,6 +245,29 @@ describe('replacing a bundle', () => {
     expect(result.after).toEqual([ROW_ID, INDEX_FILE].sort());
   });
 
+  test('a failed index write rolls back the replacement and keeps the last accepted bundle', async () => {
+    let armed = false;
+    const failing = fileSystemWith((file, write) =>
+      armed && file.includes(INDEX_FILE) ? diskFull(file) : write
+    );
+    await inTempDir(
+      dir =>
+        Effect.gen(function* () {
+          const first = yield* promoteRecording(dir, recording(ROW_ID), BARE);
+          const indexed = yield* readIndex(dir);
+          armed = true;
+          const error = yield* Effect.flip(
+            promoteRecording(dir, recording(ROW_ID, 'Story 1'), BARE)
+          );
+          expect(error.message).toContain(INDEX_FILE);
+          expect((yield* readBundle(dir, ROW_ID)).manifest).toEqual(first.manifest);
+          expect(yield* readIndex(dir)).toEqual(indexed);
+          expect(yield* checkIndex(dir)).toEqual({ missing: [], unindexed: [], changed: [] });
+        }),
+      failing
+    );
+  });
+
   test('a bundle set aside by a replacement that never finished is put back by the next write', async () => {
     let armed = false;
     const failing = fileSystemWith((file, write) =>

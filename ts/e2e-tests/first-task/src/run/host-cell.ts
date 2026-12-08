@@ -17,7 +17,7 @@ import {
   operationsArtifact,
 } from '../graders/cli-operations';
 import { casePassed, gradedFieldsOf, usageOf } from '../graders/derive';
-import { ADAPTERS } from '../hosts/adapters';
+import { HOST_DESCRIPTORS } from '../hosts/descriptors';
 import { publishedSetupFailureOf } from '../hosts/blocked';
 import { conditionStateOf } from '../hosts/condition';
 import { runHostCell } from '../hosts/runner';
@@ -186,7 +186,7 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
             artifacts: run.artifacts,
           });
     const usage = usageOf(run.trace);
-    const adapter = ADAPTERS[host.id];
+    const descriptor = HOST_DESCRIPTORS[host.id];
     const modelEvents = run.trace.events.flatMap(event => (event.type === 'model' ? [event] : []));
     // Every model request sends input tokens, so an event with no tokens and no charge is one
     // the host reported no usage for (a Codex turn that completes without `usage`).
@@ -230,9 +230,10 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
         [CLI_OPERATIONS_ARTIFACT]: operationsArtifact(hostOperations(run.trace)),
         // What the host itself reports per call. Where it reports nothing, the row says so
         // instead of carrying a zero that would read as a measurement.
-        perCallTiming: adapter.perCallTiming === 'none' ? NOT_REPORTED : adapter.perCallTiming,
+        perCallTiming:
+          descriptor.perCallTiming === 'none' ? NOT_REPORTED : descriptor.perCallTiming,
         modelCallCount:
-          adapter.modelCallGranularity === 'call' ? String(usage.modelCalls) : NOT_REPORTED,
+          descriptor.modelCallGranularity === 'call' ? String(usage.modelCalls) : NOT_REPORTED,
         turnWallClockMs:
           run.turnTimings === undefined
             ? NOT_REPORTED
@@ -267,7 +268,7 @@ export const runHostRow = (input: HostCellInput): Effect.Effect<Row, never, Host
         timingBasis: 'turn-wall-clock',
       },
       usage: {
-        modelCalls: adapter.modelCallGranularity === 'call' ? usage.modelCalls : null,
+        modelCalls: descriptor.modelCallGranularity === 'call' ? usage.modelCalls : null,
         toolCalls: usage.toolCalls,
         inputTokens: usage.inputTokens,
         outputTokens: usage.outputTokens,

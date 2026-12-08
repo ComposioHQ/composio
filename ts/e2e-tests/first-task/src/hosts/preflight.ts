@@ -12,19 +12,19 @@ import {
   type HostCondition,
   type HostConfig,
   type HostId,
-  type ModelConfig,
   modelByLabel,
 } from '../config';
 import { missingFlags } from '../process';
 import { Endpoints, type HostError } from '../services';
-import { ADAPTERS, piListsModel } from './adapters';
+import { checkHostPlatform, HOST_DESCRIPTORS } from './descriptors';
 import { type HostBlockReason, hostBlockOf } from './blocked';
-import { baseEnvironment, hostConfigDirectory, type HostLayout } from './environment';
+import { baseEnvironment } from './environment';
 import { createLayout, type HostBinary, linkHostBinary, runStep } from './home';
+import { probeOutput, type ModelAvailability, type Probe } from './model-probes';
 
 type Platform = FileSystem.FileSystem | ChildProcessSpawner.ChildProcessSpawner;
 
-export interface ModelPreflight {
+export interface ModelPreflight extends ModelAvailability {
   readonly label: string;
   /** The provider's catalog ID from the config; null when the config has none yet. */
   readonly requestedId: string | null;
@@ -56,105 +56,6 @@ export interface PreflightOptions {
   readonly allowMise: boolean;
 }
 
-interface Probe {
-  readonly layout: HostLayout;
-  readonly host: HostConfig;
-  /** The cell environment, with the provider credential when one is available. */
-  readonly env: Readonly<Record<string, string>>;
-  readonly credentialPresent: boolean;
-}
-
-/** A command's whole output, empty when it could not run. */
-const output = (probe: Probe, args: ReadonlyArray<string>, timeoutSeconds = 60) =>
-  runStep(probe.host.id, 'preflight', {
-    command: probe.host.binary,
-    args,
-    env: probe.env,
-    cwd: probe.layout.work,
-    timeoutSeconds,
-  }).pipe(
-    Effect.map(completed => ({
-      exitCode: completed.exitCode,
-      text: `${completed.stdout}\n${completed.stderr}`,
-    })),
-    Effect.orElseSucceed(() => ({ exitCode: -1, text: '' }))
-  );
-
-type ModelCheck = (
-  probe: Probe,
-  models: ReadonlyArray<ModelConfig & { readonly catalogId: string }>
-) => Effect.Effect<ReadonlyArray<Pick<ModelPreflight, 'resolvable' | 'detail'>>, never, Platform>;
-
-const unknown =
-  (detail: string): ModelCheck =>
-  (_probe, models) =>
-    Effect.succeed(models.map(() => ({ resolvable: null, detail })));
-
-const needsCredential = (probe: Probe): string =>
-  `${probe.host.binary} lists models only with ${probe.host.credentialEnv} set`;
-
-const MODEL_CHECKS: Readonly<Record<HostId, ModelCheck>> = {
-  claude: unknown('claude has no model listing; an unknown ID fails on the first request'),
-  codex: (probe, models) =>
-    output(probe, ['debug', 'models']).pipe(
-      Effect.map(listing =>
-        models.map(model =>
-          listing.exitCode !== 0
-            ? { resolvable: null, detail: `\`codex debug models\` exited ${listing.exitCode}` }
-            : listing.text.includes(`"slug":"${model.catalogId}"`)
-              ? { resolvable: true, detail: 'listed by `codex debug models`' }
-              : { resolvable: false, detail: 'not listed by `codex debug models`' }
-        )
-      )
-    ),
-  pi: (probe, models) =>
-    Effect.forEach(
-      models,
-      (model): Effect.Effect<Pick<ModelPreflight, 'resolvable' | 'detail'>, never, Platform> =>
-        probe.credentialPresent
-          ? output(probe, ['--list-models', model.catalogId], 90).pipe(
-              Effect.map(listing =>
-                piListsModel(listing.text, 'openrouter', model.catalogId)
-                  ? { resolvable: true, detail: "in pi's built-in catalog" }
-                  : // Pi sends any ID declared in models.json unchanged; whether the provider serves it shows on the first request.
-                    {
-                      resolvable: true,
-                      detail: "not in pi's catalog; the runner declares it in models.json",
-                    }
-              )
-            )
-          : Effect.succeed({ resolvable: null, detail: needsCredential(probe) })
-    ),
-  agy: (probe, models) =>
-    Effect.gen(function* () {
-      if (!probe.credentialPresent) {
-        return models.map(() => ({ resolvable: null, detail: needsCredential(probe) }));
-      }
-      const fs = yield* FileSystem.FileSystem;
-      yield* fs
-        .writeFileString(
-          `${hostConfigDirectory(probe.layout, 'agy')}/settings.json`,
-          '{"modelProvider":"gemini"}'
-        )
-        .pipe(Effect.ignore);
-      const listing = yield* output(probe, ['models'], 90);
-      const slugs = listing.text.split('\n').flatMap(line => line.split('\t')[0]?.trim() ?? []);
-      return models.map(model => {
-        const variants = slugs.filter(slug => slug.startsWith(`${model.catalogId}-`));
-        return listing.exitCode !== 0
-          ? { resolvable: null, detail: `\`agy models\` exited ${listing.exitCode}` }
-          : slugs.includes(model.catalogId)
-            ? { resolvable: true, detail: 'listed by `agy models`' }
-            : variants.length > 0
-              ? {
-                  resolvable: true,
-                  detail: `listed per reasoning effort only: ${variants.join(', ')}`,
-                }
-              : { resolvable: false, detail: 'not listed by `agy models`' };
-      });
-    }),
-};
-
 const checkModels = (probe: Probe): Effect.Effect<ReadonlyArray<ModelPreflight>, never, Platform> =>
   Effect.gen(function* () {
     const configured = probe.host.models.map(label => ({ label, model: modelByLabel(label) }));
@@ -163,7 +64,14 @@ const checkModels = (probe: Probe): Effect.Effect<ReadonlyArray<ModelPreflight>,
         ? [{ ...model, catalogId: model.catalogId }]
         : []
     );
-    const checked = yield* MODEL_CHECKS[probe.host.id](probe, resolved);
+    const descriptor = HOST_DESCRIPTORS[probe.host.id];
+    const checked =
+      descriptor.modelProbe === undefined
+        ? resolved.map(() => ({
+            resolvable: null,
+            detail: `${probe.host.binary} has no model listing; an unknown ID fails on the first request`,
+          }))
+        : yield* descriptor.modelProbe(probe, resolved);
     return configured.map(({ label, model }): ModelPreflight => {
       const index = resolved.findIndex(candidate => candidate.label === label);
       const result = checked[index];
@@ -180,9 +88,9 @@ const checkModels = (probe: Probe): Effect.Effect<ReadonlyArray<ModelPreflight>,
 
 const checkUnattended = (probe: Probe) =>
   Effect.gen(function* () {
-    const adapter = ADAPTERS[probe.host.id];
-    const missing = yield* Effect.forEach(adapter.requiredFlags, required =>
-      output(probe, required.args).pipe(
+    const descriptor = HOST_DESCRIPTORS[probe.host.id];
+    const missing = yield* Effect.forEach(descriptor.requiredFlags, required =>
+      probeOutput(probe, required.args).pipe(
         Effect.map(help =>
           missingFlags(help.text, required.flags).map(
             flag => `${[probe.host.binary, ...required.args].join(' ')}: ${flag}`
@@ -192,7 +100,7 @@ const checkUnattended = (probe: Probe) =>
     );
     const absent = missing.flat();
     return absent.length === 0
-      ? { ok: true, detail: adapter.permissionMode }
+      ? { ok: true, detail: descriptor.permissions.description }
       : {
           ok: false,
           detail: `the installed ${probe.host.binary} no longer documents: ${absent.join('; ')}`,
@@ -205,7 +113,7 @@ const checkPlugin = (probe: Probe, condition: HostCondition) =>
     if (plugin === null || condition !== 'plugin') {
       return { installable: null, detail: 'this condition installs no plugin' };
     }
-    const help = yield* output(probe, ['plugin', '--help']);
+    const help = yield* probeOutput(probe, ['plugin', '--help']);
     if (help.exitCode !== 0 || !help.text.includes('marketplace')) {
       return {
         installable: false,
@@ -263,6 +171,8 @@ export const preflightHost = (
   options: PreflightOptions = { allowMise: false }
 ): Effect.Effect<HostPreflight, never, Platform | Endpoints> =>
   Effect.gen(function* () {
+    const descriptor = HOST_DESCRIPTORS[host.id];
+    yield* checkHostPlatform(descriptor);
     const endpoints = yield* Endpoints;
     const provider = modelByLabel(host.models[0] ?? '')?.provider;
     const credential =
@@ -275,7 +185,11 @@ export const preflightHost = (
     };
     const layout = yield* createLayout(host.id, `preflight-${host.id}-${condition}`);
     const linked = yield* Effect.result(
-      linkHostBinary(layout, host, { allowMise: options.allowMise, enforceVersion: false })
+      linkHostBinary(layout, host, {
+        method: descriptor.install.method,
+        allowMise: options.allowMise,
+        enforceVersion: false,
+      })
     );
     if (Result.isFailure(linked)) return notInstalled(host, condition, linked.failure, present);
     const binary: HostBinary = linked.success;
@@ -286,7 +200,7 @@ export const preflightHost = (
         ...baseEnvironment(layout, host.id),
         ...Option.match(credential, {
           onNone: () => ({}),
-          onSome: value => ({ [ADAPTERS[host.id].credentialVariable(host)]: value }),
+          onSome: value => ({ [descriptor.credentialEnv ?? host.credentialEnv]: value }),
         }),
       },
       credentialPresent: present.provider,

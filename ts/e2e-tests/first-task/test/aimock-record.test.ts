@@ -788,6 +788,62 @@ describe('finish', () => {
     expect(outcome.file).not.toContain('Overloaded');
   });
 
+  test('redacts credentials and personal data before writing a compact fixture and wire capture', async () => {
+    const mailbox = 'fixture-owner@example.test';
+    const token = 'opaque-refresh-42';
+    const prompt = 'Keep this request out of the recording.';
+    const text = `Reply to ${mailbox}. Key: ${REAL_KEY}. {"refresh_token":"${token}"}`;
+    const started = startStub(() =>
+      json({
+        candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }],
+        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5, totalTokenCount: 15 },
+        modelVersion: 'gemini-4-neon',
+      })
+    );
+    stub = started;
+    const ask = (endpoint: Parameters<typeof modelClient>[0]) =>
+      Effect.gen(function* () {
+        const client = yield* ModelClient;
+        const conversation = yield* client.open({
+          model: modelOf('gemini'),
+          system: SYSTEM,
+          tools: [],
+          maxOutputTokens: 256,
+        });
+        return yield* conversation.user(prompt);
+      }).pipe(Effect.provide(modelClient(endpoint)));
+
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const directory = yield* fs.makeTempDirectoryScoped({
+          prefix: 'first-task-record-redaction-',
+        });
+        const recorder = yield* startRecording({
+          fixturesDir: directory,
+          providerKeys: { gemini: REAL_KEY },
+          upstreams: { gemini: started.url },
+        });
+        const original = yield* ask(recorder);
+        expect(original.text).toBe(text);
+        const written = yield* recorder.finish;
+        expect(written.wireCapture).not.toBeNull();
+        const fixture = yield* fs.readFileString(written.file);
+        const capture = yield* fs.readFileString(written.wireCapture?.file ?? '');
+        for (const generated of [fixture, capture]) {
+          for (const privateValue of [mailbox, token, REAL_KEY, prompt]) {
+            expect(generated).not.toContain(privateValue);
+          }
+          expect(generated.trim().split('\n')).toHaveLength(1);
+        }
+        expect(fixture).not.toContain('"userMessage"');
+        const replayer = yield* startReplay({ fixturesDir: directory });
+        expect((yield* ask(replayer)).text).toContain('<redacted:email>');
+        expect(replayProblems(yield* replayer.report)).toEqual([]);
+      }).pipe(Effect.scoped, Effect.provide(platform))
+    );
+  });
+
   test('a recording with no successful response is an error, not an empty fixture file', async () => {
     const outcome = await Effect.runPromise(
       Effect.gen(function* () {

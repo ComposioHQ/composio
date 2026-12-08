@@ -11,7 +11,14 @@ import { firstTaskConfig, type FirstTaskConfig } from '../config';
 import type { TraceEvent } from '../domain';
 import type { CellPathsListener } from '../llm/normalize';
 import { Endpoints, type HostCell, type HostError, type HostRun, HostRunner } from '../services';
-import { ADAPTERS, type HostAdapter, type LineMeter, type Prepared } from './adapters';
+import {
+  checkHostPlatform,
+  HOST_DESCRIPTORS,
+  prepareHost,
+  type HostDescriptor,
+  type LineMeter,
+} from './descriptors';
+import { turnCommand } from './invocation';
 import {
   cannotRunUnattended,
   cellNameOf,
@@ -94,15 +101,15 @@ const finalOf = (parsed: ParsedTurn, turn: number): FinalEvent =>
 
 /** Reads one finished turn: a run cut short by a bound still yields its partial trace. */
 const settleTurn = (params: {
-  readonly adapter: HostAdapter;
+  readonly descriptor: HostDescriptor;
   readonly streamed: Streamed;
   readonly turn: number;
   readonly wallSeconds: number;
   readonly modelLabel: string;
 }): Effect.Effect<TurnOutcome, HostError> =>
   Effect.gen(function* () {
-    const { adapter, streamed, turn } = params;
-    const parsed = adapter.parse(streamed.lines, turn);
+    const { descriptor, streamed, turn } = params;
+    const parsed = descriptor.parse(streamed.lines, turn);
     const reported = finalOf(parsed, turn);
     const ranAModel = parsed.events.some(event => event.type === 'model');
     if (streamed.end.by === 'timeout') {
@@ -127,17 +134,17 @@ const settleTurn = (params: {
     const output = `${streamed.stderr}\n${streamed.lines.join('\n')}`;
     if (!ranAModel) {
       const waiting = parsed.unattended ?? (NEEDS_A_PERSON.test(output) ? tail(output, 300) : null);
-      if (waiting !== null) return yield* cannotRunUnattended(adapter.id, waiting, tail(output));
+      if (waiting !== null) return yield* cannotRunUnattended(descriptor.id, waiting, tail(output));
       if (MODEL_REFUSED.test(output)) {
         return yield* modelUnresolved(
-          adapter.id,
+          descriptor.id,
           params.modelLabel,
           reported.detail ?? tail(output, 300)
         );
       }
       if (streamed.end.exitCode !== 0) {
         return yield* setupFailed(
-          adapter.id,
+          descriptor.id,
           'host-run',
           `exited ${streamed.end.exitCode} before any model response`,
           tail(output)
@@ -147,7 +154,7 @@ const settleTurn = (params: {
         streamed.lines.length > 0 &&
         parsed.unreadLines === streamed.lines.filter(line => line.trim() !== '').length
       ) {
-        return yield* malformedOutput(adapter.id, `turn ${turn}`, tail(output, 300));
+        return yield* malformedOutput(descriptor.id, `turn ${turn}`, tail(output, 300));
       }
     }
     return { parsed, events: parsed.events, final: reported };
@@ -156,7 +163,7 @@ const settleTurn = (params: {
 /**
  * How one turn's stream is stopped: past the model-call cap, or once the money the stream has
  * reported so far for the turn passes what is left of the cell ceiling. `meter` prices the
- * host's own usage (`adapters.ts`) and is null when this runner cannot price the stream.
+ * host's own usage (`descriptors.ts`) and is null when this runner cannot price the stream.
  */
 export const streamStop = (params: {
   readonly modelCalls: (line: string) => number;
@@ -197,7 +204,8 @@ export const runHostCell = (
     const { host, model, condition } = cell;
     const { environment } = firstTaskConfig;
     const budget = { ...firstTaskConfig.budget, ...options.budget };
-    const adapter = ADAPTERS[host.id];
+    const descriptor = HOST_DESCRIPTORS[host.id];
+    yield* checkHostPlatform(descriptor);
     const endpoints = yield* Endpoints;
     const fs = yield* FileSystem.FileSystem;
     const started = Date.now();
@@ -217,17 +225,19 @@ export const runHostCell = (
     const layout = yield* createLayout(host.id, cellNameOf(host.id, condition, model.label));
     options.paths?.layout(layout);
     const onPath = onParentPath(host.binary) !== null;
+    const allowMise = options.allowMise && descriptor.install.method === 'path-or-mise';
     // What PATH finds may be a mise shim or a release the host updated itself to; when mise is
     // allowed, either case falls through to installing the pinned release below.
-    const early = linkHostBinary(layout, host, { allowMise: false, enforceVersion: true });
-    const linkedEarly: HostBinary | null = !options.allowMise
+    const binaryOptions = { method: descriptor.install.method, enforceVersion: true };
+    const early = linkHostBinary(layout, host, { ...binaryOptions, allowMise: false });
+    const linkedEarly: HostBinary | null = !allowMise
       ? yield* early
       : onPath
         ? yield* early.pipe(Effect.orElseSucceed(() => null))
         : null;
 
     const credential: NamedSecret = {
-      name: adapter.credentialVariable(host),
+      name: descriptor.credentialEnv ?? host.credentialEnv,
       value: yield* endpoints
         .providerCredential(model.provider)
         .pipe(Effect.mapError(() => providerCredentialMissing(host.id, host.credentialEnv))),
@@ -245,8 +255,7 @@ export const runHostCell = (
 
     // A host that is not on PATH is installed only now, once nothing cheaper blocks the cell.
     const binary =
-      linkedEarly ??
-      (yield* linkHostBinary(layout, host, { allowMise: true, enforceVersion: true }));
+      linkedEarly ?? (yield* linkHostBinary(layout, host, { ...binaryOptions, allowMise: true }));
     options.paths?.hostBinary(binary.path);
 
     const composio: ComposioTarget = {
@@ -272,7 +281,7 @@ export const runHostCell = (
     }
 
     const baseEnv = hostEnvironment({ layout, host: host.id, credential, composio });
-    const prepared: Prepared = yield* adapter.prepare({
+    const prepared = yield* prepareHost(descriptor, {
       layout,
       host,
       model,
@@ -282,7 +291,9 @@ export const runHostCell = (
     });
     const env = { ...baseEnv, ...prepared.extraEnv };
     const probe =
-      host.plugin === null ? {} : yield* adapter.pluginProbe({ layout, host, env }, host.plugin.id);
+      host.plugin === null || descriptor.pluginProbe === undefined
+        ? null
+        : yield* descriptor.pluginProbe({ layout, host, env }, host.plugin.id);
 
     const events: Array<TraceEvent> = [];
     let sessionId: string | null = null;
@@ -294,7 +305,7 @@ export const runHostCell = (
     let turnsRun = 0;
     const turnTimings: Array<NonNullable<HostRun['turnTimings']>[number]> = [];
 
-    const meter = adapter.lineCost(model);
+    const meter = descriptor.lineCost(model);
 
     for (const [index, prompt] of cell.userTurns.entries()) {
       const turn = index + 1;
@@ -305,14 +316,14 @@ export const runHostCell = (
         break;
       }
       const remainingBudget = Math.max(0.01, budget.maxCellCost - (costReported ?? 0) - unmetered);
-      const command = adapter.turnCommand({
+      const command = turnCommand(descriptor, {
         prepared,
         prompt,
         sessionId,
         remainingBudget,
         wallSeconds,
       });
-      const modelCalls = adapter.modelCallCounter();
+      const modelCalls = descriptor.modelCallCounter();
       const turnStartedAtMs = Date.now();
       const streamed = yield* runLines({
         command: host.binary,
@@ -342,7 +353,7 @@ export const runHostCell = (
       }).pipe(Effect.mapError(cause => setupFailed(host.id, 'logs', String(cause))));
 
       const outcome = yield* settleTurn({
-        adapter,
+        descriptor,
         streamed,
         turn,
         wallSeconds: budget.cellWallTimeSeconds,
@@ -376,20 +387,15 @@ export const runHostCell = (
       }
     }
 
-    if (sessionId !== null) {
-      observedModelId = (yield* adapter.recordedModel(layout, sessionId)) ?? observedModelId;
+    if (sessionId !== null && descriptor.recordedModel !== undefined) {
+      observedModelId = (yield* descriptor.recordedModel(layout, sessionId)) ?? observedModelId;
     }
     const trace = { events };
     const invocations = composioInvocations(trace);
     const pluginId = host.plugin?.id ?? null;
     const sessionSaid =
-      pluginId === null ? null : adapter.sessionLoadedPlugin(sessionFacts, pluginId);
-    // Codex's stream does not list plugins; its own rendering of a session's prompt input does.
-    const probed =
-      pluginId === null || probe.promptInputPluginSkills === undefined
-        ? null
-        : probe.promptInputPluginSkills !== '[]';
-    const loaded = sessionSaid ?? probed;
+      pluginId === null ? null : (descriptor.sessionLoadedPlugin?.(sessionFacts, pluginId) ?? null);
+    const loaded = sessionSaid ?? probe?.loaded ?? null;
 
     return {
       trace,
@@ -399,14 +405,15 @@ export const runHostCell = (
         hostBinarySource: binary.source,
         hostInterpreters: JSON.stringify(binary.interpreters),
         condition,
-        permissionMode: adapter.permissionMode,
-        costBound: adapter.costBound,
+        permissionMode: descriptor.permissions.description,
+        sandboxMode: descriptor.permissions.sandbox,
+        costBound: descriptor.costBound,
         ...(unmetered > 0
           ? {
               unmeteredTurnCeiling: `the runner could not price this host's stream, so it charged the turn it ran the whole cell ceiling of ${firstTaskConfig.budget.currency} ${unmetered.toFixed(2)} and started no other`,
             }
           : {}),
-        modelCallGranularity: adapter.modelCallGranularity,
+        modelCallGranularity: descriptor.modelCallGranularity,
         modelArgument: prepared.modelId,
         credentialNames: JSON.stringify(
           [
@@ -437,14 +444,12 @@ export const runHostCell = (
             ? 'the host has no Composio plugin'
             : sessionSaid !== null
               ? "the session's own init event"
-              : probed !== null
-                ? `\`${host.binary} debug prompt-input\` in the cell, outside the session`
-                : 'not reported by host',
+              : (probe?.source ?? 'not reported by host'),
         [CONDITION_ARTIFACTS.conditionDifferences]: JSON.stringify(
           conditionDifferences(before, after, pluginId)
         ),
         ...prepared.facts,
-        ...probe,
+        ...probe?.facts,
         ...sessionFacts,
         turnsRun: String(turnsRun),
         composioInvocations: JSON.stringify(

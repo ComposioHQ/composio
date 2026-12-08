@@ -686,6 +686,10 @@ export const recordBackend = (
       credentials?.clientKey ?? '',
       credentials?.upstreamKey ?? '',
     ].filter(secret => secret !== '');
+    const redact = (text: string): string => {
+      const scrubbed = scrubSecrets(text, literals);
+      return options.sanitize?.text(scrubbed) ?? scrubbed;
+    };
     // A slot is reserved when a request arrives, so exchanges keep arrival order even when
     // responses complete out of order.
     const slots: Array<Exchange | null> = [];
@@ -730,7 +734,7 @@ export const recordBackend = (
               const responseHeaders = Object.fromEntries(
                 RESPONSE_HEADERS_KEPT.flatMap(name => {
                   const value = response.headers[name];
-                  return value === undefined ? [] : [[name, scrubSecrets(value, literals)]];
+                  return value === undefined ? [] : [[name, redact(value)]];
                 })
               );
               const stored = scrubBody(body, literals, options.sanitize);
@@ -750,7 +754,7 @@ export const recordBackend = (
             })
           ),
           Effect.catch(cause => {
-            const detail = `upstream request failed: ${scrubSecrets(String(cause), literals)}`;
+            const detail = `upstream request failed: ${redact(String(cause))}`;
             unmatched.push({ ...recorded, reason: 'upstream-failed', detail });
             return Effect.succeed(
               respond(
@@ -767,7 +771,11 @@ export const recordBackend = (
             respond(
               502,
               { 'content-type': 'application/json' },
-              { json: { error: { code: 'first-task/unreadable-request', message: String(cause) } } }
+              {
+                json: {
+                  error: { code: 'first-task/unreadable-request', message: redact(String(cause)) },
+                },
+              }
             )
           )
         )

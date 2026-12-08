@@ -25,16 +25,18 @@ Run one case on the TypeScript SDK using a committed recording. This example nee
 and replays a passing result.
 
 ```bash
-bun run src/bin.ts eval --case migration-decision --model gpt-6.2-sol
+bun run eval --case migration-decision --model gpt-6.2-sol
 ```
 
-Pass comma-separated case IDs and model labels to compare several runs. Each pair runs once.
+Run `bun run eval --list` to see case IDs and model labels. Pass comma-separated IDs and
+labels to compare several runs. Each pair runs once. Use `--entry-point python-sync` or
+`--entry-point python-async` to evaluate a Python SDK.
 With no model label, fixed lookups run without a model and other cases use the cheapest priced
 model with a catalog ID. Use `--mode live` to measure a changed prompt or current model behavior.
 Inspect the selection and estimated cost first.
 
 ```bash
-bun run src/bin.ts eval --case migration-decision --model gpt-6.2-sol --mode live --dry-run
+bun run eval --case migration-decision --model gpt-6.2-sol --mode live --dry-run
 ```
 
 `eval` prints the failed funnel step and check when the grader provides them. It exits nonzero
@@ -130,7 +132,7 @@ isolate one step, such as a fixed lookup with no model, and never count as the h
 | `src/preflight.ts`                    | Checks of staging, the tool catalog, credentials, models, SDK versions, and hosts.                                                |
 | `src/run/`                            | Batch execution, SDK, host, and CLI cells, recording, replay, regrade, findings, and defects.                                     |
 | `src/sdk/`, `drivers/`                | The TypeScript and Python programs that drive each SDK entry point.                                                               |
-| `src/hosts/`                          | Isolated homes, installs, and output parsers for Claude Code, Codex, Antigravity CLI, and Pi.                                     |
+| `src/hosts/`                          | Host descriptors, clean homes, and stream parsers for Claude Code, Codex, Antigravity CLI, and Pi.                                     |
 | `src/llm/`, `src/model/`, `src/loop/` | Provider wire formats, the model catalog and prices, and the fixed-lookup control.                                                          |
 | `src/backend/`, `src/fixtures/`       | The backend recorder and the replay bundle format.                                                                                |
 | `src/scan/`                           | The secret and personal-data scanner for rows, traces, reports, and bundles.                                                      |
@@ -186,10 +188,11 @@ Every command prints its result to stdout and its progress to stderr.
 
 | Command       | What it does                                                                                                                                | Exits 1 when                                                                          |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `eval`        | Evaluates selected cases and models using the TypeScript SDK. Defaults to replay. | A requested run does not pass. |
+| `eval`        | Evaluates selected cases and models using an SDK through the controlled loop. Defaults to TypeScript replay. | A requested run does not pass. |
 | `preflight`   | Checks staging, the catalog, credentials, models, SDK versions, and the CLI release. Checks hosts on opt-in. Writes `preflight.json`.                        | Any check failed.                                                                     |
 | `plan`        | Lists the cells a run would execute and estimates their cost. Needs no keys.                                                                | The filters match no cell, the estimate breaks the cycle budget, or a price is stale. |
 | `run`         | Runs the planned cells and writes one row per cell.                                                                                         | The batch is not green. See [When a run exits 1](#when-a-run-exits-1).                |
+| `refresh`     | Records and verifies one product row, then replaces its bundle. Accepts `--dry-run`. | The bundle was not promoted. |
 | `report`      | Renders `matrix.md` from a batch's rows, or one `matrix.md` from several batches with `--merge`.                                            | A row is `failed` or `stale`.                                                         |
 | `regrade`     | Grades a batch's stored traces again with the current graders, offline. See [After a grader change](docs/RUNBOOK.md#after-a-grader-change). | A row needs a live rerun.                                                             |
 | `findings`    | Decides each product finding from the checks that measure it.                                                                               | A finding reproduced.                                                                 |

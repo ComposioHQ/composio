@@ -34,7 +34,7 @@ import { sha256 } from './digest';
 import { failedCheckIds, LiveVerdict, Manifest, type FileDigest } from './manifest';
 import type { ReplayExpectation } from './replay';
 // The index half of the format reads this module's types; the binding is used inside effects.
-import { indexedManifestOf, rebuildIndex, type IndexState } from './bundle-index';
+import { indexedManifestOf, indexPromotedBundle, type IndexState } from './bundle-index';
 
 /** An AIMock fixture file. Only the list of fixtures is interpreted here. */
 export interface AimockFixtureFile {
@@ -321,7 +321,8 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
         fail('malformed', manifestFile, 'manifest is invalid: ' + cause.message, cause)
       )
     );
-    const files = [...body, { path: manifestFile, text: toJsonText(encoded) }];
+    const manifestText = toJsonText(encoded);
+    const files = [...body, { path: manifestFile, text: manifestText }];
     yield* Effect.forEach(
       files,
       file => assertClean(file.text, { ...options, source: file.path }),
@@ -329,7 +330,7 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
         discard: true,
       }
     );
-    return { manifest, files };
+    return { manifest, manifestText, files };
   });
 
 /**
@@ -340,23 +341,38 @@ const prepare = (recording: Recording, manifestFile: string, options: ScanOption
  * `dir` puts it back before doing anything else. Neither sibling has a name a row ID can
  * have, so no reader takes one for a bundle.
  */
-const writeFiles = (dir: string, rowId: string, files: ReadonlyArray<PreparedFile>) =>
+const writeFiles = (
+  dir: string,
+  rowId: string,
+  files: ReadonlyArray<PreparedFile>,
+  index?: Effect.Effect<void, BundleError, Services>
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const beside = (suffix: string) =>
-      path.join(path.dirname(dir), '.' + path.basename(dir) + '.' + suffix);
-    const staged = beside('staged');
-    const previous = beside('previous');
+    const parent = path.dirname(dir);
+    const previous = path.join(parent, '.' + path.basename(dir) + '.previous');
 
     const restore = Effect.gen(function* () {
       if (!(yield* fs.exists(previous))) return;
-      if (yield* fs.exists(dir)) yield* fs.remove(previous, { recursive: true, force: true });
-      else yield* fs.rename(previous, dir);
+      if (yield* fs.exists(dir)) {
+        // Both directories after an interrupted promotion: the index decides whether
+        // the new directory made it through the commit point.
+        if (index !== undefined && (yield* indexedManifestOf(parent, rowId)).state !== 'ok') {
+          yield* fs.remove(dir, { recursive: true });
+        } else {
+          yield* fs.remove(previous, { recursive: true });
+          return;
+        }
+      }
+      yield* fs.rename(previous, dir);
     });
-    yield* changingFixtures.withPermits(1)(restore);
-
-    yield* fs.remove(staged, { recursive: true, force: true });
+    yield* changingFixtures.withPermits(1)(Effect.uninterruptible(restore));
+    yield* fs.makeDirectory(parent, { recursive: true });
+    const staged = yield* fs.makeTempDirectoryScoped({
+      directory: parent,
+      prefix: '.' + path.basename(dir) + '.staged-',
+    });
     yield* Effect.forEach(
       files,
       file => {
@@ -366,9 +382,6 @@ const writeFiles = (dir: string, rowId: string, files: ReadonlyArray<PreparedFil
           .pipe(Effect.andThen(fs.writeFileString(target, file.text)));
       },
       { discard: true }
-    ).pipe(
-      // What was staged is of no use once a file of it could not be written.
-      Effect.onError(() => Effect.ignore(fs.remove(staged, { recursive: true, force: true })))
     );
 
     const swap = Effect.gen(function* () {
@@ -379,15 +392,24 @@ const writeFiles = (dir: string, rowId: string, files: ReadonlyArray<PreparedFil
         .pipe(
           Effect.onError(() => (replaces ? Effect.ignore(fs.rename(previous, dir)) : Effect.void))
         );
-      return replaces;
+      if (index !== undefined) {
+        yield* index.pipe(
+          Effect.onError(() =>
+            fs
+              .remove(dir, { recursive: true })
+              .pipe(
+                Effect.andThen(replaces ? fs.rename(previous, dir) : Effect.void),
+                Effect.ignore
+              )
+          )
+        );
+      }
+      if (replaces) yield* Effect.ignore(fs.remove(previous, { recursive: true, force: true }));
     });
-    // A cell that is cut off waits for both renames: it never stops between them.
-    if (yield* changingFixtures.withPermits(1)(Effect.uninterruptible(swap))) {
-      // The new directory is in place. A copy of the earlier one that cannot be removed now
-      // is removed by the next write to `dir`.
-      yield* Effect.ignore(fs.remove(previous, { recursive: true, force: true }));
-    }
+    // Index replacement is the commit point. A failed index write restores the previous bundle.
+    yield* changingFixtures.withPermits(1)(Effect.uninterruptible(swap));
   }).pipe(
+    Effect.scoped,
     Effect.mapError(
       cause =>
         new BundleError({
@@ -408,6 +430,19 @@ export type Services = FileSystem.FileSystem | Path.Path;
  * written. The live verdict is stored as it was, passed or failed; a recording with no
  * graded turn has no verdict for a replay to reproduce and is refused.
  */
+const prepareGradedBundle = (recording: Recording, options: ScanOptions | undefined) =>
+  recording.verdict.turns.length === 0
+    ? Effect.fail(
+        new BundleError({
+          kind: 'not-graded',
+          rowId: recording.meta.rowId,
+          path: null,
+          message:
+            'only a graded live recording becomes a bundle; keep this one as failed evidence',
+        })
+      )
+    : prepare(recording, MANIFEST_FILE, options);
+
 export const writeBundle = (
   root: string,
   recording: Recording,
@@ -415,15 +450,7 @@ export const writeBundle = (
 ): Effect.Effect<{ dir: string; manifest: Manifest }, BundleError | UncleanError, Services> =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    if (recording.verdict.turns.length === 0) {
-      return yield* new BundleError({
-        kind: 'not-graded',
-        rowId: recording.meta.rowId,
-        path: null,
-        message: 'only a graded live recording becomes a bundle; keep this one as failed evidence',
-      });
-    }
-    const prepared = yield* prepare(recording, MANIFEST_FILE, options);
+    const prepared = yield* prepareGradedBundle(recording, options);
     const dir = path.join(root, recording.meta.rowId);
     yield* writeFiles(dir, recording.meta.rowId, prepared.files);
     return { dir, manifest: prepared.manifest };
@@ -708,23 +735,32 @@ export const readFailedEvidence = (
     readRecording(dir, rowId, EVIDENCE_FILE)
   );
 
-/**
- * Accepts a graded live recording: writes its bundle and brings the index up to date. Each
- * promotion rewrites the whole index from what is on disk once its own bundle is in place,
- * and the cells of one batch take turns at that, so the index a batch leaves lists every
- * bundle it promoted. Two processes that promote into one directory at the same time are not
- * kept apart: follow them with one `rebuildIndex`.
- */
+/** Prepare and scan once so the bytes replayed in scratch are the bytes promoted. */
+export const prepareBundlePromotion = (recording: Recording, options?: ScanOptions) =>
+  Effect.map(
+    prepareGradedBundle(recording, options),
+    ({ manifest, manifestText, files }) =>
+      (root: string) =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const dir = path.join(root, manifest.rowId);
+          yield* writeFiles(
+            dir,
+            manifest.rowId,
+            files,
+            indexPromotedBundle(root, manifest, manifestText)
+          );
+          return { dir, manifest };
+        })
+  );
+
+/** Accepts a graded recording, replacing its directory and index entry together. */
 export const promoteRecording = (
   root: string,
   recording: Recording,
   options?: ScanOptions
 ): Effect.Effect<{ dir: string; manifest: Manifest }, BundleError | UncleanError, Services> =>
-  Effect.gen(function* () {
-    const written = yield* writeBundle(root, recording, options);
-    yield* rebuildIndex(root);
-    return written;
-  });
+  Effect.flatMap(prepareBundlePromotion(recording, options), promote => promote(root));
 
 /**
  * The index and regrade halves of the format live beside this module. Their names stay

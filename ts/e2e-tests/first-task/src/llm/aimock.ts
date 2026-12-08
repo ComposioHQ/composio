@@ -48,13 +48,15 @@
  * Normalization. A recorder and a replayer given a `RequestNormalizer` (`./normalize`, for a
  * host cell) hash the system text, the last user text, each tool result and the tool
  * definitions as `key` leaves them, compare an echoed answer in its `portable` form, write
- * the fixture file in that form without AIMock's own `userMessage` match, and serve every
- * answer in this run's `local` form. Without one, nothing above changes.
+ * the fixture file in that form, and serve every
+ * answer in this run's `local` form. New fixture files keep only the digest of user text.
+ * AIMock's per-request spool stays in a private, scoped scratch directory.
  */
 import { LLMock, type JournalEntry } from '@copilotkit/aimock';
 import { createHash } from 'node:crypto';
 import { Data, Duration, Effect, FileSystem, Option, Path, Schema, type Scope } from 'effect';
 import { firstTaskConfig, type Provider, type Wire } from '../config';
+import { assertClean, credentialsFromEnv, scrub, scrubJson } from '../scan';
 import type { ModelError } from '../services';
 import { mapStrings, type RequestNormalizer } from './normalize';
 import {
@@ -830,10 +832,6 @@ export interface RecordOptions {
 
 const DEFAULT_FIXTURE_FILE = 'recording.json';
 
-/** Credential shapes that must never reach a fixture, whichever key produced them. */
-const CREDENTIAL_MARKERS =
-  /sk-ant-|sk-proj-|sk-or-v1-|AIza[0-9A-Za-z_-]{30,}|"(?:x-api-key|authorization|x-goog-api-key)"\s*:/i;
-
 const ErrorResponse = Schema.Struct({
   error: Schema.Struct({ message: Schema.optional(Schema.String) }),
   status: Schema.optional(Schema.Number),
@@ -892,7 +890,24 @@ export const startRecording = (
     const failure = (message: string) => (cause: unknown) =>
       new AimockError({ operation: 'finish-recording', message, cause });
 
-    // AIMock writes one file per answered request here; only `finish` reads them.
+    const recorderCredentials = [
+      ...PROVIDERS.flatMap(provider => {
+        const value = options.providerKeys[provider];
+        return value === undefined
+          ? []
+          : [{ name: firstTaskConfig.providers[provider].credentialEnv, value }];
+      }),
+      ...(options.clientApiKey === undefined
+        ? []
+        : [{ name: 'FIRST_TASK_RECORDER_KEY', value: options.clientApiKey }]),
+    ];
+    const scanOptions = {
+      credentials: [...recorderCredentials, ...credentialsFromEnv(process.env)],
+    };
+    const clean = <A>(value: A): A => scrubJson(value, scanOptions);
+
+    // AIMock writes one mode-0600 file per answered request. The private directory is scoped
+    // to this recorder. The recorder's own outputs are scrubbed before they reach disk.
     const rawDirectory = yield* fs
       .makeTempDirectoryScoped({ prefix: 'first-task-aimock-' })
       .pipe(
@@ -1047,7 +1062,7 @@ export const startRecording = (
             upstreamErrors.push({
               provider,
               status: upstreamError.value.status ?? null,
-              message: upstreamError.value.error.message ?? '',
+              message: scrub(upstreamError.value.error.message ?? '', scanOptions),
             });
           } else {
             paired.push({ request, entry, provider });
@@ -1086,7 +1101,10 @@ export const startRecording = (
       paired.sort((left, right) => left.request.order - right.request.order);
       const fixtures = paired.map(({ request, entry }, ordinal) => ({
         match: {
-          ...entry.match,
+          // The firstTask key already includes the full user-message digest.
+          ...Object.fromEntries(
+            Object.entries(entry.match).filter(([key]) => key !== 'userMessage')
+          ),
           ...(request.key.previousToolCallId === null
             ? {}
             : { toolCallId: request.key.previousToolCallId }),
@@ -1098,7 +1116,6 @@ export const startRecording = (
               later.key.model === request.key.model && later.precededBy === request.conversation
           )?.answeredCalls ?? []
         ),
-        ...(entry.metadata === undefined ? {} : { metadata: entry.metadata }),
         ...(entry.recordedTimings === undefined ? {} : { recordedTimings: entry.recordedTimings }),
         firstTask: {
           id: `${String(ordinal).padStart(3, '0')}-${sha256(JSON.stringify(request.key)).slice(0, 12)}`,
@@ -1108,34 +1125,19 @@ export const startRecording = (
       }));
 
       const { normalizer } = options;
-      const output = `${JSON.stringify(
-        {
-          $comment:
-            'Recorded through AIMock by first-task. Do not edit by hand; record again. ' +
-            'Load with startReplay: the firstTask keys are enforced there.',
-          format: firstTaskConfig.recording.format,
-          ...(normalizer === undefined
-            ? { fixtures }
-            : {
-                normalization: normalizer.id,
-                // AIMock's own match on the user text would hold the replay to this run's
-                // paths and date; the normalized key in `firstTask` stands in for it.
-                fixtures: fixtures.map(({ match, ...rest }) =>
-                  mapStrings(
-                    {
-                      match: Object.fromEntries(
-                        Object.entries(match).filter(([key]) => key !== 'userMessage')
-                      ),
-                      ...rest,
-                    },
-                    normalizer.portable
-                  )
-                ),
-              }),
-        },
-        null,
-        2
-      )}\n`;
+      const portable = <A>(value: A): A =>
+        normalizer === undefined ? value : mapStrings(value, normalizer.portable);
+
+      const output =
+        JSON.stringify(
+          clean({
+            $comment:
+              'Recorded through AIMock by first-task. Load with startReplay to enforce the firstTask keys.',
+            format: firstTaskConfig.recording.format,
+            ...(normalizer === undefined ? {} : { normalization: normalizer.id }),
+            fixtures: portable(fixtures),
+          })
+        ) + '\n';
 
       // Each body a capture proxy kept goes to the turn it answered: the first one not yet
       // taken that carries the text and the function calls AIMock recorded for the turn. A
@@ -1171,40 +1173,30 @@ export const startRecording = (
       const captureOutput =
         firstCaptured === undefined
           ? null
-          : `${JSON.stringify(
-              {
-                $comment:
-                  'Provider response bodies as received, recorded by first-task beside the AIMock ' +
-                  'fixtures. Do not edit by hand; record again. startReplay serves each body in ' +
-                  'place of the one AIMock rebuilds for the turn.',
+          : JSON.stringify(
+              clean({
+                $comment: 'Recorded provider response bodies. Load with startReplay.',
                 version: WIRE_CAPTURE_VERSION,
                 wire: firstCaptured.wire,
-                turns: captured.map(({ id, body }) => ({
-                  id,
-                  body:
-                    options.normalizer === undefined
-                      ? body
-                      : mapStrings(body, options.normalizer.portable),
-                })),
-              } satisfies WireCapture,
-              null,
-              2
-            )}\n`;
+                turns: captured.map(({ id, body }) => ({ id, body: portable(body) })),
+              } satisfies WireCapture)
+            ) + '\n';
 
-      // Nothing that could carry a credential is written, whatever the recorder captured.
-      const leaked = [output, captureOutput ?? ''].some(
-        text =>
-          (options.clientApiKey !== undefined && text.includes(options.clientApiKey)) ||
-          Object.values(options.providerKeys).some(
-            key => key !== undefined && text.includes(key)
-          ) ||
-          CREDENTIAL_MARKERS.test(text)
-      );
-      if (leaked) {
-        return yield* new AimockError({
-          operation: 'finish-recording',
-          message: 'refusing to write: the recording contains a credential',
-        });
+      for (const [name, text] of [
+        [DEFAULT_FIXTURE_FILE, output],
+        [WIRE_CAPTURE_FILE, captureOutput],
+      ] as const) {
+        if (text === null) continue;
+        // Short credentials cannot be safely substituted by the scanner. Refuse the bytes.
+        if (recorderCredentials.some(({ value }) => value !== '' && text.includes(value))) {
+          return yield* new AimockError({
+            operation: 'finish-recording',
+            message: 'refusing to write: a recorder credential survived redaction',
+          });
+        }
+        yield* assertClean(text, { ...scanOptions, source: name }).pipe(
+          Effect.mapError(cause => failure(cause.message)(cause))
+        );
       }
 
       const target = path.join(options.fixturesDir, options.fileName ?? DEFAULT_FIXTURE_FILE);

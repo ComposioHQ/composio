@@ -363,7 +363,7 @@ describe('the plan step of the live workflow', () => {
       expect(ran.outputs['host-cells']).toBe(String(totals.other));
       expect(ran.outputs['host-cells-not-enabled']).toBe(String(totals.host));
       expect(ran.outputs['sdk-cells']).toBe(String(totals.sdk));
-      expect(ran.outputs['probe-models']).toBe('true');
+      expect(ran.outputs['host-runner']).toBe('ubuntu-latest');
       expect(ran.summary).toContain(totals.host + ' planned host cell(s) will not run');
     },
     60_000
@@ -380,6 +380,7 @@ describe('the plan step of the live workflow', () => {
         const ran = plan(optIn);
         expect(ran.exitCode).toBe(0);
         expect(ran.outputs['host-agents']).toBe('true');
+        expect(ran.outputs['host-runner']).toBe('macos-latest');
         expect(ran.outputs['host-args']).toStartWith('--surface host,cli-direct');
         expect(ran.outputs['host-cells']).toBe(String(totals.host + totals.other));
         expect(ran.outputs['host-cells-not-enabled']).toBe('0');
@@ -402,25 +403,29 @@ describe('the plan step of the live workflow', () => {
   );
 
   test.skipIf(!runnable)(
-    'gives a narrowed dispatch no model probe outside its batches',
+    'uses Linux and no agents for CLI-only dispatches even with host opt-in',
     () => {
       // The dispatch that used to pay for probes: nothing it selects costs anything.
-      const ran = plan({ INPUT_SURFACE: 'cli-direct', INPUT_MAX_COST: '0' });
+      const ran = plan({
+        INPUT_SURFACE: 'cli-direct',
+        INPUT_MAX_COST: '0',
+        INPUT_HOST_CELLS: 'true',
+      });
       expect(ran.exitCode).toBe(0);
       expect(ran.outputs['sdk-cells']).toBe('0');
       expect(ran.outputs['host-cells']).toBe(String(totals.other));
-      expect(ran.outputs['probe-models']).toBe('false');
+      expect(ran.outputs['host-agents']).toBe('false');
+      expect(ran.outputs['host-runner']).toBe('ubuntu-latest');
     },
     60_000
   );
 
-  test('the standalone preflight holds a provider key only for an unfiltered run', () => {
+  test('the standalone preflight has no provider keys or host execution flags', () => {
     const env = jobOf('preflight').env ?? {};
-    for (const name of providerKeys) {
-      expect(env[name]).toBe(
-        expression("needs.plan.outputs.probe-models == 'true' && secrets." + name + " || ''")
-      );
-    }
+    for (const name of providerKeys) expect(env[name]).toBeUndefined();
+    const script = stepOf('preflight', 'Run preflight').run ?? '';
+    expect(script).toContain('--skip-models');
+    expect(script).not.toContain('--allow-host-cells');
   });
 });
 
@@ -482,10 +487,6 @@ describe('what each job of the live workflow holds', () => {
 
   test('the host steps opt into host cells, and the planner never sees the flag', () => {
     // Without the flag a live or record run writes every host cell as a blocked row.
-    const preflight = stepOf('preflight', 'Run preflight').run ?? '';
-    expect(preflight).toContain('if [ "$HOST_AGENTS" = "true" ]; then');
-    expect(preflight).toContain('flags+=(--allow-host-cells)');
-    expect(preflight).toContain('flags+=(--skip-hosts)');
     const run = stepOf('hosts', 'Run the host cells and the CLI control rows');
     expect(run.env?.HOST_AGENTS).toBe(expression('needs.plan.outputs.host-agents'));
     const script = run.run ?? '';

@@ -130,7 +130,10 @@ export const SECRET_PLACEHOLDER = '<redacted:secret>';
  * `client-secret`, `signingSecret`. The backend returns a project's webhook secret in plain
  * text in the session info.
  */
-const SECRET_FIELD_NAME = '(?:[A-Za-z0-9]+[-_])*(?:secret|Secret|SECRET)|[a-z][A-Za-z0-9]*Secret';
+const SECRET_FIELD_NAME =
+  '(?:[A-Za-z0-9]+[-_])*(?:secret|Secret|SECRET)|[a-z][A-Za-z0-9]*Secret' +
+  '|(?:access|refresh|id)[_-]token|(?:access|refresh|id)Token' +
+  '|api[_-]key|apiKey|private[_-]key|privateKey|password|passwd';
 
 const SECRET_FIELD = new RegExp('^(?:' + SECRET_FIELD_NAME + ')$');
 

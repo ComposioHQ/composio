@@ -13,7 +13,7 @@ import * as BunServices from '@effect/platform-bun/BunServices';
 import { Effect } from 'effect';
 import { firstTaskConfig, modelByLabel } from '../src/config';
 import type { TraceEvent } from '../src/domain';
-import { ADAPTERS } from '../src/hosts/adapters';
+import { HOST_DESCRIPTORS } from '../src/hosts/descriptors';
 import { commandOutput, parseAgyStream } from '../src/hosts/agy-stream';
 import { parseClaudeStream } from '../src/hosts/claude-stream';
 import { parseCodexStream, unwrapShell } from '../src/hosts/codex-stream';
@@ -274,7 +274,7 @@ describe('a host turn is priced while it runs', () => {
     lines: ReadonlyArray<string>,
     remainingBudget: number
   ) => {
-    const priced = ADAPTERS[host].lineCost(modelOf(host));
+    const priced = HOST_DESCRIPTORS[host].lineCost(modelOf(host));
     let spent = 0;
     const meter = (line: string): number => {
       const grewBy = priced?.(line) ?? 0;
@@ -282,7 +282,7 @@ describe('a host turn is priced while it runs', () => {
       return grewBy;
     };
     const stop = streamStop({
-      modelCalls: ADAPTERS[host].modelCallCounter(),
+      modelCalls: HOST_DESCRIPTORS[host].modelCallCounter(),
       maxModelCalls: firstTaskConfig.budget.maxModelCallsPerTurn,
       meter: priced === null ? null : meter,
       remainingBudget,
@@ -317,7 +317,7 @@ describe('a host turn is priced while it runs', () => {
 
   test('claude: a message whose usage repeats is charged once, for its fullest count', async () => {
     const lines = (await linesOf('claude', 1)).filter(line => line.includes('"type":"assistant"'));
-    const meter = ADAPTERS.claude.lineCost(modelOf('claude'));
+    const meter = HOST_DESCRIPTORS.claude.lineCost(modelOf('claude'));
     const once = meter?.(lines[0] ?? '') ?? 0;
     const twice = once + (meter?.(lines[0] ?? '') ?? 0);
     expect(once).toBeGreaterThan(0);
@@ -326,13 +326,13 @@ describe('a host turn is priced while it runs', () => {
 
   test('a model the table cannot price is metered by no line, and charged its ceiling instead', () => {
     const unpriced = { ...modelOf('claude'), price: null };
-    expect(ADAPTERS.claude.lineCost(unpriced)).toBeNull();
+    expect(HOST_DESCRIPTORS.claude.lineCost(unpriced)).toBeNull();
     expect(unmeteredTurnCharge({ meter: null, reported: null, maxCellCost: 0.5 })).toBe(0.5);
     // A host that reported a cost of its own needs no fallback, and a metered one neither.
     expect(unmeteredTurnCharge({ meter: null, reported: 0.1, maxCellCost: 0.5 })).toBe(0);
     expect(
       unmeteredTurnCharge({
-        meter: ADAPTERS.claude.lineCost(modelOf('claude')),
+        meter: HOST_DESCRIPTORS.claude.lineCost(modelOf('claude')),
         reported: null,
         maxCellCost: 0.5,
       })
@@ -351,9 +351,9 @@ describe('a host turn is priced while it runs', () => {
         cwd: import.meta.dir,
         timeout: '30 seconds',
         stop: streamStop({
-          modelCalls: ADAPTERS.claude.modelCallCounter(),
+          modelCalls: HOST_DESCRIPTORS.claude.modelCallCounter(),
           maxModelCalls: firstTaskConfig.budget.maxModelCallsPerTurn,
-          meter: ADAPTERS.claude.lineCost(modelOf('claude')),
+          meter: HOST_DESCRIPTORS.claude.lineCost(modelOf('claude')),
           remainingBudget: whole / 2,
         }),
       }).pipe(Effect.provide(BunServices.layer))

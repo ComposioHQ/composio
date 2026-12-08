@@ -1,6 +1,6 @@
 # First-task authoring guide
 
-How to add a case and add a grader. Read the
+How to add a case, write a grader, and register a coding-agent host. Read the
 [README](../README.md) for what the suite measures and the
 [runbook](RUNBOOK.md) for the modes, the bundles and the graders at work. Run every command on
 this page from `ts/e2e-tests/first-task`. The inventory of published examples is a separate
@@ -11,6 +11,7 @@ package: see [`ts/e2e-tests/examples`](../../examples/README.md).
 - [Add a controlled evaluation](#add-a-controlled-evaluation)
 - [Add a product case](#add-a-product-case)
 - [Add a grader](#add-a-grader)
+- [Add or update a host descriptor](#add-or-update-a-host-descriptor)
 - [The inventory of published examples](#the-inventory-of-published-examples)
 
 ## Add a controlled evaluation
@@ -30,9 +31,9 @@ The complete example uses just Effect and `src/core/`. Run it with
 `bun test test/core-evaluation.test.ts`. See [the example case](../test/core-evaluation.test.ts).
 
 For staging comparisons, add your case to `ALL_CASES` as a `FirstTaskCase` and use
-`bun run src/bin.ts eval --case <id> --model <label> --mode live`. This path keeps the SDK
-session setup and needs no product matrix rule. Add a matrix rule when the case belongs in
-release reporting.
+`bun run eval --case <id> --model <label> --mode live`. Use this path for early prompt and
+skill experiments that benefit from live feedback and can do without permanent recordings.
+Add a product matrix rule when the case belongs in release reporting.
 
 ## Add a product case
 
@@ -107,6 +108,39 @@ regrade the batch that recorded the bundles, instead of recording them again. A 
 grader now scores differently is `failed` in replay until then: its detail says that the
 replayed verdict differs from the last live verdict, because the recorded traffic is still
 valid and only the stored verdict is out of date.
+
+## Add or update a host descriptor
+
+Read the host execution policy before changing an unattended command. Permission flags affect
+what the agent can do with its shell and credentials. See [Security of host cells](RUNBOOK.md#security-of-host-cells).
+
+1. Register the protocol in `src/hosts/descriptors.ts`. Set the installation method and
+   supported operating systems and architectures. Use `path` for a preinstalled binary or
+   `path-or-mise` for a pinned mise fallback. The runner checks the binary version against the
+   pin in either case.
+2. Declare the command's arguments in order. Use the slots from `src/hosts/invocation.ts` for
+   the model, session resume arguments, permissions, or prompt. Choose stdin or an argv
+   argument for the prompt. Put the sandbox mode, unattended flags, and any explicitly
+   pre-approved tools under `permissions`. List the required help flags so preflight catches
+   incompatible binary releases.
+3. Supply the stream parser in `parse`. It returns the final answer, session ID, and trace
+   events. Set the model-call and timing fields to match what the host actually reports.
+   Add a `prepare`, `modelProbe`, or plugin hook when the protocol needs it. Hosts that take
+   the configured model ID directly can use the default preparation.
+4. For a new host ID, add it to `HostId` and the `Surface` schema. Register its binary,
+   version, model labels, and plugin conditions in `first-task.config.ts`. Register its
+   clean-home paths in `src/hosts/environment.ts` and its inventory reader in
+   `src/hosts/inventory.ts`. Add stream and invocation examples to the keyless tests.
+
+```bash
+bun run typecheck
+bun test test/hosts-invocation.test.ts test/hosts-streams.test.ts test/host-record-replay.test.ts
+bun run src/bin.ts plan --surface host
+```
+
+The invocation tests cover the first request and resume for all four hosts. For real-host
+verification, select the host and pass `--allow-host-cells`. A committed host recording still
+requires the OS on which it was recorded. See [Host replay coverage](RUNBOOK.md#what-is-verified-in-replay-today).
 
 ## The inventory of published examples
 

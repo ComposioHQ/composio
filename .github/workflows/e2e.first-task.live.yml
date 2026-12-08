@@ -228,7 +228,7 @@ jobs:
       host-max-cost: ${{ steps.flags.outputs.host-max-cost }}
       host-agents: ${{ steps.flags.outputs.host-agents }}
       host-cells-not-enabled: ${{ steps.flags.outputs.host-cells-not-enabled }}
-      probe-models: ${{ steps.flags.outputs.probe-models }}
+      host-runner: ${{ steps.flags.outputs.host-runner }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -319,7 +319,8 @@ jobs:
           if [ -n "$INPUT_CONDITION" ]; then all+=(--condition "$INPUT_CONDITION"); fi
           bun run src/bin.ts plan "${all[@]}" --json > "$RUNNER_TEMP/plan.json"
           sdk_cells="$(jq '.totals.sdk' "$RUNNER_TEMP/plan.json")"
-          host_cells="$(jq '.totals.host + .totals.other' "$RUNNER_TEMP/plan.json")"
+          planned_hosts="$(jq '.totals.host' "$RUNNER_TEMP/plan.json")"
+          host_cells="$(jq '.totals.other' "$RUNNER_TEMP/plan.json")"
 
           # Host cells are opt-in, because a host cell hands live keys to a coding agent that
           # reads public web pages (see the hosts job). They run when the repository variable
@@ -327,13 +328,14 @@ jobs:
           # host job gets only the cli-direct control rows, which start no agent and call no
           # model, and the host cells left out are counted for the summaries.
           host_agents=false
-          if [ "$HOST_CELLS_VAR" = "enabled" ] || [ "$INPUT_HOST_CELLS" = "true" ]; then
+          host_runner=ubuntu-latest
+          host_cells_not_enabled="$planned_hosts"
+          if [ "$planned_hosts" != "0" ] && { [ "$HOST_CELLS_VAR" = "enabled" ] || [ "$INPUT_HOST_CELLS" = "true" ]; }; then
             host_agents=true
-          fi
-          host_cells_not_enabled=0
-          if [ "$host_agents" != "true" ]; then
-            host_cells_not_enabled="$(jq '.totals.host' "$RUNNER_TEMP/plan.json")"
-            host_cells="$(jq '.totals.other' "$RUNNER_TEMP/plan.json")"
+            # Host replay requires the recording OS. CLI controls also run on Linux.
+            host_runner=macos-latest
+            host_cells=$((host_cells + planned_hosts))
+            host_cells_not_enabled=0
           fi
           if [ "$sdk_cells" = "0" ] && [ "$host_cells" = "0" ] && [ "$host_cells_not_enabled" != "0" ]; then
             echo "::error::Every selected cell is a host cell, and host cells are not enabled. Dispatch with host_cells, or set the repository variable FIRST_TASK_HOST_CELLS to 'enabled'."
@@ -352,12 +354,6 @@ jobs:
             host_surface="$(tr ',' '\n' <<< "$host_surface" | grep -E '^cli-direct$' | paste -sd, - || true)"
           fi
 
-          # The standalone preflight probes every configured model, which is the selection
-          # only when no filter narrows it.
-          probe_models=true
-          for name in INPUT_CASE INPUT_MODEL INPUT_SURFACE INPUT_ENTRY_POINT INPUT_HOST INPUT_CONDITION; do
-            if [ -n "${!name}" ]; then probe_models=false; fi
-          done
           sdk=(--surface "$sdk_surface" "${common[@]}")
           if [ -n "$INPUT_ENTRY_POINT" ]; then sdk+=(--entry-point "$INPUT_ENTRY_POINT"); fi
           host=(--surface "$host_surface" "${common[@]}")
@@ -370,7 +366,7 @@ jobs:
             echo "host-cells=$host_cells"
             echo "host-agents=$host_agents"
             echo "host-cells-not-enabled=$host_cells_not_enabled"
-            echo "probe-models=$probe_models"
+            echo "host-runner=$host_runner"
           } >> "$GITHUB_OUTPUT"
 
           total=0
@@ -443,18 +439,6 @@ jobs:
     env:
       COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
       COMPOSIO_USER_API_KEY: ${{ secrets.COMPOSIO_USER_API_KEY }}
-      # Preflight sends one small paid request to every configured model it holds a key
-      # for. That is right when the run selects the whole matrix. A dispatch that narrows
-      # the selection gets no provider key here, so this job probes no model: each batch
-      # runs its own preflight over the cells it planned and probes only their models.
-      ANTHROPIC_API_KEY: ${{ needs.plan.outputs.probe-models == 'true' && secrets.ANTHROPIC_API_KEY || '' }}
-      OPENAI_API_KEY: ${{ needs.plan.outputs.probe-models == 'true' && secrets.OPENAI_API_KEY || '' }}
-      GEMINI_API_KEY: ${{ needs.plan.outputs.probe-models == 'true' && secrets.GEMINI_API_KEY || '' }}
-      # Not configured in this repository yet. Until it is, the value is empty, preflight
-      # lists the name as absent, and the OpenRouter models are blocked (missing-credential).
-      OPENROUTER_API_KEY: ${{ needs.plan.outputs.probe-models == 'true' && secrets.OPENROUTER_API_KEY || '' }}
-      PROBE_MODELS: ${{ needs.plan.outputs.probe-models }}
-      HOST_AGENTS: ${{ needs.plan.outputs.host-agents }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -475,18 +459,9 @@ jobs:
       - name: Run preflight
         run: |
           set -uo pipefail
-          # Preflight installs and examines a host CLI only when the run starts host cells, and
-          # it refuses to examine one without the flag. A run that starts none says so instead.
-          # No model is probed here: each batch probes the models of its own cells before it
-          # spends, so a probe in this job would be a second, uncosted probe of the same model.
-          flags=(--skip-models)
-          if [ "$HOST_AGENTS" = "true" ]; then
-            flags+=(--allow-host-cells)
-          else
-            flags+=(--skip-hosts)
-          fi
+          # Paid batches probe their own models and the host batch checks its own binaries.
           code=0
-          bun run src/bin.ts preflight --batch "preflight-$RUN" "${flags[@]}" > /dev/null 2> "$RUNNER_TEMP/preflight.log" || code=$?
+          bun run src/bin.ts preflight --batch "preflight-$RUN" --skip-models > /dev/null 2> "$RUNNER_TEMP/preflight.log" || code=$?
           cat "$RUNNER_TEMP/preflight.log"
           if [ ! -s "results/preflight-$RUN/preflight.json" ]; then
             echo "::error::preflight wrote no report (exit $code)."
@@ -498,16 +473,8 @@ jobs:
             echo '```text'
             grep -E '^(ok|failed|skipped) ' "$RUNNER_TEMP/preflight.log" || true
             echo '```'
-            if [ "$PROBE_MODELS" != "true" ]; then
-              echo
-              echo "This dispatch selects part of the matrix, so this job held no provider key: the provider keys read as missing above."
-            fi
             echo
-            echo "This job probed no model. Each batch probes the models of its own cells before it spends, and writes \`preflight.json\` next to its rows, so no model is probed twice and no probe sits outside a batch's cost accounting."
-            if [ "$HOST_AGENTS" != "true" ]; then
-              echo
-              echo "Host cells are not enabled for this run, so no host CLI was installed or examined."
-            fi
+            echo "Models and host binaries are checked in their own batches."
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Scan the report before it is uploaded
@@ -622,7 +589,7 @@ jobs:
     needs: plan
     if: ${{ needs.plan.result == 'success' && needs.plan.outputs.host-cells != '0' }}
     environment: staging
-    runs-on: ${{ needs.plan.outputs.host-agents == 'true' && 'macos-latest' || 'ubuntu-latest' }}
+    runs-on: ${{ needs.plan.outputs.host-runner }}
     timeout-minutes: 180
     outputs:
       spent: ${{ steps.run.outputs.spent }}

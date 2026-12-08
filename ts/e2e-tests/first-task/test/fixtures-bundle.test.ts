@@ -617,7 +617,7 @@ describe('checkBundle', () => {
       {
         code: 'case-source-changed',
         detail:
-          'source hash of case hn-research was ' +
+          'source of hn-research (prompt, session or grader) was ' +
           manifest.case.sourceHash +
           ' when recorded and is ' +
           edited +

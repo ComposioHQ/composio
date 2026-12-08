@@ -4,10 +4,12 @@
  * A denied web tool reads to the model like a user policy, which no case asks for.
  */
 import { describe, expect, test } from 'bun:test';
-import { ADAPTERS } from '../src/hosts/adapters';
+import { HOST_DESCRIPTORS } from '../src/hosts/descriptors';
 
-const command = ADAPTERS.claude.turnCommand({
-  prepared: { modelId: 'claude-haiku-5-5', extraEnv: {}, extraArgs: [], facts: {} },
+import { turnCommand } from '../src/hosts/invocation';
+
+const command = turnCommand(HOST_DESCRIPTORS.claude, {
+  prepared: { modelId: 'claude-haiku-5-5', extraArgs: [] },
   prompt: 'the request',
   sessionId: null,
   remainingBudget: 1,
@@ -26,6 +28,8 @@ describe('Claude Code runs with its web tools allowed', () => {
   });
 
   test('the report shows the same tools the turn allows', () => {
-    expect(ADAPTERS.claude.permissionMode).toBe('dontAsk + allowedTools=Bash,WebSearch,WebFetch');
+    expect(HOST_DESCRIPTORS.claude.permissions.description).toBe(
+      'dontAsk + allowedTools=Bash,WebSearch,WebFetch'
+    );
   });
 });

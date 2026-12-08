@@ -14,7 +14,7 @@ import type { Row } from '../domain';
 import { CASSETTE_FILE } from '../endpoints';
 import {
   FAILED_EVIDENCE_DIR,
-  promoteRecording,
+  prepareBundlePromotion,
   writeFailedEvidence,
   type Recording,
 } from '../fixtures/bundle';
@@ -196,12 +196,17 @@ export const settleRecordingWith = <R>(params: {
     const refused = params.refused;
     if (refused !== null) return yield* keepAsEvidence(`not promoted: ${refused}`);
 
+    const prepared = yield* Effect.result(prepareBundlePromotion(recording));
+    if (Result.isFailure(prepared)) {
+      return yield* keepAsEvidence(`not promoted: ${prepared.failure.message}`);
+    }
+    const promote = prepared.success;
     // The candidate is replayed from a scratch fixtures directory, exactly as a pull request
     // would replay the committed one, before it may replace anything.
     const verified = yield* Effect.gen(function* () {
       const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'first-task-candidate-' });
       // Promoted into the scratch directory, so the candidate is indexed there as it will be.
-      yield* promoteRecording(scratch, recording);
+      yield* promote(scratch);
       return yield* params.replay({ ...context, mode: 'replay', fixturesRoot: scratch });
     }).pipe(Effect.scoped, Effect.result);
     if (Result.isFailure(verified)) {
@@ -219,7 +224,7 @@ export const settleRecordingWith = <R>(params: {
         }${replayRow.blocked === null ? '' : ` (${replayRow.blocked.reason}: ${replayRow.blocked.detail})`}`
       );
     }
-    return yield* promoteRecording(context.fixturesRoot, recording).pipe(
+    return yield* promote(context.fixturesRoot).pipe(
       Effect.map(written => ({
         recording:
           params.status === 'passed' ? PROMOTED : `${PROMOTED} (last live verdict: failed)`,

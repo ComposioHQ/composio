@@ -1,7 +1,6 @@
 /**
- * What differs between the four hosts: how a turn is started and resumed, which variable
- * carries the credential, how the host is pointed at a model, and how its stream is read.
- * Everything else (the clean home, the installer, budgets, the trace) is shared in `runner.ts`.
+ * Host protocol definitions. The runner owns the common lifecycle and interprets these
+ * descriptors. Hooks handle the host-specific setup, output and accounting protocols.
  */
 import { Effect, Schema } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
@@ -11,11 +10,19 @@ import type { TokenUsage } from '../domain';
 import { costOf } from '../model/pricing';
 import type { HostError } from '../services';
 import { agyUsageOnLine, parseAgyStream } from './agy-stream';
-import { setupFailed } from './blocked';
+import { cannotRunUnattended, setupFailed } from './blocked';
 import { claudeUsageOnLine, parseClaudeStream } from './claude-stream';
 import { codexUsageOnLine, parseCodexStream } from './codex-stream';
 import { hostConfigDirectory, type HostLayout } from './environment';
 import { runStep } from './home';
+import { argument as arg, type HostInvocation, type HostPermissions } from './invocation';
+import {
+  piListsModel,
+  probeAgyModels,
+  probeCodexModels,
+  probePiModels,
+  type ModelProbe,
+} from './model-probes';
 import { parsePiStream } from './pi-stream';
 import { tail } from '../process';
 import type { ParsedTurn } from './trace';
@@ -84,26 +91,17 @@ export interface Prepared {
   readonly facts: Readonly<Record<string, string>>;
 }
 
-export interface TurnRequest {
-  readonly prepared: Prepared;
-  readonly prompt: string;
-  /** Null on the first turn; the previous turn's session, thread or conversation id after. */
-  readonly sessionId: string | null;
-  /** What is left of `budget.maxCellCost`. */
-  readonly remainingBudget: number;
-  readonly wallSeconds: number;
+export interface HostInstallation {
+  readonly method: 'path-or-mise' | 'path';
+  readonly platforms: ReadonlyArray<NodeJS.Platform>;
+  readonly architectures: ReadonlyArray<string>;
 }
 
-export interface TurnCommand {
-  readonly args: ReadonlyArray<string>;
-  /** The prompt, for hosts that read it from stdin. */
-  readonly stdin?: string;
-}
-
-export interface HostAdapter {
+export interface HostDescriptor {
   readonly id: HostId;
-  /** The unattended mode the host runs in, as the report shows it. */
-  readonly permissionMode: string;
+  readonly install: HostInstallation;
+  readonly invocation: HostInvocation;
+  readonly permissions: HostPermissions;
   /** `call`: one `model` event per model request. `turn`: one per user turn (Codex). */
   readonly modelCallGranularity: 'call' | 'turn';
   /**
@@ -112,14 +110,17 @@ export interface HostAdapter {
    */
   readonly perCallTiming: 'model-and-tool-calls' | 'tool-calls-only' | 'none';
   /** The variable the host reads its provider credential from. */
-  readonly credentialVariable: (host: HostConfig) => string;
+  readonly credentialEnv?: string;
+  /** Set only when the provider is reached through a recording or replay proxy. */
+  readonly providerBaseUrlEnv?: string;
   /** Help invocations and the flags each must still document for the turn commands to be valid. */
   readonly requiredFlags: ReadonlyArray<{
     readonly args: ReadonlyArray<string>;
     readonly flags: ReadonlyArray<string>;
   }>;
-  readonly prepare: (context: PrepareContext) => Effect.Effect<Prepared, HostError, Platform>;
-  readonly turnCommand: (request: TurnRequest) => TurnCommand;
+  readonly modelProbe?: ModelProbe;
+  readonly prepare?: (context: PrepareContext) => Effect.Effect<Prepared, HostError, Platform>;
+  /** Extracts the answer, session ID, and trace events from the host stream. */
   readonly parse: (lines: ReadonlyArray<string>, turn: number) => ParsedTurn;
   /**
    * A fresh counter for one turn: fed every stream line, it returns the model requests seen so
@@ -131,30 +132,63 @@ export interface HostAdapter {
   /** How the cell's cost bound is enforced, as the report shows it. */
   readonly costBound: string;
   /** Whether the session reported the plugin as loaded. Null when the stream cannot tell. */
-  readonly sessionLoadedPlugin: (
+  readonly sessionLoadedPlugin?: (
     facts: Readonly<Record<string, string>>,
     pluginId: string
   ) => boolean | null;
   /** The model the session actually used, when the host records it outside the stream. */
-  readonly recordedModel: (
+  readonly recordedModel?: (
     layout: HostLayout,
     sessionId: string
   ) => Effect.Effect<string | null, never, Platform>;
   /** Proof gathered outside a session that the host would load the plugin. */
-  readonly pluginProbe: (
+  readonly pluginProbe?: (
     context: Pick<PrepareContext, 'layout' | 'host' | 'env'>,
     pluginId: string
-  ) => Effect.Effect<Readonly<Record<string, string>>, never, Platform>;
+  ) => Effect.Effect<PluginProbeResult, never, Platform>;
+}
+
+interface PluginProbeResult {
+  readonly loaded: boolean | null;
+  readonly source: string | null;
+  readonly facts: Readonly<Record<string, string>>;
 }
 
 const defaultBaseUrl = (model: ModelConfig): string =>
   firstTaskConfig.providers[model.provider].baseUrl;
 
-/** The variable that redirects a host to a provider stand-in, set only when one is in use. */
-const baseUrlOverride = (context: PrepareContext, variable: string): Record<string, string> =>
-  context.providerBaseUrl === defaultBaseUrl(context.model)
-    ? {}
-    : { [variable]: context.providerBaseUrl };
+/** Defaults for hosts that use the provider's catalog ID directly. */
+export const prepareHost = (host: HostDescriptor, context: PrepareContext) =>
+  Effect.gen(function* () {
+    const prepared =
+      host.prepare === undefined
+        ? { modelId: context.catalogId, extraEnv: {}, extraArgs: [], facts: {} }
+        : yield* host.prepare(context);
+    const variable = host.providerBaseUrlEnv;
+    return variable === undefined || context.providerBaseUrl === defaultBaseUrl(context.model)
+      ? prepared
+      : { ...prepared, extraEnv: { ...prepared.extraEnv, [variable]: context.providerBaseUrl } };
+  });
+
+const pathOrMise = {
+  method: 'path-or-mise',
+  platforms: ['darwin', 'linux'],
+  architectures: ['arm64', 'x64'],
+} as const satisfies HostInstallation;
+
+export const checkHostPlatform = (
+  host: HostDescriptor,
+  platform: NodeJS.Platform = process.platform,
+  architecture: string = process.arch
+): Effect.Effect<void, HostError> =>
+  host.install.platforms.includes(platform) && host.install.architectures.includes(architecture)
+    ? Effect.void
+    : Effect.fail(
+        cannotRunUnattended(
+          host.id,
+          `unsupported platform ${platform}/${architecture}. The runner supports ${host.install.platforms.join(', ')} on ${host.install.architectures.join(', ')}`
+        )
+      );
 
 /** Counts the lines `marks` accepts, for hosts whose stream has one line per model request. */
 const countLines = (marks: (line: string) => boolean) => () => {
@@ -165,22 +199,45 @@ const countLines = (marks: (line: string) => boolean) => () => {
   };
 };
 
-const noRecordedModel = (): Effect.Effect<string | null> => Effect.succeed(null);
-const noPluginProbe = (): Effect.Effect<Readonly<Record<string, string>>> => Effect.succeed({});
-
 /**
  * The tools Claude Code runs without asking. Its web tools are allowed so it has the same web
  * policy as Codex, Antigravity CLI and Pi: a denied web tool reads to the model like a rule the
  * user set, and the graders already measure whether a host chose Composio over the web.
  */
-const CLAUDE_ALLOWED_TOOLS = 'Bash,WebSearch,WebFetch';
+const claudeTools = ['Bash', 'WebSearch', 'WebFetch'];
+const claudeToolList = claudeTools.join(',');
+const claudePermission = 'dontAsk';
 
-const claude: HostAdapter = {
+const claude = {
   id: 'claude',
-  permissionMode: `dontAsk + allowedTools=${CLAUDE_ALLOWED_TOOLS}`,
+  install: pathOrMise,
+  permissions: {
+    sandbox: 'host-default',
+    preApprovedTools: { flag: '--allowedTools', names: claudeTools },
+    args: ['--permission-mode', claudePermission],
+    description: `${claudePermission} + allowedTools=${claudeToolList}`,
+  },
+  invocation: {
+    prompt: 'stdin',
+    resume: ['--resume'],
+    args: [
+      '--print',
+      '--model',
+      arg.model,
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      // Hook lifecycle lines show whether the published plugin's hooks ran.
+      '--include-hook-events',
+      arg.permissions,
+      '--max-budget-usd',
+      arg.budget,
+      arg.resume,
+    ],
+  },
+  providerBaseUrlEnv: 'ANTHROPIC_BASE_URL',
   modelCallGranularity: 'call',
   perCallTiming: 'tool-calls-only',
-  credentialVariable: host => host.credentialEnv,
   requiredFlags: [
     {
       args: ['--help'],
@@ -191,7 +248,7 @@ const claude: HostAdapter = {
         '--verbose',
         '--include-hook-events',
         '--permission-mode',
-        'dontAsk',
+        claudePermission,
         '--allowedTools',
         '--max-budget-usd',
         '--resume',
@@ -200,32 +257,6 @@ const claude: HostAdapter = {
     },
     { args: ['plugin', 'list', '--help'], flags: ['--json'] },
   ],
-  prepare: context =>
-    Effect.succeed({
-      modelId: context.catalogId,
-      extraEnv: baseUrlOverride(context, 'ANTHROPIC_BASE_URL'),
-      extraArgs: [],
-      facts: {},
-    }),
-  turnCommand: request => ({
-    args: [
-      '--print',
-      '--model',
-      request.prepared.modelId,
-      '--output-format',
-      'stream-json',
-      '--verbose',
-      // Output only: hook lifecycle lines show whether a plugin's hooks ran in this session.
-      '--include-hook-events',
-      '--permission-mode',
-      'dontAsk',
-      `--allowedTools=${CLAUDE_ALLOWED_TOOLS}`,
-      '--max-budget-usd',
-      request.remainingBudget.toFixed(2),
-      ...(request.sessionId === null ? [] : ['--resume', request.sessionId]),
-    ],
-    stdin: request.prompt,
-  }),
   parse: parseClaudeStream,
   modelCallCounter: () => {
     // One message arrives as several `assistant` lines, so each message id counts once.
@@ -241,28 +272,49 @@ const claude: HostAdapter = {
     'host flag --max-budget-usd; the runner stops the stream once the same spend, priced from the table, passes what is left of the cell ceiling',
   sessionLoadedPlugin: (facts, pluginId) =>
     facts.sessionPlugins === undefined ? null : facts.sessionPlugins.includes(`"${pluginId}`),
-  recordedModel: noRecordedModel,
-  pluginProbe: noPluginProbe,
-};
+} satisfies HostDescriptor;
 
-const CODEX_SANDBOX = 'danger-full-access';
+const codexSandbox = 'danger-full-access';
 
-const codex: HostAdapter = {
+const codex = {
   id: 'codex',
-  permissionMode: `exec, sandbox ${CODEX_SANDBOX}, approvals never`,
+  install: pathOrMise,
+  permissions: {
+    sandbox: codexSandbox,
+    preApprovedTools: null,
+    args: ['-c', `sandbox_mode="${codexSandbox}"`],
+    description: `exec, sandbox ${codexSandbox}, approvals never`,
+  },
+  invocation: {
+    prompt: 'stdin',
+    resume: ['resume'],
+    // Resume takes the sandbox as config and needs the model on every invocation.
+    args: [
+      'exec',
+      arg.resume,
+      '--json',
+      '--skip-git-repo-check',
+      arg.permissions,
+      '-m',
+      arg.model,
+      arg.extra,
+      '-',
+    ],
+  },
   modelCallGranularity: 'turn',
   perCallTiming: 'none',
   // Codex ignores OPENAI_API_KEY in the environment; CODEX_API_KEY is the variable `codex exec` reads.
-  credentialVariable: () => 'CODEX_API_KEY',
+  credentialEnv: 'CODEX_API_KEY',
   requiredFlags: [
     {
       args: ['exec', '--help'],
-      flags: ['--json', '--skip-git-repo-check', '--sandbox', CODEX_SANDBOX, '--model', '--config'],
+      flags: ['--json', '--skip-git-repo-check', '--sandbox', codexSandbox, '--model', '--config'],
     },
     { args: ['exec', 'resume', '--help'], flags: ['--model', '--config', 'SESSION_ID'] },
     { args: ['plugin', 'list', '--help'], flags: ['--json'] },
     { args: ['debug', '--help'], flags: ['prompt-input', 'models'] },
   ],
+  modelProbe: probeCodexModels,
   prepare: context =>
     Effect.succeed({
       modelId: context.catalogId,
@@ -285,22 +337,6 @@ const codex: HostAdapter = {
             ],
       facts: {},
     }),
-  turnCommand: request => ({
-    // `resume` has no `--sandbox` and does not restore `--model`, so both are passed again as config.
-    args: [
-      'exec',
-      ...(request.sessionId === null ? [] : ['resume', request.sessionId]),
-      '--json',
-      '--skip-git-repo-check',
-      '-c',
-      `sandbox_mode="${CODEX_SANDBOX}"`,
-      '-m',
-      request.prepared.modelId,
-      ...request.prepared.extraArgs,
-      '-',
-    ],
-    stdin: request.prompt,
-  }),
   parse: parseCodexStream,
   modelCallCounter: countLines(
     line => line.includes('"type":"item.completed"') && line.includes('"type":"command_execution"')
@@ -312,7 +348,6 @@ const codex: HostAdapter = {
     }),
   costBound:
     'none in the host; the runner stops the stream once the usage the turn reports, priced from the table, passes what is left of the cell ceiling, and bounds wall time and commands per turn',
-  sessionLoadedPlugin: () => null,
   recordedModel: (layout, sessionId) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -340,13 +375,21 @@ const codex: HostAdapter = {
           ...completed.stdout.matchAll(/- ([A-Za-z0-9_.-]+:[A-Za-z0-9_-]+):/g),
         ].flatMap(match => (match[1]?.startsWith(`${plugin}:`) === true ? [match[1]] : []));
         return {
-          promptInputExitCode: String(completed.exitCode),
-          promptInputPluginSkills: JSON.stringify([...new Set(skills)].sort()),
+          loaded: skills.length > 0,
+          source: `\`${context.host.binary} debug prompt-input\` in the cell, outside the session`,
+          facts: {
+            promptInputExitCode: String(completed.exitCode),
+            promptInputPluginSkills: JSON.stringify([...new Set(skills)].sort()),
+          },
         };
       }),
-      Effect.orElseSucceed(() => ({ promptInputExitCode: 'not-run' }))
+      Effect.orElseSucceed(() => ({
+        loaded: null,
+        source: null,
+        facts: { promptInputExitCode: 'not-run' },
+      }))
     ),
-};
+} satisfies HostDescriptor;
 
 const PiModels = Schema.fromJsonString(
   Schema.Struct({
@@ -368,22 +411,26 @@ const PI_PROVIDER: Readonly<Record<ModelConfig['provider'], string>> = {
   openrouter: 'openrouter',
 };
 
-/** True when `pi --list-models` printed a row for exactly this model of this provider. */
-export const piListsModel = (listing: string, provider: string, id: string): boolean =>
-  listing.split('\n').some(line => {
-    const cells = line.trim().split(/\s+/);
-    return cells[0] === provider && cells[1] === id;
-  });
-
-const pi: HostAdapter = {
+const pi = {
   id: 'pi',
-  permissionMode: 'default (pi asks no approvals and has no sandbox)',
+  install: pathOrMise,
+  permissions: {
+    sandbox: 'none',
+    preApprovedTools: null,
+    args: [],
+    description: 'default (pi asks no approvals and has no sandbox)',
+  },
+  invocation: {
+    prompt: 'argument',
+    resume: ['--session'],
+    args: ['--print', '--mode', 'json', '--model', arg.model, arg.resume, '--', arg.prompt],
+  },
   modelCallGranularity: 'call',
   perCallTiming: 'model-and-tool-calls',
-  credentialVariable: host => host.credentialEnv,
   requiredFlags: [
     { args: ['--help'], flags: ['--print', '--mode', '--model', '--session', '--list-models'] },
   ],
+  modelProbe: probePiModels,
   prepare: context =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -422,18 +469,6 @@ const pi: HostAdapter = {
         facts: { modelSource: builtIn ? 'pi built-in catalog' : 'models.json in the clean home' },
       };
     }),
-  turnCommand: request => ({
-    args: [
-      '--print',
-      '--mode',
-      'json',
-      '--model',
-      request.prepared.modelId,
-      ...(request.sessionId === null ? [] : ['--session', request.sessionId]),
-      '--',
-      request.prompt,
-    ],
-  }),
   parse: parsePiStream,
   modelCallCounter: countLines(
     line => line.includes('"type":"message_end"') && line.includes('"role":"assistant"')
@@ -445,19 +480,40 @@ const pi: HostAdapter = {
       ? Number(/"cost":\{[^}]*"total":([0-9.eE+-]+)/.exec(line)?.[1] ?? 0)
       : 0,
   costBound: 'the runner stops the stream once reported cost passes the cell budget',
-  sessionLoadedPlugin: () => null,
-  recordedModel: noRecordedModel,
-  pluginProbe: noPluginProbe,
-};
+} satisfies HostDescriptor;
 
 const AgySettings = Schema.fromJsonString(Schema.Struct({ modelProvider: Schema.String }));
 
-const agy: HostAdapter = {
+const agyPermissionFlag = '--dangerously-skip-permissions';
+
+const agy = {
   id: 'agy',
-  permissionMode: '--dangerously-skip-permissions (session reports always-proceed)',
+  install: pathOrMise,
+  permissions: {
+    sandbox: 'host-default',
+    preApprovedTools: null,
+    args: [agyPermissionFlag],
+    description: `${agyPermissionFlag} (session reports always-proceed)`,
+  },
+  invocation: {
+    prompt: 'argument',
+    resume: ['--conversation'],
+    args: [
+      '--print',
+      arg.prompt,
+      '--output-format',
+      'stream-json',
+      '--model',
+      arg.model,
+      arg.permissions,
+      '--print-timeout',
+      arg.timeout,
+      arg.resume,
+    ],
+  },
+  providerBaseUrlEnv: 'GOOGLE_GEMINI_BASE_URL',
   modelCallGranularity: 'call',
   perCallTiming: 'model-and-tool-calls',
-  credentialVariable: host => host.credentialEnv,
   requiredFlags: [
     {
       args: ['--help'],
@@ -466,11 +522,12 @@ const agy: HostAdapter = {
         '--output-format',
         '--conversation',
         '--model',
-        '--dangerously-skip-permissions',
+        agyPermissionFlag,
         '--print-timeout',
       ],
     },
   ],
+  modelProbe: probeAgyModels,
   prepare: context =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -501,25 +558,11 @@ const agy: HostAdapter = {
       }
       return {
         modelId: context.catalogId,
-        extraEnv: baseUrlOverride(context, 'GOOGLE_GEMINI_BASE_URL'),
+        extraEnv: {},
         extraArgs: [],
         facts: { modelVariantsListed: JSON.stringify(variants) },
       };
     }),
-  turnCommand: request => ({
-    args: [
-      '--print',
-      request.prompt,
-      '--output-format',
-      'stream-json',
-      '--model',
-      request.prepared.modelId,
-      '--dangerously-skip-permissions',
-      '--print-timeout',
-      `${Math.max(1, Math.floor(request.wallSeconds))}s`,
-      ...(request.sessionId === null ? [] : ['--conversation', request.sessionId]),
-    ],
-  }),
   parse: parseAgyStream,
   modelCallCounter: countLines(
     line => line.includes('"step_type":"agent_response"') && line.includes('"state":"DONE"')
@@ -531,9 +574,11 @@ const agy: HostAdapter = {
     }),
   costBound:
     'none in the host; the runner stops the stream once the usage each finished step reports, priced from the table, passes what is left of the cell ceiling, and bounds wall time and model calls per turn',
-  sessionLoadedPlugin: () => null,
-  recordedModel: noRecordedModel,
-  pluginProbe: noPluginProbe,
-};
+} satisfies HostDescriptor;
 
-export const ADAPTERS: Readonly<Record<HostId, HostAdapter>> = { claude, codex, agy, pi };
+export const HOST_DESCRIPTORS: { readonly [Id in HostId]: HostDescriptor & { readonly id: Id } } = {
+  claude,
+  codex,
+  agy,
+  pi,
+};

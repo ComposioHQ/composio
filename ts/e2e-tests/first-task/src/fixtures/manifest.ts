@@ -225,7 +225,7 @@ export const checkBundle = (manifest: Manifest, current: CurrentState): Freshnes
   );
   differs(
     'case-source-changed',
-    'source hash of case ' + manifest.case.id,
+    'source of ' + manifest.case.id + ' (prompt, session or grader)',
     manifest.case.sourceHash,
     current.caseSourceHash
   );
@@ -259,7 +259,7 @@ export const checkBundle = (manifest: Manifest, current: CurrentState): Freshnes
   if (current.promptRevisionDigest !== undefined) {
     differs(
       'prompt-revision-changed',
-      'prompt revision digest',
+      'subject system prompt or judge configuration digest',
       manifest.promptRevisionDigest,
       current.promptRevisionDigest
     );
