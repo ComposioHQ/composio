@@ -553,9 +553,10 @@ wheels = [
 
 [[package]]
 name = "composio"
-version = "0.22.0"
+version = "0.35.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "certifi" },
     { name = "composio-client" },
     { name = "json-schema-to-pydantic" },
     { name = "jsonschema" },
@@ -565,32 +566,30 @@ dependencies = [
     { name = "requests" },
     { name = "typing-extensions" },
     { name = "urllib3" },
+    { name = "websocket-client" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/0e/12/3a505eba6141a1f07a251313b8b818bdaac930255453df30133823eff057/composio-0.22.0.tar.gz", hash = "sha256:9a76917a5fa2c15950923a35ee9d7bb90f16d45af7beae9622c3e5a701b76d34", size = 369319, upload-time = "2026-09-21T19:12:12.26Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/ec/9d/8968b1f2068013ec2e54b2e8829ec4dacd3af3e119268db7772f28dbd78d/composio-0.35.1.tar.gz", hash = "sha256:840c7bc17096fa6fbd18f912fce56816d7b06f060bee157889f8ed126bf49da7", size = 491896, upload-time = "2026-12-02T20:06:04.184Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/8e/44/70a44acfd89ac72caa88ee29047c6162940e9f07b98c1724871a19e7a86f/composio-0.22.0-py3-none-any.whl", hash = "sha256:be5de5908b28b74206fdde29d873c7c0e73c95c7fbdd984ff07472ca7bb2a85c", size = 207533, upload-time = "2026-09-21T19:11:57.513Z" },
+    { url = "https://files.pythonhosted.org/packages/00/3d/d104b648d890069c66ac77e140c925ad24cb6ef3eff167f8e03d2f116349/composio-0.35.1-py3-none-any.whl", hash = "sha256:e71cc577adae224797850a54427b3d9e9d636ef5229c88108d8c5511dfd53207", size = 265274, upload-time = "2026-12-02T20:05:48.129Z" },
 ]
 
 [[package]]
 name = "composio-client"
-version = "1.43.0"
+version = "2.1.36"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio" },
-    { name = "distro" },
     { name = "httpx" },
     { name = "pydantic" },
-    { name = "sniffio" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b9/4b/3789f4c1347fd01349b66ecaeffb5ef623434c3b1fa4f5c5993fddb69c68/composio_client-1.43.0.tar.gz", hash = "sha256:bb96700da0c2aabc394cebc954be0ebf419557cc42b40f5d148aac52a5aff6f9", size = 246767, upload-time = "2026-07-08T09:06:02.42Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e9/fb/ca702273b403cf7b2140fa7296e34cef5b4ac955e19248ff61c74473803f/composio_client-2.1.36.tar.gz", hash = "sha256:0d0efba16b4ba52e96f5a3413c36b44bfc726e1270a9bc4ec712c8fe70a2cbdc", size = 593890, upload-time = "2026-11-19T09:38:36.95Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/07/a2/3ae1f5471a52189ac558de6b0e088dc3575d695a0f91278cddf464274694/composio_client-1.43.0-py3-none-any.whl", hash = "sha256:3274d965b9efb6be90a51977f4c068ed24e2cad9160de4d40d3176d8bb4ce2d9", size = 277716, upload-time = "2026-07-08T09:06:01.007Z" },
+    { url = "https://files.pythonhosted.org/packages/9b/99/263686a344ff70bf208b281f8d333a22a9ebeac1720ff64fcdf1cae7e7d9/composio_client-2.1.36-py3-none-any.whl", hash = "sha256:a06e9090b854d9ed0074728361cdf6d794faef3929bf8a43f15da252a2883104", size = 479210, upload-time = "2026-11-19T09:38:35.585Z" },
 ]
 
 [[package]]
 name = "composio-crewai"
-version = "0.33.0"
+version = "0.35.1"
 source = { virtual = "." }
 dependencies = [
     { name = "composio" },
@@ -599,7 +598,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "composio" },
+    { name = "composio", specifier = ">=0.35.1,<1" },
     { name = "crewai", specifier = ">=1.15.42,<2.0.0" },
 ]
 
@@ -806,11 +805,11 @@ wheels = [
 
 [[package]]
 name = "filelock"
-version = "4.2.4"
+version = "4.3.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/d8/28/3893324bcadf8f89b1616637468d766af3f625008c0735bf704fdfa86617/filelock-4.2.4.tar.gz", hash = "sha256:c6d8663535e1650ee430507b4ffbac7b464dd64b7647ea0112a9f406499d163d", size = 652444, upload-time = "2026-10-19T01:57:51.001Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6c/bf/a895b0b8e83d0a64d134f658e393e83998abfc22bbb8b58181ce55268706/filelock-4.3.0.tar.gz", hash = "sha256:143407310acf479e82d88068e3b9a6486f45fb410c0ed8729fe7359eaabeb6f1", size = 742199, upload-time = "2026-11-22T02:15:03.187Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e0/1b/5e74289a1878e666bb4b65fe5805a04cafcac2aa5f519ef1ead67ef91c56/filelock-4.2.4-py3-none-any.whl", hash = "sha256:301241438c57936ef93f4243a94f2559022268bfcf9b375a9a72eb0f8db8358e", size = 162475, upload-time = "2026-10-19T01:57:49.419Z" },
+    { url = "https://files.pythonhosted.org/packages/68/66/870b527908a06c7ec0e91239bd2c4d0bb22921efd4f915428b4e47d461a6/filelock-4.3.0-py3-none-any.whl", hash = "sha256:f933f39f7e01249a4a49b9abab30edc6d4b874624c3de5dd0b0d137aa8adb979", size = 244553, upload-time = "2026-11-22T02:15:01.667Z" },
 ]
 
 [[package]]

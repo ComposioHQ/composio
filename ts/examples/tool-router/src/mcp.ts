@@ -36,10 +36,8 @@ const stream = streamText({
   prompt: 'Summarize my latest received email from gmail.',
   stopWhen: stepCountIs(10),
   onStepFinish: step => {
-    if (step.toolCalls.length > 0) {
-      for (const toolCall of step.toolCalls) {
-        console.log(`🔧 Executed ${toolCall.toolName}`);
-      }
+    for (const toolCall of step.toolCalls) {
+      console.log(`🔧 Executed ${toolCall.toolName}`);
     }
   },
   tools,

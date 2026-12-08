@@ -13,6 +13,8 @@ import { TOOLKIT_COUNT_LABEL, HOME_OG_DESCRIPTION } from '@/lib/toolkit-count';
 import { ProductTransitionLoader } from '@/components/product-transition-loader';
 import { DocsProductProvider } from '@/components/docs-product-context';
 import { ThemeColorSync } from '@/components/theme-color-sync';
+import { ReoTracking } from '@/components/reo-tracking';
+import { shouldLoadReoTracking } from '@/lib/reo-tracking';
 import {
   DEFAULT_DOCS_PRODUCT,
   DOCS_PRODUCT_HEADER,
@@ -131,6 +133,7 @@ export default async function Layout({ children }: LayoutProps<'/'>) {
         <ScrollReset />
         <ProductTransitionLoader />
         <Analytics />
+        {shouldLoadReoTracking(process.env.VERCEL_ENV) && <ReoTracking />}
         <PostHogProvider>
           {/* Follow the OS by default; the header toggle stores light, dark, or system in localStorage. */}
           <RootProvider

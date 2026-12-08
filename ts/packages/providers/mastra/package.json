@@ -59,7 +59,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
-    "@mastra/schema-compat": "^1.4.1",
+    "@mastra/schema-compat": "^1.4.2",
     "@composio/json-schema-to-zod": "workspace:*"
   }
 }
