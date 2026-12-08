@@ -120,11 +120,11 @@ Composio stores and processes your data in the EU region. Data goes outside the 
 
 ### When an app or vendor is outside the EU
 
-A tool call ends at the service behind the tool. For most tools, that service is the app's own API, such as Linear or Notion. For a tool such as web search, it is the vendor that runs the search. Where the request goes depends on that app or vendor, not on Composio. Composio sends it from the EU region either way.
+A tool call leaves the EU only if the app or vendor behind the tool hosts its API outside the EU. That depends on the app or vendor, not on Composio.
 
-The request carries the tool's input, and the user's credential when the app needs one. It leaves the EU only if the app or vendor hosts its API outside the EU. For example, a call to a Notion workspace hosted in the US goes to the US.
+For most tools, the service behind the tool is the app's own API, such as Linear or Notion. For a tool such as web search, it is the vendor that runs the search. For example, a call to a Notion workspace hosted in the US goes to the US.
 
-Each app and vendor decides where it keeps its own data. The EU region covers the tokens and logs that Composio holds.
+The EU region covers the tokens and logs that Composio holds. Each app and vendor decides where it keeps its own data.
 
 ### Systems that both regions share
 
