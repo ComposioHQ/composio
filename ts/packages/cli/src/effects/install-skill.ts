@@ -455,10 +455,15 @@ const assertManagedOrAbsent = ({
       Effect.orElseSucceed(() => false)
     );
     if (canonicalExists) {
-      const hasMeta = yield* fs
-        .exists(path.join(agentSkillDir, SKILL_METADATA_FILENAME))
-        .pipe(Effect.orElseSucceed(() => false));
-      if (!hasMeta) {
+      const [hasMeta, hasReleaseTag] = yield* Effect.all([
+        fs
+          .exists(path.join(agentSkillDir, SKILL_METADATA_FILENAME))
+          .pipe(Effect.orElseSucceed(() => false)),
+        fs
+          .exists(path.join(agentSkillDir, SKILL_RELEASE_TAG_FILENAME))
+          .pipe(Effect.orElseSucceed(() => false)),
+      ]);
+      if (!hasMeta && !hasReleaseTag) {
         return yield* Effect.fail(
           new SkillInstallError({
             message: `Refusing to overwrite unmanaged skill at ${agentSkillDir}`,
