@@ -14,11 +14,12 @@ import { writeFile } from 'test/__utils__/agent-hooks';
 
 const posix = process.platform !== 'win32';
 
-test('the inlined source is the checked-in extension, ready to rewrite', () => {
+test('the generated source is the checked-in extension, ready to rewrite', () => {
   const checkedIn = readFileSync(
     join(import.meta.dir, '../../../agent-hook-bridge/extension.ts'),
     'utf8'
   );
+  // Stale? Run `pnpm --filter @composio/cli run bridge:source`.
   expect(BRIDGE_SOURCE).toBe(checkedIn);
   expect(BRIDGE_SOURCE.startsWith(MANAGED_BRIDGE_HEADER)).toBe(true);
   expect(BRIDGE_SOURCE.match(new RegExp(BRIDGE_CONFIG_LINE, 'gmu'))).toHaveLength(1);
@@ -177,7 +178,13 @@ test.skipIf(!posix)('OpenCode: one session start per session, nudges per prompt'
     'context from session-start --host opencode\ncontext from user-prompt-submit --host opencode',
   ]);
   await contextFor('m2', 'and Alice');
-  expect(cli.calls().map(call => call.args)).toEqual([
+  // Session start and the first prompt hook run concurrently, so their log order varies.
+  expect(
+    cli
+      .calls()
+      .map(call => call.args)
+      .toSorted()
+  ).toEqual([
     'internal hook session-start --host opencode',
     'internal hook user-prompt-submit --host opencode',
     'internal hook user-prompt-submit --host opencode',

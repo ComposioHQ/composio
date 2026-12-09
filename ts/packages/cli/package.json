@@ -48,6 +48,7 @@
     "prepublishOnly": "pnpm run build && pnpm run build:binary",
     "typecheck:src": "tsc --noEmit -p ./tsconfig.src.json",
     "typecheck:test": "tsc --noEmit -p ./tsconfig.test.json",
+    "bridge:source": "bun run ./scripts/generate-agent-hook-bridge-source.ts",
     "typecheck:bridge": "tsc --noEmit -p ./tsconfig.bridge.json",
     "typecheck": "pnpm run typecheck:src && pnpm run typecheck:test && pnpm run typecheck:bridge",
     "record": "bun run ./scripts/record.ts"
