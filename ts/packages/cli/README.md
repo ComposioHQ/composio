@@ -192,9 +192,17 @@ Both repositories must be publicly accessible with a `composio@composio` entry b
 
 ### CLI-owned agent hooks
 
-Run `composio setup hooks --yes` to register SessionStart and UserPromptSubmit for detected hosts. Use `--target claude`, `--target codex`, or `--target all` to choose explicitly. Use `--uninstall` to remove the CLI hooks. Setup preserves other settings and hooks.
+Run `composio setup hooks --yes` to register hooks for detected local hosts. The `--target` choices are `claude`, `codex`, `pi`, `antigravity`, `grok`, `opencode`, and `all`. Use `--uninstall` to remove the CLI hooks. Setup preserves other settings and hooks.
 
-SessionStart prints local login and upgrade context and refreshes the toolkit cache when signed in. UserPromptSubmit checks prompts against the cached toolkit names without network or credential access. Telemetry opt-out also stops the CLI hook from recording compactions and exporting session IDs.
+| Host                  | Hook behavior                                                                    |
+| --------------------- | -------------------------------------------------------------------------------- |
+| Claude Code and Codex | Session context, toolkit nudges, and compaction tracking                         |
+| Pi 1.8 and later      | Session context, toolkit nudges, and compaction recording through a Pi extension |
+| Antigravity CLI       | Session context and toolkit nudges through native hook groups                    |
+| Grok                  | Session and compaction recording                                                 |
+| OpenCode 2            | Session context and toolkit nudges through an OpenCode server plugin             |
+
+Session context includes local login status and cached upgrade information. It refreshes the toolkit cache when signed in. Prompt hooks read cached toolkit names without network or credential access. Telemetry opt-out stops session and compaction recording and session-ID export.
 
 In Codex, open `/hooks` and trust both definitions. While the user-level `composio@composio` plugin is enabled, the CLI hooks stay silent. To switch, run `claude plugin uninstall composio@composio --scope user` in Claude Code, or trust both CLI hooks and then run `codex plugin remove composio@composio` in Codex.
 

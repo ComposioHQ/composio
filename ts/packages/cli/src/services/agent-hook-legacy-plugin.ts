@@ -1,7 +1,7 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { Effect, Option, Schema } from 'effect';
-import { COMPOSIO_AGENT_PLUGIN_ID, type AgentHost } from './agent-host';
+import { COMPOSIO_AGENT_PLUGIN_ID, type HookHost } from './agent-host';
 import { hostConfigDirectory } from './agent-host-env';
 
 export const readPluginConfigIfPresent = (file: string) =>
@@ -87,5 +87,7 @@ const codexPluginActive = Effect.gen(function* () {
 const legacyPluginActive = { claude: claudePluginActive, codex: codexPluginActive };
 
 /** Defer to user-level legacy plugins while their hooks are enabled. */
-export const isLegacyPluginActive = (host: AgentHost) =>
-  legacyPluginActive[host].pipe(Effect.orElseSucceed(() => false));
+export const isLegacyPluginActive = (host: HookHost) =>
+  host === 'claude' || host === 'codex'
+    ? legacyPluginActive[host].pipe(Effect.orElseSucceed(() => false))
+    : Effect.succeed(false);

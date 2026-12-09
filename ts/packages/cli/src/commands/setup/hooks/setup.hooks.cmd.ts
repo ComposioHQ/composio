@@ -1,11 +1,11 @@
 import { Command, Flag } from 'effect/cli';
-import { SETUP_TARGETS } from 'src/services/setup';
+import { HOOK_HOSTS } from 'src/services/agent-host';
 import { runSetupHooks } from './setup.hooks.handler';
 
-const target = Flag.Literals('target', SETUP_TARGETS).pipe(
+const target = Flag.Literals('target', ['auto', ...HOOK_HOSTS, 'all']).pipe(
   Flag.withDefault('auto'),
   Flag.withDescription(
-    'Agent host to configure: auto (every host with a config directory), claude, codex, or all'
+    'Agent host to configure. Use auto for detected hosts or all for every supported host.'
   )
 );
 
@@ -21,7 +21,7 @@ const yes = Flag.Boolean('yes').pipe(
 );
 
 export const setupHooksCmd = Command.make('hooks', { target, uninstall, yes }, runSetupHooks).pipe(
-  Command.withDescription('Register or remove the Composio CLI hooks for Claude Code and Codex.'),
+  Command.withDescription('Register or remove Composio CLI hooks for local agent hosts.'),
   Command.withExamples([
     { command: 'composio setup hooks --yes' },
     { command: 'composio setup hooks --target claude --yes' },

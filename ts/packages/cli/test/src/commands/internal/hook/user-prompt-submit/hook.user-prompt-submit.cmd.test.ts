@@ -39,3 +39,24 @@ test.each([
     expect(run.stdout).toBe('');
   })
 );
+
+test('Antigravity injects context from a leading model invocation only', () =>
+  temporaryDirectoryTask(home => {
+    writeFile(join(home, '.composio/agent-hook-toolkits.cache'), 'google calendar\n');
+    const invoke = (invocationNum: number) =>
+      runHook(
+        home,
+        [...args.slice(0, -1), 'antigravity'],
+        JSON.stringify({
+          conversationId: 'chat-1',
+          lastUserInput: 'Use Google Calendar',
+          invocationNum,
+        })
+      );
+    expect(JSON.parse(invoke(1).stdout)).toMatchObject({
+      injectSteps: [
+        { systemMessage: { systemMessage: expect.stringContaining('composio search') } },
+      ],
+    });
+    expect(invoke(2).stdout).toBe('');
+  }));

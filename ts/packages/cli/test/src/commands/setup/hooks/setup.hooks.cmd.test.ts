@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   readFileSync,
   statSync,
@@ -30,7 +31,7 @@ test('setup preserves other settings, registers both hosts, and is idempotent', 
     };
     writeFile(settings, JSON.stringify(user));
     writeFile(join(home, '.codex/config.toml'), "[plugins.'composio@composio']\nenabled = true\n");
-    const setup = () => runHook(home, ['setup', 'hooks', '--target', 'all', '--yes']);
+    const setup = () => runHook(home, ['setup', 'hooks', '--yes']);
     const installed = setup();
     expect(installed.status).toBe(0);
     expect(installed.stderr).toContain('trust');
@@ -51,6 +52,54 @@ test('setup preserves other settings, registers both hosts, and is idempotent', 
     expect(removed.status).toBe(0);
     expect(JSON.parse(readFileSync(settings, 'utf8'))).toEqual(user);
     expect(JSON.parse(readFileSync(codex, 'utf8'))).toEqual({});
+  }));
+
+test('installs, preserves, and removes the native hook files for every harness', () =>
+  temporaryDirectoryTask(home => {
+    const env = {
+      PI_CODING_AGENT_DIR: join(home, 'pi-home'),
+      GROK_HOME: join(home, 'grok-home'),
+      XDG_CONFIG_HOME: join(home, 'xdg'),
+    };
+    const pi = join(env.PI_CODING_AGENT_DIR, 'extensions/composio-cli.ts');
+    const grok = join(env.GROK_HOME, 'hooks/composio-cli.json');
+    const opencode = join(env.XDG_CONFIG_HOME, 'opencode/plugins/composio-cli/index.ts');
+    const agy = join(home, '.gemini/config/hooks.json');
+    const settings = { existing: { Stop: [{ command: 'existing-hook' }] } };
+    writeFile(agy, JSON.stringify(settings));
+    const setup = (extra: string[] = []) =>
+      runHook(home, ['setup', 'hooks', '--target', 'all', '--yes', ...extra], '', env);
+    const run = setup();
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout).map(({ target }: { target: string }) => target)).toEqual([
+      'claude',
+      'codex',
+      'pi',
+      'antigravity',
+      'grok',
+      'opencode',
+    ]);
+    expect(readFileSync(pi, 'utf8')).toContain('export default piExtension');
+    expect(readFileSync(opencode, 'utf8')).toContain('export default openCodePlugin');
+    expect(JSON.parse(readFileSync(agy, 'utf8'))).toMatchObject({
+      ...settings,
+      'composio-cli': { PreInvocation: [{ type: 'command' }] },
+    });
+    expect(Object.keys(JSON.parse(readFileSync(grok, 'utf8')).hooks)).toEqual([
+      'SessionStart',
+      'PostCompact',
+    ]);
+    expect(JSON.parse(setup().stdout).every(({ changed }: { changed: boolean }) => !changed)).toBe(
+      true
+    );
+    expect(setup(['--uninstall']).status).toBe(0);
+    expect(existsSync(pi)).toBe(false);
+    expect(existsSync(opencode)).toBe(false);
+    expect(JSON.parse(readFileSync(agy, 'utf8'))).toEqual(settings);
+    expect(JSON.parse(readFileSync(grok, 'utf8'))).toEqual({});
+    writeFile(pi, '// user extension');
+    expect(runHook(home, ['setup', 'hooks', '--target', 'pi', '--yes'], '', env).status).toBe(1);
+    expect(readFileSync(pi, 'utf8')).toBe('// user extension');
   }));
 
 test.skipIf(process.platform === 'win32')(

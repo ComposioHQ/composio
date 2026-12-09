@@ -3,7 +3,7 @@ import * as Path from 'effect/Path';
 import { Duration, Effect, Match, Option } from 'effect';
 import { HOST_CONFIG } from 'src/config';
 import { USER_COMPOSIO_DIR } from 'src/constants';
-import { AGENT_HOSTS, type AgentHost } from './agent-host';
+import { HOOK_HOSTS, type HookHost } from './agent-host';
 import type { AgentHookInput } from './agent-hook-input';
 import { AGENT_COMPACTIONS_DIR, FILE_SAFE_SESSION_ID } from './agent-session';
 import { NodeOs } from './node-os';
@@ -31,14 +31,14 @@ const pruneCompactions = (root: string, cutoff: number) =>
 
 /** Keep the inherited session and the timestamp format used by the legacy plugins. */
 export const recordAgentCompaction = (params: {
-  readonly host: AgentHost;
+  readonly host: HookHost;
   readonly input: AgentHookInput;
   readonly now: Date;
 }) =>
   Effect.gen(function* () {
     const env = yield* Effect.orDie(HOST_CONFIG.AGENT_SESSION);
     const inherited = env.hookHost !== undefined && env.hookSessionId !== undefined;
-    const host = AGENT_HOSTS.find(known => known === (inherited ? env.hookHost : params.host));
+    const host = HOOK_HOSTS.find(known => known === (inherited ? env.hookHost : params.host));
     const hostSessionId = inherited ? env.hookSessionId : params.input.sessionId;
     if (
       host === undefined ||
