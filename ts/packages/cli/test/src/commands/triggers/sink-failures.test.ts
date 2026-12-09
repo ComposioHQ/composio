@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Exit } from 'effect';
 import { makeSinkFailures } from 'src/commands/triggers/sink-failures';
 import { TerminalUI } from 'src/services/terminal-ui';

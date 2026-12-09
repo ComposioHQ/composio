@@ -1,0 +1,8 @@
+{
+  "name": "eve-e2e-keyless-agent",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "eve": "^1.5.0"
+  }
+}

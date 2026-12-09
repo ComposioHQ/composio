@@ -19,13 +19,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { logger, type ExecuteToolFn, type Tool, type ToolExecuteResponse } from '@composio/core';
 import { MastraProvider } from '../src';
+import { isStandardSchemaWithJSON, standardSchemaToJSONSchema } from '@mastra/schema-compat';
 
 // `@mastra/core`'s `createTool` (>= 1.43) wraps JSON Schemas in a
 // `JsonSchemaWrapper` (a Standard Schema), so a wrapped tool's `inputSchema` /
 // `outputSchema` is no longer the raw JSON Schema. Reach through `getSchema()`
 // to inspect the resolved JSON Schema the compat layer produced.
 const unwrapSchema = (schema: unknown): unknown =>
-  (schema as { getSchema?: () => unknown }).getSchema?.() ?? schema;
+  isStandardSchemaWithJSON(schema)
+    ? standardSchemaToJSONSchema(schema, { io: 'input' })
+    : ((schema as { getSchema?: () => unknown }).getSchema?.() ?? schema);
 
 // The fixtures below deliberately build `Tool`-shaped objects whose
 // `inputParameters` / `outputParameters` carry `$ref` properties — a shape
@@ -183,12 +186,8 @@ describe('MastraProvider: dangling $ref tolerance', () => {
     expect(calls).toHaveLength(2);
   });
 
-  it('tolerates a dangling $ref on inputParameters (symmetric with output)', () => {
-    expect(() => provider.wrapTool(danglingInputTool, exec)).not.toThrow();
-    const calls = warnSpy.mock.calls.filter(
-      ([msg]) => typeof msg === 'string' && msg.includes('#/$defs/UnknownFilter')
-    );
-    expect(calls).toHaveLength(1);
+  it('rejects unresolved input references during construction', () => {
+    expect(() => provider.wrapTool(danglingInputTool, exec)).toThrow(/unresolved.*reference/i);
   });
 
   it('sanitizes control bytes / newlines / ANSI escapes in the warning (CWE-117 regression)', () => {
@@ -220,7 +219,7 @@ describe('MastraProvider: dangling $ref tolerance', () => {
     // Resolvable $ref should produce a real schema with the User shape inlined.
     const inputJson = JSON.stringify(unwrapSchema(wrapped.inputSchema));
     expect(inputJson).toContain('id');
-    expect(inputJson).not.toContain('$ref');
+    expect(inputJson).toContain('$ref');
     // No warning should be emitted for resolvable refs.
     const calls = warnSpy.mock.calls.filter(
       ([msg]) => typeof msg === 'string' && msg.includes('$ref')

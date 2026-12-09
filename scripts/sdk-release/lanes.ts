@@ -9,6 +9,17 @@ export const NPM_REGISTRY = 'https://registry.npmjs.org';
 /** Private workspace package whose Changesets version drives the synchronized Python train. */
 export const PYTHON_RELEASE_MARKER = '@composio/python-sdk';
 
+/**
+ * The CLI ships as GitHub Release binaries, not through SDK releases. Its changesets stay pending
+ * until a stable CLI release's changelog update consumes them.
+ */
+export const CLI_RELEASE_TARGET = '@composio/cli';
+
+/** A note that only the CLI changelog consumes. */
+export const isCliChangeset = (note: {
+  readonly releases: ReadonlyArray<{ readonly name: string }>;
+}) => note.releases.length > 0 && note.releases.every(entry => entry.name === CLI_RELEASE_TARGET);
+
 export const languageOf = (name: string): Language =>
   name === PYTHON_RELEASE_MARKER ? 'python' : 'typescript';
 

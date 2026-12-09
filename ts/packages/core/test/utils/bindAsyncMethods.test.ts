@@ -65,4 +65,24 @@ describe('bindAsyncMethods', () => {
     await expect(name()).resolves.toBe('base');
     await expect(kind()).resolves.toBe('derived:base');
   });
+
+  it('keeps a promise-returning override of an inherited async method', async () => {
+    class Derived extends Counter {
+      override next() {
+        return Promise.resolve(this.count + 10);
+      }
+    }
+    const counter = bindAsyncMethods(new Derived());
+    await expect(counter.next()).resolves.toBe(11);
+  });
+
+  it('binds an own async method in place of an inherited async method', async () => {
+    const counter = new Counter();
+    counter.next = async function (this: Counter) {
+      return this.count + 10;
+    };
+    // oxlint-disable-next-line typescript/unbound-method -- detaching the method is the behavior under test
+    const { next } = bindAsyncMethods(counter);
+    await expect(next()).resolves.toBe(11);
+  });
 });

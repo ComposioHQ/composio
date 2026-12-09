@@ -1,15 +1,17 @@
-import { vi } from 'vitest';
+import * as example from './command-example.cmd';
+import { mock } from 'bun:test';
+
 import { Effect, Layer } from 'effect';
 import { ComposioClientSingleton, type ClientScope } from 'src/services/composio-clients';
-import { describe, expect, it } from '@effect/vitest';
-import { cliExit, MockConsole, recordedInvocationCalls, pkg, TestLive } from 'test/__utils__';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
+
 import { stubClientResources } from 'test/__utils__/services/stub-composio-client';
 
 // The example enters the real root tree, registration and runInvocation. No production command changes.
-vi.mock(
-  'src/commands/connections/list/connections.list.cmd',
-  () => import('./command-example.cmd')
-);
+await mock.module('src/commands/connections/list/connections.list.cmd', () => example);
+
+const { cliExit, MockConsole, recordedInvocationCalls, pkg, TestLive } =
+  await import('test/__utils__');
 
 const invoke = (args: ReadonlyArray<string>, loggedIn = true) =>
   Effect.gen(function* () {

@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from '@effect/vitest';
+import { setSystemTime, vi, test } from 'bun:test';
+import { describe, it, expect, beforeEach, afterEach } from '@voila.dev/effect-bun-test';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -14,6 +15,7 @@ import {
   createUpdateChecker,
   UpdateNotice,
   parseLatestVersionFromReleases,
+  stableReleaseMetadataFor,
   type UpdateCheckConfig,
   type UpdateCheckState,
 } from 'src/services/update-check';
@@ -339,7 +341,7 @@ describe('getUpdateStatus', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       const { getUpdateStatus } = createUpdateChecker(config);
 
@@ -359,7 +361,7 @@ describe('getUpdateStatus', () => {
     Effect.gen(function* () {
       const config = makeConfig({
         currentVersion: '0.2.0',
-        fetchFn: vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('offline')),
       });
       const { getUpdateStatus } = createUpdateChecker(config);
 
@@ -380,7 +382,7 @@ describe('getUpdateStatus', () => {
     Effect.gen(function* () {
       const config = makeConfig({
         currentVersion: '0.2.0',
-        fetchFn: vi.fn().mockRejectedValue(new Error('offline')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('offline')),
       });
       const lastChecked = '2020-01-01T00:00:00.000Z';
       writeState(config, { lastChecked, latestVersion: '0.2.0' });
@@ -420,7 +422,7 @@ describe('getUpdateStatus', () => {
       const fetchFn = vi.fn();
       const config = makeConfig({
         currentVersion: '0.2.0',
-        fetchFn: fetchFn as unknown as typeof fetch,
+        fetchFn,
       });
       writeState(config, { lastChecked: new Date().toISOString(), latestVersion: '0.2.1' });
       const { getUpdateStatus } = createUpdateChecker(config);
@@ -463,18 +465,13 @@ describe('checkForUpdate', () => {
   const staleLastChecked = '2025-12-30T23:00:00.000Z'; // 25 hours before pinnedNow
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(pinnedNow);
-  });
-
-  afterEach(() => {
-    vi.useRealTimers();
+    setSystemTime(pinnedNow);
   });
 
   it.effect('skips fetch when cache is fresh', () =>
     Effect.gen(function* () {
       const fetchFn = vi.fn();
-      const config = makeConfig({ fetchFn: fetchFn as unknown as typeof fetch });
+      const config = makeConfig({ fetchFn });
       writeState(config, {
         lastChecked: new Date().toISOString(),
         latestVersion: '0.2.0',
@@ -494,14 +491,14 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       writeState(config, { lastChecked: stale, latestVersion: '0.2.0' });
       const { checkForUpdate } = createUpdateChecker(config);
 
       yield* checkForUpdate;
 
-      expect(config.fetchFn).toHaveBeenCalledOnce();
+      expect(config.fetchFn).toHaveBeenCalledTimes(1);
       const state: UpdateCheckState = JSON.parse(readFileSync(config.stateFile, 'utf-8'));
       expect(state.latestVersion).toBe('0.3.0');
     }).pipe(Effect.provide(PlatformLayers))
@@ -513,7 +510,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.4.0', '0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -531,7 +528,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.5.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       mkdirSync(dirname(config.stateFile), { recursive: true });
       writeFileSync(config.stateFile, 'garbage');
@@ -558,7 +555,7 @@ describe('checkForUpdate', () => {
                   assets: [{ name: 'composio-darwin-aarch64.zip' }],
                 },
               ]),
-          }) as unknown as typeof fetch,
+          }),
         });
         const { checkForUpdate } = createUpdateChecker(config);
 
@@ -586,7 +583,7 @@ describe('checkForUpdate', () => {
                   assets: [{ name: 'composio-darwin-aarch64.zip' }],
                 },
               ]),
-          }) as unknown as typeof fetch,
+          }),
         });
         const stale = staleLastChecked;
         writeState(config, { lastChecked: stale, latestVersion: '0.3.0' });
@@ -606,7 +603,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: false,
           status: 500,
-        }) as unknown as typeof fetch,
+        }),
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -620,7 +617,7 @@ describe('checkForUpdate', () => {
   it.effect('does not create authoritative state after a network error', () =>
     Effect.gen(function* () {
       const config = makeConfig({
-        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')),
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -633,13 +630,13 @@ describe('checkForUpdate', () => {
   it.effect('throttles repeated network errors without creating authoritative state', () =>
     Effect.gen(function* () {
       const fetchFn = vi.fn().mockRejectedValue(new Error('DNS failed'));
-      const config = makeConfig({ fetchFn: fetchFn as unknown as typeof fetch });
+      const config = makeConfig({ fetchFn });
       const { checkForUpdate } = createUpdateChecker(config);
 
       yield* checkForUpdate;
       yield* checkForUpdate;
 
-      expect(fetchFn).toHaveBeenCalledOnce();
+      expect(fetchFn).toHaveBeenCalledTimes(1);
       expect(existsSync(config.stateFile)).toBe(false);
       expect(existsSync(`${config.stateFile}.attempt`)).toBe(true);
     }).pipe(Effect.provide(PlatformLayers))
@@ -648,7 +645,7 @@ describe('checkForUpdate', () => {
   it.effect('preserves stale successful state after a network error', () =>
     Effect.gen(function* () {
       const config = makeConfig({
-        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')) as unknown as typeof fetch,
+        fetchFn: vi.fn().mockRejectedValue(new Error('DNS failed')),
       });
       const previousState: UpdateCheckState = {
         lastChecked: staleLastChecked,
@@ -678,7 +675,7 @@ describe('checkForUpdate', () => {
         fetchFn: vi.fn().mockResolvedValue({
           ok: true,
           json: () => Promise.resolve(makeReleasesPayload(['0.3.0'])),
-        }) as unknown as typeof fetch,
+        }),
       });
       const failingFiber = yield* Effect.forkChild(
         createUpdateChecker(failingConfig).checkForUpdate
@@ -686,9 +683,9 @@ describe('checkForUpdate', () => {
 
       yield* Effect.promise(() => failedRequestStarted.promise);
       const successfulAt = new Date(pinnedNow.getTime() + 60_000);
-      yield* Effect.sync(() => vi.setSystemTime(successfulAt));
+      yield* Effect.sync(() => setSystemTime(successfulAt));
       yield* createUpdateChecker(successfulConfig).checkForUpdate;
-      yield* Effect.sync(() => vi.setSystemTime(new Date(successfulAt.getTime() + 60_000)));
+      yield* Effect.sync(() => setSystemTime(new Date(successfulAt.getTime() + 60_000)));
       yield* Effect.sync(() => failedResponse.reject(new Error('transient failure')));
       yield* Fiber.join(failingFiber);
 
@@ -706,12 +703,11 @@ describe('checkForUpdate', () => {
         json: () => Promise.resolve(makeReleasesPayload(['0.4.0'])),
       });
       yield* Effect.sync(() =>
-        vi.setSystemTime(new Date(successfulAt.getTime() + failingConfig.checkIntervalMs + 1))
+        setSystemTime(new Date(successfulAt.getTime() + failingConfig.checkIntervalMs + 1))
       );
-      yield* createUpdateChecker(makeConfig({ fetchFn: recoveryFetch as unknown as typeof fetch }))
-        .checkForUpdate;
+      yield* createUpdateChecker(makeConfig({ fetchFn: recoveryFetch })).checkForUpdate;
 
-      expect(recoveryFetch).toHaveBeenCalledOnce();
+      expect(recoveryFetch).toHaveBeenCalledTimes(1);
       const refreshedState: UpdateCheckState = JSON.parse(
         readFileSync(failingConfig.stateFile, 'utf-8')
       );
@@ -728,13 +724,13 @@ describe('checkForUpdate', () => {
       });
       const config = makeConfig({
         accessToken: 'ghp_secret123',
-        fetchFn: fetchFn as unknown as typeof fetch,
+        fetchFn,
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
       yield* checkForUpdate;
 
-      expect(fetchFn).toHaveBeenCalledOnce();
+      expect(fetchFn).toHaveBeenCalledTimes(1);
       const [, init] = fetchFn.mock.calls[0];
       expect(init.headers.Authorization).toBe('Bearer ghp_secret123');
     }).pipe(Effect.provide(PlatformLayers))
@@ -748,7 +744,7 @@ describe('checkForUpdate', () => {
       });
       const config = makeConfig({
         accessToken: undefined,
-        fetchFn: fetchFn as unknown as typeof fetch,
+        fetchFn,
       });
       const { checkForUpdate } = createUpdateChecker(config);
 
@@ -806,4 +802,109 @@ describe('checkForUpdate with real HTTP', () => {
         })
     ).pipe(Effect.provide(PlatformLayers));
   });
+});
+
+describe('stable release metadata', () => {
+  const metadata = {
+    latestTagUrl: 'https://metadata.test/latest.txt',
+    assetUrl: (tag: string, assetName: string) =>
+      `https://download.test/${encodeURIComponent(tag)}/${assetName}`,
+  };
+  const releasesUrl = 'https://api.test/releases';
+  const binaryUrl = `https://download.test/${encodeURIComponent('@composio/cli@0.6.5')}/composio-darwin-aarch64.zip`;
+
+  /** A fetch answering `METHOD url` keys from `routes` (404 otherwise), recording each call. */
+  const routedFetch = (routes: Record<string, () => Response>) => {
+    const calls: string[] = [];
+    const fetchFn = (url: string, init?: RequestInit) => {
+      const key = `${init?.method ?? 'GET'} ${url}`;
+      calls.push(key);
+      return Promise.resolve(routes[key]?.() ?? new Response('Not Found', { status: 404 }));
+    };
+    return { calls, fetchFn };
+  };
+
+  const releasesRoute = () => Response.json(makeReleasesPayload(['0.6.4']));
+
+  const readLatestVersion = (config: UpdateCheckConfig) =>
+    (JSON.parse(readFileSync(config.stateFile, 'utf-8')) as UpdateCheckState).latestVersion;
+
+  it('points the official source at the metadata branch and release download path', () => {
+    const official = stableReleaseMetadataFor({
+      apiBaseUrl: 'https://api.github.com',
+      owner: 'ComposioHQ',
+      repo: 'composio',
+    });
+
+    expect(official?.latestTagUrl).toBe(
+      'https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt'
+    );
+    expect(official?.assetUrl('@composio/cli@0.6.5', 'composio-darwin-aarch64.zip')).toBe(
+      'https://github.com/ComposioHQ/composio/releases/download/%40composio%2Fcli%400.6.5/composio-darwin-aarch64.zip'
+    );
+  });
+
+  test.each([
+    [
+      'a mirror API',
+      { apiBaseUrl: 'https://github.example/api/v3', owner: 'ComposioHQ', repo: 'composio' },
+    ],
+    ['a fork', { apiBaseUrl: 'https://api.github.com', owner: 'someone', repo: 'composio' }],
+  ] as const)('leaves %s on the releases API', (_label, github) => {
+    expect(stableReleaseMetadataFor(github)).toBeUndefined();
+  });
+
+  it.effect('reads the latest stable version from the metadata without the releases API', () =>
+    Effect.gen(function* () {
+      const { calls, fetchFn } = routedFetch({
+        [`GET ${metadata.latestTagUrl}`]: () => new Response('@composio/cli@0.6.5\n'),
+        [`HEAD ${binaryUrl}`]: () => new Response(null, { status: 200 }),
+        [`GET ${releasesUrl}`]: releasesRoute,
+      });
+      const config = makeConfig({ releasesUrl, stableReleaseMetadata: metadata, fetchFn });
+
+      yield* createUpdateChecker(config).checkForUpdate;
+
+      expect(calls).toEqual([`GET ${metadata.latestTagUrl}`, `HEAD ${binaryUrl}`]);
+      expect(readLatestVersion(config)).toBe('0.6.5');
+    }).pipe(Effect.provide(PlatformLayers))
+  );
+
+  it.effect.each([
+    ['missing', () => new Response('Not Found', { status: 404 })],
+    ['malformed', () => new Response('@composio/cli@0.6.5\n@composio/cli@0.6.4\n')],
+    ['a beta tag', () => new Response('@composio/cli@0.6.6-beta.1\n')],
+  ] as const)('falls back to the releases API when the metadata is %s', ([, metadataRoute]) =>
+    Effect.gen(function* () {
+      const { calls, fetchFn } = routedFetch({
+        [`GET ${metadata.latestTagUrl}`]: metadataRoute,
+        [`GET ${releasesUrl}`]: releasesRoute,
+      });
+      const config = makeConfig({ releasesUrl, stableReleaseMetadata: metadata, fetchFn });
+
+      yield* createUpdateChecker(config).checkForUpdate;
+
+      expect(calls).toEqual([`GET ${metadata.latestTagUrl}`, `GET ${releasesUrl}`]);
+      expect(readLatestVersion(config)).toBe('0.6.4');
+    }).pipe(Effect.provide(PlatformLayers))
+  );
+
+  it.effect('falls back to the releases API when the platform binary is missing', () =>
+    Effect.gen(function* () {
+      const { calls, fetchFn } = routedFetch({
+        [`GET ${metadata.latestTagUrl}`]: () => new Response('@composio/cli@0.6.5\n'),
+        [`GET ${releasesUrl}`]: releasesRoute,
+      });
+      const config = makeConfig({ releasesUrl, stableReleaseMetadata: metadata, fetchFn });
+
+      yield* createUpdateChecker(config).checkForUpdate;
+
+      expect(calls).toEqual([
+        `GET ${metadata.latestTagUrl}`,
+        `HEAD ${binaryUrl}`,
+        `GET ${releasesUrl}`,
+      ]);
+      expect(readLatestVersion(config)).toBe('0.6.4');
+    }).pipe(Effect.provide(PlatformLayers))
+  );
 });

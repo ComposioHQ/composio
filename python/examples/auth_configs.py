@@ -23,12 +23,12 @@ auth_config = composio.auth_configs.create(  # type: ignore[call-overload]  # cr
         "type": "use_custom_auth",
         "auth_scheme": "OAUTH2",
         "credentials": {
-            "client_id": "1234567890",
-            "client_secret": "1234567890",
-            "oauth_redirect_uri": "https://backend.composio.dev/api/v3/toolkits/auth/callback",
+            "client_id": "1234567890",  # ty: ignore[unknown-typed-dict-constructor-key]
+            "client_secret": "1234567890",  # ty: ignore[unknown-typed-dict-constructor-key]
+            "oauth_redirect_uri": "https://backend.composio.dev/api/v3/toolkits/auth/callback",  # ty: ignore[unknown-typed-dict-constructor-key]
         },
     },
-)
+)  # ty: ignore[no-matching-overload]
 print(auth_config)
 
 # When creating an auth config, you can check for required fields
@@ -55,14 +55,14 @@ auth_config_updated = composio.auth_configs.update(  # type: ignore[call-overloa
     options={
         "type": "custom",
         "credentials": {
-            "client_id": "1234567890",
-            "client_secret": "1234567890",
+            "client_id": "1234567890",  # ty: ignore[unknown-typed-dict-constructor-key]
+            "client_secret": "1234567890",  # ty: ignore[unknown-typed-dict-constructor-key]
         },
         "tool_access_config": {
             "tools_for_connected_account_creation": ["NOTION_ADD_PAGE_CONTENT"],
         },
     },
-)
+)  # ty: ignore[no-matching-overload]
 print(auth_config_updated)
 
 # Enable an auth config

@@ -43,6 +43,7 @@ export interface CommandOptions {
   readonly cwd?: string;
   readonly env?: Record<string, string | undefined>;
   readonly output?: 'pipe' | 'inherit';
+  readonly input?: string;
 }
 
 /** Commands that build or inspect untrusted release inputs never receive controller tokens. */
@@ -66,7 +67,10 @@ export const spawn = (command: string, args: ReadonlyArray<string>, options: Com
           cwd: options.cwd,
           env: options.env,
           extendEnv: true,
-          stdin: 'ignore',
+          stdin:
+            options.input === undefined
+              ? 'ignore'
+              : Stream.make(new TextEncoder().encode(options.input)),
           stdout: output,
           stderr: output,
         })

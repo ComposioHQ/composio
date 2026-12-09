@@ -3,19 +3,87 @@ title: "Session"
 description: "A Composio session \u2014 the object returned by `composio.create(...)` / `composio.use(...)`. Use it to fetch session-scoped tools, authorize toolkits,..."
 ---
 
-> SDK version `0.34.0`. Install with `pip install composio==0.34.0`.
+> SDK version `0.36.0`. Install with `pip install composio==0.36.0`.
 
 ## Properties
 
 | Name | Type |
 |------|------|
+| `preload` | `Any` |
 | `session_id` | `str` |
 | `config` | `ToolRouterSessionConfig` |
 | `experimental` | `'ToolRouterSessionExperimental'` |
 | `config_version` | `int | None` |
-| `preload` | `Any` |
 
 ## Methods
+
+### local_tools()
+
+List all local tools registered in this session.  Returns tools with their final slugs, schemas, and resolved toolkit.
+
+```python signature
+def local_tools(*, toolkit: str | None = ...) -> List[RegisteredLocalTool]
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `toolkit?` | `str \| None` | Filter by toolkit slug (e.g. 'gmail', 'DEV_TOOLS') |
+
+**Returns**
+
+`List[RegisteredLocalTool]` — Array of registered local tools
+
+---
+
+### local_toolkits()
+
+List all toolkits of local tools registered in this session.  Returns toolkits with their tools showing final slugs.
+
+```python signature
+def local_toolkits() -> List[RegisteredLocalToolkit]
+```
+
+**Returns**
+
+`List[RegisteredLocalToolkit]`
+
+---
+
+### custom_tools()
+
+Deprecated alias for `local_tools`.
+
+```python signature
+def custom_tools(*, toolkit: str | None = ...) -> List[RegisteredCustomTool]
+```
+
+**Parameters**
+
+| Name | Type |
+|------|------|
+| `toolkit?` | `str \| None` |
+
+**Returns**
+
+`List[RegisteredCustomTool]`
+
+---
+
+### custom_toolkits()
+
+Deprecated alias for `local_toolkits`.
+
+```python signature
+def custom_toolkits() -> List[RegisteredCustomToolkit]
+```
+
+**Returns**
+
+`List[RegisteredCustomToolkit]`
+
+---
 
 ### tools()
 
@@ -119,7 +187,7 @@ def execute(tool_slug: str, *, arguments: Dict[str, Any] | None = ..., account: 
 |------|------|-------------|
 | `tool_slug` | `str` |  |
 | `arguments?` | `Dict[str, Any] \| None` |  |
-| `account?` | `str \| None` | Account ID or alias for direct app tool execution in multi-account sessions. Helper/meta tools either ignore this top-level field or define their own account-selection fields. |
+| `account?` | `str \| None` | Account ID or alias for direct app tool execution in multi-account sessions. Pass `"instant_account"` in any session to run the tool on the Composio Instant account for its toolkit, even when the user has connected the toolkit themselves; the call fails rather than falling back to another account. Helper/meta tools either ignore this top-level field or define their own account-selection fields. |
 | `input_responses?` | `Dict[str, ToolRouterInputResponse] \| None` | Experimental. The user's answers to an earlier `ToolInputRequiredError`, keyed by the IDs in its `input_requests`. Repeat the same call (same tool and arguments) with them. An approved call runs; a denied or declined one returns `result_type="failed"`. |
 | `request_state?` | `str \| None` | Experimental. The `request_state` of that error, sent back unchanged. Both paths return a `ToolRouterSessionExecuteResponse` with `data`, `error`, `log_id`, `result_type`, and `instant_charge` attributes. `result_type` is `"completed"`, `"failed"` or `"blocked"`; a failed execution can carry a `None` or empty `error`, so read `result_type` to tell them apart. A `"blocked"` call (a session hook blocked it) has empty `data`, the hook's message in `error`, and `block_reason` (`type` and `hook_id`). `hook_results` lists every session hook that applied. A log ID correlates an execution; it does not prove that a provider performed a side effect. Inspect the tool-specific `data` as well. Transport and authentication errors raise instead of returning an execution result. Handle authentication recovery separately from returned tool failures; retry/idempotency decisions belong to you. |
 
@@ -169,74 +237,6 @@ result = session.execute_meta(
 )
 print(result.result_type, result.data)
 ```
-
----
-
-### local_tools()
-
-List all local tools registered in this session.  Returns tools with their final slugs, schemas, and resolved toolkit.
-
-```python signature
-def local_tools(*, toolkit: str | None = ...) -> List[RegisteredLocalTool]
-```
-
-**Parameters**
-
-| Name | Type | Description |
-|------|------|-------------|
-| `toolkit?` | `str \| None` | Filter by toolkit slug (e.g. 'gmail', 'DEV_TOOLS') |
-
-**Returns**
-
-`List[RegisteredLocalTool]` — Array of registered local tools
-
----
-
-### local_toolkits()
-
-List all toolkits of local tools registered in this session.  Returns toolkits with their tools showing final slugs.
-
-```python signature
-def local_toolkits() -> List[RegisteredLocalToolkit]
-```
-
-**Returns**
-
-`List[RegisteredLocalToolkit]`
-
----
-
-### custom_tools()
-
-Deprecated alias for `local_tools`.
-
-```python signature
-def custom_tools(*, toolkit: str | None = ...) -> List[RegisteredCustomTool]
-```
-
-**Parameters**
-
-| Name | Type |
-|------|------|
-| `toolkit?` | `str \| None` |
-
-**Returns**
-
-`List[RegisteredCustomTool]`
-
----
-
-### custom_toolkits()
-
-Deprecated alias for `local_toolkits`.
-
-```python signature
-def custom_toolkits() -> List[RegisteredCustomToolkit]
-```
-
-**Returns**
-
-`List[RegisteredCustomToolkit]`
 
 ---
 
@@ -346,4 +346,4 @@ def delete() -> ToolRouterSessionDeleteResponse
 
 ---
 
-[View source](https://github.com/composiohq/composio/blob/5e2a3ca401e76105e7580655d68eef1741956df6/python/composio/core/models/tool_router_session.py#L316)
+[View source](https://github.com/composiohq/composio/blob/1d79afd1daeb786067976ef946ad33327e9e3d7b/python/composio/core/models/tool_router_session.py#L549)

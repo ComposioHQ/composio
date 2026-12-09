@@ -1,10 +1,10 @@
 import { Schema } from 'effect';
-import { stableByDefault } from './channel';
+import { requestedStableByDefault } from './channel';
 import { autoByDefault } from './plan';
 
 /** The channel and per-language bump choices; `auto` follows the changesets. */
 export const ReleaseRequest = Schema.Struct({
-  channel: stableByDefault,
+  channel: requestedStableByDefault,
   typescript: autoByDefault,
   python: autoByDefault,
 });

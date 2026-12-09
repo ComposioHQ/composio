@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import { CompareSemverError, semverComparator } from 'src/effects/compare-semver';
 

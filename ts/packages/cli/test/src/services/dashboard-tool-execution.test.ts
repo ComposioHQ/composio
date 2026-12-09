@@ -1,10 +1,11 @@
+import { stubEnv } from 'test/__utils__/test-state';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, it } from '@effect/vitest';
-import { afterEach, vi } from 'vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
+import { afterEach } from 'bun:test';
 import { isAPIError } from '@composio/client/effect';
 import { ConfigProvider, Deferred, Effect, Fiber, Layer, Option } from 'effect';
 import { TestClock } from 'effect/testing';
@@ -20,6 +21,7 @@ import {
   DashboardToolExecutionError,
   resolveConsumerExecutionTransport,
 } from 'src/services/dashboard-tool-execution';
+import { POSTHOG_ENABLED } from 'src/constants';
 import { cliRequestHeaders } from 'src/services/client-provenance';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { ComposioUserContext } from 'src/services/user-context';
@@ -163,20 +165,20 @@ const executeRequest = {
 
 /** The environment in which the CLI sends its own analytics events. */
 const enableTelemetry = () => {
-  vi.stubEnv('NODE_ENV', 'development');
-  vi.stubEnv('CI', 'false');
-  vi.stubEnv('COMPOSIO_CLI_TELEMETRY_DISABLED', 'false');
-  vi.stubEnv('TELEMETRY_DISABLED', 'false');
-  vi.stubEnv('COMPOSIO_DISABLE_TELEMETRY', 'false');
-  vi.stubEnv('COMPOSIO_POSTHOG_PROJECT_API_KEY', 'phc_test_key');
+  stubEnv('NODE_ENV', 'development');
+  stubEnv('CI', 'false');
+  stubEnv('COMPOSIO_CLI_TELEMETRY_DISABLED', 'false');
+  stubEnv('TELEMETRY_DISABLED', 'false');
+  stubEnv('COMPOSIO_DISABLE_TELEMETRY', 'false');
+  stubEnv('COMPOSIO_POSTHOG_PROJECT_API_KEY', 'phc_test_key');
   // Open telemetry resolves the agent session from these, and the suite may itself run inside
   // Claude Code or Codex. A blank value reads as unset; a test that wants a session sets it
   // afterwards.
-  vi.stubEnv('COMPOSIO_AGENT_HOST', '');
-  vi.stubEnv('COMPOSIO_AGENT_SESSION_ID', '');
-  vi.stubEnv('CLAUDE_CODE_SESSION_ID', '');
-  vi.stubEnv('CODEX_SESSION_ID', '');
-  vi.stubEnv('CODEX_THREAD_ID', '');
+  stubEnv('COMPOSIO_AGENT_HOST', '');
+  stubEnv('COMPOSIO_AGENT_SESSION_ID', '');
+  stubEnv('CLAUDE_CODE_SESSION_ID', '');
+  stubEnv('CODEX_SESSION_ID', '');
+  stubEnv('CODEX_THREAD_ID', '');
 };
 
 describe('DashboardToolExecution', () => {
@@ -270,8 +272,8 @@ describe('DashboardToolExecution', () => {
         status: 402,
         error: {
           message: 'Insufficient wallet balance',
-          code: 4020,
-          slug: 'Wallet_InsufficientBalance',
+          code: 5508,
+          slug: 'Metering_WalletBalanceExhausted',
           status: 402,
           request_id: 'req_wallet',
           suggested_fix: 'Add credits and retry.',
@@ -285,8 +287,8 @@ describe('DashboardToolExecution', () => {
           expect(isAPIError(failure) && failure._tag).toBe('@composio/client/APIError');
           expect(extractApiErrorDetails(failure)).toEqual({
             message: 'Insufficient wallet balance',
-            code: 4020,
-            slug: 'Wallet_InsufficientBalance',
+            code: 5508,
+            slug: 'Metering_WalletBalanceExhausted',
             status: 402,
             request_id: 'req_wallet',
             suggested_fix: 'Add credits and retry.',
@@ -546,10 +548,6 @@ describe('DashboardToolExecution', () => {
 describe('DashboardToolExecution install ID header', () => {
   const INSTALL_ID = '6f1d2c1e-8a4b-4c0e-9f55-2f0d6d1b7a31';
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   const analyticsStatePath = (home: string) => path.join(home, '.composio', 'analytics.json');
 
   const homeWithAnalyticsState = (contents: string) => {
@@ -573,14 +571,25 @@ describe('DashboardToolExecution install ID header', () => {
       { home }
     );
 
-  it.effect('sends the stored install ID verbatim on both procedures when telemetry is on', () =>
+  it.effect.skipIf(!POSTHOG_ENABLED)(
+    'sends the stored install ID verbatim on both procedures when telemetry is on',
+    () =>
+      Effect.gen(function* () {
+        enableTelemetry();
+        const home = homeWithAnalyticsState(
+          JSON.stringify({ install_id: INSTALL_ID, apollo_user_id: 'user_linked' })
+        );
+
+        expect(yield* sentInstallId(home)).toEqual([INSTALL_ID, INSTALL_ID]);
+      })
+  );
+
+  it.effect.skipIf(POSTHOG_ENABLED)('omits the header while the PostHog kill switch is off', () =>
     Effect.gen(function* () {
       enableTelemetry();
-      const home = homeWithAnalyticsState(
-        JSON.stringify({ install_id: INSTALL_ID, apollo_user_id: 'user_linked' })
-      );
+      const home = homeWithAnalyticsState(JSON.stringify({ install_id: INSTALL_ID }));
 
-      expect(yield* sentInstallId(home)).toEqual([INSTALL_ID, INSTALL_ID]);
+      expect<unknown>(yield* sentInstallId(home)).toEqual([undefined, undefined]);
     })
   );
 
@@ -593,10 +602,10 @@ describe('DashboardToolExecution install ID header', () => {
     it.effect(`omits the header when ${optOut} opts out of telemetry`, () =>
       Effect.gen(function* () {
         enableTelemetry();
-        vi.stubEnv(optOut, 'true');
+        stubEnv(optOut, 'true');
         const home = homeWithAnalyticsState(JSON.stringify({ install_id: INSTALL_ID }));
 
-        expect(yield* sentInstallId(home)).toEqual([undefined, undefined]);
+        expect<unknown>(yield* sentInstallId(home)).toEqual([undefined, undefined]);
       })
     );
   });
@@ -606,7 +615,7 @@ describe('DashboardToolExecution install ID header', () => {
       enableTelemetry();
       const home = emptyHome();
 
-      expect(yield* sentInstallId(home)).toEqual([undefined, undefined]);
+      expect<unknown>(yield* sentInstallId(home)).toEqual([undefined, undefined]);
       expect(fs.existsSync(analyticsStatePath(home))).toBe(false);
     })
   );
@@ -616,7 +625,7 @@ describe('DashboardToolExecution install ID header', () => {
       enableTelemetry();
       const home = homeWithAnalyticsState('{ not json');
 
-      expect(yield* sentInstallId(home)).toEqual([undefined, undefined]);
+      expect<unknown>(yield* sentInstallId(home)).toEqual([undefined, undefined]);
     })
   );
 
@@ -631,10 +640,6 @@ describe('DashboardToolExecution agent session headers', () => {
   const CLAUDE_SESSION = '00000000-0000-4000-8000-000000000001';
   const CLAUDE_AGENT_SESSION_ID = 'df095fd9-410b-5ec9-b678-4ed04b5ab2dd';
 
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   /**
    * Sets every agent session variable, blank unless named, so the shell or agent host that
    * runs the suite cannot supply one.
@@ -646,7 +651,7 @@ describe('DashboardToolExecution agent session headers', () => {
       'CLAUDE_CODE_SESSION_ID',
       'CODEX_SESSION_ID',
       'CODEX_THREAD_ID',
-    ].forEach(name => vi.stubEnv(name, variables[name] ?? ''));
+    ].forEach(name => stubEnv(name, variables[name] ?? ''));
   };
 
   /** The requests of one tool execution and one meta tool execution. */
@@ -683,10 +688,9 @@ describe('DashboardToolExecution agent session headers', () => {
       // The host's own session ID stays on the device.
       expect(JSON.stringify(requests)).not.toContain(CLAUDE_SESSION);
       // No plugin hook wrote a compaction file for this chat.
-      expect(requests.map(request => request.headers['x-cli-agent-compaction-count'])).toEqual([
-        undefined,
-        undefined,
-      ]);
+      expect<unknown>(
+        requests.map(request => request.headers['x-cli-agent-compaction-count'])
+      ).toEqual([undefined, undefined]);
     })
   );
 
@@ -718,10 +722,10 @@ describe('DashboardToolExecution agent session headers', () => {
     it.effect(`omits the headers when ${name}=${value} turns telemetry off`, () =>
       Effect.gen(function* () {
         enableTelemetry();
-        vi.stubEnv(name, value);
+        stubEnv(name, value);
         stubAgentSessionVariables({ CLAUDE_CODE_SESSION_ID: CLAUDE_SESSION });
 
-        expect(agentSessionHeadersOf(yield* sentRequests())).toEqual([
+        expect<unknown>(agentSessionHeadersOf(yield* sentRequests())).toEqual([
           [undefined, undefined],
           [undefined, undefined],
         ]);
@@ -734,7 +738,7 @@ describe('DashboardToolExecution agent session headers', () => {
       enableTelemetry();
       stubAgentSessionVariables({});
 
-      expect(agentSessionHeadersOf(yield* sentRequests())).toEqual([
+      expect<unknown>(agentSessionHeadersOf(yield* sentRequests())).toEqual([
         [undefined, undefined],
         [undefined, undefined],
       ]);

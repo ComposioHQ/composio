@@ -10,31 +10,33 @@
  * @returns the same `instance`
  */
 export function bindAsyncMethods<T extends object>(instance: T): T {
-  const bound = new Set<string>();
-  const proto: object | null = Object.getPrototypeOf(instance);
-  // Factory-built objects carry their methods as own properties; class instances
-  // inherit them, possibly from several classes. The most-derived definition wins.
+  const seen = new Set<string>();
   for (
-    let source: object | null = proto === Object.prototype || proto === null ? instance : proto;
+    let source: object | null = instance;
     source !== null && source !== Object.prototype;
     source = Object.getPrototypeOf(source)
   ) {
     for (const name of Object.getOwnPropertyNames(source)) {
+      if (name === 'constructor' || seen.has(name)) {
+        continue;
+      }
+      // A nearer property shadows ancestors even when it does not need binding.
+      seen.add(name);
       const descriptor = Object.getOwnPropertyDescriptor(source, name);
       if (
-        name === 'constructor' ||
-        bound.has(name) ||
         typeof descriptor?.value !== 'function' ||
         descriptor.value.constructor.name !== 'AsyncFunction'
       ) {
         continue;
       }
-      bound.add(name);
+      if (source === instance && !descriptor.configurable && !descriptor.writable) {
+        continue;
+      }
+      const attributes =
+        source === instance ? descriptor : { writable: true, enumerable: true, configurable: true };
       Object.defineProperty(instance, name, {
+        ...attributes,
         value: descriptor.value.bind(instance),
-        writable: true,
-        enumerable: true,
-        configurable: true,
       });
     }
   }

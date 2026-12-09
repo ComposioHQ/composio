@@ -1,6 +1,7 @@
 import * as z4 from 'zod/v4';
-import * as zodToJsonSchema from 'zod-to-json-schema';
 import type { AnyZodSchema } from '../types/customTool.types';
+import { getJsonSchemaSource } from '@composio/json-schema-to-zod';
+import { schemaObjectOf } from '@composio/json-schema-to-zod/schema-policy';
 
 type JsonSchemaObject = Record<string, unknown>;
 type ObjectJsonSchema = {
@@ -31,19 +32,6 @@ const stripSchemaKeyword = (schema: JsonSchemaObject): JsonSchemaObject => {
   return rest;
 };
 
-const getNamedDefinition = (schema: JsonSchemaObject, name: string): JsonSchemaObject => {
-  const definitions = schema.definitions as Record<string, JsonSchemaObject> | undefined;
-  const definition = definitions?.[name];
-  // zod-to-json-schema with `{ name }` always nests the schema under `definitions[name]`. If it's
-  // missing, the conversion didn't match the expected contract — fail loudly rather than returning
-  // the wrapper document, which downstream would silently degrade to an empty object schema.
-  if (typeof definition !== 'object' || definition === null) {
-    throw new Error(`Expected definition "${name}" in the converted JSON schema.`);
-  }
-
-  return definition;
-};
-
 export const isZodObjectSchema = (value: unknown): value is AnyZodSchema => {
   const def = getZodDef(value);
   return def?.typeName === 'ZodObject' || def?.type === 'object';
@@ -54,19 +42,19 @@ export const zodSchemaToJsonSchema = (
   name: string = 'schema',
   mode: ZodJsonSchemaMode = 'output'
 ): JsonSchemaObject => {
+  const source = getJsonSchemaSource(schema);
+  if (source !== undefined) return { ...schemaObjectOf(source) };
   if (isZodV4Schema(schema)) {
     return stripSchemaKeyword(z4.toJSONSchema(schema, { io: mode }));
   }
 
-  // Mirror the v4 `io` mode on the v3 converter so the two runtimes serialize `.default()`,
-  // `.transform()` and `.pipe()` schemas consistently at this boundary.
-  const converted = zodToJsonSchema.default(schema, {
-    name,
-    pipeStrategy: mode,
-    effectStrategy: mode === 'input' ? 'input' : 'any',
-  });
-
-  return stripSchemaKeyword(getNamedDefinition(converted, name));
+  // Zod 3 schemas are no longer converted (contract §10: TypeScript builds Zod 4
+  // models). The check is structural, not version-based, so schemas built through
+  // zod's bundled v3 compat layer fail here too — with one actionable message.
+  throw new Error(
+    'Custom tool schemas must use Zod 4; Zod 3 schemas are no longer converted. ' +
+      'Rebuild the schema with zod >= 4.1.13, or pass a JSON Schema document directly.'
+  );
 };
 
 export const zodObjectSchemaToJsonSchema = (
@@ -78,11 +66,13 @@ export const zodObjectSchemaToJsonSchema = (
     throw new Error('Expected a z.object() schema.');
   }
 
-  // The schema is a confirmed object and getNamedDefinition guarantees a well-formed conversion,
-  // so the result always carries `properties` (and `required` only when there are required keys).
+  // The schema is a confirmed object, but its source document may legitimately omit
+  // `properties` (e.g. `{ type: 'object' }` with only `minProperties`), so the property map
+  // defaults to empty rather than being assumed present.
   const jsonSchema = zodSchemaToJsonSchema(schema, name, mode);
 
   return {
+    ...jsonSchema,
     type: 'object',
     properties: (jsonSchema.properties as Record<string, unknown>) ?? {},
     ...(jsonSchema.required ? { required: jsonSchema.required as string[] } : {}),

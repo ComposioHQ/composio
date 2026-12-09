@@ -26,10 +26,6 @@ const tsCorePackageJson = JSON.parse(
 const changesetConfig = JSON.parse(
   readFileSync(new URL('../.changeset/config.json', import.meta.url), 'utf8')
 );
-const tsReleaseWorkflow = readFileSync(
-  new URL('../.github/workflows/ts.release.yml', import.meta.url),
-  'utf8'
-);
 const tsTestWorkflow = readFileSync(
   new URL('../.github/workflows/ts.test.yml', import.meta.url),
   'utf8'
@@ -39,15 +35,8 @@ const pythonRuntimeVersionModule = readFileSync(
   new URL('../python/composio/__version__.py', import.meta.url),
   'utf8'
 );
-const pythonReleaseWorkflow = readFileSync(
-  new URL('../.github/workflows/py.release.yml', import.meta.url),
-  'utf8'
-);
 const pythonMakefilePath = new URL('../python/Makefile', import.meta.url).pathname;
 const changesetBinPath = new URL('../node_modules/.bin/changeset', import.meta.url).pathname;
-const releaseScriptUrl = new URL('../ts/scripts/changeset-release.sh', import.meta.url);
-const releaseScriptPath = releaseScriptUrl.pathname;
-const releaseScript = readFileSync(releaseScriptUrl, 'utf8');
 const rootInstallGuide = readFileSync(new URL('../INSTALL.md', import.meta.url), 'utf8');
 const buildCliWorkflow = readFileSync(
   new URL('../.github/workflows/build-cli-binaries.yml', import.meta.url),
@@ -323,14 +312,6 @@ touch "$target/dist/provider.whl"
   }
 }
 
-if (!tsReleaseWorkflow.includes('publish-script: pnpm changeset:release')) {
-  throw new Error('ts.release.yml must use the repository-controlled changeset:release script');
-}
-
-if (packageJson.scripts?.['changeset:release'] !== 'bash ts/scripts/changeset-release.sh') {
-  throw new Error('changeset:release must use the CLI-release filtering script');
-}
-
 if (packageJson.scripts?.['validate:changesets'] !== 'node ts/scripts/validate-changesets.mjs') {
   throw new Error('validate:changesets must use the ignored-package guard');
 }
@@ -410,35 +391,67 @@ if (
   }
 }
 
-const validateChangesetsIdx = tsReleaseWorkflow.indexOf('run: pnpm validate:changesets');
-const changesetsActionIdx = tsReleaseWorkflow.indexOf('uses: changesets/action@');
-if (
-  validateChangesetsIdx === -1 ||
-  changesetsActionIdx === -1 ||
-  validateChangesetsIdx > changesetsActionIdx
-) {
-  throw new Error('ts.release.yml must validate pending changesets before changesets/action');
-}
-
-if (
-  !tsReleaseWorkflow.includes('changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2')
-) {
-  throw new Error('ts.release.yml must use changesets/action v2 with Changesets v3');
-}
-
-for (const input of [
-  'github-token: ${{ steps.app-token.outputs.token }}',
-  'publish-script: pnpm changeset:release',
-  "commit-message: 'Release: update version'",
-  "pr-title: 'Release: update version'",
-]) {
-  if (!tsReleaseWorkflow.includes(input)) {
-    throw new Error(`ts.release.yml must use the changesets/action v2 ${input} input`);
+{
+  // A private package that reaches the CLI binary only through another one still needs a CLI note.
+  const fixtureDir = mkdtempSync(join(tmpdir(), 'composio-cli-bundled-'));
+  const git = (...args) =>
+    spawnSync(
+      'git',
+      [
+        '-c',
+        'user.name=t',
+        '-c',
+        'user.email=t@example.test',
+        '-c',
+        'commit.gpgsign=false',
+        ...args,
+      ],
+      { cwd: fixtureDir, encoding: 'utf8' }
+    );
+  const writeJson = (path, value) => {
+    mkdirSync(join(fixtureDir, path, '..'), { recursive: true });
+    writeFileSync(join(fixtureDir, path), JSON.stringify(value));
+  };
+  try {
+    writeJson('package.json', { name: 'fixture', private: true, workspaces: ['packages/*'] });
+    writeFileSync(join(fixtureDir, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
+    writeJson('.changeset/config.json', { ignore: [] });
+    writeJson('packages/cli/package.json', {
+      name: '@composio/cli',
+      version: '0.0.0',
+      private: true,
+      dependencies: { '@composio/direct': 'workspace:*' },
+    });
+    writeJson('packages/direct/package.json', {
+      name: '@composio/direct',
+      version: '0.0.0',
+      private: true,
+      dependencies: { '@composio/transitive': 'workspace:*' },
+    });
+    writeJson('packages/transitive/package.json', {
+      name: '@composio/transitive',
+      version: '0.0.0',
+      private: true,
+    });
+    git('init', '-q', '--initial-branch=next');
+    git('add', '.');
+    git('commit', '-qm', 'base');
+    const base = git('rev-parse', 'HEAD').stdout.trim();
+    writeFileSync(join(fixtureDir, 'packages/transitive/index.ts'), 'export {};\n');
+    git('add', '.');
+    git('commit', '-qm', 'change');
+    let validationError = '';
+    try {
+      await validateChangesets(fixtureDir, base, 'HEAD');
+    } catch (error) {
+      validationError = error instanceof Error ? error.message : String(error);
+    }
+    if (!validationError.includes('require release notes for: @composio/cli')) {
+      throw new Error('a transitively bundled private package must require a CLI note');
+    }
+  } finally {
+    rmSync(fixtureDir, { recursive: true, force: true });
   }
-}
-
-if (!tsReleaseWorkflow.includes('steps.changesets.outputs.published-packages')) {
-  throw new Error('ts.release.yml must read the changesets/action v2 published-packages output');
 }
 
 if (changesetConfig.baseBranch !== 'next') {
@@ -459,11 +472,8 @@ if (
   const publicTsReleaseWorkspaces = readTypeScriptWorkspacePackages().filter(
     ({ manifest }) => manifest.private !== true
   );
-  // @typesafe-ai/sdk 0.6.0 terminates the process after a handled cancellation on Node
-  // releases before 24.17 (typesafe-ai/typesafe-sdk-js#2), so that provider advertises a
-  // higher floor until the SDK is fixed.
   const NODE_VERSION_EXCEPTIONS = {
-    '@composio/typesafe': '>=24.17.0',
+    '@composio/eve': '>=24',
   };
   const invalidNodeEngines = publicTsReleaseWorkspaces.filter(
     ({ manifest }) =>
@@ -485,74 +495,7 @@ if (
 
 // --- Python release metadata: package version, runtime version, and docs changelog must agree ---
 
-// PEP 440 compact prereleases (0.23.1rc1) and the separator form that
-// python/scripts/bump.py --pre emits (0.23.1-rc.1) must both count as prereleases,
-// here and in the workflow's inline detector.
 const PYTHON_PRERELEASE_PATTERN = /(?:a|b|rc|dev)[-_.]?\d/i;
-const PYTHON_PRERELEASE_SAMPLES: ReadonlyArray<readonly [string, boolean]> = [
-  ['0.23.0', false],
-  ['0.23.1', false],
-  ['0.23.1rc1', true],
-  ['0.23.1-rc.1', true],
-  ['0.23.1b2', true],
-  ['0.23.1.dev3', true],
-  ['0.23.1a1', true],
-];
-const workflowPrereleaseDetector = requireMatch(
-  pythonReleaseWorkflow,
-  /is_prerelease = re\.search\(r"([^"]+)", version, re\.IGNORECASE\) is not None/,
-  'py.release.yml prerelease detector'
-);
-for (const [sample, expected] of PYTHON_PRERELEASE_SAMPLES) {
-  if (PYTHON_PRERELEASE_PATTERN.test(sample) !== expected) {
-    throw new Error(`release-workflow prerelease detector misclassifies ${sample}`);
-  }
-  if (new RegExp(workflowPrereleaseDetector, 'i').test(sample) !== expected) {
-    throw new Error(`py.release.yml prerelease detector misclassifies ${sample}`);
-  }
-}
-
-if (!pythonReleaseWorkflow.includes('run: pnpm test:release-workflow')) {
-  throw new Error('py.release.yml must validate release metadata before publishing');
-}
-for (const input of ['id: release_mode', 'core_only=']) {
-  if (!pythonReleaseWorkflow.includes(input)) {
-    throw new Error(`py.release.yml must select the core-only build for prereleases: ${input}`);
-  }
-}
-if (
-  !/if \[\[ "\$\{\{ steps\.release_mode\.outputs\.core_only \}\}" == "true" \]\]; then\s+make build-core\s+else\s+make build\s+fi/.test(
-    pythonReleaseWorkflow
-  )
-) {
-  throw new Error(
-    'py.release.yml must build only the core package for prereleases and all Python packages for stable releases'
-  );
-}
-for (const input of ['run: uv sync --locked --only-group release', 'BUILD_ARGS: --no-isolation']) {
-  if (!pythonReleaseWorkflow.includes(input)) {
-    throw new Error(`py.release.yml must build from uv.lock: ${input}`);
-  }
-}
-{
-  // Only the publish job may request an OIDC token; build steps must never see it.
-  const workflow = Bun.YAML.parse(pythonReleaseWorkflow);
-  const grantsToken = permissions =>
-    typeof permissions === 'string'
-      ? permissions === 'write-all'
-      : permissions?.['id-token'] === 'write';
-  const tokenJobs = Object.entries(workflow.jobs)
-    .filter(([, job]) => grantsToken(job.permissions))
-    .map(([name]) => name);
-  if (grantsToken(workflow.permissions) || tokenJobs.join() !== 'publish') {
-    throw new Error('py.release.yml must grant id-token: write to the publish job only');
-  }
-}
-for (const input of ['make env', 'password:', 'PYPI_PASSWORD', 'PYPI_USERNAME']) {
-  if (pythonReleaseWorkflow.includes(input)) {
-    throw new Error(`py.release.yml must not install unlocked deps or use PyPI tokens: ${input}`);
-  }
-}
 
 {
   const pythonVersion = readPyprojectVersion(pythonPyproject, 'python/pyproject.toml version');
@@ -646,16 +589,6 @@ for (const input of ['make env', 'password:', 'PYPI_PASSWORD', 'PYPI_USERNAME'])
       `docs/content/changelog must document the current TypeScript core package version (${tsCorePackageJson.version})`
     );
   }
-}
-
-if (!releaseScript.includes('pnpm changeset publish')) {
-  throw new Error('release script must still publish non-CLI changeset packages');
-}
-
-if (!releaseScript.includes('CHANGESETS_OUTPUT')) {
-  throw new Error(
-    'release script must filter @composio/cli Changesets v3 output before changesets/action creates GitHub releases'
-  );
 }
 
 // --- build-cli-binaries.yml: the CLI binary workflow is the sole, hardened release writer ---
@@ -771,13 +704,20 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     mkdirSync(fakeBin);
     const fixturePath = join(fixtureDir, 'assets.json');
     const ghPath = join(fakeBin, 'gh');
-    writeFileSync(ghPath, '#!/bin/sh\ncat "$CLI_RELEASE_ASSETS_FIXTURE"\n');
+    writeFileSync(
+      ghPath,
+      '#!/bin/sh\ncase "$*" in *"release list"*) echo "@composio/cli@1.2.3" ;; *) cat "$CLI_RELEASE_ASSETS_FIXTURE" ;; esac\n'
+    );
     chmodSync(ghPath, 0o755);
     const assets = [
       'composio-linux-x64.zip',
+      'composio-linux-x64.tar.xz',
       'composio-linux-aarch64.zip',
+      'composio-linux-aarch64.tar.xz',
       'composio-darwin-x64.zip',
+      'composio-darwin-x64.tar.xz',
       'composio-darwin-aarch64.zip',
+      'composio-darwin-aarch64.tar.xz',
       'composio-windows-x64.zip',
       'composio-skill.zip',
       'checksums.txt',
@@ -804,6 +744,126 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     const complete = verify(assets);
     if (complete.status !== 0) {
       throw new Error(`complete CLI release must pass verification: ${complete.stderr}`);
+    }
+    const arm64Asset = { name: 'composio-windows-aarch64.zip', state: 'uploaded' };
+    [true, false].forEach(x64Verified => {
+      [true, false].forEach(arm64Verified => {
+        const rows = assets.filter(
+          asset => asset.name !== 'composio-windows-x64.zip' || x64Verified
+        );
+        if (arm64Verified) rows.push(arm64Asset);
+        const result = verify(rows, {
+          WINDOWS_VERIFIED: String(x64Verified),
+          WINDOWS_ARM64_VERIFIED: String(arm64Verified),
+        });
+        if (result.status !== 0) {
+          throw new Error(
+            `independent Windows outcomes must verify (${x64Verified}, ${arm64Verified}): ${result.stdout}`
+          );
+        }
+      });
+    });
+    const unexpectedArm64 = verify([...assets, arm64Asset]);
+    if (unexpectedArm64.status === 0 || !unexpectedArm64.stdout.includes('unexpected assets')) {
+      throw new Error(
+        'legacy verifier callers must not require or accept an unverified ARM64 archive'
+      );
+    }
+    const missingArm64 = verify(assets, { WINDOWS_ARM64_VERIFIED: 'true' });
+    const pendingArm64 = verify([...assets, { ...arm64Asset, state: 'new' }], {
+      WINDOWS_ARM64_VERIFIED: 'true',
+    });
+    [missingArm64, pendingArm64].forEach(result => {
+      if (result.status === 0 || !result.stdout.includes(arm64Asset.name)) {
+        throw new Error('verified Windows ARM64 must be uploaded before publication');
+      }
+    });
+    const selectionOutput = join(fixtureDir, 'selection.out');
+    const selectInstallTargets = (rows, extraEnv = {}) => {
+      writeFileSync(fixturePath, JSON.stringify({ assets: rows }));
+      writeFileSync(selectionOutput, '');
+      const result = spawnSync(
+        'bash',
+        [
+          new URL(
+            '../.github/scripts/cli-release/resolve-windows-install-targets.sh',
+            import.meta.url
+          ).pathname,
+        ],
+        {
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PATH: `${fakeBin}:${process.env.PATH}`,
+            CLI_RELEASE_ASSETS_FIXTURE: fixturePath,
+            GITHUB_OUTPUT: selectionOutput,
+            VERSION_INPUT: '1.2.3',
+            WINDOWS_X64: 'auto',
+            WINDOWS_ARM64: 'auto',
+            ...extraEnv,
+          },
+        }
+      );
+      const output = Object.fromEntries(
+        readFileSync(selectionOutput, 'utf8')
+          .trim()
+          .split('\n')
+          .filter(Boolean)
+          .map(line => {
+            const equals = line.indexOf('=');
+            return [line.slice(0, equals), line.slice(equals + 1)];
+          })
+      );
+      return { ...result, output };
+    };
+    [true, false].forEach(hasX64 => {
+      [true, false].forEach(hasArm64 => {
+        const rows = assets.filter(asset => asset.name !== 'composio-windows-x64.zip' || hasX64);
+        if (hasArm64) rows.push(arm64Asset);
+        const selection = selectInstallTargets(rows);
+        const expected = [
+          ...(hasX64 ? [{ arch: 'x64', runner: 'windows-2025' }] : []),
+          ...(hasArm64 ? [{ arch: 'arm64', runner: 'windows-11-arm' }] : []),
+        ];
+        if (
+          selection.status !== 0 ||
+          JSON.stringify(JSON.parse(selection.output.matrix)) !== JSON.stringify(expected) ||
+          selection.output.release_tag !== '@composio/cli@1.2.3'
+        ) {
+          throw new Error(
+            `published Windows selection must match available assets: ${selection.stderr}`
+          );
+        }
+      });
+    });
+    const requiredMissing = selectInstallTargets(assets, { WINDOWS_ARM64: 'true' });
+    const pendingRequired = selectInstallTargets([...assets, { ...arm64Asset, state: 'new' }], {
+      WINDOWS_ARM64: 'true',
+    });
+    [requiredMissing, pendingRequired].forEach(result => {
+      if (result.status === 0 || !result.stderr.includes(arm64Asset.name)) {
+        throw new Error('explicit Windows ARM64 installation must reject absent or pending assets');
+      }
+    });
+    const explicitX64Missing = selectInstallTargets([], { WINDOWS_X64: 'true' });
+    if (
+      explicitX64Missing.status === 0 ||
+      !explicitX64Missing.stderr.includes('composio-windows-x64.zip')
+    ) {
+      throw new Error('explicit Windows x64 installation must reject missing assets');
+    }
+    const noInstall = selectInstallTargets([...assets, arm64Asset], {
+      WINDOWS_X64: 'false',
+      WINDOWS_ARM64: 'false',
+    });
+    if (noInstall.status !== 0 || noInstall.output.matrix !== '[]') {
+      throw new Error('explicitly omitted Windows platforms must not schedule installation');
+    }
+    const latestInstall = selectInstallTargets([...assets, arm64Asset], {
+      VERSION_INPUT: 'latest',
+    });
+    if (latestInstall.status !== 0 || latestInstall.output.release_tag !== '@composio/cli@1.2.3') {
+      throw new Error('latest published Windows checks must pin the resolved stable release');
     }
     const withoutWindows = assets.filter(asset => asset.name !== 'composio-windows-x64.zip');
     const missing = verify(withoutWindows);
@@ -845,7 +905,7 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     const binariesDir = join(fixtureDir, 'binaries');
     mkdirSync(fakeBin);
     mkdirSync(binariesDir);
-    for (const name of ['composio-linux-x64.zip', 'checksums.txt']) {
+    for (const name of ['composio-linux-x64.zip', 'composio-windows-x64.zip', 'checksums.txt']) {
       writeFileSync(join(binariesDir, name), '');
     }
     const ghLog = join(fixtureDir, 'gh.log');
@@ -857,7 +917,7 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
         'echo "$*" >> "$GH_LOG"',
         'case "$*" in',
         '  *isDraft*) echo true ;;',
-        '  *assets*) printf "%s\\n" composio-linux-x64.zip composio-windows-x64.zip checksums.txt ;;',
+        '  *assets*) printf "%s\\n" composio-linux-x64.zip composio-windows-x64.zip composio-windows-aarch64.zip checksums.txt ;;',
         'esac',
         '',
       ].join('\n')
@@ -889,7 +949,7 @@ if (!verifyAssetsScript.includes('select(.state == "uploaded")')) {
     if (
       resumed.status !== 0 ||
       deletions.length !== 1 ||
-      !deletions[0].includes('composio-windows-x64.zip')
+      !deletions[0].includes('composio-windows-aarch64.zip')
     ) {
       throw new Error(
         `a resumed draft must drop only the assets this run does not ship: ${resumed.stderr}${deletions.join('\n')}`
@@ -1163,106 +1223,6 @@ for (const guide of mirroredUninstallGuides) {
   }
 }
 
-const fakeBin = mkdtempSync(join(tmpdir(), 'composio-release-test-'));
-try {
-  const fakePnpmPath = join(fakeBin, 'pnpm');
-  const changesetsOutputPath = join(fakeBin, 'changesets-output.ndjson');
-  const commandLogPath = join(fakeBin, 'commands.log');
-  writeFileSync(commandLogPath, '');
-  writeFileSync(
-    fakePnpmPath,
-    `#!/usr/bin/env bash
-set -euo pipefail
-printf '%s\n' "$*" >> "$COMMAND_LOG"
-case "$*" in
-  "run build:packages")
-    exit 0
-    ;;
-  "run check:provider-compatibility")
-    if [[ "\${FAIL_PROVIDER_COMPATIBILITY:-}" == "1" ]]; then
-      exit 42
-    fi
-    exit 0
-    ;;
-  "changeset publish")
-    printf '%s\\n' '{"type":"git-tag","tag":"@composio/core@1.2.3","packageName":"@composio/core"}' > "$CHANGESETS_OUTPUT"
-    printf '%s\\n' '{"type":"git-tag","tag":"@composio/cli@9.9.9","packageName":"@composio/cli"}' >> "$CHANGESETS_OUTPUT"
-    echo 'release warning preserved' >&2
-    exit 0
-    ;;
-  *)
-    echo "unexpected pnpm invocation: $*" >&2
-    exit 1
-    ;;
-esac
-`
-  );
-  chmodSync(fakePnpmPath, 0o755);
-
-  const result = spawnSync('bash', [releaseScriptPath], {
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      CHANGESETS_OUTPUT: changesetsOutputPath,
-      COMMAND_LOG: commandLogPath,
-      PATH: `${fakeBin}:${process.env.PATH}`,
-    },
-  });
-
-  if (result.status !== 0) {
-    throw new Error(
-      `release script failed unexpectedly\nstdout:\n${result.stdout}\nstderr:\n${result.stderr}`
-    );
-  }
-
-  const outputEvents = readFileSync(changesetsOutputPath, 'utf8')
-    .trim()
-    .split('\n')
-    .map(line => JSON.parse(line));
-  if (
-    outputEvents.length !== 1 ||
-    outputEvents[0].packageName !== '@composio/core' ||
-    outputEvents[0].tag !== '@composio/core@1.2.3'
-  ) {
-    throw new Error('release script must retain only non-CLI Changesets v3 git-tag events');
-  }
-
-  if (!result.stderr.includes('release warning preserved')) {
-    throw new Error('release script must preserve changeset publish stderr');
-  }
-
-  const commands = readFileSync(commandLogPath, 'utf8').trim().split('\n');
-  if (
-    JSON.stringify(commands) !==
-    JSON.stringify(['run build:packages', 'run check:provider-compatibility', 'changeset publish'])
-  ) {
-    throw new Error(
-      `release script must run build → provider compatibility → publish: ${commands.join('\n')}`
-    );
-  }
-
-  writeFileSync(commandLogPath, '');
-  const failedCompatibility = spawnSync('bash', [releaseScriptPath], {
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      CHANGESETS_OUTPUT: changesetsOutputPath,
-      COMMAND_LOG: commandLogPath,
-      FAIL_PROVIDER_COMPATIBILITY: '1',
-      PATH: `${fakeBin}:${process.env.PATH}`,
-    },
-  });
-  const failedCommands = readFileSync(commandLogPath, 'utf8').trim().split('\n');
-  if (failedCompatibility.status !== 42) {
-    throw new Error('release script must preserve a provider compatibility gate failure');
-  }
-  if (failedCommands.includes('changeset publish')) {
-    throw new Error('release script must not publish after provider compatibility fails');
-  }
-} finally {
-  rmSync(fakeBin, { recursive: true, force: true });
-}
-
 // Private workspaces still receive version bumps, but must never get release tags.
 {
   const fixtureDir = mkdtempSync(join(tmpdir(), 'composio-private-release-'));
@@ -1334,10 +1294,6 @@ esac
   } finally {
     rmSync(fixtureDir, { recursive: true, force: true });
   }
-}
-
-if (!tsReleaseWorkflow.includes('create-github-releases: false')) {
-  throw new Error('SDK publication must not create GitHub Releases; the CLI workflow owns them');
 }
 
 // A core minor release must not force every provider package to 1.0.0 while the

@@ -4,8 +4,15 @@ import semver from 'semver';
 import { PositiveInt, RunId, SDK_RELEASE_REPOSITORY, Sha } from './github';
 import { CHANNELS } from './channel';
 import { PYTHON_RELEASE_MARKER, type Language } from './lanes';
-import { SdkReleasePlan } from './plan';
-import { PROJECT_VERSION, RUNTIME_VERSION, SETUP_VERSION } from './python-metadata';
+import { RequestedReleasePlan, type SdkReleasePlan } from './plan';
+import {
+  PROJECT_VERSION,
+  RUNTIME_VERSION,
+  SETUP_VERSION,
+  pythonCoreRequirement,
+  withCoreRequirement,
+  withVersion,
+} from './python-metadata';
 import { ensure, fail, fromPromise } from './runtime';
 
 /** One release request: who asked, the frozen source, and the planned versions. */
@@ -18,7 +25,7 @@ export const ReleaseBatch = Schema.Struct({
   /** The issue that tracks this release. */
   issue: PositiveInt,
   date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/)),
-  plan: SdkReleasePlan,
+  plan: RequestedReleasePlan,
 });
 export type ReleaseBatch = typeof ReleaseBatch.Type;
 export const BATCH_PATH = '.github/sdk-release-plan.json';
@@ -161,15 +168,17 @@ const expectedPythonMetadata = (before: string, plan: DiffPlan, path: string) =>
       current === undefined || current === release.oldVersion,
       `Python baseline changed: ${path}`
     );
-    return before.replace(
-      pattern,
-      (_match, prefix: string, quote: string) => `${prefix}${quote}${release.newVersion}${quote}`
-    );
+    const versioned = withVersion(before, pattern, release.newVersion);
+    if (!path.startsWith('python/providers/')) return versioned;
+    const field = path.endsWith('/setup.py') ? 'install_requires' : 'dependencies';
+    return withCoreRequirement(versioned, field, release.newVersion);
   });
 
 const WORKSPACE_LOCK_SOURCE =
-  /^source = \{ (?:editable|virtual) = "python(?:\/providers\/[^"/]+)?" \}$/m;
+  /^source = \{ (?:editable|virtual) = "python(\/providers\/[^"/]+)?" \}$/m;
 const LOCK_VERSION = /^version = "([^"]+)"$/m;
+const lockedCoreRequirement = (version: string) =>
+  `    { name = "composio", specifier = "${pythonCoreRequirement(version).slice('composio'.length)}" },`;
 
 const expectedUvLock = (before: string, plan: DiffPlan) =>
   Effect.gen(function* () {
@@ -185,11 +194,17 @@ const expectedUvLock = (before: string, plan: DiffPlan) =>
       'Python lock baseline changed'
     );
     return blocks
-      .map(block =>
-        WORKSPACE_LOCK_SOURCE.test(block)
-          ? block.replace(LOCK_VERSION, `version = "${release.newVersion}"`)
-          : block
-      )
+      .map(block => {
+        const workspace = block.match(WORKSPACE_LOCK_SOURCE);
+        if (!workspace) return block;
+        const versioned = block.replace(LOCK_VERSION, `version = "${release.newVersion}"`);
+        return workspace[1]
+          ? versioned.replace(
+              lockedCoreRequirement(release.oldVersion),
+              lockedCoreRequirement(release.newVersion)
+            )
+          : versioned;
+      })
       .join('[[package]]');
   });
 

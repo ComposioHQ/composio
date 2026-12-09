@@ -1,5 +1,5 @@
 import type { ConnectedAccountListResponse as ApiConnectedAccountListResponse } from '@composio/client/resources/connected-accounts';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Console, Effect, Layer, Schema } from 'effect';
 import {
   decodeConnectedAccountItems,

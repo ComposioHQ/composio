@@ -1,5 +1,5 @@
 import { spawnSync } from 'child_process';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { generatePythonToolkitSources } from 'src/generation/python/generate-toolkit-sources';
 import { createToolkitIndex } from 'src/generation/create-toolkit-index';
 import { BANNER } from 'src/generation/constants';

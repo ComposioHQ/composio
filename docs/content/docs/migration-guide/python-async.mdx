@@ -1,0 +1,61 @@
+---
+title: Migrate to async Python
+description: Move to AsyncComposio and prepare for sync removal in a future major release.
+---
+
+Prefer `AsyncComposio` for new Python applications. We plan to make async the default and remove the synchronous client in a future major release. Sync remains supported today and is not deprecated yet. There is no date for its removal.
+
+## Choose a client
+
+| Client | Use it for | Sync support |
+| --- | --- | --- |
+| `AsyncComposio` | New Python applications and applications migrating to async. | Both clients are supported during the transition. |
+| `Composio` | Existing synchronous applications. | Supported and not deprecated today. |
+| Future major release | Async is the intended default. | Sync is planned for removal. |
+
+We plan to deprecate sync before removing it in a future major release. You can continue maintaining existing synchronous applications while you migrate to async.
+
+## Install the SDK
+
+<PackageInstall ecosystem="python" packages="composio" />
+
+Install the provider package for your framework too. Async tool execution requires a compatible provider. Use its async runner, such as `await Runner.run(...)` for OpenAI Agents, instead of `Runner.run_sync(...)`.
+
+The Python tab has an **Async** and **Sync** toggle. Async is the default. Your mode choice follows you across examples and page reloads. TypeScript and API preferences keep their existing values.
+
+## Migrate your calls
+
+The async client uses the same `composio` distribution and follows the same API key, scope, and toolkit-version configuration rules. Most API calls keep their names and arguments, with `await` for network operations.
+
+Use these calls to migrate:
+
+| Operation | Async call | Sync call |
+| --- | --- | --- |
+| Open a client | `async with AsyncComposio(...) as composio:` | `Composio(...)` |
+| Create a session | `await composio.create(user_id="user_123")` | `composio.create(user_id="user_123")` |
+| Attach to a session | `await composio.use(session_id)` | `composio.use(session_id)` |
+| Get framework tools | `await session.tools()` | `session.tools()` |
+| Authorize a toolkit | `await session.authorize("gmail")` | `session.authorize("gmail")` |
+| Wait for authorization | `await connection_request.wait_for_connection()` | `connection_request.wait_for_connection()` |
+| Execute a tool | `await session.execute(tool_slug=..., arguments=...)` | `session.execute(tool_slug=..., arguments=...)` |
+
+Client construction stays synchronous. Use `async with` to close the client when its work finishes, or call `await composio.aclose()` during application shutdown. Use one async client per application event loop.
+
+Reading local properties such as `session.session_id` does not need `await`. Local registration and inspection also stay synchronous. Check each method's contract instead of adding `await` to every call.
+
+When you migrate a framework integration, use the framework's async execution path as well as the async Composio client. An async model runner alone does not make synchronous Composio calls asynchronous.
+
+## Prepare an existing application
+
+1. Identify where your application creates the Composio client and owns its lifecycle.
+2. Identify SDK calls that create sessions, fetch tools, authorize accounts, poll connections, or execute tools.
+3. Migrate those calls inside your application's async flow and add client shutdown.
+4. Verify provider callbacks, authorization, tool results, and error handling before switching the rest of your application.
+
+Start with the **Async** option in the [Quickstart](/docs/quickstart). Use the **Sync** option while maintaining an existing synchronous application.
+
+## Partial examples
+
+Async fragments in the docs use `await` inside an async function. Reuse your open `AsyncComposio` client and session, and keep the client open until provider callbacks and tool execution finish. Use `async with AsyncComposio() as composio` to close it automatically.
+
+Operations that only inspect local data, register tools, or verify webhook signatures remain synchronous with both clients. Their Async and Sync examples may be identical.

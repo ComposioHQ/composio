@@ -1,5 +1,6 @@
-import { describe, expect, layer } from '@effect/vitest';
-import { vi, afterEach } from 'vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { afterEach } from 'bun:test';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Console, DateTime, Effect, Exit, Fiber, Option } from 'effect';
 import { TestClock } from 'effect/testing';
 import path from 'node:path';
@@ -10,6 +11,7 @@ import {
   TIMEOUT_WITHOUT_POLL_MESSAGE,
 } from 'src/commands/login/login.format';
 import { cli, cliExit, MockConsole, TestLive } from 'test/__utils__';
+import { mockApolloIdentityLink, mockOpen } from 'test/__utils__/module-mocks';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 import * as constants from 'src/constants';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
@@ -22,29 +24,19 @@ import { makeSessionInfo } from 'test/__utils__/models/account';
 import type { MockAccountRequest } from 'test/__utils__/services/test-layer';
 import { routeRequests, type StubRoute } from 'test/__utils__/services/stub-composio-client';
 
-vi.mock('open', () => ({
-  default: vi.fn(async () => undefined),
-}));
+await mockOpen();
 
-const analyticsMocks = vi.hoisted(() => ({
+const analyticsMocks = {
   linkCalls: [] as Array<{ apolloUserId: string; loggedInAtLinkTime: boolean }>,
-}));
+};
 
 // Records each identity link and whether the credential had already been
 // stored via ctx.login at call time — the link-after-persistence ordering.
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const actual = await importOriginal<typeof import('src/analytics/dispatch')>();
-  const { Effect } = await import('effect');
-  const { ComposioUserContext } = await import('src/services/user-context');
-  return {
-    ...actual,
-    analyticsIdentityLinkingEnabled: Effect.succeed(true),
-    linkApolloIdentityForAnalytics: ((apolloUserId: string) =>
-      Effect.map(ComposioUserContext, ctx => {
-        analyticsMocks.linkCalls.push({ apolloUserId, loggedInAtLinkTime: ctx.isLoggedIn() });
-      })) as unknown as typeof actual.linkApolloIdentityForAnalytics,
-  };
-});
+await mockApolloIdentityLink(apolloUserId =>
+  Effect.map(ComposioUserContext, ctx => {
+    analyticsMocks.linkCalls.push({ apolloUserId, loggedInAtLinkTime: ctx.isLoggedIn() });
+  })
+);
 
 const mockFetchResponse = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -58,7 +50,7 @@ const WHOAMI = '/api/whoami';
 
 /** Answers agents API requests through `routes`, and every other request with `{}`. */
 const stubFetch = (routes: ReadonlyArray<StubRoute>) =>
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (requestInput, init) => {
+  spyOnFetch().mockImplementation(async (requestInput, init) => {
     const request = new Request(requestInput, init);
     const url = new URL(request.url);
     return routeRequests(routes, () => mockFetchResponse({}))({
@@ -123,7 +115,6 @@ const runWithAdvancingClock = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 
 describe('CLI: composio login', () => {
   afterEach(() => {
-    vi.restoreAllMocks();
     analyticsMocks.linkCalls.length = 0;
   });
 
@@ -181,9 +172,10 @@ describe('CLI: composio login', () => {
         );
         expect(output).toContain('Then run this command to complete login:');
         expect(output).toContain('composio login --poll');
-        expect(output).toContain('hint: For agents:');
+        expect(output).toContain(
+          'hint: For agents: Show the URL and the confirmation code above to the user, so they can check that the browser page shows the same code, then run `composio login --poll --timeout 120`.'
+        );
         // The hint bounds the poll itself: one ten-minute call is longer than any agent turn.
-        expect(output).toContain('composio login --poll --timeout 120');
         expect(output).toContain('the pending login lives 10 minutes');
         expect(output).toContain('it prints the URL again');
         expect(output).not.toContain('Expires at:');
@@ -191,6 +183,7 @@ describe('CLI: composio login', () => {
         expect(output).toContain('hint: For unattended agents:');
         expect(output).toContain('COMPOSIO_USER_API_KEY');
         expect(output).not.toContain('composio login --agent');
+        expect(output).toContain('Confirmation code: 001122');
 
         const fs = yield* FileSystem.FileSystem;
         const cacheDir = yield* setupCacheDir;
@@ -200,6 +193,8 @@ describe('CLI: composio login', () => {
         );
         const pendingLogin = JSON.parse(pendingLoginRaw) as Record<string, unknown>;
         expect(pendingLogin.key).toBe('te00st11-d0c4-4efa-8117-c638886063e0');
+        expect(pendingLogin.verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        expect(output).not.toContain(String(pendingLogin.verifier));
         expect(
           (yield* fs.stat(path.join(cacheDir, 'pending-login-session.json'))).mode & 0o777
         ).toBe(0o600);
@@ -376,7 +371,7 @@ describe('CLI: composio login', () => {
       () =>
         Effect.gen(function* () {
           const requestedUrls: string[] = [];
-          vi.spyOn(globalThis, 'fetch').mockImplementation(async requestInput => {
+          spyOnFetch().mockImplementation(async requestInput => {
             requestedUrls.push(requestUrl(requestInput));
             return mockFetchResponse({});
           });
@@ -410,7 +405,7 @@ describe('CLI: composio login', () => {
           Effect.gen(function* () {
             yield* writeStoredAgentIdentity(storedAgentIdentity);
             const requestedUrls: string[] = [];
-            vi.spyOn(globalThis, 'fetch').mockImplementation(async requestInput => {
+            spyOnFetch().mockImplementation(async requestInput => {
               requestedUrls.push(requestUrl(requestInput));
               return mockFetchResponse(storedAgentIdentity);
             });
@@ -479,6 +474,7 @@ describe('CLI: composio login', () => {
               loginUrl: `https://dashboard.composio.dev/?cliKey=${sessionId}`,
               expiresAt: DateTime.formatIso(expiresAt),
               cachedAt: new Date().toISOString(),
+              verifier: 'dGVzdC12ZXJpZmllci1mb3ItdGhlLWxvZ2luLXRlc3Q',
             },
             null,
             2
@@ -569,6 +565,7 @@ describe('CLI: composio login', () => {
             loginUrl: 'https://dashboard.composio.dev/?cliKey=legacy-session-id',
             expiresAt: cachedAt,
             cachedAt,
+            verifier: 'dGVzdC12ZXJpZmllci1mb3ItdGhlLWxvZ2luLXRlc3Q',
           },
           null,
           2
@@ -712,6 +709,7 @@ describe('CLI: composio login', () => {
                 code: '001122',
                 expiresAt,
                 status: 'pending',
+                code_challenge_method: 'S256',
               }),
             getSession: () =>
               Effect.succeed({
@@ -747,6 +745,7 @@ describe('CLI: composio login', () => {
                 loginUrl: `https://dashboard.composio.dev/?cliKey=${sessionId}`,
                 expiresAt: DateTime.formatIso(expiresAt),
                 cachedAt: new Date().toISOString(),
+                verifier: 'dGVzdC12ZXJpZmllci1mb3ItdGhlLWxvZ2luLXRlc3Q',
               },
               null,
               2

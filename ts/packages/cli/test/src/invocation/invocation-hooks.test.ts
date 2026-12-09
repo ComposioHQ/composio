@@ -3,7 +3,7 @@
  * when it begins (before its invoked event) and before it checks a login, minus what its
  * `CommandMeta` turns off.
  */
-import { describe, expect, it, layer } from '@effect/vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { Cause, Effect, Exit, Option, Schema } from 'effect';
 import { Command } from 'effect/cli';
 import { buildRootCommand } from 'src/commands';
@@ -55,7 +55,7 @@ describe('invocation hooks', () => {
           const { exitCode, sequence, hooked } = yield* sequenceOf(['version']);
 
           expect(exitCode).toBe(0);
-          expect(sequence).toEqual([
+          expect<unknown>(sequence).toEqual([
             ...INVOCATION_HOOKS.map(hook => HOOK_SERVICES[hook]),
             'invoked',
             'succeeded',
@@ -78,7 +78,7 @@ describe('invocation hooks', () => {
                 error => error instanceof NotLoggedInError
               )
           ).toBe(true);
-          expect(sequence).toEqual([
+          expect<unknown>(sequence).toEqual([
             ...INVOCATION_HOOKS.map(hook => HOOK_SERVICES[hook]),
             'invoked',
             'failed',

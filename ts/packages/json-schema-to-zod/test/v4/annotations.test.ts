@@ -2,8 +2,8 @@ import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
 import * as z4 from 'zod/v4';
 
-import { jsonSchemaToZod } from '../../src/v4';
-import { zodV4Backend } from '../../src/backend/zod-v4';
+import { jsonSchemaToZod } from '../../src/index';
+import { backend } from '../../src/backend/zod';
 import type { JsonSchema } from '../../src/types';
 
 type Json = Record<string, unknown>;
@@ -83,7 +83,7 @@ describe('v4 annotation forwarding', () => {
       { io: 'input', target: 'draft-7' }
     ) as Json;
     expect(property(json, 'file')).toEqual({ type: 'string', description: 'A file' });
-    expect(property(json, 'count')).toEqual({ type: 'number' });
+    expect(property(json, 'count')).toEqual({ type: 'integer' });
   });
 
   it.each([
@@ -132,8 +132,9 @@ describe('v4 annotation forwarding', () => {
     expect(json.description).toBe('E');
   });
 
-  it('forwards nothing from the keywords next to a $ref', () => {
+  it('retains a reference and its definitions instead of exporting an unconstrained field', () => {
     const schema: JsonSchema = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
       type: 'object',
       $defs: { text: { type: 'string' } },
       properties: {
@@ -142,7 +143,11 @@ describe('v4 annotation forwarding', () => {
       required: ['x'],
     };
     expect(jsonSchemaToZod(schema).safeParse({ x: 'hi' }).success).toBe(true);
-    expect(property(render(schema), 'x')).toEqual({});
+    const json = render(schema);
+    expect(property(json, 'x').$ref).toBe('#/$defs/text');
+    expect(json.$defs).toEqual({ text: { type: 'string' } });
+    expect(ajv.compile(json)({ x: 'hi' })).toBe(true);
+    expect(ajv.compile(json)({ x: 3 })).toBe(false);
   });
 
   it('writes the description together with the annotations', () => {
@@ -155,15 +160,15 @@ describe('v4 annotation forwarding', () => {
 describe('v4 decorate across wrapper kinds', () => {
   /** Every wrapper kind `annotateInnermost` can receive, built through the backend itself. */
   it.each([
-    ['optional', (inner: z4.ZodString) => zodV4Backend.optional(inner)],
-    ['nullable', (inner: z4.ZodString) => zodV4Backend.nullable(inner)],
-    ['prefault', (inner: z4.ZodString) => zodV4Backend.withDefault(inner, 'fallback')],
-    ['readonly', (inner: z4.ZodString) => zodV4Backend.readonly(inner)],
+    ['optional', (inner: z4.ZodString) => backend.optional(inner)],
+    ['nullable', (inner: z4.ZodString) => backend.nullable(inner)],
+    ['prefault', (inner: z4.ZodString) => backend.withDefault(inner, 'fallback')],
+    ['readonly', (inner: z4.ZodString) => backend.readonly(inner)],
   ] as const)(
     'puts forwarded annotations on the innermost node under a %s wrapper',
     (_name, make) => {
       const inner = z4.string();
-      const decorated = zodV4Backend.decorate(make(inner).meta({ title: 'Wrapper' }), {
+      const decorated = backend.decorate(make(inner).meta({ title: 'Wrapper' }), {
         annotations: { format: 'binary' },
       });
 

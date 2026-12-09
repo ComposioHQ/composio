@@ -1,6 +1,6 @@
-import { describe, expect, it } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
-import { afterEach, vi } from 'vitest';
 import { runAgentInbox } from 'src/commands/agent/inbox/agent.inbox.handler';
 import { writeStoredAgentIdentity } from 'src/services/agents';
 import { MockConsole } from 'test/__utils__';
@@ -23,23 +23,18 @@ const inbox = {
 };
 
 describe('runAgentInbox', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect(
     '[Given] a stored agent key [Then] fetches up to --limit messages and forces the JSON to stdout',
     () => {
       const { layer, outputs } = AgentHandlerTest();
       return Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockImplementation(async () => agentsJsonResponse(inbox));
+        const fetchSpy = spyOnFetch().mockImplementation(async () => agentsJsonResponse(inbox));
 
         yield* runAgentInbox({ limit: 7 });
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           'https://agents.composio.dev/api/mail?limit=7',
           expect.objectContaining({
             method: 'GET',
@@ -57,7 +52,7 @@ describe('runAgentInbox', () => {
     const { layer, outputs } = AgentHandlerTest({ apiKey: 'uak_human' });
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const fetchSpy = spyOnFetch();
 
       const exit = yield* Effect.exit(runAgentInbox({ limit: 50 }));
 
@@ -75,7 +70,7 @@ describe('runAgentInbox', () => {
     const { layer, outputs } = AgentHandlerTest({ apiKey: 'uak_agent' });
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => agentsJsonResponse(inbox));
+      spyOnFetch().mockImplementation(async () => agentsJsonResponse(inbox));
 
       yield* runAgentInbox({ limit: 50 });
 
@@ -87,9 +82,7 @@ describe('runAgentInbox', () => {
     const { layer, outputs } = AgentHandlerTest();
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-        agentsJsonResponse({ count: 'one' })
-      );
+      spyOnFetch().mockImplementation(async () => agentsJsonResponse({ count: 'one' }));
 
       const error = yield* Effect.flip(runAgentInbox({ limit: 50 }));
 

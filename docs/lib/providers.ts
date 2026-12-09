@@ -65,6 +65,7 @@ export const PROVIDERS: Record<'ai-sdks' | 'agent-frameworks' | 'custom', readon
       languages: ['TypeScript'], experimental: true,
     },
     { name: 'Eve', href: '/docs/providers/eve', languages: ['TypeScript'], experimental: true },
+    { name: 'Convex', href: '/docs/providers/convex', languages: ['TypeScript'], experimental: true },
     { name: 'AutoGen', href: '/docs/providers/autogen', languages: ['Python'] },
   ],
   custom: [

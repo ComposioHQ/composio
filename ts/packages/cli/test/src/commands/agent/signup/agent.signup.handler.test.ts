@@ -1,6 +1,6 @@
-import { describe, expect, it } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
-import { afterEach, vi } from 'vitest';
 import {
   runAgentSignup,
   type AgentSignupParams,
@@ -55,22 +55,19 @@ const summaryJson = (identity: ReturnType<typeof makeAgentIdentity>, loggedIn: b
   });
 
 describe('runAgentSignup', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect(
     '[Given] no stored identity [Then] signs up, waits, stores the identity, and logs in',
     () => {
       const { layer, outputs, logins } = AgentHandlerTest();
       return Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockImplementation(async () => agentsJsonResponse(makeAgentIdentity()));
+        const fetchSpy = spyOnFetch().mockImplementation(async () =>
+          agentsJsonResponse(makeAgentIdentity())
+        );
 
         yield* runAgentSignup(params());
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           'https://agents.composio.dev/api/signup',
           expect.objectContaining({ method: 'POST', body: '{}' })
         );
@@ -96,13 +93,14 @@ describe('runAgentSignup', () => {
     () => {
       const { layer, outputs, logins } = AgentHandlerTest();
       return Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockImplementation(async () => agentsJsonResponse(pendingIdentity));
+        const fetchSpy = spyOnFetch().mockImplementation(async () =>
+          agentsJsonResponse(pendingIdentity)
+        );
 
         yield* runAgentSignup(params({ noWait: true }));
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           'https://agents.composio.dev/api/signup?wait=0',
           expect.objectContaining({ method: 'POST' })
         );
@@ -133,9 +131,7 @@ describe('runAgentSignup', () => {
   it.effect('[Given] --no-login [Then] signs up without logging in or a pending note', () => {
     const { layer, outputs, logins } = AgentHandlerTest();
     return Effect.gen(function* () {
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-        agentsJsonResponse(makeAgentIdentity())
-      );
+      spyOnFetch().mockImplementation(async () => agentsJsonResponse(makeAgentIdentity()));
 
       yield* runAgentSignup(params({ noLogin: true }));
 
@@ -156,13 +152,14 @@ describe('runAgentSignup', () => {
       const { layer, logins } = AgentHandlerTest();
       return Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockImplementation(async () => agentsJsonResponse(makeAgentIdentity()));
+        const fetchSpy = spyOnFetch().mockImplementation(async () =>
+          agentsJsonResponse(makeAgentIdentity())
+        );
 
         yield* runAgentSignup(params());
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           'https://agents.composio.dev/api/whoami',
           expect.objectContaining({
             method: 'GET',
@@ -178,13 +175,14 @@ describe('runAgentSignup', () => {
     const { layer } = AgentHandlerTest();
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity({ composio_agent_key: 'cak_old' }));
-      const fetchSpy = vi
-        .spyOn(globalThis, 'fetch')
-        .mockImplementation(async () => agentsJsonResponse(makeAgentIdentity()));
+      const fetchSpy = spyOnFetch().mockImplementation(async () =>
+        agentsJsonResponse(makeAgentIdentity())
+      );
 
       yield* runAgentSignup(params({ force: true, noLogin: true }));
 
-      expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith(
         'https://agents.composio.dev/api/signup',
         expect.objectContaining({ method: 'POST' })
       );
@@ -197,7 +195,7 @@ describe('runAgentSignup', () => {
   it.effect('[Given] a human login [Then] warns, exits 1, and signs nothing up', () => {
     const { layer, outputs, logins } = AgentHandlerTest({ apiKey: 'uak_human' });
     return Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const fetchSpy = spyOnFetch();
 
       const exit = yield* Effect.exit(runAgentSignup(params()));
 
@@ -217,7 +215,7 @@ describe('runAgentSignup', () => {
     () => {
       const { layer, outputs, logins } = AgentHandlerTest();
       return Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        spyOnFetch().mockImplementation(async () =>
           agentsJsonResponse({ message: 'Signup unavailable' }, 503)
         );
 

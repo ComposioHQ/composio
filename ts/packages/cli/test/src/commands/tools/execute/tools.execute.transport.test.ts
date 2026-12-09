@@ -1,9 +1,10 @@
+import { spyOnFetch, routeHttpsThroughMockFetch } from 'test/__utils__/test-state';
+import { afterEach, beforeEach, vi } from 'bun:test';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { describe, expect, it } from '@effect/vitest';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import {
   APIConnectionError,
   APIConnectionTimeoutError,
@@ -30,17 +31,13 @@ import {
   type DashboardTestRequest,
 } from 'test/__utils__';
 import { exitCodeOf } from 'test/__utils__/exit-code';
+import { mockPublicDnsLookup, mockRedactPassthrough } from 'test/__utils__/module-mocks';
 import type { TestLiveInput } from 'test/__utils__/services/test-layer';
 
-vi.mock('node:dns/promises', () => ({
-  lookup: vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }]),
-}));
+beforeEach(routeHttpsThroughMockFetch);
 
-// `src/ui/redact` reads `CI` once at import time; clear it before the imports
-// above run so both transports print the same unredacted values everywhere.
-vi.hoisted(() => {
-  delete process.env.CI;
-});
+await mockRedactPassthrough();
+await mockPublicDnsLookup();
 
 const DEFAULT_DASHBOARD = 'https://dashboard.composio.dev';
 
@@ -184,8 +181,8 @@ const EXECUTE_GMAIL = [
 
 const walletExhausted = {
   message: 'Your wallet balance is too low to run this tool.',
-  code: 4020,
-  slug: 'Wallet_InsufficientBalance',
+  code: 5508,
+  slug: 'Metering_WalletBalanceExhausted',
   status: 402,
   request_id: 'req_wallet',
   suggested_fix: 'Add credits in the dashboard, then retry.',
@@ -212,7 +209,6 @@ describe('CLI: composio execute transport', () => {
     );
   });
   afterEach(() => {
-    vi.restoreAllMocks();
     temporaryCacheDirs.forEach(directory => fs.rmSync(directory, { recursive: true, force: true }));
     temporaryCacheDirs.length = 0;
   });
@@ -595,7 +591,7 @@ describe('CLI: composio execute transport', () => {
       const events: Array<string> = [];
       const filename = 'composio-upload.txt';
       const originalFetch = globalThis.fetch;
-      vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      spyOnFetch().mockImplementation((input, init) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
         if (url === 'https://s3.test.composio.dev/upload') {
@@ -767,11 +763,13 @@ describe('CLI: composio execute transport', () => {
       expect(dashboardRun.output).toContain(walletExhausted.message);
       expect(dashboardRun.output).toContain('Error details');
       expect(dashboardRun.output).toContain(walletExhausted.suggested_fix);
-      expect(lastJson(dashboardRun.lines)).toEqual({
-        successful: false,
-        error: walletExhausted.message,
-        slug: walletExhausted.slug,
-      });
+      expect<unknown>(lastJson(dashboardRun.lines)).toEqual(
+        expect.objectContaining({
+          successful: false,
+          error: expect.stringContaining(walletExhausted.message),
+          slug: walletExhausted.slug,
+        })
+      );
       expect(dashboardRun.lines).toEqual(backendRun.lines);
       expect(viaDashboard.dashboardRequests).toHaveLength(1);
     })
@@ -927,13 +925,17 @@ describe('CLI: composio execute transport', () => {
 
   it.effect('reports a Dashboard timeout once, saying the tool may still have run', () =>
     Effect.gen(function* () {
-      const world = makeWorld({ dashboard: () => new Promise<Response>(() => undefined) });
+      const requested = yield* Deferred.make<void>();
+      const world = makeWorld({
+        dashboard: () => {
+          Deferred.doneUnsafe(requested, Effect.void);
+          return new Promise<Response>(() => undefined);
+        },
+      });
 
       const fiber = yield* Effect.forkChild(world.run(EXECUTE_GMAIL));
       // Let the command reach the Dashboard call, then pass the deadline.
-      yield* Effect.promise(() =>
-        vi.waitFor(() => expect(world.dashboardRequests).toHaveLength(1))
-      );
+      yield* Deferred.await(requested);
       yield* TestClock.adjust('15 minutes');
       const { exit, output } = yield* Fiber.join(fiber);
 

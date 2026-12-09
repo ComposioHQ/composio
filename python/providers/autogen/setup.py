@@ -8,7 +8,7 @@ from setuptools import setup
 
 setup(
     name="composio_autogen",
-    version="0.35.0",
+    version="0.36.0",
     author="Composio",
     author_email="tech@composio.dev",
     description="Use Composio to get an array of tools with your Autogen agent.",
@@ -26,7 +26,7 @@ setup(
         "ag2>=0.14,<1.0",
         "flaml==2.8.0",
         "autogen_core>=0.7.5,<1",
-        "composio",
+        "composio>=0.36.0,<1",
     ],
     include_package_data=True,
 )

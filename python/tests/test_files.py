@@ -18,7 +18,6 @@ from composio.core.models._files import (
     FileUploadable,
     upload,
     _is_url,
-    _get_extension_from_mimetype,
     _generate_timestamped_filename,
     _truncate_filename,
     _fetch_file_from_url,
@@ -1764,64 +1763,6 @@ class TestUrlHelperFunctions:
         assert _is_url("not a url") is False
         assert _is_url("http://") is False
 
-    def test_get_extension_from_mimetype_common_types(self):
-        """Test _get_extension_from_mimetype for common types."""
-        assert _get_extension_from_mimetype("image/jpeg") == ".jpg"
-        assert _get_extension_from_mimetype("image/png") == ".png"
-        assert _get_extension_from_mimetype("application/pdf") == ".pdf"
-        assert _get_extension_from_mimetype("text/plain") == ".txt"
-        assert _get_extension_from_mimetype("application/json") == ".json"
-
-    @pytest.mark.parametrize(
-        ("mimetype", "expected"),
-        [
-            (
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                ".xlsx",
-            ),
-            (
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                ".docx",
-            ),
-            (
-                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-                ".pptx",
-            ),
-            ("application/vnd.ms-excel", ".xls"),
-            ("application/msword", ".doc"),
-            ("application/vnd.ms-powerpoint", ".ppt"),
-            ("text/csv", ".csv"),
-            ("application/x-tar", ".tar"),
-            ("video/quicktime", ".mov"),
-            ("audio/ogg", ".ogg"),
-        ],
-    )
-    def test_get_extension_from_mimetype_uses_shared_table(self, mimetype, expected):
-        """Types the shared MIME table knows keep their extension (issue #5105)."""
-        assert _get_extension_from_mimetype(mimetype) == expected
-
-    def test_get_extension_from_mimetype_unknown_type(self):
-        """Test _get_extension_from_mimetype returns empty for unknown types."""
-        assert _get_extension_from_mimetype("application/unknown") == ""
-        assert _get_extension_from_mimetype("custom/type") == ""
-
-    def test_get_extension_from_mimetype_generic_binary_type(self):
-        """A generic binary type does not name a format, so no extension is added."""
-        assert _get_extension_from_mimetype("application/octet-stream") == ""
-
-    def test_get_extension_from_mimetype_case_insensitive(self):
-        """Test _get_extension_from_mimetype handles case-insensitive mimetypes (RFC 2045)."""
-        # Uppercase variations
-        assert _get_extension_from_mimetype("IMAGE/JPEG") == ".jpg"
-        assert _get_extension_from_mimetype("APPLICATION/PDF") == ".pdf"
-        # Mixed case variations
-        assert _get_extension_from_mimetype("Image/Jpeg") == ".jpg"
-        assert _get_extension_from_mimetype("Application/Pdf") == ".pdf"
-        assert _get_extension_from_mimetype("Text/Plain") == ".txt"
-        # Edge cases
-        assert _get_extension_from_mimetype("IMAGE/png") == ".png"
-        assert _get_extension_from_mimetype("video/MP4") == ".mp4"
-
     def test_generate_timestamped_filename(self):
         """Test _generate_timestamped_filename generates valid filenames."""
         filename = _generate_timestamped_filename(".jpg")
@@ -1936,13 +1877,23 @@ class TestFetchFileFromUrl:
         assert filename.endswith(".xlsx")
         assert mimetype == xlsx
 
+    @pytest.mark.parametrize(
+        ("content_type", "extension"),
+        [
+            ("application/octet-stream", ".bin"),
+            ("binary", ".bin"),
+            ("application/x-custom", ".x-custom"),
+        ],
+    )
     @patch("composio.core.models._files.safe_get")
-    def test_fetch_file_from_url_octet_stream_without_extension(self, mock_get):
-        """A generic binary response from an extensionless URL stays extensionless."""
+    def test_fetch_file_from_url_names_extensionless_url_like_typescript(
+        self, mock_get, content_type, extension
+    ):
+        """An extensionless URL gets the extension the TypeScript SDK gives it (issue #5656)."""
         mock_response = MagicMock()
         mock_response.ok = True
         mock_response.status_code = 200
-        mock_response.headers = {"content-type": "application/octet-stream"}
+        mock_response.headers = {"content-type": content_type}
         mock_response.iter_content.return_value = [b"binary data"]
         mock_response.close = MagicMock()
         mock_get.return_value = mock_response
@@ -1950,7 +1901,7 @@ class TestFetchFileFromUrl:
         filename, _, _ = _fetch_file_from_url("https://example.com/download")
 
         assert filename.startswith("file_")
-        assert "." not in filename
+        assert filename.endswith(extension)
 
     @patch("composio.core.models._files.safe_get")
     def test_fetch_file_from_url_failure(self, mock_get):
@@ -2214,7 +2165,7 @@ class TestFileUploadableFromUrl:
                 file="https://example.com/photo.png",
                 tool="SEND_EMAIL",
                 toolkit="gmail",
-                before_file_upload=hook,
+                before_file_upload=hook,  # ty: ignore[invalid-argument-type]
             )
 
         assert seen == {
@@ -2243,7 +2194,7 @@ class TestFileUploadableFromUrl:
                 file=str(f),
                 tool="MY_TOOL",
                 toolkit="my_toolkit",
-                before_file_upload=hook,
+                before_file_upload=hook,  # ty: ignore[invalid-argument-type]
             )
 
         assert seen == {
@@ -2277,7 +2228,7 @@ class TestFileUploadableFromUrl:
                 file="https://example.com/photo.png",
                 tool="T",
                 toolkit="tk",
-                before_file_upload=hook,
+                before_file_upload=hook,  # ty: ignore[invalid-argument-type]
             )
 
     @patch("composio.core.models._files._fetch_file_from_url")
@@ -2303,7 +2254,7 @@ class TestFileUploadableFromUrl:
             file=str(f),
             tool="T",
             toolkit="tk",
-            before_file_upload=hook,
+            before_file_upload=hook,  # ty: ignore[invalid-argument-type]
         )
 
         # If routing worked, the URL fetch path was taken.
@@ -3370,7 +3321,7 @@ class TestDownloadDirSlugTraversal:
     def test_hostile_tool_slug_is_rejected(self, slug, tmp_path):
         outdir = tmp_path / "files"
         outdir.mkdir()
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get():
             with pytest.raises(UnsafePathComponentError):
                 helper.substitute_file_downloads(
@@ -3383,7 +3334,7 @@ class TestDownloadDirSlugTraversal:
     def test_hostile_toolkit_slug_is_rejected(self, slug, tmp_path):
         outdir = tmp_path / "files"
         outdir.mkdir()
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get():
             with pytest.raises(UnsafePathComponentError):
                 helper.substitute_file_downloads(
@@ -3396,7 +3347,7 @@ class TestDownloadDirSlugTraversal:
         sibling of the configured directory."""
         outdir = tmp_path / "home" / "app" / ".composio" / "files"
         outdir.mkdir(parents=True)
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         depth = len(outdir.resolve().parts) - len(tmp_path.resolve().parts) + 1
         traversal = "/".join([".."] * depth) + "/etc/escaped"
 
@@ -3412,13 +3363,13 @@ class TestDownloadDirSlugTraversal:
     def test_legitimate_slugs_still_nest_under_the_root(self, tmp_path):
         outdir = tmp_path / "files"
         outdir.mkdir()
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get(b"payload"):
             result = helper.substitute_file_downloads(
                 tool=self._tool(), response=self._response()
             )
 
-        written = Path(result["attachment"])
+        written = Path(result["attachment"])  # ty: ignore[invalid-typed-dict-key]
         assert (
             written.resolve()
             == (outdir / "GMAIL" / "GMAIL_GET_ATTACHMENT" / "composio").resolve()
@@ -3430,13 +3381,13 @@ class TestDownloadDirSlugTraversal:
         `download()` must expand it too. When only one side did, every download
         under `file_download_dir='~/...'` failed as a path traversal."""
         monkeypatch.setenv("HOME", str(tmp_path))
-        helper = FileHelper(client=None, outdir="~/downloads")
+        helper = FileHelper(client=None, outdir="~/downloads")  # ty: ignore[invalid-argument-type]
         with self._mock_get(b"payload"):
             result = helper.substitute_file_downloads(
                 tool=self._tool(), response=self._response()
             )
 
-        written = Path(result["attachment"])
+        written = Path(result["attachment"])  # ty: ignore[invalid-typed-dict-key]
         assert (
             written.resolve()
             == (
@@ -3454,7 +3405,7 @@ class TestDownloadDirSlugTraversal:
         outside.mkdir()
         (outdir / "GMAIL").symlink_to(outside, target_is_directory=True)
 
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get():
             with pytest.raises(UnsafePathComponentError, match="outside"):
                 helper.substitute_file_downloads(

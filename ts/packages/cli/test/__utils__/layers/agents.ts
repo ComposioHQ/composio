@@ -1,3 +1,4 @@
+import { spyOnFetch } from 'test/__utils__/test-state';
 import type { ComposioClientShape } from '@composio/client/effect';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
@@ -51,7 +52,7 @@ const clientFor = (scope: MockRequestScope): ComposioClientShape =>
  * `login` calls, the real filesystem under a temporary home (where `~/.composio/agent.json`
  * lives), and the services the agent login step reaches (session info for the analytics
  * link, and the consumer-toolkits cache refresh it starts in the background). The agents API
- * itself is plain `fetch`; tests stub it with `vi.spyOn(globalThis, 'fetch')`.
+ * itself is plain `fetch`; tests stub it with `spyOnFetch()`.
  */
 export const AgentHandlerTest = (fixture: AgentHandlerFixture = {}) => {
   const outputs: Array<AgentHandlerOutput> = [];

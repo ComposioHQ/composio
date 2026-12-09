@@ -10,7 +10,7 @@ import { EXAMPLE_SOURCES, EXAMPLE_SOURCE_REASONS, EXAMPLE_BUILD_SOURCES } from '
 import { z } from 'zod';
 import { SESSION_GUARDRAILS, DIRECT_EXECUTION_GUARDRAILS } from './llm-guardrails';
 import { apiCodeUsages } from './api-code-usages';
-import { attributeValue, markdownLanguageGroups, parseExampleDocument, type ExampleNode } from './example-document';
+import { attributeValue, PYTHON_MODES, markdownLanguageGroups, parseExampleDocument, type ExampleNode } from './example-document';
 
 export type CodeExampleRule =
   | 'language-items'
@@ -210,7 +210,7 @@ export function parseCodeExamples(source: string, path: string): ParsedCodeExamp
     shiftLines(beforeUnits, lineOffset);
     for (const marker of markers) marker.line += lineOffset;
     units.push(...beforeUnits);
-    const tabs: TabsUnit = { type: 'tabs', line: group.line, groupId: 'language', items: group.tabs.map((tab) => tab.value), markers, children: [] };
+    const tabs: TabsUnit = { type: 'tabs', line: group.line, groupId: group.groupId, items: group.tabs.map((tab) => tab.value), markers, children: [] };
     for (const tab of group.tabs) {
       const children = parseCodeExamples(tab.source, 'part.md').units;
       shiftLines(children, tab.line - 1);
@@ -423,6 +423,14 @@ function checkFile(parsed: ParsedCodeExamples, requireApi: boolean): CodeExample
           const isLanguage = unit.groupId === 'language';
           checkMarkers(unit.markers, (kind) => (isLanguage ? kind === 'no-api' : kind === 'single-language'));
           if (isLanguage) checkLanguageGroup(unit);
+          if (unit.groupId === 'python-mode') {
+            const options = unit.children.filter((child): child is TabUnit => child.type === 'tab');
+            if (!unit.items || unit.items.length !== PYTHON_MODES.length || options.length !== PYTHON_MODES.length ||
+              PYTHON_MODES.some((mode, index) => unit.items?.[index] !== mode || options[index]?.value !== mode ||
+                !descendants(options[index].children).some((child) => child.type === 'fence' && PYTHON_LANGS[child.lang]))) {
+              report(unit.line, 'language-items', 'Python mode tabs require Async then Sync, each with a Python example');
+            }
+          }
           walk(unit.children, inLanguage || isLanguage, unit);
           break;
         }
@@ -448,6 +456,14 @@ function checkFile(parsed: ParsedCodeExamples, requireApi: boolean): CodeExample
     }
   };
 
+  walkCodeExamples(parsed.units, (unit, ancestors) => {
+    if (unit.type !== 'fence' || !PYTHON_LANGS[unit.lang]) return;
+    if (/\(previous\)/i.test(unit.info) || ancestors.some((ancestor) =>
+      (ancestor.type === 'tabs' && ancestor.groupId === 'python-mode') ||
+      (ancestor.type === 'tab' && /\(previous\)/i.test(ancestor.value ?? '')))) return;
+    const usesClient = /\b(?:AsyncComposio|Composio)\s*\(|\bcomposio\.(?:create|use|tools\.\w+|triggers\.(?!verify_webhook\b|parse\b)\w+|connected_accounts\.\w+|auth_configs\.\w+)\s*\(|\bsession\.(?:execute|tools|authorize|proxy_execute|search|toolkits|delete)\s*\(/.test(unit.code);
+    if (usesClient) report(unit.line, 'language-items', 'Python SDK usage needs both Async and Sync examples, inside the Python option');
+  });
   walk(parsed.units, false, undefined);
   return violations;
 }
@@ -474,7 +490,7 @@ export function checkCodeExamples(
 }
 
 // Generated copies are inventoried below; their canonical authored inputs are checked once.
-const SCOPE_DIRS = ['content/docs', 'content/examples', 'content/reference', 'content/toolkits', 'api-overviews', 'kb/source', 'kb/articles'];
+const SCOPE_DIRS = ['content/docs', 'content/examples', 'content/reference', 'content/toolkits', 'api-overviews'];
 const EXCLUDED_DIRS = ['content/reference/sdk-reference', 'content/reference/api-reference', 'content/reference/v3/api-reference'];
 
 /** Lists authored `.md`/`.mdx` pages in code example scope, with paths relative to `docsRoot`. */
@@ -552,7 +568,7 @@ export function inventoryCodeExamples(docsRoot: string): CodeExampleInventoryEnt
               ? 'Generated from SDK docstrings; check:python-snippets --reference checks runnable examples against the local Python SDK and skips display signatures'
               : 'Generated from SDK JSDoc; check:docs-reference checks runnable examples against workspace @composio/core and skips display signatures'
             : validation === 'historical' ? 'Immutable release history is inventoried, not rewritten as current API guidance'
-            : validation === 'generated-copy' ? 'Generated presentation; canonical api-overviews or kb/source content is checked' : undefined);
+            : validation === 'generated-copy' ? 'Generated presentation; canonical api-overviews content is checked' : undefined);
           entries.push({ path, line: unit.line, kind: unit.type === 'external' ? unit.name ?? 'external' : unit.type,
             ...(unit.type === 'fence' ? { language: unit.lang } : {}), options: group?.type === 'tabs' ? group.items ?? [] : [], validation,
             ...(reason ? { reason } : {}) });
@@ -560,7 +576,7 @@ export function inventoryCodeExamples(docsRoot: string): CodeExampleInventoryEnt
       }
     }
   };
-  for (const directory of ['content', 'api-overviews', 'kb/source', 'kb/articles']) visit(join(docsRoot, directory));
+  for (const directory of ['content', 'api-overviews']) visit(join(docsRoot, directory));
   for (const file of listCodeExampleFiles(docsRoot).filter((entry) => entry.path.includes('#rendered.md'))) {
     walkCodeExamples(parseCodeExamples(file.source, file.path).units, (unit, ancestors) => {
       if (unit.type !== 'fence') return;

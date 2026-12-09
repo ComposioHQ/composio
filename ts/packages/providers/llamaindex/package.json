@@ -1,6 +1,6 @@
 {
   "name": "@composio/llamaindex",
-  "version": "0.11.2",
+  "version": "0.12.0",
   "description": "Agentic Provider for llamaindex in Composio SDK",
   "main": "src/index.ts",
   "type": "module",
@@ -43,12 +43,15 @@
   "author": "",
   "license": "ISC",
   "peerDependencies": {
-    "@composio/core": ">=0.10.0 <1.0.0 || >=1.0.0-beta.0 <1.0.0",
+    "@composio/core": "workspace:^",
     "llamaindex": "^0.12.0"
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
     "tsdown": "catalog:",
     "typescript": "catalog:"
+  },
+  "dependencies": {
+    "@composio/json-schema-to-zod": "workspace:*"
   }
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import { DetachedProcessSpawnError, spawnDetached } from 'src/services/detached-process';
 
@@ -10,7 +10,7 @@ describe('spawnDetached', () => {
 
       expect(error).toBeInstanceOf(DetachedProcessSpawnError);
       expect(error.command).toBe(command);
-      expect(String(error.cause)).toContain('ENOENT');
+      expect(String(error.cause)).toMatch(/ENOENT|Executable not found/);
     })
   );
 

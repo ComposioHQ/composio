@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import * as tempy from 'tempy';
 import { runArtifactsCwd } from 'src/commands/artifacts/cwd/artifacts.cwd.handler';

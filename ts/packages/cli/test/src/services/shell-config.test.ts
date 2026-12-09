@@ -1,6 +1,7 @@
+import { test } from 'bun:test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Layer, Option } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
@@ -32,13 +33,13 @@ describe('detectShellFromEnv', () => {
   ] as const)('$SHELL=%j detects %s', ([shellEnv, expected]) =>
     Effect.gen(function* () {
       const p = yield* Path.Path;
-      expect(detectShellFromEnv(p, shellEnv)).toEqual(expected);
+      expect<unknown>(detectShellFromEnv(p, shellEnv)).toEqual(expected);
     }).pipe(Effect.provide(PlatformLive))
   );
 });
 
 describe('isUnsafePath', () => {
-  it.each([
+  test.each([
     ['/home/user/.local/bin', false],
     ["/Users/o'brien/.local/bin", false],
     ['/opt/a;b|c&(d)', false],
@@ -50,12 +51,12 @@ describe('isUnsafePath', () => {
     ['/tmp/new\nline', true],
     ['/tmp/carriage\rreturn', true],
   ])('%j is unsafe: %s', (dir, expected) => {
-    expect(isUnsafePath(dir)).toBe(expected);
+    expect<unknown>(isUnsafePath(dir)).toBe(expected);
   });
 });
 
 describe('renderWithHome', () => {
-  it.each([
+  test.each([
     [HOME, '$HOME'],
     [`${HOME}/.local/bin`, '$HOME/.local/bin'],
     [`${HOME}2/bin`, `${HOME}2/bin`],
@@ -66,11 +67,11 @@ describe('renderWithHome', () => {
 });
 
 describe('pathBlockForShell', () => {
-  it.each<[Shell, string]>([
+  test.each([
     ['zsh', '# Composio CLI\nexport PATH="$HOME/.local/bin:$PATH"'],
     ['bash', '# Composio CLI\nexport PATH="$HOME/.local/bin:$PATH"'],
     ['fish', '# Composio CLI\nset --export PATH "$HOME/.local/bin" $PATH'],
-  ])('%s writes the managed marker and its PATH assignment', (shell, expected) => {
+  ] as const)('%s writes the managed marker and its PATH assignment', (shell, expected) => {
     expect(pathBlockForShell(shell, `${HOME}/.local/bin`, HOME)).toBe(expected);
   });
 });

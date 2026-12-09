@@ -8,6 +8,8 @@ from composio import exceptions
 from composio.client import HttpClient
 from composio.client.types import (
     AuthSchemeL,
+    auth_config_create_response,
+    auth_config_list_response,
     toolkit_list_params,
     toolkit_list_response,
     toolkit_recommend_scopes_params,
@@ -28,6 +30,17 @@ AuthFieldsT: t.TypeAlias = t.List[
     | toolkit_retrieve_response.AuthConfigDetailFieldsAuthConfigCreationRequired
     | toolkit_retrieve_response.AuthConfigDetailFieldsAuthConfigCreationOptional
 ]
+
+AuthConfig = auth_config_list_response.Item | auth_config_create_response.AuthConfig
+
+
+def _uses_managed_link(auth_config: AuthConfig) -> bool:
+    return bool(auth_config.is_composio_managed) and auth_config.auth_scheme in (
+        "OAUTH1",
+        "OAUTH2",
+        "DCR_OAUTH",
+        "CIMD_OAUTH",
+    )
 
 
 class Toolkits(Resource):
@@ -204,8 +217,8 @@ class Toolkits(Resource):
         """List all categories of toolkits."""
         return self._client.toolkits.retrieve_categories().items
 
-    def _get_auth_config_id(self, toolkit: str) -> str:
-        """Get the auth config ID for a toolkit."""
+    def _get_auth_config(self, toolkit: str) -> AuthConfig:
+        """Get the auth config for a toolkit."""
         auth_configs = self._client.auth_configs.list(toolkit_slug=toolkit)
         if len(auth_configs.items) > 0:
             (auth_config, *_) = sorted(
@@ -213,7 +226,7 @@ class Toolkits(Resource):
                 key=lambda x: t.cast(str, x.created_at),
                 reverse=True,
             )
-            return auth_config.id
+            return auth_config
 
         return self._client.auth_configs.create(
             toolkit={"slug": toolkit},
@@ -223,23 +236,26 @@ class Toolkits(Resource):
                     "tools_for_connected_account_creation": [],
                 },
             },
-        ).auth_config.id
+        ).auth_config
 
     def authorize(self, *, user_id: str, toolkit: str):
         """
         Authorize a user to a toolkit
 
         If auth config is not found, it will be created using composio managed auth.
+        For Composio-managed OAuth, send the user to the returned Connect Link.
 
         :param user_id: The ID of the user to authorize.
         :param toolkit: The slug of the toolkit to authorize.
         :return: The connection request.
         """
+        auth_config = self._get_auth_config(toolkit=toolkit)
+        if _uses_managed_link(auth_config):
+            return self.connected_accounts.link(
+                user_id=user_id, auth_config_id=auth_config.id
+            )
         return self.connected_accounts.initiate(
-            user_id=user_id,
-            auth_config_id=self._get_auth_config_id(
-                toolkit=toolkit,
-            ),
+            user_id=user_id, auth_config_id=auth_config.id
         )
 
     def get_connected_account_initiation_fields(

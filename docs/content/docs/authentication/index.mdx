@@ -31,7 +31,7 @@ When users connect through a Connect Link and your agent acts through tools, you
 
 - **No token export.** Connected-account API responses redact credentials by default, for both Composio-managed and custom auth configs. Reading account state isn't a supported way to retrieve tokens.
 - **Raw API access without the token.** For endpoints a tool doesn't cover, [Proxy Execute](/docs/extending-sessions/proxy-execute) sends an authenticated request to the provider and returns the response. Session proxy calls accept either the Session tool execution or Proxy execute API key permission with Write only access.
-- **Least-privilege keys and sessions.** [Scoped API keys](/reference/authenticating-to-composio/project-api-key-permissions) separate session management from tool execution, and [session configuration](/docs/sessions/tool-access) limits which toolkits and tools an agent can call.
+- **Least-privilege keys and sessions.** [Scoped API keys](/reference/authenticating-to-composio/project-api-key-permissions) separate session management from tool execution, and [session configuration](/docs/sessions/tool-access) limits which toolkits and tools an agent can call. For allowlists and denylists per action, see [per-action permissions](/docs/governance/action-permissions).
 - **Custody you choose.** In Composio Cloud, Composio holds the encrypted credentials. With [BYOC](/docs/deployment/byoc), credentials are stored and used in your own cloud account. With customer-managed keys, a proxy in your cloud decrypts them with your keys. See [Deployment options](/docs/deployment).
 
 If you [import existing credentials](/docs/authentication/importing-existing-connections), your application handles those tokens once before sending them to Composio. See [token custody and credential isolation](/docs/security/token-custody) for the request flow and redaction scope, and [Deployment options](/docs/deployment) for where Composio can run.
@@ -66,6 +66,12 @@ The agent posts the Connect Link straight into the conversation. The user clicks
 </MediaSplit>
 
 You can also call `COMPOSIO_MANAGE_CONNECTIONS` yourself, intercept the Connect Link, and surface it wherever you need: DM it to the user, render it in your own UI, or email it. See [redirect auth links](/examples/general-agent-with-pi#redirect-auth-links) for a worked example.
+
+### Wait for the user to connect
+
+To let the agent wait for the user to finish signing in, set `waitForConnections` in the TypeScript `manageConnections` options or `wait_for_connections` in the Python `manage_connections` options to true when you create the session. For the Sessions API, set `manage_connections.enable_wait_for_connections` to `true`.
+
+The setting is off by default. When enabled, the agent can call `COMPOSIO_WAIT_FOR_CONNECTIONS` after sharing the Connect Link and resume once the connection is ready.
 
 ### Render connection links as cards
 
@@ -150,12 +156,33 @@ To send users back to your app after they connect, pass a `callback_url`:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.create(
+            user_id="user_123",
+            manage_connections={"callback_url": "https://yourapp.com/chat"},
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.create(
     user_id="user_123",
     manage_connections={"callback_url": "https://yourapp.com/chat"},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -209,6 +236,26 @@ Catch this before a tool call fails by subscribing to the `composio.connected_ac
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.create(user_id="user_123")
+        connection_request = await session.authorize("gmail")
+
+        # Send this URL to the user (email, in-app notification, etc.)
+        print(connection_request.redirect_url)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.create(user_id="user_123")
 connection_request = session.authorize("gmail")
@@ -216,6 +263,8 @@ connection_request = session.authorize("gmail")
 # Send this URL to the user (email, in-app notification, etc.)
 print(connection_request.redirect_url)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

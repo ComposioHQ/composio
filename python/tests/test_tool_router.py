@@ -2191,9 +2191,9 @@ class TestToolRouterTypes:
 
         assert state.slug == "github"
         assert state.name == "GitHub"
-        assert state.connection.is_active is True
-        assert state.connection.auth_config is not None
-        assert state.connection.auth_config.id == "ac_123"
+        assert state.connection.is_active is True  # ty: ignore[missing-union-attribute]
+        assert state.connection.auth_config is not None  # ty: ignore[missing-union-attribute]
+        assert state.connection.auth_config.id == "ac_123"  # ty: ignore[missing-union-attribute]
 
 
 class TestToolRouterExecution:
@@ -2344,7 +2344,7 @@ class TestToolRouterExecution:
         )
         execute_fn = real_tools._wrap_execute_tool_for_tool_router(
             session_id="session_123",
-            inline_custom_tools_payload=inline_payload,
+            inline_custom_tools_payload=inline_payload,  # ty: ignore[invalid-argument-type]
         )
 
         execute_fn("GMAIL_SEND_EMAIL", {"to": "test@example.com"})
@@ -3429,7 +3429,8 @@ class TestCustomToolBodyRequiresUserInput:
 class TestMixedMultiExecuteRequiresUserInput:
     """A ``COMPOSIO_MULTI_EXECUTE_TOOL`` batch that mixes local and remote
     tools turns a raised backend error into per-tool failures. An input request
-    is not one: the caller needs the questions and the request state.
+    is not one: the caller needs the questions and the request state, and the
+    local half must not run before the caller approves the remote half.
     """
 
     def test_remote_half_input_required_raises(self):
@@ -3469,8 +3470,9 @@ class TestMixedMultiExecuteRequiresUserInput:
             tool["tool_slug"]
             for tool in json.loads(requests[0].content)["arguments"]["tools"]
         ] == ["GMAIL_SEND_EMAIL"]
-        # The local tool had already run; its result is discarded by the raise.
-        assert local_calls == [True]
+        # The remote half settles before any local invocation, so the unapproved
+        # write never happened.
+        assert local_calls == []
 
 
 _EXECUTED_ANSWERS = [
@@ -4199,3 +4201,45 @@ class TestSessionExecuteMeta:
 
         assert client_slugs
         assert set(t.get_args(ToolRouterSessionMetaToolSlug)) == client_slugs
+
+
+@pytest.mark.parametrize(
+    ("call", "subject"), TestCustomToolBodyRequiresUserInput._BODIES
+)
+def test_async_local_tool_preserves_approval_request(call, subject):
+    import asyncio
+    from composio.client._async import AsyncHttpClient
+    from composio.core.models._async_sessions import AsyncToolRouterSession
+
+    async def scenario():
+        requests_seen = []
+
+        async def respond(request):
+            requests_seen.append(request)
+            return httpx.Response(200, json=_INPUT_REQUIRED_JSON)
+
+        async with AsyncHttpClient(
+            auth=ProjectAuth("test"),
+            provider="test",
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+            base_url="https://backend.invalid",
+        ) as client:
+            session = AsyncToolRouterSession(
+                client=client,
+                provider=None,
+                dangerously_allow_auto_upload_download_files=False,
+                session_id="session_123",
+                mcp=MagicMock(),
+                experimental=MagicMock(),
+                custom_tools_map=_custom_tool_calling(call),
+                user_id="user_123",
+            )
+            with pytest.raises(ToolInputRequiredError) as raised:
+                await session.execute("SEND_WELCOME_EMAIL", arguments={})
+
+            assert f"{subject} requires user input" in raised.value.message
+            assert raised.value.request_state == "opaque-state-token"
+            assert list(raised.value.input_requests) == ["approval_1"]
+            assert len(requests_seen) == 1
+
+    asyncio.run(scenario())

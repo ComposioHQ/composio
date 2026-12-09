@@ -375,7 +375,11 @@ describe('Cancellation — composite operation forwarding', () => {
       .spyOn(AuthConfigs.prototype, 'list')
       .mockImplementation(async (_query, reqOpts) => {
         await mockClient.authConfigs.list({} as never, reqOpts);
-        return { items: [{ id: 'ac_existing' } as never], nextCursor: null, totalPages: 1 };
+        return {
+          items: [{ id: 'ac_existing', authScheme: 'OAUTH2', isComposioManaged: true } as never],
+          nextCursor: null,
+          totalPages: 1,
+        };
       });
     mockClient.authConfigs.list.mockResolvedValueOnce({
       items: [{ id: 'ac_existing' }],
@@ -385,10 +389,10 @@ describe('Cancellation — composite operation forwarding', () => {
       items: [],
       totalPages: 1,
     } as never);
-    mockClient.connectedAccounts.create = vi.fn().mockResolvedValue({
-      id: 'ca_new',
-      connectionData: { val: { status: 'INITIATED', redirectUrl: null } },
-    });
+    const linkCreate = vi.spyOn(mockClient.link, 'create').mockResolvedValue({
+      connected_account_id: 'ca_new',
+      redirect_url: 'https://example.test/cb',
+    } as never);
 
     const requestOptions = { signal: new AbortController().signal };
     await toolkits.authorize('user_1', 'github', undefined, requestOptions);
@@ -399,10 +403,7 @@ describe('Cancellation — composite operation forwarding', () => {
       expect.any(Object),
       requestOptions
     );
-    expect(mockClient.connectedAccounts.create).toHaveBeenCalledWith(
-      expect.any(Object),
-      requestOptions
-    );
+    expect(linkCreate).toHaveBeenCalledWith(expect.any(Object), requestOptions);
   });
 
   it('connectedAccounts.initiate forwards signal to list preflight and create', async () => {

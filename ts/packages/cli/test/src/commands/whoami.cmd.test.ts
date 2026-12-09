@@ -1,5 +1,6 @@
+import assert from 'node:assert/strict';
 import { AuthenticationError, InternalServerError } from '@composio/client/effect';
-import { assert, describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { isUsageFailure } from 'src/commands/errors';
 import { ConfigProvider, Effect } from 'effect';
 import { cli, TestLive, MockConsole } from 'test/__utils__';

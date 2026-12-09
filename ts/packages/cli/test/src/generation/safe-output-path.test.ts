@@ -1,5 +1,6 @@
+import assert from 'node:assert/strict';
 import path from 'node:path';
-import { describe, expect, it, assert } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect, Result } from 'effect';
 import { safeOutputPath, SafeOutputPathError } from 'src/generation/safe-output-path';

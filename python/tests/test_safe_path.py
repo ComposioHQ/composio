@@ -101,7 +101,7 @@ class TestAssertSafePathComponent:
 
     def test_rejects_non_string(self):
         with pytest.raises(UnsafePathComponentError):
-            assert_safe_path_component(None)  # type: ignore[arg-type]
+            assert_safe_path_component(None)  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
 
     def test_label_appears_in_the_error(self):
         with pytest.raises(UnsafePathComponentError, match="tool slug"):

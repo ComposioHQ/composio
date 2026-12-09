@@ -2,7 +2,7 @@ import type {
   LogCreateToolExecutionResponse,
   LogRetrieveToolExecutionResponse,
 } from '@composio/client/resources/logs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   formatTriggerLogInfo,
   formatToolLogInfo,

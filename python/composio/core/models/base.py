@@ -16,6 +16,10 @@ from composio.core.models.tool_router_constants import (
 )
 from composio.utils.logging import WithLogger
 
+if t.TYPE_CHECKING:
+    from composio.client._async import AsyncHttpClient
+
+
 PayloadT = t.TypeVar("PayloadT", bound=dict)
 
 #: Kept importable for test suites that set it to turn tracking off. The SDK
@@ -23,11 +27,21 @@ PayloadT = t.TypeVar("PayloadT", bound=dict)
 allow_tracking = contextvars.ContextVar[bool]("allow_tracking", default=True)
 
 
-class Resource(WithLogger):
-    """Base resource class for composio client."""
-
+class _ResourceBase(WithLogger):
     def sanitize_payload(self, payload: PayloadT) -> PayloadT:
-        return {k: v for k, v in payload.items()}  # type: ignore
+        return t.cast(PayloadT, dict(payload))
+
+
+class AsyncResource(_ResourceBase):
+    """Base class for resources backed by the native async transport."""
+
+    def __init__(self, client: "AsyncHttpClient"):
+        super().__init__()
+        self._client = client
+
+
+class Resource(_ResourceBase):
+    """Base resource class for the synchronous client."""
 
     def __init__(self, client: HttpClient):
         super().__init__()
@@ -46,7 +60,7 @@ def header_value(headers: t.Mapping[str, t.Any], name: str) -> t.Optional[str]:
     return None
 
 
-def credential_headers(client: HttpClient) -> t.Dict[str, str]:
+def credential_headers(client: "HttpClient | AsyncHttpClient") -> t.Dict[str, str]:
     """The single credential header the client puts on its own requests.
 
     For the destinations the SDK hands a credential to outside the client (the
@@ -77,7 +91,7 @@ def credential_headers(client: HttpClient) -> t.Dict[str, str]:
     return {}
 
 
-def scope_headers(client: HttpClient) -> t.Dict[str, str]:
+def scope_headers(client: "HttpClient | AsyncHttpClient") -> t.Dict[str, str]:
     """The ``x-org-id`` / ``x-project-id`` the client sends to its API origin:
     its ``scope``, or without one the caller-placed default headers."""
     scope = client.scope

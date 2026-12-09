@@ -5,6 +5,7 @@ keywords: [unattended, autonomous coding agent, agent login, API key, headless, 
 llmGuardrails: none
 ---
 
+
 Use a credential already available to your workspace to authenticate without a browser. For an SDK integration or a REST API request, use a project API key.
 
 <Callout type="warn" title="Agent signup is unavailable">
@@ -38,6 +39,27 @@ First, verify the project key against a tool that needs no connected account. Th
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        result = await composio.client.post(
+            "/api/v3.1/tools/execute/HACKERNEWS_GET_USER",
+            cast_to=object,
+            body={"arguments": {"username": "pg"}},
+        )
+        print(result)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -49,6 +71,8 @@ result = composio.client.post(
 )
 print(result)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -90,7 +114,7 @@ When a human is available but your terminal cannot open a browser, print a login
 composio login --no-wait
 ```
 
-Share the URL with the human so they can sign in to their account, then complete login. Bound the poll so it returns before your turn ends:
+Share the URL and the confirmation code it prints with the human, so they can sign in to their account and check that the browser page shows the same code. Then complete login, bounding the poll so it returns before your turn ends:
 
 ```bash
 composio login --poll --timeout 120

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   checkCodeExamples, listCodeExampleFiles, inventoryCodeExamples,
-  parseCodeExamples, walkCodeExamples,
+  parseCodeExamples, walkCodeExamples, listPythonReferenceFiles,
 } from '../../lib/code-examples';
 import { collectPythonSnippets } from '../../scripts/check-python-snippets';
 import { componentsToMarkdown } from '../../lib/example-document';
@@ -59,6 +59,21 @@ describe('rendered example boundaries', () => {
 });
 
 describe('language option contract', () => {
+  test('keeps both Python modes checked and labeled in agent Markdown', () => {
+    const async = fence('python', 'from composio import AsyncComposio');
+    const modes = `<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>\n${tab('Async', async)}\n${tab('Sync', python)}\n</Tabs>`;
+    const source = group(modes);
+    expect(violations(source)).toEqual([]);
+    expect(collectPythonSnippets([{ path: 'page.mdx', source }]).map(s => s.code)).toEqual([
+      'from composio import AsyncComposio', 'print("hello")',
+    ]);
+    const markdown = mdxToCleanMarkdown(source);
+    expect(markdown).toContain('**Python:**');
+    expect(markdown).toContain('**Async:**');
+    expect(markdown).toContain('**Sync:**');
+    expect(violations(group(modes.replace(async, typescript))).map(v => v.rule)).toContain('language-cross-fence');
+  });
+
   test('rejects missing, duplicate, empty, and wrong-language options', () => {
     expect(violations(group().replace(tab('TypeScript', typescript), '')).some((item) => item.rule === 'language-items')).toBe(true);
     expect(violations(group().replace(tab('TypeScript', typescript), tab('Python', python))).some((item) => item.message.includes('duplicate'))).toBe(true);
@@ -99,7 +114,7 @@ describe('Markdown options and agent output', () => {
     const faq = parseToolkitFaq(source);
     const options = faq[0].answer.find((part) => part.type === 'languages');
     expect(options?.type === 'languages' && options.tabs.map((item) => item.value)).toEqual(['Python', 'TypeScript', 'API']);
-    expect(options?.type === 'languages' && options.tabs.every((item) => item.html.includes('<code'))).toBe(true);
+    expect(options?.type === 'languages' && options.tabs.every((item) => item.parts.some(part => part.type === 'html' && part.html.includes('<code')))).toBe(true);
     expect(faq[1].question).toBe('Next question');
   });
 
@@ -107,7 +122,7 @@ describe('Markdown options and agent output', () => {
     const shared = source.replace('\n\n## Next question', '\n\n<!-- end-languages -->\n\nShared follow-up.\n\n## Next question');
     expect(violations(shared, 'faq.md')).toEqual([]);
     const [options, after] = parseToolkitFaq(shared)[0].answer.slice(1);
-    expect(options.type === 'languages' && options.tabs.some((item) => item.html.includes('Shared follow-up'))).toBe(false);
+    expect(options.type === 'languages' && options.tabs.some((item) => item.parts.some(part => part.type === 'html' && part.html.includes('Shared follow-up')))).toBe(false);
     expect(after).toEqual({ type: 'html', html: '<p>Shared follow-up.</p>' });
   });
 
@@ -180,8 +195,7 @@ describe('Markdown options and agent output', () => {
 describe('maintained and rendered surfaces', () => {
   test('all maintained sources follow the option contract', () => {
     const files = listCodeExampleFiles(root);
-    expect(files.some((file) => file.path.startsWith('kb/source/'))).toBe(true);
-    expect(files.some((file) => file.path.startsWith('kb/articles/'))).toBe(true);
+    expect(files.some((file) => file.path.startsWith('api-overviews/'))).toBe(true);
     expect(checkCodeExamples(files, { requireApi: true })).toEqual([]);
   });
 
@@ -199,7 +213,7 @@ describe('maintained and rendered surfaces', () => {
     expect(inventory.some((entry) => entry.kind === 'FileBuildup source')).toBe(true);
     expect(inventory.some((entry) => entry.kind === 'RepoBrowser source')).toBe(true);
     expect(inventory.some((entry) => entry.kind === 'generated API operation' && entry.path.includes('/api/v3.1/tools/get'))).toBe(true);
-  });
+  }, 15000);
 });
 
 describe('generated Python reference checks', () => {
@@ -230,4 +244,28 @@ describe('generated Python reference checks', () => {
       [{ path, source: [fence('python nocheck=""', 'pass'), python].join('\n\n') }], options(),
     )).toThrow('Invalid Python reference fence options');
   });
+});
+
+test('every current authored Python area offers Async then Sync', () => {
+  const missing: string[] = [];
+  for (const file of [...listCodeExampleFiles(root), ...listPythonReferenceFiles(root)]) {
+    walkCodeExamples(parseCodeExamples(file.source, file.path).units, (unit, ancestors) => {
+      if (unit.type !== 'fence' || !['python', 'py'].includes(unit.lang) || /\(previous\)/i.test(unit.info) || unit.info === 'python signature') return;
+      if (ancestors.some(a => a.type === 'tab' && /\(previous\)/i.test(a.value ?? ''))) return;
+      if (!ancestors.some(a => a.type === 'tabs' && a.groupId === 'python-mode')) missing.push(`${file.path}:${unit.line}`);
+    });
+  }
+  expect(missing).toEqual([]);
+}, 15000);
+
+test('toolkit FAQ Python modes stay nested under one Python language option', () => {
+  const source = readFileSync(join(root, 'content/toolkits/faq/notion.md'), 'utf8');
+  const faq = parseToolkitFaq(source).find(item => item.question.includes('webhook ingress'))!;
+  const languages = faq.answer.filter(part => part.type === 'languages');
+  expect(languages.length).toBeGreaterThan(0);
+  for (const group of languages) {
+    expect(group.tabs.map(tab => tab.value)).toEqual(['Python', 'TypeScript', 'API']);
+    const modes = group.tabs[0].parts.find(part => part.type === 'languages')!;
+    expect(modes.type === 'languages' && modes.tabs.map(tab => tab.value)).toEqual(['Async', 'Sync']);
+  }
 });

@@ -4,6 +4,7 @@ description: Create auth configs in code and pass them to a session
 keywords: [create auth config, auth config sdk, programmatic auth, provision auth config, auth config id]
 ---
 
+
 An [auth config](/docs/authentication#behind-the-scenes) is a blueprint for how a toolkit authenticates: the method, scopes, and credentials. Most of the time you create one in the [dashboard](https://dashboard.composio.dev/~/project/auth-configs?utm_source=docs&utm_medium=content&utm_campaign=docs-programmatic-auth-configs) and reuse it. Create them in code when you provision auth dynamically: a config per customer, per environment, or spun up and torn down as part of your app's lifecycle.
 
 `composio.authConfigs.create()` returns an auth config ID like `ac_xxxxxxxx`. Store that ID, then [pass it to a session](#use-the-auth-config-in-a-session) so the session authenticates with it.
@@ -14,6 +15,27 @@ For OAuth2 toolkits, Composio maintains a managed app so you can create an auth 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        auth_config = await composio.auth_configs.create(
+            toolkit="github",
+            options={"type": "use_composio_managed_auth", "name": "GitHub"},
+        )
+
+        print(auth_config.id)  # ac_xxxxxxxx
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -26,6 +48,8 @@ auth_config = composio.auth_configs.create(
 
 print(auth_config.id)  # ac_xxxxxxxx
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -62,6 +86,38 @@ https://backend.composio.dev/api/v3/toolkits/auth/callback
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+from typing import cast
+from composio import AsyncComposio
+from composio.client.types import auth_config_create_params as auth_types
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        auth_config = await composio.auth_configs.create(
+            toolkit="notion",
+            options={
+                "type": "use_custom_auth",
+                "auth_scheme": "OAUTH2",
+                "name": "Notion",
+                # The generated credentials type omits OAuth client fields accepted by the API.
+                "credentials": cast(auth_types.AuthConfigUnionMember1Credentials, {
+                    "client_id": os.environ["NOTION_CLIENT_ID"],
+                    "client_secret": os.environ["NOTION_CLIENT_SECRET"],
+                    "oauth_redirect_uri": "https://backend.composio.dev/api/v3/toolkits/auth/callback",
+                }),
+            },
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import os
 from typing import cast
@@ -85,6 +141,8 @@ auth_config = composio.auth_configs.create(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -136,6 +194,22 @@ Toolkits that use API keys, bearer tokens, basic auth, or no auth follow the sam
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+auth_config = await composio.auth_configs.create(
+    toolkit="perplexityai",
+    options={
+        "type": "use_custom_auth",
+        "auth_scheme": "API_KEY",
+        "name": "Perplexity AI",
+        "credentials": {},
+    },
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 auth_config = composio.auth_configs.create(
     toolkit="perplexityai",
@@ -147,6 +221,8 @@ auth_config = composio.auth_configs.create(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -178,12 +254,25 @@ Creating an auth config does not change which credentials a session uses. Pass t
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the Notion example's async with block above.
+session = await composio.sessions.create(
+    user_id="user_123",
+    auth_configs={"notion": auth_config.id},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
     auth_configs={"notion": auth_config.id},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -216,12 +305,25 @@ Filter auth configs by name or ID with `search` in either SDK or the API. Disabl
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+configs = await composio.auth_configs.list(search="github", show_disabled=True)
+
+for config in configs.items:
+    print(config.id)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 configs = composio.auth_configs.list(search="github", show_disabled=True)
 
 for config in configs.items:
     print(config.id)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -254,6 +356,19 @@ Different schemes need different credential fields. To build the `credentials` o
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+fields = await composio.toolkits.get_auth_config_creation_fields(
+    toolkit="notion",
+    auth_scheme="OAUTH2",
+    required_only=True,
+)
+print(fields)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 fields = composio.toolkits.get_auth_config_creation_fields(
     toolkit="notion",
@@ -262,6 +377,8 @@ fields = composio.toolkits.get_auth_config_creation_fields(
 )
 print(fields)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

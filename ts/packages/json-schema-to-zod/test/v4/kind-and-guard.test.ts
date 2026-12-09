@@ -2,7 +2,7 @@ import { interopZodObjectStrict } from '@langchain/core/utils/types';
 import { afterEach, describe, expect, it } from 'vitest';
 import * as z4 from 'zod/v4';
 
-import { jsonSchemaToZod, jsonSchemaToZodShape } from '../../src/v4';
+import { jsonSchemaToZod, jsonSchemaToZodShape } from '../../src/index';
 import type { JsonSchema } from '../../src/types';
 
 const guarded: JsonSchema = {
@@ -39,7 +39,6 @@ describe('v4 kind and guard survival', () => {
       parsed.describe('Renamed'),
       parsed.meta({ title: 'Search' }),
       z4.core.clone(parsed, { ...parsed.def }),
-      z4.core.clone(parsed, { ...parsed.def, catchall: z4.never() }),
     ];
     for (const copy of copies) {
       expect(copy).toBeInstanceOf(z4.ZodObject);
@@ -49,15 +48,16 @@ describe('v4 kind and guard survival', () => {
     expect(copies[0].description).toBe('Renamed');
     expect(copies[1].description).toBe('Search');
     expect(copies[1].meta()?.title).toBe('Search');
+    expect(() => z4.core.clone(parsed, { ...parsed.def, catchall: z4.never() })).toThrow(
+      'Edit the JSON Schema source and convert it again'
+    );
   });
 
-  it('keeps the guard through the LangChain strict clone', () => {
+  it('rejects a structural framework clone with source-edit guidance', () => {
     const parsed = jsonSchemaToZod(guarded) as z4.ZodObject;
-    const strict = interopZodObjectStrict(parsed, true) as unknown as z4.ZodType;
-    expect(strict).toBeInstanceOf(z4.ZodObject);
-    rejects(strict, { q: 'cats', limit: 'ten' });
-    rejects(strict, { q: 'cats', extra: 1 });
-    expect(strict.safeParse({ q: 'cats' }).success).toBe(true);
+    expect(() => interopZodObjectStrict(parsed, true)).toThrow(
+      'Edit the JSON Schema source and convert it again'
+    );
   });
 
   it.each([{ jitless: true }, { jitless: false }])(
@@ -96,13 +96,20 @@ describe('v4 kind and guard survival', () => {
     expect(issues[0].path).toEqual([]);
   });
 
-  it('keeps a nested guard when the parent object is cloned', () => {
-    const parsed = jsonSchemaToZod({
-      type: 'object',
+  it('retains nested assertions when the JSON Schema source is extended and converted again', () => {
+    const source = {
+      type: 'object' as const,
       properties: { ref: { $ref: '#/$defs/n' } },
-      $defs: { n: { type: 'number', minimum: 1 } },
-    }) as z4.ZodObject;
-    const extended = parsed.extend({ more: z4.string().optional() });
+      $defs: { n: { type: 'number' as const, minimum: 1 } },
+    };
+    const parsed = jsonSchemaToZod(source) as z4.ZodObject;
+    expect(() => parsed.extend({ more: z4.string().optional() })).toThrow(
+      'Edit the JSON Schema source and convert it again'
+    );
+    const extended = jsonSchemaToZod({
+      ...source,
+      properties: { ...source.properties, more: { type: 'string' } },
+    });
     rejects(extended, { ref: 0 });
     expect(extended.safeParse({ ref: 2, more: 'x' }).success).toBe(true);
   });

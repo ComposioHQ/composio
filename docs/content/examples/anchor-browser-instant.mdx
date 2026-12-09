@@ -1,0 +1,306 @@
+---
+title: Run Anchor Browser with Instant
+description: Run Anchor Browser through Composio Instant for each of your users, with no Anchor Browser account or API key. Complete Python, TypeScript, and API examples.
+keywords: [browser agent, browser automation, instant, anchor browser, live view, profiles, python, typescript]
+---
+
+
+Anchor Browser runs one blocking agent task in a browser session and saves sign-ins in a named profile. This page is part of [Run browser agents with Instant](/examples/browser-agents-instant). Before you start, follow [Set up the project](/examples/browser-agents-instant#set-up-the-project) there: turn on Instant, install the SDK, and set `COMPOSIO_API_KEY` and `COMPOSIO_USER_ID`.
+
+The script opens a browser for one user, runs a small task on `https://example.com`, prints the result, and then cleans up everything it created. Every script starts with a `run()` helper that executes one tool on the user's Instant account and raises if the call fails; the API scripts use an equivalent `call` helper and a `trap` that cleans up on exit. If a call fails, read [Errors you may see](/examples/browser-agents-instant#errors-you-may-see).
+
+`ANCHOR_BROWSER_START_BROWSER_SESSION` opens a browser and returns its `id` and `live_url`. `ANCHOR_BROWSER_PERFORM_WEB_TASK` is synchronous: it returns `status` and `result` when the agent is done. `ANCHOR_BROWSER_END_BROWSER_SESSION` closes the browser.
+
+## What the example contains
+
+| Part | What it does |
+|---|---|
+| **Browser**<br />`ANCHOR_BROWSER_START_BROWSER_SESSION` | Opens a browser. `timeout_minutes` sets the session length. Returns `id` and `live_url`. |
+| **Live view** | `live_url` is available immediately. Embed it in an `iframe`. |
+| **Profile**<br />`ANCHOR_BROWSER_CREATE_PROFILE` | Saves the running browser under a `name` you choose, such as one derived from the user ID. Anchor profiles are keyed by name. |
+| **Task**<br />`ANCHOR_BROWSER_PERFORM_WEB_TASK` | Runs the agent on your `prompt` in the browser given by `sessionId` and waits for it to finish. `max_steps` caps the agent's steps. Returns `status` (`success` or `failure`) and `result`. There is no status loop. |
+| **Cleanup**<br />`ANCHOR_BROWSER_END_BROWSER_SESSION`, `ANCHOR_BROWSER_DELETE_PROFILE` | Ends the browser and deletes the profile by name. |
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+
+from composio import AsyncComposio
+
+
+async def main() -> None:
+    async with AsyncComposio() as composio:
+        session = await composio.create(
+            user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["anchor_browser"]
+        )
+
+        async def run(slug: str, arguments: dict) -> dict:
+            result = await session.execute(
+                slug, arguments=arguments, account="instant_account"
+            )
+            if result.result_type != "completed":
+                raise RuntimeError(f"{slug} failed: {result.error}")
+            return result.data
+
+        browser = await run("ANCHOR_BROWSER_START_BROWSER_SESSION", {"timeout_minutes": 5})
+        session_id = browser["id"]
+        print("Live view:", browser["live_url"])
+        profile_name = f"{os.environ['COMPOSIO_USER_ID']}-profile"
+        profile_created = False
+        try:
+            # First session for this user: save its browser as their profile.
+            await run(
+                "ANCHOR_BROWSER_CREATE_PROFILE",
+                {"name": profile_name, "session_id": session_id},
+            )
+            profile_created = True
+            task = await run(
+                "ANCHOR_BROWSER_PERFORM_WEB_TASK",
+                {
+                    "prompt": "Open https://example.com and return the page title.",
+                    "sessionId": session_id,
+                    "max_steps": 3,
+                },
+            )
+            print(task["status"], task["result"])
+        finally:
+            try:
+                await run("ANCHOR_BROWSER_END_BROWSER_SESSION", {"session_id": session_id})
+            finally:
+                if profile_created:
+                    await run("ANCHOR_BROWSER_DELETE_PROFILE", {"name": profile_name})
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python title="anchor.py"
+import os
+
+from composio import Composio
+
+composio = Composio()
+session = composio.create(
+    user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["anchor_browser"]
+)
+
+
+def run(slug: str, arguments: dict) -> dict:
+    result = session.execute(
+        slug, arguments=arguments, account="instant_account"
+    )
+    if result.result_type != "completed":
+        raise RuntimeError(f"{slug} failed: {result.error}")
+    return result.data
+
+
+browser = run("ANCHOR_BROWSER_START_BROWSER_SESSION", {"timeout_minutes": 5})
+session_id = browser["id"]
+print("Live view:", browser["live_url"])
+profile_name = f"{os.environ['COMPOSIO_USER_ID']}-profile"
+profile_created = False
+try:
+    # First session for this user: save its browser as their profile.
+    run(
+        "ANCHOR_BROWSER_CREATE_PROFILE",
+        {"name": profile_name, "session_id": session_id},
+    )
+    profile_created = True
+    task = run(
+        "ANCHOR_BROWSER_PERFORM_WEB_TASK",
+        {
+            "prompt": "Open https://example.com and return the page title.",
+            "sessionId": session_id,
+            "max_steps": 3,
+        },
+    )
+    print(task["status"], task["result"])
+finally:
+    try:
+        run("ANCHOR_BROWSER_END_BROWSER_SESSION", {"session_id": session_id})
+    finally:
+        if profile_created:
+            run("ANCHOR_BROWSER_DELETE_PROFILE", {"name": profile_name})
+```
+</Tab>
+</Tabs>
+
+</Tab>
+<Tab value="TypeScript">
+
+```typescript title="anchor.ts"
+import { Composio } from '@composio/core';
+
+const userId = process.env.COMPOSIO_USER_ID;
+if (!userId) throw new Error('Set COMPOSIO_USER_ID');
+const composio = new Composio();
+const session = await composio.create(userId, { toolkits: ['anchor_browser'] });
+
+async function run(slug: string, args: Record<string, unknown>) {
+  const result = await session.execute(slug, args, {
+    account: 'instant_account',
+  });
+  if (result.resultType !== 'completed')
+    throw new Error(`${slug} failed: ${result.error}`);
+  return result.data as Record<string, any>;
+}
+
+const browser = await run('ANCHOR_BROWSER_START_BROWSER_SESSION', {
+  timeout_minutes: 5,
+});
+console.log('Live view:', browser.live_url);
+const profileName = `${userId}-profile`;
+let profileCreated = false;
+try {
+  // First session for this user: save its browser as their profile.
+  await run('ANCHOR_BROWSER_CREATE_PROFILE', {
+    name: profileName,
+    session_id: browser.id,
+  });
+  profileCreated = true;
+  const task = await run('ANCHOR_BROWSER_PERFORM_WEB_TASK', {
+    prompt: 'Open https://example.com and return the page title.',
+    sessionId: browser.id,
+    max_steps: 3,
+  });
+  console.log(task.status, task.result);
+} finally {
+  try {
+    await run('ANCHOR_BROWSER_END_BROWSER_SESSION', { session_id: browser.id });
+  } finally {
+    if (profileCreated)
+      await run('ANCHOR_BROWSER_DELETE_PROFILE', { name: profileName });
+  }
+}
+```
+
+</Tab>
+<Tab value="API">
+
+```bash title="anchor.sh"
+set -euo pipefail
+API=https://backend.composio.dev/api/v3.1/tool_router/session
+SESSION_ID=$(curl -s -X POST $API \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "$(jq -n --arg user "$COMPOSIO_USER_ID" \
+    '{user_id: $user, toolkits: {enable: ["anchor_browser"]}}')" \
+  | jq -r '.session_id')
+
+# call SLUG [--arg NAME VALUE ...] 'JQ_OBJECT'
+# Builds the arguments with jq, runs the tool on the Instant account, and
+# prints its data. On failure it prints the error and the script stops.
+call() {
+  local slug=$1 args out
+  shift
+  args=$(jq -n "$@")
+  out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "$(jq -n --arg slug "$slug" --argjson args "$args" \
+      '{tool_slug: $slug, arguments: $args, account: "instant_account"}')")
+  if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
+    echo "$slug failed: $(echo "$out" | jq -c '.error')" >&2
+    return 1
+  fi
+  echo "$out" | jq '.data'
+}
+
+BROWSER=$(call ANCHOR_BROWSER_START_BROWSER_SESSION '{timeout_minutes: 5}')
+BROWSER_ID=$(echo "$BROWSER" | jq -r '.id')
+echo "Live view: $(echo "$BROWSER" | jq -r '.live_url')"
+PROFILE_NAME="$COMPOSIO_USER_ID-profile"
+PROFILE_CREATED=false
+cleanup() {
+  # Runs on success and on any failure: end the browser, then delete
+  # the profile.
+  call ANCHOR_BROWSER_END_BROWSER_SESSION --arg id "$BROWSER_ID" \
+    '{session_id: $id}' >/dev/null || true
+  if [ "$PROFILE_CREATED" = true ]; then
+    call ANCHOR_BROWSER_DELETE_PROFILE --arg name "$PROFILE_NAME" \
+      '{name: $name}' >/dev/null || true
+  fi
+}
+trap cleanup EXIT
+
+call ANCHOR_BROWSER_CREATE_PROFILE \
+  --arg name "$PROFILE_NAME" --arg id "$BROWSER_ID" \
+  '{name: $name, session_id: $id}' >/dev/null
+PROFILE_CREATED=true
+
+call ANCHOR_BROWSER_PERFORM_WEB_TASK --arg id "$BROWSER_ID" '{
+  prompt: "Open https://example.com and return the page title.",
+  sessionId: $id,
+  max_steps: 3
+}' | jq '{status, result}'
+```
+
+</Tab>
+</Tabs>
+
+`ANCHOR_BROWSER_CREATE_PROFILE` saves the running session as the user's profile when that session ends. On later sessions, pass `browser: {"profile": {"name": profile_name, "persist": true}}` to load the profile and save changes back. Keep each task short; split long jobs into several task calls on the same session.
+
+
+## All tools in this toolkit
+
+Every Anchor Browser tool you can call with the Instant account. Any other `ANCHOR_BROWSER_*` tool is refused on Instant. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/anchor_browser) for every argument and response field.
+
+**Browser sessions**
+
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `ANCHOR_BROWSER_END_BROWSER_SESSION` | End a specific browser session by ID. | `session_id` |
+| `ANCHOR_BROWSER_GET_BROWSER_SESSION` | Retrieve detailed information about a specific browser session. | `session_id` |
+| `ANCHOR_BROWSER_GET_SESSION_PAGES` | Retrieve all pages associated with a specific browser session. | `session_id` |
+| `ANCHOR_BROWSER_START_BROWSER_SESSION` | Start a new browser session with optional customizations. | None |
+
+**Agent tasks**
+
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `ANCHOR_BROWSER_PERFORM_WEB_TASK` | Perform autonomous web tasks using AI agents. | `prompt` |
+
+**Profiles**
+
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `ANCHOR_BROWSER_CREATE_PROFILE` | Creates a new browser profile from an active session. | `name`, `session_id` |
+| `ANCHOR_BROWSER_DELETE_PROFILE` | Delete a browser profile by ID. | `name` |
+| `ANCHOR_BROWSER_GET_PROFILE2` | Retrieve details of a specific profile by its name. | `name` |
+| `ANCHOR_BROWSER_LIST_PROFILES` | Fetch all stored browser profiles. | None |
+| `ANCHOR_BROWSER_UPDATE_PROFILE` | Updates an existing browser profile with data from an active session. | `name`, `session_id` |
+
+**Files and recordings**
+
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `ANCHOR_BROWSER_LIST_SESSION_DOWNLOADS` | Retrieve metadata of files downloaded during a browser session. | `session_id` |
+| `ANCHOR_BROWSER_LIST_SESSION_RECORDINGS` | List all recordings for a specific browser session. | `session_id` |
+| `ANCHOR_BROWSER_UPLOAD_FILE` | Upload a file to a browser session as an agent resource. | `session_id`, `file` |
+| `ANCHOR_BROWSER_UPLOAD_FILES_TO_SESSION` | Uploads a file directly to a browser session for use with web forms and file inputs. | `session_id`, `file` |
+
+**Events between your processes**
+
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `ANCHOR_BROWSER_SIGNAL_EVENT` | Signal a specific event to be received by other processes or sessions. | `event_name`, `data` |
+| `ANCHOR_BROWSER_WAIT_FOR_EVENT` | Blocks execution until a specific named event is signaled or the timeout expires. | `event_name` |
+
+## Try it with your own task
+
+Replace the task in the script with your own. For example:
+
+```text
+Open https://github.com/trending and return the names of the top three repositories.
+```
+
+## Next steps
+
+- Compare the other browser toolkits in [Run browser agents with Instant](/examples/browser-agents-instant#choose-a-toolkit).
+- Read how to [clean up](/examples/browser-agents-instant#clean-up).

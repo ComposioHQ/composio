@@ -16,6 +16,10 @@
  * @module providers/anthropic/sanitize-keys
  */
 import {
+  schemaChildPosition,
+  type SchemaPosition,
+} from '@composio/json-schema-to-zod/schema-policy';
+import {
   sanitizeSchemaPropertyKeys as sanitizeWithPolicy,
   restoreOriginalKeys,
   mappingHasRenames,
@@ -28,6 +32,24 @@ export type { KeyMapping };
 
 /** Anthropic's allowed property-key pattern. */
 const VALID_KEY_RE = /^[a-zA-Z0-9_.-]{1,64}$/;
+
+/** Whether any schema property needs an Anthropic name alias. Literal values are opaque. */
+export const schemaNeedsPropertyAliases = (
+  schema: unknown,
+  position: SchemaPosition = 'schema'
+): boolean => {
+  if (typeof schema !== 'object' || schema === null) return false;
+  if (Array.isArray(schema))
+    return schema.some(value =>
+      schemaNeedsPropertyAliases(value, position === 'schema-array' ? 'schema' : 'value')
+    );
+  return Object.entries(schema).some(([key, value]) => {
+    if (position === 'schema' && key === 'properties' && value && typeof value === 'object') {
+      if (Object.keys(value).some(name => !VALID_KEY_RE.test(name))) return true;
+    }
+    return schemaNeedsPropertyAliases(value, schemaChildPosition(position, key, value));
+  });
+};
 
 /** Maximum length Anthropic accepts for a property key. */
 const MAX_KEY_LENGTH = 64;

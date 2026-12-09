@@ -78,6 +78,7 @@ export interface Connection {
 
 export interface ReleaseAsset {
   readonly name: string;
+  readonly digest?: string;
   readonly read: () => Uint8Array;
 }
 
@@ -100,6 +101,8 @@ export interface CliLoginSession {
   readonly id: string;
   readonly code: string;
   status: 'pending' | 'linked';
+  /** The S256 challenge the CLI sent, if any; `get-session` then requires its verifier. */
+  readonly codeChallenge: string | null;
   /** Whether an answer has told a caller that the session is linked. */
   reportedLinked: boolean;
 }
@@ -457,12 +460,13 @@ export class World {
     ];
   }
 
-  createLoginSession(): CliLoginSession {
+  createLoginSession(codeChallenge: string | null = null): CliLoginSession {
     const ordinal = String(this.loginSessions.length + 1).padStart(4, '0');
     const session: CliLoginSession = {
       id: `00000000-0000-4000-8000-00000005${ordinal}`,
       code: `E2E${ordinal.slice(1)}`,
       status: 'pending',
+      codeChallenge,
       reportedLinked: false,
     };
     this.loginSessions.push(session);

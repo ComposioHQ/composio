@@ -149,20 +149,36 @@ describe('registry reconciliation', () => {
       { name: tarball.name, version: tarball.version, tag: 'latest' },
     ]);
   });
-  test('a beta moves only npm next forward and never reads or moves latest', async () => {
+  test('a beta moves only npm beta forward and never reads or moves latest', async () => {
     const beta = { ...tarball, version: '1.0.1-beta.8', file: 'composio-core-1.0.1-beta.8.tgz' };
     const requested: string[] = [];
     const fetch: Fetch = async input => {
       const url = fetchInputUrl(input);
       requested.push(url);
-      if (url.endsWith('/next')) return new Response(JSON.stringify({ version: '0.1.36-next.13' }));
+      if (url.endsWith('/beta')) return new Response(JSON.stringify({ version: '1.0.0-beta.7' }));
       if (url.endsWith('/1.0.1-beta.8')) return new Response('{}', { status: 404 });
       throw new Error(`Unexpected registry request: ${url}`);
     };
     const state = await reconcileRegistry([beta], fetch, 'beta');
     expect(state.missing).toEqual([beta]);
-    expect(state.tagsToRepair).toEqual([{ name: beta.name, version: beta.version, tag: 'next' }]);
+    expect(state.tagsToRepair).toEqual([{ name: beta.name, version: beta.version, tag: 'beta' }]);
     expect(requested.some(url => url.endsWith('/latest'))).toBe(false);
+  });
+  test.each([
+    ['a reverted changeset lowered its version', '0.34.0-canary.10', '0.33.1-canary.11', true],
+    ['an older run is retried after a newer one', '0.33.1-canary.12', '0.34.0-canary.11', false],
+  ])('a canary moves npm canary by run when %s', async (_name, tagged, version, moves) => {
+    const canary = { ...tarball, version, file: `composio-core-${version}.tgz` };
+    const fetch: Fetch = async input => {
+      const url = fetchInputUrl(input);
+      if (url.endsWith('/canary')) return new Response(JSON.stringify({ version: tagged }));
+      if (url.endsWith(`/${version}`)) return new Response('{}', { status: 404 });
+      throw new Error(`Unexpected registry request: ${url}`);
+    };
+    const state = await reconcileRegistry([canary], fetch, 'canary');
+    expect(state.tagsToRepair).toEqual(
+      moves ? [{ name: canary.name, version, tag: 'canary' }] : []
+    );
   });
   test('a content conflict fails at once instead of waiting for propagation', async () => {
     const fake = registry([wheel], { conflict: true });

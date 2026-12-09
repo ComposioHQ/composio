@@ -1,5 +1,6 @@
 import ComposioClient, { APIError } from '@composio/client';
 import { FileToolModifier } from '#file_tool_modifier';
+import { leastRecentlyUsedCache } from 'knotkit/cache';
 import { z } from 'zod/v3';
 import {
   Tool,
@@ -73,6 +74,7 @@ import {
 } from '../utils/transformers/toolRouterResponseTransform';
 import { ComposioRequestCancelledError } from '../errors/SDKErrors';
 import { isRateLimitResponse } from '../utils/rateLimit';
+import { executeWithSessionModifiers } from '../utils/sessionExecuteModifiers';
 
 const TOOL_ROUTER_SESSION_TOOLS_PAGE_LIMIT = 500;
 
@@ -205,7 +207,7 @@ function normalizeRawToolParameters(
 const LATEST_TOOL_SCHEMA_TTL_MS = 5 * 60 * 1000;
 /** How long `execute()` reuses a schema fetched for a pinned toolkit version. */
 const PINNED_TOOL_SCHEMA_TTL_MS = 60 * 60 * 1000;
-/** Most schemas `execute()` keeps per `Tools` instance; the oldest is dropped first. */
+/** Most schemas `execute()` keeps per `Tools` instance; the least recently used is dropped first. */
 const MAX_CACHED_TOOL_SCHEMAS = 500;
 
 /**
@@ -239,9 +241,15 @@ export class Tools<
   /**
    * Schemas `execute()` already fetched, so repeated executions don't each spend a request.
    * Holds what `getRawComposioToolBySlug` returned with no `modifySchema`, so a caller's schema
-   * modifiers never reach it.
+   * modifiers never reach it. Each entry carries its own expiry, because a `latest` schema and a
+   * pinned one live for different times.
    */
-  private readonly executeToolSchemas = new Map<string, { tool: Tool; expiresAt: number }>();
+  private readonly executeToolSchemas = leastRecentlyUsedCache<
+    string,
+    { tool: Tool; expiresAt: number }
+  >({ capacity: MAX_CACHED_TOOL_SCHEMAS });
+  /** Schema fetches in flight for callers without a signal, so concurrent executions share one. */
+  private readonly pendingToolSchemas = new Map<string, Promise<Tool>>();
 
   constructor(client: ComposioClient, config?: ComposioConfig<TProvider>) {
     if (!client) {
@@ -1371,7 +1379,11 @@ export class Tools<
     return this.executeWithTool(slug, executeParams, options, tool);
   }
 
-  /** The tool's schema for `execute()`, fetched only if no unexpired copy is cached. Failures aren't cached. */
+  /**
+   * The tool's schema for `execute()`, fetched only if no unexpired copy is cached. Failures
+   * aren't cached. Concurrent callers without a signal share one fetch; a caller with a signal
+   * fetches on its own, so its abort never fails another caller's execution.
+   */
   private async getToolSchemaForExecute(
     slug: string,
     version: string | undefined,
@@ -1383,20 +1395,34 @@ export class Tools<
       return cached.tool;
     }
 
+    if (requestOptions?.signal) {
+      return this.fetchToolSchemaForExecute(key, slug, version, requestOptions);
+    }
+
+    const pending = this.pendingToolSchemas.get(key);
+    if (pending) {
+      return pending;
+    }
+    const fetching = this.fetchToolSchemaForExecute(key, slug, version, undefined).finally(() =>
+      this.pendingToolSchemas.delete(key)
+    );
+    this.pendingToolSchemas.set(key, fetching);
+    return fetching;
+  }
+
+  /** Fetches the schema for {@link getToolSchemaForExecute} and caches it for its version's lifetime. */
+  private async fetchToolSchemaForExecute(
+    key: string,
+    slug: string,
+    version: string | undefined,
+    requestOptions: ComposioRequestOptions | undefined
+  ): Promise<Tool> {
     const tool = await this.getRawComposioToolBySlug(slug, { version }, requestOptions);
 
     const resolvedVersion =
       version ?? getToolkitVersion(tool.toolkit?.slug ?? 'unknown', this.toolkitVersions);
     const ttlMs =
       resolvedVersion === 'latest' ? LATEST_TOOL_SCHEMA_TTL_MS : PINNED_TOOL_SCHEMA_TTL_MS;
-    // Re-insert so a refreshed entry counts as the newest.
-    this.executeToolSchemas.delete(key);
-    if (this.executeToolSchemas.size >= MAX_CACHED_TOOL_SCHEMAS) {
-      const oldestKey = this.executeToolSchemas.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.executeToolSchemas.delete(oldestKey);
-      }
-    }
     this.executeToolSchemas.set(key, { tool, expiresAt: Date.now() + ttlMs });
     return tool;
   }
@@ -1444,63 +1470,49 @@ export class Tools<
       modifiedParams = fileModifiedParams.arguments ?? {};
     }
 
-    // Apply beforeExecute modifier after file preprocessing so the hook sees
-    // the same arguments that will be sent to the Tool Router.
-    if (modifiers?.beforeExecute) {
-      modifiedParams = await modifiers.beforeExecute({
-        toolSlug,
-        toolkitSlug,
-        sessionId: body.sessionId,
-        params: modifiedParams,
-      });
-    }
+    // The modifiers run after file preprocessing so the hook sees the same
+    // arguments that will be sent to the Tool Router.
+    return executeWithSessionModifiers(
+      modifiers,
+      { toolSlug, toolkitSlug, sessionId: body.sessionId },
+      modifiedParams,
+      async params => {
+        const executePayload: SessionExecuteParams = {
+          tool_slug: toolSlug,
+          arguments: params,
+          // Provider-wrapped session tools are agentic calls, so they opt into
+          // direct tool offload when the backend session workbench allows it.
+          enable_auto_workbench_offload: true,
+        };
+        if (options?.experimental) {
+          executePayload.experimental = options.experimental;
+        }
 
-    const executePayload: SessionExecuteParams = {
-      tool_slug: toolSlug,
-      arguments: modifiedParams,
-      // Provider-wrapped session tools are agentic calls, so they opt into
-      // direct tool offload when the backend session workbench allows it.
-      enable_auto_workbench_offload: true,
-    };
-    if (options?.experimental) {
-      executePayload.experimental = options.experimental;
-    }
+        const response = await withCancellation(
+          () =>
+            this.client.toolRouter.session.execute(
+              body.sessionId,
+              executePayload,
+              withoutRetries(requestOptions)
+            ),
+          requestOptions?.signal
+        ).catch((error: unknown) => {
+          throw handleToolExecutionError(toolSlug, error as Error);
+        });
 
-    const response = await withCancellation(
-      () =>
-        this.client.toolRouter.session.execute(
-          body.sessionId,
-          executePayload,
-          withoutRetries(requestOptions)
-        ),
-      requestOptions?.signal
-    ).catch((error: unknown) => {
-      throw handleToolExecutionError(toolSlug, error as Error);
-    });
-
-    const { data, error, logId, resultType, instantCharge } = transformExecuteResponse(
-      response,
-      toolSlug
+        const { data, error, logId, resultType, instantCharge } = transformExecuteResponse(
+          response,
+          toolSlug
+        );
+        return {
+          data,
+          error,
+          successful: isExecutionSuccessful({ resultType }),
+          logId,
+          ...(instantCharge !== undefined && { instantCharge }),
+        };
+      }
     );
-    let result: ToolExecuteResponse = {
-      data,
-      error,
-      successful: isExecutionSuccessful({ resultType }),
-      logId,
-      ...(instantCharge !== undefined && { instantCharge }),
-    };
-
-    // Apply afterExecute modifier if provided
-    if (modifiers?.afterExecute) {
-      result = await modifiers.afterExecute({
-        toolSlug,
-        toolkitSlug,
-        sessionId: body.sessionId,
-        result,
-      });
-    }
-
-    return result;
   }
 
   /**

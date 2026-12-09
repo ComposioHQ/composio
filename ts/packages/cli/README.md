@@ -11,15 +11,24 @@ The CLI is built using:
 - [TypeScript](https://www.typescriptlang.org/)
 - [The Effect ecosystem](https://effect.website/docs)
 - [Bun](https://bun.sh/)
-- [Vitest](https://vitest.dev/)
 
-## Windows x64 (experimental)
+## Run the CLI tests
+
+From the repository root, run `pnpm exec turbo run test --filter=@composio/cli` to build dependencies and run the same checks as CI. Once dependencies are built, run `pnpm --filter @composio/cli run test:unit` for the test suite alone.
+
+To run one test file, use `bun test --isolate ./test/path.test.ts` from `ts/packages/cli`. Keep file isolation enabled because CLI tests mock modules and process state.
+
+<a id="windows-x64-experimental"></a>
+
+## Windows x64 and ARM64 (experimental)
 
 Run in PowerShell:
 
 ```powershell
 irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
 ```
+
+The installer selects the native x64 or ARM64 bundle, including from an emulated PowerShell session.
 
 See [INSTALL.md](../../../INSTALL.md#windows-x64-experimental) for options, requirements, and known limitations.
 
@@ -38,7 +47,7 @@ composio [--log-level All|Trace|Debug|Info|Warn|Error|Fatal|None]
 
 - `composio version` (also `composio --version` or `-v`): Display the current CLI version.
 - `composio whoami`: Show the currently logged-in user/account.
-- `composio login [--no-browser] [--no-wait] [--key text] [--user-api-key text] [--org text] [-y, --yes] [--no-skill-install]`: Log in to the Composio CLI session.
+- `composio login [--no-browser] [--no-wait] [--poll] [--timeout text] [--key text] [--user-api-key text] [--org text] [-y, --yes] [--no-skill-install]`: Log in to the Composio CLI session. `--no-wait` prints the login URL and confirmation code and exits; `composio login --poll` on the same machine completes that login, and `--timeout <seconds>` bounds its wait. `--key <id>` completes only the login this machine started and cached; for any other login, use `--poll` or start a new login. Every successful login names the account on stderr, even when stderr is not a terminal.
 - `composio logout`: Log out from the Composio CLI session.
 - `composio orgs list|switch`: Inspect and switch your default organization context.
 - `composio search <query...> [--toolkits text] [--limit integer] [--human]`: Find tools by use case across toolkits/apps.

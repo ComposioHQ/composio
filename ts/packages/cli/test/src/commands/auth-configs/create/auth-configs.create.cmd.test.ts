@@ -1,4 +1,5 @@
-import { assert, describe, expect, layer } from '@effect/vitest';
+import assert from 'node:assert/strict';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { isUsageFailure } from 'src/commands/errors';
 import type { AuthConfigCreateParams } from '@composio/client/resources/auth-configs';
 import { ConfigProvider, Effect } from 'effect';
@@ -127,11 +128,13 @@ describe('CLI: composio dev auth-configs create', () => {
             '{invalid json}',
           ]).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            option: '--custom-credentials',
-            message: expect.stringContaining('Invalid JSON in --custom-credentials'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              option: '--custom-credentials',
+              message: expect.stringContaining('Invalid JSON in --custom-credentials'),
+            })
+          );
           // The invocation prints the message on stderr, and nothing else.
           assert(isUsageFailure(failure));
           expect(yield* MockConsole.getLines()).toEqual([failure.message]);
@@ -206,7 +209,7 @@ describe('CLI: composio dev auth-configs create', () => {
             'read_products, write_products',
           ]);
 
-          expect(capturedCreateAuthConfig).toStrictEqual({
+          expect<unknown>(capturedCreateAuthConfig).toStrictEqual({
             toolkit: { slug: 'shopify' },
             auth_config: {
               type: 'use_custom_auth',

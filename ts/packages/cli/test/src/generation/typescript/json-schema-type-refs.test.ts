@@ -1,4 +1,5 @@
-import { describe, expect, it } from '@effect/vitest';
+import { test } from 'bun:test';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import {
   generateTypeFromJsonSchema,
@@ -37,7 +38,7 @@ describe('generateTypeFromJsonSchema with $ref', () => {
     );
   });
 
-  it.each(withRefs)(
+  test.each(withRefs)(
     '%s: openapi-typescript could not resolve its references',
     async (name, schema) => {
       const result = await printWithOpenApiTypeScript(
