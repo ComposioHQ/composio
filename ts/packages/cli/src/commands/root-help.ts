@@ -3,6 +3,7 @@ import { CliConfig, CliOutput, Command, GlobalFlag } from 'effect/cli';
 import type { CommandInputError, NotLoggedInError } from 'src/commands/errors';
 import type { CommandSurface } from 'src/commands/surface';
 import { beginAtCommandPath } from 'src/invocation/command-identity';
+import type { CommandStateError } from 'src/invocation/live';
 import type { ComposioUserContext } from 'src/services/user-context';
 import { withRegisteredSubcommands } from 'src/commands/registration';
 
@@ -63,7 +64,7 @@ export const buildHelpCommand = (commands: ReadonlyArray<Command.Command.Any>) =
     string,
     Record<never, never>,
     Record<never, never>,
-    CommandInputError | NotLoggedInError,
+    CommandInputError | NotLoggedInError | CommandStateError,
     RootHelpContext | ComposioUserContext | CommandSurface
   > =>
     Command.make(name, {}, () => showCommandHelp(path)).pipe(

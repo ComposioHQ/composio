@@ -45,6 +45,7 @@ import { CLI_EXPERIMENTAL_FEATURES } from 'src/constants';
 import { experimental, type CommandVisibility, tagged, visibleValues } from './feature-tags';
 import { withRegisteredSubcommands } from './registration';
 import { debugCmd } from './debug/debug.cmd';
+import { internalCmd } from './internal/internal.cmd';
 import { normalizeListenStreamFlag, normalizeRunScriptArgs } from './argv-compat';
 import { configureCliAnalyticsReleaseVersion } from 'src/analytics/events';
 import { CommandSurface } from './surface';
@@ -72,6 +73,8 @@ const NO_HOOKS = {
 
 const ROOT_COMMANDS = [
   tagged(debugCmd),
+  // Agent host hooks; the group turns off every invocation hook and lifecycle telemetry.
+  tagged(internalCmd),
   tagged(
     versionCmd.pipe(hooks({ backgroundUpdateCheck: input => !isExplicitVersionCheck(input) }))
   ),

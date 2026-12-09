@@ -4,12 +4,23 @@ import { spawn, spawnSync } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Schema } from 'effect';
 import { describe, expect, it } from 'bun:test';
+import { runHook } from 'test/__utils__/agent-hooks';
 import * as tempy from 'tempy';
 import { withHttpServer } from 'test/__utils__/http-server';
 
 // Cases that run in-process go through `cli()` (test/src/invocation/invocation.test.ts); these need
 // the real process: the bootstrap, the stored login a spawned CLI reads, real HTTP, and signals.
 describe('CLI bootstrap', () => {
+  it('a bare login-required group reports login or prints help', () =>
+    tempy.temporaryDirectoryTask(home => {
+      const loggedOut = runHook(home, ['connections']);
+      expect(loggedOut.status).toBe(1);
+      expect(loggedOut.stderr).toContain('Please run `composio login`');
+      const loggedIn = runHook(home, ['connections'], '', { COMPOSIO_USER_API_KEY: 'uak_test' });
+      expect(loggedIn.status).toBe(0);
+      expect(loggedIn.stdout + loggedIn.stderr).toContain('composio connections <subcommand>');
+    }));
+
   it('normalizes telemetry debug before dispatching a background worker', () => {
     const configDirectory = tempy.temporaryDirectory();
     const encodedPayload = Buffer.from(

@@ -26,7 +26,7 @@ export type AgentSession = {
   readonly compactionCount?: number;
 };
 
-/** The pair a plugin hook exported, when it names a known host and carries a session ID. */
+/** The pair a hook exported, when it names a known host and carries a session ID. */
 const exportedSession = (env: AgentSessionEnvironment): Option.Option<HostSession> =>
   Option.all({
     host: Option.fromUndefinedOr(AGENT_HOSTS.find(host => host === env.hookHost)),
@@ -87,9 +87,10 @@ const deriveInAgentSessionNamespace = uuidv5.namespace(AGENT_SESSION_NAMESPACE);
 export const deriveAgentSessionId = ({ host, hostSessionId }: HostSession): string =>
   deriveInAgentSessionNamespace(`${host}:${hostSessionId}`);
 
-const AGENT_COMPACTIONS_DIR = 'agent-compactions';
-// A host session ID that is safe as a file name: no path separator, and never `.` or `..`.
-const FILE_SAFE_SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
+/** The directory under `~/.composio` that holds one compaction file per chat, per host. */
+export const AGENT_COMPACTIONS_DIR = 'agent-compactions';
+/** A host session ID that is safe as a file name: no path separator, and never `.` or `..`. */
+export const FILE_SAFE_SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_COMPACTION_FILE_SIZE = 64 * 1024;
 
 /**

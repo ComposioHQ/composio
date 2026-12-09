@@ -10,7 +10,7 @@
  * leaves with its own cause, so a caller can still match its typed error; `forRunner` turns it
  * into what the runner needs to print nothing more and exit with the right code.
  */
-import { Cause, Effect, Exit, Option, Ref, Runtime, type Layer } from 'effect';
+import { Cause, Context, Effect, Exit, Layer, Option, Ref, Runtime } from 'effect';
 import { CliError } from 'effect/cli';
 import { captureErrors, prettyPrintFromCapturedErrors } from 'effect-errors/index';
 import {
@@ -19,6 +19,7 @@ import {
 } from 'src/analytics/events';
 import type { CliCommandTelemetryContext } from 'src/analytics/types';
 import { runWithConfig } from 'src/commands';
+import { SelectedCommandState } from 'src/commands/registration';
 import * as constants from 'src/constants';
 import { isExpectedFailure } from 'src/effects/expected-failure';
 import { isUnauthorized, unauthorizedHint } from 'src/effects/rejected-user-api-key';
@@ -37,14 +38,14 @@ import {
 } from 'src/invocation/command-identity';
 import { BackendMismatchWarning } from 'src/services/backend-mismatch-warning';
 import { CommandLifecycleTelemetry } from 'src/services/command-lifecycle-telemetry';
-import type { ComposioToolkitsRepository } from 'src/services/composio-clients';
+import { ComposioToolkitsRepository } from 'src/services/composio-clients';
 import { mapOnlyComposioOverrideError } from 'src/services/composio-error-overrides';
 import type { InvocationHookShape } from 'src/services/invocation-hook';
 import { PluginHint } from 'src/services/plugin-hint';
 import { cliInvocationContext } from 'src/services/runtime-cli-context';
 import type { ShutdownSignal } from 'src/services/shutdown-signal';
 import { TerminalUI } from 'src/services/terminal-ui';
-import type { ToolkitSlugCatalog } from 'src/services/toolkit-slug-catalog';
+import { ToolkitSlugCatalog } from 'src/services/toolkit-slug-catalog';
 import { BackgroundUpdateCheck, UpdateNotice } from 'src/services/update-check';
 import { escapeTerminalLines, escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { extractMessage } from 'src/utils/api-error-extraction';
@@ -83,7 +84,6 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
     configureCliAnalyticsReleaseVersion(version);
     const invocationContext = yield* cliInvocationContext;
     const telemetry = yield* CommandLifecycleTelemetry;
-    const toolkitLookup = yield* Effect.context<ComposioToolkitsRepository | ToolkitSlugCatalog>();
     const startedAt = Date.now();
 
     const contextFor = (identity: CommandIdentity, input: Option.Option<unknown>) =>
@@ -100,19 +100,31 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
         if (context.family !== 'execute' || context.argument === undefined) {
           return context;
         }
+        const services = yield* Effect.context<never>();
+        const toolkitLookup = Option.all([
+          Context.getOption(services, ComposioToolkitsRepository),
+          Context.getOption(services, ToolkitSlugCatalog),
+        ] as const);
+        if (Option.isNone(toolkitLookup)) return context;
+        const [repository, catalog] = toolkitLookup.value;
         const toolkitSlug = yield* toolkitFromToolSlug(context.argument).pipe(
-          Effect.provideContext(toolkitLookup)
+          Effect.provideService(ComposioToolkitsRepository, repository),
+          Effect.provideService(ToolkitSlugCatalog, catalog)
         );
         return { ...context, toolkitSlug };
       });
 
     const runHooks = yield* invocationHooks;
-    const started = yield* Ref.make(Option.none<CliCommandTelemetryContext>());
+    // None is unstarted. Some(None) means a quiet command already began.
+    const started = yield* Ref.make(Option.none<Option.Option<CliCommandTelemetryContext>>());
     const entered = yield* Ref.make(ROOT_IDENTITY);
     const start = (identity: CommandIdentity, input: Option.Option<unknown>) =>
-      contextFor(identity, input).pipe(
+      (identity.meta.lifecycleTelemetry
+        ? Effect.asSome(contextFor(identity, input))
+        : Effect.succeedNone
+      ).pipe(
         Effect.tap(context => Ref.set(started, Option.some(context))),
-        Effect.tap(context => telemetry.invoked(context))
+        Effect.tap(Option.match({ onNone: () => Effect.void, onSome: telemetry.invoked }))
       );
     const invocation: CommandInvocationShape = {
       // Only the first command to begin counts: the bare group whose help ended in `ShowHelp`.
@@ -131,9 +143,9 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
           })
         ),
       enter: identity => Ref.set(entered, identity),
-      runId: Effect.map(
-        Ref.get(started),
-        Option.flatMap(context => Option.fromNullishOr(context.runId))
+      runId: Ref.get(started).pipe(
+        Effect.map(Option.flatten),
+        Effect.map(Option.flatMap(value => Option.fromNullishOr(value.runId)))
       ),
     };
     // The command the outcome is reported for: the one that began, else the deepest registration
@@ -144,6 +156,8 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
         onNone: () => Effect.flatMap(Ref.get(entered), identity => start(identity, Option.none())),
       })
     );
+    const report = (track: (context: CliCommandTelemetryContext) => Effect.Effect<void>) =>
+      Effect.flatMap(outcomeContext, Option.match({ onNone: () => Effect.void, onSome: track }));
 
     return yield* runWithArgs(argv).pipe(
       Effect.provideService(CommandInvocation, invocation),
@@ -151,10 +165,8 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
       Effect.mapError(error =>
         CliError.isCliError(error) ? error : mapOnlyComposioOverrideError({ error })
       ),
-      Effect.tap(() => Effect.flatMap(outcomeContext, context => telemetry.succeeded(context))),
-      Effect.tapCause(cause =>
-        Effect.flatMap(outcomeContext, context => telemetry.failed(context, cause))
-      )
+      Effect.tap(() => report(telemetry.succeeded)),
+      Effect.tapCause(cause => report(context => telemetry.failed(context, cause)))
     );
   });
 
@@ -165,7 +177,16 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
  */
 const invocationHooks = Effect.gen(function* () {
   const hooks: Readonly<Record<InvocationHookName, InvocationHookShape>> = {
-    backendMismatch: yield* BackendMismatchWarning,
+    backendMismatch: {
+      run: invocation =>
+        Effect.flatMap(
+          Effect.serviceOption(BackendMismatchWarning),
+          Option.match({
+            onNone: () => Effect.void,
+            onSome: warning => warning.run(invocation),
+          })
+        ),
+    },
     updateNotice: yield* UpdateNotice,
     pluginHint: yield* PluginHint,
     backgroundUpdateCheck: yield* BackgroundUpdateCheck,
@@ -266,14 +287,25 @@ export const reportInvocationFailure = (cause: Cause.Cause<unknown>) =>
 export const runInvocation = (
   argv: ReadonlyArray<string>
 ): Effect.Effect<void, unknown, InvocationServices> =>
-  runWithTelemetry(argv).pipe(
+  Effect.gen(function* () {
+    const stateLayer = yield* SelectedCommandState;
+    const stateContext = yield* Ref.make(Context.empty());
+    const trackedState = Layer.tap(stateLayer, context => Ref.set(stateContext, context));
+    return yield* runWithTelemetry(argv).pipe(
+      Effect.provideService(SelectedCommandState, trackedState),
+      Effect.catchCause(cause =>
+        Effect.flatMap(Ref.get(stateContext), context =>
+          reportInvocationFailure(cause).pipe(Effect.provideContext(context))
+        )
+      )
+    );
+  }).pipe(
     Effect.withSpan('composio-cli', {
       attributes: {
         name: constants.APP_NAME,
         filename: 'src/bin.ts',
       },
-    }),
-    Effect.catchCause(reportInvocationFailure)
+    })
   );
 
 /**

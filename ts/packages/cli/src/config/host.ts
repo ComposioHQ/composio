@@ -59,6 +59,10 @@ export const HOST_CONFIG = {
     codexThreadId: optionalString('CODEX_THREAD_ID'),
   }),
 
+  // The file Claude Code sources before each Bash tool command. A SessionStart hook appends
+  // `export` lines to it so the chat's commands inherit them; unset outside such a hook.
+  CLAUDE_ENV_FILE: optionalString('CLAUDE_ENV_FILE'),
+
   // Which agent, if any, drives this process: any `CODEX*` / `CLAUDE*` variable counts
   MASTER_SIGNALS: agentPrefixSignals.pipe(Config.map(({ codex, claude }) => ({ codex, claude }))),
 

@@ -1,12 +1,18 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Context, Effect, Exit, Layer, Option, Schema } from 'effect';
+import { Context, Effect, Exit, Layer, Option } from 'effect';
 import { APP_CONFIG } from 'src/config';
 import { captureServices } from 'src/effects/capture-services';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { commandPathOf } from 'src/invocation/command-identity';
+import { hasRegisteredAgentHooks } from './agent-hook-registration';
 import { AGENT_HOST_LABELS, COMPOSIO_AGENT_PLUGIN_ID, type AgentHost } from './agent-host';
 import { detectPluginHost, hostConfigDirectory, rawHostEnvironment } from './agent-host-env';
+import {
+  decodeClaudeInstalledPlugins,
+  decodeCodexPluginEntry,
+  readPluginConfigIfPresent,
+} from './agent-hook-legacy-plugin';
 import {
   CommandLifecycleTelemetry,
   type CommandLifecycleTelemetryShape,
@@ -25,12 +31,6 @@ import { TerminalUI } from './terminal-ui';
  */
 
 const HINT_INTERVAL_MS = 24 * 60 * 60 * 1000;
-
-const InstalledPluginsSchema = Schema.fromJsonString(
-  Schema.Struct({
-    plugins: Schema.Record(Schema.String, Schema.Array(Schema.Unknown)),
-  })
-);
 
 export interface PluginHintConfig {
   readonly stateDirectory: string;
@@ -84,23 +84,23 @@ export function createPluginHint(config: PluginHintConfig) {
       yield* fs.remove(path.join(config.stateDirectory, `${host}.stamp`), { force: true });
     }).pipe(Effect.ignore);
 
-  // "Confidently absent" only: a missing state file means the plugin was never
-  // installed, while an unreadable or unrecognized one suppresses the hint.
+  // Unreadable or unrecognized plugin state suppresses the acquisition hint.
   const claudePluginAbsent = Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    if (!(yield* fs.exists(config.claudeInstalledPluginsFile))) return true;
-    const raw = yield* fs.readFileString(config.claudeInstalledPluginsFile);
-    const decoded = yield* Effect.option(Schema.decodeUnknownEffect(InstalledPluginsSchema)(raw));
+    const raw = yield* readPluginConfigIfPresent(config.claudeInstalledPluginsFile);
+    if (Option.isNone(raw)) return true;
+    const decoded = decodeClaudeInstalledPlugins(raw.value);
     if (Option.isNone(decoded)) return false;
-    const installs = decoded.value.plugins[COMPOSIO_AGENT_PLUGIN_ID];
-    return installs === undefined || installs.length === 0;
+    const { plugins } = decoded.value;
+    return (
+      !Object.values(plugins).includes(null) &&
+      (plugins[COMPOSIO_AGENT_PLUGIN_ID]?.length ?? 0) === 0
+    );
   });
 
   const codexPluginAbsent = Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    if (!(yield* fs.exists(config.codexConfigFile))) return true;
-    const raw = yield* fs.readFileString(config.codexConfigFile);
-    return !raw.includes(`[plugins."${COMPOSIO_AGENT_PLUGIN_ID}"]`);
+    const raw = yield* readPluginConfigIfPresent(config.codexConfigFile);
+    if (Option.isNone(raw)) return true;
+    return Option.exists(decodeCodexPluginEntry(raw.value), plugin => plugin === undefined);
   });
 
   const pluginAbsentByHost: Readonly<
@@ -120,6 +120,7 @@ export function createPluginHint(config: PluginHintConfig) {
         return;
       }
       if (!(yield* pluginAbsentByHost[host])) return;
+      if (yield* hasRegisteredAgentHooks(host)) return;
       if (!(yield* claimHint(host))) return;
       // The stamp must not outlive a failed delivery: if printing the hint
       // does not succeed, release the claim so the next invocation can

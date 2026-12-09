@@ -11,6 +11,7 @@ import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { withoutClientNotices } from 'src/effects/without-client-notices';
 import { ComposioCliConfig } from 'src/cli-config';
+import { SelectedCommandState } from 'src/commands/registration';
 import {
   ComposioClientSingleton,
   ComposioSessionRepository,
@@ -20,7 +21,7 @@ import { ComposioToolkitsRepositoryCached } from 'src/services/composio-clients-
 import { NodeOs } from 'src/services/node-os';
 import { NodeProcess } from 'src/services/node-process';
 import { JsPackageManagerDetector } from 'src/services/js-package-manager-detector';
-import { ComposioCliUserConfigLive } from 'src/services/cli-user-config';
+import { CliUserConfigForParsing, ComposioCliUserConfigLive } from 'src/services/cli-user-config';
 import { ComposioUserContextLive as _ComposioUserContextLive } from 'src/services/user-context';
 import { UpgradeBinary } from 'src/services/upgrade-binary';
 import { TerminalUILive } from 'src/services/terminal-ui';
@@ -144,11 +145,7 @@ export const PluginHintLive = Layer.provide(
   )
 ) satisfies RequiredLayer;
 
-export const InvocationLive = Layer.mergeAll(
-  CliConfigLive.pipe(Layer.provide(LogLevelFromConfigLive)),
-  NodeOs.Default,
-  NodeProcess.Default,
-  UpgradeBinaryLive,
+const commandStateLive = Layer.mergeAll(
   ComposioCliUserConfigLayer,
   ComposioUserContextLive,
   ComposioSessionRepositoryLive,
@@ -156,11 +153,26 @@ export const InvocationLive = Layer.mergeAll(
   ComposioToolkitsRepositoryCachedLive,
   ToolkitSlugCatalogLive,
   ToolsExecutorLive,
+  TriggersRealtimeLive,
+  BackendMismatchWarningLive
+) satisfies RequiredLayer;
+
+export type CommandStateError = Layer.Error<typeof commandStateLive>;
+
+export const InvocationLive = Layer.mergeAll(
+  CliConfigLive.pipe(Layer.provide(LogLevelFromConfigLive)),
+  NodeOs.Default,
+  NodeProcess.Default,
+  UpgradeBinaryLive,
+  Layer.provide(
+    CliUserConfigForParsing,
+    Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOs.Default)
+  ),
+  Layer.succeed(SelectedCommandState, commandStateLive),
   JsPackageManagerDetector.Default,
   ProjectEnvironmentDetector.Default,
   CommandRunner.Default,
   SetupSkillInstallerLive,
-  TriggersRealtimeLive,
   ProjectContextLive,
   PendingLoginSessionLive,
   BunServices.layer,
@@ -171,7 +183,6 @@ export const InvocationLive = Layer.mergeAll(
   FetchHttpClient.layer,
   StdinLive,
   TerminalUILive,
-  BackendMismatchWarningLive,
   UpdateNoticeLive,
   BackgroundUpdateCheck.Default,
   PluginHintLive,
