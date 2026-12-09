@@ -523,7 +523,11 @@ jobs:
   # A failed or slow check, or any commit other than the bot's, leaves the PR for review.
   docs-merge:
     needs: docs
-    if: needs.docs.outputs.pr != '' && vars.SDK_DOCS_APPROVER_CLIENT_ID != ''
+    # The docs job runs after a partial or single-language publication, so this job must not
+    # inherit the implicit success() over the skipped or failed publish jobs.
+    if: >-
+      !cancelled() && needs.docs.result == 'success' && needs.docs.outputs.pr != '' &&
+      vars.SDK_DOCS_APPROVER_CLIENT_ID != ''
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: sdk-docs-approval
@@ -557,31 +561,57 @@ jobs:
             fi
           }
           same_head
-          # Only the files the docs job writes may change.
-          unexpected=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" --jq '.[].filename' \
-            | grep -Ev '^docs/(package\.json|bun\.lock|sdk-reference-snapshots/)' || true)
+          # Only the files the docs job writes may change. A rename counts its old path too.
+          files=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" \
+            --jq '.[] | .filename, (.previous_filename // empty)')
+          if [[ -z "$files" ]]; then
+            echo "::error::GitHub listed no changed files for PR #$PR"
+            exit 1
+          fi
+          unexpected=$(grep -Ev '^docs/(package\.json|bun\.lock|sdk-reference-snapshots/.+)$' <<< "$files" || true)
           if [[ -n "$unexpected" ]]; then
             echo "::error::PR #$PR changes files the docs job does not write:"
             echo "$unexpected"
             exit 1
           fi
-          # Checks register shortly after the push; wait for them to appear, then to finish.
+          # Checks register some time after the push, and gh only waits for checks it can see.
+          # Wait until a finished, all-green round lists the same checks as the round before.
           sleep 90
-          gh pr checks "$PR" --watch --interval 30 --fail-fast
+          previous=""
+          for round in 1 2 3 4 5 6 7 8 9 10; do
+            gh pr checks "$PR" --watch --interval 30 --fail-fast
+            current=$(gh pr checks "$PR" --json workflow,name --jq 'map(.workflow + " / " + .name) | sort | join("\n")')
+            if [[ "$current" == "$previous" ]]; then
+              break
+            fi
+            if [[ "$round" == 10 ]]; then
+              echo "::error::The checks on PR #$PR kept changing; leaving it for review"
+              exit 1
+            fi
+            previous=$current
+            sleep 60
+          done
           same_head
-          GH_TOKEN="$APPROVER_TOKEN" gh api --method POST "repos/$GH_REPO/pulls/$PR/reviews" \
+          review=$(GH_TOKEN="$APPROVER_TOKEN" gh api --method POST "repos/$GH_REPO/pulls/$PR/reviews" \
             -f commit_id="$HEAD_SHA" -f event=APPROVE \
-            -f body="Every check passed on $HEAD_SHA, which only updates the docs pins and SDK reference snapshots."
-          if ! gh pr merge "$PR" --squash --match-head-commit "$HEAD_SHA"; then
-            # Don't leave an approval behind for commits nobody checked.
-            review=$(GH_TOKEN="$APPROVER_TOKEN" gh api "repos/$GH_REPO/pulls/$PR/reviews" \
-              --jq "[.[] | select(.state == \"APPROVED\" and .commit_id == \"$HEAD_SHA\")] | last | .id")
-            GH_TOKEN="$APPROVER_TOKEN" gh api --method PUT \
-              "repos/$GH_REPO/pulls/$PR/reviews/$review/dismissals" \
-              -f message="The merge failed; review PR #$PR by hand." -f event=DISMISS
-            echo "::error::Could not merge PR #$PR; dismissed the automatic approval"
-            exit 1
+            -f body="Every check passed on $HEAD_SHA, which only updates the docs pins and SDK reference snapshots." \
+            --jq .id)
+          # GitHub can take a few seconds to count a new approval toward the ruleset.
+          for _ in 1 2 3 4 5; do
+            if gh pr merge "$PR" --squash --match-head-commit "$HEAD_SHA"; then
+              exit 0
+            fi
+            sleep 20
+          done
+          # Don't leave this approval behind for commits nobody checked. The bot has write
+          # access, which dismissing a review on a protected branch needs; the approver does not.
+          if ! gh api --method PUT "repos/$GH_REPO/pulls/$PR/reviews/$review/dismissals" \
+            -f message="The automatic merge failed; review PR #$PR by hand." -f event=DISMISS; then
+            gh pr close "$PR" \
+              --comment "Closed because the automatic merge failed and its approval could not be dismissed. Reopen it and review it by hand."
           fi
+          echo "::error::Could not merge PR #$PR; withdrew the automatic approval"
+          exit 1
 
   publish-status:
     needs: [candidates, publish-npm, publish-pypi, github-releases, docs]
