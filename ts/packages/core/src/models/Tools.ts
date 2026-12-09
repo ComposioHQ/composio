@@ -1181,7 +1181,7 @@ export class Tools<
         },
         modifiers,
         toolBySlug.get(toolSlug.toUpperCase()),
-        callOptions?.onInputRequired ? { onInputRequired: callOptions.onInputRequired } : undefined
+        callOptions?.onInputRequired ? callOptions : undefined
       );
     };
     return executeToolFn;

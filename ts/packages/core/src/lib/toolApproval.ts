@@ -7,6 +7,7 @@
  */
 import type { ToolRouterInputRequest } from '../errors/ToolRouterErrors';
 import type { ToolRouterInputResponse } from '../types/toolRouter.types';
+import { isPlainObject } from '../utils/modifiers/FileToolModifier.utils.neutral';
 
 const MULTI_EXECUTE_TOOL_SLUG = 'COMPOSIO_MULTI_EXECUTE_TOOL';
 const LOCAL_TOOL_PREFIX = 'LOCAL_';
@@ -45,9 +46,6 @@ export type ToolApprovalPolicy = readonly string[] | ((target: ToolCallTarget) =
 /** A person's answer to an approval prompt. @experimental */
 export type ToolApprovalDecision = 'approve' | 'deny';
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 const classify = (slug: string, args: Record<string, unknown>): ToolCallTarget =>
   OPAQUE_TOOL_SLUGS.has(slug)
     ? { kind: 'opaque', slug, arguments: args }
@@ -72,10 +70,13 @@ export function toolCallTargets(
     return [{ kind: 'malformed', slug, reason: '`tools` is not an array' }];
   }
   return items.map((item, index): ToolCallTarget => {
-    if (!isRecord(item) || typeof item.tool_slug !== 'string') {
+    if (!isPlainObject(item) || typeof item.tool_slug !== 'string') {
       return { kind: 'malformed', slug, reason: `\`tools[${index}]\` has no tool_slug` };
     }
-    return classify(item.tool_slug.toUpperCase(), isRecord(item.arguments) ? item.arguments : {});
+    return classify(
+      item.tool_slug.toUpperCase(),
+      isPlainObject(item.arguments) ? item.arguments : {}
+    );
   });
 }
 
@@ -116,12 +117,12 @@ export function targetsRequiringApproval(
 
 const decisionChoices = (request: ToolRouterInputRequest): string[] => {
   const schema = request.requestedSchema;
-  if (!isRecord(schema) || !isRecord(schema.properties)) return [];
+  if (!isPlainObject(schema) || !isPlainObject(schema.properties)) return [];
   const decision = schema.properties.decision;
-  if (!isRecord(decision)) return [];
+  if (!isPlainObject(decision)) return [];
   if (Array.isArray(decision.oneOf)) {
     return decision.oneOf.flatMap(choice =>
-      isRecord(choice) && typeof choice.const === 'string' ? [choice.const] : []
+      isPlainObject(choice) && typeof choice.const === 'string' ? [choice.const] : []
     );
   }
   return Array.isArray(decision.enum)
