@@ -49,8 +49,8 @@ For multi-turn use, store `session.sessionId` and reuse it with `composio.use(se
 ## How tools are wrapped
 
 - Each Composio tool becomes a TanStack AI server tool named after the tool slug.
-- Its `inputSchema` is the tool's input schema as plain JSON Schema, including `$defs` and their `$ref` pointers. Enums, defaults, nested objects, and free-form objects reach the model adapter unchanged. Objects with named properties are closed unless the schema allows other keys.
-- The provider validates the model's arguments against that schema. Invalid arguments fail the call before anything reaches Composio.
+- Its `inputSchema` is a Standard JSON Schema that carries the tool's JSON Schema, including `$defs` and their `$ref` pointers. Enums, defaults, nested objects, and free-form objects reach the model adapter unchanged. Objects with named properties are closed unless the schema allows other keys.
+- The provider validates the model's arguments against that schema, in place of the check `chat()` runs on plain JSON Schema tools. That check can reject valid arguments, such as a string that matches a pattern with an inline flag like `(?i)`, or rewrite them, for example `"5"` to `5`. Invalid arguments fail the call before anything reaches Composio.
 - Valid arguments run through Composio for the user or session that produced the tools. The Composio response becomes the tool result the model sees, and a failed call returns to the model as data instead of throwing.
 - Every tool is marked `replay: 'never'`, because a Composio call can change an external system. A host that recovers a run cut short by a crash doesn't run the call a second time.
 

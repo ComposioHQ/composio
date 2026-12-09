@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ExecuteToolFn, Tool } from '@composio/core';
+import { convertSchemaToJsonSchema } from '@tanstack/ai';
 import { TanStackAIProvider, type TanStackAITool } from '../src';
 
 const tool: Tool = {
@@ -24,9 +25,16 @@ function wrap(inputParameters: Tool['inputParameters'], execute: ExecuteToolFn =
   return new TanStackAIProvider().wrapTool({ ...tool, inputParameters }, execute);
 }
 
+/** The JSON Schema the model adapter receives for the tool. */
+const declared = (wrapped: TanStackAITool) => convertSchemaToJsonSchema(wrapped.inputSchema);
+
 function call(wrapped: TanStackAITool, args: unknown) {
   if (!wrapped.execute) throw new Error(`${wrapped.name} has no execute function`);
-  return wrapped.execute(args, { toolCallId: 'call_1', emitCustomEvent: () => {} });
+  // The model can send anything, so the tests pass arguments of any shape.
+  return wrapped.execute(args as Record<string, unknown>, {
+    toolCallId: 'call_1',
+    emitCustomEvent: () => {},
+  });
 }
 
 describe('TanStackAIProvider', () => {
@@ -70,7 +78,7 @@ describe('TanStackAIProvider', () => {
         required: ['owner', 'owner'],
       });
 
-      expect(wrapped.inputSchema).toEqual({
+      expect(declared(wrapped)).toEqual({
         type: 'object',
         properties: {
           owner: { type: 'string', description: 'Repository owner' },
@@ -102,7 +110,7 @@ describe('TanStackAIProvider', () => {
         },
       });
 
-      expect(wrapped.inputSchema).toEqual({
+      expect(declared(wrapped)).toEqual({
         type: 'object',
         properties: { address: { $ref: '#/$defs/Address' } },
         required: ['address'],
@@ -119,7 +127,7 @@ describe('TanStackAIProvider', () => {
     });
 
     it('declares an empty object for a tool without input parameters', () => {
-      expect(wrap(undefined).inputSchema).toEqual({ type: 'object', properties: {}, required: [] });
+      expect(declared(wrap(undefined))).toEqual({ type: 'object', properties: {}, required: [] });
     });
   });
 

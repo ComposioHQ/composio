@@ -20,6 +20,8 @@ import {
   toolDefinition,
   type JSONSchema,
   type ServerTool,
+  type StandardJSONSchemaV1,
+  type StandardSchemaV1,
   type ToolExecutionContext,
 } from '@tanstack/ai';
 import {
@@ -32,8 +34,15 @@ import {
 } from './approval';
 import { COMPOSIO_APPROVAL_REASON } from './wire';
 
+/**
+ * A Composio tool's input schema in the form TanStack AI reads: a Standard
+ * JSON Schema whose `jsonSchema.input()` returns the tool's JSON Schema.
+ */
+export type ComposioToolInputSchema = StandardJSONSchemaV1<Record<string, unknown>> &
+  StandardSchemaV1<Record<string, unknown>>;
+
 /** A Composio tool wrapped as a TanStack AI server tool. */
-export type TanStackAITool = ServerTool<JSONSchema, undefined>;
+export type TanStackAITool = ServerTool<ComposioToolInputSchema, undefined>;
 
 /** The tools a `TanStackAIProvider` returns, ready for `chat({ tools })`. */
 export type TanStackAIToolCollection = TanStackAITool[];
@@ -288,8 +297,27 @@ export class TanStackAIProvider extends BaseAgenticProvider<
     return toolDefinition({
       name: tool.slug,
       description: tool.description ?? '',
-      inputSchema: deduplicateJsonSchemaRequiredArrays(source) as JSONSchema,
+      inputSchema: toolInputSchema(deduplicateJsonSchemaRequiredArrays(source) as JSONSchema),
       replay: 'never',
     }).server(handleCall);
   }
+}
+/**
+ * Declares the JSON Schema to the model adapter, and leaves the argument check
+ * to the provider. Given a plain JSON Schema, chat() checks the arguments with
+ * its own validator first. That validator rejects valid arguments for some
+ * schemas Composio tools use, such as patterns with inline flags like `(?i)`,
+ * and rewrites others, such as "5" to 5, so the call would run with arguments
+ * the model never sent. The provider checks them against the tool's schema
+ * before the call runs.
+ */
+function toolInputSchema(jsonSchema: JSONSchema): ComposioToolInputSchema {
+  return {
+    '~standard': {
+      version: 1,
+      vendor: 'composio',
+      validate: value => ({ value: value as Record<string, unknown> }),
+      jsonSchema: { input: () => jsonSchema, output: () => jsonSchema },
+    },
+  };
 }

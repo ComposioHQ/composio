@@ -84,8 +84,8 @@ In a real app:
 ## How tool calls run
 
 - Each tool is named after its tool slug, such as `GITHUB_STAR_A_REPOSITORY_FOR_THE_AUTHENTICATED_USER`.
-- The tool's input schema reaches the model adapter as plain JSON Schema, including `$defs` and `$ref` pointers.
-- The provider validates the model's arguments against that schema. Invalid arguments fail the call before anything reaches Composio.
+- The tool's input schema reaches the model adapter as JSON Schema, including `$defs` and `$ref` pointers.
+- The provider validates the model's arguments against that schema, in place of the check `chat()` runs on plain JSON Schema tools. That check can reject valid arguments or rewrite them, for example `"5"` to `5`. Invalid arguments fail the call before anything reaches Composio.
 - Valid arguments run through Composio for the user or session that produced the tools. The Composio response becomes the tool result the model sees, and a failed call returns to the model as data instead of throwing.
 - Every tool is marked `replay: 'never'`. A host that recovers a run cut short by a crash doesn't run a Composio call a second time.
 

@@ -10,6 +10,7 @@
  */
 export {
   TanStackAIProvider,
+  type ComposioToolInputSchema,
   type TanStackAIProviderOptions,
   type TanStackAITool,
   type TanStackAIToolCollection,
