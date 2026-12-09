@@ -43,10 +43,12 @@ import {
   invalidTimeoutMessage,
   KEY_AND_USER_API_KEY_MESSAGE,
   KEY_NOT_PENDING_MESSAGE,
+  LOGGING_IN_AGAIN_MESSAGE,
   ORG_WITHOUT_USER_API_KEY_MESSAGE,
   OUTDATED_PENDING_LOGIN_MESSAGE,
   POLL_WITH_OTHER_FLAGS_MESSAGE,
   SESSION_NOT_LINKED_MESSAGE,
+  STORED_KEY_REJECTED_MESSAGE,
   TIMEOUT_WITHOUT_POLL_MESSAGE,
   USER_API_KEY_WITH_SESSION_FLAGS_MESSAGE,
 } from 'src/commands/login/login.format';
@@ -206,15 +208,16 @@ const whileAnotherTerminalCaches = <A, E, R>(self: Effect.Effect<A, E, R>) =>
     );
   });
 
-/** A `get-session` failure with `status`, as the Effect client reports it. */
+/** A failure of the request to `path` with `status`, as the Effect client reports it. */
 const sessionFailure = (
   status: 401 | 409 | 410,
-  envelope: { readonly slug: string; readonly code: number; readonly message: string }
+  envelope: { readonly slug: string; readonly code: number; readonly message: string },
+  path = 'cli/get-session'
 ) => {
   const fields = {
     message: `${status} ${envelope.message}`,
     method: 'GET',
-    url: 'https://mock.invalid/api/v3.1/cli/get-session',
+    url: `https://mock.invalid/api/v3.1/${path}`,
     status,
     requestId: undefined,
     details: { ...envelope, status },
@@ -226,6 +229,13 @@ const sessionFailure = (
       ? new ConflictError(fields)
       : new APIError(fields);
 };
+
+/** The backend's answer to a user API key it no longer knows. */
+const REVOKED_USER_API_KEY = sessionFailure(
+  401,
+  { slug: 'UserApiKey_Unauthorized', code: 2113, message: 'Invalid or revoked user API key' },
+  'auth/session/info'
+);
 
 /** Runs `self` while moving the test clock a poll interval at a time, until it settles. */
 const whilePolling = <A, E, R>(self: Effect.Effect<A, E, R>) =>
@@ -253,6 +263,8 @@ interface LoginFixture {
   readonly interactive?: boolean;
   /** The account lookup after the key arrives fails. */
   readonly sessionInfoFails?: boolean;
+  /** A user API key the backend no longer accepts (revoked or rotated). */
+  readonly rejectedKey?: string;
 }
 
 // A resource the account mocks do not shadow reaches this transport and dies with its URL.
@@ -295,7 +307,15 @@ const loginHandlerTest = (fixture: LoginFixture = {}) => {
             ? () => {
                 throw new Error('session info unavailable');
               }
-            : sessionInfoFor,
+            : requestScope => {
+                if (
+                  fixture.rejectedKey !== undefined &&
+                  requestScope.userApiKey === fixture.rejectedKey
+                ) {
+                  throw REVOKED_USER_API_KEY;
+                }
+                return sessionInfoFor(requestScope);
+              },
           organizations: ORGANIZATIONS,
         },
         scope
@@ -1130,6 +1150,94 @@ describe('handleBrowserLogin', () => {
       expect(outputs).toEqual([]);
     }).pipe(Effect.provide(layer));
   });
+
+  it.effect(
+    '[Given] a stored login whose key the backend revoked [Then] says so and starts a new login session',
+    () => {
+      const { layer, createdSessions, outputs } = loginHandlerTest({
+        apiKey: Option.some('uak_revoked'),
+        orgId: Option.some('org_existing'),
+        rejectedKey: 'uak_revoked',
+      });
+      return Effect.gen(function* () {
+        yield* handleBrowserLogin(params());
+
+        const lines = yield* stderr;
+        expect(lines).toContain(LOGGING_IN_AGAIN_MESSAGE);
+        expect(lines).not.toContain(ALREADY_LOGGED_IN_MESSAGE);
+        expect(createdSessions).toEqual(['user']);
+        expect(outputs).toHaveLength(1);
+        expect(outputs[0]).toContain('https://platform.mock.invalid/?cliKey=session-new');
+      }).pipe(Effect.provide(layer));
+    }
+  );
+
+  it.effect(
+    '[Given] a stored login and an unreachable backend [Then] keeps the login and starts no session',
+    () => {
+      const { layer, createdSessions, outputs } = loginHandlerTest({
+        apiKey: Option.some('uak_existing'),
+        orgId: Option.some('org_existing'),
+        sessionInfoFails: true,
+      });
+      return Effect.gen(function* () {
+        yield* handleBrowserLogin(params());
+
+        expect(yield* stderr).toContain(ALREADY_LOGGED_IN_MESSAGE);
+        expect(createdSessions).toEqual([]);
+        expect(outputs).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    }
+  );
+
+  it.effect(
+    '[Given] a revoked key from COMPOSIO_USER_API_KEY [Then] fails with how to replace it and starts no session',
+    () => {
+      const { layer, createdSessions } = loginHandlerTest({
+        apiKey: Option.some('uak_revoked'),
+        orgId: Option.some('org_existing'),
+        rejectedKey: 'uak_revoked',
+      });
+      return Effect.gen(function* () {
+        const error = yield* Effect.flip(handleBrowserLogin(params()));
+
+        expect(error).toMatchObject({ _tag: 'effects/ReportedFailure' });
+        const output = (yield* stderr).join('\n');
+        expect(output).toContain(STORED_KEY_REJECTED_MESSAGE);
+        expect(output).toContain('Replace the key in COMPOSIO_USER_API_KEY, then retry.');
+        expect(createdSessions).toEqual([]);
+      }).pipe(
+        Effect.provideService(
+          ConfigProvider.ConfigProvider,
+          ConfigProvider.fromEnv({ env: { COMPOSIO_USER_API_KEY: 'uak_revoked' } })
+        ),
+        Effect.provide(layer)
+      );
+    }
+  );
+
+  it.effect(
+    '[Given] a stored agent login whose key the backend revoked [Then] names `agent login` and starts no session',
+    () => {
+      const { layer, createdSessions, logins } = loginHandlerTest({
+        apiKey: Option.some('uak_agent'),
+        orgId: Option.some('org_existing'),
+        rejectedKey: 'uak_agent',
+      });
+      return Effect.gen(function* () {
+        yield* writeStoredAgentIdentity(makeAgentIdentity());
+
+        const error = yield* Effect.flip(handleBrowserLogin(params()));
+
+        expect(error).toMatchObject({ _tag: 'effects/ReportedFailure' });
+        const output = (yield* stderr).join('\n');
+        expect(output).toContain(STORED_KEY_REJECTED_MESSAGE);
+        expect(output).toContain('composio agent login <composio_agent_key>');
+        expect(createdSessions).toEqual([]);
+        expect(logins).toEqual([]);
+      }).pipe(Effect.provide(layer));
+    }
+  );
 
   it.effect(
     '[Given] a headless run and no stored agent [Then] creates a proof-bound session, caches its verifier, and prints the poll instructions with the confirmation code',

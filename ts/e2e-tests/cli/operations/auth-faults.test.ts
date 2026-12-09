@@ -19,6 +19,7 @@ import {
   PLAYGROUND_EXECUTE_SLACK,
   readStoredLogin,
   RIG_TIMEOUT_MS,
+  routesOf,
   SEARCH_SLACK,
   TEST_TIMEOUT_MS,
   writeDebugLog,
@@ -123,6 +124,30 @@ describe('auth faults: a stored key the backend stops accepting', () => {
       reject();
       const result = await rig.run(SEARCH_SLACK);
       expect(clean(result.stderr)).toContain('composio login');
+    },
+    TEST_TIMEOUT_MS
+  );
+
+  it(
+    '`login` with a rejected stored key starts a new login instead of saying it is logged in',
+    async () => {
+      // Only the key check is rejected, so the new login session can still be created.
+      rig.fake.faults.inject({
+        route: 'auth.session.retrieveInfo',
+        fault: {
+          kind: 'status',
+          status: 401,
+          slug: 'UserApiKey_Unauthorized',
+          message: 'Invalid or revoked user API key',
+        },
+      });
+      const result = await rig.run('composio login');
+      expect(result.exitCode).toBe(0);
+      expect(routesOf(result)).toEqual([
+        'auth.session.retrieveInfo',
+        '_internal.cli.createSession',
+      ]);
+      expect(clean(result.stdout)).toContain('composio login --poll');
     },
     TEST_TIMEOUT_MS
   );

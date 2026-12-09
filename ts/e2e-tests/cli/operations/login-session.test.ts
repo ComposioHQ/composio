@@ -148,12 +148,12 @@ describe('login session: browser login completed by polling', () => {
   );
 
   it(
-    '`login` when already logged in changes nothing and creates no session',
+    '`login` when already logged in checks the key, changes nothing, and creates no session',
     async () => {
       const before = await readStoredLogin(rig);
       const result = await rig.run('composio login');
       expect(result.exitCode).toBe(0);
-      expect(commandRequests(result)).toEqual([]);
+      expect(routesOf(result)).toEqual(['auth.session.retrieveInfo']);
       expect(await readStoredLogin(rig)).toEqual(before);
     },
     TEST_TIMEOUT_MS

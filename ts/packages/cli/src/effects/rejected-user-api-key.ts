@@ -77,9 +77,9 @@ const loggedInAsAgent = Effect.gen(function* () {
  * replaces only a stored human login: a key in COMPOSIO_USER_API_KEY keeps overriding whatever
  * `login` stores, and the saved agent identity's key is replaced through `agent login`.
  */
-type RejectedKeySource = 'env' | 'agent' | 'login';
+export type RejectedKeySource = 'env' | 'agent' | 'login';
 
-const rejectedKeySource: Effect.Effect<RejectedKeySource> = Effect.gen(function* () {
+export const rejectedKeySource: Effect.Effect<RejectedKeySource> = Effect.gen(function* () {
   if (yield* keyFromEnv) {
     return 'env';
   }
@@ -109,7 +109,7 @@ const loginAgainCommand = (source: Exclude<RejectedKeySource, 'env'>) =>
  * key, and its Dashboard, when they are not production's. Reads the user context when the caller
  * has one, without requiring it.
  */
-const rejectedUserApiKeyHintFor = (source: RejectedKeySource): Effect.Effect<string> =>
+export const rejectedUserApiKeyHintFor = (source: RejectedKeySource): Effect.Effect<string> =>
   source === 'env'
     ? Effect.succeed('Replace the key in COMPOSIO_USER_API_KEY, then retry.')
     : Effect.map(loginAgainCommand(source), command => `Log in again, then retry:\n> ${command}`);
