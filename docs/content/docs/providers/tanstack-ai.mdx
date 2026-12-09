@@ -231,14 +231,14 @@ export function ApprovalPrompts() {
 `approve()` and `deny(reason)` return the payload for `resolveInterrupt`: `{ decision, ticket, reason? }`. The ticket is signed and bound to the thread, the call, and its arguments.
 
 - A denied call never runs. The model receives a tool result that says the call did not run, with your reason when you give one. Calling `interrupt.cancel()` has the same effect.
-- An approved call runs at most once. Replaying the same answer returns a result that says the approval was already used.
+- Each paused call takes one answer. An approved call runs at most once, and a call that was denied or cancelled doesn't run when an approval for it arrives later. A second answer returns a result that says the call was already answered.
 - If the call's arguments changed after the pause, or the answer arrives after the ticket expires, the call pauses again. `approval.notice` explains why. Tickets expire after 900 seconds by default. Set `approvals.ttlSeconds` to change that.
 
 ### Run more than one server process
 
 When several processes serve the same conversation, give each provider the same `approvals.secret` and an `approvals.claim` backed by shared storage. Pass both together: a `secret` without a `claim` throws when you create the provider, because an in-memory claim in each process would let one approval run once per process.
 
-The claim function receives a ticket ID and its expiry time in milliseconds. It must return `true` only the first time an ID is claimed, across every process.
+The claim function receives an ID for the paused call and the time to keep it until, in milliseconds. It must return `true` only the first time an ID is claimed, across every process.
 
 ```typescript
 // @errors: 2307

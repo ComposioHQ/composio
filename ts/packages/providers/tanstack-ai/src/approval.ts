@@ -8,11 +8,11 @@ import {
 } from './wire';
 
 /**
- * Records that an approval ticket was used. Return `true` the first time an
- * ID is claimed and `false` after that, atomically across every process that
- * shares the signing secret.
+ * Records that a paused call was answered. Return `true` the first time an ID
+ * is claimed and `false` after that, atomically across every process that
+ * shares the signing secret. Keep each ID until `expiresAt`, in milliseconds.
  */
-export type ApprovalClaim = (ticketId: string, expiresAt: number) => boolean | Promise<boolean>;
+export type ApprovalClaim = (id: string, expiresAt: number) => boolean | Promise<boolean>;
 
 /**
  * A claim store kept in this process's memory. It enforces single use only
@@ -21,11 +21,11 @@ export type ApprovalClaim = (ticketId: string, expiresAt: number) => boolean | P
  */
 export function inMemoryClaim(): ApprovalClaim {
   const claimed = new Map<string, number>();
-  return (ticketId, expiresAt) => {
+  return (id, expiresAt) => {
     const now = Date.now();
-    for (const [id, expiry] of claimed) if (expiry <= now) claimed.delete(id);
-    if (claimed.has(ticketId)) return false;
-    claimed.set(ticketId, expiresAt);
+    for (const [key, expiry] of claimed) if (expiry <= now) claimed.delete(key);
+    if (claimed.has(id)) return false;
+    claimed.set(id, expiresAt);
     return true;
   };
 }
@@ -38,28 +38,31 @@ export interface ApprovalSettings {
    * provider instance uses a random key and an in-memory claim store.
    */
   secret?: string | Uint8Array;
-  /** Single-use store for approval tickets. Required when `secret` is set. */
+  /** Records answered calls, so each paused call is answered once. Required when `secret` is set. */
   claim?: ApprovalClaim;
   /** How long a person has to answer, in seconds. Defaults to 900. */
   ttlSeconds?: number;
 }
 
-/** The fields a ticket binds. */
-export interface TicketBinding {
+/** The call a pause belongs to. */
+export interface PausedCall {
   threadId: string;
   toolCallId: string;
   toolName: string;
+}
+
+/** The fields a ticket binds: the call and its arguments. */
+export interface TicketBinding extends PausedCall {
   argsDigest: string;
 }
 
 interface TicketClaims extends TicketBinding {
   v: 1;
-  id: string;
   exp: number;
 }
 
 export type TicketCheck =
-  | { status: 'valid'; id: string; expiresAt: number }
+  | { status: 'valid'; expiresAt: number }
   | { status: 'expired' | 'mismatch' | 'unreadable' }
   | { status: 'foreign' };
 
@@ -67,7 +70,6 @@ const encoder = new TextEncoder();
 
 const TicketClaimsSchema = z.object({
   v: z.literal(1),
-  id: z.string(),
   exp: z.number(),
   threadId: z.string(),
   toolCallId: z.string(),
@@ -143,13 +145,26 @@ export class ApprovalTickets {
   async mint(binding: TicketBinding): Promise<string> {
     const claims: TicketClaims = {
       v: 1,
-      id: crypto.randomUUID(),
       exp: Date.now() + this.ttlMs,
       ...binding,
     };
     const body = toBase64Url(encoder.encode(JSON.stringify(claims)));
     const signature = await crypto.subtle.sign('HMAC', await this.key, encoder.encode(body));
     return `${body}.${toBase64Url(new Uint8Array(signature))}`;
+  }
+
+  /**
+   * Records the answer to a paused call. Returns `false` when the call was
+   * already answered, so an approval runs it at most once and a denial or a
+   * cancellation stops a later approval of the same call. The record lasts
+   * until `expiresAt`, or for one ticket lifetime from now.
+   */
+  async answer(call: PausedCall, expiresAt = Date.now() + this.ttlMs): Promise<boolean> {
+    const { threadId, toolCallId, toolName } = call;
+    return this.claim(
+      `call:${await digestArguments({ threadId, toolCallId, toolName })}`,
+      expiresAt
+    );
   }
 
   async check(ticket: unknown, binding: TicketBinding): Promise<TicketCheck> {
@@ -181,9 +196,7 @@ export class ApprovalTickets {
     const bound = (Object.keys(binding) as Array<keyof TicketBinding>).every(
       field => claims[field] === binding[field]
     );
-    return bound
-      ? { status: 'valid', id: claims.id, expiresAt: claims.exp }
-      : { status: 'mismatch' };
+    return bound ? { status: 'valid', expiresAt: claims.exp } : { status: 'mismatch' };
   }
 }
 

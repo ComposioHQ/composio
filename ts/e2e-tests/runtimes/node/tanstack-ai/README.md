@@ -9,7 +9,7 @@ Runs `@composio/tanstack-ai` with `chat()` from `@tanstack/ai`, with `fakeText()
 | `tanstack ai typecheck passed` | The packed provider typechecks against `@tanstack/ai@1.11.0` (`fixtures/index.ts`)                         |
 | `PAUSED`                       | A `GMAIL_SEND_EMAIL` call under `requireApproval` ends the run with a `composio_approval` interrupt, unrun |
 | `APPROVED`                     | A new process resumes the run with `readComposioApproval(interrupt).approve()` and the call runs once      |
-| `REPLAYED`                     | The same approval sent again from a third process returns "already used" and does not run the call         |
+| `REPLAYED`                     | The same approval sent again from a third process returns "already answered" and does not run the call     |
 | `DENIED` / `CANCELLED`         | A denial or a cancelled interrupt returns a "did not run" result and never reaches the executor            |
 | `BATCH`                        | A `COMPOSIO_MULTI_EXECUTE_TOOL` batch with no protected tool runs without pausing                          |
 | `EXECUTED`                     | Across all processes, the executor received only the approved call and the batch                           |

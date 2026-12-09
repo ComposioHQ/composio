@@ -171,15 +171,15 @@ export class TanStackAIProvider extends BaseAgenticProvider<
     executeTool: ExecuteToolFn
   ): Promise<ToolExecuteResponse> {
     const targets = toolCallTargets(toolName, input);
+    const call = {
+      threadId: context?.threadId ?? '',
+      toolCallId: context?.toolCallId ?? '',
+      toolName,
+    };
     // Hashing the arguments is only needed when a ticket is minted or checked.
     let binding: Promise<TicketBinding> | undefined;
     const getBinding = () =>
-      (binding ??= digestArguments(input).then(argsDigest => ({
-        threadId: context?.threadId ?? '',
-        toolCallId: context?.toolCallId ?? '',
-        toolName,
-        argsDigest,
-      })));
+      (binding ??= digestArguments(input).then(argsDigest => ({ ...call, argsDigest })));
     const pause = async (notice?: string, serverMessages?: string[]): Promise<never> => {
       throw {
         name: 'MCPInputRequiredError',
@@ -198,6 +198,8 @@ export class TanStackAIProvider extends BaseAgenticProvider<
     const answer = readApprovalAnswer(context?.inputResponse);
     switch (answer.kind) {
       case 'declined':
+        // Record the denial, so a later approval of this call can't run it.
+        await this.tickets.answer(call);
         return notRun(
           answer.reason
             ? `The user denied this call: ${answer.reason.replace(/[.!?]+$/, '')}.`
@@ -230,8 +232,8 @@ export class TanStackAIProvider extends BaseAgenticProvider<
           );
         }
         if (ticket.status !== 'valid') return pause(NOTICES[ticket.status]);
-        if (!(await this.tickets.claim(ticket.id, ticket.expiresAt))) {
-          return notRun('This approval was already used.');
+        if (!(await this.tickets.answer(call, ticket.expiresAt))) {
+          return notRun('This call was already answered, so this approval was not used.');
         }
         return this.execute(
           executeTool,

@@ -31,10 +31,11 @@ const TOOLS = [
   }),
 ];
 
-// Single use across processes: the first process to create the claim file wins.
-const fileClaim = dir => ticketId => {
+// One answer per call across processes: the first process to create the
+// claim file wins.
+const fileClaim = dir => id => {
   try {
-    closeSync(openSync(join(dir, `claim-${ticketId}`), 'wx'));
+    closeSync(openSync(join(dir, `claim-${id}`), 'wx'));
     return true;
   } catch (error) {
     if (error.code === 'EEXIST') return false;
@@ -42,7 +43,7 @@ const fileClaim = dir => ticketId => {
   }
 };
 
-// Every process signs with the same secret and claims tickets in the same
+// Every process signs with the same secret and records answers in the same
 // directory, as several servers behind one conversation would.
 const createProvider = dir =>
   new TanStackAIProvider({

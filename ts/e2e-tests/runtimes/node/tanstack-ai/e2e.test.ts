@@ -95,7 +95,7 @@ e2e(import.meta.url, {
       it('refuses the same approval sent again from another process', () => {
         const replayed = line(result.stdout, 'REPLAYED');
         expect(replayed.executed).toEqual([]);
-        expect(toolResult(replayed).error).toContain('already used');
+        expect(toolResult(replayed).error).toContain('already answered');
       });
     });
 
