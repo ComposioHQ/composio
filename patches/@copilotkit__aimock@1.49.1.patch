@@ -38,3 +38,31 @@ index b023c65c30dc43fdfc809a9191cafe9f27edccc0..741315be5da97636ec82c98dd0eef4c3
  	} catch {
  		return false;
  	}
+diff --git a/dist/gemini.cjs b/dist/gemini.cjs
+--- a/dist/gemini.cjs
++++ b/dist/gemini.cjs
+@@ -127,7 +127,9 @@
+ 		let callCounter = 0;
+ 		for (const content of req.contents) {
+ 			const role = content.role ?? "user";
+-			if (role === "user") {
++			const rawParts = (content.parts ?? []).map(normalizeGeminiPart);
++			const hasFunctionResponse = rawParts.some((p) => p !== null && p !== void 0 && p.functionResponse);
++			if (role === "user" || role === "function" || hasFunctionResponse) {
+ 				const parts = (content.parts ?? []).map(normalizeGeminiPart);
+ 				const funcResponses = parts.filter((p) => p !== null && p !== void 0 && p.functionResponse);
+ 				const textParts = parts.filter((p) => p !== null && p !== void 0 && p.text !== void 0 && !p.thought);
+diff --git a/dist/gemini.js b/dist/gemini.js
+--- a/dist/gemini.js
++++ b/dist/gemini.js
+@@ -127,7 +127,9 @@
+ 		let callCounter = 0;
+ 		for (const content of req.contents) {
+ 			const role = content.role ?? "user";
+-			if (role === "user") {
++			const rawParts = (content.parts ?? []).map(normalizeGeminiPart);
++			const hasFunctionResponse = rawParts.some((p) => p !== null && p !== void 0 && p.functionResponse);
++			if (role === "user" || role === "function" || hasFunctionResponse) {
+ 				const parts = (content.parts ?? []).map(normalizeGeminiPart);
+ 				const funcResponses = parts.filter((p) => p !== null && p !== void 0 && p.functionResponse);
+ 				const textParts = parts.filter((p) => p !== null && p !== void 0 && p.text !== void 0 && !p.thought);

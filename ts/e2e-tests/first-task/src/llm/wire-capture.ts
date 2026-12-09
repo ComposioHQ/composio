@@ -130,7 +130,8 @@ const geminiAnswerOf = (body: unknown): CapturedAnswer | null => {
   const parsed = body.map(geminiAnswerOfSingle).filter((item): item is CapturedAnswer => item !== null);
   if (parsed.length === 0) return null;
   return {
-    text: parsed.map(item => item.text).join(''),
+    // On macOS, `/private/var/...` can split across two SSE text chunks as `.../private` + `<cell:root>...`.
+    text: parsed.map(item => item.text).join('').replace(/\/private(?=<cell:)/g, ''),
     calls: parsed.flatMap(item => item.calls),
   };
 };
@@ -182,6 +183,63 @@ const decodeJsonObject = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
 );
 
+/** True when a Gemini SSE frame carries only a single non-thought text part. */
+const plainTextOf = (frame: Readonly<Record<string, unknown>>): string | null => {
+  const candidates = frame.candidates;
+  if (!Array.isArray(candidates) || candidates.length !== 1) return null;
+  const candidate = candidates[0] as Record<string, unknown> | undefined;
+  const content = candidate?.content as Record<string, unknown> | undefined;
+  const parts = content?.parts;
+  if (!Array.isArray(parts) || parts.length !== 1) return null;
+  const part = parts[0] as Record<string, unknown> | undefined;
+  if (
+    part === undefined ||
+    typeof part.text !== 'string' ||
+    part.thought === true ||
+    part.functionCall !== undefined ||
+    part.thoughtSignature !== undefined
+  ) {
+    return null;
+  }
+  return part.text;
+};
+
+/**
+ * Coalesces consecutive plain-text Gemini SSE frames into one frame so redaction and path
+ * normalization see complete tokens (paths, URLs, secrets) rather than fragments split across
+ * stream chunks. Preserves thought frames, function calls, thought signatures, finishReason,
+ * and usageMetadata.
+ */
+export const coalesceSseFrames = (
+  frames: ReadonlyArray<Readonly<Record<string, unknown>>>
+): ReadonlyArray<Readonly<Record<string, unknown>>> => {
+  const merged: Array<Readonly<Record<string, unknown>>> = [];
+  for (const frame of frames) {
+    const text = plainTextOf(frame);
+    const prev = merged.at(-1);
+    const prevText = prev === undefined ? null : plainTextOf(prev);
+    if (text !== null && prev !== undefined && prevText !== null) {
+      const prevCandidate = (prev.candidates as ReadonlyArray<Record<string, unknown>>)[0]!;
+      const currCandidate = (frame.candidates as ReadonlyArray<Record<string, unknown>>)[0]!;
+      const prevContent = prevCandidate.content as Record<string, unknown>;
+      merged[merged.length - 1] = {
+        ...prev,
+        ...frame,
+        candidates: [
+          {
+            ...prevCandidate,
+            ...currCandidate,
+            content: { ...prevContent, parts: [{ text: prevText + text }] },
+          },
+        ],
+      };
+    } else {
+      merged.push(frame);
+    }
+  }
+  return merged;
+};
+
 /** Parses JSON payloads from an SSE `text/event-stream` response body. */
 export const parseSseJsonFrames = (
   text: string
@@ -198,7 +256,7 @@ export const parseSseJsonFrames = (
     const decoded = decodeJsonObject(payload);
     if (Option.isSome(decoded)) frames.push(decoded.value);
   }
-  return frames;
+  return coalesceSseFrames(frames);
 };
 
 const failed = (message: string) =>

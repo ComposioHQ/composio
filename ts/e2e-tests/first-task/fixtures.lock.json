@@ -1,13 +1,13 @@
 {
   "format": 1,
-  "tag": "first-task-fixtures-2026-12-04",
-  "asset": "first-task-fixtures-2026-12-04.tar.gz",
-  "url": "https://github.com/ComposioHQ/composio/releases/download/first-task-fixtures-2026-12-04/first-task-fixtures-2026-12-04.tar.gz",
-  "sha256": "a64745d099f8cbe1dcd6954ca79de3d5d6119d721a1a1dbb0f81523af5f65775",
-  "sizeBytes": 18315377,
-  "bundles": 203,
+  "tag": "first-task-fixtures-2026-12-09",
+  "asset": "first-task-fixtures-2026-12-09.tar.gz",
+  "url": "https://github.com/ComposioHQ/composio/releases/download/first-task-fixtures-2026-12-09/first-task-fixtures-2026-12-09.tar.gz",
+  "sha256": "237445ae3f5d4e1db72ec464ced9cb06afcbf2724c59baedb7164dce94242581",
+  "sizeBytes": 18334422,
+  "bundles": 204,
   "recordedAtRange": [
     "2026-12-03T19:38:17.292Z",
-    "2026-12-09T09:52:43.949Z"
+    "2026-12-09T10:29:33.449Z"
   ]
 }
