@@ -445,6 +445,9 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    outputs:
+      pr: ${{ steps.promote.outputs.pull-request-number }}
+      head: ${{ steps.promote.outputs.pull-request-head-sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -495,6 +498,7 @@ jobs:
           private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
       # Opens nothing when the docs already pin these versions.
       - name: Open the docs promotion PR
+        id: promote
         if: steps.changes.outputs.needed == 'true'
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
@@ -511,7 +515,73 @@ jobs:
           body: |
             Updates the docs for the stable SDK packages verified by ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}.
 
-            Merge after the docs checks pass.
+            Merges automatically once every check passes on the bot's commit.
+
+  # Merges the docs promotion PR once every check on the bot's commit passes. The PR's author
+  # cannot approve it, so a separate approver App does; its key lives in an environment that only
+  # sdk-release tags reach. Without that App the PR stays open for a person to approve and merge.
+  # A failed or slow check, or any commit other than the bot's, leaves the PR for review.
+  docs-merge:
+    needs: docs
+    if: needs.docs.outputs.pr != '' && vars.SDK_DOCS_APPROVER_CLIENT_ID != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: sdk-docs-approval
+    permissions: {}
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # zizmor: ignore[github-app]
+        id: approver
+        with:
+          client-id: ${{ vars.SDK_DOCS_APPROVER_CLIENT_ID }}
+          private-key: ${{ secrets.SDK_DOCS_APPROVER_PRIVATE_KEY }}
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # zizmor: ignore[github-app]
+        id: bot
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
+      - name: Wait for every check, then approve and merge the bot's commit
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          APPROVER_TOKEN: ${{ steps.approver.outputs.token }}
+          PR: ${{ needs.docs.outputs.pr }}
+          HEAD_SHA: ${{ needs.docs.outputs.head }}
+        run: |
+          set -euo pipefail
+          same_head() {
+            local head
+            head=$(gh pr view "$PR" --json headRefOid --jq .headRefOid)
+            if [[ "$head" != "$HEAD_SHA" ]]; then
+              echo "::error::PR #$PR moved from the bot's commit $HEAD_SHA to $head; leaving it for review"
+              return 1
+            fi
+          }
+          same_head
+          # Only the files the docs job writes may change.
+          unexpected=$(gh api --paginate "repos/$GH_REPO/pulls/$PR/files" --jq '.[].filename' \
+            | grep -Ev '^docs/(package\.json|bun\.lock|sdk-reference-snapshots/)' || true)
+          if [[ -n "$unexpected" ]]; then
+            echo "::error::PR #$PR changes files the docs job does not write:"
+            echo "$unexpected"
+            exit 1
+          fi
+          # Checks register shortly after the push; wait for them to appear, then to finish.
+          sleep 90
+          gh pr checks "$PR" --watch --interval 30 --fail-fast
+          same_head
+          GH_TOKEN="$APPROVER_TOKEN" gh api --method POST "repos/$GH_REPO/pulls/$PR/reviews" \
+            -f commit_id="$HEAD_SHA" -f event=APPROVE \
+            -f body="Every check passed on $HEAD_SHA, which only updates the docs pins and SDK reference snapshots."
+          if ! gh pr merge "$PR" --squash --match-head-commit "$HEAD_SHA"; then
+            # Don't leave an approval behind for commits nobody checked.
+            review=$(GH_TOKEN="$APPROVER_TOKEN" gh api "repos/$GH_REPO/pulls/$PR/reviews" \
+              --jq "[.[] | select(.state == \"APPROVED\" and .commit_id == \"$HEAD_SHA\")] | last | .id")
+            GH_TOKEN="$APPROVER_TOKEN" gh api --method PUT \
+              "repos/$GH_REPO/pulls/$PR/reviews/$review/dismissals" \
+              -f message="The merge failed; review PR #$PR by hand." -f event=DISMISS
+            echo "::error::Could not merge PR #$PR; dismissed the automatic approval"
+            exit 1
+          fi
 
   publish-status:
     needs: [candidates, publish-npm, publish-pypi, github-releases, docs]
