@@ -152,6 +152,13 @@ const defaultConfig = (stateFile: string) =>
 
 const attemptFileFor = (stateFile: string) => `${stateFile}.attempt`;
 
+const readUpdateCheckState = (stateFile: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const raw = yield* fs.readFileString(stateFile);
+    return yield* Schema.decodeUnknownEffect(UpdateCheckStateSchema)(raw);
+  });
+
 const writeJsonFile = (file: string, value: unknown) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -210,11 +217,7 @@ export function parseLatestVersionFromReleases(
 export function createUpdateChecker(config: UpdateCheckConfig) {
   const attemptFile = attemptFileFor(config.stateFile);
 
-  const readState = Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const rawState = yield* fs.readFileString(config.stateFile);
-    return yield* Schema.decodeUnknownEffect(UpdateCheckStateSchema)(rawState);
-  });
+  const readState = readUpdateCheckState(config.stateFile);
 
   const readAttempt = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -479,37 +482,22 @@ export const recordLatestStableRelease = (releaseTag: string) =>
   );
 
 /**
- * The latest stable release the cache in `~/.composio/update-check.json` records, without
- * refreshing it. None when the cache is missing, unreadable, or records no stable `X.Y.Z`
- * version. Powers the agent hooks' upgrade nudge, which must never wait on the network.
+ * Reads the cached upgrade nudge for stable builds without waiting on the network.
  */
-export const readCachedLatestStableVersion: Effect.Effect<
-  Option.Option<string>,
-  never,
-  FileSystem.FileSystem | Path.Path | NodeOs
-> = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const raw = yield* fs.readFileString(yield* defaultStateFile);
-  const state = yield* Schema.decodeUnknownEffect(UpdateCheckStateSchema)(raw);
-  return Option.fromNullishOr(semver.valid(state.latestVersion)).pipe(
-    Option.filter(version => semver.prerelease(version) === null)
-  );
-}).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+export const readCachedStableUpgrade = (current: string) =>
+  Effect.gen(function* () {
+    const currentVersion = semver.valid(current);
+    if (currentVersion === null || semver.prerelease(currentVersion) !== null) {
+      return Option.none<string>();
+    }
 
-/**
- * The stable release to suggest upgrading to: `latest` when it is strictly newer than the
- * stable `current` version. None for a prerelease or development build, whose version cannot be
- * compared with a release.
- */
-export const newerStableRelease = (current: string, latest: string): Option.Option<string> => {
-  const currentVersion = semver.valid(current);
-  const latestVersion = semver.valid(latest);
-  if (currentVersion === null || latestVersion === null) return Option.none();
-  if (semver.prerelease(currentVersion) !== null || semver.prerelease(latestVersion) !== null) {
-    return Option.none();
-  }
-  return semver.gt(latestVersion, currentVersion) ? Option.some(latestVersion) : Option.none();
-};
+    const state = yield* readUpdateCheckState(yield* defaultStateFile);
+    const latestVersion = semver.valid(state.latestVersion);
+    if (latestVersion === null || semver.prerelease(latestVersion) !== null) {
+      return Option.none<string>();
+    }
+    return semver.gt(latestVersion, currentVersion) ? Option.some(latestVersion) : Option.none();
+  }).pipe(Effect.orElseSucceed(() => Option.none<string>()));
 
 /**
  * Refresh the release cache if stale and return a machine-readable status.

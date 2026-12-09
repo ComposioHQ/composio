@@ -1,8 +1,14 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Effect, Option, Predicate, Schema } from 'effect';
+import { Effect, Option } from 'effect';
 import { COMPOSIO_AGENT_PLUGIN_ID, type AgentHost } from './agent-host';
 import { hostConfigDirectory } from './agent-host-env';
+import {
+  decodeClaudeInstalledPlugins,
+  decodeClaudePluginSettings,
+  decodeCodexPluginEntry,
+  readPluginConfigIfPresent,
+} from './agent-plugin-config';
 import { NodeOs } from './node-os';
 
 /**
@@ -11,25 +17,11 @@ import { NodeOs } from './node-os';
  * `composio@composio`). Their SessionStart and UserPromptSubmit hooks do what the CLI hooks do,
  * so with both registered every chat would get its context twice and every compaction would be
  * counted twice. The plugins cannot see the CLI hooks, so the CLI hooks defer: while the plugin
- * is enabled for a host, they do nothing for it. Removing the plugin hands over to the CLI hooks
- * with no other step.
+ * is enabled for a host, they do nothing for it.
  *
  * Only the user-level configuration `composio setup` writes is read: a plugin enabled for one
- * project alone is not seen. Remove this module once the plugins carry no hooks (CLI v1.0.0).
+ * project alone is not seen.
  */
-
-const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
-
-const asRecord = (value: unknown): Record<string, unknown> | undefined =>
-  Predicate.isObject(value) && !Array.isArray(value) ? value : undefined;
-
-/** The file's contents, or none when it does not exist. Fails when it exists but is unreadable. */
-const readIfPresent = (file: string) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    if (!(yield* fs.exists(file))) return Option.none<string>();
-    return Option.some(yield* fs.readFileString(file));
-  });
 
 /**
  * Claude Code runs the plugin when `settings.json` enables it (`enabledPlugins`) and
@@ -40,53 +32,34 @@ const readIfPresent = (file: string) =>
 const claudePluginActive = Effect.gen(function* () {
   const path = yield* Path.Path;
   const configDir = yield* hostConfigDirectory('claude');
-  const settings = yield* readIfPresent(path.join(configDir, 'settings.json'));
-  const enabledPlugins = asRecord(
-    asRecord(Option.getOrUndefined(Option.flatMap(settings, decodeJson)))?.enabledPlugins
+  const settings = yield* readPluginConfigIfPresent(path.join(configDir, 'settings.json'));
+  const configuration = Option.getOrUndefined(Option.flatMap(settings, decodeClaudePluginSettings));
+  if (configuration?.enabledPlugins?.[COMPOSIO_AGENT_PLUGIN_ID] !== true) return false;
+
+  const installed = yield* readPluginConfigIfPresent(
+    path.join(configDir, 'plugins', 'installed_plugins.json')
   );
-  if (enabledPlugins?.[COMPOSIO_AGENT_PLUGIN_ID] !== true) return false;
-
-  const installed = yield* readIfPresent(path.join(configDir, 'plugins', 'installed_plugins.json'));
   if (Option.isNone(installed)) return false;
-  const plugins = asRecord(asRecord(Option.getOrUndefined(decodeJson(installed.value)))?.plugins);
-  if (plugins === undefined) return true;
-  const installs = plugins[COMPOSIO_AGENT_PLUGIN_ID];
-  return Array.isArray(installs) && installs.length > 0;
+  const registry = decodeClaudeInstalledPlugins(installed.value);
+  if (Option.isNone(registry)) return true;
+  return (registry.value.plugins[COMPOSIO_AGENT_PLUGIN_ID]?.length ?? 0) > 0;
 });
-
-const CODEX_PLUGIN_TABLE = new RegExp(
-  `^\\[\\s*plugins\\s*\\.\\s*"${COMPOSIO_AGENT_PLUGIN_ID.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')}"\\s*\\]\\s*(?:#.*)?$`,
-  'u'
-);
-const TOML_ENABLED = /^enabled\s*=\s*(true|false)\b/u;
 
 /**
  * Whether Codex's `config.toml` declares the plugin and does not disable it: Codex writes
  * `[plugins."composio@composio"]` with `enabled = true` when it adds the plugin and drops the
  * table when it removes it.
  */
-export const codexConfigEnablesPlugin = (configToml: string): boolean => {
-  let inPluginTable = false;
-  let declared = false;
-  let enabled = true;
-  for (const line of configToml.split(/\r?\n/u)) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith('[')) {
-      inPluginTable = CODEX_PLUGIN_TABLE.test(trimmed);
-      declared ||= inPluginTable;
-      continue;
-    }
-    if (!inPluginTable) continue;
-    const setting = TOML_ENABLED.exec(trimmed);
-    if (setting !== null) enabled = setting[1] === 'true';
-  }
-  return declared && enabled;
-};
+export const codexConfigEnablesPlugin = (configToml: string): boolean =>
+  Option.exists(
+    decodeCodexPluginEntry(configToml),
+    plugin => plugin !== undefined && plugin.enabled !== false
+  );
 
 const codexPluginActive = Effect.gen(function* () {
   const path = yield* Path.Path;
   const configDir = yield* hostConfigDirectory('codex');
-  const config = yield* readIfPresent(path.join(configDir, 'config.toml'));
+  const config = yield* readPluginConfigIfPresent(path.join(configDir, 'config.toml'));
   return Option.exists(config, codexConfigEnablesPlugin);
 });
 

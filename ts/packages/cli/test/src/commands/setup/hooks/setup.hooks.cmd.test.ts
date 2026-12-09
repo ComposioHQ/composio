@@ -69,6 +69,23 @@ describe('composio setup hooks', () => {
         (JSON.parse(run.stdout.join('')) as Array<{ target: string }>).map(entry => entry.target)
       ).toStrictEqual(['codex']);
       expect(fs.existsSync(path.join(run.home, '.claude'))).toBe(false);
+      expect(run.stderr.join('\n')).toContain('open `/hooks` and trust');
+    })
+  );
+
+  it.effect('[Given] the Codex plugin is enabled [Then] explains the handover order', () =>
+    Effect.gen(function* () {
+      const run = yield* runHook({
+        args: ['setup', 'hooks', '--target', 'codex', '--yes'],
+        prepare: home => enableLegacyPlugin(home, 'codex'),
+      });
+      expect(run.exitCode).toBe(0);
+      expect(run.stderr.join('\n')).toContain(
+        'trust the two Composio CLI hooks. Then run `codex plugin remove composio@composio`'
+      );
+      expect(JSON.parse(run.stdout.join(''))).toMatchObject([
+        { target: 'codex', registered: true, legacy_plugin_active: true },
+      ]);
     })
   );
 

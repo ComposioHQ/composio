@@ -1,6 +1,7 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { Effect, Option } from 'effect';
+import { telemetryDisabled } from 'src/config';
 import type { AgentHost } from './agent-host';
 import { exportAgentSessionToClaude, recordAgentCompaction } from './agent-hook-compaction';
 import type { AgentHookInput } from './agent-hook-input';
@@ -12,7 +13,7 @@ import {
 } from './agent-hook-toolkit-cache';
 import { ComposioToolkitsRepository } from './composio-clients';
 import { NodeOs } from './node-os';
-import { newerStableRelease, readCachedLatestStableVersion } from './update-check';
+import { readCachedStableUpgrade } from './update-check';
 import { ComposioUserContext } from './user-context';
 
 /**
@@ -25,10 +26,10 @@ import { ComposioUserContext } from './user-context';
 export type AgentHookEvent = 'SessionStart' | 'UserPromptSubmit';
 
 /** The line a host reads from a hook's stdout to add `additionalContext` to the chat. */
-export const agentHookOutput = (event: AgentHookEvent, additionalContext: string): string =>
+const agentHookOutput = (event: AgentHookEvent, additionalContext: string): string =>
   JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext } });
 
-export interface SessionStatus {
+interface SessionStatus {
   readonly loggedIn: boolean;
   /** A newer stable CLI release than the running one, when the release cache knows one. */
   readonly upgrade: Option.Option<string>;
@@ -42,7 +43,7 @@ const upgradeNudge = (upgrade: Option.Option<string>): string =>
   });
 
 /** The SessionStart context for `host`, worded as the plugin hooks word it. */
-export const sessionStartContext = (host: AgentHost, status: SessionStatus): string => {
+const sessionStartContext = (host: AgentHost, status: SessionStatus): string => {
   const nudge = upgradeNudge(status.upgrade);
   if (host === 'claude') {
     const auth = status.loggedIn
@@ -57,17 +58,15 @@ export const sessionStartContext = (host: AgentHost, status: SessionStatus): str
 };
 
 /** The UserPromptSubmit nudge for `host`, worded as the plugin hooks word it. */
-export const userPromptSubmitContext = (host: AgentHost): string =>
+const userPromptSubmitContext = (host: AgentHost): string =>
   host === 'claude'
     ? 'You mentioned an app Composio can act on. Resolve the tool just-in-time: `composio search "<task>"` then `composio execute` (managed auth).'
     : 'You mentioned a service Composio can act on. This terminal/Codex session has the local Composio CLI, so prefer it for the task. Use callable hosted Composio app tools only if the user explicitly requests them or the needed capability exists only there. Never replay an uncertain write through the other surface.';
 
 /**
- * SessionStart: records the chat for compaction tracking (and, under Claude Code, exports it to
- * `CLAUDE_ENV_FILE`), refreshes the toolkit cache within its budget, and returns the session
- * context with the local login state and any upgrade the release cache knows of. The login state
- * is read from the stored credentials: no request is made for it. Silent while the legacy plugin
- * runs its own hooks for `host` (`agent-hook-legacy-plugin.ts`).
+ * SessionStart keeps compaction state and exports it to `CLAUDE_ENV_FILE` when telemetry is
+ * enabled. The hook uses stored credentials to report login state and stays silent while the
+ * legacy plugin runs its own hooks for the host.
  */
 export const runSessionStartHook = (params: {
   readonly host: AgentHost;
@@ -83,18 +82,20 @@ export const runSessionStartHook = (params: {
   Effect.gen(function* () {
     if (yield* isLegacyPluginActive(params.host)) return Option.none<string>();
 
-    const recorded = yield* recordAgentCompaction(params);
-    if (params.host === 'claude' && Option.isSome(recorded)) {
-      yield* exportAgentSessionToClaude(recorded.value);
+    if (!(yield* telemetryDisabled)) {
+      const recorded = yield* recordAgentCompaction(params);
+      if (params.host === 'claude' && Option.isSome(recorded)) {
+        yield* exportAgentSessionToClaude(recorded.value);
+      }
     }
 
     const loggedIn = (yield* ComposioUserContext).isLoggedIn();
-    const [, latest] = yield* Effect.all(
-      [refreshToolkitCache({ loggedIn, now: params.now }), readCachedLatestStableVersion],
+    const [, upgrade] = yield* Effect.all(
+      [
+        refreshToolkitCache({ loggedIn, now: params.now }),
+        readCachedStableUpgrade(params.cliVersion),
+      ],
       { concurrency: 'unbounded' }
-    );
-    const upgrade = Option.flatMap(latest, version =>
-      newerStableRelease(params.cliVersion, version)
     );
     return Option.some(
       agentHookOutput('SessionStart', sessionStartContext(params.host, { loggedIn, upgrade }))

@@ -1,6 +1,6 @@
 import { telemetry, withCommandTelemetry } from 'src/analytics/command-input';
 import { setupSkillCmd } from './setup-skill.cmd';
-import { setupHooksCmd } from './setup-hooks.cmd';
+import { setupHooksCmd } from './setup/hooks/setup.hooks.cmd';
 import { Command, Flag } from 'effect/cli';
 import { Effect, Predicate } from 'effect';
 import { trackCliEventEffect } from 'src/analytics/dispatch';

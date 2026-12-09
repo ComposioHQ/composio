@@ -1,4 +1,4 @@
-import { Duration, Effect, Option, Predicate, Schema } from 'effect';
+import { Duration, Effect, Option, Schema } from 'effect';
 import { Stdin } from './stdin';
 
 /**
@@ -16,21 +16,23 @@ export interface AgentHookInput {
   readonly prompt: string | undefined;
 }
 
-const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
+const optionalHookString = Schema.optionalKey(Schema.String).pipe(
+  Schema.catchDecoding(() => Effect.succeed(Option.none()))
+);
 
-/** Reads the hook fields from `raw`. Never fails: malformed input reads as no fields. */
+const decodeHookInput = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({
+      session_id: optionalHookString,
+      source: optionalHookString,
+      prompt: optionalHookString,
+    })
+  )
+);
+
 export const parseAgentHookInput = (raw: string): AgentHookInput => {
-  const record = Option.getOrUndefined(Option.filter(decodeJson(raw), Predicate.isObject));
-  const field = (key: string): string | undefined => {
-    const value = record?.[key];
-    return typeof value === 'string' ? value : undefined;
-  };
-  return {
-    raw,
-    sessionId: field('session_id'),
-    source: field('source'),
-    prompt: field('prompt'),
-  };
+  const input = Option.getOrUndefined(decodeHookInput(raw));
+  return { raw, sessionId: input?.session_id, source: input?.source, prompt: input?.prompt };
 };
 
 /**
@@ -40,8 +42,7 @@ export const parseAgentHookInput = (raw: string): AgentHookInput => {
 const STDIN_SILENCE_TIMEOUT = Duration.seconds(2);
 
 /**
- * The payload on stdin. A terminal, a silent pipe, or a read error reads as an empty payload,
- * so a hook never fails, nor waits, on its input.
+ * The payload on stdin. A terminal, a silent pipe, or a read error reads as an empty payload.
  */
 export const readAgentHookInput: Effect.Effect<AgentHookInput, never, Stdin> = Effect.gen(
   function* () {

@@ -20,6 +20,16 @@ describe('parseAgentHookInput', () => {
     });
   });
 
+  it('keeps valid fields when another field has the wrong type', () => {
+    const raw = '{"session_id":"abc","source":null,"prompt":"hello"}';
+    expect(parseAgentHookInput(raw)).toStrictEqual({
+      raw,
+      sessionId: 'abc',
+      source: undefined,
+      prompt: 'hello',
+    });
+  });
+
   it.each([
     { raw: '' },
     { raw: 'not json' },

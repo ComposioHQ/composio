@@ -4,12 +4,52 @@ import { spawn, spawnSync } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Schema } from 'effect';
 import { describe, expect, it } from 'bun:test';
+import { TOOLKIT_CACHE_FILENAME } from 'src/services/agent-hook-toolkit-cache';
 import * as tempy from 'tempy';
 import { withHttpServer } from 'test/__utils__/http-server';
 
 // Cases that run in-process go through `cli()` (test/src/invocation/invocation.test.ts); these need
 // the real process: the bootstrap, the stored login a spawned CLI reads, real HTTP, and signals.
 describe('CLI bootstrap', () => {
+  it('runs the prompt hook without initializing persistent CLI state', () =>
+    tempy.temporaryDirectoryTask(directory => {
+      const cacheDirectory = path.join(directory, 'cache');
+      fs.mkdirSync(cacheDirectory);
+      fs.writeFileSync(path.join(cacheDirectory, TOOLKIT_CACHE_FILENAME), 'gmail\n');
+      const result = spawnSync(
+        process.execPath,
+        [
+          '--no-env-file',
+          'run',
+          'src/bin.ts',
+          '--log-level',
+          'Error',
+          'internal',
+          'hook',
+          'user-prompt-submit',
+          '--host',
+          'codex',
+        ],
+        {
+          encoding: 'utf8',
+          input: '{"prompt":"Check Gmail"}',
+          timeout: 5_000,
+          env: {
+            HOME: directory,
+            USERPROFILE: directory,
+            CODEX_HOME: directory,
+            COMPOSIO_CACHE_DIR: cacheDirectory,
+            COMPOSIO_CLI_TELEMETRY_DISABLED: '1',
+          },
+        }
+      );
+      expect(result.status).toBe(0);
+      expect(JSON.parse(result.stdout)).toMatchObject({
+        hookSpecificOutput: { hookEventName: 'UserPromptSubmit' },
+      });
+      expect(fs.readdirSync(cacheDirectory)).toEqual([TOOLKIT_CACHE_FILENAME]);
+    }));
+
   it('normalizes telemetry debug before dispatching a background worker', () => {
     const configDirectory = tempy.temporaryDirectory();
     const encodedPayload = Buffer.from(

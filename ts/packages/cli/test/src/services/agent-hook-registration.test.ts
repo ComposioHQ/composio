@@ -9,9 +9,7 @@ import { ConfigProvider, Effect, Layer } from 'effect';
 import * as tempy from 'tempy';
 import type { AgentHost } from 'src/services/agent-host';
 import {
-  isHookRegistrationCurrent,
-  isManagedHook,
-  managedHookGroup,
+  hasRegisteredAgentHooks,
   updateHookRegistration,
 } from 'src/services/agent-hook-registration';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
@@ -75,6 +73,28 @@ const userHooks = {
 describe.each(['claude', 'codex'] as const)('updateHookRegistration: %s', host => {
   const executable = (home: string) => `"${path.join(home, '.composio', 'composio')}"`;
 
+  const expectedSessionStart = (home: string) => ({
+    matcher:
+      host === 'claude' ? 'startup|resume|clear|compact|fork' : 'startup|resume|clear|compact',
+    hooks: [
+      {
+        type: 'command',
+        command: `${executable(home)} internal hook session-start --host ${host}`,
+        timeout: 8,
+      },
+    ],
+  });
+
+  const expectedUserPromptSubmit = (home: string) => ({
+    hooks: [
+      {
+        type: 'command',
+        command: `${executable(home)} internal hook user-prompt-submit --host ${host}`,
+        timeout: 5,
+      },
+    ],
+  });
+
   it.effect('[Given] no configuration [Then] it creates one with both hooks', () =>
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
@@ -85,22 +105,11 @@ describe.each(['claude', 'codex'] as const)('updateHookRegistration: %s', host =
       expect(result).toStrictEqual({ host, file, changed: true, registered: true });
       expect(readJson(file)).toStrictEqual({
         hooks: {
-          SessionStart: [managedHookGroup(executable(home), 'SessionStart', host)],
-          UserPromptSubmit: [managedHookGroup(executable(home), 'UserPromptSubmit', host)],
+          SessionStart: [expectedSessionStart(home)],
+          UserPromptSubmit: [expectedUserPromptSubmit(home)],
         },
       });
-      const { hooks } = readJson(file) as {
-        hooks: Record<string, Array<{ hooks: Array<{ command: string; timeout: number }> }>>;
-      };
-      expect(hooks.SessionStart?.[0]?.hooks[0]).toMatchObject({
-        command: `${executable(home)} internal hook session-start --host ${host}`,
-        timeout: 8,
-      });
-      expect(hooks.UserPromptSubmit?.[0]?.hooks[0]).toMatchObject({
-        command: `${executable(home)} internal hook user-prompt-submit --host ${host}`,
-        timeout: 5,
-      });
-      expect(yield* isHookRegistrationCurrent(host).pipe(inHome(home))).toBe(true);
+      expect(yield* hasRegisteredAgentHooks(host).pipe(inHome(home))).toBe(true);
     })
   );
 
@@ -129,11 +138,11 @@ describe.each(['claude', 'codex'] as const)('updateHookRegistration: %s', host =
       expect(written.hooks.PreToolUse).toStrictEqual(userHooks.PreToolUse);
       expect(written.hooks.SessionStart).toStrictEqual([
         ...userHooks.SessionStart,
-        managedHookGroup(executable(home), 'SessionStart', host),
+        expectedSessionStart(home),
       ]);
       expect(written.hooks.UserPromptSubmit).toStrictEqual([
         ...userHooks.UserPromptSubmit,
-        managedHookGroup(executable(home), 'UserPromptSubmit', host),
+        expectedUserPromptSubmit(home),
       ]);
     })
   );
@@ -162,13 +171,21 @@ describe.each(['claude', 'codex'] as const)('updateHookRegistration: %s', host =
       writeJson(file, {
         hooks: {
           SessionStart: [
-            managedHookGroup('composio', 'SessionStart', host),
+            {
+              hooks: [
+                {
+                  type: 'command',
+                  command: `composio internal hook session-start --host ${host}`,
+                  timeout: 15,
+                },
+              ],
+            },
             {
               hooks: [
                 { type: 'command', command: '~/mine.sh' },
                 {
                   type: 'command',
-                  command: '/old/composio internal hook session-start --host claude',
+                  command: `/old/composio internal hook session-start --host ${host}`,
                 },
               ],
             },
@@ -182,9 +199,81 @@ describe.each(['claude', 'codex'] as const)('updateHookRegistration: %s', host =
       const written = readJson(file) as { hooks: Record<string, Array<unknown>> };
       expect(written.hooks.SessionStart).toStrictEqual([
         { hooks: [{ type: 'command', command: '~/mine.sh' }] },
-        managedHookGroup(executable(home), 'SessionStart', host),
+        expectedSessionStart(home),
       ]);
-      expect(yield* isHookRegistrationCurrent(host).pipe(inHome(home))).toBe(true);
+      expect(yield* hasRegisteredAgentHooks(host).pipe(inHome(home))).toBe(true);
+    })
+  );
+
+  it.effect('[Given] an old CLI installation [Then] both hooks count as registered', () =>
+    Effect.gen(function* () {
+      const home = tempy.temporaryDirectory();
+      const file = path.join(home, SETTINGS_FILES[host]);
+      writeJson(file, {
+        hooks: {
+          SessionStart: [
+            {
+              matcher: 'startup',
+              hooks: [
+                {
+                  type: 'command',
+                  command: `"/old cli/composio" internal hook session-start --host ${host}`,
+                  timeout: 15,
+                },
+              ],
+            },
+          ],
+          UserPromptSubmit: [
+            {
+              hooks: [
+                {
+                  type: 'command',
+                  command: `composio internal hook user-prompt-submit --host ${host}`,
+                },
+              ],
+            },
+          ],
+        },
+      });
+
+      expect(yield* hasRegisteredAgentHooks(host).pipe(inHome(home))).toBe(true);
+    })
+  );
+
+  it.effect('[Given] managed-looking user hooks [Then] install and uninstall preserve them', () =>
+    Effect.gen(function* () {
+      const home = tempy.temporaryDirectory();
+      const file = path.join(home, SETTINGS_FILES[host]);
+      const owned = `composio internal hook session-start --host ${host}`;
+      const otherHost = host === 'claude' ? 'codex' : 'claude';
+      const sessionHooks = [
+        { type: 'command', command: `/opt/tools/my${owned}` },
+        { type: 'command', command: `printf '%s' '${owned}'` },
+        { type: 'command', command: `${owned} && echo done` },
+        { type: 'command', command: `composio internal hook session-start --host ${otherHost}` },
+        { type: 'command', command: `composio internal hook user-prompt-submit --host ${host}` },
+        { type: 'prompt', command: owned, prompt: 'keep this' },
+        { type: 'future', data: { key: 'keep this too' } },
+      ];
+      const userGroups = [{ hooks: sessionHooks, matcher: 'startup' }, { hooks: null }, null];
+      const settings = {
+        hooks: { SessionStart: userGroups, FutureEvent: { value: 'preserve' } },
+        theme: 'dark',
+      };
+      writeJson(file, settings);
+
+      yield* updateHookRegistration(host, 'install').pipe(inHome(home));
+      expect(readJson(file)).toStrictEqual({
+        ...settings,
+        hooks: {
+          ...settings.hooks,
+          SessionStart: [...userGroups, expectedSessionStart(home)],
+          UserPromptSubmit: [expectedUserPromptSubmit(home)],
+        },
+      });
+
+      yield* updateHookRegistration(host, 'uninstall').pipe(inHome(home));
+      expect(readJson(file)).toStrictEqual(settings);
     })
   );
 
@@ -202,7 +291,7 @@ describe.each(['claude', 'codex'] as const)('updateHookRegistration: %s', host =
       expect(removed).toStrictEqual({ host, file, changed: true, registered: false });
       expect(again.changed).toBe(false);
       expect(readJson(file)).toStrictEqual(settings);
-      expect(yield* isHookRegistrationCurrent(host).pipe(inHome(home))).toBe(false);
+      expect(yield* hasRegisteredAgentHooks(host).pipe(inHome(home))).toBe(false);
     })
   );
 
@@ -276,16 +365,35 @@ describe('updateHookRegistration: files', () => {
     })
   );
 
+  it.effect('[Given] a dangling configuration symlink [Then] it leaves the link untouched', () =>
+    Effect.gen(function* () {
+      const home = tempy.temporaryDirectory();
+      const file = path.join(home, SETTINGS_FILES.claude);
+      const target = path.join(home, 'missing.json');
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.symlinkSync(target, file);
+
+      const failure = yield* Effect.flip(
+        updateHookRegistration('claude', 'install').pipe(inHome(home))
+      );
+
+      expect(failure).toMatchObject({ _tag: 'services/AgentHookConfigError', file });
+      expect(failure.message).toContain('its symbolic link target could not be resolved');
+      expect(fs.readlinkSync(file)).toBe(target);
+      expect(fs.existsSync(target)).toBe(false);
+    })
+  );
+
   it.effect('[Given] an existing file [Then] it keeps its permissions', () =>
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
       const file = path.join(home, '.claude', 'settings.json');
       writeJson(file, {});
-      fs.chmodSync(file, 0o600);
+      fs.chmodSync(file, 0o666);
 
       yield* updateHookRegistration('claude', 'install').pipe(inHome(home));
 
-      expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(file).mode & 0o777).toBe(0o666);
     })
   );
 
@@ -337,22 +445,4 @@ describe('updateHookRegistration: files', () => {
       );
     })
   );
-});
-
-describe('isManagedHook', () => {
-  it.each([
-    { command: 'composio internal hook session-start --host claude', expected: true },
-    { command: '"/a b/composio" internal hook user-prompt-submit --host codex', expected: true },
-    { command: 'C:\\composio.exe internal hook session-start --host claude', expected: true },
-    { command: 'echo "composio rocks"', expected: false },
-    { command: '/opt/composio-hooks/session-start.sh', expected: false },
-    { command: 'composio internal hook-other', expected: false },
-  ])('$command: $expected', ({ command, expected }) => {
-    expect(isManagedHook({ type: 'command', command })).toBe(expected);
-  });
-
-  it('ignores a hook without a command', () => {
-    expect(isManagedHook({ type: 'prompt' })).toBe(false);
-    expect(isManagedHook('composio internal hook session-start')).toBe(false);
-  });
 });

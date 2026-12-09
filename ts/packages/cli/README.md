@@ -199,13 +199,15 @@ composio internal hook session-start --host <claude|codex>
 composio internal hook user-prompt-submit --host <claude|codex>
 ```
 
-- **SessionStart** records the chat in the [agent compaction state](#agent-compaction-state) (and, under Claude Code, appends `export COMPOSIO_AGENT_HOST=…` and `export COMPOSIO_AGENT_SESSION_ID=…` to `CLAUDE_ENV_FILE`), refreshes the toolkit cache within a 3-second budget, and prints the session context: whether the stored credentials are logged in (read locally, no request) and, from `~/.composio/update-check.json`, whether a newer stable CLI is available.
+- **SessionStart** refreshes the toolkit cache within a 3-second budget and prints the session context, including local login status and any upgrade found in `~/.composio/update-check.json`. When telemetry is enabled, it also records the chat in the [agent compaction state](#agent-compaction-state) and exports the session identifiers to `CLAUDE_ENV_FILE` under Claude Code.
 - **UserPromptSubmit** prints a one-line nudge when the prompt names one of the top 50 toolkits cached in `<COMPOSIO_CACHE_DIR or ~/.composio>/agent-hook-toolkits.cache` (one normalized slug or name per line, refreshed at most once a day by SessionStart while logged in). It reads local files only and makes no network call.
-- Both read the host's JSON payload on stdin, print at most one `{"hookSpecificOutput":{…}}` line, and exit 0 on empty or malformed input or any error. They run no invocation hook (update notice, plugin hint, background update check, backend mismatch warning) and report no lifecycle telemetry.
+- Both read the host's JSON payload on stdin and print at most one `{"hookSpecificOutput":{…}}` line. They tolerate empty or malformed payloads and processing errors. They skip the CLI invocation hooks and lifecycle telemetry.
 
-`composio setup hooks` writes them to `settings.json` in the Claude Code config directory (`CLAUDE_CONFIG_DIR`, by default `~/.claude`) and to `hooks.json` in the Codex home (`CODEX_HOME`, by default `~/.codex`). A hook is Composio's when its command runs `composio internal hook <event>`; every other key and hook in those files is kept as it was. Running it again changes nothing, and `--uninstall` removes only Composio's hooks. Plain `composio setup` does not register them yet.
+`composio setup hooks` writes them to `settings.json` in the Claude Code config directory (`CLAUDE_CONFIG_DIR`, by default `~/.claude`) and to `hooks.json` in the Codex home (`CODEX_HOME`, by default `~/.codex`). Setup recognizes Composio's complete command for the event and host and preserves unrelated settings and hooks. Re-running setup is idempotent, and `--uninstall` removes Composio's hooks.
 
-**Coexistence with the plugins.** While the `composio@composio` plugin is enabled for a host (Claude Code: `enabledPlugins` in `settings.json` and an install in `plugins/installed_plugins.json`; Codex: `[plugins."composio@composio"]` in `config.toml`, not `enabled = false`), the CLI hooks for that host print and record nothing, so a chat never gets its context twice nor counts a compaction twice. Removing the plugin (`claude plugin uninstall composio@composio --scope user`, `codex plugin remove composio@composio`) hands over to the CLI hooks. Users who never run `composio setup hooks` keep the plugin hooks alone.
+**Codex hook trust.** After registration, open `/hooks` in Codex and trust both Composio CLI hook definitions. Codex skips user hooks until you trust them.
+
+**Coexistence with the plugins.** The CLI hooks stay silent while the user-level `composio@composio` plugin is enabled for the host. After registering the CLI hooks, use `claude plugin uninstall composio@composio --scope user` in Claude Code to hand over. In Codex, trust the CLI hooks first, then run `codex plugin remove composio@composio`. Plain `composio setup` continues to install the plugins.
 
 ### Agent compaction state
 
@@ -262,11 +264,11 @@ An empty file says "a hook is recording, and the chat was not compacted yet". No
 
 #### How the CLI reads it
 
-- The CLI only reads. It never creates, changes, or deletes the file or its directories, so removing the files of old chats is up to the writer.
+- The SessionStart hook writes and prunes these files. Commands that report the count read the files.
 - The count is read per command. Each `composio` command reads the file when it runs, and nothing is cached between commands, so the first command after a compaction reports the new count. A long-running command such as `composio listen` keeps the count it first read for its API requests.
 - The count is sent as the number `agent_compaction_count` on telemetry events and as the header `x-cli-agent-compaction-count` (a decimal string) on the requests that carry the agent session headers.
 - A file that is missing, unreadable, larger than 64 KiB, or that holds a NUL character, as a UTF-16 file does, gives no count. The session path must name a regular file, with no symbolic link at the file name. The command runs exactly as it would without the file and prints nothing about it.
-- When telemetry is disabled (`COMPOSIO_CLI_TELEMETRY_DISABLED`, `COMPOSIO_DISABLE_TELEMETRY`, `TELEMETRY_DISABLED`, or `CI`), the CLI does not read the file and sends no count.
+- When telemetry is disabled (`COMPOSIO_CLI_TELEMETRY_DISABLED`, `COMPOSIO_DISABLE_TELEMETRY`, `TELEMETRY_DISABLED`, or `CI`), the CLI skips compaction recording, the Claude session export, and reading or sending the count.
 
 ## Caching
 

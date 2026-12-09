@@ -78,6 +78,11 @@ describe('isLegacyPluginActive: claude', () => {
       installed: { version: 2, plugins: { 'composio@composio': [] } },
     },
     {
+      name: 'enabled with a malformed install entry',
+      settings: { enabledPlugins: { 'composio@composio': true } },
+      installed: { version: 2, plugins: { 'composio@composio': { scope: 'user' } } },
+    },
+    {
       name: 'malformed settings',
       settings: '{ not json',
       installed: INSTALLED,
@@ -136,6 +141,21 @@ describe('isLegacyPluginActive: codex', () => {
 describe('codexConfigEnablesPlugin', () => {
   it.each([
     { name: 'enabled', toml: '[plugins."composio@composio"]\nenabled = true\n', expected: true },
+    {
+      name: 'single-quoted table',
+      toml: "[plugins.'composio@composio']\nenabled = true\n",
+      expected: true,
+    },
+    {
+      name: 'dotted key',
+      toml: 'plugins."composio@composio".enabled = true\n',
+      expected: true,
+    },
+    {
+      name: 'inline table',
+      toml: 'plugins = { "composio@composio" = { enabled = true } }\n',
+      expected: true,
+    },
     { name: 'without an enabled key', toml: '[plugins."composio@composio"]\n', expected: true },
     {
       name: 'with spacing and a comment',
@@ -155,6 +175,21 @@ describe('codexConfigEnablesPlugin', () => {
       expected: false,
     },
     { name: 'empty', toml: '', expected: false },
+    {
+      name: 'malformed TOML',
+      toml: '[plugins."composio@composio"]\nenabled = true garbage\n',
+      expected: false,
+    },
+    {
+      name: 'malformed enabled field',
+      toml: '[plugins."composio@composio"]\nenabled = "true"\n',
+      expected: false,
+    },
+    {
+      name: 'table syntax in a multiline string',
+      toml: 'instructions = """\n[plugins."composio@composio"]\nenabled = true\n"""\n',
+      expected: false,
+    },
   ])('$name: $expected', ({ toml, expected }) => {
     expect(codexConfigEnablesPlugin(toml)).toBe(expected);
   });

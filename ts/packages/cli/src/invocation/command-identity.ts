@@ -75,6 +75,8 @@ export interface CommandMetaShape {
    * host hooks (`composio internal hook …`) turn it off: a host runs them on every prompt.
    */
   readonly lifecycleTelemetry?: boolean;
+  /** Whether dispatch initializes persistent CLI config, credentials, and backend services. */
+  readonly initializeState?: boolean;
 }
 
 export const CommandMeta = Context.Reference<CommandMetaShape>('commands/CommandMeta', {
@@ -90,6 +92,7 @@ export interface ResolvedCommandMeta {
   /** The shared flags the command cannot honor, declared on itself or on a group above it. */
   readonly unsupportedSharedFlags: ReadonlyArray<SharedFlagName>;
   readonly lifecycleTelemetry: boolean;
+  readonly initializeState: boolean;
 }
 
 const EVERY_HOOK: ResolvedCommandMeta['hooks'] = {
@@ -121,6 +124,7 @@ export const resolveCommandMeta = (
       : !declared;
   }),
   lifecycleTelemetry: own.lifecycleTelemetry ?? parent?.lifecycleTelemetry ?? true,
+  initializeState: own.initializeState ?? true,
 });
 
 /** Whether `hook` runs for a command with `meta`, given the input `effect/cli` parsed for it. */

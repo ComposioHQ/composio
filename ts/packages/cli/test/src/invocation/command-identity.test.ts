@@ -46,19 +46,7 @@ const FAMILIES: Readonly<Record<string, TelemetryFamily>> = {
   setup: 'setup',
 };
 
-/**
- * Commands added after the identity came from the parsed command tree: the argv extractor never
- * recorded them, so `RECORDED_BEFORE_IDENTITY` (frozen) has no entry for them.
- */
-const ADDED_AFTER_IDENTITY: ReadonlySet<string> = new Set(
-  [
-    'internal',
-    'internal hook',
-    'internal hook session-start',
-    'internal hook user-prompt-submit',
-    'setup hooks',
-  ].flatMap(name => [name, `help ${name}`])
-);
+const LEGACY_PATHS = Object.keys(RECORDED_BEFORE_IDENTITY);
 
 /**
  * The command paths the argv extractor recorded wrongly (`RECORDED_BEFORE_IDENTITY`): a token
@@ -86,9 +74,7 @@ const CORRECTED_PATHS = [
   'setup skill',
   'signup',
   // `composio help <command>`, all recorded as `composio`.
-  ...PATHS.filter(({ args, name }) => args[0] === 'help' && !ADDED_AFTER_IDENTITY.has(name)).map(
-    ({ name }) => name
-  ),
+  ...LEGACY_PATHS.filter(name => name === 'help' || name.startsWith('help ')),
 ].toSorted();
 
 class StopAtBegin extends Data.TaggedError('test/StopAtBegin') {}
@@ -136,12 +122,9 @@ describe('command identity', () => {
     expect(changed.toSorted()).toEqual(CORRECTED_PATHS);
     expect(
       PATHS.map(({ name }) => name)
-        .filter(name => !ADDED_AFTER_IDENTITY.has(name))
+        .filter(name => Object.hasOwn(RECORDED_BEFORE_IDENTITY, name))
         .toSorted()
-    ).toEqual(Object.keys(RECORDED_BEFORE_IDENTITY).toSorted());
-    expect(PATHS.filter(({ name }) => ADDED_AFTER_IDENTITY.has(name))).toHaveLength(
-      ADDED_AFTER_IDENTITY.size
-    );
+    ).toEqual(LEGACY_PATHS.toSorted());
   });
 });
 

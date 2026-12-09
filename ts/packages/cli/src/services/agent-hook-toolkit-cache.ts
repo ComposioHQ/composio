@@ -1,8 +1,8 @@
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Duration, Effect, Option } from 'effect';
-import { APP_CONFIG } from 'src/config';
-import { USER_COMPOSIO_DIR } from 'src/constants';
+import { Duration, Effect, Option, Schema } from 'effect';
+import { resolveCacheDir } from 'src/effects/setup-cache-dir';
+import { atomicWriteFileString } from 'src/utils/atomic-write';
 import { ComposioToolkitsRepository } from './composio-clients';
 import { NodeOs } from './node-os';
 
@@ -17,16 +17,15 @@ import { NodeOs } from './node-os';
 export const TOOLKIT_CACHE_FILENAME = 'agent-hook-toolkits.cache';
 
 /** How many toolkits the cache holds, as the shell hooks' `composio dev toolkits list --limit 50`. */
-export const TOOLKIT_CACHE_LIMIT = 50;
+const TOOLKIT_CACHE_LIMIT = 50;
 
-/** A cache younger than this is not refreshed. */
-export const TOOLKIT_CACHE_MAX_AGE = Duration.hours(24);
+const TOOLKIT_CACHE_MAX_AGE_MS = Duration.toMillis(Duration.hours(24));
 
 /**
  * How long a SessionStart hook waits for the toolkit catalog. The hosts give the hook 8 seconds
  * in all; past this budget the hook answers with the cache it has.
  */
-export const TOOLKIT_REFRESH_BUDGET = Duration.seconds(3);
+const TOOLKIT_REFRESH_BUDGET = Duration.seconds(3);
 
 /** A cache file larger than this is not a keyword list and reads as empty. */
 const MAX_TOOLKIT_CACHE_SIZE = 256 * 1024;
@@ -68,15 +67,11 @@ export const matchToolkitKeyword = (
 };
 
 /** Where the cache lives: `<COMPOSIO_CACHE_DIR or ~/.composio>/agent-hook-toolkits.cache`. */
-export const toolkitCacheFile: Effect.Effect<string, never, Path.Path | NodeOs> = Effect.gen(
-  function* () {
-    const path = yield* Path.Path;
-    const os = yield* NodeOs;
-    const cacheDir =
-      (yield* Effect.orDie(APP_CONFIG.CACHE_DIR)) ?? path.join(os.homedir, USER_COMPOSIO_DIR);
-    return path.join(cacheDir, TOOLKIT_CACHE_FILENAME);
-  }
-);
+const toolkitCacheFile: Effect.Effect<string, never, Path.Path | NodeOs> = Effect.gen(function* () {
+  const path = yield* Path.Path;
+  const cacheDir = yield* Effect.orDie(resolveCacheDir);
+  return path.join(cacheDir, TOOLKIT_CACHE_FILENAME);
+});
 
 /** The cached keywords; empty when the cache is missing, too large, or unreadable. Never fails. */
 export const readToolkitKeywords: Effect.Effect<
@@ -95,60 +90,51 @@ export const readToolkitKeywords: Effect.Effect<
     .filter(keyword => keyword.length > 0);
 }).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []));
 
-export type ToolkitCacheRefresh =
-  /** The user is not logged in, so the catalog cannot be read. */
-  | 'logged-out'
-  /** The cache is younger than `TOOLKIT_CACHE_MAX_AGE`. */
-  | 'fresh'
-  | 'refreshed'
-  /** The catalog was empty, did not answer within the budget, or the write failed. */
-  | 'failed';
+const decodeAttemptTime = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Int));
 
 /**
- * Rewrites the cache from the top `TOOLKIT_CACHE_LIMIT` toolkits of the catalog when it is
- * missing or older than `TOOLKIT_CACHE_MAX_AGE`, waiting at most `TOOLKIT_REFRESH_BUDGET`. The
- * new list replaces the old one in one rename, so a prompt hook never reads half a file; a
- * failed refresh keeps the old list. Never fails.
+ * Refreshes stale or missing keywords from the catalog within the host's hook budget. The
+ * attempt timestamp is persisted before the request, so errors, timeouts, or empty responses
+ * keep the last good keywords and respect the same retry interval.
  */
 export const refreshToolkitCache = (params: {
   readonly loggedIn: boolean;
   readonly now: Date;
 }): Effect.Effect<
-  ToolkitCacheRefresh,
+  void,
   never,
   FileSystem.FileSystem | Path.Path | NodeOs | ComposioToolkitsRepository
 > =>
   Effect.gen(function* () {
-    if (!params.loggedIn) return 'logged-out' as const;
+    if (!params.loggedIn) return;
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const file = yield* toolkitCacheFile;
+    const now = params.now.getTime();
     const info = yield* Effect.option(fs.stat(file));
     const modifiedAt = Option.getOrUndefined(
-      Option.flatMap(info, current => (Number(current.size) > 0 ? current.mtime : Option.none()))
+      Option.flatMap(info, current =>
+        current.type === 'File' && Number(current.size) > 0 ? current.mtime : Option.none()
+      )
     )?.getTime();
-    if (
-      modifiedAt !== undefined &&
-      params.now.getTime() - modifiedAt < Duration.toMillis(TOOLKIT_CACHE_MAX_AGE)
-    ) {
-      return 'fresh' as const;
-    }
+    if (modifiedAt !== undefined && now - modifiedAt < TOOLKIT_CACHE_MAX_AGE_MS) return;
+
+    const attemptFile = `${file}.attempt`;
+    const lastAttempt = yield* fs
+      .readFileString(attemptFile)
+      .pipe(Effect.option, Effect.map(Option.flatMap(decodeAttemptTime)));
+    if (Option.exists(lastAttempt, timestamp => now - timestamp < TOOLKIT_CACHE_MAX_AGE_MS)) return;
+
+    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
+    yield* atomicWriteFileString({ fs, target: attemptFile, contents: JSON.stringify(now) });
 
     const repository = yield* ComposioToolkitsRepository;
     const page = yield* repository
       .searchToolkits({ limit: TOOLKIT_CACHE_LIMIT })
       .pipe(Effect.timeoutOption(TOOLKIT_REFRESH_BUDGET));
-    const keywords = Option.match(page, {
-      onNone: (): ReadonlyArray<string> => [],
-      onSome: result => toolkitKeywords(result.items),
-    });
-    if (keywords.length === 0) return 'failed' as const;
+    if (Option.isNone(page)) return;
+    const keywords = toolkitKeywords(page.value.items);
+    if (keywords.length === 0) return;
 
-    yield* fs.makeDirectory(path.dirname(file), { recursive: true });
-    const staging = `${file}.${crypto.randomUUID()}.tmp`;
-    yield* fs.writeFileString(staging, `${keywords.join('\n')}\n`).pipe(
-      Effect.andThen(fs.rename(staging, file)),
-      Effect.tapError(() => Effect.ignore(fs.remove(staging, { force: true })))
-    );
-    return 'refreshed' as const;
-  }).pipe(Effect.catchCause(() => Effect.succeed('failed' as const)));
+    yield* atomicWriteFileString({ fs, target: file, contents: `${keywords.join('\n')}\n` });
+  }).pipe(Effect.catchCause(() => Effect.void));

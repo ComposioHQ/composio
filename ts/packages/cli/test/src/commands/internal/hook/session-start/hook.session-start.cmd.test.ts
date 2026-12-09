@@ -13,6 +13,13 @@ import {
 import { makeToolkitFixture } from 'test/__utils__/models/toolkits';
 
 const LOGGED_IN = { COMPOSIO_USER_API_KEY: 'uak_test_key' };
+const TELEMETRY_ENABLED = {
+  COMPOSIO_CLI_TELEMETRY_DISABLED: '0',
+  COMPOSIO_DISABLE_TELEMETRY: '0',
+  TELEMETRY_DISABLED: '0',
+  CI: '0',
+  NODE_ENV: 'production',
+};
 const startup = (sessionId: string) => JSON.stringify({ session_id: sessionId, source: 'startup' });
 const compactionFile = (home: string, host: string, sessionId: string) =>
   path.join(home, '.composio', 'agent-compactions', host, sessionId);
@@ -24,7 +31,7 @@ describe('composio internal hook session-start', () => {
       const run = yield* runHook({
         args: ['internal', 'hook', 'session-start', '--host', 'claude'],
         payload: startup('chat-1'),
-        env: { CLAUDE_ENV_FILE: envFile },
+        env: { ...TELEMETRY_ENABLED, CLAUDE_ENV_FILE: envFile },
       });
 
       expect(run.exitCode).toBe(0);
@@ -43,9 +50,37 @@ describe('composio internal hook session-start', () => {
       );
       // No invocation hook and no lifecycle telemetry: a host runs this on every session.
       expect(run.invocationCalls).toStrictEqual([]);
-      // Logged out, so the toolkit catalog was not read.
       expect(fs.existsSync(path.join(run.home, '.composio', TOOLKIT_CACHE_FILENAME))).toBe(false);
     })
+  );
+
+  it.live(
+    '[Given] telemetry is disabled [Then] skips compaction state and still warms the cache',
+    () =>
+      Effect.gen(function* () {
+        const envFile = path.join(tempy.temporaryDirectory(), 'env');
+        const run = yield* runHook({
+          args: ['internal', 'hook', 'session-start', '--host', 'claude'],
+          payload: JSON.stringify({ session_id: 'chat-private', source: 'compact' }),
+          env: {
+            ...TELEMETRY_ENABLED,
+            ...LOGGED_IN,
+            CLAUDE_ENV_FILE: envFile,
+            COMPOSIO_CLI_TELEMETRY_DISABLED: '1',
+          },
+          toolkits: [makeToolkitFixture('gmail', 'Gmail')],
+        });
+
+        expect(run.exitCode).toBe(0);
+        expect(parseHookOutput(run.stdout).hookSpecificOutput.additionalContext).toContain(
+          "You're signed in to Composio."
+        );
+        expect(fs.existsSync(compactionFile(run.home, 'claude', 'chat-private'))).toBe(false);
+        expect(fs.existsSync(envFile)).toBe(false);
+        expect(
+          fs.readFileSync(path.join(run.home, '.composio', TOOLKIT_CACHE_FILENAME), 'utf8')
+        ).toBe('gmail\n');
+      })
   );
 
   it.live('[Given] a login and a newer cached release [Then] says so and warms the cache', () =>
@@ -148,7 +183,12 @@ describe('composio internal hook session-start', () => {
       const run = yield* runHook({
         args: ['internal', 'hook', 'session-start', '--host', 'codex'],
         payload: startup('thread-1'),
-        env: { ...LOGGED_IN, CLAUDE_ENV_FILE: envFile, DEBUG_OVERRIDE_VERSION: '0.2.0' },
+        env: {
+          ...TELEMETRY_ENABLED,
+          ...LOGGED_IN,
+          CLAUDE_ENV_FILE: envFile,
+          DEBUG_OVERRIDE_VERSION: '0.2.0',
+        },
         prepare: home =>
           writeFile(path.join(home, '.composio', 'update-check.json'), {
             lastChecked: '2026-12-09T00:00:00.000Z',
@@ -185,6 +225,7 @@ describe('composio internal hook session-start', () => {
         const run = yield* runHook({
           args: ['internal', 'hook', 'session-start', '--host', host],
           payload: startup('chat-4'),
+          env: TELEMETRY_ENABLED,
           prepare: home => enableLegacyPlugin(home, host),
         });
         expect(run.exitCode).toBe(0);
@@ -213,6 +254,7 @@ describe('composio internal hook session-start', () => {
       const run = yield* runHook({
         args: ['internal', 'hook', 'session-start', '--host', 'claude'],
         payload,
+        env: TELEMETRY_ENABLED,
       });
       expect(run.exitCode).toBe(0);
       expect(parseHookOutput(run.stdout).hookSpecificOutput.hookEventName).toBe('SessionStart');
