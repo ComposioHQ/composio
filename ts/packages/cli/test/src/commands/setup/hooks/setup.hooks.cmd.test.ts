@@ -79,8 +79,8 @@ test('installs, preserves, and removes the native hook files for every harness',
       'grok',
       'opencode',
     ]);
-    expect(readFileSync(pi, 'utf8')).toContain('export default piExtension');
-    expect(readFileSync(opencode, 'utf8')).toContain('export default openCodePlugin');
+    expect(readFileSync(pi, 'utf8')).toContain('"host":"pi"');
+    expect(readFileSync(opencode, 'utf8')).toContain('"host":"opencode"');
     expect(JSON.parse(readFileSync(agy, 'utf8'))).toMatchObject({
       ...settings,
       'composio-cli': { PreInvocation: [{ type: 'command' }] },
@@ -136,7 +136,7 @@ test.skipIf(process.platform === 'win32')(
       symlinkSync(target, pi);
       expect(setup().status).toBe(0);
       expect(lstatSync(pi).isSymbolicLink()).toBe(true);
-      expect(readFileSync(target, 'utf8')).toContain('export default piExtension');
+      expect(readFileSync(target, 'utf8')).toContain('"host":"pi"');
       expect(setup(['--uninstall']).status).toBe(0);
       expect(existsSync(pi)).toBe(false);
       expect(existsSync(target)).toBe(true);

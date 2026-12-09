@@ -34,7 +34,7 @@
     "validate:boundaries": "tsx ./scripts/validate-lint-boundaries.ts",
     "validate:command-tests": "tsx ./scripts/validate-command-tests.ts",
     "commands:map": "bun ./scripts/commands-map.ts",
-    "lint": "effect-tsgo oxlint --type-aware -c ../../../.oxlintrc.json src test scripts",
+    "lint": "effect-tsgo oxlint --type-aware -c ../../../.oxlintrc.json src test scripts agent-hook-bridge",
     "lint:effect": "tsx ./scripts/check-effect-diagnostics.ts",
     "install:binary": "bun run ./scripts/install-binary.ts ./dist/composio",
     "table:metrics": "bun run ./scripts/optimize-metrics-table.ts",
@@ -48,7 +48,8 @@
     "prepublishOnly": "pnpm run build && pnpm run build:binary",
     "typecheck:src": "tsc --noEmit -p ./tsconfig.src.json",
     "typecheck:test": "tsc --noEmit -p ./tsconfig.test.json",
-    "typecheck": "pnpm run typecheck:src && pnpm run typecheck:test",
+    "typecheck:bridge": "tsc --noEmit -p ./tsconfig.bridge.json",
+    "typecheck": "pnpm run typecheck:src && pnpm run typecheck:test && pnpm run typecheck:bridge",
     "record": "bun run ./scripts/record.ts"
   },
   "keywords": [

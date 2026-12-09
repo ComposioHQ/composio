@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "extends": "./tsconfig.options.json",
+  "compilerOptions": {
+    // The bridge runs inside Pi (Node) and OpenCode (Bun) as TypeScript they strip themselves:
+    // Node built-ins only, no Bun or DOM globals, and no syntax that needs compiling.
+    "lib": ["es2023"],
+    "types": ["node"],
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "noEmit": true,
+    "plugins": []
+  },
+  "include": ["agent-hook-bridge/**/*"]
+}

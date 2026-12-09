@@ -10,7 +10,7 @@ import {
   isBridgeHookHost,
   isGroupedHookHost,
 } from './agent-host';
-import bridgeSource from './agent-hook-bridge.js.txt' with { type: 'text' };
+import { MANAGED_BRIDGE_HEADER, renderBridge } from './agent-hook-bridge';
 import { hookConfigFile } from './agent-hook-host';
 import { NodeProcess } from './node-process';
 
@@ -22,7 +22,6 @@ const GROK_EVENTS = [
   EVENTS[0],
   { key: 'PostCompact', command: 'session-start', timeout: 8 },
 ] as const;
-const MANAGED_BRIDGE = '// Managed by Composio CLI\n';
 const decodeRecord = Schema.decodeUnknownOption(JsonRecordSchema);
 const decodeList = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown));
 const decodeGroup = Schema.decodeUnknownOption(
@@ -251,13 +250,10 @@ const updateBridge = (host: BridgeHookHost, mode: RegistrationMode, executable: 
   Effect.gen(function* () {
     const file = yield* hookConfigFile(host);
     const source = yield* sourceAt(file);
-    if (source.raw !== undefined && !source.raw.startsWith(MANAGED_BRIDGE))
+    if (source.raw !== undefined && !source.raw.startsWith(MANAGED_BRIDGE_HEADER))
       return yield* configError(file, 'it is not a Composio-managed extension');
     const registered = mode === 'install';
-    const entry = host === 'pi' ? 'piExtension' : 'openCodePlugin';
-    const contents = registered
-      ? `${MANAGED_BRIDGE}const executable = ${JSON.stringify(executable)};\nconst host = ${JSON.stringify(host)};\n${bridgeSource}\nexport default ${entry};\n`
-      : undefined;
+    const contents = registered ? renderBridge({ executable, host }) : undefined;
     const changed = source.raw !== contents;
     if (changed) yield* writeConfig(file, source, contents);
     return { host, file, changed, registered };
