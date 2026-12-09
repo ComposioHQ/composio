@@ -18,9 +18,17 @@ function runHook(command, input) {
 
 function piExtension(pi) {
   let sessionContext = '';
+  // Commands Pi runs inherit the chat, so the CLI attributes their requests to it. A pair
+  // already set came from a host that started Pi, and stays, as it does for every hook.
+  const exportsSession = !process.env.COMPOSIO_AGENT_HOST;
   async function startSession(event, ctx) {
+    const sessionId = ctx.sessionManager.getSessionId();
+    if (exportsSession && sessionId) {
+      process.env.COMPOSIO_AGENT_HOST = host;
+      process.env.COMPOSIO_AGENT_SESSION_ID = sessionId;
+    }
     sessionContext = await runHook('session-start', {
-      session_id: ctx.sessionManager.getSessionId(),
+      session_id: sessionId,
       source: event.reason === 'new' ? 'startup' : event.reason,
     });
   }

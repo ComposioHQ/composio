@@ -1,5 +1,5 @@
 import { Effect, Match } from 'effect';
-import { HOOK_HOST_LABELS, HOOK_HOSTS, type HookHost } from 'src/services/agent-host';
+import { HOOK_HOST_PROFILES, HOOK_HOSTS, type HookHost } from 'src/services/agent-host';
 import { hasHookDirectory } from 'src/services/agent-hook-host';
 import { isLegacyPluginActive } from 'src/services/agent-hook-legacy-plugin';
 import { updateHookRegistration } from 'src/services/agent-hook-registration';
@@ -54,7 +54,7 @@ const configureHost = (host: HookHost, uninstall: boolean) =>
       uninstall ? 'uninstall' : 'install'
     );
     const legacy = yield* isLegacyPluginActive(host);
-    const message = registrationMessage(HOOK_HOST_LABELS[host], file, uninstall, changed);
+    const message = registrationMessage(HOOK_HOST_PROFILES[host].label, file, uninstall, changed);
     yield* changed ? ui.log.success(message) : ui.log.info(message);
     if (!uninstall) yield* showInstallInstructions(ui, host, legacy);
     return { target: host, file, changed, registered, legacy_plugin_active: legacy };
@@ -76,7 +76,9 @@ export const runSetupHooks = ({
     const fail = (reasonCode: SetupFailureReasonCode, message: string) =>
       ui
         .error(message)
-        .pipe(Effect.andThen(new SetupCommandError({ operation, reasonCode, message })));
+        .pipe(
+          Effect.andThen(Effect.fail(new SetupCommandError({ operation, reasonCode, message })))
+        );
 
     if (hosts.length === 0) {
       return yield* fail(
@@ -90,7 +92,7 @@ export const runSetupHooks = ({
         `Non-interactive ${uninstall ? 'removal' : 'setup'} of Composio hooks requires \`--yes\` to approve local changes.`
       );
     }
-    const labels = hosts.map(host => HOOK_HOST_LABELS[host]).join(', ');
+    const labels = hosts.map(host => HOOK_HOST_PROFILES[host].label).join(', ');
     const action = uninstall ? 'Remove the Composio hooks from' : 'Register the Composio hooks for';
     const confirmed =
       yes || (yield* ui.confirm(`${action} ${labels}?`, { defaultValue: !uninstall }));

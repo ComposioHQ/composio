@@ -122,6 +122,41 @@ test.skipIf(process.platform === 'win32')(
     })
 );
 
+test.skipIf(process.platform === 'win32')(
+  'follows a link to a managed extension and removes only the link',
+  () =>
+    temporaryDirectoryTask(home => {
+      const env = { PI_CODING_AGENT_DIR: join(home, 'pi-home') };
+      const pi = join(env.PI_CODING_AGENT_DIR, 'extensions/composio-cli.ts');
+      const target = join(home, 'dotfiles/composio-cli.ts');
+      const setup = (extra: string[] = []) =>
+        runHook(home, ['setup', 'hooks', '--target', 'pi', '--yes', ...extra], '', env);
+      writeFile(target, '// Managed by Composio CLI\n');
+      writeFile(join(env.PI_CODING_AGENT_DIR, 'extensions/.keep'), '');
+      symlinkSync(target, pi);
+      expect(setup().status).toBe(0);
+      expect(lstatSync(pi).isSymbolicLink()).toBe(true);
+      expect(readFileSync(target, 'utf8')).toContain('export default piExtension');
+      expect(setup(['--uninstall']).status).toBe(0);
+      expect(existsSync(pi)).toBe(false);
+      expect(existsSync(target)).toBe(true);
+    })
+);
+
+test('fails without changes when no host is found or a non-interactive run lacks --yes', () =>
+  temporaryDirectoryTask(home => {
+    const none = runHook(home, ['setup', 'hooks', '--yes'], '', {
+      PI_CODING_AGENT_DIR: join(home, 'pi-home'),
+      GROK_HOME: join(home, 'grok-home'),
+      XDG_CONFIG_HOME: join(home, 'xdg'),
+    });
+    expect(none.status).toBe(1);
+    expect(none.stdout).toBe('');
+    const unapproved = runHook(home, ['setup', 'hooks', '--target', 'claude']);
+    expect(unapproved.status).toBe(1);
+    expect(existsSync(join(home, '.claude/settings.json'))).toBe(false);
+  }));
+
 test('rejects malformed settings without overwriting them', () =>
   temporaryDirectoryTask(home => {
     const settings = join(home, '.claude/settings.json');

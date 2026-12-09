@@ -70,6 +70,13 @@ export const spawnDetached = (
  * binaries and source-driven development.
  */
 export const getDetachedWorkerSpawnArgs = (workerFlag: string, encodedPayload: string) =>
+  getDetachedCliSpawnArgs([workerFlag, encodedPayload]);
+
+/**
+ * Resolve how to run this CLI with `args` as a detached child, in both compiled binaries
+ * and source-driven development.
+ */
+export const getDetachedCliSpawnArgs = (cliArgs: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const maybeScriptPath = process.argv[1];
@@ -83,10 +90,10 @@ export const getDetachedWorkerSpawnArgs = (workerFlag: string, encodedPayload: s
     return scriptPathLooksReal
       ? {
           command: process.execPath,
-          args: [maybeScriptPath as string, workerFlag, encodedPayload],
+          args: [maybeScriptPath as string, ...cliArgs],
         }
       : {
           command: process.execPath,
-          args: [workerFlag, encodedPayload],
+          args: [...cliArgs],
         };
   });

@@ -1,6 +1,6 @@
 import { Effect, FileSystem, Option, Path } from 'effect';
 import { HOST_CONFIG } from 'src/config';
-import type { HookHost } from './agent-host';
+import { HOOK_HOST_PROFILES, type HookHost } from './agent-host';
 import { hostConfigDirectory } from './agent-host-env';
 import { NodeOs } from './node-os';
 
@@ -24,19 +24,10 @@ const hookDirectory = (host: HookHost) =>
     ? hostConfigDirectory(host)
     : Effect.map(otherHookDirectories, directories => directories[host]);
 
-const hookFiles: Readonly<Record<HookHost, string>> = {
-  claude: 'settings.json',
-  codex: 'hooks.json',
-  pi: 'extensions/composio-cli.ts',
-  antigravity: 'hooks.json',
-  grok: 'hooks/composio-cli.json',
-  opencode: 'plugins/composio-cli/index.ts',
-};
-
 export const hookConfigFile = (host: HookHost) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    return path.join(yield* hookDirectory(host), hookFiles[host]);
+    return path.join(yield* hookDirectory(host), HOOK_HOST_PROFILES[host].hookFile);
   });
 
 export const hasHookDirectory = (host: HookHost) =>

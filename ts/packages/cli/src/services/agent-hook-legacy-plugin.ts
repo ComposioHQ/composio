@@ -84,10 +84,12 @@ const codexPluginActive = Effect.gen(function* () {
   );
 });
 
-const legacyPluginActive = { claude: claudePluginActive, codex: codexPluginActive };
+/** The hosts a `composio@composio` plugin with hooks of its own can be enabled for. */
+const legacyPluginActive: Partial<Record<HookHost, typeof claudePluginActive>> = {
+  claude: claudePluginActive,
+  codex: codexPluginActive,
+};
 
 /** Defer to user-level legacy plugins while their hooks are enabled. */
 export const isLegacyPluginActive = (host: HookHost) =>
-  host === 'claude' || host === 'codex'
-    ? legacyPluginActive[host].pipe(Effect.orElseSucceed(() => false))
-    : Effect.succeed(false);
+  (legacyPluginActive[host] ?? Effect.succeed(false)).pipe(Effect.orElseSucceed(() => false));

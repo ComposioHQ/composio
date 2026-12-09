@@ -1,8 +1,15 @@
-import { Data, Effect, Equal, FileSystem, Match, Option, Path, Schema } from 'effect';
+import { Data, Effect, Equal, FileSystem, Option, Path, Schema } from 'effect';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import { JSONParse, JsonRecordSchema } from 'src/effects/json';
 import { atomicWriteFileString } from 'src/utils/atomic-write';
-import type { AgentHost, HookHost } from './agent-host';
+import {
+  type AgentHost,
+  type BridgeHookHost,
+  type GroupedHookHost,
+  type HookHost,
+  isBridgeHookHost,
+  isGroupedHookHost,
+} from './agent-host';
 import bridgeSource from './agent-hook-bridge.js.txt' with { type: 'text' };
 import { hookConfigFile } from './agent-hook-host';
 import { NodeProcess } from './node-process';
@@ -118,7 +125,7 @@ const shellExecutable = (executable: string) =>
   executable === 'composio' ? executable : `"${executable}"`;
 type RegistrationMode = 'install' | 'uninstall';
 
-const loadGroupedHooks = (host: AgentHost | 'grok') =>
+const loadGroupedHooks = (host: GroupedHookHost) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const file = yield* hookConfigFile(host);
@@ -142,13 +149,13 @@ const loadGroupedHooks = (host: AgentHost | 'grok') =>
     return { path, file, source, settings, hooks, events };
   });
 
-const startMatchers = {
+const startMatchers: Readonly<Record<GroupedHookHost, string | undefined>> = {
   claude: 'startup|resume|clear|compact|fork',
   codex: 'startup|resume|clear|compact',
   grok: undefined,
 };
 
-const updateGroupedHooks = (host: AgentHost | 'grok', mode: RegistrationMode, executable: string) =>
+const updateGroupedHooks = (host: GroupedHookHost, mode: RegistrationMode, executable: string) =>
   Effect.gen(function* () {
     const { path, file, source, settings, hooks: before, events } = yield* loadGroupedHooks(host);
     const registered = mode === 'install';
@@ -205,9 +212,8 @@ function ownsAntigravityGroup(
 const existingAntigravityGroup = (value: unknown) =>
   Option.getOrUndefined(decodeAntigravityGroup(value));
 
-const updateAntigravityHooks = (mode: RegistrationMode, executable: string) =>
+const updateAntigravityHooks = (host: 'antigravity', mode: RegistrationMode, executable: string) =>
   Effect.gen(function* () {
-    const host = 'antigravity';
     const file = yield* hookConfigFile(host);
     const source = yield* sourceAt(file);
     const settings = yield* readSettings(file, source);
@@ -236,11 +242,16 @@ const updateAntigravityHooks = (mode: RegistrationMode, executable: string) =>
     return { host, file, changed, registered };
   });
 
-const updateBridge = (host: 'pi' | 'opencode', mode: RegistrationMode, executable: string) =>
+/**
+ * Writes or removes the generated extension. A symbolic link is followed like any other config
+ * file: the contents it points to decide whether Composio owns it, an install rewrites the
+ * target, and an uninstall removes only the link.
+ */
+const updateBridge = (host: BridgeHookHost, mode: RegistrationMode, executable: string) =>
   Effect.gen(function* () {
     const file = yield* hookConfigFile(host);
     const source = yield* sourceAt(file);
-    if (source.symlink || (source.raw !== undefined && !source.raw.startsWith(MANAGED_BRIDGE)))
+    if (source.raw !== undefined && !source.raw.startsWith(MANAGED_BRIDGE))
       return yield* configError(file, 'it is not a Composio-managed extension');
     const registered = mode === 'install';
     const entry = host === 'pi' ? 'piExtension' : 'openCodePlugin';
@@ -257,11 +268,9 @@ export const updateHookRegistration = (host: HookHost, mode: RegistrationMode) =
     const path = yield* Path.Path;
     const { execPath } = yield* NodeProcess;
     const executable = isExecutable(path, execPath) ? execPath : 'composio';
-    return yield* Match.value(host).pipe(
-      Match.when('antigravity', () => updateAntigravityHooks(mode, executable)),
-      Match.whenOr('pi', 'opencode', host => updateBridge(host, mode, executable)),
-      Match.orElse(host => updateGroupedHooks(host, mode, executable))
-    );
+    if (isBridgeHookHost(host)) return yield* updateBridge(host, mode, executable);
+    if (isGroupedHookHost(host)) return yield* updateGroupedHooks(host, mode, executable);
+    return yield* updateAntigravityHooks(host, mode, executable);
   });
 
 export const hasRegisteredAgentHooks = (host: AgentHost) =>
