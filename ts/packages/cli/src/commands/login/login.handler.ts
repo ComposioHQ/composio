@@ -111,15 +111,16 @@ const parsePollTimeout = (timeout: Option.Option<string>) =>
     );
   });
 
-/** Installs the composio-cli skill after a login, unless skipped or nobody can answer a prompt. */
+/** Installs the Composio skill after a login (including headless sessions), unless skipped. */
 const offerSkillInstall = (skip: boolean) =>
   Effect.gen(function* () {
+    if (skip) return;
     const ui = yield* TerminalUI;
     const { canPrompt } = yield* ui.capabilities;
-    yield* Effect.when(
-      installSkillSafe({ channel: inferSkillReleaseChannel(APP_VERSION) }),
-      Effect.succeed(canPrompt && !skip)
-    );
+    yield* installSkillSafe({
+      channel: inferSkillReleaseChannel(APP_VERSION),
+      silent: !canPrompt,
+    });
   });
 
 /** The session, or a failure after telling the user to finish the browser step first. */

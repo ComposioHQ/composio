@@ -24,6 +24,7 @@ import { djb2Hash } from 'src/utils/djb2';
 import { NodeOs } from 'src/services/node-os';
 import { detectPluginHost, rawHostEnvironment } from 'src/services/agent-host-env';
 import { resolveAgentSession } from 'src/services/agent-session';
+import { readInstalledSkillMetadata } from 'src/services/skill-manifest';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { isTelemetryDebugEnabled, TELEMETRY_DEBUG_FLAG } from 'src/services/runtime-flags';
 import { cliInvocationContext } from 'src/services/runtime-cli-context';
@@ -304,6 +305,16 @@ const adoptOrMintInstallId = Effect.gen(function* () {
   }
   return yield* makeInstallId;
 });
+
+/** Read-only lookup of the persisted install_id, without creating or locking analytics.json. */
+export const readInstallId = readAnalyticsState.pipe(
+  Effect.map(state =>
+    typeof state?.install_id === 'string' && state.install_id.length > 0
+      ? Option.some(state.install_id)
+      : Option.none<string>()
+  ),
+  Effect.orElseSucceed(() => Option.none<string>())
+);
 
 const getOrCreateInstallId = withAnalyticsStateLock(getOrCreateInstallIdUnlocked).pipe(
   Effect.catch(() => adoptOrMintInstallId)
@@ -720,6 +731,7 @@ export const trackCliEventEffect = (event: TrackEvent) =>
     const orgId = yield* getOrgId;
     const hostEnv = yield* rawHostEnvironment;
     const agentSession = yield* resolveAgentSession;
+    const skillMeta = yield* readInstalledSkillMetadata;
     const sentAt = DateTime.formatIso(yield* DateTime.now);
     const properties = scrubSecrets({
       ...(enrichedEvent.properties ?? {}),
@@ -734,6 +746,13 @@ export const trackCliEventEffect = (event: TrackEvent) =>
           ...(session.compactionCount !== undefined
             ? { agent_compaction_count: session.compactionCount }
             : {}),
+        }),
+      }),
+      ...Option.match(skillMeta, {
+        onNone: () => ({}),
+        onSome: meta => ({
+          skill_version: meta.version,
+          skill_variant: meta.variant,
         }),
       }),
     }) as Record<string, unknown>;

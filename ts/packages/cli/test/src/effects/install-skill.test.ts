@@ -855,4 +855,97 @@ describe('install-skill', () => {
       })
     );
   });
+
+  describe('decoupled skill manifest delivery', () => {
+    it.effect(
+      'installs from COMPOSIO_SKILL_MANIFEST_URL, writes metadata, and cleans legacy composio-cli symlink',
+      () =>
+        Effect.gen(function* () {
+          const home = yield* Effect.acquireRelease(
+            Effect.sync(() => tempy.temporaryDirectory()),
+            dir =>
+              Effect.promise(() =>
+                import('node:fs/promises').then(m => m.rm(dir, { recursive: true, force: true }))
+              )
+          );
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const hash = yield* Effect.promise(() => sha256Hex(TEST_SKILL_ZIP));
+          const manifestUrl = 'https://skills.example.test/manifest.json';
+          const zipUrl = 'https://skills.example.test/composio-skill-web-first-abc1234.zip';
+
+          // Seed a legacy CLI-managed composio-cli symlink to verify migration cleanup.
+          const legacyCanonical = path.join(home, '.agents', 'skills', 'composio-cli');
+          const legacyLink = path.join(home, '.claude', 'skills', 'composio-cli');
+          yield* fs.makeDirectory(legacyCanonical, { recursive: true });
+          yield* fs.writeFileString(
+            path.join(legacyCanonical, SKILL_RELEASE_TAG_FILENAME),
+            '@composio/cli@0.6.5\n'
+          );
+          yield* fs.makeDirectory(path.dirname(legacyLink), { recursive: true });
+          yield* fs.symlink(path.relative(path.dirname(legacyLink), legacyCanonical), legacyLink);
+
+          const { httpClient } = cannedGitHub({
+            [manifestUrl]: {
+              status: 200,
+              body: JSON.stringify({
+                schemaVersion: 1,
+                generatedAt: '2026-12-09T00:00:00.000Z',
+                commit: 'abc1234567890abcdef1234567890abcdef12345',
+                defaultVariant: 'control',
+                variants: {
+                  control: {
+                    version: '0.1.0+abc1234',
+                    weight: 50,
+                    url: 'https://skills.example.test/control.zip',
+                    sha256: '0'.repeat(64),
+                  },
+                  'web-first': {
+                    version: '0.1.0+abc1234',
+                    weight: 50,
+                    url: zipUrl,
+                    sha256: hash,
+                  },
+                },
+              }),
+            },
+            [zipUrl]: { status: 200, body: TEST_SKILL_ZIP },
+          });
+
+          yield* installSkill({ target: 'claude', silent: true }).pipe(
+            Effect.provide(
+              Layer.mergeAll(
+                TestPlatform,
+                Layer.succeed(HttpClient.HttpClient, httpClient),
+                TerminalUITest,
+                Layer.succeed(NodeOs, defaultNodeOs({ homedir: home })),
+                ConfigProvider.layer(
+                  ConfigProvider.fromEnv({
+                    env: {
+                      COMPOSIO_SKILL_MANIFEST_URL: manifestUrl,
+                      COMPOSIO_SKILL_VARIANT: 'web-first',
+                    },
+                  })
+                )
+              )
+            )
+          );
+
+          const installedDir = path.join(home, '.agents', 'skills', 'composio');
+          const metaRaw = yield* fs.readFileString(
+            path.join(installedDir, '.composio-skill-meta.json')
+          );
+          expect(JSON.parse(metaRaw)).toMatchObject({
+            version: '0.1.0+abc1234',
+            variant: 'web-first',
+            sha256: hash,
+          });
+          expect(
+            yield* fs.exists(path.join(home, '.claude', 'skills', 'composio', 'SKILL.md'))
+          ).toBe(true);
+          expect(yield* fs.exists(legacyLink)).toBe(false);
+          expect(yield* fs.exists(legacyCanonical)).toBe(false);
+        }).pipe(Effect.provide(TestPlatform), Effect.scoped)
+    );
+  });
 });
