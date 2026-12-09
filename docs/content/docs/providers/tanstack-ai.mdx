@@ -233,6 +233,8 @@ export function ApprovalPrompts() {
 - A denied call never runs. The model receives a tool result that says the call did not run, with your reason when you give one. Calling `interrupt.cancel()` has the same effect.
 - Each paused call takes one answer. An approved call runs at most once, and a call that was denied or cancelled doesn't run when an approval for it arrives later. A second answer returns a result that says the call was already answered.
 - If the call's arguments changed after the pause, or the answer arrives after the ticket expires, the call pauses again. `approval.notice` explains why. Tickets expire after 900 seconds by default. Set `approvals.ttlSeconds` to change that.
+- The ticket ties an answer to one call, not to a person. Serve answers from the same authenticated route as the chat, and check that the signed-in user owns the thread before you pass `resume` to `chat()`.
+- The ticket binds the arguments the model sent, which the user sees. Modifiers you set on the session still run after the approval, as they do for every call.
 
 ### Run more than one server process
 
