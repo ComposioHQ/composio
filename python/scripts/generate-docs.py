@@ -601,6 +601,16 @@ def generate_class_mdx(
                             "description": prop["description"],
                         }
                     )
+                elif info["name"] in ADDITIONAL_CLASSES:
+                    # A class page lists its public fields too, not only the
+                    # ones that link to another class page.
+                    property_rows.append(
+                        {
+                            "name": f"`{prop_name}`",
+                            "type": f"`{prop['type']}`",
+                            "description": prop["description"],
+                        }
+                    )
         elif info["name"] in ADDITIONAL_CLASSES:
             for prop in info["properties"]:
                 property_rows.append(
@@ -612,6 +622,15 @@ def generate_class_mdx(
                 )
 
     if property_rows:
+        # A bare `|` in a union type would split the table cell.
+        property_rows = [
+            {
+                **row,
+                "type": row["type"].replace("|", "\\|"),
+                "description": row["description"].replace("|", "\\|"),
+            }
+            for row in property_rows
+        ]
         include_descriptions = any(row["description"] for row in property_rows)
         lines.append("## Properties")
         lines.append("")
@@ -802,6 +821,8 @@ Prefer `AsyncComposio` for new Python applications. See the [Python async migrat
 {chr(10).join(class_rows)}
 
 ## Quick Start
+
+Both clients read your API key from the `COMPOSIO_API_KEY` environment variable. Set it before running these examples, or pass `api_key=` to the client.
 
 <Tabs groupId="python-mode" items={{['Async', 'Sync']}} persist>
 <Tab value="Async">

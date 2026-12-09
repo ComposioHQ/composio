@@ -450,6 +450,21 @@ class AsyncToolRouter(
 class AsyncToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
     """An async session bound to one user, its provider tools and optional MCP endpoint."""
 
+    #: Unique session identifier.
+    session_id: str
+    #: Server-side session configuration (toolkit/tool allowlists, tags,
+    #: preload, sandbox, manage_connections) as returned by the API. Refreshed
+    #: in place by :meth:`update`.
+    config: ToolRouterSessionConfig
+    #: Experimental capabilities available on this session.
+    experimental: "AsyncToolRouterSessionExperimental"
+    #: Version of the server-side configuration this object last observed.
+    #: Refreshed in place by :meth:`update`. Pass it as ``expected_config_version``
+    #: to make an update conditional.
+    config_version: t.Optional[int]
+    #: Tools preloaded into this session.
+    preload: ToolRouterSessionPreloadConfig
+
     def __init__(
         self,
         *,

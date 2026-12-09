@@ -305,6 +305,27 @@ def test_display_signatures_have_reserved_fence_metadata():
     )
 
 
+def test_class_page_lists_unlinked_fields_beside_linked_ones():
+    generate_docs = load_generate_docs_module()
+    info = {
+        "name": "AsyncToolRouterSession",
+        "description": "An async session.",
+        "source_link": "",
+        "properties": [
+            {"name": "session_id", "type": "str", "description": ""},
+            {"name": "config_version", "type": "int | None", "description": ""},
+            {"name": "experimental", "type": "Any", "description": ""},
+        ],
+        "methods": [],
+    }
+    mdx = generate_docs.generate_class_mdx(
+        info, {"experimental": "AsyncToolRouterSessionExperimental"}
+    )
+    assert "| `session_id` | `str` |" in mdx
+    assert "| `config_version` | `int \\| None` |" in mdx
+    assert "[`experimental`](/reference/sdk-reference/python/" in mdx
+
+
 def test_authored_python_signature_is_rejected():
     generate_docs = load_generate_docs_module()
     with pytest.raises(ValueError, match="signature"):

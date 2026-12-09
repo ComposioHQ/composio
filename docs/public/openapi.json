@@ -877,6 +877,300 @@
           "deprecated"
         ]
       },
+      "ProjectAPIKeySummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The API key id."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the key.",
+            "example": "epic_avatar"
+          },
+          "key_preview": {
+            "type": "string",
+            "description": "The masked key, for example `ak_**xyz1`. Composio stores only a hash of the key, so the full key cannot be retrieved: it is shown once, when the key is created. Regenerate the project API key if it is lost.",
+            "example": "ak_**xyz1"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the key was created, ISO 8601."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "The email of the organization member who created the key."
+          },
+          "policy_mode": {
+            "type": "string",
+            "enum": [
+              "full",
+              "scoped",
+              "legacy_proxy_execute"
+            ],
+            "description": "What the key may do: `full`, `scoped` or `legacy_proxy_execute`. Get the key for its permissions."
+          },
+          "allowed_ip_count": {
+            "type": "integer",
+            "description": "How many addresses the key may be used from; 0 means any address. Get the key for the list."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "key_preview",
+          "created_at",
+          "created_by",
+          "policy_mode",
+          "allowed_ip_count"
+        ]
+      },
+      "ProjectAPIKeyList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectAPIKeySummary"
+            }
+          },
+          "next_cursor": {
+            "type": "string",
+            "nullable": true,
+            "description": "Pass as `cursor` to read the next page; null on the last page."
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ]
+      },
+      "ProjectAPIKey": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The API key id."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the key.",
+            "example": "epic_avatar"
+          },
+          "key_preview": {
+            "type": "string",
+            "description": "The masked key, for example `ak_**xyz1`. Composio stores only a hash of the key, so the full key cannot be retrieved: it is shown once, when the key is created. Regenerate the project API key if it is lost.",
+            "example": "ak_**xyz1"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the key was created, ISO 8601."
+          },
+          "created_by": {
+            "type": "string",
+            "description": "The email of the organization member who created the key."
+          },
+          "policy": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "full"
+                    ]
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "scoped"
+                    ]
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "preset": {
+                          "type": "string",
+                          "enum": [
+                            "tools",
+                            "tool_execution",
+                            "proxy_execute",
+                            "session_management",
+                            "session_tool_execution",
+                            "legacy_mcp",
+                            "connected_accounts",
+                            "auth_configs",
+                            "toolkits",
+                            "triggers",
+                            "webhooks",
+                            "observability",
+                            "sessions"
+                          ]
+                        },
+                        "access": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "read",
+                            "write",
+                            "read_write"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "preset",
+                        "access"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "mode",
+                  "permissions"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "legacy_proxy_execute"
+                    ]
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              }
+            ],
+            "description": "What the key may do. `full` reaches every route a project API key may call. `scoped` grants an access level per permission preset, listing every preset. `legacy_proxy_execute` allows proxy execute only and can no longer be set."
+          },
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses the key may be used from; empty means any address."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "key_preview",
+          "created_at",
+          "created_by",
+          "policy",
+          "allowed_ips"
+        ]
+      },
+      "ProjectAPIKeyUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "A new name for the key."
+          },
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "ip"
+            },
+            "description": "The IPv4 and IPv6 addresses the key may be used from, at most 1024. Replaces the whole list; an empty list lets the key be used from any address."
+          },
+          "policy": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "full"
+                    ]
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "scoped"
+                    ]
+                  },
+                  "permissions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "preset": {
+                          "type": "string",
+                          "enum": [
+                            "tools",
+                            "tool_execution",
+                            "proxy_execute",
+                            "session_management",
+                            "session_tool_execution",
+                            "legacy_mcp",
+                            "connected_accounts",
+                            "auth_configs",
+                            "toolkits",
+                            "triggers",
+                            "webhooks",
+                            "observability",
+                            "sessions"
+                          ]
+                        },
+                        "access": {
+                          "type": "string",
+                          "enum": [
+                            "none",
+                            "read",
+                            "write",
+                            "read_write"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "preset",
+                        "access"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "mode",
+                  "permissions"
+                ]
+              }
+            ],
+            "description": "What the key may do: `{ \"mode\": \"full\" }`, or `{ \"mode\": \"scoped\", \"permissions\": [...] }`. Presets left out of `permissions` are set to `none`. The change applies to the next request the key makes."
+          }
+        },
+        "additionalProperties": false
+      },
       "ToolRouterSessionV31ConfigHistoryListResponse": {
         "type": "object",
         "properties": {
@@ -6489,6 +6783,333 @@
         "x-api-version": "3.1"
       }
     },
+    "/api/v3.1/org/owner/project/{id}/api_keys": {
+      "get": {
+        "summary": "List a project's API keys",
+        "description": "Lists one page of the project's API keys, newest first. An org admin's key sees every key of the project; a developer's or viewer's key sees only the keys its owner created. Each key carries its policy mode and how many addresses its IP allowlist holds; get the key for its permissions and the full allowlist. The full key value is never returned: it is shown once, when the key is created. Pass `next_cursor` back as `cursor` for the next page.",
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getOrgOwnerProjectByIdApiKeys",
+        "security": [
+          {
+            "OrgApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "projectId",
+              "description": "The project id.",
+              "example": "pr_1a2b3c4d5e6f"
+            },
+            "required": true,
+            "description": "The project id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "description": "The `next_cursor` of the previous page; omit it for the first page."
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50,
+              "description": "Keys per page."
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of API keys.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAPIKeyList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid `cursor` or `limit`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid org API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project does not exist in this organization.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      }
+    },
+    "/api/v3.1/org/owner/project/{id}/api_keys/{api_key_id}": {
+      "get": {
+        "summary": "Get a project API key",
+        "description": "Returns one of the project's API keys with its policy and full IP allowlist. An org admin's key may read any key of the project; a developer's or viewer's key only the keys its owner created. The full key value cannot be retrieved: Composio stores only a hash and the masked `key_preview`, and shows the full key once, when it is created. Regenerate the project API key if it is lost.",
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "getOrgOwnerProjectByIdApiKeysByApiKeyId",
+        "security": [
+          {
+            "OrgApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "projectId",
+              "description": "The project id.",
+              "example": "pr_1a2b3c4d5e6f"
+            },
+            "required": true,
+            "description": "The project id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The API key id, as the list returns it."
+            },
+            "required": true,
+            "description": "The API key id, as the list returns it.",
+            "name": "api_key_id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAPIKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid org API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project does not exist in this organization, or it has no live API key with this id that the caller may see.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      },
+      "patch": {
+        "summary": "Update a project API key",
+        "description": "Updates a project API key's name, IP allowlist or policy, and returns the key as updated. Every field is optional, but the body must contain at least one. `allowed_ips` replaces the whole list. The fields apply together or not at all, and take effect on the next request the key makes. An org admin's key may update any key of the project; a developer's key only the keys its owner created; a viewer's key none.",
+        "tags": [
+          "Projects"
+        ],
+        "operationId": "patchOrgOwnerProjectByIdApiKeysByApiKeyId",
+        "security": [
+          {
+            "OrgApiKeyAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "projectId",
+              "description": "The project id.",
+              "example": "pr_1a2b3c4d5e6f"
+            },
+            "required": true,
+            "description": "The project id.",
+            "name": "id",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The API key id, as the list returns it."
+            },
+            "required": true,
+            "description": "The API key id, as the list returns it.",
+            "name": "api_key_id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectAPIKeyUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The API key as updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectAPIKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is empty or has an unknown field, an address is invalid, there are too many addresses, the name is reserved, or the policy cannot be set.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid org API key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The org API key's owner is a viewer, or the request sets a policy on a key of a consumer project.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The project does not exist in this organization, or it has no live API key with this id that the caller may see.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limited.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "x-api-version": "3.1"
+      }
+    },
     "/api/v3.1/connected_accounts/{nanoid}/revoke": {
       "post": {
         "summary": "Revoke a connected account at the provider",
@@ -8468,6 +9089,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -23323,7 +23945,7 @@
                       "type": "string",
                       "format": "ip"
                     },
-                    "description": "IPv4 or IPv6 addresses allowed to use the project API key. Requires should_create_api_key to be true. Omit to allow requests from any IP address.",
+                    "description": "IPv4 or IPv6 addresses allowed to use the project API key, at most 1024. Requires should_create_api_key to be true. Omit to allow requests from any IP address.",
                     "example": [
                       "203.0.113.10"
                     ]

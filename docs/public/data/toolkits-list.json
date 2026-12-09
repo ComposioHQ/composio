@@ -451,7 +451,7 @@
     "name": "Apollo",
     "logo": "https://logos.composio.dev/api/apollo",
     "category": "people & contact data",
-    "toolCount": 72,
+    "toolCount": 80,
     "triggerCount": 0,
     "managedAuth": false,
     "instant": {
@@ -655,7 +655,7 @@
     "name": "Acculynx",
     "logo": "https://logos.composio.dev/api/acculynx",
     "category": "crm",
-    "toolCount": 8,
+    "toolCount": 124,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -777,7 +777,7 @@
     "category": "crm",
     "toolCount": 408,
     "triggerCount": 3,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "bamboohr",
@@ -2283,6 +2283,15 @@
     "managedAuth": false
   },
   {
+    "slug": "ada",
+    "name": "Ada",
+    "logo": "https://docs.ada.cx/_fern-files/ada.docs.buildwithfern.com/18ced57497ab03356f152627c1067c7fd36ed1fc73facfb0c41f16d4889bb4ed/assets/logo-light.svg",
+    "category": "customer support",
+    "toolCount": 41,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "adafruit_io",
     "name": "Adafruit IO",
     "logo": "https://logos.composio.dev/api/adafruit_io",
@@ -3254,6 +3263,15 @@
     "logo": "https://logos.composio.dev/api/asin_data_api",
     "category": "ecommerce",
     "toolCount": 6,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "assembled",
+    "name": "Assembled",
+    "logo": "https://logos.composio.dev/api/assembled",
+    "category": "human resources",
+    "toolCount": 88,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -5311,7 +5329,7 @@
   },
   {
     "slug": "coinbase_agents_mcp",
-    "name": "Coinbase Agents MCP",
+    "name": "Coinbase for Agents",
     "logo": "https://logos.composio.dev/api/coinbase_agents_mcp",
     "category": "model context protocol",
     "toolCount": 29,
@@ -5938,7 +5956,7 @@
     "name": "Customer.io",
     "logo": "https://logos.composio.dev/api/customerio",
     "category": "marketing automation",
-    "toolCount": 40,
+    "toolCount": 45,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -7954,7 +7972,7 @@
     "name": "Folk",
     "logo": "https://logos.composio.dev/api/folk",
     "category": "crm",
-    "toolCount": 26,
+    "toolCount": 97,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -9384,7 +9402,7 @@
     "category": "crm",
     "toolCount": 555,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "highlevel_mcp",
@@ -11524,7 +11542,7 @@
     "name": "Make",
     "logo": "https://logos.composio.dev/api/make",
     "category": "marketing automation",
-    "toolCount": 59,
+    "toolCount": 66,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -12663,6 +12681,15 @@
     "managedAuth": false
   },
   {
+    "slug": "nextiva",
+    "name": "Nextiva",
+    "logo": "https://logos.composio.dev/api/nextiva",
+    "category": "communication",
+    "toolCount": 24,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "ngram",
     "name": "Ngram",
     "logo": "https://logos.composio.dev/api/ngram",
@@ -12974,6 +13001,15 @@
     "logo": "https://logos.composio.dev/api/olostep",
     "category": "web scraping & browser",
     "toolCount": 16,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "omilia",
+    "name": "Omilia",
+    "logo": "https://logos.composio.dev/api/omilia",
+    "category": "ai assistants",
+    "toolCount": 189,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -15082,7 +15118,7 @@
     "name": "Re:amaze",
     "logo": "https://logos.composio.dev/api/re_amaze",
     "category": "customer support",
-    "toolCount": 9,
+    "toolCount": 42,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -18135,6 +18171,15 @@
     "managedAuth": false
   },
   {
+    "slug": "triple_whale",
+    "name": "Triple Whale",
+    "logo": "https://logos.composio.dev/api/triple_whale",
+    "category": "analytics",
+    "toolCount": 19,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "tripo3d",
     "name": "Tripo3D",
     "logo": "https://logos.composio.dev/api/tripo3d",
@@ -19461,6 +19506,15 @@
     "managedAuth": false
   },
   {
+    "slug": "yellow_ai",
+    "name": "Yellow.ai",
+    "logo": "https://logos.composio.dev/api/yellow_ai",
+    "category": "ai chatbots",
+    "toolCount": 39,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "yelp",
     "name": "Yelp",
     "logo": "https://logos.composio.dev/api/yelp",
@@ -19581,7 +19635,7 @@
     "category": "analytics",
     "toolCount": 198,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_billing",
@@ -19590,7 +19644,7 @@
     "category": "accounting",
     "toolCount": 232,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_bookings",
@@ -19599,7 +19653,7 @@
     "category": "scheduling & booking",
     "toolCount": 27,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_bugtracker",
@@ -19608,7 +19662,7 @@
     "category": "project management",
     "toolCount": 76,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_calendar",
@@ -19617,7 +19671,7 @@
     "category": "calendar",
     "toolCount": 57,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_campaigns",
@@ -19626,7 +19680,7 @@
     "category": "marketing automation",
     "toolCount": 39,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_cliq",
@@ -19635,7 +19689,7 @@
     "category": "communication",
     "toolCount": 162,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_creator",
@@ -19644,7 +19698,7 @@
     "category": "app builder",
     "toolCount": 25,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_expense",
@@ -19653,7 +19707,7 @@
     "category": "accounting",
     "toolCount": 147,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_forms",
@@ -19662,7 +19716,7 @@
     "category": "forms & surveys",
     "toolCount": 11,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_fsm",
@@ -19680,7 +19734,7 @@
     "category": "video conferencing",
     "toolCount": 43,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_people",
@@ -19689,7 +19743,7 @@
     "category": "human resources",
     "toolCount": 160,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_projects",
@@ -19698,7 +19752,7 @@
     "category": "project management",
     "toolCount": 542,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_recruit",
@@ -19707,7 +19761,7 @@
     "category": "hr talent & recruitment",
     "toolCount": 62,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_salesiq",
@@ -19716,7 +19770,7 @@
     "category": "customer support",
     "toolCount": 244,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_sheet",
@@ -19725,7 +19779,7 @@
     "category": "spreadsheets",
     "toolCount": 127,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_sign",
@@ -19743,7 +19797,7 @@
     "category": "forms & surveys",
     "toolCount": 2,
     "triggerCount": 0,
-    "managedAuth": false
+    "managedAuth": true
   },
   {
     "slug": "zoho_work_drive",
