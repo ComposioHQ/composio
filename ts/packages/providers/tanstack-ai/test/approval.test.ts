@@ -237,6 +237,28 @@ describe('answers that do not run the call', () => {
     expect(JSON.stringify(second.chunks)).toContain('did not run');
   });
 
+  it.each([
+    {
+      reason: 'Wrong recipient',
+      said: 'The user denied this call: Wrong recipient. The call did not run.',
+    },
+    {
+      reason: 'Wrong recipient.',
+      said: 'The user denied this call: Wrong recipient. The call did not run.',
+    },
+    { reason: undefined, said: 'The user denied this call. The call did not run.' },
+  ])('tells the model the user denied the call, with reason $reason', async ({ reason, said }) => {
+    const { second } = await pauseThenResume({
+      provider: new TanStackAIProvider(emailPolicy),
+      tools: [multiExecute],
+      execute: vi.fn<ExecuteToolFn>().mockResolvedValue(ok()),
+      calls: [batchCall],
+      answer: pause => pause.deny(reason),
+    });
+
+    expect(JSON.stringify(second.chunks)).toContain(said);
+  });
+
   it('runs a replayed approval at most once', async () => {
     const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
     const provider = new TanStackAIProvider(emailPolicy);

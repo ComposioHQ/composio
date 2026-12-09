@@ -198,7 +198,11 @@ export class TanStackAIProvider extends BaseAgenticProvider<
     const answer = readApprovalAnswer(context?.inputResponse);
     switch (answer.kind) {
       case 'declined':
-        return notRun(`The user denied this call${answer.reason ? `: ${answer.reason}` : '.'}`);
+        return notRun(
+          answer.reason
+            ? `The user denied this call: ${answer.reason.replace(/[.!?]+$/, '')}.`
+            : 'The user denied this call.'
+        );
       case 'unreadable':
         return pause(NOTICES.unreadable);
       case 'none': {
