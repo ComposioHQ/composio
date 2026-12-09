@@ -114,7 +114,7 @@ When a human is available but your terminal cannot open a browser, print a login
 composio login --no-wait
 ```
 
-Share the URL with the human so they can sign in to their account, then complete login. Bound the poll so it returns before your turn ends:
+Share the URL and the confirmation code it prints with the human, so they can sign in to their account and check that the browser page shows the same code. Then complete login, bounding the poll so it returns before your turn ends:
 
 ```bash
 composio login --poll --timeout 120
