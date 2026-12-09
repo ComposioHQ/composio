@@ -73,6 +73,7 @@ import type {
   RegisteredLocalToolkit,
 } from '../types/customTool.types';
 import { ToolSchema, type Tool, type ToolExecuteResponse } from '../types/tool.types';
+import type { ExecuteToolCallOptions } from '../types/provider.types';
 import type { SessionProxyExecuteParams } from '../types/toolRouter.types';
 import type {
   SessionExecuteMetaParams,
@@ -257,7 +258,8 @@ export class ToolRouterSession<
       // Create an execute function that splits local/remote tools in COMPOSIO_MULTI_EXECUTE_TOOL
       const routingExecuteFn = async (
         toolSlug: string,
-        input: Record<string, unknown>
+        input: Record<string, unknown>,
+        callOptions?: ExecuteToolCallOptions
       ): Promise<ToolExecuteResponse> => {
         if (toolSlug === COMPOSIO_MULTI_EXECUTE_TOOL) {
           const multiExecuteTool = rawTools.find(tool => tool.slug === toolSlug);
@@ -276,7 +278,8 @@ export class ToolRouterSession<
                   toolSlug,
                   remoteInput,
                   undefined,
-                  multiExecuteTool
+                  multiExecuteTool,
+                  callOptions
                 )
               )
           );
@@ -302,7 +305,8 @@ export class ToolRouterSession<
           toolSlug,
           input,
           modifiers,
-          rawToolBySlug.get(toolSlug.toUpperCase())
+          rawToolBySlug.get(toolSlug.toUpperCase()),
+          callOptions
         );
       };
 
@@ -1047,15 +1051,17 @@ export class ToolRouterSession<
     toolSlug: string,
     input: Record<string, unknown>,
     modifiers?: SessionMetaToolOptions,
-    tool?: Tool
+    tool?: Tool,
+    callOptions?: ExecuteToolCallOptions
   ): Promise<ToolExecuteResponse> {
     const body = { sessionId: this.sessionId, arguments: input };
-    if (this.inlineCustomToolsPayload) {
-      return ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool, {
-        experimental: this.inlineCustomToolsPayload,
-      });
-    }
-    return ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool);
+    const options = {
+      ...(this.inlineCustomToolsPayload && { experimental: this.inlineCustomToolsPayload }),
+      ...(callOptions?.onInputRequired && { onInputRequired: callOptions.onInputRequired }),
+    };
+    return Object.keys(options).length > 0
+      ? ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool, options)
+      : ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool);
   }
 
   /** Parse an individual tool item from COMPOSIO_MULTI_EXECUTE_TOOL's tools array */

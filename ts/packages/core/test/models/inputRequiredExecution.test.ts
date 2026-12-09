@@ -520,3 +520,107 @@ describe.each(invalidAnswers)('session execute answer with $name', ({ body }) =>
     );
   });
 });
+
+// A provider can answer a session's input request in-process by passing
+// `onInputRequired`. The answers go back on the same call with the
+// request_state the session returned, so that state never reaches the provider.
+const createSequenceClient = (bodies: unknown[]) => {
+  const queue = [...bodies];
+  const fetch = vi.fn<typeof globalThis.fetch>(
+    async () =>
+      new Response(JSON.stringify(queue.shift()), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+  );
+  const client = new ComposioClient({
+    auth: Auth.project('test-api-key'),
+    baseURL: 'https://backend.invalid',
+    transport: createFetchTransport({ fetch }),
+  });
+  return { client, fetch };
+};
+
+const bodyOfCall = (fetch: ReturnType<typeof createClient>['fetch'], index: number) => {
+  const init = fetch.mock.calls[index]?.[1];
+  assert(typeof init?.body === 'string');
+  return z.record(z.unknown()).parse(JSON.parse(init.body));
+};
+
+const completed = { result_type: 'completed', data: { id: 'msg_1' }, error: null, log_id: 'log_1' };
+
+describe('a provider answering an input request in-process', () => {
+  const executeWith = (
+    client: ComposioClient,
+    onInputRequired: Parameters<Tools<unknown, unknown, MockProvider>['executeSessionTool']>[4]
+  ) =>
+    new Tools(client, { provider: new MockProvider() }).executeSessionTool(
+      'GMAIL_SEND_EMAIL',
+      { sessionId: SESSION_ID, arguments: { to: 'test@test.com' } },
+      {
+        afterExecute: ({ result }) => ({ ...result, data: { ...result.data, after: true } }),
+      },
+      undefined,
+      onInputRequired
+    );
+
+  it('sends the answers with the same arguments and request state, and runs modifiers once', async () => {
+    const { client, fetch } = createSequenceClient([inputRequired, completed]);
+    const onInputRequired = vi.fn(() => answers);
+
+    const result = await executeWith(client, { onInputRequired });
+
+    expect(onInputRequired).toHaveBeenCalledWith(
+      expect.objectContaining({ approval_1: expect.objectContaining({ mode: 'form' }) })
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const first = bodyOfCall(fetch, 0);
+    expect(bodyOfCall(fetch, 1)).toEqual({
+      ...first,
+      input_responses: answers,
+      request_state: 'opaque-state-token',
+    });
+    expect(result).toEqual({
+      data: { id: 'msg_1', after: true },
+      error: null,
+      successful: true,
+      logId: 'log_1',
+    });
+  });
+
+  it('rethrows the input request unchanged when the handler returns nothing', async () => {
+    const { client, fetch } = createSequenceClient([inputRequired]);
+
+    const error = await executeWith(client, { onInputRequired: () => undefined }).catch(
+      (caught: unknown) => caught
+    );
+
+    assert(error instanceof ComposioToolInputRequiredError);
+    expect(error.requestState).toBe('opaque-state-token');
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a value thrown by the handler through untouched', async () => {
+    const { client } = createSequenceClient([inputRequired]);
+    const sentinel = { name: 'MCPInputRequiredError' };
+
+    await expect(
+      executeWith(client, {
+        onInputRequired: () => {
+          throw sentinel;
+        },
+      })
+    ).rejects.toBe(sentinel);
+  });
+
+  it('answers once: a second input request is thrown', async () => {
+    const { client, fetch } = createSequenceClient([inputRequired, inputRequired]);
+    const onInputRequired = vi.fn(() => answers);
+
+    const error = await executeWith(client, { onInputRequired }).catch((caught: unknown) => caught);
+
+    assert(error instanceof ComposioToolInputRequiredError);
+    expect(onInputRequired).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});

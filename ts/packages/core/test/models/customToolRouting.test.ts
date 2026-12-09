@@ -12,6 +12,7 @@ import { MockProvider } from '../utils/mocks/provider.mock';
 import ComposioClient from '@composio/client';
 import type { CustomTool, SessionContext } from '../../src/types/customTool.types';
 import type { ComposioConfig } from '../../src/composio';
+import type { ExecuteToolCallOptions } from '../../src/types/provider.types';
 
 type MultiExecuteResultItem = {
   tool_slug: string;
@@ -39,7 +40,8 @@ type MultiExecuteResponse = {
 
 type CapturedExecuteFn = (
   toolSlug: string,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  options?: ExecuteToolCallOptions
 ) => Promise<MultiExecuteResponse>;
 
 type MockedToolsInstance = {
@@ -1148,6 +1150,23 @@ describe('ToolRouterSession execution routing', () => {
         undefined,
         expect.objectContaining({ slug: 'COMPOSIO_MULTI_EXECUTE_TOOL' })
       );
+    });
+
+    it('passes a provider input-request handler to every remote execution', async () => {
+      const { executeFn, toolsInstance } = await setupMultiExecute(mockClient, [customToolHandle]);
+      const onInputRequired = vi.fn();
+
+      await executeFn(
+        'COMPOSIO_MULTI_EXECUTE_TOOL',
+        { tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: {} }] },
+        { onInputRequired }
+      );
+      await executeFn('GMAIL_SEND_EMAIL', { to: 'a@b.com' }, { onInputRequired });
+
+      expect(toolsInstance.executeSessionTool).toHaveBeenCalledTimes(2);
+      for (const call of toolsInstance.executeSessionTool.mock.calls) {
+        expect(call[4]).toEqual({ onInputRequired });
+      }
     });
 
     it('should handle non-object items in tools array gracefully', async () => {
