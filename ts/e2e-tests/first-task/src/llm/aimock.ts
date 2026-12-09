@@ -829,6 +829,8 @@ export interface RecordOptions {
   readonly fileName?: string;
   /** How the turns are keyed and stored, for a host cell. Absent: as sent and as answered. */
   readonly normalizer?: RequestNormalizer;
+  /** Validate each recorded answer before redaction and fixture output. */
+  readonly validateResponse?: (json: string) => Effect.Effect<void, Error>;
 }
 
 const DEFAULT_FIXTURE_FILE = 'recording.json';
@@ -1066,6 +1068,11 @@ export const startRecording = (
               message: scrub(upstreamError.value.error.message ?? '', scanOptions),
             });
           } else {
+            if (options.validateResponse !== undefined) {
+              yield* options
+                .validateResponse(JSON.stringify(entry.response))
+                .pipe(Effect.mapError(cause => failure(cause.message)(cause)));
+            }
             paired.push({ request, entry, provider });
           }
         }

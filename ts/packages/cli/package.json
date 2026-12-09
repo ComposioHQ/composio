@@ -90,7 +90,7 @@
     "pusher-js": "^8.6.0",
     "semver": "^7.8.6",
     "source-map-js": "^1.3.0",
-    "uniku": "catalog:",
+    "uniku": "^0.9.0",
     "xz-decompress": "0.2.3",
     "zod": "catalog:"
   },

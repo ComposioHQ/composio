@@ -6,17 +6,8 @@
  * `toolCalls` list every command of the turn.
  */
 import { Option, Schema } from 'effect';
-import type { TokenUsage, TraceEvent } from '../domain';
-import {
-  decodeLines,
-  finalEvent,
-  missingFinal,
-  type ModelDraft,
-  type ParsedTurn,
-  SHELL,
-  shellOutcome,
-  toolEvent,
-} from './trace';
+import type { TokenUsage } from '../domain';
+import { decodeLines, type ParsedTurn, SHELL, shellOutcome, turnAccumulator } from './trace';
 
 const Item = Schema.Struct({
   id: Schema.optional(Schema.String),
@@ -109,10 +100,8 @@ export const codexUsageOnLine = (line: string): TokenUsage | null => {
 
 export const parseCodexStream = (lines: ReadonlyArray<string>, turn: number): ParsedTurn => {
   const { events: stream, unread } = decodeLines(CodexLine, lines);
-  const model: ModelDraft = {
-    type: 'model',
-    turn,
-    index: 0,
+  const accumulated = turnAccumulator(turn, 'codex', unread);
+  const model = accumulated.addModel({
     text: '',
     toolCalls: [],
     stop: 'end',
@@ -120,19 +109,17 @@ export const parseCodexStream = (lines: ReadonlyArray<string>, turn: number): Pa
     inputTokens: 0,
     outputTokens: 0,
     ms: 0,
-  };
-  const tools: Array<TraceEvent> = [];
+  });
   const warnings: Array<string> = [];
-  let sessionId: string | null = null;
   let lastMessage = '';
   let ended: 'answered' | 'error' | null = null;
   let detail: string | undefined;
 
   for (const event of stream) {
-    if (event.type === 'thread.started') sessionId = event.thread_id ?? sessionId;
+    if (event.type === 'thread.started') accumulated.setSessionId(event.thread_id);
     if (event.type === 'item.completed' && event.item !== undefined) {
       const item = event.item;
-      const callId = item.id ?? `item-${tools.length}`;
+      const callId = item.id ?? `item-${accumulated.eventCount - 1}`;
       if (item.type === 'agent_message' && item.text !== undefined) {
         lastMessage = item.text;
         model.text = model.text === '' ? item.text : `${model.text}\n${item.text}`;
@@ -142,53 +129,44 @@ export const parseCodexStream = (lines: ReadonlyArray<string>, turn: number): Pa
         const exitCode = item.exit_code ?? undefined;
         const args = { command, raw: item.command };
         model.toolCalls.push({ id: callId, name: SHELL, arguments: args });
-        tools.push(
-          toolEvent({
-            turn,
-            callId,
-            name: SHELL,
-            arguments: args,
-            // A command the sandbox or policy refused never gets an exit status.
-            outcome:
-              item.status === 'declined'
-                ? 'blocked'
-                : shellOutcome(exitCode, item.status === 'failed'),
-            exitCode,
-            result: item.aggregated_output ?? '',
-            ms: 0,
-          })
-        );
+        accumulated.addTool({
+          callId,
+          name: SHELL,
+          arguments: args,
+          // A command the sandbox or policy refused never gets an exit status.
+          outcome:
+            item.status === 'declined'
+              ? 'blocked'
+              : shellOutcome(exitCode, item.status === 'failed'),
+          exitCode,
+          result: item.aggregated_output ?? '',
+          ms: 0,
+        });
       }
       if (item.type === 'web_search') {
         const args = { query: item.query ?? '', action: item.action?.type ?? 'other' };
         model.toolCalls.push({ id: callId, name: 'web_search', arguments: args });
-        tools.push(
-          toolEvent({
-            turn,
-            callId,
-            name: 'web_search',
-            arguments: args,
-            outcome: 'executed',
-            result: '',
-            ms: 0,
-          })
-        );
+        accumulated.addTool({
+          callId,
+          name: 'web_search',
+          arguments: args,
+          outcome: 'executed',
+          result: '',
+          ms: 0,
+        });
       }
       if (item.type === 'mcp_tool_call' && item.tool !== undefined) {
         const name = `${item.server ?? 'mcp'}.${item.tool}`;
         const args = { arguments: item.arguments ?? null };
         model.toolCalls.push({ id: callId, name, arguments: args });
-        tools.push(
-          toolEvent({
-            turn,
-            callId,
-            name,
-            arguments: args,
-            outcome: item.status === 'failed' ? 'error' : 'executed',
-            result: '',
-            ms: 0,
-          })
-        );
+        accumulated.addTool({
+          callId,
+          name,
+          arguments: args,
+          outcome: item.status === 'failed' ? 'error' : 'executed',
+          result: '',
+          ms: 0,
+        });
       }
       if (item.type === 'error' && item.message !== undefined) warnings.push(item.message);
     }
@@ -207,25 +185,16 @@ export const parseCodexStream = (lines: ReadonlyArray<string>, turn: number): Pa
     }
   }
 
-  const final =
-    ended === null
-      ? missingFinal(turn, 'codex')
-      : finalEvent(
-          turn,
-          lastMessage,
-          ended,
-          ended === 'error' ? (detail ?? 'codex reported a failed turn') : undefined
-        );
-  const facts: Record<string, string> =
-    warnings.length === 0 ? {} : { sessionWarnings: JSON.stringify(warnings) };
-  return {
-    sessionId,
-    // Commands first, then the message they led to: the stream's own order within a turn.
-    events: [{ ...model, stop: 'end' }, ...tools, final],
-    observedModelId: null,
-    cost: null,
-    unattended: ended === 'error' && detail !== undefined && LOGIN.test(detail) ? detail : null,
-    facts,
-    unreadLines: unread,
-  };
+  if (ended !== null) {
+    accumulated.setFinal(
+      lastMessage,
+      ended,
+      ended === 'error' ? (detail ?? 'codex reported a failed turn') : undefined
+    );
+  }
+  if (ended === 'error' && detail !== undefined && LOGIN.test(detail)) {
+    accumulated.setUnattended(detail);
+  }
+  if (warnings.length > 0) accumulated.setFact('sessionWarnings', JSON.stringify(warnings));
+  return accumulated.finish();
 };

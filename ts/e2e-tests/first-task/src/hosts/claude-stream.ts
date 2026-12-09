@@ -5,14 +5,12 @@ import { Option, Schema } from 'effect';
 import type { TokenUsage, TraceEvent } from '../domain';
 import {
   decodeLines,
-  finalEvent,
-  missingFinal,
   type ModelDraft,
   names,
   type ParsedTurn,
   SHELL,
   shellOutcome,
-  toolEvent,
+  turnAccumulator,
 } from './trace';
 
 const Usage = Schema.Struct({
@@ -147,39 +145,39 @@ interface PendingCall {
 
 export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): ParsedTurn => {
   const { events: stream, unread } = decodeLines(ClaudeLine, lines);
-  const events: Array<TraceEvent> = [];
+  const accumulated = turnAccumulator(turn, 'claude', unread);
   const models = new Map<string, ModelDraft>();
   const pending = new Map<string, PendingCall>();
-  const facts: Record<string, string> = {};
   const hooks = new Set<string>();
-  let sessionId: string | null = null;
-  let observedModelId: string | null = null;
-  let cost: ParsedTurn['cost'] = null;
-  let unattended: string | null = null;
-  let final: Extract<TraceEvent, { type: 'final' }> | null = null;
   let denied = new Set<string>();
 
   const timeOf = (event: ClaudeEvent): number | null =>
     event.timestamp === undefined ? null : Date.parse(event.timestamp);
 
   for (const event of stream) {
-    sessionId = event.session_id ?? sessionId;
+    accumulated.setSessionId(event.session_id);
     if (event.type === 'system' && event.subtype === 'init') {
-      observedModelId = event.model ?? observedModelId;
-      facts.sessionPlugins = names(
-        (event.plugins ?? []).map(plugin =>
-          plugin.version === undefined
-            ? (plugin.source ?? plugin.name)
-            : `${plugin.source ?? plugin.name}#${plugin.version}`
+      accumulated.setObservedModelId(event.model);
+      accumulated.setFact(
+        'sessionPlugins',
+        names(
+          (event.plugins ?? []).map(plugin =>
+            plugin.version === undefined
+              ? (plugin.source ?? plugin.name)
+              : `${plugin.source ?? plugin.name}#${plugin.version}`
+          )
         )
       );
-      facts.sessionSkills = names(event.skills ?? []);
-      facts.sessionSlashCommands = names(event.slash_commands ?? []);
-      facts.sessionMcpServers = names((event.mcp_servers ?? []).map(server => server.name));
-      facts.sessionTools = names(event.tools ?? []);
-      facts.sessionPermissionMode = event.permissionMode ?? 'unknown';
-      facts.sessionApiKeySource = event.apiKeySource ?? 'unknown';
-      facts.sessionHostVersion = event.claude_code_version ?? 'unknown';
+      accumulated.setFact('sessionSkills', names(event.skills ?? []));
+      accumulated.setFact('sessionSlashCommands', names(event.slash_commands ?? []));
+      accumulated.setFact(
+        'sessionMcpServers',
+        names((event.mcp_servers ?? []).map(server => server.name))
+      );
+      accumulated.setFact('sessionTools', names(event.tools ?? []));
+      accumulated.setFact('sessionPermissionMode', event.permissionMode ?? 'unknown');
+      accumulated.setFact('sessionApiKeySource', event.apiKeySource ?? 'unknown');
+      accumulated.setFact('sessionHostVersion', event.claude_code_version ?? 'unknown');
       continue;
     }
     if (event.type === 'system' && event.hook_event !== undefined) {
@@ -188,23 +186,19 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
     }
     if (event.type === 'assistant' && event.message !== undefined) {
       const id = event.message.id ?? `message-${models.size}`;
-      observedModelId = event.message.model ?? observedModelId;
+      accumulated.setObservedModelId(event.message.model);
       let model = models.get(id);
       if (model === undefined) {
-        model = {
-          type: 'model',
-          turn,
-          index: models.size,
+        model = accumulated.addModel({
           text: '',
           toolCalls: [],
           stop: 'end',
-          observedModelId: event.message.model ?? observedModelId ?? '',
+          observedModelId: accumulated.observedModelId ?? '',
           inputTokens: 0,
           outputTokens: 0,
           ms: 0,
-        };
+        });
         models.set(id, model);
-        events.push(model);
       }
       // Every event of one message repeats its usage; the last one seen is the fullest.
       model.inputTokens = inputTokens(event.message.usage);
@@ -242,18 +236,15 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
         const isShell = call.name === 'Bash';
         const exitCode = isShell ? bashExitCode(text, isError) : undefined;
         const finishedAt = timeOf(event);
-        events.push(
-          toolEvent({
-            turn,
-            callId: block.tool_use_id,
-            name: isShell ? SHELL : call.name,
-            arguments: call.input,
-            outcome: shellOutcome(exitCode, isError),
-            exitCode,
-            result: text,
-            ms: call.at === null || finishedAt === null ? 0 : finishedAt - call.at,
-          })
-        );
+        accumulated.addTool({
+          callId: block.tool_use_id,
+          name: isShell ? SHELL : call.name,
+          arguments: call.input,
+          outcome: shellOutcome(exitCode, isError),
+          exitCode,
+          result: text,
+          ms: call.at === null || finishedAt === null ? 0 : finishedAt - call.at,
+        });
       }
       continue;
     }
@@ -261,16 +252,14 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
       denied = new Set(
         (event.permission_denials ?? []).flatMap(denial => denial.tool_use_id ?? [])
       );
-      if (event.total_cost_usd !== undefined)
-        cost = { amount: event.total_cost_usd, scope: 'session' };
+      accumulated.addCost(event.total_cost_usd, 'session');
       const text = event.result ?? (event.errors ?? []).join('\n');
       const ended =
         event.is_error === true && event.subtype === 'success'
           ? 'error'
           : (ENDED[event.subtype ?? ''] ?? 'error');
-      if (event.is_error === true && LOGIN.test(text)) unattended = text;
-      final = finalEvent(
-        turn,
+      if (event.is_error === true && LOGIN.test(text)) accumulated.setUnattended(text);
+      accumulated.setFinal(
         text,
         ended,
         ended === 'answered' ? undefined : `claude result: ${event.subtype ?? 'unknown'}`
@@ -289,31 +278,22 @@ export const parseClaudeStream = (lines: ReadonlyArray<string>, turn: number): P
 
   // A call with no result was still in flight when the stream stopped.
   for (const [callId, call] of pending) {
-    events.push(
-      toolEvent({
-        turn,
-        callId,
-        name: call.name === 'Bash' ? SHELL : call.name,
-        arguments: call.input,
-        outcome: 'error',
-        result: '',
-        ms: 0,
-      })
-    );
+    accumulated.addTool({
+      callId,
+      name: call.name === 'Bash' ? SHELL : call.name,
+      arguments: call.input,
+      outcome: 'error',
+      result: '',
+      ms: 0,
+    });
   }
-  if (hooks.size > 0) facts.sessionHookEvents = names([...hooks]);
-  const settled = events.map(event =>
+  if (hooks.size > 0) accumulated.setFact('sessionHookEvents', names([...hooks]));
+  const parsed = accumulated.finish();
+  if (denied.size === 0) return parsed;
+  const settled = parsed.events.map(event =>
     event.type === 'tool' && denied.has(event.callId)
       ? { ...event, outcome: 'blocked' as const }
       : event
   );
-  return {
-    sessionId,
-    events: [...settled, final ?? missingFinal(turn, 'claude')],
-    observedModelId,
-    cost,
-    unattended,
-    facts,
-    unreadLines: unread,
-  };
+  return { ...parsed, events: settled };
 };

@@ -123,14 +123,40 @@ export const modelFailureIn = (text: string): ModelFailure | null => {
   };
 };
 
-export const blockFromSdkError = (error: SdkDriverError): CellBlocked => {
+const SDK_TRANSPORT_ERROR =
+  /\b(?:ECONNREFUSED|ECONNRESET|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|ENOTFOUND|EAI_AGAIN|UND_ERR_[A-Z_]+|APIConnectionError|APITimeoutError|ConnectError|ConnectTimeout|ReadTimeout|RemoteProtocolError)\b|\b(?:fetch failed|failed to fetch|network error|socket hang up)\b/i;
+
+export const blockFromSdkError = (
+  error: Pick<SdkDriverError, 'entryPoint' | 'operation' | 'message'>
+): CellBlocked => {
   const evidence = clip(
     `SdkDriverError in ${error.entryPoint} ${error.operation}: ${error.message}`,
     EVIDENCE_LIMIT
   );
-  if (error.operation === 'credential' && error.message.endsWith(' is not set')) {
+  const status = Number(/\bHTTP (\d{3})\b/.exec(error.message)?.[1]);
+  if (
+    status === 401 ||
+    status === 407 ||
+    (error.operation === 'credential' && error.message.endsWith(' is not set'))
+  ) {
     return new CellBlocked({
       block: { reason: 'missing-credential', detail: error.message, evidence },
+      retryable: false,
+    });
+  }
+  const setup = ['credential', 'provision', 'spawn'].includes(error.operation);
+  const transport =
+    status === 408 ||
+    status === 429 ||
+    (status >= 500 && status <= 599) ||
+    SDK_TRANSPORT_ERROR.test(error.message);
+  if (!setup && !transport) {
+    return new CellBlocked({
+      block: {
+        reason: 'sdk-runtime-error',
+        detail: `the ${error.entryPoint} SDK driver failed during ${error.operation}`,
+        evidence,
+      },
       retryable: false,
     });
   }
@@ -140,7 +166,7 @@ export const blockFromSdkError = (error: SdkDriverError): CellBlocked => {
       detail: `the ${error.entryPoint} entry point could not complete ${error.operation} against the Composio backend`,
       evidence,
     },
-    retryable: error.operation !== 'credential' && error.operation !== 'provision',
+    retryable: !setup,
   });
 };
 
@@ -154,6 +180,15 @@ export const blockFromTrace = (trace: Trace): CellBlocked | null => {
     return new CellBlocked({
       block: blockFromModelFailure(failure, 'subject'),
       retryable: false,
+      trace,
+    });
+  }
+  const sdk = /SdkDriverError in (\S+) (\S+): ([\s\S]*)/.exec(detail);
+  if (sdk?.[1] !== undefined && sdk[2] !== undefined && sdk[3] !== undefined) {
+    const error = blockFromSdkError({ entryPoint: sdk[1], operation: sdk[2], message: sdk[3] });
+    return new CellBlocked({
+      block: error.block,
+      retryable: error.retryable && !trace.events.some(event => event.type === 'model'),
       trace,
     });
   }

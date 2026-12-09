@@ -1637,7 +1637,7 @@ importers:
         specifier: ^1.3.0
         version: 1.3.0
       uniku:
-        specifier: 'catalog:'
+        specifier: ^0.9.0
         version: 0.9.0
       xz-decompress:
         specifier: 0.2.3

@@ -119,7 +119,7 @@ describe('checkout SDK override and PR replay freshness', () => {
     const ts = firstTaskConfig.sdkEntryPoints.find(entry => entry.id === 'typescript')!;
     const pySync = firstTaskConfig.sdkEntryPoints.find(entry => entry.id === 'python-sync')!;
 
-    expect(effectiveSdkEntryPoint(ts, undefined).artifact.kind).toBe('published');
+    expect(effectiveSdkEntryPoint(ts, '').artifact.kind).toBe('published');
     expect(effectiveSdkEntryPoint(ts, 'checkout').artifact).toEqual({
       kind: 'checkout',
       package: '@composio/core',

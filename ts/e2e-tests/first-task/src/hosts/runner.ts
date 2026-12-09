@@ -303,9 +303,8 @@ export const runHostCell = (
     // Money charged to a turn the stream could not report: the cell ceiling, once (`unmeteredTurnCharge`).
     let unmetered = 0;
     let turnsRun = 0;
+    let meteredSpent = 0;
     const turnTimings: Array<NonNullable<HostRun['turnTimings']>[number]> = [];
-
-    const meter = descriptor.lineCost(model);
 
     for (const [index, prompt] of cell.userTurns.entries()) {
       const turn = index + 1;
@@ -315,7 +314,18 @@ export const runHostCell = (
         events.push(finalEvent(turn, '', 'timeout', 'no wall time was left for this turn'));
         break;
       }
-      const remainingBudget = Math.max(0.01, budget.maxCellCost - (costReported ?? 0) - unmetered);
+      const meter = descriptor.lineCost(model);
+      let turnMetered = 0;
+      const trackMeter =
+        meter === null
+          ? null
+          : (line: string): number => {
+              const delta = meter(line);
+              turnMetered += delta;
+              return delta;
+            };
+      const priorSpent = Math.max(costReported ?? 0, meteredSpent);
+      const remainingBudget = Math.max(0.01, budget.maxCellCost - priorSpent - unmetered);
       const command = turnCommand(descriptor, {
         prepared,
         prompt,
@@ -335,7 +345,7 @@ export const runHostCell = (
         stop: streamStop({
           modelCalls,
           maxModelCalls: budget.maxModelCallsPerTurn,
-          meter,
+          meter: trackMeter,
           remainingBudget,
         }),
       }).pipe(
@@ -364,9 +374,12 @@ export const runHostCell = (
       if (turn === 1) sessionFacts = outcome.parsed.facts;
       sessionId = outcome.parsed.sessionId ?? sessionId;
       observedModelId = outcome.parsed.observedModelId ?? observedModelId;
+      meteredSpent += turnMetered;
       const cost = outcome.parsed.cost;
       if (cost !== null) {
         costReported = cost.scope === 'session' ? cost.amount : (costReported ?? 0) + cost.amount;
+      } else if (turnMetered > 0) {
+        costReported = (costReported ?? 0) + turnMetered;
       } else if (unmetered === 0) {
         unmetered = unmeteredTurnCharge({
           meter,

@@ -2,17 +2,15 @@
  * Antigravity CLI's `agy -p --output-format stream-json` stream, as printed by agy 1.5.23.
  */
 import { Option, Schema } from 'effect';
-import type { TokenUsage, TraceEvent } from '../domain';
+import type { TokenUsage } from '../domain';
 import {
   decodeLines,
-  finalEvent,
-  missingFinal,
   type ModelDraft,
   names,
   type ParsedTurn,
   SHELL,
   shellOutcome,
-  toolEvent,
+  turnAccumulator,
 } from './trace';
 
 const Usage = Schema.Struct({
@@ -104,41 +102,32 @@ export const agyUsageOnLine = (line: string): TokenUsage | null => {
 
 export const parseAgyStream = (lines: ReadonlyArray<string>, turn: number): ParsedTurn => {
   const { events: stream, unread } = decodeLines(AgyLine, lines);
-  const events: Array<TraceEvent> = [];
+  const accumulated = turnAccumulator(turn, 'agy', unread);
   const models = new Map<number, ModelDraft>();
-  const facts: Record<string, string> = {};
-  let sessionId: string | null = null;
-  let observedModelId: string | null = null;
   let lastModel: ModelDraft | null = null;
-  let final: Extract<TraceEvent, { type: 'final' }> | null = null;
-  let unattended: string | null = null;
 
   for (const event of stream) {
-    sessionId = event.conversation_id ?? event.result?.conversation_id ?? sessionId;
+    accumulated.setSessionId(event.conversation_id ?? event.result?.conversation_id);
     if (event.event === 'init' && event.init !== undefined) {
-      observedModelId = event.init.model ?? observedModelId;
-      facts.sessionPermissionMode = event.init.permission_mode ?? 'unknown';
-      facts.sessionTools = names(event.init.tools ?? []);
+      accumulated.setObservedModelId(event.init.model);
+      accumulated.setFact('sessionPermissionMode', event.init.permission_mode ?? 'unknown');
+      accumulated.setFact('sessionTools', names(event.init.tools ?? []));
     }
     const step = event.step_update;
     if (event.event === 'step_update' && step !== undefined) {
       if (step.step_type === 'agent_response') {
         let model = models.get(step.step_index);
         if (model === undefined) {
-          model = {
-            type: 'model',
-            turn,
-            index: models.size,
+          model = accumulated.addModel({
             text: '',
             toolCalls: [],
             stop: 'end',
-            observedModelId: observedModelId ?? '',
+            observedModelId: accumulated.observedModelId ?? '',
             inputTokens: 0,
             outputTokens: 0,
             ms: 0,
-          };
+          });
           models.set(step.step_index, model);
-          events.push(model);
         }
         model.text += step.text_delta ?? '';
         if (step.state === 'DONE') {
@@ -166,38 +155,27 @@ export const parseAgyStream = (lines: ReadonlyArray<string>, turn: number): Pars
           lastModel.stop = 'tool_use';
         }
         const failed = step.state !== 'DONE' || step.tool_info?.error !== undefined;
-        events.push(
-          toolEvent({
-            turn,
-            callId,
-            name,
-            arguments: args,
-            outcome: shellOutcome(isShell ? output.exitCode : undefined, failed),
-            exitCode: isShell ? output.exitCode : undefined,
-            result: isShell ? output.text : (step.tool_info?.output ?? step.tool_info?.error ?? ''),
-            ms: (step.duration_seconds ?? 0) * 1000,
-          })
-        );
+        accumulated.addTool({
+          callId,
+          name,
+          arguments: args,
+          outcome: shellOutcome(isShell ? output.exitCode : undefined, failed),
+          exitCode: isShell ? output.exitCode : undefined,
+          result: isShell ? output.text : (step.tool_info?.output ?? step.tool_info?.error ?? ''),
+          ms: (step.duration_seconds ?? 0) * 1000,
+        });
       }
     }
     if (event.event === 'result' && event.result !== undefined) {
       const result = event.result;
       const failure = result.error ?? result.finished_reason ?? 'agy reported an error';
-      if (result.status === 'SUCCESS') final = finalEvent(turn, result.response ?? '', 'answered');
+      if (result.status === 'SUCCESS') accumulated.setFinal(result.response ?? '', 'answered');
       else if (result.finished_reason === 'print_timeout')
-        final = finalEvent(turn, result.response ?? '', 'timeout', failure);
-      else final = finalEvent(turn, result.response ?? '', 'error', failure);
-      if (result.status !== 'SUCCESS' && LOGIN.test(failure)) unattended = failure;
+        accumulated.setFinal(result.response ?? '', 'timeout', failure);
+      else accumulated.setFinal(result.response ?? '', 'error', failure);
+      if (result.status !== 'SUCCESS' && LOGIN.test(failure)) accumulated.setUnattended(failure);
     }
   }
 
-  return {
-    sessionId,
-    events: [...events, final ?? missingFinal(turn, 'agy')],
-    observedModelId,
-    cost: null,
-    unattended,
-    facts,
-    unreadLines: unread,
-  };
+  return accumulated.finish();
 };

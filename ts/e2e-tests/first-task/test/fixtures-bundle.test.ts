@@ -521,6 +521,7 @@ describe('checkBundle', () => {
     toolSchemaDigest: manifest.toolSchemaDigest,
     sdkVersion: manifest.versions.sdk,
     modelAdvertisedId: manifest.model?.advertisedId ?? null,
+    allowExpired: false,
     ...overrides,
   });
   const codes = (manifest: Manifest, overrides: Partial<CurrentState>): ReadonlyArray<string> => {

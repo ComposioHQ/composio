@@ -11,10 +11,17 @@ import type { ModelConfig, ModelPrice, Provider } from '../config-schema';
 export const MODELS_DEV_URL = 'https://models.dev/api.json';
 export const MODELS_DEV_PRICES_FILE = 'models.dev.prices.json';
 
+interface ModelsDevPriceEntry {
+  readonly input: number;
+  readonly output: number;
+  /** Per-model check date when carried over from an earlier snapshot. */
+  readonly checkedOn?: string;
+}
+
 interface ModelsDevSnapshot {
   readonly source: string;
   readonly checkedOn: string;
-  readonly models: Readonly<Record<string, { readonly input: number; readonly output: number }>>;
+  readonly models: Readonly<Record<string, ModelsDevPriceEntry>>;
 }
 
 const MODELS_DEV_PROVIDER: Readonly<Record<Provider, string>> = {
@@ -33,7 +40,7 @@ export const priceFromModelsDev = (catalogId: string): ModelPrice | null => {
     input: entry.input,
     output: entry.output,
     source: snapshot.source,
-    checkedOn: snapshot.checkedOn,
+    checkedOn: entry.checkedOn ?? snapshot.checkedOn,
   };
 };
 
@@ -54,7 +61,7 @@ export const syncModelsDevPrices = (
         string,
         { models?: Record<string, { cost?: { input?: number; output?: number } }> }
       >;
-      const updated: Record<string, { readonly input: number; readonly output: number }> = {};
+      const updated: Record<string, ModelsDevPriceEntry> = {};
       for (const model of models) {
         if (model.catalogId === null) continue;
         const providerKey = MODELS_DEV_PROVIDER[model.provider];
@@ -62,7 +69,12 @@ export const syncModelsDevPrices = (
         if (typeof cost?.input === 'number' && typeof cost?.output === 'number') {
           updated[model.catalogId] = { input: cost.input, output: cost.output };
         } else if (snapshot.models[model.catalogId] !== undefined) {
-          updated[model.catalogId] = snapshot.models[model.catalogId]!;
+          const carried = snapshot.models[model.catalogId]!;
+          updated[model.catalogId] = {
+            input: carried.input,
+            output: carried.output,
+            checkedOn: carried.checkedOn ?? snapshot.checkedOn,
+          };
         }
       }
       const next: ModelsDevSnapshot = {

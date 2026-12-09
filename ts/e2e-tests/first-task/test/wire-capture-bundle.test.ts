@@ -21,6 +21,7 @@ import {
 } from '../src/fixtures/bundle';
 import {
   capturedAnswerOf,
+  isCapturedStream,
   parseSseJsonFrames,
   passthroughResponse,
   WIRE_CAPTURE_FILE,
@@ -226,10 +227,17 @@ describe('the wire capture in a bundle', () => {
     const stored = readJson<WireCapture>(join(edited.dir, WIRE_FILE));
     writeJson(join(edited.dir, WIRE_FILE), {
       ...stored,
-      turns: stored.turns.map(turn => ({
-        ...turn,
-        body: { ...turn.body, usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 } },
-      })),
+      turns: stored.turns.map(turn =>
+        !isCapturedStream(turn.body)
+          ? {
+              ...turn,
+              body: {
+                ...turn.body,
+                usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 1 },
+              },
+            }
+          : turn
+      ),
     });
     expect(await readError(edited.root)).toMatchObject({
       kind: 'corrupt',

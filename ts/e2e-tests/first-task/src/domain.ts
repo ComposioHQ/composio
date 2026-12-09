@@ -55,6 +55,7 @@ export const BlockReason = Schema.Literals([
   /** A replay that would install a standalone CLI without --allow-cli-replay. */
   'cli-replay-not-enabled',
   'environment-unreachable',
+  'sdk-runtime-error',
   'tool-catalog-missing',
   'budget-exhausted',
   /** The batch's own wall clock passed, or the process was signalled, before this cell started. */

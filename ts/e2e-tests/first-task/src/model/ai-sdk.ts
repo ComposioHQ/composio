@@ -20,7 +20,7 @@ import {
   type ModelMessage,
   type ToolSet,
 } from 'ai';
-import { Duration, Effect, Ref, Schedule } from 'effect';
+import { Duration, Effect, Exit, Fiber, Ref, Schedule } from 'effect';
 import { HttpBody, HttpClient, HttpClientRequest, HttpMethod } from 'effect/http';
 import type { ModelConfig, Wire } from '../config';
 import type { JsonObject, ModelTurn, StopReason, ToolDefinition, ToolResult } from '../domain';
@@ -82,7 +82,12 @@ const effectFetch = (
       ...(body === undefined ? {} : { body }),
     });
 
-    const response = await Effect.runPromise(
+    const signal = init?.signal;
+    if (signal?.aborted) {
+      throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+    }
+
+    const fiber = Effect.runFork(
       httpClient.execute(request).pipe(
         Effect.flatMap(res =>
           res.arrayBuffer.pipe(
@@ -96,6 +101,20 @@ const effectFetch = (
         Effect.scoped
       )
     );
+    const onAbort = () => {
+      Effect.runFork(Fiber.interrupt(fiber));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+    const exit = await Effect.runPromise(Fiber.await(fiber)).finally(() => {
+      signal?.removeEventListener('abort', onAbort);
+    });
+    if (Exit.isFailure(exit)) {
+      if (signal?.aborted) {
+        throw signal.reason ?? new DOMException('The operation was aborted.', 'AbortError');
+      }
+      throw exit.cause;
+    }
+    const response = exit.value;
     if (onBody !== undefined && response.status >= 200 && response.status < 300) {
       try {
         onBody(JSON.parse(new TextDecoder().decode(response.body)));
@@ -207,6 +226,13 @@ const reportedCostOf = (body: unknown): number | undefined => {
   return typeof usage.cost === 'number' && Number.isFinite(usage.cost) ? usage.cost : undefined;
 };
 
+const observedModelIdOf = (body: unknown): string => {
+  if (!isJsonObject(body)) return '';
+  if (typeof body.modelVersion === 'string') return body.modelVersion;
+  if (typeof body.model === 'string') return body.model;
+  return '';
+};
+
 export const openAiSdkConversation = (
   params: AiSdkConversationParams
 ): Effect.Effect<ModelConversation, ModelError> =>
@@ -225,7 +251,7 @@ export const openAiSdkConversation = (
         const history = yield* Ref.get(messagesRef);
         const nextMessages = [...history, ...appended];
         const attempt = Effect.tryPromise({
-          try: () => {
+          try: signal => {
             lastRawBody = undefined;
             return generateText({
               model,
@@ -237,6 +263,7 @@ export const openAiSdkConversation = (
                 : { toolChoice: { type: 'tool', toolName: params.forcedTool } as const }),
               maxOutputTokens: params.maxOutputTokens,
               maxRetries: 0,
+              abortSignal: signal,
               ...(params.wire === 'openai-responses'
                 ? { providerOptions: { openai: { store: false } } }
                 : {}),
@@ -277,7 +304,7 @@ export const openAiSdkConversation = (
             arguments: isJsonObject(call.input) ? call.input : {},
           })),
           stop: STOP_MAP[result.finishReason] ?? 'other',
-          observedModelId: result.response.modelId || params.modelId,
+          observedModelId: observedModelIdOf(lastRawBody) || observedModelIdOf(result.response.body),
           usage: {
             inputTokens: result.usage.inputTokens ?? 0,
             outputTokens: result.usage.outputTokens ?? 0,

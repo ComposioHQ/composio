@@ -51,6 +51,10 @@ export const CapturedBody = Schema.Union([
 ]);
 export type CapturedBody = typeof CapturedBody.Type;
 
+export const isCapturedStream = (
+  body: CapturedBody
+): body is Extract<CapturedBody, ReadonlyArray<unknown>> => Array.isArray(body);
+
 export const WireCapture = Schema.Struct({
   $comment: Schema.optional(Schema.String),
   version: Schema.Number,
@@ -145,7 +149,7 @@ export const passthroughResponse = (
   wire: CapturedWire,
   body: CapturedBody
 ): Record<string, unknown> =>
-  Array.isArray(body)
+  isCapturedStream(body)
     ? { raw: { wire: CAPTURED_WIRES[wire], events: body } }
     : { raw: { wire: CAPTURED_WIRES[wire], json: body } };
 

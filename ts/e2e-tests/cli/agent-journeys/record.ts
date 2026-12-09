@@ -91,11 +91,28 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
         prefix: 'agent-journeys-recording-',
       });
       const clientApiKey = `sk-aimock-${randomBytes(24).toString('hex')}`;
+      const credentials = [
+        { name: 'AIMOCK_CLIENT_API_KEY', value: clientApiKey },
+        ...(options.apiKey === undefined
+          ? []
+          : [{ name: UPSTREAMS[provider].keyVariable, value: options.apiKey }]),
+      ];
       const recorder = yield* startRecording({
         fixturesDir,
         clientApiKey,
         providerKeys: options.apiKey === undefined ? {} : { [provider]: options.apiKey },
         ...(options.upstream === undefined ? {} : { upstreams: { [provider]: options.upstream } }),
+        validateResponse: json =>
+          Effect.try({
+            try: () => assertJourneyDataClean(json, { credentials, source: 'fixture' }),
+            catch: cause =>
+              new Error(
+                'Refusing to promote: the recording contains a credential or personal data',
+                {
+                  cause,
+                }
+              ),
+          }),
       });
       const run = yield* Effect.tryPromise({
         try: () => {
@@ -150,12 +167,6 @@ export const recordJourney = (options: RecordJourneyOptions): Promise<JourneyRec
         2
       );
 
-      const credentials = [
-        { name: 'AIMOCK_CLIENT_API_KEY', value: clientApiKey },
-        ...(options.apiKey === undefined
-          ? []
-          : [{ name: UPSTREAMS[provider].keyVariable, value: options.apiKey }]),
-      ];
       assertJourneyDataClean(transcriptFile, { credentials, source: 'transcript' });
 
       const stem = `${journey.id}.${provider}.${model}`;

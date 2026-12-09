@@ -19,6 +19,7 @@ import {
   startReplay,
 } from '../src/llm/aimock';
 import {
+  isCapturedStream,
   isCapturedWire,
   WIRE_CAPTURE_FILE,
   WIRE_CAPTURE_VERSION,
@@ -523,7 +524,8 @@ describe('a Gemini recording and its wire capture', () => {
       (part: { functionCall?: unknown }) => part.functionCall !== undefined
     );
     expect(echoed.functionCall.id).toBe('call_native_gemini_01');
-    expect(echoed.thoughtSignature).toBeUndefined();
+    // The AI SDK substitutes this sentinel when the provider signature is absent.
+    expect(echoed.thoughtSignature).toBe('skip_thought_signature_validator');
     expect(played.exchange.first.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
     expect(played.exchange.first.observedModelId).toBe('');
     expect(replaySupport['gemini-generate-content'].lost).toHaveLength(3);
@@ -552,7 +554,7 @@ describe('a Gemini recording and its wire capture', () => {
     const edited = (rank: number) => (capture: WireCapture) => ({
       ...capture,
       turns: capture.turns.map((turn, index) =>
-        index === 0
+        index === 0 && !isCapturedStream(turn.body)
           ? {
               ...turn,
               body: {

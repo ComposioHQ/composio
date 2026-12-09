@@ -119,6 +119,9 @@ export const turnAccumulator = (turn: number, hostName: string, unreadLines: num
     get eventCount(): number {
       return events.length;
     },
+    get observedModelId(): string | null {
+      return observedModelId;
+    },
     setSessionId(id: string | null | undefined) {
       if (id !== undefined && id !== null && id.length > 0) sessionId = id;
     },
@@ -142,8 +145,16 @@ export const turnAccumulator = (turn: number, hostName: string, unreadLines: num
       events.push(toolEvent({ ...params, turn }));
     },
     addModel(params: Omit<ModelEvent, 'type' | 'turn' | 'index'>) {
-      events.push({ type: 'model', turn, index: modelCalls, ...params });
+      const model: ModelDraft = {
+        type: 'model',
+        turn,
+        index: modelCalls,
+        ...params,
+        toolCalls: [...params.toolCalls],
+      };
+      events.push(model);
       modelCalls += 1;
+      return model;
     },
     setFinal(text: string, ended: FinalEvent['ended'], detail?: string) {
       final = finalEvent(turn, text, ended, detail);

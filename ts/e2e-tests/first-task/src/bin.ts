@@ -377,7 +377,11 @@ const withheld = (row: Row, why: string): Row => ({
 });
 
 /** The preflight a batch needs: only the checks and models its runnable cells depend on. */
-const batchPreflight = (cells: ReadonlyArray<PlannedCell>, evaluation = false) => {
+const batchPreflight = (
+  cells: ReadonlyArray<PlannedCell>,
+  evaluation = false,
+  skipModels = false
+) => {
   const runnable = cells.filter(cell => cell.blocked === null);
   const usesJudge = runnable.some(cell => gateCaseOf(cell.case.id)?.usesJudge === true);
   const models = [
@@ -407,7 +411,7 @@ const batchPreflight = (cells: ReadonlyArray<PlannedCell>, evaluation = false) =
       ? (['reference'] as const)
       : []),
     // A local evaluation will measure the model's first real request and report any failure.
-    ...(!evaluation && models.length > 0 ? (['models'] as const) : []),
+    ...(!evaluation && !skipModels && models.length > 0 ? (['models'] as const) : []),
     ...(distinctHosts.length > 0 ? (['hosts'] as const) : []),
   ];
   return runPreflight({ checks, models, hosts: distinctHosts, allowMise: true });
@@ -490,7 +494,9 @@ const runPlan = (
     let report: PreflightReport | null = null;
     if (live !== null && !flags.skipPreflight) {
       yield* Console.error('preflight ...');
-      report = yield* batchPreflight(gated.cells, evaluation).pipe(Effect.provide(live));
+      const skipModels =
+        Option.isSome(flags.maxCost) && flags.maxCost.value <= 0;
+      report = yield* batchPreflight(gated.cells, evaluation, skipModels).pipe(Effect.provide(live));
       yield* Console.error(renderPreflight(report));
       yield* writePreflight(batchDir, report).pipe(Effect.catch(message => Console.error(message)));
     }

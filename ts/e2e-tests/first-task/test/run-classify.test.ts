@@ -13,6 +13,7 @@ import { describeCases, planMatrix } from '../src/plan';
 import { RUN_CASES } from '../src/run/cells';
 import {
   blockFromModelFailure,
+  blockFromSdkError,
   blockFromTrace,
   modelFailureIn,
   silentFallbackOf,
@@ -118,6 +119,32 @@ describe('block reasons', () => {
 
     expect(blockFromTrace(trace(final('answered', undefined, 'an answer')))).toBeNull();
     expect(blockFromTrace(trace(final('max-model-calls')))).toBeNull();
+  });
+
+  test('attributes unexpected SDK failures to the driver without retrying them', () => {
+    const entryPoint = 'typescript';
+    expect(
+      blockFromSdkError({ entryPoint, operation: 'open', message: 'server error (HTTP 503)' })
+    ).toMatchObject({ block: { reason: 'environment-unreachable' }, retryable: true });
+    expect(
+      blockFromSdkError({ entryPoint, operation: 'provision', message: 'cannot install SDK' })
+    ).toMatchObject({ block: { reason: 'environment-unreachable' }, retryable: false });
+    expect(
+      blockFromSdkError({ entryPoint, operation: 'tools', message: 'HTTP 401' })
+    ).toMatchObject({ block: { reason: 'missing-credential' }, retryable: false });
+    expect(
+      blockFromSdkError({
+        entryPoint,
+        operation: 'open',
+        message: 'the driver returned a malformed result',
+      })
+    ).toMatchObject({ block: { reason: 'sdk-runtime-error' }, retryable: false });
+    const sdk = trace(final('error', 'sdk.tools: SdkDriverError in typescript tools: TypeError'));
+    expect(blockFromTrace(sdk)).toMatchObject({
+      block: { reason: 'sdk-runtime-error' },
+      retryable: false,
+      trace: sdk,
+    });
   });
 
   test('a provider that answers as another model is a silent fallback; a dated snapshot is not', () => {
