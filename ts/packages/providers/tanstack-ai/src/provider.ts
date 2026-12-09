@@ -2,12 +2,18 @@ import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/sche
 import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
 import {
   BaseAgenticProvider,
+  ComposioToolInputRequiredError,
+  type ExecuteToolCallOptions,
   type ExecuteToolFn,
   type McpServerGetResponse,
   type Tool,
+  type ToolApprovalPolicy,
   type ToolExecuteResponse,
+  answerInputRequests,
   deduplicateJsonSchemaRequiredArrays,
   normalizeToolArguments,
+  targetsRequiringApproval,
+  toolCallTargets,
 } from '@composio/core';
 import {
   toolDefinition,
@@ -15,6 +21,15 @@ import {
   type ServerTool,
   type ToolExecutionContext,
 } from '@tanstack/ai';
+import {
+  type ApprovalSettings,
+  ApprovalTickets,
+  type TicketBinding,
+  approvalRequest,
+  digestArguments,
+  readApprovalAnswer,
+} from './approval';
+import { COMPOSIO_APPROVAL_REASON } from './wire';
 
 /** A Composio tool wrapped as a TanStack AI server tool. */
 export type TanStackAITool = ServerTool<JSONSchema, undefined>;
@@ -29,6 +44,38 @@ type ToolCallHandler = (
 ) => Promise<ToolExecuteResponse>;
 
 const EMPTY_OBJECT_SCHEMA = { type: 'object', properties: {}, required: [] };
+
+/** Options for {@link TanStackAIProvider}. */
+export interface TanStackAIProviderOptions {
+  /**
+   * Tool calls that wait for a person's approval before they run: a list of
+   * tool slugs, or a predicate over each tool a call would run. Slugs are
+   * checked on the tools nested in `COMPOSIO_MULTI_EXECUTE_TOOL` too, so reads
+   * in the same batch only wait when the batch also holds a listed tool. With
+   * a list, remote workbench, remote bash and proxy execute calls always wait,
+   * because they can reach any connected app. A predicate decides for them.
+   */
+  requireApproval?: ToolApprovalPolicy;
+  /** Signing and single-use settings for approval tickets. */
+  approvals?: ApprovalSettings;
+}
+
+const NOTICES = {
+  unreadable: 'The answer to the earlier prompt could not be read, so the call is asking again.',
+  unusable: 'The answer to the earlier prompt could not be read, so the call is asking again.',
+  expired: 'The earlier approval expired, so the call is asking again.',
+  mismatch: 'The call changed after it was shown for approval, so it is asking again.',
+} as const;
+
+const notRun = (reason: string): ToolExecuteResponse => ({
+  data: {},
+  error: `${reason} The call did not run. Do not retry it as it is.`,
+  successful: false,
+});
+
+// Raised inside onInputRequired when the session asks for something this
+// provider cannot collect, so the call ends as not run.
+class UnsupportedInputRequest extends Error {}
 
 export class TanStackAIProvider extends BaseAgenticProvider<
   TanStackAIToolCollection,
@@ -58,9 +105,14 @@ export class TanStackAIProvider extends BaseAgenticProvider<
    * });
    * ```
    */
-  constructor() {
+  constructor(options: TanStackAIProviderOptions = {}) {
     super();
+    this.requireApproval = options.requireApproval;
+    this.tickets = new ApprovalTickets(options.approvals);
   }
+
+  private readonly requireApproval?: ToolApprovalPolicy;
+  private readonly tickets: ApprovalTickets;
 
   /**
    * Wraps a Composio tool as a TanStack AI server tool.
@@ -85,8 +137,8 @@ export class TanStackAIProvider extends BaseAgenticProvider<
         unknown
       >;
 
-    return this.serverTool(tool, source, async args =>
-      executeTool(tool.slug, await parseArguments(args))
+    return this.serverTool(tool, source, async (args, context) =>
+      this.runCall(tool.slug, await parseArguments(args), context, executeTool)
     );
   }
 
@@ -99,6 +151,99 @@ export class TanStackAIProvider extends BaseAgenticProvider<
    */
   wrapTools(tools: Tool[], executeTool: ExecuteToolFn): TanStackAIToolCollection {
     return tools.map(tool => this.wrapTool(tool, executeTool));
+  }
+
+  /**
+   * Runs one tool call, pausing it for approval when the policy or the session
+   * asks for one. An answer runs the call only when its signed ticket matches
+   * this thread, call and arguments and has not been used.
+   */
+  private async runCall(
+    toolName: string,
+    input: Record<string, unknown>,
+    context: ToolExecutionContext | undefined,
+    executeTool: ExecuteToolFn
+  ): Promise<ToolExecuteResponse> {
+    const targets = toolCallTargets(toolName, input);
+    const binding: TicketBinding = {
+      threadId: context?.threadId ?? '',
+      toolCallId: context?.toolCallId ?? '',
+      toolName,
+      argsDigest: await digestArguments(input),
+    };
+    const pause = async (notice?: string, serverMessages?: string[]): Promise<never> => {
+      throw {
+        name: 'MCPInputRequiredError',
+        kind: 'form',
+        reason: COMPOSIO_APPROVAL_REASON,
+        request: approvalRequest({
+          toolName,
+          targets,
+          ticket: await this.tickets.mint(binding),
+          ...(notice && { notice }),
+          ...(serverMessages && { serverMessages }),
+        }),
+      };
+    };
+
+    const answer = readApprovalAnswer(context?.inputResponse);
+    switch (answer.kind) {
+      case 'declined':
+        return notRun(`The user denied this call${answer.reason ? `: ${answer.reason}` : '.'}`);
+      case 'unusable':
+        return pause(NOTICES.unusable);
+      case 'none': {
+        const protectedTargets = this.requireApproval
+          ? targetsRequiringApproval(targets, this.requireApproval)
+          : [];
+        if (protectedTargets.length > 0) return pause();
+        return this.execute(executeTool, toolName, input, requests => {
+          if (!answerInputRequests(requests, 'approve')) throw new UnsupportedInputRequest();
+          return pause(
+            undefined,
+            Object.values(requests).map(request => request.message)
+          );
+        });
+      }
+      case 'approved': {
+        const ticket = await this.tickets.check(answer.ticket, binding);
+        if (ticket.status === 'foreign') {
+          throw new Error(
+            'TanStackAIProvider: the approval ticket was signed with a different key. ' +
+              'Set the same approvals.secret, with a shared approvals.claim, on every process that serves this conversation.'
+          );
+        }
+        if (ticket.status !== 'valid') return pause(NOTICES[ticket.status]);
+        if (!(await this.tickets.claim(ticket.id, ticket.expiresAt))) {
+          return notRun('This approval was already used.');
+        }
+        return this.execute(executeTool, toolName, input, requests => {
+          const answers = answerInputRequests(requests, 'approve');
+          if (!answers) throw new UnsupportedInputRequest();
+          return answers;
+        });
+      }
+    }
+  }
+
+  /** Executes through Composio and turns an unanswerable input request into a not-run result. */
+  private async execute(
+    executeTool: ExecuteToolFn,
+    toolName: string,
+    input: Record<string, unknown>,
+    onInputRequired: NonNullable<ExecuteToolCallOptions['onInputRequired']>
+  ): Promise<ToolExecuteResponse> {
+    try {
+      return await executeTool(toolName, input, { onInputRequired });
+    } catch (error) {
+      if (error instanceof UnsupportedInputRequest) {
+        return notRun('The session asked for input that only an approval prompt can collect.');
+      }
+      if (error instanceof ComposioToolInputRequiredError) {
+        return notRun('The session asked for input again after the approval was sent.');
+      }
+      throw error;
+    }
   }
 
   /**

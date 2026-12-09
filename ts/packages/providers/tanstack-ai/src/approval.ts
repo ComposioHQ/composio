@@ -1,0 +1,249 @@
+import type { ToolCallTarget } from '@composio/core';
+import {
+  COMPOSIO_APPROVAL_META_KEY,
+  type ComposioApprovalCall,
+  type ComposioApprovalRequest,
+  isRecord,
+} from './wire';
+
+/**
+ * Records that an approval ticket was used. Return `true` the first time an
+ * ID is claimed and `false` after that, atomically across every process that
+ * shares the signing secret.
+ */
+export type ApprovalClaim = (ticketId: string, expiresAt: number) => boolean | Promise<boolean>;
+
+/**
+ * A claim store kept in this process's memory. It enforces single use only
+ * inside one process, so pass it explicitly only when one process serves
+ * every request, for example in development.
+ */
+export function inMemoryClaim(): ApprovalClaim {
+  const claimed = new Map<string, number>();
+  return (ticketId, expiresAt) => {
+    const now = Date.now();
+    for (const [id, expiry] of claimed) if (expiry <= now) claimed.delete(id);
+    if (claimed.has(ticketId)) return false;
+    claimed.set(ticketId, expiresAt);
+    return true;
+  };
+}
+
+/** Settings for the signed tickets that bind an approval to one call. */
+export interface ApprovalSettings {
+  /**
+   * Key that signs approval tickets. Set it, together with `claim`, when more
+   * than one process serves the same conversations. Without both, each
+   * provider instance uses a random key and an in-memory claim store.
+   */
+  secret?: string | Uint8Array;
+  /** Single-use store for approval tickets. Required when `secret` is set. */
+  claim?: ApprovalClaim;
+  /** How long a person has to answer, in seconds. Defaults to 900. */
+  ttlSeconds?: number;
+}
+
+/** The fields a ticket binds. */
+export interface TicketBinding {
+  threadId: string;
+  toolCallId: string;
+  toolName: string;
+  argsDigest: string;
+}
+
+interface TicketClaims extends TicketBinding {
+  v: 1;
+  id: string;
+  exp: number;
+}
+
+export type TicketCheck =
+  | { status: 'valid'; id: string; expiresAt: number }
+  | { status: 'expired' | 'mismatch' | 'unreadable' }
+  | { status: 'foreign' };
+
+const encoder = new TextEncoder();
+const DEFAULT_TTL_SECONDS = 900;
+
+const toBase64Url = (bytes: Uint8Array): string =>
+  btoa(String.fromCharCode(...bytes))
+    .replaceAll('+', '-')
+    .replaceAll('/', '_')
+    .replace(/=+$/, '');
+
+const fromBase64Url = (text: string): Uint8Array<ArrayBuffer> => {
+  const base64 = text.replaceAll('-', '+').replaceAll('_', '/');
+  const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+  return bytes;
+};
+
+// Sorted keys, so equal arguments always give the same digest.
+const canonicalJson = (value: unknown): string => {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (isRecord(value)) {
+    return `{${Object.keys(value)
+      .sort()
+      .filter(key => value[key] !== undefined)
+      .map(key => `${JSON.stringify(key)}:${canonicalJson(value[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+};
+
+/** SHA-256 of the arguments' canonical JSON, base64url-encoded. */
+export async function digestArguments(args: Record<string, unknown>): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', encoder.encode(canonicalJson(args)));
+  return toBase64Url(new Uint8Array(hash));
+}
+
+/** Mints and checks approval tickets with one HMAC-SHA256 key. */
+export class ApprovalTickets {
+  private readonly key: Promise<CryptoKey>;
+  readonly claim: ApprovalClaim;
+  private readonly ttlMs: number;
+
+  constructor(settings: ApprovalSettings = {}) {
+    if (settings.secret !== undefined && settings.claim === undefined) {
+      throw new Error(
+        'TanStackAIProvider: approvals.secret needs approvals.claim. A shared key with a ' +
+          "claim store kept in each process's memory would let one approval run once per process. " +
+          'Pass a claim backed by shared storage, or inMemoryClaim() if one process serves every request.'
+      );
+    }
+    const secret =
+      settings.secret === undefined
+        ? crypto.getRandomValues(new Uint8Array(32))
+        : typeof settings.secret === 'string'
+          ? encoder.encode(settings.secret)
+          : new Uint8Array(settings.secret);
+    this.key = crypto.subtle.importKey('raw', secret, { name: 'HMAC', hash: 'SHA-256' }, false, [
+      'sign',
+      'verify',
+    ]);
+    this.claim = settings.claim ?? inMemoryClaim();
+    this.ttlMs = (settings.ttlSeconds ?? DEFAULT_TTL_SECONDS) * 1000;
+  }
+
+  async mint(binding: TicketBinding): Promise<string> {
+    const claims: TicketClaims = {
+      v: 1,
+      id: crypto.randomUUID(),
+      exp: Date.now() + this.ttlMs,
+      ...binding,
+    };
+    const body = toBase64Url(encoder.encode(JSON.stringify(claims)));
+    const signature = await crypto.subtle.sign('HMAC', await this.key, encoder.encode(body));
+    return `${body}.${toBase64Url(new Uint8Array(signature))}`;
+  }
+
+  async check(ticket: unknown, binding: TicketBinding): Promise<TicketCheck> {
+    if (typeof ticket !== 'string') return { status: 'unreadable' };
+    const [body, signature, ...rest] = ticket.split('.');
+    if (!body || !signature || rest.length > 0) return { status: 'unreadable' };
+    let signed: boolean;
+    try {
+      signed = await crypto.subtle.verify(
+        'HMAC',
+        await this.key,
+        fromBase64Url(signature),
+        encoder.encode(body)
+      );
+    } catch {
+      return { status: 'unreadable' };
+    }
+    if (!signed) return { status: 'foreign' };
+    const claims: unknown = JSON.parse(new TextDecoder().decode(fromBase64Url(body)));
+    if (
+      !isRecord(claims) ||
+      claims.v !== 1 ||
+      typeof claims.id !== 'string' ||
+      typeof claims.exp !== 'number'
+    ) {
+      return { status: 'unreadable' };
+    }
+    if (claims.exp <= Date.now()) return { status: 'expired' };
+    const bound = (Object.keys(binding) as Array<keyof TicketBinding>).every(
+      field => claims[field] === binding[field]
+    );
+    return bound
+      ? { status: 'valid', id: claims.id, expiresAt: claims.exp }
+      : { status: 'mismatch' };
+  }
+}
+
+/** A person's answer to a pause, read from TanStack's `ctx.inputResponse`. */
+export type ApprovalAnswer =
+  | { kind: 'none' }
+  | { kind: 'approved'; ticket: unknown }
+  | { kind: 'declined'; reason?: string }
+  | { kind: 'unusable' };
+
+/** Reads TanStack's `ctx.inputResponse` into one of a closed set of answers. */
+export function readApprovalAnswer(inputResponse: unknown): ApprovalAnswer {
+  if (inputResponse === undefined) return { kind: 'none' };
+  if (!isRecord(inputResponse)) return { kind: 'unusable' };
+  if (inputResponse.status === 'cancelled') return { kind: 'declined' };
+  if (inputResponse.status !== 'resolved' || !isRecord(inputResponse.payload)) {
+    return { kind: 'unusable' };
+  }
+  const { decision, reason, ticket } = inputResponse.payload;
+  if (decision === 'deny') {
+    return { kind: 'declined', ...(typeof reason === 'string' && reason && { reason }) };
+  }
+  if (decision !== 'approve') return { kind: 'unusable' };
+  return { kind: 'approved', ticket };
+}
+
+const describeTarget = (target: ToolCallTarget): ComposioApprovalCall =>
+  target.kind === 'malformed'
+    ? { slug: target.slug, problem: target.reason }
+    : { slug: target.slug, arguments: target.arguments };
+
+/** Builds the MCP form request a paused call raises. */
+export function approvalRequest(options: {
+  toolName: string;
+  targets: readonly ToolCallTarget[];
+  ticket: string;
+  serverMessages?: readonly string[];
+  notice?: string;
+}): ComposioApprovalRequest {
+  const calls = options.targets.map(describeTarget);
+  const lines = [
+    options.notice,
+    `Approve ${options.toolName}? It will run ${calls.map(call => call.slug).join(', ') || 'no tools'}.`,
+    ...(options.serverMessages ?? []),
+  ].filter((line): line is string => Boolean(line));
+  return {
+    mode: 'form',
+    message: lines.join('\n'),
+    requestedSchema: {
+      type: 'object',
+      properties: {
+        decision: {
+          type: 'string',
+          title: 'Decision',
+          oneOf: [
+            { const: 'approve', title: 'Approve' },
+            { const: 'deny', title: 'Deny' },
+          ],
+        },
+        reason: {
+          type: 'string',
+          title: 'Reason',
+          description: 'Optional note for the assistant when you deny the call',
+        },
+      },
+      required: ['decision'],
+    },
+    _meta: {
+      [COMPOSIO_APPROVAL_META_KEY]: {
+        ticket: options.ticket,
+        toolName: options.toolName,
+        calls,
+        ...(options.notice && { notice: options.notice }),
+      },
+    },
+  };
+}

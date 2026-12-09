@@ -52,6 +52,49 @@ Each Composio tool becomes a TanStack AI server tool named after the tool slug. 
 
 The tools are marked `replay: 'never'`, because a Composio call can change an external system: a host that recovers a run cut short by a crash does not run the call a second time.
 
+## Approvals
+
+Pass `requireApproval` to pause a call until a person approves it. The call stops as a TanStack AI interrupt, and nothing reaches Composio until the answer arrives.
+
+```typescript
+const provider = new TanStackAIProvider({
+  requireApproval: ['GMAIL_SEND_EMAIL', 'GITHUB_CREATE_AN_ISSUE'],
+});
+```
+
+- A slug list also checks the tools inside `COMPOSIO_MULTI_EXECUTE_TOOL`. A batch with no listed tool runs without pausing.
+- With a slug list, remote workbench, remote bash and proxy execute calls always pause, because they can reach any connected app.
+- A predicate, `(target) => boolean`, decides for every call instead, including those three.
+- A session whose toolkit is set to "Ask first" pauses the same way, without `requireApproval`.
+
+Answer the interrupt in the browser with the helper from `@composio/tanstack-ai/client`, which does not load `@composio/core`:
+
+```tsx
+import { readComposioApproval } from '@composio/tanstack-ai/client';
+
+const approval = readComposioApproval(interrupt);
+if (approval) {
+  // Show approval.message and approval.calls, then:
+  interrupt.resolveInterrupt(approval.approve()); // or approval.deny('Wrong recipient')
+}
+```
+
+Your route must pass `parentRunId` and `resume` back to `chat()`. A denied or cancelled call never runs and the model receives a short "did not run" result.
+
+Each pause carries a signed ticket bound to the thread, the call and its arguments, and an approval runs the call at most once. By default each provider instance signs with a random key and remembers used tickets in memory, so the answer must reach the same process. When several processes serve one conversation, give them the same `approvals.secret` and a `approvals.claim` backed by shared storage:
+
+```typescript
+new TanStackAIProvider({
+  requireApproval: ['GMAIL_SEND_EMAIL'],
+  approvals: {
+    secret: process.env.COMPOSIO_APPROVAL_SECRET,
+    // Return true only the first time an id is claimed, for example with Redis SET NX.
+    claim: async (id, expiresAt) =>
+      (await redis.set(`approval:${id}`, '1', { NX: true, PXAT: expiresAt })) === 'OK',
+  },
+});
+```
+
 ## Links
 
 - [Composio quickstart](https://docs.composio.dev/docs/quickstart)

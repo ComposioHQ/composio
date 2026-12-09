@@ -123,15 +123,20 @@ describe('TanStackAIProvider', () => {
     });
   });
 
+  // Each call carries the handler that answers a session's approval request.
+  const inputHandler = { onInputRequired: expect.any(Function) };
+
   describe('execution', () => {
     it('executes the tool through Composio once and returns its response', async () => {
       const execute = executor();
       const wrapped = new TanStackAIProvider().wrapTool(tool, execute);
 
       await expect(call(wrapped, { owner: 'composiohq' })).resolves.toEqual(success);
-      expect(execute).toHaveBeenCalledExactlyOnceWith('GITHUB_LIST_ISSUES', {
-        owner: 'composiohq',
-      });
+      expect(execute).toHaveBeenCalledExactlyOnceWith(
+        'GITHUB_LIST_ISSUES',
+        { owner: 'composiohq' },
+        inputHandler
+      );
     });
 
     it('returns a failed Composio response as the tool result instead of throwing', async () => {
@@ -155,10 +160,11 @@ describe('TanStackAIProvider', () => {
       );
 
       await call(wrapped, { owner: 'composiohq', label: 'bug' });
-      expect(execute).toHaveBeenCalledWith('GITHUB_LIST_ISSUES', {
-        owner: 'composiohq',
-        label: 'bug',
-      });
+      expect(execute).toHaveBeenCalledWith(
+        'GITHUB_LIST_ISSUES',
+        { owner: 'composiohq', label: 'bug' },
+        inputHandler
+      );
     });
 
     it('rejects arguments the input schema does not allow without executing the tool', async () => {
@@ -175,9 +181,11 @@ describe('TanStackAIProvider', () => {
       const wrapped = new TanStackAIProvider().wrapTool(tool, execute);
 
       await call(wrapped, '{"owner":"composiohq"}');
-      expect(execute).toHaveBeenCalledExactlyOnceWith('GITHUB_LIST_ISSUES', {
-        owner: 'composiohq',
-      });
+      expect(execute).toHaveBeenCalledExactlyOnceWith(
+        'GITHUB_LIST_ISSUES',
+        { owner: 'composiohq' },
+        inputHandler
+      );
     });
 
     it('keeps each wrapTools call bound to its own executor', async () => {
@@ -190,8 +198,16 @@ describe('TanStackAIProvider', () => {
       await call(sessionTool, { owner: 'session' });
       await call(directTool, { owner: 'direct' });
 
-      expect(session).toHaveBeenCalledExactlyOnceWith('GITHUB_LIST_ISSUES', { owner: 'session' });
-      expect(direct).toHaveBeenCalledExactlyOnceWith('GITHUB_LIST_ISSUES', { owner: 'direct' });
+      expect(session).toHaveBeenCalledExactlyOnceWith(
+        'GITHUB_LIST_ISSUES',
+        { owner: 'session' },
+        inputHandler
+      );
+      expect(direct).toHaveBeenCalledExactlyOnceWith(
+        'GITHUB_LIST_ISSUES',
+        { owner: 'direct' },
+        inputHandler
+      );
     });
   });
 

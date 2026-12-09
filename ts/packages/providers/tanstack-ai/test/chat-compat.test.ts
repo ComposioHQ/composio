@@ -49,7 +49,11 @@ describe('@tanstack/ai chat loop', () => {
         inputSchema: { ...getWeather.inputParameters, additionalProperties: false },
       }),
     ]);
-    expect(execute).toHaveBeenCalledExactlyOnceWith('GET_WEATHER', { city: 'Rome' });
+    expect(execute).toHaveBeenCalledExactlyOnceWith(
+      'GET_WEATHER',
+      { city: 'Rome' },
+      { onInputRequired: expect.any(Function) }
+    );
     const toolMessages = (requests[1]?.messages ?? []).filter(
       (message: ModelMessage) => message.role === 'tool'
     );

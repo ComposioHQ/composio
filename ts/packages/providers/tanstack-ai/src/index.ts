@@ -8,4 +8,11 @@
  * @packageDocumentation
  * @module providers/tanstack-ai
  */
-export { TanStackAIProvider, type TanStackAITool, type TanStackAIToolCollection } from './provider';
+export {
+  TanStackAIProvider,
+  type TanStackAIProviderOptions,
+  type TanStackAITool,
+  type TanStackAIToolCollection,
+} from './provider';
+export { inMemoryClaim, type ApprovalClaim, type ApprovalSettings } from './approval';
+export type { ToolApprovalPolicy, ToolCallTarget } from '@composio/core';
