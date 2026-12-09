@@ -21,6 +21,12 @@ import { handleAgentAuthError } from 'src/effects/handle-agent-auth-error';
 import { inferSkillReleaseChannel, installSkillSafe } from 'src/effects/install-skill';
 import { linkAnalyticsIdentityForOrg } from 'src/effects/link-analytics-identity';
 import {
+  isUnauthorized,
+  loginCanReplaceRejectedKey,
+  rejectedUserApiKeyHint,
+} from 'src/effects/rejected-user-api-key';
+import { reportFailure } from 'src/effects/report-failure';
+import {
   ensureAgentSignupAllowed,
   getOrSignupReadyAgent,
   getStoredReadyAgent,
@@ -50,12 +56,14 @@ import {
   invalidTimeoutMessage,
   KEY_AND_USER_API_KEY_MESSAGE,
   KEY_NOT_PENDING_MESSAGE,
+  LOGGING_IN_AGAIN_MESSAGE,
   ORG_WITHOUT_USER_API_KEY_MESSAGE,
   OUTDATED_PENDING_LOGIN_MESSAGE,
   POLL_WITH_OTHER_FLAGS_MESSAGE,
   REAUTHENTICATING_MESSAGE,
   SESSION_NOT_LINKED_HINT,
   SESSION_NOT_LINKED_MESSAGE,
+  STORED_KEY_REJECTED_MESSAGE,
   TIMEOUT_WITHOUT_POLL_MESSAGE,
   USER_API_KEY_WITH_SESSION_FLAGS_MESSAGE,
   formatPollLoginComplete,
@@ -410,11 +418,39 @@ export const handleDirectLogin = (
     yield* offerSkillInstall(params.noSkillInstall);
   });
 
+/** How long `login` waits for the backend to answer about the stored key before trusting it. */
+const STORED_KEY_CHECK_TIMEOUT = '5 seconds';
+
+/**
+ * Whether the backend rejects the stored login's user API key, asked through
+ * `auth/session/info` with that key alone, so a 401 there can only be about the key: revoked,
+ * rotated, or deleted. Any other outcome (accepted, offline, a timeout, a 5xx) counts as not
+ * rejected, so `login` never replaces a login it could not check. Not asked while an env var
+ * sends the key to a backend other than its issuer, which rejects it for that reason alone.
+ */
+const storedKeyIsRejected = Effect.gen(function* () {
+  const ctx = yield* ComposioUserContext;
+  if (Option.isSome(ctx.backendMismatch)) {
+    return false;
+  }
+  return yield* Option.match(ctx.data.apiKey, {
+    onNone: () => Effect.succeed(false),
+    onSome: userApiKey =>
+      getSessionInfoByUserApiKey({ userApiKey }).pipe(
+        Effect.timeout(STORED_KEY_CHECK_TIMEOUT),
+        Effect.match({ onSuccess: () => false, onFailure: isUnauthorized })
+      ),
+  });
+});
+
 /**
  * `login` with no direct-login flag: the browser login, unless the user is already logged in
- * with an org. A headless run reuses a stored READY agent identity instead, but never signs
- * one up for a human in a pipe; `--no-browser` and `--no-wait` opt out of that reuse, since
- * both promise output (the printed URL, the session JSON) that it would replace.
+ * with an org whose key the backend still accepts. A stored key the backend rejects is replaced
+ * by a new login, except one `login` cannot replace (from COMPOSIO_USER_API_KEY, or the saved
+ * agent identity's), which fails with the way out. A headless run reuses a stored READY agent
+ * identity instead, but never signs one up for a human in a pipe; `--no-browser` and
+ * `--no-wait` opt out of that reuse, since both promise output (the printed URL, the session
+ * JSON) that it would replace.
  */
 export const handleBrowserLogin = (
   params: Pick<LoginParams, 'noBrowser' | 'noWait' | 'yes' | 'noSkillInstall'>
@@ -424,12 +460,17 @@ export const handleBrowserLogin = (
     const ctx = yield* ComposioUserContext;
 
     if (ctx.isLoggedIn()) {
-      if (Option.isSome(ctx.data.orgId)) {
+      if (Option.isNone(ctx.data.orgId)) {
+        yield* ui.log.step(REAUTHENTICATING_MESSAGE);
+      } else if (!(yield* storedKeyIsRejected)) {
         yield* ui.log.warn(ALREADY_LOGGED_IN_MESSAGE);
         yield* ui.outro(ALREADY_LOGGED_IN_OUTRO);
         return;
+      } else if (yield* loginCanReplaceRejectedKey) {
+        yield* ui.log.warn(LOGGING_IN_AGAIN_MESSAGE);
+      } else {
+        return yield* reportFailure(ui, STORED_KEY_REJECTED_MESSAGE, yield* rejectedUserApiKeyHint);
       }
-      yield* ui.log.step(REAUTHENTICATING_MESSAGE);
     }
 
     const storedAgent = yield* reusableStoredAgent(params.noBrowser || params.noWait);

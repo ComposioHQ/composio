@@ -23,6 +23,9 @@ export const ALREADY_LOGGED_IN_MESSAGE = `You're already logged in!`;
 export const ALREADY_LOGGED_IN_OUTRO =
   'If you want to log in with a different account, please run `composio logout` first.';
 export const REAUTHENTICATING_MESSAGE = 'Re-authenticating for multi-project support...';
+export const STORED_KEY_REJECTED_MESSAGE =
+  'Your stored login is no longer valid: the backend rejected its API key (revoked or rotated).';
+export const LOGGING_IN_AGAIN_MESSAGE = `${STORED_KEY_REJECTED_MESSAGE} Logging in again...`;
 
 export const KEY_NOT_PENDING_MESSAGE =
   '`--key` completes only the login this machine started last. Run `composio login --poll` to complete it, or `composio login` to start a new login.';
