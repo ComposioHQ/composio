@@ -79,7 +79,7 @@ if (approval) {
 }
 ```
 
-Your route must pass `parentRunId` and `resume` back to `chat()`. A denied or cancelled call never runs and the model receives a short "did not run" result.
+Your route must pass `parentRunId` and `resume` back to `chat()`, along with the full message history. That history must include the results of any calls in the paused turn that already ran, or TanStack AI runs them again. A denied or cancelled call never runs and the model receives a short "did not run" result.
 
 Each pause carries a signed ticket bound to the thread, the call and its arguments, and an approval runs the call at most once. By default each provider instance signs with a random key and remembers used tickets in memory, so the answer must reach the same process. When several processes serve one conversation, give them the same `approvals.secret` and a `approvals.claim` backed by shared storage:
 
