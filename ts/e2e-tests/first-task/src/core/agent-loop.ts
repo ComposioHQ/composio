@@ -1,11 +1,12 @@
 /**
- * The developer's tool loop, written once for every model and SDK entry point: send the user
- * turn, run the tool calls the model issues, hand the results back, stop when it answers.
+ * The developer's tool loop, modeled as an explicit `@xstate/effect` state machine:
+ *   resolvingTools -> callingModel <-> executingTools -> done
  *
  * The loop never fails. A model that misbehaves (unknown tool, unreadable arguments, a call the
  * guard refuses) gets the problem back as a tool result and can recover. An infrastructure
- * failure or an exhausted limit ends the journey, and the turn's `final` event says which.
+ * failure or an exhausted limit transitions directly to `done` with the turn's `final` event.
  */
+import { createEffectActor, createEffectLogic, join, setupEffect } from '@xstate/effect';
 import { Clock, Effect, Option, Result } from 'effect';
 import type { GuardDecision } from './case';
 import {
@@ -61,6 +62,26 @@ type ToolStep =
   | { readonly kind: 'result'; readonly result: ToolResult }
   | { readonly kind: 'stop'; readonly ended: Ended; readonly detail: string };
 
+type ModelOutcome =
+  | { readonly kind: 'done'; readonly turn: number; readonly text: string; readonly ended: Ended; readonly detail?: string }
+  | { readonly kind: 'answered'; readonly turn: number; readonly text: string; readonly spent: number }
+  | { readonly kind: 'tools'; readonly turn: number; readonly response: ModelTurn; readonly spent: number };
+
+type ToolsOutcome =
+  | { readonly kind: 'done'; readonly turn: number; readonly text: string; readonly ended: Ended; readonly detail: string }
+  | { readonly kind: 'results'; readonly results: ReadonlyArray<ToolResult> };
+
+interface JourneyContext {
+  readonly events: Array<TraceEvent>;
+  readonly toolNames: ReadonlySet<string>;
+  readonly turnIndex: number;
+  readonly callIndex: number;
+  readonly spent: number;
+  readonly lastText: string;
+  readonly pendingToolCalls: ReadonlyArray<ToolCall>;
+  readonly pendingToolResults: ReadonlyArray<ToolResult> | null;
+}
+
 const byteLength = (text: string): number => new TextEncoder().encode(text).length;
 
 const isJsonObject = (value: unknown): value is JsonObject =>
@@ -72,18 +93,17 @@ const describeModelError = (operation: string, error: ModelError): string =>
 const describeSdkError = (operation: string, error: SdkDriverError): string =>
   `${operation}: SdkDriverError in ${error.entryPoint} ${error.operation}: ${error.message}`;
 
-/** What the model is shown when the loop itself answers a call instead of the session. */
 const refusal = (fields: JsonObject): string =>
   JSON.stringify({ successful: false, executed: false, ...fields });
 
 export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
   Effect.gen(function* () {
     const { limits } = params;
-    const events: Array<TraceEvent> = [];
     const deadline = (yield* Clock.currentTimeMillis) + limits.cellWallTimeMs;
-    let spent = 0;
 
-    /** Runs one operation inside the wall time that is left, and never fails. */
+    const timedOut = (operation: string): string =>
+      `${operation}: cell wall time of ${limits.cellWallTimeMs} ms exhausted`;
+
     const bounded = <A, E>(operation: Effect.Effect<A, E>): Effect.Effect<Bounded<A, E>> =>
       Effect.gen(function* () {
         const started = yield* Clock.currentTimeMillis;
@@ -100,7 +120,243 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
         });
       });
 
-    const finish = (turn: number, text: string, ended: Ended, detail?: string): Trace => {
+    const resolveTools = createEffectLogic({
+      effect: () =>
+        params.tools === undefined
+          ? bounded(params.session.tools)
+          : Effect.succeed({ kind: 'ok', value: params.tools, ms: 0 } as Bounded<
+              ReadonlyArray<ToolDefinition>,
+              SdkDriverError
+            >),
+    });
+
+    const callModel = createEffectLogic({
+      effect: ({
+        input,
+      }: {
+        readonly input: {
+          readonly events: Array<TraceEvent>;
+          readonly turn: number;
+          readonly callIndex: number;
+          readonly spent: number;
+          readonly lastText: string;
+          readonly userText: string;
+          readonly toolResults: ReadonlyArray<ToolResult> | null;
+        };
+      }): Effect.Effect<ModelOutcome> =>
+        Effect.gen(function* () {
+          const isUserTurn = input.toolResults === null;
+          if (isUserTurn) input.events.push({ type: 'user', turn: input.turn, text: input.userText });
+          const operation = isUserTurn ? 'model.user' : 'model.toolResults';
+          const step = yield* bounded(
+            isUserTurn
+              ? params.conversation.user(input.userText)
+              : params.conversation.toolResults(input.toolResults)
+          );
+          if (step.kind === 'timeout') {
+            return {
+              kind: 'done',
+              turn: input.turn,
+              text: input.lastText,
+              ended: 'timeout',
+              detail: timedOut(operation),
+            };
+          }
+          if (step.kind === 'failed') {
+            return {
+              kind: 'done',
+              turn: input.turn,
+              text: input.lastText,
+              ended: 'error',
+              detail: describeModelError(operation, step.error),
+            };
+          }
+          const response = step.value;
+          input.events.push({
+            type: 'model',
+            turn: input.turn,
+            index: input.callIndex,
+            text: response.text,
+            toolCalls: response.toolCalls.map(call => ({
+              id: call.id,
+              name: call.name,
+              arguments: isJsonObject(call.arguments) ? call.arguments : {},
+            })),
+            stop: response.stop,
+            observedModelId: response.observedModelId,
+            inputTokens: response.usage.inputTokens,
+            outputTokens: response.usage.outputTokens,
+            ...(response.usage.reportedCost === undefined
+              ? {}
+              : { reportedCost: response.usage.reportedCost }),
+            ms: step.ms,
+          });
+          const spent = input.spent + (params.costOf(response.usage) ?? 0);
+          if (response.stop === 'max_tokens') {
+            return { kind: 'done', turn: input.turn, text: response.text, ended: 'max-tokens' };
+          }
+          if (spent > limits.maxCellCost) {
+            return {
+              kind: 'done',
+              turn: input.turn,
+              text: response.text,
+              ended: 'budget',
+              detail: `spent ${spent}; the cell ceiling is ${limits.maxCellCost}`,
+            };
+          }
+          if (response.toolCalls.length === 0) {
+            return { kind: 'answered', turn: input.turn, text: response.text, spent };
+          }
+          if (input.callIndex + 1 >= limits.maxModelCallsPerTurn) {
+            return {
+              kind: 'done',
+              turn: input.turn,
+              text: response.text,
+              ended: 'max-model-calls',
+              detail: `still calling tools after ${limits.maxModelCallsPerTurn} model calls`,
+            };
+          }
+          return { kind: 'tools', turn: input.turn, response, spent };
+        }),
+    });
+
+    const executeTools = createEffectLogic({
+      effect: ({
+        input,
+      }: {
+        readonly input: {
+          readonly events: Array<TraceEvent>;
+          readonly toolNames: ReadonlySet<string>;
+          readonly turn: number;
+          readonly responseText: string;
+          readonly calls: ReadonlyArray<ToolCall>;
+        };
+      }): Effect.Effect<ToolsOutcome> =>
+        Effect.gen(function* () {
+          const runOne = (call: ToolCall): Effect.Effect<ToolStep> =>
+            Effect.gen(function* () {
+              const args: unknown = call.arguments;
+              const answered = (outcome: 'blocked' | 'error', content: string, ms = 0): ToolStep => {
+                input.events.push({
+                  type: 'tool',
+                  turn: input.turn,
+                  callId: call.id,
+                  name: call.name,
+                  arguments: isJsonObject(args) ? args : {},
+                  outcome,
+                  result: content,
+                  resultBytes: byteLength(content),
+                  ms,
+                });
+                return {
+                  kind: 'result',
+                  result: { callId: call.id, name: call.name, content, isError: true },
+                };
+              };
+
+              if (!input.toolNames.has(call.name)) {
+                return answered(
+                  'error',
+                  refusal({
+                    error: `Unknown tool "${call.name}". This session has: ${[...input.toolNames].join(', ')}.`,
+                  })
+                );
+              }
+              if (!isJsonObject(args) || UNPARSED_ARGUMENTS_KEY in args) {
+                return answered(
+                  'error',
+                  refusal({
+                    error: `The arguments for ${call.name} are not a JSON object. Send the call again with valid JSON arguments.`,
+                  })
+                );
+              }
+              const shape = callShapeOf(call.name, args);
+              if (shape.kind === 'malformed-batch') {
+                return answered(
+                  'error',
+                  refusal({ error: `Invalid arguments for ${call.name}: ${shape.reason}.` })
+                );
+              }
+              const candidates =
+                shape.kind === 'batch'
+                  ? [
+                      ...shape.calls.map(inner => ({ name: inner.slug, args: inner.arguments })),
+                      { name: call.name, args },
+                    ]
+                  : [{ name: call.name, args }];
+              for (const candidate of candidates) {
+                const decision = params.guard(candidate.name, candidate.args);
+                if (!decision.allow) {
+                  return answered(
+                    'blocked',
+                    refusal({
+                      error: `Refused before execution: ${decision.reason}`,
+                      refused_tool: candidate.name,
+                    })
+                  );
+                }
+              }
+
+              const operation = `sdk.execute ${call.name}`;
+              const executed = yield* bounded(params.session.execute(call.name, args));
+              if (executed.kind === 'timeout') {
+                return { kind: 'stop', ended: 'timeout', detail: timedOut(operation) };
+              }
+              if (executed.kind === 'failed') {
+                return {
+                  kind: 'stop',
+                  ended: 'error',
+                  detail: describeSdkError(operation, executed.error),
+                };
+              }
+              const outcome = executed.value;
+              input.events.push({
+                type: 'tool',
+                turn: input.turn,
+                callId: call.id,
+                name: call.name,
+                arguments: args,
+                outcome: outcome.successful ? 'executed' : 'error',
+                result: outcome.content,
+                resultBytes: byteLength(outcome.content),
+                ms: executed.ms,
+              });
+              return {
+                kind: 'result',
+                result: {
+                  callId: call.id,
+                  name: call.name,
+                  content: outcome.content,
+                  isError: !outcome.successful,
+                },
+              };
+            });
+
+          const results: Array<ToolResult> = [];
+          for (const call of input.calls) {
+            const step = yield* runOne(call);
+            if (step.kind === 'stop') {
+              return {
+                kind: 'done',
+                turn: input.turn,
+                text: input.responseText,
+                ended: step.ended,
+                detail: step.detail,
+              };
+            }
+            results.push(step.result);
+          }
+          return { kind: 'results', results };
+        }),
+    });
+
+    const pushFinal = (
+      events: Array<TraceEvent>,
+      turn: number,
+      text: string,
+      ended: Ended,
+      detail?: string
+    ): Array<TraceEvent> => {
       events.push({
         type: 'final',
         turn,
@@ -108,192 +364,170 @@ export const runJourney = (params: RunJourneyParams): Effect.Effect<Trace> =>
         ended,
         ...(detail === undefined ? {} : { detail }),
       });
-      return { events };
+      return events;
     };
 
-    const timedOut = (operation: string): string =>
-      `${operation}: cell wall time of ${limits.cellWallTimeMs} ms exhausted`;
-
-    const resolved =
-      params.tools === undefined
-        ? yield* bounded(params.session.tools)
-        : ({ kind: 'ok', value: params.tools, ms: 0 } as const);
-    if (resolved.kind === 'timeout') return finish(1, '', 'timeout', timedOut('sdk.tools'));
-    if (resolved.kind === 'failed') {
-      return finish(1, '', 'error', describeSdkError('sdk.tools', resolved.error));
-    }
-    const toolNames = new Set(resolved.value.map(tool => tool.name));
-
-    const runTool = (turn: number, call: ToolCall): Effect.Effect<ToolStep> =>
-      Effect.gen(function* () {
-        const args: unknown = call.arguments;
-        const answered = (outcome: 'blocked' | 'error', content: string, ms = 0): ToolStep => {
-          events.push({
-            type: 'tool',
-            turn,
-            callId: call.id,
-            name: call.name,
-            arguments: isJsonObject(args) ? args : {},
-            outcome,
-            result: content,
-            resultBytes: byteLength(content),
-            ms,
-          });
-          return {
-            kind: 'result',
-            result: { callId: call.id, name: call.name, content, isError: true },
-          };
-        };
-
-        if (!toolNames.has(call.name)) {
-          return answered(
-            'error',
-            refusal({
-              error: `Unknown tool "${call.name}". This session has: ${[...toolNames].join(', ')}.`,
-            })
-          );
-        }
-        if (!isJsonObject(args) || UNPARSED_ARGUMENTS_KEY in args) {
-          return answered(
-            'error',
-            refusal({
-              error: `The arguments for ${call.name} are not a JSON object. Send the call again with valid JSON arguments.`,
-            })
-          );
-        }
-        const shape = callShapeOf(call.name, args);
-        if (shape.kind === 'malformed-batch') {
-          return answered(
-            'error',
-            refusal({ error: `Invalid arguments for ${call.name}: ${shape.reason}.` })
-          );
-        }
-        // The inner calls of a batch are judged one by one, before the batch as a whole.
-        const candidates =
-          shape.kind === 'batch'
-            ? [
-                ...shape.calls.map(inner => ({ name: inner.slug, args: inner.arguments })),
-                { name: call.name, args },
-              ]
-            : [{ name: call.name, args }];
-        for (const candidate of candidates) {
-          const decision = params.guard(candidate.name, candidate.args);
-          if (!decision.allow) {
-            return answered(
-              'blocked',
-              refusal({
-                error: `Refused before execution: ${decision.reason}`,
-                refused_tool: candidate.name,
-              })
-            );
-          }
-        }
-
-        const operation = `sdk.execute ${call.name}`;
-        const executed = yield* bounded(params.session.execute(call.name, args));
-        if (executed.kind === 'timeout') {
-          return { kind: 'stop', ended: 'timeout', detail: timedOut(operation) };
-        }
-        if (executed.kind === 'failed') {
-          return {
-            kind: 'stop',
-            ended: 'error',
-            detail: describeSdkError(operation, executed.error),
-          };
-        }
-        const outcome = executed.value;
-        events.push({
-          type: 'tool',
-          turn,
-          callId: call.id,
-          name: call.name,
-          arguments: args,
-          outcome: outcome.successful ? 'executed' : 'error',
-          result: outcome.content,
-          resultBytes: byteLength(outcome.content),
-          ms: executed.ms,
-        });
-        return {
-          kind: 'result',
-          result: {
-            callId: call.id,
-            name: call.name,
-            content: outcome.content,
-            isError: !outcome.successful,
+    const machine = setupEffect({
+      actors: { resolveTools, callModel, executeTools },
+    }).createMachine({
+      id: 'agent-journey',
+      initial: 'resolvingTools',
+      context: (): JourneyContext => ({
+        events: [],
+        toolNames: new Set(),
+        turnIndex: 0,
+        callIndex: 0,
+        spent: 0,
+        lastText: '',
+        pendingToolCalls: [],
+        pendingToolResults: null,
+      }),
+      states: {
+        resolvingTools: {
+          invoke: {
+            src: 'resolveTools',
+            onDone: ({ context, event }) => {
+              const resolved = event.output;
+              if (resolved.kind === 'timeout') {
+                return {
+                  target: 'done',
+                  context: {
+                    ...context,
+                    events: pushFinal(context.events, 1, '', 'timeout', timedOut('sdk.tools')),
+                  },
+                };
+              }
+              if (resolved.kind === 'failed') {
+                return {
+                  target: 'done',
+                  context: {
+                    ...context,
+                    events: pushFinal(
+                      context.events,
+                      1,
+                      '',
+                      'error',
+                      describeSdkError('sdk.tools', resolved.error)
+                    ),
+                  },
+                };
+              }
+              return {
+                target: params.userTurns.length === 0 ? 'done' : 'callingModel',
+                context: {
+                  ...context,
+                  toolNames: new Set(resolved.value.map(tool => tool.name)),
+                },
+              };
+            },
           },
-        };
-      });
+        },
+        callingModel: {
+          invoke: {
+            src: 'callModel',
+            input: ({ context }) => ({
+              events: context.events,
+              turn: context.turnIndex + 1,
+              callIndex: context.callIndex,
+              spent: context.spent,
+              lastText: context.lastText,
+              userText: params.userTurns[context.turnIndex] ?? '',
+              toolResults: context.pendingToolResults,
+            }),
+            onDone: ({ context, event }) => {
+              const outcome = event.output;
+              if (outcome.kind === 'done') {
+                return {
+                  target: 'done',
+                  context: {
+                    ...context,
+                    events: pushFinal(
+                      context.events,
+                      outcome.turn,
+                      outcome.text,
+                      outcome.ended,
+                      outcome.detail
+                    ),
+                  },
+                };
+              }
+              if (outcome.kind === 'answered') {
+                pushFinal(context.events, outcome.turn, outcome.text, 'answered');
+                const nextTurn = context.turnIndex + 1;
+                return {
+                  target: nextTurn >= params.userTurns.length ? 'done' : 'callingModel',
+                  reenter: nextTurn < params.userTurns.length,
+                  context: {
+                    ...context,
+                    turnIndex: nextTurn,
+                    callIndex: 0,
+                    spent: outcome.spent,
+                    lastText: '',
+                    pendingToolCalls: [],
+                    pendingToolResults: null,
+                  },
+                };
+              }
+              return {
+                target: 'executingTools',
+                context: {
+                  ...context,
+                  spent: outcome.spent,
+                  lastText: outcome.response.text,
+                  pendingToolCalls: outcome.response.toolCalls,
+                  pendingToolResults: null,
+                },
+              };
+            },
+          },
+        },
+        executingTools: {
+          invoke: {
+            src: 'executeTools',
+            input: ({ context }) => ({
+              events: context.events,
+              toolNames: context.toolNames,
+              turn: context.turnIndex + 1,
+              responseText: context.lastText,
+              calls: context.pendingToolCalls,
+            }),
+            onDone: ({ context, event }) => {
+              const outcome = event.output;
+              if (outcome.kind === 'done') {
+                return {
+                  target: 'done',
+                  context: {
+                    ...context,
+                    events: pushFinal(
+                      context.events,
+                      outcome.turn,
+                      outcome.text,
+                      outcome.ended,
+                      outcome.detail
+                    ),
+                  },
+                };
+              }
+              return {
+                target: 'callingModel',
+                context: {
+                  ...context,
+                  callIndex: context.callIndex + 1,
+                  pendingToolCalls: [],
+                  pendingToolResults: outcome.results,
+                },
+              };
+            },
+          },
+        },
+        done: {
+          type: 'final',
+          output: ({ context }): Trace => ({ events: context.events }),
+        },
+      },
+    });
 
-    for (const [position, text] of params.userTurns.entries()) {
-      const turn = position + 1;
-      events.push({ type: 'user', turn, text });
-
-      let operation = 'model.user';
-      let step: Bounded<ModelTurn, ModelError> = yield* bounded(params.conversation.user(text));
-      let lastText = '';
-      for (let index = 0; ; index += 1) {
-        if (step.kind === 'timeout') return finish(turn, lastText, 'timeout', timedOut(operation));
-        if (step.kind === 'failed') {
-          return finish(turn, lastText, 'error', describeModelError(operation, step.error));
-        }
-        const response = step.value;
-        lastText = response.text;
-        events.push({
-          type: 'model',
-          turn,
-          index,
-          text: response.text,
-          toolCalls: response.toolCalls.map(call => ({
-            id: call.id,
-            name: call.name,
-            arguments: isJsonObject(call.arguments) ? call.arguments : {},
-          })),
-          stop: response.stop,
-          observedModelId: response.observedModelId,
-          inputTokens: response.usage.inputTokens,
-          outputTokens: response.usage.outputTokens,
-          ...(response.usage.reportedCost === undefined
-            ? {}
-            : { reportedCost: response.usage.reportedCost }),
-          ms: step.ms,
-        });
-        spent += params.costOf(response.usage) ?? 0;
-
-        // A response cut off by the output limit may carry a truncated call, so none of it runs.
-        if (response.stop === 'max_tokens') return finish(turn, response.text, 'max-tokens');
-        // The ceiling binds every response, so an answer that arrives over it does not stand.
-        if (spent > limits.maxCellCost) {
-          return finish(
-            turn,
-            response.text,
-            'budget',
-            `spent ${spent}; the cell ceiling is ${limits.maxCellCost}`
-          );
-        }
-        if (response.toolCalls.length === 0) {
-          events.push({ type: 'final', turn, text: response.text, ended: 'answered' });
-          break;
-        }
-        if (index + 1 >= limits.maxModelCallsPerTurn) {
-          return finish(
-            turn,
-            response.text,
-            'max-model-calls',
-            `still calling tools after ${limits.maxModelCallsPerTurn} model calls`
-          );
-        }
-
-        const results: Array<ToolResult> = [];
-        for (const call of response.toolCalls) {
-          const toolStep = yield* runTool(turn, call);
-          if (toolStep.kind === 'stop') {
-            return finish(turn, response.text, toolStep.ended, toolStep.detail);
-          }
-          results.push(toolStep.result);
-        }
-        operation = 'model.toolResults';
-        step = yield* bounded(params.conversation.toolResults(results));
-      }
-    }
-    return { events };
-  });
+    const actor = yield* createEffectActor(machine);
+    const trace = yield* join(actor);
+    return trace ?? { events: [] };
+  }).pipe(Effect.scoped, Effect.orDie);

@@ -23,13 +23,20 @@
     "cli-direct": "bun run src/bin.ts cli-direct"
   },
   "devDependencies": {
+    "@ai-sdk/anthropic": "catalog:",
+    "@ai-sdk/google": "catalog:",
+    "@ai-sdk/openai": "catalog:",
+    "@ai-sdk/openai-compatible": "catalog:",
     "@composio/core": "workspace:*",
     "@copilotkit/aimock": "catalog:",
     "@effect/platform-bun": "catalog:",
     "@types/bun": "catalog:",
+    "@xstate/effect": "catalog:",
+    "ai": "catalog:",
     "effect": "catalog:",
     "knotkit": "catalog:",
     "typescript": "catalog:",
-    "uniku": "catalog:"
+    "uniku": "catalog:",
+    "xstate": "catalog:"
   }
 }

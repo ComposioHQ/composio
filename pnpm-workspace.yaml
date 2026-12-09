@@ -36,8 +36,11 @@ allowBuilds:
   workerd: true
 
 catalog:
+  '@ai-sdk/anthropic': 4.0.115
+  '@ai-sdk/google': 4.0.133
   '@ai-sdk/mcp': 2.0.110
   '@ai-sdk/openai': 4.0.127
+  '@ai-sdk/openai-compatible': 3.0.100
   '@arethetypeswrong/cli': ^0.18.5
   '@clack/core': '^1.6.0'
   '@clack/prompts': '^1.9.0'
@@ -54,6 +57,7 @@ catalog:
   '@mastra/core': 1.53.0
   '@modelcontextprotocol/sdk': ^1.32.2
   '@types/bun': ^1.4.5
+  '@xstate/effect': 1.0.0-beta.4
   ai: 7.1.0
   dotenv: ^18.0.10
   effect: ^4.2.0
@@ -69,6 +73,7 @@ catalog:
   '@vitest/ui': ^5.1.2
   vitest: ^5.1.2
   wrangler: ^4.171.0
+  xstate: 6.0.0-beta.10
   zod: ^4.6.7
   zod-to-json-schema: ^3.25.2
 
