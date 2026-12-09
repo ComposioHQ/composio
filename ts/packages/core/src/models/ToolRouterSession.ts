@@ -5,7 +5,9 @@ import type { ComposioConfig } from '../composio';
 import type { ComposioRequestOptions } from '../types/requestOptions.types';
 import { withCancellation } from '../utils/cancellation';
 import { withoutRetries } from '../utils/retries';
+import { executeWithSessionModifiers } from '../utils/sessionExecuteModifiers';
 import { ComposioRequestCancelledError } from '../errors/SDKErrors';
+import { handleToolExecutionError } from '../errors/ToolErrors';
 import {
   ComposioSessionConfigConflictError,
   ComposioToolInputRequiredError,
@@ -78,7 +80,6 @@ import type {
   SessionLinkParams,
   SessionPatchParams,
   SessionPatchResponse,
-  SessionSearchParams,
 } from '@composio/client/resources/tool-router/session';
 import { SessionProxyExecuteParamsSchema } from '../types/toolRouter.types';
 import { SessionContextImpl } from './SessionContext';
@@ -92,7 +93,6 @@ import {
   findCustomToolMapEntryByToolkitAndOriginalSlug,
 } from './CustomTool';
 import { transformProxyParams } from './proxyParamsTransform';
-import { inlineCustomToolsExperimental } from './inlineCustomToolsPayload';
 import { transformToolRouterUpdateParams } from '../lib/toolRouterParams';
 import { parseSessionConfigInput } from '../lib/sessionConfigConflict';
 import { getSourceSessionConfig } from '../lib/toolRouterSourceSessionConfig';
@@ -260,11 +260,41 @@ export class ToolRouterSession<
         input: Record<string, unknown>
       ): Promise<ToolExecuteResponse> => {
         if (toolSlug === COMPOSIO_MULTI_EXECUTE_TOOL) {
-          return this.routeMultiExecute(input, ToolsModel, rawTools, modifiers);
+          const multiExecuteTool = rawTools.find(tool => tool.slug === toolSlug);
+          return executeWithSessionModifiers(
+            modifiers,
+            {
+              toolSlug,
+              toolkitSlug: multiExecuteTool?.toolkit?.slug ?? 'composio',
+              sessionId: this.sessionId,
+            },
+            input,
+            params =>
+              this.routeMultiExecute(params, remoteInput =>
+                this.executeBackendSessionTool(
+                  ToolsModel,
+                  toolSlug,
+                  remoteInput,
+                  undefined,
+                  multiExecuteTool
+                )
+              )
+          );
         }
         const customTool = findCustomTool(this.customToolsMap, toolSlug);
         if (customTool) {
-          return executeCustomTool(customTool, input, this.sessionContext!);
+          // The canonical bound slug and the toolkit the emitted schema advertises,
+          // so a hook matches the tool whatever spelling the caller used.
+          return executeWithSessionModifiers(
+            modifiers,
+            {
+              toolSlug: customTool.finalSlug,
+              toolkitSlug: customTool.toolkit ?? 'custom',
+              sessionId: this.sessionId,
+            },
+            input,
+            params => executeCustomTool(customTool, params, this.sessionContext!)
+          );
         }
         assertUnambiguousCustomToolSlug(this.customToolsMap, toolSlug);
         return this.executeBackendSessionTool(
@@ -560,7 +590,7 @@ export class ToolRouterSession<
    *
    * @example
    * ```typescript
-   * const session = await composio.sessions.create({ toolkits: ['github'] });
+   * const session = await composio.sessions.create('user_123', { toolkits: ['github'] });
    * const { wasConnected, connectedAccount } = await session.ensureConnected('github');
    * if (!wasConnected) console.log('Newly linked:', connectedAccount?.id);
    * ```
@@ -681,13 +711,10 @@ export class ToolRouterSession<
     },
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolRouterSessionSearchResponse> {
-    const experimental = inlineCustomToolsExperimental<
-      NonNullable<SessionSearchParams['experimental']>
-    >(this.inlineCustomToolsPayload);
     const searchParams = {
       queries: [{ use_case: params.query }],
       ...(params.toolkits?.length ? { toolkits: params.toolkits } : {}),
-      ...(experimental ? { experimental } : {}),
+      ...(this.inlineCustomToolsPayload && { experimental: this.inlineCustomToolsPayload }),
     };
     const response = await withCancellation(
       () => this.client.toolRouter.session.search(this.sessionId, searchParams, requestOptions),
@@ -752,11 +779,8 @@ export class ToolRouterSession<
     if (options?.account) {
       executeParams.account = options.account;
     }
-    const experimental = inlineCustomToolsExperimental<
-      NonNullable<SessionExecuteParams['experimental']>
-    >(this.inlineCustomToolsPayload);
-    if (experimental) {
-      executeParams.experimental = experimental;
+    if (this.inlineCustomToolsPayload) {
+      executeParams.experimental = this.inlineCustomToolsPayload;
     }
 
     const response = await withCancellation(
@@ -767,7 +791,9 @@ export class ToolRouterSession<
           withoutRetries(requestOptions)
         ),
       requestOptions?.signal
-    );
+    ).catch((error: unknown) => {
+      throw handleToolExecutionError(toolSlug, error as Error);
+    });
     const transformed = transformExecuteResponse(response, toolSlug);
     return ToolRouterSessionExecuteResponseSchema.parse(transformed);
   }
@@ -804,11 +830,8 @@ export class ToolRouterSession<
       arguments: arguments_ ?? {},
       ...inputResponseParams(options),
     };
-    const experimental = inlineCustomToolsExperimental<
-      NonNullable<SessionExecuteMetaParams['experimental']>
-    >(this.inlineCustomToolsPayload);
-    if (experimental) {
-      executeMetaParams.experimental = experimental;
+    if (this.inlineCustomToolsPayload) {
+      executeMetaParams.experimental = this.inlineCustomToolsPayload;
     }
 
     const response = await withCancellation(
@@ -819,7 +842,9 @@ export class ToolRouterSession<
           withoutRetries(requestOptions)
         ),
       requestOptions?.signal
-    );
+    ).catch((error: unknown) => {
+      throw handleToolExecutionError(slug, error as Error);
+    });
     const transformed = transformExecuteResponse(response, slug);
     return ToolRouterSessionExecuteResponseSchema.parse(transformed);
   }
@@ -1025,11 +1050,10 @@ export class ToolRouterSession<
     tool?: Tool
   ): Promise<ToolExecuteResponse> {
     const body = { sessionId: this.sessionId, arguments: input };
-    const experimental = inlineCustomToolsExperimental<
-      NonNullable<SessionExecuteParams['experimental']>
-    >(this.inlineCustomToolsPayload);
-    if (experimental) {
-      return ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool, { experimental });
+    if (this.inlineCustomToolsPayload) {
+      return ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool, {
+        experimental: this.inlineCustomToolsPayload,
+      });
     }
     return ToolsModel.executeSessionTool(toolSlug, body, modifiers, tool);
   }
@@ -1041,7 +1065,7 @@ export class ToolRouterSession<
     }
     const obj = item as Record<string, unknown>;
     return {
-      tool_slug: String(obj.tool_slug ?? ''),
+      tool_slug: typeof obj.tool_slug === 'string' ? obj.tool_slug : '',
       arguments: (obj.arguments as Record<string, unknown> | undefined) ?? {},
     };
   }
@@ -1053,21 +1077,12 @@ export class ToolRouterSession<
    */
   private async routeMultiExecute(
     input: Record<string, unknown>,
-    ToolsModel: Tools<TToolCollection, TTool, TProvider>,
-    tools: Tool[],
-    modifiers?: SessionMetaToolOptions
+    executeRemoteBatch: (input: Record<string, unknown>) => Promise<ToolExecuteResponse>
   ): Promise<ToolExecuteResponse> {
-    const multiExecuteTool = tools.find(tool => tool.slug === COMPOSIO_MULTI_EXECUTE_TOOL);
     const toolItems = input.tools as unknown[];
     if (!Array.isArray(toolItems) || toolItems.length === 0) {
       // Fallback: send to backend as-is
-      return this.executeBackendSessionTool(
-        ToolsModel,
-        COMPOSIO_MULTI_EXECUTE_TOOL,
-        input,
-        modifiers,
-        multiExecuteTool
-      );
+      return executeRemoteBatch(input);
     }
 
     const parsed = toolItems.map(item => this.parseToolItem(item));
@@ -1087,58 +1102,34 @@ export class ToolRouterSession<
 
     // All remote — just forward entire payload
     if (localItems.length === 0) {
-      return this.executeBackendSessionTool(
-        ToolsModel,
-        COMPOSIO_MULTI_EXECUTE_TOOL,
-        input,
-        modifiers,
-        multiExecuteTool
-      );
+      return executeRemoteBatch(input);
     }
 
-    // Execute local tools in parallel (shared singleton context)
+    // A remote input request must reach the caller before any local handler runs.
     const ctx = this.sessionContext!;
-    const localPromises = localItems.map(async ({ index, entry }) => {
-      const result = await executeCustomTool(entry, parsed[index].arguments, ctx);
-      return { index, result };
-    });
-
-    // Execute remote tools via backend in parallel with local
-    let remotePromise: Promise<ToolExecuteResponse> | undefined;
+    let remoteResult: ToolExecuteResponse | undefined;
+    let remoteErrorMessage: string | null = null;
     if (remoteIndices.length > 0) {
       const remoteToolItems = remoteIndices.map(i => toolItems[i]);
       const remoteInput = { ...input, tools: remoteToolItems };
-      remotePromise = this.executeBackendSessionTool(
-        ToolsModel,
-        COMPOSIO_MULTI_EXECUTE_TOOL,
-        remoteInput,
-        modifiers,
-        multiExecuteTool
-      );
+      try {
+        remoteResult = await executeRemoteBatch(remoteInput);
+      } catch (error) {
+        if (error instanceof ComposioToolInputRequiredError) {
+          throw error;
+        }
+        remoteErrorMessage =
+          (error instanceof Error ? error.message : String(error)) ||
+          'Remote tool execution failed';
+      }
     }
 
-    const [localResults, remoteOutcome] = await Promise.all([
-      Promise.all(localPromises),
-      remotePromise
-        ? remotePromise.then(result => ({ result })).catch(error => ({ error }))
-        : undefined,
-    ]);
-
-    const remoteTransportFailed = !!remoteOutcome && 'error' in remoteOutcome;
-    const remoteTransportError = remoteTransportFailed ? remoteOutcome.error : null;
-    // An input request is not a per-tool failure: rethrow it so the caller gets
-    // `inputRequests` and `requestState`.
-    // Accepted: local tools in this batch already ran and their results are discarded.
-    if (remoteTransportError instanceof ComposioToolInputRequiredError) {
-      throw remoteTransportError;
-    }
-    const remoteErrorMessage = remoteTransportFailed
-      ? (remoteTransportError instanceof Error
-          ? remoteTransportError.message
-          : String(remoteTransportError)) || 'Remote tool execution failed'
-      : null;
-    const remoteResult =
-      remoteOutcome && 'result' in remoteOutcome ? remoteOutcome.result : undefined;
+    const localResults = await Promise.all(
+      localItems.map(async ({ index, entry }) => ({
+        index,
+        result: await executeCustomTool(entry, parsed[index].arguments, ctx),
+      }))
+    );
 
     // If only local tools, return the single/first result unwrapped
     if (remoteIndices.length === 0 && localResults.length === 1) {

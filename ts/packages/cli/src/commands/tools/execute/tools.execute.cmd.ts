@@ -20,17 +20,19 @@ const parallel = Flag.Boolean('parallel').pipe(
 
 const data = Flag.String('data').pipe(
   Flag.withAlias('d'),
-  Flag.withDescription('JSON arguments, @file, or - for stdin'),
+  Flag.withDescription('JSON arguments, @file under the current directory, or - for stdin'),
   Flag.atLeast(0),
   Flag.map(Array.head)
 );
 const file = Flag.String('file').pipe(
-  Flag.withDescription('Inject a local file path into the single file_uploadable input'),
+  Flag.withDescription(
+    'Inject a local file path, under the current directory, into the single file_uploadable input'
+  ),
   Flag.optional
 );
 const accountOption = Flag.String('account').pipe(
   Flag.withDescription(
-    'Connected account selector for the inferred toolkit. Matches alias, word_id, or connected account id.'
+    'Connected account selector for the inferred toolkit. Matches alias, word_id, or connected account id. Pass instant_account to run on the Composio instant account instead.'
   ),
   Flag.atLeast(0),
   Flag.map(Array.head)

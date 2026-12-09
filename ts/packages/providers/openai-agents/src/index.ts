@@ -1,3 +1,5 @@
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
+import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
 /**
  * OpenAI Agents Provider
  * To be used with the @openai/agents package
@@ -18,7 +20,6 @@ import {
   McpServerGetResponse,
   normalizeToolArguments,
   deduplicateJsonSchemaRequiredArrays,
-  dereferenceJsonSchema,
   logger,
   omitNullToolArguments,
   toStrictJsonSchema,
@@ -28,11 +29,16 @@ import { tool as createOpenAIAgentTool } from '@openai/agents';
 
 type OpenAIAgentsToolCollection = Array<OpenAIAgentTool>;
 
-/** The strict JSON Schema parameter shape the Agents SDK accepts. */
-type StrictToolParameters = Extract<
-  Parameters<typeof createOpenAIAgentTool>[0]['parameters'],
-  { additionalProperties: false }
->;
+// The upstream type associates a closed schema with strict mode, although
+// plain JSON Schema accepts closed objects in either mode at runtime.
+const createJsonSchemaAgentTool = (options: {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  strict: false;
+  execute: (parameters: unknown) => ReturnType<ExecuteToolFn>;
+}): Extract<OpenAIAgentTool, { type: 'function' }> =>
+  createOpenAIAgentTool(options as Parameters<typeof createOpenAIAgentTool>[0]);
 
 /** Parameters registered for a tool without input parameters under strict mode. */
 const EMPTY_OBJECT_SCHEMA = {
@@ -141,9 +147,11 @@ export class OpenAIAgentsProvider extends BaseAgenticProvider<
    * ```
    */
   wrapTool(composioTool: ComposioTool, executeTool: ExecuteToolFn): OpenAIAgentTool {
-    const inputParameters = deduplicateJsonSchemaRequiredArrays(
-      dereferenceJsonSchema(composioTool.inputParameters ?? {}, { onUnresolved: 'sentinel' })
+    const source = prepareJsonSchemaObjectPolicy(
+      composioTool.inputParameters ?? EMPTY_OBJECT_SCHEMA
     );
+    const inputParameters = deduplicateJsonSchemaRequiredArrays(source);
+    const validator = jsonSchemaToZod(source as JsonSchema);
 
     // Strict mode applies OpenAI's structured-output contract at every
     // depth: all properties required, closed objects, optional properties
@@ -156,20 +164,26 @@ export class OpenAIAgentsProvider extends BaseAgenticProvider<
       // so a null the tool's own schema does not accept means "omitted".
       return await executeTool(
         composioTool.slug,
-        strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+        await validator.parseAsync(
+          strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+        )
       );
     };
 
     if (this.strict) {
       const strict = toStrictJsonSchema(composioTool.inputParameters ?? EMPTY_OBJECT_SCHEMA);
       if (strict.unsupported.length === 0) {
-        return createOpenAIAgentTool({
+        // The schema has already passed our strict projection. Asking the SDK to
+        // project it again rewrites refs and nullable compositions differently.
+        const tool = createJsonSchemaAgentTool({
           name: composioTool.slug,
           description: composioTool.description ?? '',
-          parameters: strict.schema as StrictToolParameters,
-          strict: true,
+          parameters: strict.schema,
+          strict: false,
           execute: params => execute(params, strict.source),
         });
+        tool.strict = true;
+        return tool;
       }
       const reasons = strict.unsupported
         .map(entry => `${entry.path || '<root>'}: ${entry.keyword} (${entry.detail})`)
@@ -179,14 +193,13 @@ export class OpenAIAgentsProvider extends BaseAgenticProvider<
       );
     }
 
-    return createOpenAIAgentTool({
+    return createJsonSchemaAgentTool({
       name: composioTool.slug,
       description: composioTool.description ?? '',
       parameters: {
-        type: 'object',
-        properties: inputParameters?.properties || {},
-        required: inputParameters?.required || [],
-        additionalProperties: true,
+        properties: {},
+        required: [],
+        ...inputParameters,
       },
       strict: false,
       execute: params => execute(params),

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
 import {
   buildAuthConfigCreateRequest,
@@ -103,7 +103,7 @@ describe('buildAuthConfigCreateRequest', () => {
       },
     },
   ])('[Given] $name [Then] builds the matching request', ({ input, expected }) => {
-    expect(buildAuthConfigCreateRequest(input)).toStrictEqual(expected);
+    expect<unknown>(buildAuthConfigCreateRequest(input)).toStrictEqual(expected);
   });
 });
 
@@ -138,14 +138,16 @@ describe('runAuthConfigsCreate', () => {
           customCredentials: Option.some(customCredentials),
         }).pipe(Effect.flip);
 
-        expect(failure).toMatchObject({
-          _tag: 'commands/CommandInputError',
-          command: 'dev auth-configs create',
-          option: '--custom-credentials',
-          message: expect.stringMatching(
-            /^Invalid JSON in --custom-credentials\. Please provide valid JSON\.\nExample:\n> composio dev auth-configs create /
-          ),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            _tag: 'commands/CommandInputError',
+            command: 'dev auth-configs create',
+            option: '--custom-credentials',
+            message: expect.stringMatching(
+              /^Invalid JSON in --custom-credentials\. Please provide valid JSON\.\nExample:\n> composio dev auth-configs create /
+            ),
+          })
+        );
         // The invocation prints a usage failure on stderr and exits 1.
         expect(isUsageFailure(failure)).toBe(true);
         expect(yield* MockConsole.getLines()).toEqual([]);

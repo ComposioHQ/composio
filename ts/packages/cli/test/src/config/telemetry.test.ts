@@ -1,5 +1,5 @@
-import { describe, it } from '@effect/vitest';
-import { deepStrictEqual } from '@effect/vitest/utils';
+import { describe, it } from '@voila.dev/effect-bun-test';
+import { deepStrictEqual } from '@voila.dev/effect-bun-test/utils';
 import { Config, ConfigProvider, Effect } from 'effect';
 import { TELEMETRY_CONFIG } from 'src/config';
 import * as constants from 'src/constants';

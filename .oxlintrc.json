@@ -4,7 +4,10 @@
   // everything except no-restricted-syntax, which runs through the
   // oxlint-plugin-eslint JS plugin as eslint-js/no-restricted-syntax.
   "plugins": ["typescript", "unicorn", "oxc"],
-  "jsPlugins": [{ "name": "eslint-js", "specifier": "oxlint-plugin-eslint" }],
+  "jsPlugins": [
+    { "name": "eslint-js", "specifier": "oxlint-plugin-eslint" },
+    { "name": "composio-effect", "specifier": "./tools/oxlint/effect/index.ts" }
+  ],
   "categories": {
     "correctness": "error"
   },
@@ -23,6 +26,7 @@
     "ts/packages/core/pack/generated/**",
     "ts/packages/slim/generated/**",
     "ts/packages/**/.generated/**",
+    "**/_generated/**",
     "node_modules/**",
     "ts/examples/**/dist-worker/**",
     "ts/examples/cloudflare-wrangler/worker-configuration.d.ts",
@@ -50,6 +54,9 @@
     "unicorn/no-useless-fallback-in-spread": "off",
     "unicorn/no-thenable": "off",
     "unicorn/no-empty-file": "off",
+    // New in oxlint 1.96. Type tests mark compile-time-only bindings as used
+    // with `void binding;`, which this rule reports.
+    "typescript/no-meaningless-void-operator": "off",
     "no-restricted-globals": ["error", "Buffer"],
     "no-restricted-imports": [
       "error",
@@ -78,6 +85,9 @@
     "prefer-const": "warn",
     "no-console": "warn",
     "typescript/no-explicit-any": "error",
+    // SDK modifiers can return a value or a Promise. Promise.all preserves
+    // ordering and resolves either form.
+    "typescript/await-thenable": ["error", { "allowMixedPromiseArrays": true }],
     "no-unused-vars": [
       "warn",
       {
@@ -88,6 +98,26 @@
     ]
   },
   "overrides": [
+    {
+      // Build and maintenance scripts use stdout and stderr for their output.
+      "files": ["ts/packages/**/scripts/**/*.{ts,tsx,mts,cts}", "tsdown.config.base.ts"],
+      "rules": {
+        "no-console": "off"
+      }
+    },
+    {
+      // Bun's promise matchers are typed as returning void. Awaiting them
+      // preserves sequencing when the matcher has to wait for a pending promise.
+      "files": [
+        "test/{sdk-release-*,composio-client-update,issue-triage*,provider-compatibility}.test.ts",
+        "ts/e2e-tests/_utils/test/image-lifecycle.test.ts",
+        "ts/examples/approvals/test/approval.test.ts",
+        "ts/examples/session-management/test/session-config-verification.test.ts"
+      ],
+      "rules": {
+        "typescript/await-thenable": "off"
+      }
+    },
     {
       // These files still enforce the repository-wide no-any rule, but are
       // exempt from source-only policies that do not fit test helpers, large
@@ -114,6 +144,100 @@
         "typescript/ban-ts-comment": "off",
         "typescript/no-empty-object-type": "off",
         "typescript/no-namespace": "off"
+      }
+    },
+    {
+      // Scripts that run on Bun with Effect platform services only.
+      "files": [
+        "scripts/lib/**/*.ts",
+        "scripts/issue-triage/**/*.ts",
+        "ts/packages/cli/scripts/_github-releases.ts",
+        "ts/packages/cli/scripts/upgrade-from-release.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              { "name": "crypto", "message": "Use Web Crypto API instead." },
+              { "name": "node:crypto", "message": "Use Web Crypto API instead." },
+              { "name": "buffer", "message": "Use Uint8Array instead." },
+              { "name": "node:buffer", "message": "Use Uint8Array instead." },
+              {
+                "name": "process",
+                "message": "Read environment variables through effect/Config and arguments through Stdio."
+              },
+              {
+                "name": "node:process",
+                "message": "Read environment variables through effect/Config and arguments through Stdio."
+              },
+              {
+                "name": "os",
+                "message": "Use an Effect service instead of importing node:os directly."
+              },
+              {
+                "name": "node:os",
+                "message": "Use an Effect service instead of importing node:os directly."
+              },
+              {
+                "name": "child_process",
+                "message": "Use ChildProcess from effect/process instead."
+              },
+              {
+                "name": "node:child_process",
+                "message": "Use ChildProcess from effect/process instead."
+              },
+              { "name": "fs", "message": "Use FileSystem from effect instead." },
+              { "name": "node:fs", "message": "Use FileSystem from effect instead." },
+              { "name": "path", "message": "Use Path from effect instead." },
+              { "name": "node:path", "message": "Use Path from effect instead." }
+            ],
+            "patterns": [
+              { "group": ["fs/*", "node:fs/*"], "message": "Use FileSystem from effect instead." }
+            ]
+          }
+        ],
+        "eslint-js/no-restricted-syntax": [
+          "error",
+          {
+            "selector": "TryStatement",
+            "message": "Use Effect.try, Effect.tryPromise, or typed Effect error recovery instead of try/catch."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][property.name=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='process'][computed=true][property.value=/^(env|argv)$/]",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": ":matches(VariableDeclarator[init.name='process'], AssignmentExpression[right.name='process'], AssignmentPattern[right.name='process']) > ObjectPattern > Property:matches([key.name=/^(env|argv)$/], [key.value=/^(env|argv)$/])",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          },
+          {
+            "selector": "MemberExpression[object.name='Bun'][property.name='env']",
+            "message": "Read environment variables through effect/Config and arguments through Stdio."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["ts/packages/cli/src/**/*.{ts,tsx}"],
+      "excludeFiles": [
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/__tests__/**",
+        "**/test/**",
+        "**/tests/**",
+        "**/__fixtures__/**",
+        "**/fixtures/**",
+        "**/generated/**",
+        "**/.generated/**"
+      ],
+      "rules": {
+        "composio-effect/require-cause-when-narrowing": "error",
+        "composio-effect/no-ordie-in-service-construction": "error"
       }
     },
     {
@@ -268,11 +392,11 @@
           },
           {
             "selector": "MemberExpression[object.name='Effect'][property.name=/^run/]",
-            "message": "Run Effects through @effect/vitest (it.effect, it.live) instead of Effect.run* in tests."
+            "message": "Run Effects through @voila.dev/effect-bun-test (it.effect, it.live) instead of Effect.run* in tests."
           },
           {
             "selector": "CallExpression[callee.object.name='Date'][callee.property.name='now']",
-            "message": "Tests must be deterministic: pin time with vi.setSystemTime / TestClock-relative fixtures, use crypto.randomUUID() for unique names."
+            "message": "Tests must be deterministic: pin time with setSystemTime / TestClock-relative fixtures, use crypto.randomUUID() for unique names."
           }
         ]
       }
@@ -458,9 +582,9 @@
       }
     },
     {
-      // The JSON Schema semantics of the Zod converter are written once over
-      // an opaque schema type. Only the backends, the public type aliases, and
-      // the two entry modules speak Zod.
+      // The JSON Schema semantics of the Zod converter live in its parsers,
+      // which build schemas through the backend. Only the backend and the
+      // entry module speak Zod.
       "files": [
         "ts/packages/json-schema-to-zod/src/parsers/**/*.ts",
         "ts/packages/json-schema-to-zod/src/utils/**/*.ts",
@@ -480,13 +604,13 @@
               { "name": "node:buffer", "message": "Use Uint8Array instead." },
               {
                 "name": "zod",
-                "message": "Shared converter code calls the backend on the parse context; only src/backend/** may import Zod."
+                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
               }
             ],
             "patterns": [
               {
                 "group": ["zod/*"],
-                "message": "Shared converter code calls the backend on the parse context; only src/backend/** may import Zod."
+                "message": "Shared converter code builds schemas through src/backend/zod.ts; only src/backend/** may import Zod."
               }
             ]
           }

@@ -9,7 +9,10 @@ import typing as t
 from dataclasses import dataclass, field
 
 import typing_extensions as te
-from composio_client.types.tool_router import session_create_params
+from composio_client.types.tool_router import (
+    session_create_params,
+    session_execute_params,
+)
 from composio_client.types.tool_router.session_execute_response import (
     SessionExecuteResponse,
 )
@@ -44,10 +47,14 @@ class ToolRouterHookEvaluatedResult(te.TypedDict):
 
 class ToolRouterHookUnavailableResult(te.TypedDict):
     """A session hook that could not be evaluated, for example because it
-    timed out. It does not block the call."""
+    timed out. ``detail`` says why, when the API gives a reason.
+
+    It does not block the call, unless the hook has a ``webhook`` handler
+    with ``fallback_action="block"``."""
 
     id: str
     status: t.Literal["unavailable"]
+    detail: te.NotRequired[str]
 
 
 ToolRouterHookResult = t.Union[
@@ -211,9 +218,7 @@ CustomToolWireDefinition = session_create_params.ExperimentalCustomTool
 CustomToolkitWireDefinition = session_create_params.ExperimentalCustomToolkit
 
 
-class InlineCustomToolsWirePayload(te.TypedDict, total=False):
-    custom_tools: t.List[CustomToolWireDefinition]
-    custom_toolkits: t.List[CustomToolkitWireDefinition]
+InlineCustomToolsWirePayload = session_execute_params.Experimental
 
 
 # ────────────────────────────────────────────────────────────────

@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { Effect, Option } from 'effect';
+import { Effect, Option, Schema } from 'effect';
 import { executeReleaseRequest, type ReleaseRequestContext } from '../scripts/sdk-release/batch';
 import type { SdkReleasePlan } from '../scripts/sdk-release/plan';
 import { parseReleaseRequest, type ReleaseRequest } from '../scripts/sdk-release/request';
-import { runRelease, type Fetch } from './sdk-release-harness';
+import { ReleaseBatch } from '../scripts/sdk-release/source';
+import { batch } from './sdk-release-controller-fixture';
+import { readJsonRequestBody, fetchInputUrl, runRelease, type Fetch } from './sdk-release-harness';
 
 const sha = 'a'.repeat(40);
 const context = {
@@ -52,8 +54,6 @@ const openRelease = {
   number: 9,
   html_url: 'https://github.com/ComposioHQ/composio/pull/9',
   state: 'open',
-  merged: false,
-  merge_commit_sha: null,
   user: { login: 'sdk-release-app[bot]' },
   head: { sha, ref: 'sdk-release/batch-8', repo: { full_name: 'ComposioHQ/composio' } },
   base: { ref: 'next' },
@@ -70,10 +70,14 @@ function client(
 ) {
   const calls: { method: string; path: string; body?: unknown }[] = [];
   const fetcher: Fetch = async (input, init) => {
-    const url = new URL(String(input));
+    const url = new URL(fetchInputUrl(input));
     const method = init?.method ?? 'GET';
     const path = url.pathname + url.search;
-    calls.push({ method, path, ...(init?.body ? { body: JSON.parse(String(init.body)) } : {}) });
+    calls.push({
+      method,
+      path,
+      ...(init?.body ? { body: await readJsonRequestBody(init.body) } : {}),
+    });
     const respond = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
     if (path === '/orgs/ComposioHQ/memberships/member') {
       if (options.membership === 'absent') return respond({}, 404);
@@ -123,6 +127,20 @@ describe('release request parsing', () => {
     expect(() =>
       parseReleaseRequest('workflow_dispatch', { inputs: { typescript: 'huge' } })
     ).toThrow();
+  });
+  test('a canary cannot be requested: it publishes merges on its own, with no release PR', () => {
+    const issue = {
+      issue: { body: '### Channel\n\ncanary\n\n### TypeScript\n\nauto\n\n### Python\n\nauto\n' },
+    };
+    expect(() => parseReleaseRequest('issues', issue)).toThrow();
+    expect(() =>
+      parseReleaseRequest('workflow_dispatch', { inputs: { channel: 'canary' } })
+    ).toThrow();
+    const canary = { ...batch.plan.choices, channel: 'canary', run: '8' };
+    expect(() =>
+      Schema.decodeUnknownSync(ReleaseBatch)({ ...batch, plan: { ...batch.plan, choices: canary } })
+    ).toThrow();
+    expect(Schema.decodeUnknownSync(ReleaseBatch)(batch)).toEqual(batch);
   });
 });
 

@@ -4,6 +4,7 @@ description: Get trigger events locally with an SDK subscription or in productio
 keywords: [webhooks, subscribe, parse, events, webhook payload, realtime, polling]
 ---
 
+
 Once a trigger is active, its events come to you as the same payload, whether you're testing locally or running in production. Develop against your local handler first, then point Composio at your production URL when you ship.
 
 ## Receive events locally
@@ -21,6 +22,28 @@ Under the hood `subscribe()` opens the WebSocket via [Pusher](https://pusher.com
 {/* code-example: no-api reason="subscribe() opens an SDK-managed realtime WebSocket; there is no REST call to stream events" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        subscription = await composio.triggers.subscribe()
+
+        @subscription.handle(trigger_id="your_trigger_id")
+        def handle_event(data):
+            print(f"Event received: {data}")
+
+        await subscription.wait_forever()
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -34,6 +57,8 @@ def handle_event(data):
 
 subscription.wait_forever()
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -58,6 +83,25 @@ Subscription failures (for example a rejected auth request) do not reject the `s
 {/* code-example: no-api reason="subscription error callbacks are client-side SDK hooks on the realtime WebSocket" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        subscription = await composio.triggers.subscribe(
+            on_subscription_error=lambda error: print("Trigger subscription failed:", error)
+        )
+        await subscription.wait_forever()
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -67,6 +111,8 @@ subscription = composio.triggers.subscribe(
     on_subscription_error=lambda error: print("Trigger subscription failed:", error)
 )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -124,6 +170,26 @@ Register your webhook URL once per project. Composio then `POST`s every trigger 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        subscription = await composio.triggers.set_webhook_subscription(
+            webhook_url="https://your-app.com/webhooks/composio",
+        )
+        print(f"Delivering events to {subscription['webhook_url']}")
+        # Store subscription['secret'] to verify signatures
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -135,6 +201,8 @@ subscription = composio.triggers.set_webhook_subscription(
 print(f"Delivering events to {subscription['webhook_url']}")
 # Store subscription['secret'] to verify signatures
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -179,6 +247,47 @@ In your handler, pass the incoming request to `parse()`. It returns the typed, n
 {/* code-example: no-api reason="parse() runs inside your webhook handler; it verifies and normalizes the incoming request in the SDK" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+from contextlib import asynccontextmanager
+import os
+from composio import AsyncComposio
+from fastapi import FastAPI, Request
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with AsyncComposio() as composio:
+        app.state.composio = composio
+        yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+@app.post("/webhooks/composio")
+async def webhook_handler(request: Request):
+    composio = request.app.state.composio
+    # On async frameworks (FastAPI) read the raw body and pass body=/headers=.
+    # On sync frameworks (Flask, Django) you can pass the request directly.
+    # Use the raw body so the signature verifies. Omit verify_secret to skip it.
+    result = composio.triggers.parse(
+        body=await request.body(),
+        headers=request.headers,
+        verify_secret=os.environ["COMPOSIO_WEBHOOK_SECRET"],
+    )
+
+    if result["raw_payload"].get("type") == "composio.trigger.message":
+        event = result["payload"]
+        if event["trigger_slug"] == "GITHUB_COMMIT_EVENT":
+            data = event["payload"]
+            print(f"New commit by {data['author']}: {data['message']}")
+
+    return {"status": "ok"}
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import os
 from composio import Composio
@@ -204,6 +313,8 @@ async def webhook_handler(request: Request):
 
     return {"status": "ok"}
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -238,12 +349,34 @@ export async function POST(request: Request) {
 Composio delivers other project events (like [connection expiry](/docs/authentication#connection-lifecycle)) to this same URL. `parse()` returns those too. Route on `result.payload.triggerSlug` and ignore what you don't handle.
 </Callout>
 
+<Callout>
+In TypeScript, `parse()` rejects request bodies larger than 10 MiB with a `ComposioWebhookPayloadError`. Pass `maxBodyBytes` to change the limit. For a Fetch `Request`, the SDK enforces the limit while it reads the body. If your framework buffers the body first (Express, for example), set a request size limit there too.
+</Callout>
+
 ### Inspecting trigger payload schemas
 
 Each trigger type declares the shape of the `data` it sends. Inspect it before you write your handler:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        trigger_type = await composio.triggers.get_type("GITHUB_COMMIT_EVENT")
+        print(trigger_type.payload)
+        # {"properties": {"author": {...}, "id": {...}, "message": {...}, "timestamp": {...}, "url": {...}}}
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -253,6 +386,8 @@ trigger_type = composio.triggers.get_type("GITHUB_COMMIT_EVENT")
 print(trigger_type.payload)
 # {"properties": {"author": {...}, "id": {...}, "message": {...}, "timestamp": {...}, "url": {...}}}
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -323,6 +458,23 @@ Every trigger event arrives in the same envelope. `metadata` tells you where the
 This is the V3 payload, the default for new organizations. See [webhook payload versions](#webhook-payload-versions) for V2 and V1.
 </Callout>
 
+## Delivery and retries
+
+A delivery succeeds when your endpoint responds with any `2xx` status within 3 seconds. Composio treats anything else as a failed attempt: a non-`2xx` status (including `429` and `5xx`), a timeout, or a connection error.
+
+Composio retries a failed delivery up to 3 times with exponential backoff, so an event gets at most 4 attempts:
+
+| Attempt | Sent |
+| --- | --- |
+| 1 | When the event fires |
+| 2 | 2 seconds after attempt 1 fails |
+| 3 | 4 seconds after attempt 2 fails |
+| 4 | 8 seconds after attempt 3 fails |
+
+If the fourth attempt also fails, the delivery is marked failed and Composio stops retrying it.
+
+Every attempt carries the same payload and `webhook-id`, so use `webhook-id` as an idempotency key. The `x-composio-delivery-attempt` header gives the attempt number, starting at `1`.
+
 ## Verifying signatures
 
 Composio signs every webhook request. `parse({ verifySecret })` verifies the signature for you (and `verifyWebhook()` does the same at a lower level), so most handlers need nothing more. You only need this section if you're **not** using the Composio SDK.
@@ -336,6 +488,8 @@ Every request includes `webhook-signature`, `webhook-id`, and `webhook-timestamp
 {/* code-example: no-api reason="signature verification is local HMAC code in your webhook handler, not an API call" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 import hmac
 import hashlib
@@ -360,6 +514,34 @@ def verify_webhook(webhook_id: str, webhook_timestamp: str, body: str, signature
         "data": payload["data"],
     }
 ```
+</Tab>
+<Tab value="Sync">
+```python
+import hmac
+import hashlib
+import base64
+import json
+import os
+
+def verify_webhook(webhook_id: str, webhook_timestamp: str, body: str, signature: str) -> dict:
+    secret = os.getenv("COMPOSIO_WEBHOOK_SECRET", "")
+    signing_string = f"{webhook_id}.{webhook_timestamp}.{body}"
+    expected = base64.b64encode(
+        hmac.new(secret.encode(), signing_string.encode(), hashlib.sha256).digest()
+    ).decode()
+    received = signature.split(",", 1)[1] if "," in signature else signature
+    if not hmac.compare_digest(expected, received):
+        raise ValueError("Invalid webhook signature")
+
+    payload = json.loads(body)
+    # V3 payload
+    return {
+        "trigger_slug": payload["metadata"]["trigger_slug"],
+        "data": payload["data"],
+    }
+```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -394,7 +576,7 @@ function verifyWebhook(
 </Tabs>
 
 <Callout>
-Reject requests whose `webhook-timestamp` is too old to block replays. The SDK's `parse()` and `verifyWebhook()` enforce a 300-second tolerance by default; pass `tolerance` to change it, or `0` to disable the check.
+Reject requests whose `webhook-timestamp` is too old to block replays. The SDK's `parse()` and `verifyWebhook()` enforce a 300-second tolerance by default; pass `tolerance` to change it, or `0` to disable the check. In TypeScript, `verifyWebhook()` also accepts an optional `maxBodyBytes` to cap the size of the payload you pass in.
 </Callout>
 
 ## Webhook payload versions

@@ -1,18 +1,13 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import * as FileSystem from 'effect/FileSystem';
 import { Effect, Option } from 'effect';
 import path from 'node:path';
-import { afterEach, vi } from 'vitest';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import { readStoredAgentIdentity } from 'src/services/agents';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 import { makeAgentIdentity } from 'test/__utils__/models/agent';
 
 describe('CLI: composio agent', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   layer(TestLive())(it => {
     it.effect('repairs permissions on an existing agent identity before reading it', () =>
       Effect.gen(function* () {

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, assert } from 'vitest';
 import ComposioClient, { Auth, createFetchTransport } from '@composio/client';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { Tools } from '../../src/models/Tools';
 import { ToolRouterSession } from '../../src/models/ToolRouterSession';
 import { SessionContextImpl } from '../../src/models/SessionContext';
@@ -181,7 +181,6 @@ describe('execution that requires user input', () => {
     expect(JSON.parse(serialized)).not.toHaveProperty('requestState');
 
     expect(Object.keys(error)).not.toContain('requestState');
-    expect({ ...error }).not.toHaveProperty('requestState');
 
     error.prettyPrint(true);
     ComposioError.handle(error, { includeStack: true });

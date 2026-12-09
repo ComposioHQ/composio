@@ -12,9 +12,11 @@ import { source, referenceSource, getOgImageUrl } from '@/lib/source';
 import { TOOLKIT_COUNT_LABEL, HOME_OG_DESCRIPTION } from '@/lib/toolkit-count';
 import { ProductTransitionLoader } from '@/components/product-transition-loader';
 import { DocsProductProvider } from '@/components/docs-product-context';
+import { ThemeColorSync } from '@/components/theme-color-sync';
+import { ReoTracking } from '@/components/reo-tracking';
+import { shouldLoadReoTracking } from '@/lib/reo-tracking';
 import {
   DEFAULT_DOCS_PRODUCT,
-  DOCS_PRODUCTS,
   DOCS_PRODUCT_HEADER,
   parseDocsProduct,
 } from '@/lib/home-navigation';
@@ -22,7 +24,7 @@ import {
 const defaultLinkSlugs: { slug: string[]; source: typeof source }[] = [
   { slug: ['quickstart'], source },
   { slug: ['authentication'], source },
-  { slug: ['configuring-sessions'], source },
+  { slug: ['sessions', 'tool-access'], source },
   { slug: ['authentication', 'white-labeling-authentication'], source },
   { slug: ['glossary'], source: referenceSource },
   { slug: ['troubleshooting'], source },
@@ -34,7 +36,7 @@ const defaultLinks = defaultLinkSlugs.flatMap(({ slug, source: pageSource }) => 
   return [{ title: page.data.title, description: page.data.description ?? '', href: page.url }];
 });
 
-const SITE_DESCRIPTION = `Build AI agents with ${TOOLKIT_COUNT_LABEL} tools. Connect LLMs to external services like GitHub, Slack, Gmail, and more.`;
+const SITE_DESCRIPTION = `Build AI agents with ${TOOLKIT_COUNT_LABEL} apps. Connect LLMs to external services like GitHub, Slack, Gmail, and more.`;
 const HOME_OG_IMAGE = getOgImageUrl('docs', [], 'Composio Docs', HOME_OG_DESCRIPTION);
 
 export const metadata: Metadata = {
@@ -78,7 +80,6 @@ const jetbrainsMono = JetBrains_Mono({
 export default async function Layout({ children }: LayoutProps<'/'>) {
   const initialProduct =
     parseDocsProduct((await headers()).get(DOCS_PRODUCT_HEADER)) ?? DEFAULT_DOCS_PRODUCT;
-  const initialTheme = DOCS_PRODUCTS[initialProduct].theme;
 
   return (
     <html
@@ -87,12 +88,13 @@ export default async function Layout({ children }: LayoutProps<'/'>) {
       suppressHydrationWarning
     >
       <head>
+        <meta name="theme-color" content="#ffffff" />
+        {/* Match the browser chrome to the saved choice or OS preference before first paint; ThemeColorSync keeps it in step afterwards. */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{document.documentElement.classList.remove('light','dark');document.documentElement.classList.add('${initialTheme}');document.documentElement.style.colorScheme='${initialTheme}'}catch{}`,
+            __html: `try{var t=localStorage.getItem('composio-docs-theme')||'system';if(t==='system')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';if(t==='dark')document.querySelector('meta[name="theme-color"]').setAttribute('content','#131211')}catch(e){}`,
           }}
         />
-        <meta name="theme-color" content={DOCS_PRODUCTS[initialProduct].themeColor} />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{
@@ -131,12 +133,12 @@ export default async function Layout({ children }: LayoutProps<'/'>) {
         <ScrollReset />
         <ProductTransitionLoader />
         <Analytics />
+        {shouldLoadReoTracking(process.env.VERCEL_ENV) && <ReoTracking />}
         <PostHogProvider>
-          {/* DocsProductProvider owns the rendered theme; useTheme().resolvedTheme is not a product-theme signal. */}
+          {/* Follow the OS by default; the header toggle stores light, dark, or system in localStorage. */}
           <RootProvider
             theme={{
               defaultTheme: 'system',
-              forcedTheme: initialTheme,
               storageKey: 'composio-docs-theme',
               attribute: 'class',
               enableSystem: true,
@@ -150,6 +152,7 @@ export default async function Layout({ children }: LayoutProps<'/'>) {
               } as Record<string, unknown>,
             }}
           >
+            <ThemeColorSync />
             <DocsProductProvider initialProduct={initialProduct}>{children}</DocsProductProvider>
           </RootProvider>
         </PostHogProvider>

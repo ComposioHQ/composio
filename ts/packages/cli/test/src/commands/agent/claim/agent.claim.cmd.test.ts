@@ -1,27 +1,24 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
-import { afterEach, vi } from 'vitest';
 import { writeStoredAgentIdentity } from 'src/services/agents';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 import { agentsJsonResponse, makeAgentIdentity } from 'test/__utils__/models/agent';
 import { exitCodeOf } from 'test/__utils__/exit-code';
 
 describe('CLI: composio agent claim', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   layer(TestLive())(it => {
     it.effect('[Given] an email [Then] invites it and prints the invite as JSON', () =>
       Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockImplementation(async () => agentsJsonResponse({ status: 'invited' }));
+        const fetchSpy = spyOnFetch().mockImplementation(async () =>
+          agentsJsonResponse({ status: 'invited' })
+        );
 
         yield* cli(['agent', 'claim', 'boss@example.com']);
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           expect.stringContaining('/api/claim'),
           expect.objectContaining({
             method: 'POST',
@@ -44,7 +41,7 @@ describe('CLI: composio agent claim', () => {
   layer(TestLive({ fixture: 'user-config-example' }))(it => {
     it.effect('[Given] the CLI is signed in as a human user [Then] shows a soft auth warning', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        const fetchSpy = spyOnFetch();
 
         const exit = yield* Effect.exit(cli(['agent', 'claim', 'boss@example.com']));
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');

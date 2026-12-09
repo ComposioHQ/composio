@@ -61,10 +61,13 @@ describe('LlamaindexProvider schema sent to the model', () => {
       required: ['file'],
     };
 
-    expect(wrap(buildTool(inputParameters)).metadata.parameters).toEqual(inputParameters);
+    expect(wrap(buildTool(inputParameters)).metadata.parameters).toEqual({
+      ...inputParameters,
+      additionalProperties: false,
+    });
   });
 
-  it('removes duplicate required entries, including in inlined definitions', () => {
+  it('removes duplicate required entries, including in retained definitions', () => {
     const parameters = wrap(
       buildTool({
         type: 'object',
@@ -81,7 +84,7 @@ describe('LlamaindexProvider schema sent to the model', () => {
     ).metadata.parameters as Json;
 
     expect(parameters.required).toEqual(['query']);
-    expect((parameters.properties as Record<string, Json>).filter.required).toEqual(['field']);
+    expect((parameters.$defs as Record<string, Json>).Filter.required).toEqual(['field']);
   });
 });
 

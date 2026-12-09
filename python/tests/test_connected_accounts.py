@@ -44,55 +44,55 @@ class TestAuthScheme:
         scheme = AuthScheme()
         options = {"access_token": "test_token", "refresh_token": "test_refresh"}
 
-        state = scheme.oauth2(options)
+        state = scheme.oauth2(options)  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH2"
-        assert state["val"]["access_token"] == "test_token"
-        assert state["val"]["refresh_token"] == "test_refresh"
+        assert state["val"]["access_token"] == "test_token"  # ty: ignore[invalid-typed-dict-key]
+        assert state["val"]["refresh_token"] == "test_refresh"  # ty: ignore[invalid-typed-dict-key]
         assert state["val"]["status"] == "ACTIVE"
 
     def test_oauth2_without_access_token_sets_initializing_status(self):
         scheme = AuthScheme()
         options = {"client_id": "id", "client_secret": "secret"}
 
-        state = scheme.oauth2(options)
+        state = scheme.oauth2(options)  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH2"
-        assert state["val"]["client_id"] == "id"
-        assert state["val"]["client_secret"] == "secret"
+        assert state["val"]["client_id"] == "id"  # ty: ignore[invalid-typed-dict-key]
+        assert state["val"]["client_secret"] == "secret"  # ty: ignore[invalid-typed-dict-key]
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth2_with_empty_access_token_sets_initializing_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth2({"access_token": ""})
+        state = scheme.oauth2({"access_token": ""})  # ty: ignore[invalid-argument-type]
 
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth2_honors_explicit_status_override(self):
         scheme = AuthScheme()
-        state = scheme.oauth2({"access_token": "test_token", "status": "INITIALIZING"})
+        state = scheme.oauth2({"access_token": "test_token", "status": "INITIALIZING"})  # ty: ignore[invalid-argument-type]
 
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth1_with_both_tokens_sets_active_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth1({"oauth_token": "tok", "oauth_token_secret": "secret"})
+        state = scheme.oauth1({"oauth_token": "tok", "oauth_token_secret": "secret"})  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH1"
-        assert state["val"]["oauth_token"] == "tok"
-        assert state["val"]["oauth_token_secret"] == "secret"
+        assert state["val"]["oauth_token"] == "tok"  # ty: ignore[invalid-typed-dict-key]
+        assert state["val"]["oauth_token_secret"] == "secret"  # ty: ignore[invalid-typed-dict-key]
         assert state["val"]["status"] == "ACTIVE"
 
     def test_oauth1_without_secret_sets_initializing_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth1({"oauth_token": "tok"})
+        state = scheme.oauth1({"oauth_token": "tok"})  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH1"
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth1_with_empty_token_sets_initializing_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth1({"oauth_token": "", "oauth_token_secret": "secret"})
+        state = scheme.oauth1({"oauth_token": "", "oauth_token_secret": "secret"})  # ty: ignore[invalid-argument-type]
 
         assert state["val"]["status"] == "INITIALIZING"
 
@@ -103,7 +103,7 @@ class TestAuthScheme:
                 "oauth_token": "tok",
                 "oauth_token_secret": "secret",
                 "status": "INITIALIZING",
-            }
+            }  # ty: ignore[invalid-argument-type]
         )
 
         assert state["val"]["status"] == "INITIALIZING"
@@ -197,8 +197,11 @@ class TestConnectionRequestPolling:
         assert self._request(client).wait_for_connection(timeout=60.0) is active
         assert clock["now"] == 10.0
 
-    def test_runs_past_the_timeout_while_the_real_client_retries_a_429(
-        self, monkeypatch
+    @pytest.mark.parametrize(
+        "timeout,retry_after,elapsed", [(1.0, "3", 6.0), (25.0, "10", 25.0)]
+    )
+    def test_does_not_restart_client_retries_after_timeout(
+        self, monkeypatch, timeout, retry_after, elapsed
     ):
         clock = self._clock(monkeypatch)
         requests = []
@@ -206,7 +209,9 @@ class TestConnectionRequestPolling:
         def handler(request):
             requests.append(request)
             return httpx.Response(
-                429, headers={"retry-after": "3"}, json={"error": {"message": "x"}}
+                429,
+                headers={"retry-after": retry_after},
+                json={"error": {"message": "x"}},
             )
 
         client = HttpClient(
@@ -217,9 +222,9 @@ class TestConnectionRequestPolling:
         )
 
         with pytest.raises(exceptions.ComposioSDKTimeoutError):
-            self._request(client).wait_for_connection(timeout=1.0)
+            self._request(client).wait_for_connection(timeout=timeout)
 
-        assert clock["now"] == 6.0
+        assert clock["now"] == elapsed
         assert len(requests) == 3
 
     def test_waiting_by_id_survives_a_429_on_its_first_request(self, monkeypatch):
@@ -259,16 +264,19 @@ class TestConnectionRequestPolling:
         assert clock["now"] == 0.0
         assert client.connected_accounts.retrieve.call_count == 1
 
-    def test_stops_its_own_delay_at_the_timeout_after_a_429(self, monkeypatch):
+    @pytest.mark.parametrize("retry_after", ["5", "60"])
+    def test_does_not_repoll_at_the_deadline_after_a_429(
+        self, monkeypatch, retry_after
+    ):
         clock = self._clock(monkeypatch)
         client = Mock()
-        client.connected_accounts.retrieve.side_effect = self._rate_limited("60")
+        client.connected_accounts.retrieve.side_effect = self._rate_limited(retry_after)
 
         with pytest.raises(exceptions.ComposioSDKTimeoutError):
             self._request(client).wait_for_connection(timeout=5.0)
 
         assert clock["now"] == 5.0
-        assert client.connected_accounts.retrieve.call_count == 2
+        assert client.connected_accounts.retrieve.call_count == 1
 
     def test_reads_a_date_format_retry_after(self, monkeypatch):
         clock = self._clock(monkeypatch)
@@ -468,13 +476,19 @@ class TestConnectedAccounts:
     def connected_accounts(self, mock_client):
         return ConnectedAccounts(client=mock_client)
 
-    def test_constructor_binds_methods(self, connected_accounts, mock_client):
-        assert connected_accounts.get is mock_client.connected_accounts.retrieve
-        assert connected_accounts.list is mock_client.connected_accounts.list
-        assert connected_accounts.delete is mock_client.connected_accounts.delete
-        assert (
-            connected_accounts.update_status
-            is mock_client.connected_accounts.update_status
+    def test_methods_delegate_to_client(self, connected_accounts, mock_client):
+        connected_accounts.get("ca_1")
+        connected_accounts.list(user_ids=["user-1"])
+        connected_accounts.delete("ca_2", revoke_on_delete=True)
+        connected_accounts.update_status("ca_3", enabled=False)
+
+        mock_client.connected_accounts.retrieve.assert_called_once_with("ca_1")
+        mock_client.connected_accounts.list.assert_called_once_with(user_ids=["user-1"])
+        mock_client.connected_accounts.delete.assert_called_once_with(
+            "ca_2", revoke_on_delete=True
+        )
+        mock_client.connected_accounts.update_status.assert_called_once_with(
+            "ca_3", enabled=False
         )
 
     def test_refresh_is_deprecated_and_delegates(self, connected_accounts, mock_client):
@@ -762,7 +776,7 @@ class TestConnectedAccounts:
 
         scheme = AuthScheme()
         config = scheme.oauth2(
-            {"access_token": "tok", "refresh_token": "ref", "expires_in": 3600}
+            {"access_token": "tok", "refresh_token": "ref", "expires_in": 3600}  # ty: ignore[invalid-argument-type]
         )
 
         result = connected_accounts.initiate(

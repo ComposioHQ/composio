@@ -7,10 +7,40 @@ written: "December 2025"
 ## Available migration guides
 
 <Accordions>
+  <Accordion title="Migrate to async Python">
+    Move to `AsyncComposio` and prepare for sync removal in a future major release. Sync remains supported today.
+
+    [View Python async migration guide](/docs/migration-guide/python-async)
+  </Accordion>
+
   <Accordion title="Migrate from No Auth to Instant">
     Move shared-access workflows to Instant with your existing agents and Sessions.
 
     [View No Auth to Instant migration guide →](/docs/migration-guide/no-auth-to-instant)
+  </Accordion>
+
+  <Accordion title="Move from Browser Use to Hyperbrowser">
+    Move your browser agent from Browser Use to Hyperbrowser, an Instant alternative that runs the same Browser Use agent, with a skill and prompt for your coding agent.
+
+    [View Browser Use to Hyperbrowser guide →](/docs/migration-guide/browser-use-to-hyperbrowser)
+  </Accordion>
+
+  <Accordion title="Move from Browser Use to Browserbase">
+    Move your browser agent to Browserbase, with pause and resume for sign-in and a flat price per run, using a skill and prompt for your coding agent.
+
+    [View Browser Use to Browserbase guide →](/docs/migration-guide/browser-use-to-browserbase)
+  </Accordion>
+
+  <Accordion title="Move to your own OAuth app">
+    Move a toolkit to your own OAuth app when you're ready. New users connect to your app, and existing users keep working on the managed app until they reconnect.
+
+    [View managed app migration guide →](/docs/migration-guide/managed-to-own-app)
+  </Accordion>
+
+  <Accordion title="Move Slack to the Standard managed app">
+    Move Slack connections from the Legacy managed app to Standard, which Slack has approved and gives higher rate limits. Standard doesn't receive the four message triggers.
+
+    [View Slack managed app migration guide →](/docs/migration-guide/slack-legacy-to-standard)
   </Accordion>
 
   <Accordion title="Migrating from Direct Tools to Sessions">

@@ -6,8 +6,9 @@ llmGuardrails: "direct-execution"
 legacy: true
 ---
 
+
 <Callout type="info">
-If you're building an agent, we recommend using [sessions](/docs/configuring-sessions) instead. Sessions handle toolkit versions automatically so you don't have to manage them yourself.
+If you're building an agent, we recommend using [sessions](/docs/sessions/tool-access) instead. Sessions handle toolkit versions automatically so you don't have to manage them yourself.
 </Callout>
 
 Toolkit versioning ensures your tools behave consistently across deployments. You can pin specific versions in production, test new releases in development, and roll back when needed.
@@ -20,6 +21,31 @@ These examples use `20251027_00`. Replace it with an available version you have 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="YOUR_API_KEY") as composio:
+        result = await composio.tools.execute(
+            "GITHUB_LIST_STARGAZERS",
+            arguments={
+                "owner": "ComposioHQ",
+                "repo": "composio"
+            },
+            user_id="user-k7334",
+            version="20251027_00",
+        )
+        print(result)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -36,6 +62,8 @@ result = composio.tools.execute(
 )
 print(result)
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -92,6 +120,32 @@ For example, a v3 tools-list request without `toolkit_versions` returns the base
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        base_version = await composio.client.get(
+            "/api/v3/tools",
+            cast_to=object,
+            query={"toolkit_slug": "googledrive"},
+        )
+        latest_version = await composio.client.get(
+            "/api/v3/tools",
+            cast_to=object,
+            query={"toolkit_slug": "googledrive", "toolkit_versions": "latest"},
+        )
+        print(base_version, latest_version)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -108,6 +162,8 @@ latest_version = composio.client.get(
 )
 print(base_version, latest_version)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -147,6 +203,32 @@ To use the same version across calls, set a default at SDK initialization or thr
 {/* code-example: no-api reason="SDK constructor option sets client-side default toolkit versions" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+# Pin specific versions for each toolkit
+
+
+async def main():
+    async with AsyncComposio(
+        api_key="YOUR_API_KEY",
+        toolkit_versions={
+            "github": "20251027_00",
+            "slack": "20251027_00",
+            "gmail": "20251027_00"
+        }
+    ) as composio:
+        # Use the client within this context.
+        pass
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -160,6 +242,8 @@ composio = Composio(
     }
 )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -196,6 +280,8 @@ Versions follow the format `YYYYMMDD_NN`:
 {/* code-example: no-api reason="Shows SDK toolkit_versions value formats, not an HTTP call" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 # Pin to a specific version
 toolkit_versions = {"github": "20251027_00"}
@@ -204,6 +290,18 @@ toolkit_versions = {"github": "20251027_00"}
 # dangerously_skip_version_check=True on the execute call)
 toolkit_versions = {"github": "latest"}
 ```
+</Tab>
+<Tab value="Sync">
+```python
+# Pin to a specific version
+toolkit_versions = {"github": "20251027_00"}
+
+# Always use the newest tools (manual execution additionally requires
+# dangerously_skip_version_check=True on the execute call)
+toolkit_versions = {"github": "latest"}
+```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -229,7 +327,7 @@ The right choice depends on how your application consumes tool outputs:
 As a rule of thumb: if an LLM reads the output, use `latest`. If your code parses the output, pin the version.
 </Callout>
 
-Most agentic applications — including all [session-based](/docs/configuring-sessions) workflows — use `latest` by default and benefit from always having the most up-to-date tools. If you're building structured data pipelines or integrations with fixed response parsing, pin to a tested version and upgrade on your own schedule.
+Most agentic applications — including all [session-based](/docs/sessions/tool-access) workflows — use `latest` by default and benefit from always having the most up-to-date tools. If you're building structured data pipelines or integrations with fixed response parsing, pin to a tested version and upgrade on your own schedule.
 
 ## Version resolution order
 
@@ -243,6 +341,20 @@ Check available versions using:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+# Get toolkit information including available versions
+toolkit = await composio.toolkits.get(slug="github")
+
+# Extract and print version information
+print(f"Toolkit: {toolkit.name}")
+print(f"Current Version: {toolkit.meta.version}")
+print(f"Available Versions: {toolkit.meta.available_versions}")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Get toolkit information including available versions
 toolkit = composio.toolkits.get(slug="github")
@@ -252,6 +364,8 @@ print(f"Toolkit: {toolkit.name}")
 print(f"Current Version: {toolkit.meta.version}")
 print(f"Available Versions: {toolkit.meta.available_versions}")
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -306,12 +420,24 @@ Both SDKs read the header and warn once per process for each deprecated toolkit 
 
 The warning is a `ComposioDeprecationWarning` (a `UserWarning` subclass), so standard warning filters apply:
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 import warnings
 from composio import ComposioDeprecationWarning
 
 warnings.filterwarnings("ignore", category=ComposioDeprecationWarning)
 ```
+</Tab>
+<Tab value="Sync">
+```python
+import warnings
+from composio import ComposioDeprecationWarning
+
+warnings.filterwarnings("ignore", category=ComposioDeprecationWarning)
+```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```text

@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "install:google": "pnpm --dir /app/ts/packages/json-schema-to-zod pack --pack-destination \"$PWD\" --silent >/dev/null && pnpm --dir /app/ts/packages/core pack --pack-destination \"$PWD\" --silent >/dev/null && pnpm --dir /app/ts/packages/providers/google pack --pack-destination \"$PWD\" --silent >/dev/null && npm install --ignore-scripts --legacy-peer-deps --package-lock=false ./composio-json-schema-to-zod-*.tgz ./composio-core-*.tgz ./composio-google-[0-9]*.tgz",
+    "typecheck": "tsc --noEmit && echo google genai typecheck passed"
+  },
+  "dependencies": {
+    "@google/genai": "3.6.1",
+    "typescript": "5.8.3"
+  }
+}

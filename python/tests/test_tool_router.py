@@ -6,6 +6,7 @@ import os
 import traceback
 import typing as t
 import warnings
+from copy import deepcopy
 from unittest.mock import MagicMock, patch
 
 import httpx
@@ -32,7 +33,6 @@ from pydantic import BaseModel, Field
 from composio.client import HttpClient
 from composio.core.models.experimental import ExperimentalAPI
 from composio.core.models.session_context import SessionContextImpl
-from composio.core.provider import get_execution_target
 from composio.core.models.tool_router import (
     SESSION_PRESET_DIRECT_TOOLS,
     ToolkitConnectionsDetails,
@@ -48,11 +48,13 @@ from composio.core.models.tool_router import (
 )
 from composio.core.models.tool_router_session import (
     DIRECT_CUSTOM_TOOL_DESCRIPTION_PREFIX,
+    ToolRouterHook,
     ToolRouterSession,
     ToolRouterSessionExecuteResponse,
     ToolRouterSessionMetaToolSlug,
     ToolRouterSessionWithMcp,
 )
+from composio.core.provider import get_execution_target
 from composio.exceptions import (
     ComposioDeprecationWarning,
     InvalidParams,
@@ -2189,9 +2191,9 @@ class TestToolRouterTypes:
 
         assert state.slug == "github"
         assert state.name == "GitHub"
-        assert state.connection.is_active is True
-        assert state.connection.auth_config is not None
-        assert state.connection.auth_config.id == "ac_123"
+        assert state.connection.is_active is True  # ty: ignore[missing-union-attribute]
+        assert state.connection.auth_config is not None  # ty: ignore[missing-union-attribute]
+        assert state.connection.auth_config.id == "ac_123"  # ty: ignore[missing-union-attribute]
 
 
 class TestToolRouterExecution:
@@ -2316,11 +2318,12 @@ class TestToolRouterExecution:
         self, tool_router, mock_client, mock_provider
     ):
         """Provider-wrapped session tools pass inline custom definitions."""
-        mock_execute_response = MagicMock()
-        mock_execute_response.data = {"result": "success"}
-        mock_execute_response.error = None
-        mock_execute_response.result_type = "completed"
-        mock_client.tool_router.session.execute.return_value = mock_execute_response
+        mock_client.tool_router.session.execute.return_value = SessionExecuteResponse(
+            data={"result": "success"},
+            error=None,
+            result_type="completed",
+            log_id="log-inline",
+        )
 
         from composio.core.models.tools import Tools as RealTools
 
@@ -2341,7 +2344,7 @@ class TestToolRouterExecution:
         )
         execute_fn = real_tools._wrap_execute_tool_for_tool_router(
             session_id="session_123",
-            inline_custom_tools_payload=inline_payload,
+            inline_custom_tools_payload=inline_payload,  # ty: ignore[invalid-argument-type]
         )
 
         execute_fn("GMAIL_SEND_EMAIL", {"to": "test@example.com"})
@@ -2358,11 +2361,12 @@ class TestToolRouterExecution:
         self, tool_router, mock_client, mock_provider
     ):
         """Test that modifiers are applied before and after tool execution."""
-        mock_execute_response = MagicMock()
-        mock_execute_response.data = {"result": "success"}
-        mock_execute_response.error = None
-        mock_execute_response.result_type = "completed"
-        mock_client.tool_router.session.execute.return_value = mock_execute_response
+        mock_client.tool_router.session.execute.return_value = SessionExecuteResponse(
+            data={"result": "success"},
+            error=None,
+            result_type="completed",
+            log_id="log-modified",
+        )
 
         # Create modifier functions
         def before_modifier(tool, toolkit, params):
@@ -3019,7 +3023,7 @@ class TestSessionHooks:
     shape the generated client hands to the SDK.
     """
 
-    _HOOKS: t.List[t.Any] = [
+    _HOOKS: list[ToolRouterHook] = [
         {
             "type": "before_execute",
             "id": "no_external_email",
@@ -3039,11 +3043,37 @@ class TestSessionHooks:
         },
     ]
 
-    def test_create_sends_hooks(self, tool_router, mock_client):
-        tool_router.create(user_id="user_123", hooks=self._HOOKS)
+    _WEBHOOK_HOOKS: list[ToolRouterHook] = [
+        {
+            "type": "before_execute",
+            "id": "check_outgoing_email",
+            "applies_to": {"toolkits": ["gmail"]},
+            "handler": {
+                "type": "webhook",
+                "fallback_action": "block",
+                "timeout_ms": 2000,
+            },
+        },
+        {
+            "type": "after_execute",
+            "id": "redact_results",
+            "applies_to": "all",
+            "handler": {"type": "webhook", "fallback_action": "continue"},
+        },
+    ]
+
+    @pytest.mark.parametrize(
+        "hooks",
+        [
+            pytest.param(_HOOKS, id="built-in"),
+            pytest.param(_WEBHOOK_HOOKS, id="webhook"),
+        ],
+    )
+    def test_create_sends_hooks(self, tool_router, mock_client, hooks):
+        tool_router.create(user_id="user_123", hooks=deepcopy(hooks))
 
         kwargs = mock_client.tool_router.session.create.call_args.kwargs
-        assert kwargs["hooks"] == self._HOOKS
+        assert kwargs["hooks"] == hooks
 
     def test_create_omits_hooks_by_default(self, tool_router, mock_client):
         tool_router.create(user_id="user_123")
@@ -3052,22 +3082,23 @@ class TestSessionHooks:
         assert "hooks" not in kwargs
 
     @pytest.mark.parametrize(
-        ("hooks", "expected"),
+        "hooks",
         [
-            pytest.param(_HOOKS, _HOOKS, id="replace"),
-            pytest.param(None, None, id="remove"),
+            pytest.param(_HOOKS, id="replace"),
+            pytest.param(_WEBHOOK_HOOKS, id="webhook"),
+            pytest.param(None, id="remove"),
         ],
     )
-    def test_update_sends_hooks(self, hooks, expected):
+    def test_update_sends_hooks(self, hooks):
         client, requests = _transport_client(
             auth=ProjectAuth("ak_test"), base_url="https://backend.composio.dev"
         )
         session = _created_session(client)
 
-        session.update(hooks=hooks)
+        session.update(hooks=deepcopy(hooks))
 
         body = json.loads(requests[-1].content)
-        assert body["hooks"] == expected
+        assert body["hooks"] == hooks
 
     @pytest.mark.parametrize(
         "hooks",
@@ -3133,6 +3164,10 @@ class TestSessionHooks:
         assert result.hook_results == [
             {"id": "no_external_email", "status": "evaluated", "outcome": "block"}
         ]
+        assert (
+            ToolRouterSessionExecuteResponse.model_validate(result.model_dump())
+            == result
+        )
 
     @pytest.mark.parametrize(
         "body",
@@ -3221,6 +3256,28 @@ class TestSessionHooks:
         assert result.hook_results == [
             {"id": "block_injection", "status": "unavailable"}
         ]
+
+    def test_unavailable_webhook_hook_says_why(self):
+        unavailable = {
+            "id": "check_outgoing_email",
+            "status": "unavailable",
+            "detail": "The webhook endpoint timed out",
+        }
+        client, _ = _answering_client(
+            {
+                **_BLOCKED_CALL_JSON,
+                "reason": {
+                    "type": "request_blocked",
+                    "hook_id": "check_outgoing_email",
+                },
+                "hook_results": [unavailable],
+            }
+        )
+
+        result = _created_session(client).execute("GMAIL_SEND_EMAIL", arguments={})
+
+        assert result.result_type == "blocked"
+        assert result.hook_results == [unavailable]
 
     @pytest.mark.parametrize(
         "run",
@@ -3372,7 +3429,8 @@ class TestCustomToolBodyRequiresUserInput:
 class TestMixedMultiExecuteRequiresUserInput:
     """A ``COMPOSIO_MULTI_EXECUTE_TOOL`` batch that mixes local and remote
     tools turns a raised backend error into per-tool failures. An input request
-    is not one: the caller needs the questions and the request state.
+    is not one: the caller needs the questions and the request state, and the
+    local half must not run before the caller approves the remote half.
     """
 
     def test_remote_half_input_required_raises(self):
@@ -3412,8 +3470,9 @@ class TestMixedMultiExecuteRequiresUserInput:
             tool["tool_slug"]
             for tool in json.loads(requests[0].content)["arguments"]["tools"]
         ] == ["GMAIL_SEND_EMAIL"]
-        # The local tool had already run; its result is discarded by the raise.
-        assert local_calls == [True]
+        # The remote half settles before any local invocation, so the unapproved
+        # write never happened.
+        assert local_calls == []
 
 
 _EXECUTED_ANSWERS = [
@@ -3441,7 +3500,13 @@ class TestSessionExecutionSuccess:
         result = _session_tool_execute_fn(client)("GMAIL_SEND_EMAIL", {})
 
         # The error is passed through as the API sent it.
-        assert result == {"data": {}, "error": error, "successful": successful}
+        assert result == {
+            "data": {},
+            "error": error,
+            "successful": successful,
+            "log_id": "log",
+            "result_type": result_type,
+        }
 
     @pytest.mark.parametrize(("result_type", "error", "successful"), _EXECUTED_ANSWERS)
     def test_provider_tool_call_bound_to_a_session(
@@ -3455,7 +3520,13 @@ class TestSessionExecutionSuccess:
             target=_created_session(client), slug="GMAIL_SEND_EMAIL", arguments={}
         )
 
-        assert result == {"data": {}, "error": error, "successful": successful}
+        assert result == {
+            "data": {},
+            "error": error,
+            "successful": successful,
+            "log_id": "log",
+            "result_type": result_type,
+        }
 
     @pytest.mark.parametrize(("result_type", "error", "successful"), _EXECUTED_ANSWERS)
     def test_session_execute_exposes_result_type(self, result_type, error, successful):
@@ -4130,3 +4201,45 @@ class TestSessionExecuteMeta:
 
         assert client_slugs
         assert set(t.get_args(ToolRouterSessionMetaToolSlug)) == client_slugs
+
+
+@pytest.mark.parametrize(
+    ("call", "subject"), TestCustomToolBodyRequiresUserInput._BODIES
+)
+def test_async_local_tool_preserves_approval_request(call, subject):
+    import asyncio
+    from composio.client._async import AsyncHttpClient
+    from composio.core.models._async_sessions import AsyncToolRouterSession
+
+    async def scenario():
+        requests_seen = []
+
+        async def respond(request):
+            requests_seen.append(request)
+            return httpx.Response(200, json=_INPUT_REQUIRED_JSON)
+
+        async with AsyncHttpClient(
+            auth=ProjectAuth("test"),
+            provider="test",
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+            base_url="https://backend.invalid",
+        ) as client:
+            session = AsyncToolRouterSession(
+                client=client,
+                provider=None,
+                dangerously_allow_auto_upload_download_files=False,
+                session_id="session_123",
+                mcp=MagicMock(),
+                experimental=MagicMock(),
+                custom_tools_map=_custom_tool_calling(call),
+                user_id="user_123",
+            )
+            with pytest.raises(ToolInputRequiredError) as raised:
+                await session.execute("SEND_WELCOME_EMAIL", arguments={})
+
+            assert f"{subject} requires user input" in raised.value.message
+            assert raised.value.request_state == "opaque-state-token"
+            assert list(raised.value.input_requests) == ["approval_1"]
+            assert len(requests_seen) == 1
+
+    asyncio.run(scenario())

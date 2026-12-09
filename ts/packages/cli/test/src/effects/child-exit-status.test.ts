@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { Effect } from 'effect';
 import { ChildProcess } from 'effect/process';

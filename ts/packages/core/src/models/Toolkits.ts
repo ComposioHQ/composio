@@ -17,7 +17,11 @@ import {
   ToolkitListGrantContextsParamsSchema,
   ToolkitListGrantContextsResponse,
 } from '../types/toolkit.types';
-import { ComposioToolkitFetchError, ComposioToolkitNotFoundError } from '../errors';
+import {
+  ComposioFailedToCreateConnectedAccountLink,
+  ComposioToolkitFetchError,
+  ComposioToolkitNotFoundError,
+} from '../errors';
 import { ValidationError } from '../errors/ValidationErrors';
 import { AuthConfigs } from './AuthConfigs';
 import { ComposioAuthConfigNotFoundError } from '../errors/AuthConfigErrors';
@@ -499,12 +503,14 @@ export class Toolkits {
   /**
    * Authorizes a user to use a toolkit.
    * This method will create an auth config if one doesn't exist and initiate a connection request.
+   * For Composio-managed OAuth, send the user to the returned Connect Link to complete authorization.
    * @param {string} userId - The user id of the user to authorize
    * @param {string} toolkitSlug - The slug of the toolkit to authorize
    * @returns {Promise<ConnectionRequest>} The connection request object
    *
    * @example
    * ```typescript
+   * const userId = 'user_123';
    * const connectionRequest = await composio.toolkits.authorize(userId, 'github');
    * ```
    *
@@ -515,15 +521,15 @@ export class Toolkits {
     authConfigId?: string,
     requestOptions?: ComposioRequestOptions
   ): Promise<ConnectionRequest> {
-    // High-level helper that fans out to 3-4 network calls (toolkit retrieve,
-    // optional authConfigs list, optional authConfigs create, then
-    // connectedAccounts.initiate). Forward the caller's signal to every
-    // underlying call so the whole composite is cancellable as a single unit.
+    // Forward cancellation through auth config resolution and account creation.
     const toolkit = await this.getToolkitBySlug(toolkitSlug, requestOptions);
     const composioAuthConfig = new AuthConfigs(this.client);
-    let authConfigIdToUse: string | undefined = authConfigId;
+    let selectedConfig:
+      { id: string; authScheme?: string; isComposioManaged?: boolean } | undefined = authConfigId
+      ? await composioAuthConfig.get(authConfigId, requestOptions)
+      : undefined;
 
-    if (!authConfigIdToUse) {
+    if (!selectedConfig) {
       const authConfig = await composioAuthConfig.list(
         {
           toolkit: toolkitSlug,
@@ -531,11 +537,11 @@ export class Toolkits {
         requestOptions
       );
       // pick the first auth config if none is passed
-      authConfigIdToUse = authConfig.items[0]?.id;
+      selectedConfig = authConfig.items[0];
     }
 
     // if no auth config is found, create one for the toolkit
-    if (!authConfigIdToUse) {
+    if (!selectedConfig) {
       // create authConfig using composioManagedAuthSchemes
       if (toolkit.authConfigDetails && toolkit.authConfigDetails.length > 0) {
         try {
@@ -547,7 +553,7 @@ export class Toolkits {
             },
             requestOptions
           );
-          authConfigIdToUse = authConfig.id;
+          selectedConfig = authConfig;
         } catch (error) {
           if (error instanceof ComposioClient.APIError && error.status === 400) {
             throw new ComposioAuthConfigNotFoundError(
@@ -576,16 +582,29 @@ export class Toolkits {
         );
       }
     }
-    // create the auth config
     const composioConnectedAccount = new ConnectedAccounts(this.client);
-    return await composioConnectedAccount.initiate(
-      userId,
-      authConfigIdToUse,
-      {
-        // in this magic function we allow multiple connected accounts per user for an auth config
-        allowMultiple: true,
-      },
-      requestOptions
-    );
+    const options = { allowMultiple: true };
+    if (
+      selectedConfig.isComposioManaged &&
+      ['OAUTH1', 'OAUTH2', 'DCR_OAUTH', 'CIMD_OAUTH'].includes(selectedConfig.authScheme ?? '')
+    ) {
+      try {
+        return await composioConnectedAccount.link(
+          userId,
+          selectedConfig.id,
+          options,
+          requestOptions
+        );
+      } catch (error) {
+        if (
+          error instanceof ComposioFailedToCreateConnectedAccountLink &&
+          error.cause instanceof APIError
+        ) {
+          throw error.cause;
+        }
+        throw error;
+      }
+    }
+    return composioConnectedAccount.initiate(userId, selectedConfig.id, options, requestOptions);
   }
 }

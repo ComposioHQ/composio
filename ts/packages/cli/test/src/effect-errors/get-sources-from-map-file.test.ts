@@ -1,6 +1,6 @@
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Cause, Effect, FileSystem, Layer, Path, Scope } from 'effect';
 import { type RawSourceMap, SourceMapConsumer } from 'source-map-js';
 

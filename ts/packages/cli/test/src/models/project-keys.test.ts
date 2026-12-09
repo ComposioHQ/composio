@@ -1,4 +1,4 @@
-import { describe, it, expect } from '@effect/vitest';
+import { describe, it, expect } from '@voila.dev/effect-bun-test';
 import { Effect, Option, Schema } from 'effect';
 import { ProjectKeys, projectKeysFromJSON, projectKeysToJSON } from 'src/models/project-keys';
 

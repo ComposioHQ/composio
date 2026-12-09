@@ -5,6 +5,7 @@ keywords: [migrate, mcp, mcp server, sessions, upgrade]
 written: "June 2026"
 ---
 
+
 This guide is for developers using Composio's **MCP servers** (`composio.mcp.create` /
 `composio.mcp.generate`, the "Single Toolkit MCP" flow) who want to migrate to **sessions**.
 
@@ -17,12 +18,12 @@ client connects to — but instead of standing up and managing a separate server
 you create a session that handles tool discovery, authentication, context, and versioning for you.
 
 <Callout type="info">
-Starting fresh? Skip this guide and read [Configuring Sessions](/docs/configuring-sessions).
+Starting fresh? Skip this guide and read [Restrict tool access](/docs/sessions/tool-access).
 </Callout>
 
 <Callout type="info">
 Just connecting apps to your own agent for personal use — not building an app? You don't need the
-SDK. Use **Composio For You** to connect across 1000+ apps in a few clicks — switch to it from the
+SDK. Use **Composio For You** to connect across %TOOLKIT_COUNT% apps in a few clicks — switch to it from the
 product switcher in the top-left of the dashboard. Reserve `session.mcp.url` for programmatic,
 in-app use.
 </Callout>
@@ -64,6 +65,39 @@ The two-step "create a server, then generate a per-user URL" collapses into a si
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="YOUR_API_KEY") as composio:
+        # Before: create a server config, then generate a per-user URL
+        # server = composio.mcp.create(
+        #     name="my-gmail-server",
+        #     toolkits=[{"toolkit": "gmail", "auth_config": "ac_xyz123"}],
+        #     allowed_tools=["GMAIL_FETCH_EMAILS", "GMAIL_SEND_EMAIL"],
+        # )
+        # instance = composio.mcp.generate(user_id="user-123", mcp_config_id=server.id)
+        # mcp_url = instance["url"]
+
+        # After: one session, same toolkit + auth config + tools
+        session = await composio.create(
+            user_id="user-123",
+            toolkits=["gmail"],
+            auth_configs={"gmail": "ac_xyz123"},
+            tools={"gmail": {"enable": ["GMAIL_FETCH_EMAILS", "GMAIL_SEND_EMAIL"]}},
+            mcp=True,
+        )
+        mcp_url = session.mcp.url
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -88,6 +122,8 @@ session = composio.create(
 )
 mcp_url = session.mcp.url
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -148,11 +184,23 @@ For consumer connections, use `https://connect.composio.dev/mcp`, not this URL.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+# Before: https://backend.composio.dev/v3/mcp/<SERVER_ID>?user_id=<USER_ID>
+# After:
+mcp_url = session.mcp.url
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Before: https://backend.composio.dev/v3/mcp/<SERVER_ID>?user_id=<USER_ID>
 # After:
 mcp_url = session.mcp.url
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -186,6 +234,22 @@ preset**. This preloads exactly the tools you enable and turns meta-tools off.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+from composio import AsyncComposio, SESSION_PRESET_DIRECT_TOOLS
+
+session = await composio.create(
+    user_id="user-123",
+    toolkits=["gmail"],
+    auth_configs={"gmail": "ac_xyz123"},
+    tools={"gmail": {"enable": ["GMAIL_FETCH_EMAILS", "GMAIL_SEND_EMAIL"]}},
+    session_preset=SESSION_PRESET_DIRECT_TOOLS,
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio, SESSION_PRESET_DIRECT_TOOLS
 
@@ -197,6 +261,8 @@ session = composio.create(
     session_preset=SESSION_PRESET_DIRECT_TOOLS,
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -252,9 +318,19 @@ exact fixed tool set; by default it returns the meta-tools that drive runtime di
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+tools = await session.tools()
+```
+</Tab>
+<Tab value="Sync">
 ```python
 tools = session.tools()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -281,12 +357,25 @@ For a deterministic, non-agent path, call a tool directly on the session.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
-result = session.execute(
-    "GITHUB_CREATE_ISSUE",
+# Add inside the earlier async with block, before the client closes.
+result = await session.execute(
+    "GITHUB_CREATE_AN_ISSUE",
     arguments={"owner": "my-org", "repo": "my-repo", "title": "Fix login bug"},
 )
 ```
+</Tab>
+<Tab value="Sync">
+```python
+result = session.execute(
+    "GITHUB_CREATE_AN_ISSUE",
+    arguments={"owner": "my-org", "repo": "my-repo", "title": "Fix login bug"},
+)
+```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -294,7 +383,7 @@ import { Composio } from '@composio/core';
 const composio = new Composio({ apiKey: process.env.COMPOSIO_API_KEY });
 const session = await composio.create("user-123");
 // ---cut---
-const result = await session.execute("GITHUB_CREATE_ISSUE", {
+const result = await session.execute("GITHUB_CREATE_AN_ISSUE", {
   owner: "my-org",
   repo: "my-repo",
   title: "Fix login bug",
@@ -308,7 +397,7 @@ curl -X POST https://backend.composio.dev/api/v3.1/tool_router/session/$SESSION_
   -H "x-api-key: $COMPOSIO_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{
-    "tool_slug": "GITHUB_CREATE_ISSUE",
+    "tool_slug": "GITHUB_CREATE_AN_ISSUE",
     "arguments": {"owner": "my-org", "repo": "my-repo", "title": "Fix login bug"}
   }'
 ```
@@ -320,7 +409,7 @@ curl -X POST https://backend.composio.dev/api/v3.1/tool_router/session/$SESSION_
 - **Multiple toolkits on one endpoint** — where you ran several single-toolkit servers, one session
   spans them all (`toolkits=["gmail", "slack", "github"]`). Fewer moving parts.
 - **Reuse one session — don't create one per request** — sessions persist and are reusable. Create a
-  session once and keep using it across calls; see [Configuring Sessions](/docs/configuring-sessions).
+  session once and keep using it across calls; see [Create and reuse](/docs/sessions/create-and-reuse#how-sessions-behave).
 - **Sharing one account across users** — sessions support **shared connections**
   (`account_type:"SHARED"` + an allow/deny ACL), pinned per session. See
   [Shared connections](/docs/extending-sessions/shared-connections).
@@ -335,4 +424,4 @@ curl -X POST https://backend.composio.dev/api/v3.1/tool_router/session/$SESSION_
 
 ## Next
 
-<Card title="Configuring Sessions" href="/docs/configuring-sessions" description="Toolkits, auth configs, account selection, presets, and session methods" />
+<Card title="Restrict tool access" href="/docs/sessions/tool-access" description="Choose allowed toolkits, filter tools and tags, and require approval" />

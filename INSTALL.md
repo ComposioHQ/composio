@@ -1,6 +1,6 @@
 # Composio CLI installation
 
-Install the CLI bundle in `~/.composio` and its entry point in `~/.local/bin`:
+On Linux or macOS, install the CLI bundle in `~/.composio` and its entry point in `~/.local/bin`:
 
 ```bash
 curl -fsSL https://composio.dev/install | sh
@@ -11,6 +11,34 @@ The installer also configures your shell. It infers your login shell from `$SHEL
 If your shell is not recognized, or shell setup fails, the binary install still succeeds and the installer prints a runnable command instead. The installer also installs plugins for detected, supported Codex and Claude Code hosts. Set `COMPOSIO_INSTALL_PLUGINS=0` or pass `--no-plugins` to skip plugin setup. Login remains a separate step.
 
 Official releases must pass SHA-256 verification against the release's `checksums.txt`: a missing manifest, a manifest with no entry for your platform's archive, a malformed entry, or a mismatch aborts the install with `Refusing to install`. On systems with no `sha256sum` or `shasum`, the installer warns that verification was skipped and continues.
+
+<a id="windows-x64-experimental"></a>
+
+## Windows x64 and ARM64 (experimental)
+
+Run in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
+```
+
+The installer verifies the release's SHA-256 checksum, installs `composio.exe` and its support files in `$HOME\.composio`, and adds that directory to your User PATH. Then run `composio login`. You don't need administrator access.
+
+To install a specific stable or beta release, set `COMPOSIO_INSTALL_VERSION` first:
+
+```powershell
+$env:COMPOSIO_INSTALL_VERSION = "X.Y.Z"; irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
+```
+
+Set `COMPOSIO_INSTALL_DIR` to choose the bundle directory, or `COMPOSIO_INSTALL_SHELL` to `none` to leave PATH unchanged. Keep the complete bundle together when moving it.
+
+Windows support is experimental. Installation, `composio run`, `composio upgrade`, and `composio setup` are tested on Windows; other commands may not work yet. `composio install` and shell completions support only zsh, bash, and fish: the PowerShell installer sets PATH for you.
+
+Windows x64 requires Windows 10 version 1809 or newer and an SSE4.2-capable CPU. Native Windows ARM64 requires Windows 11. You can also run the Linux installer inside [WSL](https://learn.microsoft.com/windows/wsl/install).
+
+The PowerShell installer selects your machine's native architecture, including from an emulated shell. Without a version pin, it selects a stable release with that architecture's archive. A pinned release without the required archive fails before replacing your installation.
+
+To replace an emulated x64 CLI on ARM64 Windows, rerun the PowerShell installer. `composio upgrade` keeps the running executable's architecture.
 
 ## Choose or skip shell setup
 
@@ -48,7 +76,6 @@ The positional argument takes precedence over `COMPOSIO_INSTALL_VERSION`.
 | `COMPOSIO_INSTALL_HELP` | Set to `0` to hide normal post-install guidance. Shell-setup failures still warn and print a recovery command to stderr. | `1` |
 | `COMPOSIO_INSTALL_PLUGINS` | Set to `0` to skip plugin setup for detected agent hosts. | `1` |
 | `COMPOSIO_INSTALL_SHELL` | Shell setup mode: `auto` infers your login shell from `$SHELL`, `zsh`, `bash`, or `fish` force a specific shell, and `none` skips shell configuration. | `auto` |
-| `--agent` | Log in as a Composio agent after installation. | Off |
 | `--no-plugins` | Skip plugin setup, even when `COMPOSIO_INSTALL_PLUGINS=1`. | Off |
 
 ## Manual Installation
@@ -59,8 +86,10 @@ Download the archive for your platform from [GitHub Releases](https://github.com
 - `composio-linux-aarch64.zip`
 - `composio-darwin-x64.zip`
 - `composio-darwin-aarch64.zip`
+- `composio-windows-x64.zip`
+- `composio-windows-aarch64.zip`
 
-Extract and install the complete bundle. The CLI loads support files beside the executable, so do not copy only the nested `composio` file.
+Extract and install the complete bundle. The CLI loads support files beside the executable, so do not copy only the nested `composio` or `composio.exe` file.
 
 ```bash
 bundle=composio-linux-x64
@@ -97,6 +126,7 @@ rm -f \
   "$bin_dir/composio" \
   "$install_dir/composio" \
   "$install_dir/release-tag.txt" \
+  "$install_dir/release-manifest.json" \
   "$install_dir/run-helpers-runtime.mjs" \
   "$install_dir/run-subagent-shared.mjs" \
   "$install_dir/run-subagent-acp.mjs" \
@@ -120,4 +150,4 @@ To purge credentials, configuration, caches, and every other CLI file, run `rm -
 - Linux ARM64
 - macOS Intel
 - macOS Apple Silicon
-- Windows: use [WSL](https://learn.microsoft.com/windows/wsl/install) and run the installer inside your WSL distribution
+- Windows: x64 and ARM64, experimental. x64 requires Windows 10 1809+ and SSE4.2; ARM64 requires Windows 11. Install with PowerShell.

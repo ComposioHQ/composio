@@ -83,6 +83,8 @@ e2e(import.meta.url, {
       it('leaves the CLI authenticated as the agent (whoami)', () => {
         const whoami = lastJsonLine(unattendedSignup.stdout);
         expect(whoami.account_type).toBe('agent');
+        // whoami's own line, not the login summary before it.
+        expect(whoami.email).toBe('e2e-agent@agent.composio.ai');
       });
     });
 
@@ -93,9 +95,10 @@ e2e(import.meta.url, {
         expect(headlessHumanLogin.stdout).toContain('composio login --poll');
       });
 
-      it('offers the unattended agent path', () => {
+      it('points unattended agents to an existing user API key', () => {
         expect(headlessHumanLogin.stdout).toContain('For unattended agents');
-        expect(headlessHumanLogin.stdout).toContain('composio login --agent');
+        expect(headlessHumanLogin.stdout).toContain('COMPOSIO_USER_API_KEY');
+        expect(headlessHumanLogin.stdout).not.toContain('composio login --agent');
       });
 
       it('never auto-signs-up an account', () => {
@@ -120,6 +123,7 @@ e2e(import.meta.url, {
       it('leaves the CLI authenticated as the agent (whoami)', () => {
         const whoami = lastJsonLine(storedIdentityLogin.stdout);
         expect(whoami.account_type).toBe('agent');
+        expect(whoami.email).toBe('e2e-agent@agent.composio.ai');
       });
     });
   },

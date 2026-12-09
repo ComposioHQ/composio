@@ -4,12 +4,35 @@ description: Structure users, projects, sessions, and authentication for a consu
 keywords: [consumer agent, b2c, users, projects, sessions, architecture]
 ---
 
+
 A consumer agent serves individual end users. Each person signs in to your product, connects their own apps, and expects their connections and tool calls to stay isolated from everyone else.
 
 Start with one Composio project per application environment. Map every signed-in user to a stable ID from your database, then create and reuse sessions for that ID.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        # Use the immutable primary key from your application database.
+        app_user_id = "usr_01J9F4M2K8"
+        session = await composio.sessions.create(
+            user_id=app_user_id,
+            toolkits=["gmail", "googlecalendar"],
+        )
+        tools = await session.tools()
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -23,6 +46,8 @@ session = composio.sessions.create(
 )
 tools = session.tools()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -93,6 +118,30 @@ Resolve the consumer project once to learn its nano IDs, then build the SDK inst
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(
+        disable_api_key=True,
+        user_api_key=os.environ["COMPOSIO_USER_API_KEY"],
+        org_id="org_9f2k1x",
+        project_id="proj_4b8m2q",
+    ) as composio:
+        session = await composio.sessions.create(user_id="user_123", toolkits=["gmail"], mcp=True)
+        # session.mcp.headers carries x-user-api-key, x-org-id, and x-project-id
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import os
 
@@ -108,6 +157,8 @@ composio = Composio(
 session = composio.sessions.create(user_id="user_123", toolkits=["gmail"], mcp=True)
 # session.mcp.headers carries x-user-api-key, x-org-id, and x-project-id
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -148,6 +199,38 @@ The nano IDs come from the consumer project resolve endpoint, which also provisi
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+from composio import AsyncComposio
+
+user_key = os.environ["COMPOSIO_USER_API_KEY"]
+org_id = os.environ["COMPOSIO_ORG_ID"]
+
+
+async def main():
+    async with AsyncComposio(disable_api_key=True, user_api_key=user_key) as composio:
+        # These consumer routes have no typed client method; the user key is sent automatically.
+        project = await composio.client.post(
+            "/api/v3.1/org/consumer/project/resolve",
+            cast_to=object,
+            headers={"x-org-id": org_id},
+        )
+        toolkits = await composio.client.get(
+            "/api/v3.1/org/consumer/connected_toolkits",
+            cast_to=object,
+            query={"user_id": "user_123"},
+            headers={"x-org-id": org_id},
+        )
+        print(project, toolkits)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import os
 from composio import Composio
@@ -170,6 +253,8 @@ toolkits = composio.client.get(
 )
 print(project, toolkits)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -227,6 +312,6 @@ Use the nano IDs from the resolve response (`org_id` and `project_nano_id`), alw
 
 <Cards>
   <Card title="Build a B2B agent" href="/docs/b2b-agents" description="Choose between member-owned and workspace-owned connections." />
-  <Card title="Configure sessions" href="/docs/configuring-sessions" description="Restrict toolkits, tools, auth configs, and connected accounts." />
+  <Card title="Configure sessions" href="/docs/sessions/tool-access" description="Restrict toolkits, tools, auth configs, and connected accounts." />
   <Card title="Move to production" href="/docs/production-readiness" description="Review identity, auth, security, logging, and trigger decisions." />
 </Cards>

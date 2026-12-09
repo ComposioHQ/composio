@@ -1,4 +1,4 @@
-import { describe, expect, it, layer } from '@effect/vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { Cause, ConfigProvider, Data, Effect, Exit, Layer, Runtime } from 'effect';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import { ReportedFailure } from 'src/effects/report-failure';

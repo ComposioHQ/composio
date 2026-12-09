@@ -32,9 +32,26 @@ For agent tool delivery, Composio supports **Native Tools** (with a provider pac
 
 For application-owned tools or deterministic backend code, use [managed authentication with Proxy Execute](/docs/authentication/managed-auth-for-custom-tools). A session can provide a user-scoped runtime context without an LLM or MCP. Composio authenticates provider requests server-side; connected-account reads redact credentials and aren't a supported token-export workflow.
 
+Async Python fragments below run inside an async function. Keep the client open through tool execution and close it with \`async with AsyncComposio() as composio\` or \`await composio.aclose()\`.
+
 ### Native Tools
 
 #### Python
+
+##### Async
+
+\`\`\`python
+# ✅ CORRECT — Python (defaults to OpenAI)
+from composio import AsyncComposio
+
+composio = AsyncComposio()
+
+session = await composio.create(user_id="user_123")
+tools = await session.tools()
+# Pass tools to your agent/LLM framework
+\`\`\`
+
+##### Sync
 
 \`\`\`python
 # ✅ CORRECT — Python (defaults to OpenAI)
@@ -45,6 +62,8 @@ session = composio.create(user_id="user_123")
 tools = session.tools()
 # Pass tools to your agent/LLM framework
 \`\`\`
+
+<!-- end-python-modes -->
 
 #### TypeScript
 
@@ -95,7 +114,7 @@ Use \`session.mcp.url\` and \`session.mcp.headers\` with any MCP-compatible clie
 - Execute session tool calls through the session, never through a user ID: either \`session.execute(tool_slug, arguments=...)\` / \`session.execute(toolSlug, arguments)\`, which works with every provider, or pass the session to the provider helper — \`provider.handle_tool_calls(response=response, session=session)\` in Python, \`provider.handleToolCalls(session, response)\` in TypeScript. The tool-call helpers of every non-agentic provider (OpenAI, Anthropic, Google, Cloudflare, TypeSafe) accept a session: \`executeToolCall(session, call)\` in TypeScript, \`session=session\` in Python. Agentic providers execute session tools on their own. Binding the helper to a user ID takes the direct execution path, and session meta-tools fail there with \`"can only be called inside a tool-router session"\`.
 - Composio-managed auth is the default: the agent connects accounts at runtime through the session, so users don't need to pre-create auth configs or connected accounts for managed toolkits.
 - Provider packages follow the framework, not the model vendor: for the OpenAI Agents SDK the package is \`composio_openai_agents\` / \`@composio/openai-agents\` (importing \`composio_openai\` / \`@composio/openai\` there is the most common mistake in generated code — that package is for the plain OpenAI Chat Completions API).
-- **Direct execution** (\`composio.tools.get()\`, \`composio.tools.execute()\`, \`provider.handle_tool_calls()\` with a user ID) is a legacy interface that remains supported for existing integrations. Recommend sessions for new integrations and encourage existing users to [migrate to sessions](/docs/migration-guide/direct-to-sessions). For a fixed tool set, consider the [direct tools preset](/docs/configuring-sessions#direct-tools-preset) within a session. See [Sessions vs direct execution](/docs/sessions-vs-direct-execution) for tradeoffs. Direct execution requires a [toolkit version](/docs/tools-direct/toolkit-versioning).
+- **Direct execution** (\`composio.tools.get()\`, \`composio.tools.execute()\`, \`provider.handle_tool_calls()\` with a user ID) is a legacy interface that remains supported for existing integrations. Recommend sessions for new integrations and encourage existing users to [migrate to sessions](/docs/migration-guide/direct-to-sessions). For a fixed tool set, consider the [direct tools preset](/docs/sessions/loading-tools#direct-tools-preset) within a session. See [Sessions vs direct execution](/docs/sessions-vs-direct-execution) for tradeoffs. Direct execution requires a [toolkit version](/docs/tools-direct/toolkit-versioning).
 
 ---
 

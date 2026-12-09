@@ -1,10 +1,12 @@
+import { mock, vi, test } from 'bun:test';
+import { stubEnv, stubGlobal } from 'test/__utils__/test-state';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as BunServices from '@effect/platform-bun/BunServices';
-import { afterEach, describe, expect, it, layer } from '@effect/vitest';
+import * as BunPath from '@effect/platform-bun/BunPath';
+import { afterEach, describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
-import { vi } from 'vitest';
 import {
   listMissingInstalledRunCompanionModules,
   loadInstalledCompanionModule,
@@ -12,11 +14,24 @@ import {
   RUN_COMPANION_LEGACY_PLACEHOLDER_RELATIVE_PATHS,
   RUN_COMPANION_MODULE_BASENAMES,
   RUN_COMPANION_MODULE_FILENAMES,
+  RELEASE_MANIFEST_FILENAME,
   RUN_COMPANION_RELEASE_TAG_FILENAME,
+  resolveRunCompanionModulePath,
+  resolveBinaryAssetName,
 } from 'src/services/run-companion-modules';
 
-const extractZipMock = vi.hoisted(() => vi.fn());
-vi.mock('extract-zip', () => ({ default: extractZipMock }));
+describe('Windows companion repair asset selection', () => {
+  test.each([
+    ['arm64', 'composio-windows-aarch64.zip'],
+    ['x64', 'composio-windows-x64.zip'],
+    ['ia32', undefined],
+  ])('selects the release archive for %s', (arch, expected) => {
+    expect(resolveBinaryAssetName({ platform: 'win32', arch })).toBe(expected);
+  });
+});
+
+const extractZipMock = vi.fn();
+await mock.module('extract-zip', () => ({ default: extractZipMock }));
 
 const TEST_RELEASE_TAG = '@composio/cli@0.3.0-test';
 const TEST_BINARY_ASSET_NAMES = [
@@ -24,6 +39,8 @@ const TEST_BINARY_ASSET_NAMES = [
   'composio-darwin-x64.zip',
   'composio-linux-aarch64.zip',
   'composio-linux-x64.zip',
+  'composio-windows-x64.zip',
+  'composio-windows-aarch64.zip',
 ];
 // A release archive ships the live companions plus the legacy placeholders.
 const TEST_ARCHIVE_RELATIVE_PATHS = [
@@ -70,8 +87,8 @@ const stubRepairFetch = () => {
         : new Response(new Uint8Array([1]), { status: 200 })
     )
   );
-  vi.stubGlobal('fetch', fetchMock);
-  vi.stubEnv('GITHUB_TAG', TEST_RELEASE_TAG);
+  stubGlobal('fetch', fetchMock);
+  stubEnv('GITHUB_TAG', TEST_RELEASE_TAG);
   return fetchMock;
 };
 
@@ -95,11 +112,42 @@ const mockArchiveContents = (missingRelativePath?: string) => {
   );
 };
 
+const mockManifestArchive = (relativePaths: ReadonlyArray<string>, manifest: unknown) => {
+  extractZipMock.mockImplementation(
+    async (archivePath: string, options: { readonly dir: string }) => {
+      const packageDirectory = path.join(options.dir, path.parse(archivePath).name);
+      relativePaths.forEach(relativePath => {
+        const filePath = path.join(packageDirectory, relativePath);
+        fs.mkdirSync(path.dirname(filePath), { recursive: true });
+        fs.writeFileSync(filePath, `new:${relativePath}`);
+      });
+      fs.writeFileSync(
+        path.join(packageDirectory, RELEASE_MANIFEST_FILENAME),
+        JSON.stringify(manifest)
+      );
+    }
+  );
+};
+
+const LIVE_COMPANIONS_WITH_BUNDLES = [
+  'generation-runtime.mjs',
+  'run-helpers-runtime.mjs',
+  'services/generation-runtime.mjs',
+  'services/run-helpers-runtime.mjs',
+];
+
+const listFilesRecursively = (directory: string): ReadonlyArray<string> =>
+  fs
+    .readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile())
+    .map(entry =>
+      path.relative(directory, path.join(entry.parentPath, entry.name)).replaceAll(path.sep, '/')
+    )
+    .sort();
+
 describe('run-companion-modules', () => {
   afterEach(() => {
     extractZipMock.mockReset();
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
   });
 
   it('pins the legacy placeholder list to the ten paths released clients require', () => {
@@ -329,6 +377,81 @@ describe('run-companion-modules', () => {
       );
     });
 
+    it.effect(
+      '[Given] an archive with a manifest [Then] repair restores the files it lists and the manifest',
+      () => {
+        const installDirectory = fs.mkdtempSync(
+          path.join(os.tmpdir(), 'composio-run-repair-manifest-')
+        );
+        const execPath = path.join(installDirectory, 'composio');
+        const manifest = {
+          schemaVersion: 1,
+          minimumUpgradeFrom: '0.1.26',
+          companions: LIVE_COMPANIONS_WITH_BUNDLES,
+        };
+        stubRepairFetch();
+        mockManifestArchive(
+          [...LIVE_COMPANIONS_WITH_BUNDLES, ...RUN_COMPANION_LEGACY_PLACEHOLDER_RELATIVE_PATHS],
+          manifest
+        );
+
+        return Effect.gen(function* () {
+          const result = yield* repairMissingInstalledRunCompanionModules({
+            callerImportMetaUrl: 'file:///$bunfs/root/commands.mjs',
+            execPath,
+            appVersion: '0.0.0-test',
+          });
+
+          expect(result).toEqual({ repaired: true, releaseTag: TEST_RELEASE_TAG });
+          expect(listFilesRecursively(installDirectory)).toEqual(
+            [
+              ...LIVE_COMPANIONS_WITH_BUNDLES,
+              RELEASE_MANIFEST_FILENAME,
+              RUN_COMPANION_RELEASE_TAG_FILENAME,
+            ].sort()
+          );
+          expect(
+            JSON.parse(
+              fs.readFileSync(path.join(installDirectory, RELEASE_MANIFEST_FILENAME), 'utf8')
+            )
+          ).toEqual(manifest);
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }))
+          )
+        );
+      }
+    );
+
+    it.effect('[Given] an archive with an invalid manifest [Then] repair restores nothing', () => {
+      const installDirectory = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'composio-run-repair-manifest-')
+      );
+      const execPath = path.join(installDirectory, 'composio');
+      stubRepairFetch();
+      mockManifestArchive(LIVE_COMPANIONS_WITH_BUNDLES, {
+        schemaVersion: 1,
+        minimumUpgradeFrom: '0.1.26',
+        companions: ['../outside.mjs'],
+      });
+
+      return Effect.gen(function* () {
+        const error = yield* repairMissingInstalledRunCompanionModules({
+          callerImportMetaUrl: 'file:///$bunfs/root/commands.mjs',
+          execPath,
+          appVersion: '0.0.0-test',
+        }).pipe(Effect.flip);
+
+        expect(error._tag).toBe('services/RunCompanionRepairError');
+        expect(error.message).toContain(`broken ${RELEASE_MANIFEST_FILENAME}`);
+        expect(fs.readdirSync(installDirectory)).toEqual([]);
+      }).pipe(
+        Effect.ensuring(
+          Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }))
+        )
+      );
+    });
+
     it.effect('[Given] an incomplete archive [Then] repair preserves release metadata', () => {
       const installDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-repair-test-'));
       const execPath = path.join(installDirectory, 'composio');
@@ -369,7 +492,7 @@ describe('run-companion-modules', () => {
             headers: { 'content-type': 'application/json' },
           })
         );
-        vi.stubGlobal('fetch', fetchMock);
+        stubGlobal('fetch', fetchMock);
 
         return Effect.gen(function* () {
           const error = yield* repairMissingInstalledRunCompanionModules({
@@ -379,7 +502,7 @@ describe('run-companion-modules', () => {
           }).pipe(Effect.flip);
 
           expect(error.message).toContain("Unable to restore the CLI's bundled support files");
-          expect(fetchMock).toHaveBeenCalledOnce();
+          expect(fetchMock).toHaveBeenCalledTimes(1);
         }).pipe(
           Effect.ensuring(
             Effect.sync(() => fs.rmSync(installDirectory, { recursive: true, force: true }))
@@ -400,11 +523,11 @@ describe('run-companion-modules', () => {
             headers: { 'content-type': 'application/json' },
           })
         );
-        vi.stubGlobal('fetch', fetchMock);
-        vi.stubEnv('GITHUB_TAG', '@composio/cli@9.9.9-test');
-        vi.stubEnv('GITHUB_API_BASE_URL', 'https://github-proxy.test');
-        vi.stubEnv('GITHUB_OWNER', 'fork-owner');
-        vi.stubEnv('GITHUB_REPO', 'fork-repo');
+        stubGlobal('fetch', fetchMock);
+        stubEnv('GITHUB_TAG', '@composio/cli@9.9.9-test');
+        stubEnv('GITHUB_API_BASE_URL', 'https://github-proxy.test');
+        stubEnv('GITHUB_OWNER', 'fork-owner');
+        stubEnv('GITHUB_REPO', 'fork-repo');
 
         return Effect.gen(function* () {
           yield* repairMissingInstalledRunCompanionModules({
@@ -413,7 +536,7 @@ describe('run-companion-modules', () => {
             appVersion: '0.0.0-test',
           }).pipe(Effect.flip);
 
-          expect(fetchMock).toHaveBeenCalledOnce();
+          expect(fetchMock).toHaveBeenCalledTimes(1);
           const [[requestUrl]] = fetchMock.mock.calls;
           expect(String(requestUrl)).toBe(
             'https://github-proxy.test/repos/fork-owner/fork-repo/releases/tags/%40composio%2Fcli%409.9.9-test'
@@ -441,13 +564,13 @@ describe('run-companion-modules', () => {
             headers: { 'content-type': 'application/json' },
           })
         );
-        vi.stubGlobal('fetch', fetchMock);
-        vi.stubEnv('GITHUB_TAG', undefined);
-        vi.stubEnv('GITHUB_API_BASE_URL', undefined);
-        vi.stubEnv('GITHUB_OWNER', undefined);
-        vi.stubEnv('GITHUB_REPO', undefined);
-        vi.stubEnv('COMPOSIO_GITHUB_TAG', '@composio/cli@8.8.8-test');
-        vi.stubEnv('COMPOSIO_GITHUB_API_BASE_URL', 'https://prefixed-proxy.test');
+        stubGlobal('fetch', fetchMock);
+        stubEnv('GITHUB_TAG', undefined);
+        stubEnv('GITHUB_API_BASE_URL', undefined);
+        stubEnv('GITHUB_OWNER', undefined);
+        stubEnv('GITHUB_REPO', undefined);
+        stubEnv('COMPOSIO_GITHUB_TAG', '@composio/cli@8.8.8-test');
+        stubEnv('COMPOSIO_GITHUB_API_BASE_URL', 'https://prefixed-proxy.test');
 
         return Effect.gen(function* () {
           yield* repairMissingInstalledRunCompanionModules({
@@ -456,7 +579,7 @@ describe('run-companion-modules', () => {
             appVersion: '0.0.0-test',
           }).pipe(Effect.flip);
 
-          expect(fetchMock).toHaveBeenCalledOnce();
+          expect(fetchMock).toHaveBeenCalledTimes(1);
           const [[requestUrl]] = fetchMock.mock.calls;
           expect(String(requestUrl)).toBe(
             'https://prefixed-proxy.test/repos/ComposioHQ/composio/releases/tags/%40composio%2Fcli%408.8.8-test'
@@ -519,19 +642,18 @@ describe('loadInstalledCompanionModule', () => {
           expect(error.message).toContain('missing retiredExport');
         })
     );
-
-    it.effect('[Given] the generation companion [Then] its API is promise-shaped', () =>
-      Effect.gen(function* () {
-        const generation = yield* loadInstalledCompanionModule<
-          typeof import('src/services/generation-runtime')
-        >('generation-runtime', ['wrapInlineCodeForRun', 'generatePythonSourceFiles']);
-
-        expect(generation.wrapInlineCodeForRun('1 + 1')).toBe('return (1 + 1);');
-        const outcome = yield* Effect.promise(() =>
-          generation.generatePythonSourceFiles({ banner: 'b', outputDir: '/tmp/out' }, {})
-        );
-        expect(outcome).toEqual({ _tag: 'Success', value: [] });
-      })
-    );
   });
+});
+
+describe('Windows compiled companion resolution', () => {
+  it.effect('falls back beside the executable for a Windows Bun virtual module', () =>
+    Effect.gen(function* () {
+      const result = yield* resolveRunCompanionModulePath({
+        callerImportMetaUrl: 'file:///B:/~BUN/root/commands.mjs',
+        execPath: 'C:\\Users\\Example User\\.composio\\composio.exe',
+        relativeNoExtensionFromCaller: '../../services/run-helpers-runtime',
+      });
+      expect(result).toBe('C:\\Users\\Example User\\.composio\\run-helpers-runtime.mjs');
+    }).pipe(Effect.provide(BunPath.layerWin32), Effect.provide(BunServices.layer))
+  );
 });

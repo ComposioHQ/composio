@@ -16,6 +16,7 @@ Run from the repository root unless a package-local command is more precise:
 
 ```bash
 pnpm --filter @composio/core test
+pnpm exec turbo run test:convex --filter=@composio/core
 pnpm --filter @composio/core typecheck
 pnpm typecheck
 pnpm test

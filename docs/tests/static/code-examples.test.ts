@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   checkCodeExamples, listCodeExampleFiles, inventoryCodeExamples,
-  parseCodeExamples, walkCodeExamples,
+  parseCodeExamples, walkCodeExamples, listPythonReferenceFiles,
 } from '../../lib/code-examples';
+import { collectPythonSnippets } from '../../scripts/check-python-snippets';
 import { componentsToMarkdown } from '../../lib/example-document';
 import { mdxToCleanMarkdown } from '../../lib/source';
+import { toCleanMarkdown } from '../../agent/lib/docs';
 import { parseToolkitFaq } from '../../lib/toolkit-faq';
 
 const root = join(import.meta.dir, '../..');
@@ -56,6 +59,21 @@ describe('rendered example boundaries', () => {
 });
 
 describe('language option contract', () => {
+  test('keeps both Python modes checked and labeled in agent Markdown', () => {
+    const async = fence('python', 'from composio import AsyncComposio');
+    const modes = `<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>\n${tab('Async', async)}\n${tab('Sync', python)}\n</Tabs>`;
+    const source = group(modes);
+    expect(violations(source)).toEqual([]);
+    expect(collectPythonSnippets([{ path: 'page.mdx', source }]).map(s => s.code)).toEqual([
+      'from composio import AsyncComposio', 'print("hello")',
+    ]);
+    const markdown = mdxToCleanMarkdown(source);
+    expect(markdown).toContain('**Python:**');
+    expect(markdown).toContain('**Async:**');
+    expect(markdown).toContain('**Sync:**');
+    expect(violations(group(modes.replace(async, typescript))).map(v => v.rule)).toContain('language-cross-fence');
+  });
+
   test('rejects missing, duplicate, empty, and wrong-language options', () => {
     expect(violations(group().replace(tab('TypeScript', typescript), '')).some((item) => item.rule === 'language-items')).toBe(true);
     expect(violations(group().replace(tab('TypeScript', typescript), tab('Python', python))).some((item) => item.message.includes('duplicate'))).toBe(true);
@@ -96,7 +114,7 @@ describe('Markdown options and agent output', () => {
     const faq = parseToolkitFaq(source);
     const options = faq[0].answer.find((part) => part.type === 'languages');
     expect(options?.type === 'languages' && options.tabs.map((item) => item.value)).toEqual(['Python', 'TypeScript', 'API']);
-    expect(options?.type === 'languages' && options.tabs.every((item) => item.html.includes('<code'))).toBe(true);
+    expect(options?.type === 'languages' && options.tabs.every((item) => item.parts.some(part => part.type === 'html' && part.html.includes('<code')))).toBe(true);
     expect(faq[1].question).toBe('Next question');
   });
 
@@ -104,7 +122,7 @@ describe('Markdown options and agent output', () => {
     const shared = source.replace('\n\n## Next question', '\n\n<!-- end-languages -->\n\nShared follow-up.\n\n## Next question');
     expect(violations(shared, 'faq.md')).toEqual([]);
     const [options, after] = parseToolkitFaq(shared)[0].answer.slice(1);
-    expect(options.type === 'languages' && options.tabs.some((item) => item.html.includes('Shared follow-up'))).toBe(false);
+    expect(options.type === 'languages' && options.tabs.some((item) => item.parts.some(part => part.type === 'html' && part.html.includes('Shared follow-up')))).toBe(false);
     expect(after).toEqual({ type: 'html', html: '<p>Shared follow-up.</p>' });
   });
 
@@ -145,6 +163,28 @@ describe('Markdown options and agent output', () => {
     expect(markdown).not.toContain('<Card');
   });
 
+  test('preserves TypeScript generics inside fenced code blocks and inline code spans in agent Markdown', () => {
+    const page = readFileSync(
+      join(root, 'content/reference/sdk-reference/typescript/webhook-endpoints.mdx'),
+      'utf8',
+    );
+    const markdown = mdxToCleanMarkdown(page);
+    expect(markdown).toContain(
+      'async create(params: WebhookEndpointCreateParams, requestOptions?: ComposioRequestOptions): Promise<WebhookEndpoint>',
+    );
+    expect(markdown).toContain('`Promise<WebhookEndpoint>` — The endpoint');
+    expect(markdown).toContain(
+      'async list(query?: WebhookEndpointListParams, requestOptions?: ComposioRequestOptions): Promise<WebhookEndpointListResponse>',
+    );
+    expect(markdown).toContain('`Promise<WebhookEndpointListResponse>` — The endpoints');
+
+    const agentMarkdown = toCleanMarkdown(page);
+    expect(agentMarkdown).toContain(
+      'async create(params: WebhookEndpointCreateParams, requestOptions?: ComposioRequestOptions): Promise<WebhookEndpoint>',
+    );
+    expect(agentMarkdown).toContain('`Promise<WebhookEndpoint>` — The endpoint');
+  });
+
   test('source line reporting survives Markdown grouping', () => {
     const entries: number[] = [];
     walkCodeExamples(parseCodeExamples(source, 'faq.md').units, (unit) => { if (unit.type === 'fence') entries.push(unit.line); });
@@ -155,20 +195,77 @@ describe('Markdown options and agent output', () => {
 describe('maintained and rendered surfaces', () => {
   test('all maintained sources follow the option contract', () => {
     const files = listCodeExampleFiles(root);
-    expect(files.some((file) => file.path.startsWith('kb/source/'))).toBe(true);
-    expect(files.some((file) => file.path.startsWith('kb/articles/'))).toBe(true);
+    expect(files.some((file) => file.path.startsWith('api-overviews/'))).toBe(true);
     expect(checkCodeExamples(files, { requireApi: true })).toEqual([]);
   });
 
   test('inventory includes generated, historical, and component-backed code with explicit reasons', () => {
     const inventory = inventoryCodeExamples(root);
-    for (const validation of ['generated-copy', 'symbol-reference', 'historical', 'framework-source']) {
+    for (const validation of ['generated-copy', 'workspace-checked', 'historical', 'framework-source']) {
       const entries = inventory.filter((entry) => entry.validation === validation);
       expect(entries.map((entry) => entry.validation)).toContain(validation);
       expect(entries.every((entry) => Boolean(entry.reason))).toBe(true);
     }
+    const pythonReference = inventory.filter((entry) =>
+      entry.path.startsWith('content/reference/sdk-reference/python/') && entry.kind === 'fence');
+    expect(pythonReference.length).toBeGreaterThan(0);
+    expect(pythonReference.every((entry) => entry.validation === 'workspace-checked')).toBe(true);
     expect(inventory.some((entry) => entry.kind === 'FileBuildup source')).toBe(true);
     expect(inventory.some((entry) => entry.kind === 'RepoBrowser source')).toBe(true);
     expect(inventory.some((entry) => entry.kind === 'generated API operation' && entry.path.includes('/api/v3.1/tools/get'))).toBe(true);
+  }, 15000);
+});
+
+describe('generated Python reference checks', () => {
+  const path = 'content/reference/sdk-reference/python/tools.mdx';
+  const signature = fence('python signature', 'def tools()');
+  const optedOut = fence('python nocheck="Requires an optional provider"', 'provider_example()');
+  const options = () => ({ optOuts: [] });
+
+  test('checks runnable fences and reports only explicit opt-outs', () => {
+    const reference = options();
+    const snippets = collectPythonSnippets(
+      [{ path, source: [signature, optedOut, python].join('\n\n') }], reference,
+    );
+    expect(snippets.map(({ code, typeCheck }) => ({ code, typeCheck }))).toEqual([
+      { code: 'print("hello")', typeCheck: true },
+    ]);
+    expect(reference.optOuts).toEqual([{ path, line: 5, reason: 'Requires an optional provider' }]);
   });
+
+  test('fails when signatures and opt-outs leave zero checked fences', () => {
+    expect(() => collectPythonSnippets(
+      [{ path, source: [signature, optedOut].join('\n\n') }], options(),
+    )).toThrow('No checkable Python reference fences');
+  });
+
+  test('rejects a reference opt-out without a reason even alongside a runnable fence', () => {
+    expect(() => collectPythonSnippets(
+      [{ path, source: [fence('python nocheck=""', 'pass'), python].join('\n\n') }], options(),
+    )).toThrow('Invalid Python reference fence options');
+  });
+});
+
+test('every current authored Python area offers Async then Sync', () => {
+  const missing: string[] = [];
+  for (const file of [...listCodeExampleFiles(root), ...listPythonReferenceFiles(root)]) {
+    walkCodeExamples(parseCodeExamples(file.source, file.path).units, (unit, ancestors) => {
+      if (unit.type !== 'fence' || !['python', 'py'].includes(unit.lang) || /\(previous\)/i.test(unit.info) || unit.info === 'python signature') return;
+      if (ancestors.some(a => a.type === 'tab' && /\(previous\)/i.test(a.value ?? ''))) return;
+      if (!ancestors.some(a => a.type === 'tabs' && a.groupId === 'python-mode')) missing.push(`${file.path}:${unit.line}`);
+    });
+  }
+  expect(missing).toEqual([]);
+}, 15000);
+
+test('toolkit FAQ Python modes stay nested under one Python language option', () => {
+  const source = readFileSync(join(root, 'content/toolkits/faq/notion.md'), 'utf8');
+  const faq = parseToolkitFaq(source).find(item => item.question.includes('webhook ingress'))!;
+  const languages = faq.answer.filter(part => part.type === 'languages');
+  expect(languages.length).toBeGreaterThan(0);
+  for (const group of languages) {
+    expect(group.tabs.map(tab => tab.value)).toEqual(['Python', 'TypeScript', 'API']);
+    const modes = group.tabs[0].parts.find(part => part.type === 'languages')!;
+    expect(modes.type === 'languages' && modes.tabs.map(tab => tab.value)).toEqual(['Async', 'Sync']);
+  }
 });

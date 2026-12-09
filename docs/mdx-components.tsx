@@ -2,7 +2,8 @@ import defaultMdxComponents from 'fumadocs-ui/mdx';
 import type { MDXComponents } from 'mdx/types';
 import type { ComponentProps } from 'react';
 import { Accordion as BaseAccordion, Accordions } from 'fumadocs-ui/components/accordion';
-import { Tabs, Tab, TabsList, TabsTrigger, TabsContent } from 'fumadocs-ui/components/tabs';
+import { Tab, TabsList, TabsTrigger, TabsContent } from 'fumadocs-ui/components/tabs';
+import { ExampleTabs as Tabs } from '@/components/example-tabs';
 import { Callout } from '@/components/callout';
 import { Step, Steps } from 'fumadocs-ui/components/steps';
 import { Card, Cards } from 'fumadocs-ui/components/card';
@@ -49,6 +50,7 @@ import { ApiEndpointsTable } from '@/components/api-endpoints-table';
 import { ClaudeMockUI } from '@/components/claude-mock-ui';
 import { InChatAuthTerminal } from '@/components/in-chat-auth-terminal';
 import { MediaSplit } from '@/components/media-split';
+import { CliInstallTabs } from '@/components/cli-install-tabs';
 import { PackageInstall } from '@/components/package-install';
 import { ManageConnectionsVisual } from '@/components/manage-connections-visual';
 import { ConnectionRefreshVisual } from '@/components/connection-refresh-visual';
@@ -162,6 +164,7 @@ export function getMDXComponents(components?: MDXComponents): MDXComponents {
     InChatAuthTerminal,
     MediaSplit,
     PackageInstall,
+    CliInstallTabs,
     ManageConnectionsVisual,
     ConnectionRefreshVisual,
     ZdrLogVisual,

@@ -1,0 +1,196 @@
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted wallet during parallel execute
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted wallet during parallel execute
+> composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}'
+| jq -er .action_url
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted wallet during parallel execute
+> composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}'
+| jq -er .action_url
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted wallet during parallel execute
+> composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}'
+| jq -er .action_url
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted wallet during parallel execute
+> composio execute --parallel SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' GITHUB_GET_THE_AUTHENTICATED_USER -d '{}'
+| jq -er .action_url
+│
+■  [SLACK_SEND_MESSAGE] Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+■  [GITHUB_GET_THE_AUTHENTICATED_USER] Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://dashboard.composio.dev/Acme%20E2E/~/connect/team/budget?add-funds=true
+│
+│  Parallel execute completed: 0/2 successful
+https://dashboard.composio.dev/Acme%20E2E/~/connect/team/budget?add-funds=true
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────

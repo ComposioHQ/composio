@@ -1,6 +1,6 @@
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, it, layer } from '@effect/vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { Effect, FileSystem, Layer, Path } from 'effect';
 import * as tempy from 'tempy';
 import { discoverSkillRoots } from 'src/effects/discover-skill-roots';

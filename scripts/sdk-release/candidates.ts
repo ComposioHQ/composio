@@ -1,4 +1,4 @@
-import { Config, Effect, FileSystem, Option, Path, Schema, Stdio } from 'effect';
+import { Config, Effect, FileSystem, Option, Path, Schedule, Schema, Stdio } from 'effect';
 import { getPackages } from '@manypkg/get-packages';
 import { isReleaseAppCommit } from './approval';
 import {
@@ -27,8 +27,14 @@ import {
   request,
 } from './github';
 import { Language, REGISTRY_VERSION } from './lanes';
-import { applySdkReleasePlan, type SdkRelease } from './plan';
-import { discoverPythonPackages } from './python-metadata';
+import { CHANNELS } from './channel';
+import { applySdkReleasePlan, type SdkRelease, type SdkReleasePlan } from './plan';
+import {
+  discoverPythonPackages,
+  publishedPythonPackages,
+  pythonDistributionNames,
+  type PythonReleasePackage,
+} from './python-metadata';
 import {
   appendFile,
   ensure,
@@ -43,7 +49,7 @@ import {
 } from './runtime';
 import { BATCH_PATH, ReleaseBatch, batchLanguages, channelOf, releaseTag } from './source';
 
-const PackedManifest = Schema.StructWithRest(
+export const PackedManifest = Schema.StructWithRest(
   Schema.Struct({ name: Schema.String, version: Schema.String }),
   [Schema.Record(Schema.String, Schema.Unknown)]
 );
@@ -87,10 +93,15 @@ export const buildTypescript = (cwd: string, directory: string, names: ReadonlyS
     }
   });
 
-const PYTHON_DISTRIBUTION = /\.whl$|\.tar\.gz$/;
-
-/** Builds the synchronized Python train with the locked release toolchain and keeps its distributions. */
-export const buildPython = (cwd: string, directory: string) =>
+/**
+ * Builds the synchronized Python train with the locked release toolchain and keeps the
+ * distributions of `packages`.
+ */
+export const buildPython = (
+  cwd: string,
+  directory: string,
+  packages: ReadonlyArray<PythonReleasePackage>
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -110,10 +121,9 @@ export const buildPython = (cwd: string, directory: string) =>
       'scripts/sdk-release/validate-python-candidates.py',
     ]);
     const dist = path.resolve(cwd, 'python/dist');
-    for (const name of (yield* fs.readDirectory(dist)).filter(name =>
-      PYTHON_DISTRIBUTION.test(name)
-    ))
-      yield* fs.copyFile(path.join(dist, name), path.join(directory, name));
+    for (const pkg of packages)
+      for (const name of pythonDistributionNames(pkg.name, pkg.version))
+        yield* fs.copyFile(path.join(dist, name), path.join(directory, name));
   });
 
 /** Lane-specific source checks and builds for a fresh candidate. */
@@ -127,14 +137,22 @@ const LANE_BUILDS: Record<
     readonly build: (
       cwd: string,
       directory: string,
-      selected: ReadonlyArray<SdkRelease>
+      plan: SdkReleasePlan
     ) => Effect.Effect<void, unknown, ReleaseServices>;
   }
 > = {
   typescript: {
     verifyTrain: () => Effect.void,
-    build: (cwd, directory, selected) =>
-      buildTypescript(cwd, directory, new Set(selected.map(release => release.name))),
+    build: (cwd, directory, plan) =>
+      buildTypescript(
+        cwd,
+        directory,
+        new Set(
+          plan.releases
+            .filter(release => release.language === 'typescript')
+            .map(release => release.name)
+        )
+      ),
   },
   python: {
     verifyTrain: (cwd, selected) =>
@@ -146,7 +164,11 @@ const LANE_BUILDS: Record<
           'Python candidate train differs from the approved target'
         );
       }),
-    build: (cwd, directory) => buildPython(cwd, directory),
+    build: (cwd, directory, plan) =>
+      Effect.flatMap(
+        publishedPythonPackages(cwd, CHANNELS[plan.choices.channel].python),
+        packages => buildPython(cwd, directory, packages)
+      ),
   },
 };
 
@@ -157,7 +179,6 @@ const BuildEnvironment = Config.all({
   ref: Config.String('GITHUB_REF'),
   controllerToken: Config.option(Config.String('SDK_RELEASE_TOKEN')),
 });
-type BuildEnvironment = Config.Success<typeof BuildEnvironment>;
 
 /** Release-PR runs build candidates; source-tag runs publish the approved release-PR bytes. */
 const isSourceTag = (ref: string) => ref.startsWith('refs/tags/sdk-release/');
@@ -165,6 +186,11 @@ const isSourceTag = (ref: string) => ref.startsWith('refs/tags/sdk-release/');
 /** The pull_request-only workflow that builds release-PR candidates. */
 const CANDIDATES_WORKFLOW = 'sdk.release.candidates.yml';
 const CANDIDATES_WORKFLOW_PATH = `.github/workflows/${CANDIDATES_WORKFLOW}`;
+
+const WorkflowRuns = Schema.Struct({ workflow_runs: Schema.Array(ReleaseRun) });
+
+/** GitHub reports step and artifact times to the second, so an artifact can land on either boundary second. */
+const TIMESTAMP_SLACK_MS = 1_000;
 
 /** The release-PR build step that uploads the candidate artifact. */
 const UPLOAD_STEP = 'Retain candidate bytes for publication';
@@ -200,7 +226,8 @@ const requireCreatedDuring = (
       );
     const created = Date.parse(artifact.created_at);
     yield* ensure(
-      Date.parse(step.startedAt) <= created && created <= Date.parse(step.completedAt),
+      Date.parse(step.startedAt) - TIMESTAMP_SLACK_MS <= created &&
+        created <= Date.parse(step.completedAt) + TIMESTAMP_SLACK_MS,
       `${artifact.name} was created at ${artifact.created_at}, outside its upload step, which ran from ${step.startedAt} to ${step.completedAt}; add changesets and request a new release`
     );
   });
@@ -215,7 +242,7 @@ export const adoptApprovedCandidate = (sha: string, language: Language, director
     const { workflow_runs } = yield* request(
       'GET',
       `${REPOSITORY_PATH}/actions/workflows/${CANDIDATES_WORKFLOW}/runs?event=pull_request&head_sha=${sha}&status=success&per_page=100`,
-      Schema.Struct({ workflow_runs: Schema.Array(ReleaseRun) })
+      WorkflowRuns
     );
     const [run] = workflow_runs
       .filter(
@@ -273,17 +300,20 @@ export const adoptApprovedCandidate = (sha: string, language: Language, director
 export const prepareCandidateSource = (cwd: string, batch: ReleaseBatch) =>
   channelOf(batch).commitsVersions ? Effect.void : applySdkReleasePlan(cwd, batch.plan);
 
-/** Builds a release-PR candidate. */
-const buildCandidate = (
-  env: BuildEnvironment,
-  language: Language,
-  selected: ReadonlyArray<SdkRelease>
+/**
+ * Builds the `language` files of a plan the checkout at `cwd` already carries into `directory`,
+ * with a manifest naming the source commit and the run that built them.
+ */
+export const buildCandidate = (
+  cwd: string,
+  directory: string,
+  source: { readonly sha: string; readonly runId: number },
+  plan: SdkReleasePlan,
+  language: Language
 ) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const cwd = path.resolve('.');
-    const directory = path.resolve('sdk-candidate', language);
+    const selected = plan.releases.filter(release => release.language === language);
     yield* fs.makeDirectory(directory, { recursive: true });
     const lane = LANE_BUILDS[language];
     yield* lane.verifyTrain(cwd, selected);
@@ -295,7 +325,7 @@ const buildCandidate = (
         `Candidate version differs from approved target: ${release.name}`
       );
     }
-    yield* lane.build(cwd, directory, selected);
+    yield* lane.build(cwd, directory, plan);
     const files = yield* Effect.forEach(yield* fs.readDirectory(directory), name =>
       Effect.gen(function* () {
         const bytes = yield* fs.readFile(`${directory}/${name}`);
@@ -303,8 +333,8 @@ const buildCandidate = (
       })
     );
     const manifest = yield* Schema.decodeUnknownEffect(CandidateManifest)({
-      sourceSha: env.sha,
-      producerRun: env.runId,
+      sourceSha: source.sha,
+      producerRun: source.runId,
       language,
       files,
     });
@@ -325,8 +355,15 @@ const buildMode = (language: Language) =>
     const batch = yield* readJson(ReleaseBatch, BATCH_PATH);
     const selected = batch.plan.releases.filter(release => release.language === language);
     yield* ensure(selected.length > 0, `This release plans no ${language} packages`);
-    yield* prepareCandidateSource((yield* Path.Path).resolve('.'), batch);
-    yield* buildCandidate(env, language, selected);
+    const path = yield* Path.Path;
+    yield* prepareCandidateSource(path.resolve('.'), batch);
+    yield* buildCandidate(
+      path.resolve('.'),
+      path.resolve('sdk-candidate', language),
+      env,
+      batch.plan,
+      language
+    );
   });
 
 const ReportEnvironment = Config.all({
@@ -338,15 +375,23 @@ const ReportEnvironment = Config.all({
   token: Config.schema(Schema.NonEmptyString, 'SDK_READ_TOKEN'),
 });
 
+/** GitHub can return 404 briefly after an upload returns its artifact ID. */
+export const readUploadedCandidate = (artifactId: number) =>
+  request('GET', `${REPOSITORY_PATH}/actions/artifacts/${artifactId}`, ActionArtifact).pipe(
+    Effect.retry({
+      while: error => error._tag === 'GitHubApiError' && error.status === 404,
+      schedule: Schedule.spaced('5 seconds'),
+      times: 6,
+    })
+  );
+
 /** Confirms the uploaded artifact is this run's candidate and records its identity. */
 const reportMode = (language: Language) =>
   Effect.gen(function* () {
     const env = yield* ReportEnvironment;
-    const artifact = yield* request(
-      'GET',
-      `${REPOSITORY_PATH}/actions/artifacts/${env.artifactId}`,
-      ActionArtifact
-    ).pipe(Effect.provide(GitHub.layer(env.token)));
+    const artifact = yield* readUploadedCandidate(env.artifactId).pipe(
+      Effect.provide(GitHub.layer(env.token))
+    );
     yield* reuseCandidate([artifact], candidateArtifactName(language), env.runId, env.sourceSha);
     yield* ensure(
       artifact.digest === (yield* normalizeArtifactDigest(env.artifactDigest)),
@@ -395,7 +440,7 @@ const approveMode = Effect.gen(function* () {
   // Written first, so the publish status still reaches the request issue if adoption fails. Only
   // a plan the release App committed may name that issue: the tag ruleset should stop anyone
   // else from pushing a release tag, and this keeps a forged one from steering the bot.
-  const trusted = yield* isReleaseAppCommit(env.sha, batch.inputBase, env.appSlug).pipe(
+  const trusted = yield* isReleaseAppCommit(env.sha, batch, env.appSlug).pipe(
     Effect.provide(GitHub.layer(env.token))
   );
   if (trusted) yield* appendFile(env.outputPath, `issue=${batch.issue}\n`);

@@ -1,4 +1,6 @@
 // Use direct imports from collections to avoid top-level await in lib/source.ts.
+import { resolveToolkitCount } from './toolkit-count';
+import { languages, pageNames, resolveStableReference, shouldRenderStableReference, snapshotDirectory } from './sdk-reference-snapshot';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -7,7 +9,6 @@ import {
   reference,
   examples,
   toolkits,
-  knowledgeBase,
 } from 'fumadocs-mdx:collections/server';
 import { loader, multiple } from 'fumadocs-core/source';
 import { lucideIconsPlugin } from 'fumadocs-core/source/lucide-icons';
@@ -56,12 +57,6 @@ const examplesSource = loader({
 const toolkitsSource = loader({
   baseUrl: '/toolkits',
   source: toolkits.toFumadocsSource(),
-  plugins: [lucideIconsPlugin()],
-});
-
-const knowledgeBaseSource = loader({
-  baseUrl: '/kb',
-  source: knowledgeBase.toFumadocsSource(),
   plugins: [lucideIconsPlugin()],
 });
 
@@ -197,15 +192,18 @@ function contentHash(value: string): string {
 // Sections intentionally kept out of search entirely (not just deprioritized).
 // Direct tool execution is the legacy pre-sessions flow — we don't want it
 // surfacing in results at all. Matches the prefix and anything beneath it.
-const SEARCH_EXCLUDED_PREFIXES = ['/docs/tools-direct'];
+const SEARCH_EXCLUDED_PREFIXES = [
+  '/docs/tools-direct',
+  '/docs/configuring-sessions',
+  '/docs/how-composio-works',
+];
 
 function isExcludedFromSearch(url: string): boolean {
   const path = url.replace(/\/$/, '');
   return SEARCH_EXCLUDED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
-function urlFromContentPath(path: string): { url: string; type: string } | undefined {
-  const rel = relative(join(process.cwd(), 'content'), path).replace(/\\/g, '/');
+function urlFromRelativeContentPath(rel: string): { url: string; type: string } | undefined {
   const withoutExt = rel.replace(/\.mdx?$/, '');
   const parts = withoutExt.split('/');
   const collection = parts.shift();
@@ -224,9 +222,6 @@ function urlFromContentPath(path: string): { url: string; type: string } | undef
   if (collection === 'toolkits') {
     if (parts[0] === 'faq') return undefined;
     return { url: `/toolkits/${parts.join('/')}`.replace(/\/index$/, ''), type: 'toolkits' };
-  }
-  if (collection === 'kb') {
-    return { url: `/kb/${parts.join('/')}`.replace(/\/index$/, ''), type: 'kb' };
   }
   if (collection === 'changelog') return undefined;
 
@@ -248,7 +243,6 @@ const typeLabels: Record<string, string> = {
   reference: 'Reference',
   'v3-reference': 'Legacy v3 Reference',
   toolkits: 'Toolkit',
-  kb: 'Knowledge Base',
   changelog: 'Changelog',
   'api-reference': 'API Reference',
 };
@@ -327,16 +321,15 @@ function pageRank(url: string, sourceType: KnowledgeSourceType): number {
     const path = url.replace(/\/$/, '');
     if (path === '/docs') return 2_400;
     if (path === '/docs/quickstart') return 2_300;
-    if (path === '/docs/how-composio-works') return 2_250;
+    if (path === '/docs/sessions') return 2_250;
     if (path === '/docs/authentication') return 2_220;
     if (path.startsWith('/docs/tools-direct/')) return 2_180;
-    if (path === '/docs/configuring-sessions') return 2_120;
+    if (path.startsWith('/docs/sessions/')) return 2_120;
     if (path.startsWith('/docs/auth-configuration/')) return 2_080;
     if (path === '/docs/triggers' || path.startsWith('/docs/setting-up-triggers/')) return 2_060;
     return 2_000;
   }
 
-  if (sourceType === 'kb') return 1_900;
   if (sourceType === 'oauth-guide') return 1_700;
   if (sourceType === 'toolkit') return 1_500;
   if (sourceType === 'example') return 1_300;
@@ -349,7 +342,6 @@ function pageRank(url: string, sourceType: KnowledgeSourceType): number {
 function knowledgeSourceType(type: string, legacy: boolean): KnowledgeSourceType {
   if (legacy || type === 'v3-reference') return 'legacy';
   if (type === 'docs') return 'docs';
-  if (type === 'kb') return 'kb';
   if (type === 'toolkits') return 'toolkit';
   if (type === 'examples') return 'example';
   if (type === 'reference' || type === 'api-reference') return 'reference';
@@ -369,7 +361,6 @@ export function recordsFromMarkdownPage(input: {
   toolNames?: string[];
   toolSlugs?: string[];
   legacy?: boolean;
-  topics?: string[];
   productAreas?: ProductAreaSlug[];
   toolkitSlugs?: string[];
   intents?: KnowledgeIntent[];
@@ -381,7 +372,6 @@ export function recordsFromMarkdownPage(input: {
     sourceType,
     canonicalUrl: input.url,
     productAreas: input.productAreas,
-    topics: input.topics,
     toolkitSlugs: input.toolkitSlugs,
     intents: input.intents,
     lastVerifiedAt: input.lastVerifiedAt,
@@ -534,24 +524,75 @@ function getToolkitSearchFields(slug: string): Pick<Parameters<typeof recordsFro
   };
 }
 
+interface SearchContentEntry {
+  relPath: string;
+  source: string;
+}
+
+function listSearchContentEntries(): SearchContentEntry[] {
+  const docsRoot = process.cwd();
+  const contentDir = join(docsRoot, 'content');
+  const reference = resolveStableReference(docsRoot);
+  const useProductionSnapshots = shouldRenderStableReference(reference);
+
+  const entries: SearchContentEntry[] = [];
+  const addFile = (file: string, relPath: string) => {
+    const route = urlFromRelativeContentPath(relPath);
+    if (route && !isExcludedFromSearch(route.url)) {
+      entries.push({ relPath, source: readFileSync(file, 'utf8') });
+    }
+  };
+  for (const file of listContentFiles(contentDir)) {
+    const relPath = relative(contentDir, file).replace(/\\/g, '/');
+    if (reference.kind === 'assembled' && relPath.startsWith('reference/')) continue;
+    if (
+      useProductionSnapshots &&
+      languages.some((language) => relPath.startsWith(`reference/sdk-reference/${language}/`))
+    ) {
+      continue;
+    }
+    addFile(file, relPath);
+  }
+
+  if (reference.kind === 'assembled') {
+    for (const file of listContentFiles(reference.dir)) {
+      const relPath = `reference/${relative(reference.dir, file).replace(/\\/g, '/')}`;
+      addFile(file, relPath);
+    }
+  } else if (useProductionSnapshots) {
+    for (const language of languages) {
+      const pages = join(snapshotDirectory(docsRoot, language), 'pages');
+      if (!existsSync(pages)) {
+        // The workspace copy was already skipped above, so a missing snapshot
+        // would silently drop the SDK reference from search. Fail instead.
+        throw new Error(`Missing stable SDK reference for search: ${pages}`);
+      }
+      for (const name of pageNames(pages)) {
+        if (!name.endsWith('.mdx')) continue;
+        entries.push({
+          relPath: `reference/sdk-reference/${language}/${name}`,
+          source: readFileSync(join(pages, name), 'utf8'),
+        });
+      }
+    }
+  }
+
+  return entries;
+}
+
 function getFilesystemRecords(): AlgoliaDocsRecord[] {
-  const contentDir = join(process.cwd(), 'content');
-  return listContentFiles(contentDir).flatMap((file) => {
-    const route = urlFromContentPath(file);
+  return listSearchContentEntries().flatMap(({ relPath, source: raw }) => {
+    const route = urlFromRelativeContentPath(relPath);
     if (!route) return [];
     if (isExcludedFromSearch(route.url)) return [];
 
-    const source = readFileSync(file, 'utf8');
+    const source = resolveToolkitCount(raw);
     const frontmatter = getFrontmatter(source);
     const title = getFrontmatterValue(frontmatter, 'title');
     if (!title) return [];
 
     const keywords = getFrontmatterList(frontmatter, 'keywords');
-    const topics = getFrontmatterList(frontmatter, 'topics');
     const explicitToolkitSlugs = getFrontmatterList(frontmatter, 'toolkitSlugs');
-    const taggedToolkitSlugs = route.type === 'kb' && topics.includes('toolkits')
-      ? keywords.filter((keyword) => toolkitBySlug.has(keyword))
-      : [];
     const routeToolkitSlug = route.type === 'toolkits'
       ? route.url.replace(/^\/toolkits\//, '').split('/')[0]
       : null;
@@ -573,7 +614,6 @@ function getFilesystemRecords(): AlgoliaDocsRecord[] {
       markdown: source,
       breadcrumbs: breadcrumbsForUrl(route.url, route.type),
       legacy,
-      topics,
       productAreas: getFrontmatterList(frontmatter, 'productAreas').filter(
         (area): area is ProductAreaSlug => [
           'authentication-and-connected-accounts',
@@ -585,7 +625,6 @@ function getFilesystemRecords(): AlgoliaDocsRecord[] {
       ),
       toolkitSlugs: [
         ...explicitToolkitSlugs,
-        ...taggedToolkitSlugs,
         ...(routeToolkitSlug ? [routeToolkitSlug] : []),
       ],
       intents: getFrontmatterList(frontmatter, 'intents') as KnowledgeIntent[],
@@ -707,7 +746,6 @@ export async function getDocsSearchIndexes(): Promise<SearchIndex[]> {
     ...docsSource.getPages(),
     ...examplesSource.getPages(),
     ...toolkitsSource.getPages(),
-    ...knowledgeBaseSource.getPages(),
     ...fullReferenceSource.getPages(),
   ].filter((page) =>
     !isExcludedFromSearch(page.url) && !isHiddenApiTagUrl(page.url)
@@ -746,7 +784,14 @@ export async function getDocsSearchIndexes(): Promise<SearchIndex[]> {
     keywords: record.keywords,
   } satisfies SearchIndex));
 
-  return [...mdxIndexes, ...dynamicToolkitIndexes, ...getChangelogIndexes(), ...oauthIndexes];
+  // Migrated auth guides share the toolkit page, so keep one local search hit.
+  const oauthUrls = new Set(oauthIndexes.map(index => index.url));
+  return [
+    ...mdxIndexes,
+    ...dynamicToolkitIndexes.filter(index => !oauthUrls.has(index.url)),
+    ...getChangelogIndexes(),
+    ...oauthIndexes,
+  ];
 }
 
 async function getOpenApiRecords(): Promise<AlgoliaDocsRecord[]> {

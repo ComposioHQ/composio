@@ -17,7 +17,7 @@
 import process from 'node:process';
 import path from 'node:path';
 import os from 'node:os';
-import { Config, ConfigProvider, Effect, Logger, Layer, References, Ref } from 'effect';
+import { Formatter, Config, ConfigProvider, Effect, Logger, Layer, References, Ref } from 'effect';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import * as BunRuntime from '@effect/platform-bun/BunRuntime';
 import { FileSystem } from 'effect/FileSystem';
@@ -89,6 +89,12 @@ interface VhsConfig {
 interface Recording {
   name: string;
   command: string;
+  /** Lines typed into the recorded shell with typing and output hidden; set the stage up here. */
+  setup?: string[];
+  /** VHS `Set` overrides for this recording (typing speed, framerate, …), applied after the shared tape. */
+  settings?: Readonly<Record<string, string | number>>;
+  /** Waits this long after each command line, so a fast typing speed cannot type into its output. */
+  pauseBetweenCommands?: string;
   description?: string;
   sleepAfterEnter?: string;
   height?: 'dynamic' | number;
@@ -144,12 +150,27 @@ function generateRecordingTape(opts: {
   sharedTapePath: string;
   outputPaths: string[];
   command: string;
+  setup?: string[];
+  settings?: Readonly<Record<string, string | number>>;
+  pauseBetweenCommands?: string;
   description?: string;
   sleepAfterEnter: string;
   height: number;
 }): string {
-  const lines = [`Set Height ${opts.height}`, `Source ${vhsQuote(opts.sharedTapePath)}`];
+  const lines = [
+    `Set Height ${opts.height}`,
+    `Source ${vhsQuote(opts.sharedTapePath)}`,
+    // Overrides follow the shared tape: a `Set` emitted before it loses to the shared value.
+    ...Object.entries(opts.settings ?? {}).map(([key, value]) => `Set ${key} ${value}`),
+  ];
   lines.push(...opts.outputPaths.map(p => `Output ${vhsQuote(p)}`), '');
+
+  // Setup runs before anything is shown, so a recording reads as the commands a user types.
+  if (opts.setup?.length) {
+    lines.push('Hide');
+    for (const line of opts.setup) lines.push(`Type ${vhsQuote(line)}`, 'Enter');
+    lines.push('Sleep 1s', 'Show');
+  }
 
   if (opts.description) {
     lines.push('Hide');
@@ -167,6 +188,7 @@ function generateRecordingTape(opts: {
     lines.push(`Type ${vhsQuote(commandLines[i]!)}`);
     if (i < commandLines.length - 1) {
       lines.push('Enter');
+      if (opts.pauseBetweenCommands) lines.push(`Sleep ${opts.pauseBetweenCommands}`);
     }
   }
   lines.push('Sleep 300ms', 'Enter', `Sleep ${opts.sleepAfterEnter}`);
@@ -230,7 +252,7 @@ function runVhs(tapePath: string, cliRoot: string, label: string) {
         throw new Error(`vhs exited with code ${r.exitCode}\n${r.stderr.toString()}`);
       }
     },
-    catch: err => new Error(`Failed to record ${label}: ${err}`),
+    catch: err => new Error(`Failed to record ${label}: ${Formatter.format(err)}`),
   });
 }
 
@@ -276,6 +298,9 @@ function recordCommand(opts: {
         sharedTapePath: rel(sharedTapePath),
         outputPaths: [rel(probeSvgPath)],
         command: recording.command,
+        setup: recording.setup,
+        settings: recording.settings,
+        pauseBetweenCommands: recording.pauseBetweenCommands,
         description: recording.description,
         sleepAfterEnter,
         height: maxHeight,
@@ -303,6 +328,9 @@ function recordCommand(opts: {
         rel(path.join(asciiDir, group, `${recording.name}.ascii`)),
       ],
       command: recording.command,
+      setup: recording.setup,
+      settings: recording.settings,
+      pauseBetweenCommands: recording.pauseBetweenCommands,
       description: recording.description,
       sleepAfterEnter,
       height,

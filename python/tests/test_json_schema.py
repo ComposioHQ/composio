@@ -8,7 +8,6 @@ import typing as t
 from unittest.mock import patch
 
 import pytest
-
 from composio.exceptions import JSONSchemaRefResolutionError
 from composio.utils import json_schema
 from composio.utils.json_schema import (
@@ -16,6 +15,37 @@ from composio.utils.json_schema import (
     UNRESOLVED_REF_DESCRIPTION,
     dereference_json_schema,
 )
+
+from tests.fixtures.json_schema_conversion_corpus import load_reference_cases
+
+
+@pytest.mark.parametrize("case", load_reference_cases(), ids=lambda case: case.id)
+def test_shared_reference_contract(case):
+    if case.error:
+        with pytest.raises(JSONSchemaRefResolutionError):
+            dereference_json_schema(case.schema_, on_unresolved=case.strategy)
+    else:
+        assert (
+            dereference_json_schema(case.schema_, on_unresolved=case.strategy)
+            == case.expected
+        )
+
+
+def _doubling_schema() -> t.Dict[str, t.Any]:
+    """Each definition references the next one twice: inlining copies x40 2**40 times
+    while the chain stays 40 refs deep, under both depth caps."""
+    defs: t.Dict[str, t.Any] = {
+        f"x{i}": {
+            "type": "object",
+            "properties": {
+                "a": {"$ref": f"#/$defs/x{i + 1}"},
+                "b": {"$ref": f"#/$defs/x{i + 1}"},
+            },
+        }
+        for i in range(40)
+    }
+    defs["x40"] = {"type": "string"}
+    return {"$defs": defs, "$ref": "#/$defs/x0"}
 
 
 def _contains_ref(value: t.Any) -> bool:
@@ -71,6 +101,7 @@ class TestDereferenceJsonSchema:
         """Refs are resolved in keywords the file walkers never special-cased."""
         out = dereference_json_schema(
             {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
                 "type": "object",
                 "properties": {
                     "a": {"type": "array", "items": {"$ref": "#/$defs/Leaf"}},
@@ -194,6 +225,10 @@ class TestDereferenceJsonSchema:
                     "$defs": defs,
                 }
             )
+
+    def test_throws_when_expansion_exceeds_node_cap(self):
+        with pytest.raises(JSONSchemaRefResolutionError, match="node cap"):
+            dereference_json_schema(_doubling_schema())
 
     def test_throws_on_pathologically_deep_nesting(self):
         leaf: t.Dict[str, t.Any] = {"type": "string"}
@@ -355,6 +390,10 @@ class TestSentinelMode:
         with pytest.raises(JSONSchemaRefResolutionError):
             dereference_json_schema(leaf, on_unresolved="sentinel")
 
+    def test_still_throws_on_node_cap(self):
+        with pytest.raises(JSONSchemaRefResolutionError, match="node cap"):
+            dereference_json_schema(_doubling_schema(), on_unresolved="sentinel")
+
     def test_explicit_throw_matches_default(self):
         with pytest.raises(JSONSchemaRefResolutionError):
             dereference_json_schema(
@@ -424,3 +463,52 @@ class TestSentinelMode:
 def test_max_ref_chain_depth_is_exposed():
     """Guard against accidental removal of the safety cap constant."""
     assert MAX_REF_CHAIN_DEPTH == 100
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "#/%FF",
+        "#/x~",
+        "#/x~2y",
+        "#/values/1000000000000000000000000000000000",
+        "#/values/2",
+        "#/scalar/x",
+    ],
+)
+def test_malformed_and_out_of_range_pointers_fail_without_coercion(reference):
+    schema = {"$ref": reference, "values": [True], "scalar": 3}
+    with pytest.raises(JSONSchemaRefResolutionError):
+        dereference_json_schema(schema)
+
+
+def test_recursive_schema_lists_terminate_with_a_cycle_sentinel():
+    branches = []
+    branches.append(branches)
+    assert dereference_json_schema({"allOf": branches}) == {"allOf": [PERMISSIVE]}
+
+
+def test_non_schema_pointer_target_is_preserved_by_standalone_dereference():
+    assert (
+        dereference_json_schema({"$ref": "#/literal", "literal": 4, "minimum": 1}) == 4
+    )
+
+
+def test_pointer_missing_from_its_resource_does_not_resolve_against_the_root():
+    schema = {
+        "$defs": {"Root": {"type": "string"}},
+        "type": "object",
+        "properties": {
+            "inner": {"$id": "https://example.test/inner", "$ref": "#/$defs/Root"}
+        },
+    }
+    with pytest.raises(JSONSchemaRefResolutionError):
+        dereference_json_schema(schema)
+    replaced: t.List[t.Tuple[str, str]] = []
+    out = dereference_json_schema(
+        schema,
+        on_unresolved="sentinel",
+        on_replace=lambda ref, reason: replaced.append((ref, reason)),
+    )
+    assert replaced == [("#/$defs/Root", "missing-target")]
+    assert {"type": "string"} not in out["properties"]["inner"].get("allOf", [])

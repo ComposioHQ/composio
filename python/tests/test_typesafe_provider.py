@@ -60,12 +60,16 @@ from pydantic import ValidationError as PydanticValidationError  # noqa: E402
 from composio.client.types import Tool  # noqa: E402
 from composio.core.models.base import allow_tracking  # noqa: E402
 from composio.core.models.tools import Tools  # noqa: E402
+from composio.exceptions import JSONSchemaRefResolutionError  # noqa: E402
 from tests.conftest import mock_http_client  # noqa: E402
+from tests.fixtures.json_schema_conversion_corpus import (  # noqa: E402
+    load_provider_cases,
+    load_rejection_cases,
+)
 
 # One corpus for both SDKs, so both ask Jev the same questions for the same tool.
 CORPUS_PATH = (
-    Path(__file__).parents[2]
-    / "ts/packages/providers/typesafe/test/fixtures/question-corpus.json"
+    Path(__file__).parents[2] / "test/fixtures/json-schema/question-cases.json"
 )
 CORPUS: t.Dict[str, t.Any] = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))
 
@@ -284,6 +288,104 @@ LIST_SYMBOLS = corpus_tool("no_input_parameters")
 
 
 class TestQuestionCorpus:
+    @pytest.mark.parametrize("case", load_provider_cases(), ids=lambda case: case.id)
+    def test_canonical_question_projection_preserves_property_inventory(
+        self, case
+    ) -> None:
+        source = json.loads(json.dumps(case.schema_))
+        tool = make_tool("PROJECTION", inputParameters=source)
+        provider = TypesafeProvider()
+        if "python/typesafe" in case.unsupported_providers:
+            with pytest.raises(
+                (TypesafeInvalidOptionsError, JSONSchemaRefResolutionError),
+                match="(?i)unsupported|cycle|cyclic|reference",
+            ):
+                provider.wrap_tool(tool)
+            return
+        compiled = provider.wrap_tool(tool)
+        names = sorted(source.get("properties", {}))
+        assert (
+            sorted(
+                [argument["name"] for argument in compiled["arguments"]]
+                + compiled["openEnded"]
+            )
+            == names
+        )
+        assert compiled["required"] == [
+            name for name in names if name in source.get("required", [])
+        ]
+        assert source == case.schema_
+
+    @pytest.mark.parametrize("case", load_rejection_cases(), ids=lambda case: case.id)
+    def test_rejects_canonical_unsupported_schemas_before_questions(self, case) -> None:
+        tool = make_tool("UNSUPPORTED", inputParameters=case.schema_)
+        with pytest.raises((ValueError, TypeError)):
+            TypesafeProvider().wrap_tool(tool)
+
+    def test_reference_projection_matches_the_shared_boolean_question_contract(
+        self,
+    ) -> None:
+        entry = next(
+            item for item in CORPUS["tools"] if item["name"] == "boolean_with_default"
+        )
+        raw = json.loads(json.dumps(entry["tool"]))
+        source = raw["inputParameters"]
+        source["$defs"] = {
+            f"Parameter{index}": prop
+            for index, prop in enumerate(source["properties"].values())
+        }
+        source["properties"] = {
+            name: {"$ref": f"#/$defs/Parameter{index}"}
+            for index, name in enumerate(source["properties"])
+        }
+        before = json.loads(json.dumps(raw))
+        assert TypesafeProvider().wrap_tool(to_tool(raw)) == entry["expected"]
+        assert raw == before
+
+    def test_rejects_productive_recursive_shapes_that_cannot_be_finite_questions(
+        self,
+    ) -> None:
+        schema = {
+            "type": "object",
+            "properties": {"node": {"$ref": "#/$defs/Node"}},
+            "$defs": {
+                "Node": {
+                    "type": "object",
+                    "properties": {"next": {"$ref": "#/$defs/Node"}},
+                }
+            },
+        }
+        with pytest.raises(JSONSchemaRefResolutionError, match="(?i)recursive|cycle"):
+            TypesafeProvider().wrap_tool(make_tool("RECURSIVE", inputParameters=schema))
+
+    @pytest.mark.parametrize(
+        "keyword",
+        ["not", "if", "dependencies", "dependentRequired", "dependentSchemas"],
+    )
+    def test_rejects_root_assertions_that_cannot_be_projected_into_independent_questions(
+        self, keyword: str
+    ) -> None:
+        schemas = {
+            "not": {"required": ["hidden"]},
+            "if": {"required": ["hidden"]},
+            "dependencies": {"enabled": ["hidden"]},
+            "dependentRequired": {"enabled": ["hidden"]},
+            "dependentSchemas": {"enabled": {"required": ["hidden"]}},
+        }
+        schema = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {"enabled": {"type": "boolean"}},
+            keyword: schemas[keyword],
+        }
+        with pytest.raises(
+            TypesafeInvalidOptionsError,
+            match=f'unsupported root schema keyword "{keyword}"',
+        ):
+            TypesafeProvider().wrap_tool(
+                make_tool("ROOT_ASSERTION", inputParameters=schema)
+            )
+
     @pytest.mark.parametrize("keyword", ["allOf", "anyOf", "oneOf"])
     def test_rejects_root_composition_with_required_arguments(
         self, keyword: str
@@ -1313,6 +1415,57 @@ class TestExecute:
         self.execute_tool = Mock(return_value=RESPONSE)
         self.provider.set_execute_tool_fn(self.execute_tool)
 
+    def test_async_decision_uses_bound_client_and_preserves_execution_guards(self):
+        from composio import AsyncComposio
+        from composio.core.models._async_tools import AsyncTools
+
+        async def run():
+            with patch.object(AsyncTools, "execute", return_value=RESPONSE) as execute:
+                async with AsyncComposio(
+                    provider=self.provider, api_key="test-key", allow_tracking=False
+                ) as composio:
+                    provider = composio.provider
+                    assert isinstance(provider, TypesafeProvider)
+                    with pytest.raises(TypesafeConfirmationRequiredError):
+                        await provider.aexecute("alice", DESTRUCTIVE)
+                    with pytest.raises(TypesafeIncompleteDecisionError):
+                        await provider.aexecute("alice", PARTIAL)
+                    with pytest.raises(TypesafeAbstainedDecisionError):
+                        await provider.aexecute("alice", ABSTAIN)
+                    execute.assert_not_awaited()
+
+                    assert (
+                        await provider.aexecute("alice", DESTRUCTIVE, confirm=True)
+                        is RESPONSE
+                    )
+                    execute.assert_awaited_once_with(
+                        slug="REPOS_DELETE",
+                        arguments={"priority": "low"},
+                        modifiers=None,
+                        user_id="alice",
+                        dangerously_skip_version_check=True,
+                    )
+                    session = Mock()
+                    session.execute = AsyncMock(
+                        return_value=Mock(
+                            data={"ok": True},
+                            error=None,
+                            result_type="completed",
+                            log_id="log_1",
+                        )
+                    )
+                    result = await provider.aexecute(
+                        session=session, decision=PARTIAL, arguments={"body": "new"}
+                    )
+                    session.execute.assert_awaited_once_with(
+                        tool_slug="ISSUES_CREATE",
+                        arguments={"priority": "low", "body": "new"},
+                    )
+                    assert result["data"] == {"ok": True} and result["successful"]
+                    self.execute_tool.assert_not_called()
+
+        asyncio.run(run())
+
     def test_executes_a_deserialized_call(self) -> None:
         stored = json.loads(json.dumps(CALL))
         assert self.provider.execute("user_1", stored) is RESPONSE
@@ -1351,7 +1504,7 @@ class TestExecute:
     def test_executes_through_a_session_which_takes_no_modifiers(self) -> None:
         session = Mock()
         session.execute.return_value = Mock(
-            data={"ok": True}, error=None, result_type="completed"
+            data={"ok": True}, error=None, result_type="completed", log_id="log_123"
         )
         result = self.provider.execute(
             session=session, decision=PARTIAL, arguments={"body": "text"}
@@ -1359,7 +1512,13 @@ class TestExecute:
         session.execute.assert_called_once_with(
             tool_slug="ISSUES_CREATE", arguments={"priority": "low", "body": "text"}
         )
-        assert result == {"data": {"ok": True}, "error": None, "successful": True}
+        assert result == {
+            "data": {"ok": True},
+            "error": None,
+            "successful": True,
+            "log_id": "log_123",
+            "result_type": "completed",
+        }
         self.execute_tool.assert_not_called()
         with pytest.raises(ValueError, match="modifiers"):
             self.provider.execute(  # type: ignore[call-overload]

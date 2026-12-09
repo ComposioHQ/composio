@@ -2,9 +2,13 @@ import { builtinModules } from 'node:module';
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import process from 'node:process';
-import { Effect } from 'effect';
+import { Console, Effect, Stream } from 'effect';
+import { ChildProcess as Command } from 'effect/process';
 import { RUN_COMPANION_MODULE_BASENAMES } from '../src/services/run-companion-modules';
 import { buildCliReleaseVersionDefineArgs } from '../src/utils/cli-release-version';
+
+import { BinaryBuildError } from './build-error';
+import { compiledBinaryFileName, type ReleaseTarget } from './_release-artifacts';
 
 export { teardown } from './_teardown';
 
@@ -258,7 +262,7 @@ const EXECUTABLE_EXCLUDED_MODULE_PATTERNS: ReadonlyArray<{
   readonly reason: string;
 }> = [
   { pattern: /\/node_modules\/typescript\//, reason: 'the TypeScript compiler' },
-  { pattern: /(?:^|\/)src\/generation\/(?!errors\.ts$)/, reason: 'the generation pipeline' },
+  { pattern: /\/node_modules\/openapi-typescript\//, reason: 'openapi-typescript (tests only)' },
   {
     pattern: /(?:^|\/)src\/commands\/run-source-transforms\.ts$/,
     reason: 'the run source rewrites',
@@ -355,3 +359,86 @@ export const buildCompanionModules = (outputDir: string) =>
     yield* Effect.tryPromise(() => assertBundledRuntimeFiles(outputDir));
     yield* Effect.tryPromise(() => assertExecutableExcludesCompanionModules());
   });
+
+/**
+ * The `bun build` arguments of every CLI executable: the host build, the
+ * release cross-compiles and the e2e Docker images. Build the executable only
+ * through `compileExecutable` (or `bun scripts/build-binary.ts`), so a flag
+ * added here reaches every build that tests or ships the CLI.
+ */
+export const executableBuildArgs = (
+  outfile: string,
+  bunTarget?: ReleaseTarget['bunTarget'],
+  entrypoint = './src/bin.ts'
+): ReadonlyArray<string> => [
+  'build',
+  entrypoint,
+  // Statically inline any environment variable that matches `DEBUG_OVERRIDE_*`.
+  '--env',
+  'DEBUG_OVERRIDE_*',
+  ...posthogBakeArgs(),
+  ...buildCliReleaseVersionDefineArgs(process.env.RELEASE_TAG),
+  '--compile',
+  '--production',
+  // Bun 1.4.5 supports ESM bytecode for compiled binaries. Limit eager
+  // bytecode to module scope to keep the download cost of faster startup low.
+  '--bytecode',
+  '--format=esm',
+  '--bytecode-depth=0',
+  // Code behind a dynamic import (the generation pipeline) becomes its own chunk
+  // inside the executable, parsed only when a command imports it.
+  '--splitting',
+  ...(bunTarget === undefined ? [] : ['--target', bunTarget]),
+  '--outfile',
+  outfile,
+];
+
+/**
+ * Compile the CLI executable to `outfile`, for `bunTarget` or the host. Returns `outfile`.
+ * `entrypoint` replaces `src/bin.ts` only to measure what the same build of
+ * another program weighs (`scripts/size-report.ts`).
+ */
+export const compileExecutable = (
+  outfile: string,
+  bunTarget?: ReleaseTarget['bunTarget'],
+  entrypoint?: string
+) =>
+  Effect.gen(function* () {
+    const args = executableBuildArgs(outfile, bunTarget, entrypoint);
+    yield* Effect.logDebug(`Running bun ${args.join(' ')}`);
+
+    const child = yield* Command.make('bun', args);
+    const { exitCode } = yield* Effect.all(
+      {
+        exitCode: child.exitCode,
+        output: Stream.merge(
+          Stream.decodeText(child.stdout, { encoding: 'utf-8' }),
+          Stream.decodeText(child.stderr, { encoding: 'utf-8' }),
+          { haltStrategy: 'left' }
+        ).pipe(
+          // Build output is progress, not data: keep stdout for what the caller prints.
+          Stream.tap(chunk => Console.error(chunk)),
+          Stream.runDrain
+        ),
+      },
+      { concurrency: 'unbounded' }
+    );
+
+    if (exitCode !== 0) {
+      const target = bunTarget ?? 'the host';
+      // `teardown` exits with this code.
+      process.exitCode = exitCode;
+      return yield* new BinaryBuildError({
+        message: `Failed to build binary for ${target}`,
+        target: bunTarget,
+        exitCode,
+      });
+    }
+    return outfile;
+  });
+
+/**
+ * Cross-compile the CLI for one release target. Returns the path of the compiled binary.
+ */
+export const compileBinary = ({ bunTarget, artifact }: ReleaseTarget) =>
+  compileExecutable(`./dist/binaries/${compiledBinaryFileName(artifact)}`, bunTarget);

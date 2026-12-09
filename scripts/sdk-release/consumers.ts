@@ -9,8 +9,10 @@ import {
   verifyCandidateFiles,
 } from './artifacts';
 import { prepareCandidateSource, tarballName } from './candidates';
+import { CHANNELS } from './channel';
 import { NPM_REGISTRY, REGISTRY_VERSION, type Language } from './lanes';
-import { discoverPythonPackages } from './python-metadata';
+import type { SdkReleasePlan } from './plan';
+import { discoverPythonPackages, publishedPythonPackages } from './python-metadata';
 import {
   ensure,
   fail,
@@ -28,10 +30,11 @@ import {
 } from '../../ts/scripts/check-provider-compatibility';
 
 const PYPI_INDEX = 'https://pypi.org/simple';
+const SESSION_CONSUMER = 'scripts/sdk-release/fixtures/python/session_consumer.py';
 const Versioned = Schema.Struct({ version: Schema.String });
 const MiseTools = Schema.Struct({ tools: Schema.Struct({ python: Schema.String }) });
 
-type Release = ReleaseBatch['plan']['releases'][number];
+type Release = SdkReleasePlan['releases'][number];
 
 /** Third-party packages come from the registry; SDK packages come from the candidate directory. */
 export const npmInstallArgs = (
@@ -140,14 +143,14 @@ export const checkStrictConsumer = (
 /** Installs the candidate npm packages fresh and type-checks a strict consumer. */
 const verifyNpmConsumer = (
   cwd: string,
-  batch: ReleaseBatch,
+  plan: SdkReleasePlan,
   directory: string,
   candidates: string
 ) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const command = inDirectory(directory);
-    const npm = batch.plan.releases.filter(release => release.language === 'typescript');
+    const npm = plan.releases.filter(release => release.language === 'typescript');
     const { packages } = yield* fromPromise(() => getPackages(cwd));
     const peers = yield* externalPeers(npm, packages);
     const typescript = yield* installedVersion(
@@ -208,10 +211,13 @@ const pythonVersion = (cwd: string) =>
 const candidateWheels = (candidates: string) =>
   Effect.flatMap(FileSystem.FileSystem, fs => fs.readDirectory(candidates));
 
-/** Each Python package gets its own environment: providers have incompatible dependency trains. */
+/**
+ * Each Python package the channel publishes gets its own environment: providers have
+ * incompatible dependency trains.
+ */
 const verifyPythonConsumer = (
   cwd: string,
-  batch: ReleaseBatch,
+  plan: SdkReleasePlan,
   directory: string,
   candidates: string
 ) =>
@@ -219,9 +225,9 @@ const verifyPythonConsumer = (
     const path = yield* Path.Path;
     const command = inDirectory(directory);
     const version = REGISTRY_VERSION.python(
-      batch.plan.releases.find(release => release.language === 'python')?.newVersion ?? ''
+      plan.releases.find(release => release.language === 'python')?.newVersion ?? ''
     );
-    const packages = yield* discoverPythonPackages(cwd);
+    const packages = yield* publishedPythonPackages(cwd, CHANNELS[plan.choices.channel].python);
     const python = yield* pythonVersion(cwd);
     const wheels = yield* candidateWheels(candidates);
     const requirement = (name: string) =>
@@ -245,6 +251,10 @@ const verifyPythonConsumer = (
       yield* command('uv', ['pip', 'check', '--python', executable]);
       yield* writeFile(path.join(environment, 'verify.py'), pythonVerifier(names, version));
       yield* command(executable, [path.join(environment, 'verify.py')]);
+      if (pkg.name === 'composio-openai') {
+        const consumer = path.join(cwd, SESSION_CONSUMER);
+        yield* command(executable, ['-I', consumer, 'async']);
+      }
     }
   });
 
@@ -283,6 +293,28 @@ export const verifyPublishedProviders = (
       const executable = path.join(environment, 'bin/python');
       yield* Effect.gen(function* () {
         yield* command('uv', ['venv', '--python', python, environment]);
+        const checkUpgrade = provider.name === 'composio-openai';
+        const consumer = path.join(cwd, SESSION_CONSUMER);
+        let providerRequirement = provider.name;
+        if (checkUpgrade) {
+          yield* command('uv', [
+            'pip',
+            'install',
+            '--python',
+            executable,
+            '--index-url',
+            PYPI_INDEX,
+            'composio',
+            provider.name,
+          ]);
+          yield* command(executable, ['-I', consumer, 'sync']);
+          const providerVersion = yield* command(executable, [
+            '-I',
+            '-c',
+            'from importlib.metadata import version; print(version("composio-openai"))',
+          ]);
+          providerRequirement = `${provider.name}==${providerVersion.trim()}`;
+        }
         yield* command('uv', [
           'pip',
           'install',
@@ -291,8 +323,13 @@ export const verifyPublishedProviders = (
           '--index-url',
           PYPI_INDEX,
           core,
-          provider.name,
+          providerRequirement,
         ]);
+        if (checkUpgrade) {
+          yield* command('uv', ['pip', 'check', '--python', executable]);
+          yield* command(executable, ['-I', consumer, 'sync']);
+          yield* command(executable, ['-I', consumer, 'async']);
+        }
         yield* writeFile(path.join(environment, 'verify.py'), providerImport(provider.name));
         yield* command(executable, [path.join(environment, 'verify.py')]);
       }).pipe(
@@ -313,16 +350,23 @@ const CONSUMERS: Record<Language, typeof verifyNpmConsumer | typeof verifyPython
   python: verifyPythonConsumer,
 };
 
+export const readVerifiedCandidate = (candidates: string) =>
+  Effect.gen(function* () {
+    const manifest = yield* readJson(CandidateManifest, `${candidates}/${CANDIDATE_MANIFEST}`);
+    const files = yield* readCandidateFiles(candidates);
+    yield* verifyCandidateFiles(files, manifest.files);
+    return { manifest, files };
+  });
+
 /** Checks a downloaded candidate against its manifest, then installs and imports it like a user. */
-export const verifyCandidateConsumers = (cwd: string, batch: ReleaseBatch, candidates: string) =>
+export const verifyCandidateConsumers = (cwd: string, plan: SdkReleasePlan, candidates: string) =>
   Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const manifest = yield* readJson(CandidateManifest, `${candidates}/${CANDIDATE_MANIFEST}`);
-      yield* verifyCandidateFiles(yield* readCandidateFiles(candidates), manifest.files);
+      const { manifest } = yield* readVerifiedCandidate(candidates);
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'sdk-candidate-consumer-' });
-      yield* CONSUMERS[manifest.language](cwd, batch, directory, candidates);
-      const python = batch.plan.releases.find(release => release.language === 'python');
+      yield* CONSUMERS[manifest.language](cwd, plan, directory, candidates);
+      const python = plan.releases.find(release => release.language === 'python');
       if (manifest.language === 'python' && python)
         yield* verifyPublishedProviders(
           cwd,
@@ -341,7 +385,7 @@ const main = Effect.gen(function* () {
   );
   const batch = yield* readJson(ReleaseBatch, BATCH_PATH);
   yield* prepareCandidateSource(path.resolve('.'), batch);
-  yield* verifyCandidateConsumers(path.resolve('.'), batch, path.resolve(candidates));
+  yield* verifyCandidateConsumers(path.resolve('.'), batch.plan, path.resolve(candidates));
 });
 
 if (import.meta.main) runMain(main);

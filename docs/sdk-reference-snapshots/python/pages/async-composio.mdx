@@ -1,0 +1,37 @@
+---
+title: "AsyncComposio"
+description: "Asynchronous Composio SDK. Use one client per application event loop.  Enter an async context or call `await client.aclose()` on shutdown. Closing ..."
+---
+
+> SDK version `0.36.0`. Install with `pip install composio==0.36.0`.
+
+## Properties
+
+| Name | Type |
+|------|------|
+| [`tools`](/reference/sdk-reference/python/async-tools) | `AsyncTools` |
+| [`toolkits`](/reference/sdk-reference/python/async-toolkits) | `AsyncToolkits` |
+| [`triggers`](/reference/sdk-reference/python/async-triggers) | `AsyncTriggers` |
+| [`auth_configs`](/reference/sdk-reference/python/async-auth-configs) | `AsyncAuthConfigs` |
+| [`connected_accounts`](/reference/sdk-reference/python/async-connected-accounts) | `AsyncConnectedAccounts` |
+| [`mcp`](/reference/sdk-reference/python/async-mcp) | `AsyncMCP` |
+| [`webhooks`](/reference/sdk-reference/python/async-webhooks) | `AsyncWebhooks` |
+| [`logs`](/reference/sdk-reference/python/async-logs) | `AsyncLogs` |
+| [`keyring`](/reference/sdk-reference/python/async-keyring) | `AsyncKeyring` |
+| [`experimental`](/reference/sdk-reference/python/async-experimental-api) | `AsyncExperimentalAPI` |
+| [`custom_toolkits`](/reference/sdk-reference/python/async-custom-toolkits) | `AsyncCustomToolkits` |
+| [`sessions`](/reference/sdk-reference/python/async-tool-router) | `AsyncToolRouter` |
+
+## Methods
+
+### aclose()
+
+Stop realtime subscriptions and close the shared HTTP connection pool.
+
+```python signature
+async def aclose() -> None
+```
+
+---
+
+[View source](https://github.com/composiohq/composio/blob/1d79afd1daeb786067976ef946ad33327e9e3d7b/python/composio/async_sdk.py#L50)

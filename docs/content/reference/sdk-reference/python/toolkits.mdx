@@ -3,14 +3,16 @@ title: "Toolkits"
 description: "Toolkits are a collectiono of tools that can be used to perform various tasks. They're conceptualized as a set of tools. Ex: Github toolkit can per..."
 ---
 
+Examples prefer `AsyncComposio`. Sync remains supported and is not deprecated today. See the [Python async migration guide](/docs/migration-guide/python-async). Pass your open client or session to partial example functions. Signatures on this page describe this specific class.
+
 ## Methods
 
 ### list()
 
 List all toolkits.
 
-```python
-def list(category: str | None = ..., cursor: str | None = ..., limit: float | None = ..., sort_by: Literal['usage', 'alphabetically' | None] = ..., managed_by: Literal['composio', 'all', 'project' | None] = ...) -> toolkit_list_response.ToolkitListResponse
+```python signature
+def list(*, category: str | None = ..., cursor: str | None = ..., limit: float | None = ..., sort_by: Literal['usage', 'alphabetically'] | None = ..., managed_by: Literal['composio', 'all', 'project'] | None = ...) -> toolkit_list_response.ToolkitListResponse
 ```
 
 **Parameters**
@@ -20,8 +22,8 @@ def list(category: str | None = ..., cursor: str | None = ..., limit: float | No
 | `category?` | `str \| None` |
 | `cursor?` | `str \| None` |
 | `limit?` | `float \| None` |
-| `sort_by?` | `Literal['usage', 'alphabetically' \| None]` |
-| `managed_by?` | `Literal['composio', 'all', 'project' \| None]` |
+| `sort_by?` | `Literal['usage', 'alphabetically'] \| None` |
+| `managed_by?` | `Literal['composio', 'all', 'project'] \| None` |
 
 **Returns**
 
@@ -31,8 +33,8 @@ def list(category: str | None = ..., cursor: str | None = ..., limit: float | No
 
 ### get()
 
-```python
-def get(slug: str | None = ..., query: toolkit_list_params.ToolkitListParams | None = ...) -> Union[toolkit_retrieve_response.ToolkitRetrieveResponse, ...
+```python signature
+def get(slug: str | None = ..., *, query: toolkit_list_params.ToolkitListParams | None = ...) -> Union[toolkit_retrieve_response.ToolkitRetrieveResponse, ...
 ```
 
 **Parameters**
@@ -52,20 +54,20 @@ def get(slug: str | None = ..., query: toolkit_list_params.ToolkitListParams | N
 
 Fetch several toolkits by slug in one request.
 
-```python
-def get_many(slugs: Sequence[str], category: str | None = ..., managed_by: Literal['composio', 'all', 'project' | None] = ..., sort_by: Literal['usage', 'alphabetically' | None] = ..., limit: float | None = ..., cursor: str | None = ...) -> List[Any]
+```python signature
+def get_many(slugs: Sequence[str], *, category: str | None = ..., managed_by: Literal['composio', 'all', 'project'] | None = ..., sort_by: Literal['usage', 'alphabetically'] | None = ..., limit: float | None = ..., cursor: str | None = ...) -> List[Any]
 ```
 
 **Parameters**
 
-| Name | Type |
-|------|------|
-| `slugs` | `Sequence[str]` |
-| `category?` | `str \| None` |
-| `managed_by?` | `Literal['composio', 'all', 'project' \| None]` |
-| `sort_by?` | `Literal['usage', 'alphabetically' \| None]` |
-| `limit?` | `float \| None` |
-| `cursor?` | `str \| None` |
+| Name | Type | Description |
+|------|------|-------------|
+| `slugs` | `Sequence[str]` | The toolkit slugs to fetch. |
+| `category?` | `str \| None` | Only return toolkits in this category. |
+| `managed_by?` | `Literal['composio', 'all', 'project'] \| None` | Filter by who manages the toolkit. |
+| `sort_by?` | `Literal['usage', 'alphabetically'] \| None` | Sort order of the returned toolkits. |
+| `limit?` | `float \| None` | Maximum number of toolkits to return. |
+| `cursor?` | `str \| None` | Pagination cursor from a previous response. |
 
 **Returns**
 
@@ -73,11 +75,26 @@ def get_many(slugs: Sequence[str], category: str | None = ..., managed_by: Liter
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    toolkits = await composio.toolkits.get_many(["github", "slack"])
+    for toolkit in toolkits:
+        print(toolkit.slug, toolkit.name)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 toolkits = composio.toolkits.get_many(["github", "slack"])
 for toolkit in toolkits:
     print(toolkit.slug, toolkit.name)
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -85,7 +102,7 @@ for toolkit in toolkits:
 
 Retrieve the toolkit changelog (the last 10 versions per toolkit).
 
-```python
+```python signature
 def changelog() -> toolkit_retrieve_changelog_response.ToolkitRetrieveChange...
 ```
 
@@ -95,11 +112,26 @@ def changelog() -> toolkit_retrieve_changelog_response.ToolkitRetrieveChange...
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    changelog = await composio.toolkits.changelog()
+    for entry in changelog.items:
+        print(entry.slug, [v.version for v in entry.versions])
+```
+</Tab>
+<Tab value="Sync">
 ```python
 changelog = composio.toolkits.changelog()
 for entry in changelog.items:
     print(entry.slug, [v.version for v in entry.versions])
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -107,16 +139,16 @@ for entry in changelog.items:
 
 Recommend the OAuth scopes to request so a connection can run the given tools. Experimental — the API marks this endpoint beta.
 
-```python
-def recommend_scopes(toolkit_slug: str, params: toolkit_recommend_scopes_params.ToolkitRecommendScopesParams = ...) -> toolkit_recommend_scopes_response.ToolkitRecommendScopesR...
+```python signature
+def recommend_scopes(toolkit_slug: str, **params: Unpack[toolkit_recommend_scopes_params.ToolkitRecommendScopesParams]) -> toolkit_recommend_scopes_response.ToolkitRecommendScopesR...
 ```
 
 **Parameters**
 
-| Name | Type |
-|------|------|
-| `toolkit_slug` | `str` |
-| `params?` | `toolkit_recommend_scopes_params.ToolkitRecommendScopesParams` |
+| Name | Type | Description |
+|------|------|-------------|
+| `toolkit_slug` | `str` | The toolkit to recommend scopes for. |
+| `params?` | `Unpack[toolkit_recommend_scopes_params.ToolkitRecommendScopesParams]` |  |
 
 **Returns**
 
@@ -124,6 +156,21 @@ def recommend_scopes(toolkit_slug: str, params: toolkit_recommend_scopes_params.
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    recommendation = await composio.toolkits.recommend_scopes(
+        "gmail",
+        tools=["GMAIL_SEND_EMAIL", "GMAIL_FETCH_EMAILS"],
+    )
+    print(recommendation.scopes.least_privilege)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 recommendation = composio.toolkits.recommend_scopes(
     "gmail",
@@ -131,6 +178,8 @@ recommendation = composio.toolkits.recommend_scopes(
 )
 print(recommendation.scopes.least_privilege)
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -138,16 +187,16 @@ print(recommendation.scopes.least_privilege)
 
 List the grant-context dimensions a toolkit's scope recommendation depends on, with their allowed values and the default the API assumes. Experimental — the API marks this endpoint beta.
 
-```python
-def list_grant_contexts(toolkit_slug: str, params: toolkit_retrieve_scopes_grant_context_params.ToolkitRetrieveScopesGrantContextParams = ...) -> toolkit_retrieve_scopes_grant_context_response.ToolkitRet...
+```python signature
+def list_grant_contexts(toolkit_slug: str, **params: Unpack[toolkit_retrieve_scopes_grant_context_params.ToolkitRetrieveScopesGrantContextParams]) -> toolkit_retrieve_scopes_grant_context_response.ToolkitRet...
 ```
 
 **Parameters**
 
-| Name | Type |
-|------|------|
-| `toolkit_slug` | `str` |
-| `params?` | `toolkit_retrieve_scopes_grant_context_params.ToolkitRetrieveScopesGrantContextParams` |
+| Name | Type | Description |
+|------|------|-------------|
+| `toolkit_slug` | `str` | The toolkit to list grant contexts for. |
+| `params?` | `Unpack[toolkit_retrieve_scopes_grant_context_params.ToolkitRetrieveScopesGrantContextParams]` |  |
 
 **Returns**
 
@@ -155,11 +204,26 @@ def list_grant_contexts(toolkit_slug: str, params: toolkit_retrieve_scopes_grant
 
 **Example**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist>
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+
+async def example(composio: AsyncComposio):
+    contexts = await composio.toolkits.list_grant_contexts("gmail")
+    for dimension in contexts.grant_context_dimensions:
+        print(dimension.dimension, dimension.values)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 contexts = composio.toolkits.list_grant_contexts("gmail")
 for dimension in contexts.grant_context_dimensions:
     print(dimension.dimension, dimension.values)
 ```
+</Tab>
+</Tabs>
 
 ---
 
@@ -167,7 +231,7 @@ for dimension in contexts.grant_context_dimensions:
 
 List all categories of toolkits.
 
-```python
+```python signature
 def list_categories()
 ```
 
@@ -175,18 +239,18 @@ def list_categories()
 
 ### authorize()
 
-Authorize a user to a toolkit  If auth config is not found, it will be created using composio managed auth.
+Authorize a user to a toolkit  If auth config is not found, it will be created using composio managed auth. For Composio-managed OAuth, send the user to the returned Connect Link.
 
-```python
-def authorize(user_id: str, toolkit: str)
+```python signature
+def authorize(*, user_id: str, toolkit: str)
 ```
 
 **Parameters**
 
-| Name | Type |
-|------|------|
-| `user_id` | `str` |
-| `toolkit` | `str` |
+| Name | Type | Description |
+|------|------|-------------|
+| `user_id` | `str` | The ID of the user to authorize. |
+| `toolkit` | `str` | The slug of the toolkit to authorize. |
 
 ---
 
@@ -194,7 +258,7 @@ def authorize(user_id: str, toolkit: str)
 
 Get the required property for a given toolkit and auth scheme.
 
-```python
+```python signature
 def get_connected_account_initiation_fields(toolkit: str, auth_scheme: AuthSchemeL, required_only: bool = ...) -> AuthFieldsT
 ```
 
@@ -216,7 +280,7 @@ def get_connected_account_initiation_fields(toolkit: str, auth_scheme: AuthSchem
 
 Get the required property for a given toolkit and auth scheme.
 
-```python
+```python signature
 def get_auth_config_creation_fields(toolkit: str, auth_scheme: AuthSchemeL, required_only: bool = ...) -> AuthFieldsT
 ```
 
@@ -234,4 +298,4 @@ def get_auth_config_creation_fields(toolkit: str, auth_scheme: AuthSchemeL, requ
 
 ---
 
-[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/toolkits.py#L33)
+[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/toolkits.py#L46)

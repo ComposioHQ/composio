@@ -1,22 +1,31 @@
-import { Context, Data, Effect, Layer, Option, Schema, Stream } from 'effect';
-import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
+import { Effect, Option, Schema, Stream } from 'effect';
+import { GitHub, PositiveInt, paginate, request } from '../lib/github';
 import { ensure } from './runtime';
+
+export {
+  GitHub,
+  GitHubApiError,
+  GitHubContractError,
+  PositiveInt,
+  PositiveIntFromString,
+  paginate,
+  paginateArray,
+  request,
+  requestOptional,
+  type HttpMethod,
+  type RetryPolicy,
+} from '../lib/github';
 
 export const SDK_RELEASE_REPOSITORY = 'ComposioHQ/composio';
 export const REPOSITORY_PATH = `/repos/${SDK_RELEASE_REPOSITORY}`;
 export const runUrl = (id: string | number) =>
   `https://github.com/${SDK_RELEASE_REPOSITORY}/actions/runs/${id}`;
-const PAGE_SIZE = 100;
+
 /** Bounded so large release diffs stay under GitHub's secondary rate limit. */
 export const CONTENT_CONCURRENCY = 8;
 
 export const RunId = Schema.String.check(Schema.isPattern(/^[1-9][0-9]*$/));
 export const Sha = Schema.String.check(Schema.isPattern(/^[a-f0-9]{40}$/));
-export const PositiveInt = Schema.Int.check(Schema.isGreaterThan(0));
-export const PositiveIntFromString = Schema.NumberFromString.check(
-  Schema.isInt(),
-  Schema.isGreaterThan(0)
-);
 export const TagRef = Schema.Struct({ object: Schema.Struct({ type: Schema.String, sha: Sha }) });
 export const CreatedSha = Schema.Struct({ sha: Sha });
 const Login = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38})$/));
@@ -48,137 +57,7 @@ const ReleaseJob = Schema.Struct({
   ).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 });
 
-export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
-
-export class GitHubApiError extends Data.TaggedError('GitHubApiError')<{
-  readonly status: number;
-  readonly method: HttpMethod;
-  readonly path: string;
-  readonly message: string;
-}> {}
-
-const decodeBody = <S extends Schema.Top>(schema: S, text: string) =>
-  text === ''
-    ? Schema.decodeUnknownEffect(schema)(undefined)
-    : Schema.decodeUnknownEffect(Schema.fromJsonString(schema))(text);
-
-const makeGitHub = (token: string) =>
-  Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient;
-    const send = (
-      method: HttpMethod,
-      path: string,
-      body: unknown,
-      redirect: RequestRedirect,
-      accept = 'application/vnd.github+json'
-    ) =>
-      Effect.gen(function* () {
-        yield* ensure(path.startsWith('/') && !path.startsWith('//'), 'Expected a GitHub API path');
-        const base = HttpClientRequest.make(method)(`https://api.github.com${path}`, {
-          headers: {
-            accept,
-            authorization: `Bearer ${token}`,
-            'x-github-api-version': '2026-03-10',
-          },
-        });
-        return yield* client.execute(
-          body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body)
-        );
-      }).pipe(Effect.provideService(FetchHttpClient.RequestInit, { redirect }));
-    const failure = (method: HttpMethod, path: string, status: number) =>
-      new GitHubApiError({
-        status,
-        method,
-        path,
-        message: `GitHub ${method} ${path} failed (${status})`,
-      });
-    return {
-      request: <S extends Schema.Top>(
-        method: HttpMethod,
-        path: string,
-        schema: S,
-        body?: unknown
-      ) =>
-        Effect.gen(function* () {
-          const response = yield* send(method, path, body, 'error');
-          if (response.status < 200 || response.status >= 300)
-            return yield* failure(method, path, response.status);
-          return yield* decodeBody(schema, yield* response.text);
-        }),
-      /** A file's raw contents, or `None` on 404. Raw media works for files over 1 MB. */
-      raw: (path: string) =>
-        Effect.gen(function* () {
-          const response = yield* send(
-            'GET',
-            path,
-            undefined,
-            'error',
-            'application/vnd.github.raw'
-          );
-          if (response.status === 404) return Option.none<string>();
-          if (response.status < 200 || response.status >= 300)
-            return yield* failure('GET', path, response.status);
-          return Option.some(yield* response.text);
-        }),
-      /** Resolves an endpoint that answers with a 302 to short-lived storage, such as an artifact archive. */
-      redirectLocation: (path: string) =>
-        Effect.gen(function* () {
-          const response = yield* send('GET', path, undefined, 'manual');
-          if (response.status !== 302) return yield* failure('GET', path, response.status);
-          return Option.fromNullishOr(response.headers.location);
-        }),
-    };
-  });
-
-/** The controller's GitHub App installation client. Only trusted controller entry points provide it. */
-export class GitHub extends Context.Service<
-  GitHub,
-  Effect.Success<ReturnType<typeof makeGitHub>>
->()('sdk-release/GitHub') {
-  static readonly layer = (token: string) => Layer.effect(GitHub, makeGitHub(token));
-}
-
-export const request = <S extends Schema.Top>(
-  method: HttpMethod,
-  path: string,
-  schema: S,
-  body?: unknown
-) =>
-  Effect.gen(function* () {
-    const github = yield* GitHub;
-    return yield* github.request(method, path, schema, body);
-  });
-
-/** Optional lookup: a 404 becomes `None`; every other failure still fails. */
-export const requestOptional = <S extends Schema.Top>(path: string, schema: S) =>
-  request('GET', path, schema).pipe(
-    Effect.map(Option.some),
-    Effect.catchTag('GitHubApiError', error =>
-      error.status === 404 ? Effect.succeedNone : Effect.fail(error)
-    )
-  );
-
-/** Streams a paginated list endpoint until GitHub returns a short page. */
-export const paginate = <S extends Schema.Top, A>(
-  path: string,
-  page: S,
-  items: (body: S['Type']) => ReadonlyArray<A>
-) =>
-  Stream.paginate(1, (index: number) =>
-    request(
-      'GET',
-      `${path}${path.includes('?') ? '&' : '?'}per_page=${PAGE_SIZE}&page=${index}`,
-      page
-    ).pipe(
-      Effect.map(body => {
-        const found = items(body);
-        return [found, found.length < PAGE_SIZE ? Option.none() : Option.some(index + 1)] as const;
-      })
-    )
-  );
-
-export const paginateArray = <S extends Schema.Top>(path: string, item: S) =>
-  paginate(path, Schema.Array(item), body => body);
+const JobsPage = Schema.Struct({ jobs: Schema.Array(ReleaseJob) });
 
 export const requireActiveMember = (login: string) =>
   Effect.gen(function* () {
@@ -213,7 +92,7 @@ export const jobs = (id: string, filter: 'all' | 'latest' = 'all') =>
   Stream.runCollect(
     paginate(
       `${REPOSITORY_PATH}/actions/runs/${id}/jobs?filter=${filter}`,
-      Schema.Struct({ jobs: Schema.Array(ReleaseJob) }),
+      JobsPage,
       body => body.jobs
     )
   );

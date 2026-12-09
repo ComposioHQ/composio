@@ -25,19 +25,17 @@
     },
     "test": {
       "dependsOn": ["^build"],
-      // the shared cross-SDK JSON Schema conversion corpus and its loader are
-      // owned by `@composio/core` but imported by the Zod, Effect, and CLI test
-      // suites, whose $TURBO_DEFAULT$ inputs stop at their own package directory
-      "inputs": ["$TURBO_DEFAULT$", "../core/test/fixtures/json-schema-conversion/*"]
+      // Shared schema data and its loader live outside their consumer packages.
+      "inputs": ["$TURBO_DEFAULT$", "../core/test/fixtures/json-schema-conversion/*", "$TURBO_ROOT$/test/fixtures/json-schema/**"]
     },
     "test:e2e": {
       "dependsOn": ["^build"],
-      "env": ["ANTHROPIC_API_KEY", "COMPOSIO_API_KEY", "COMPOSIO_BASE_URL", "COMPOSIO_USER_API_KEY", "OPENAI_API_KEY"],
+      "env": ["ANTHROPIC_API_KEY", "COMPOSIO_API_KEY", "COMPOSIO_BASE_URL", "COMPOSIO_USER_API_KEY", "GEMINI_API_KEY", "OPENAI_API_KEY"],
       "cache": false
     },
     "test:e2e:node": {
       "dependsOn": ["^build"],
-      "env": ["ANTHROPIC_API_KEY", "COMPOSIO_API_KEY", "COMPOSIO_BASE_URL", "COMPOSIO_USER_API_KEY", "COMPOSIO_E2E_NODE_VERSION", "OPENAI_API_KEY"],
+      "env": ["ANTHROPIC_API_KEY", "COMPOSIO_API_KEY", "COMPOSIO_BASE_URL", "COMPOSIO_USER_API_KEY", "COMPOSIO_E2E_NODE_VERSION", "GEMINI_API_KEY", "OPENAI_API_KEY"],
       "cache": false
     },
     "test:e2e:cli": {
@@ -52,6 +50,14 @@
     "test:e2e:cloudflare": {
       "dependsOn": ["^build"],
       "env": ["COMPOSIO_API_KEY", "COMPOSIO_BASE_URL", "COMPOSIO_USER_API_KEY", "OPENAI_API_KEY"],
+      "cache": false
+    },
+    // Runs against a local Convex backend and a mock Composio API, so no
+    // Composio key reaches it. CONVEX_E2E_CODEGEN=1 regenerates the fixture's
+    // convex/_generated.
+    "test:e2e:convex": {
+      "dependsOn": ["^build"],
+      "env": ["CONVEX_E2E_CODEGEN"],
       "cache": false
     },
     "install:binary": {

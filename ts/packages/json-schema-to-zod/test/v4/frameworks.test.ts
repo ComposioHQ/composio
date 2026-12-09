@@ -2,7 +2,7 @@ import { zodSchema } from '@ai-sdk/provider-utils';
 import { toJsonSchema } from '@langchain/core/utils/json_schema';
 import { describe, expect, it } from 'vitest';
 
-import { jsonSchemaToZod } from '../../src/v4';
+import { jsonSchemaToZod } from '../../src/index';
 import type { JsonSchema } from '../../src/types';
 
 type Json = Record<string, unknown>;

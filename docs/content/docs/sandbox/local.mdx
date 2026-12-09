@@ -9,6 +9,7 @@ related:
     description: "A worked example: clone a PR into a sandbox you own and post one grounded review."
 ---
 
+
 A **local sandbox** runs your agent's code in your own infrastructure instead of Composio's hosted [remote sandbox](/docs/sandbox/remote), so code execution never leaves your security boundary.
 
 <LocalSandboxBoundary />
@@ -25,7 +26,7 @@ If none of that applies, use the [remote sandbox](/docs/sandbox/remote). It's th
 
 ## Create a local sandbox session
 
-A local sandbox session is a [session](/docs/how-composio-works) created with the remote sandbox turned off. Set `workbench.enable: false`, then pass the session to `experimental_createLocalWorkbenchSession` (from the `@composio/experimental` package), which returns the two pieces you run yourself.
+A local sandbox session is a [session](/docs/sessions) created with the remote sandbox turned off. Set `workbench.enable: false`, then pass the session to `experimental_createLocalWorkbenchSession` (from the `@composio/experimental` package), which returns the two pieces you run yourself.
 
 {/* code-example: single-language reason="experimental_createLocalWorkbenchSession ships only in the TypeScript @composio/experimental package; Python SDK has no local workbench API" */}
 ```typescript
@@ -62,6 +63,8 @@ The API ships under the `experimental_` prefix and the `@composio/experimental/w
 `helperSource` is a Python module your agent imports. It exposes the same helpers the [remote sandbox](/docs/sandbox/remote#built-in-helpers) runs, with the same signatures, so the agent calls tools without knowing that execution is local:
 
 {/* code-example: single-language reason="helperSource is a Python module that runs inside the sandbox; no TypeScript helper exists" */}
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 from composio_helper import run_composio_tool, invoke_llm, web_search
 
@@ -70,6 +73,18 @@ response, error = run_composio_tool(
     {"owner": "composiohq", "repo": "composio", "pull_number": 1},
 )
 ```
+</Tab>
+<Tab value="Sync">
+```python
+from composio_helper import run_composio_tool, invoke_llm, web_search
+
+response, error = run_composio_tool(
+    "GITHUB_GET_A_PULL_REQUEST",
+    {"owner": "composiohq", "repo": "composio", "pull_number": 1},
+)
+```
+</Tab>
+</Tabs>
 
 Every `run_composio_tool` call routes back through the Tool Router under the session's connections, so auth and discovery stay managed.
 
@@ -96,4 +111,4 @@ The sandbox is your security boundary. Isolate it like anything else holding a p
 
 ## Next
 
-<Card icon={<Database />} title="What is a session?" href="/docs/how-composio-works" description="How sessions scope tools, auth, and sandbox state to a user" />
+<Card icon={<Database />} title="What is a session?" href="/docs/sessions" description="How sessions scope tools, auth, and sandbox state to a user" />

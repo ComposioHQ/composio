@@ -1,16 +1,21 @@
 import { describe, expect, test } from 'bun:test';
+import { Effect } from 'effect';
 import type { Channel } from '../scripts/sdk-release/channel';
-import type { Language } from '../scripts/sdk-release/lanes';
+import { PYTHON_RELEASE_MARKER, type Language } from '../scripts/sdk-release/lanes';
 import {
+  NpmCli,
   loadOriginalDistributions,
+  npmDistTag,
   reconcileRegistry as reconcileRegistryEffect,
   waitForRegistry,
   type Distribution,
 } from '../scripts/sdk-release/registry';
+import { publishedReferenceVersions } from '../scripts/sdk-release/reference-snapshot';
 import { docsPinSpecs } from '../scripts/sdk-release/report';
-import { sha256Hex } from '../scripts/sdk-release/runtime';
-import { batch, head } from './sdk-release-controller-fixture';
-import { runRelease, type Fetch } from './sdk-release-harness';
+import { CommandError, sha256Hex } from '../scripts/sdk-release/runtime';
+import type { ReleaseBatch } from '../scripts/sdk-release/source';
+import { batch, betaBatch, head } from './sdk-release-controller-fixture';
+import { fetchInputUrl, runOnTestClock, runRelease, type Fetch } from './sdk-release-harness';
 
 const distribution = async (file: string, language: Language = 'python'): Promise<Distribution> => {
   const bytes = new TextEncoder().encode(`original ${file}`);
@@ -37,7 +42,7 @@ function registry(
   return {
     reads,
     fetcher: (async (input: string | URL | Request) => {
-      const url = String(input);
+      const url = fetchInputUrl(input);
       reads.push(url);
       const json = (value: unknown, status = 200) =>
         new Response(JSON.stringify(value), { status });
@@ -125,57 +130,60 @@ describe('registry reconciliation', () => {
     const result = await reconcileRegistry([tarball], registry([tarball], { newer: true }).fetcher);
     expect(result.tagsToRepair).toEqual([]);
   });
-  test('bounded propagation ends with the exact incomplete file inventory', async () => {
-    const fake = registry([wheel]);
-    await expect(
-      runRelease(
-        waitForRegistry([wheel, sdist], { attempts: 3, spacing: '0 millis' }),
-        fake.fetcher
-      )
-    ).rejects.toThrow(`after 3 attempts: composio@1.0.1/${sdist.file}`);
-    expect(fake.reads.filter(url => url.startsWith('https://pypi.org/'))).toHaveLength(3);
-  });
   test('a fresh npm upload is polled until visible, then its channel tag is left to move', async () => {
     const fake = registry([tarball]);
     let lookups = 0;
     const lagging: Fetch = async input => {
-      const url = String(input);
+      const url = fetchInputUrl(input);
       if (url.endsWith('/latest')) return new Response(JSON.stringify({ version: '1.0.0' }));
       if (url.startsWith('https://registry.npmjs.org/') && lookups++ === 0)
         return new Response('{}', { status: 404 });
       return fake.fetcher(input);
     };
-    const state = await runRelease(
-      waitForRegistry([tarball], { attempts: 3, spacing: '0 millis', channelTags: false }),
-      lagging
+    const state = await runOnTestClock(
+      waitForRegistry([tarball], { channelTags: false }),
+      () => lagging
     );
     expect(state.missing).toEqual([]);
     expect(state.tagsToRepair).toEqual([
       { name: tarball.name, version: tarball.version, tag: 'latest' },
     ]);
   });
-  test('a beta moves only npm next forward and never reads or moves latest', async () => {
+  test('a beta moves only npm beta forward and never reads or moves latest', async () => {
     const beta = { ...tarball, version: '1.0.1-beta.8', file: 'composio-core-1.0.1-beta.8.tgz' };
     const requested: string[] = [];
     const fetch: Fetch = async input => {
-      const url = String(input);
+      const url = fetchInputUrl(input);
       requested.push(url);
-      if (url.endsWith('/next')) return new Response(JSON.stringify({ version: '0.1.36-next.13' }));
+      if (url.endsWith('/beta')) return new Response(JSON.stringify({ version: '1.0.0-beta.7' }));
       if (url.endsWith('/1.0.1-beta.8')) return new Response('{}', { status: 404 });
       throw new Error(`Unexpected registry request: ${url}`);
     };
     const state = await reconcileRegistry([beta], fetch, 'beta');
     expect(state.missing).toEqual([beta]);
-    expect(state.tagsToRepair).toEqual([{ name: beta.name, version: beta.version, tag: 'next' }]);
+    expect(state.tagsToRepair).toEqual([{ name: beta.name, version: beta.version, tag: 'beta' }]);
     expect(requested.some(url => url.endsWith('/latest'))).toBe(false);
+  });
+  test.each([
+    ['a reverted changeset lowered its version', '0.34.0-canary.10', '0.33.1-canary.11', true],
+    ['an older run is retried after a newer one', '0.33.1-canary.12', '0.34.0-canary.11', false],
+  ])('a canary moves npm canary by run when %s', async (_name, tagged, version, moves) => {
+    const canary = { ...tarball, version, file: `composio-core-${version}.tgz` };
+    const fetch: Fetch = async input => {
+      const url = fetchInputUrl(input);
+      if (url.endsWith('/canary')) return new Response(JSON.stringify({ version: tagged }));
+      if (url.endsWith(`/${version}`)) return new Response('{}', { status: 404 });
+      throw new Error(`Unexpected registry request: ${url}`);
+    };
+    const state = await reconcileRegistry([canary], fetch, 'canary');
+    expect(state.tagsToRepair).toEqual(
+      moves ? [{ name: canary.name, version, tag: 'canary' }] : []
+    );
   });
   test('a content conflict fails at once instead of waiting for propagation', async () => {
     const fake = registry([wheel], { conflict: true });
     await expect(
-      runRelease(
-        waitForRegistry([wheel, sdist], { attempts: 3, spacing: '0 millis' }),
-        fake.fetcher
-      )
+      runOnTestClock(waitForRegistry([wheel, sdist]), () => fake.fetcher)
     ).rejects.toThrow(`Registry content conflict: composio@1.0.1/${wheel.file}`);
     expect(fake.reads.filter(url => url.startsWith('https://pypi.org/'))).toHaveLength(1);
   });
@@ -183,7 +191,7 @@ describe('registry reconciliation', () => {
     const fake = registry([wheel, sdist]);
     const sameLength: Fetch = async input => {
       const response = await fake.fetcher(input);
-      if (!String(input).endsWith(wheel.file)) return response;
+      if (!fetchInputUrl(input).endsWith(wheel.file)) return response;
       const bytes = new Uint8Array(await response.arrayBuffer());
       bytes[0] ^= 0xff;
       return new Response(bytes);
@@ -191,6 +199,79 @@ describe('registry reconciliation', () => {
     await expect(reconcileRegistry([wheel, sdist], sameLength)).rejects.toThrow(
       `Registry content conflict: composio@1.0.1/${wheel.file}`
     );
+  });
+});
+
+describe('waiting out npm’s publish-time scan', () => {
+  const MINUTE = 60_000;
+  const openai = { ...tarball, name: '@composio/openai', file: 'composio-openai-1.0.1.tgz' };
+  const versionUrl = 'https://registry.npmjs.org/%40composio%2Fcore/1.0.1';
+
+  /** npm answers 404 for each version until `served` says it has finished scanning. */
+  const scanning = (served: (reads: number, now: number) => boolean) => {
+    const reads: string[] = [];
+    let clock = () => 0;
+    const fake = registry([tarball]);
+    const fetch = (now: () => number): Fetch => {
+      clock = now;
+      return async input => {
+        const url = fetchInputUrl(input);
+        if (url.endsWith('/latest')) return new Response(JSON.stringify({ version: '1.0.0' }));
+        if (url.startsWith('https://registry.npmjs.org/%40')) {
+          reads.push(url);
+          if (!served(reads.filter(read => read === url).length - 1, now()))
+            return new Response('{}', { status: 404 });
+        }
+        return fake.fetcher(input);
+      };
+    };
+    return { reads, fetch, elapsed: () => clock() };
+  };
+
+  test('a version npm serves after 8 polls of 404 is accepted within the deadline', async () => {
+    const npm = scanning(reads => reads >= 8);
+    const state = await runOnTestClock(
+      waitForRegistry([tarball], { channelTags: false }),
+      npm.fetch
+    );
+    expect(state.missing).toEqual([]);
+    expect(npm.reads.filter(url => url === versionUrl)).toHaveLength(9);
+    expect(npm.elapsed()).toBeLessThan(20 * MINUTE);
+  });
+
+  test('a 15-minute scan is waited out', async () => {
+    const npm = scanning((_reads, now) => now >= 15 * MINUTE);
+    const state = await runOnTestClock(
+      waitForRegistry([tarball], { channelTags: false }),
+      npm.fetch
+    );
+    expect(state.missing).toEqual([]);
+    expect(npm.elapsed()).toBeGreaterThanOrEqual(15 * MINUTE);
+  });
+
+  test('a registry error that waiting cannot fix fails at once', async () => {
+    const npm = scanning(() => false);
+    const unauthorized =
+      (now: () => number): Fetch =>
+      async input =>
+        fetchInputUrl(input) === versionUrl
+          ? new Response('{}', { status: 401 })
+          : npm.fetch(now)(input);
+    await expect(
+      runOnTestClock(waitForRegistry([tarball], { channelTags: false }), unauthorized)
+    ).rejects.toThrow(`Registry lookup failed: ${versionUrl} (401)`);
+    expect(npm.elapsed()).toBeLessThan(MINUTE);
+  });
+
+  test('versions still missing at the 20-minute deadline fail naming each one', async () => {
+    const npm = scanning(() => false);
+    await expect(
+      runOnTestClock(waitForRegistry([tarball, openai], { channelTags: false }), npm.fetch)
+    ).rejects.toThrow(
+      `when the registry wait (20 minutes) ended: @composio/core@1.0.1/${tarball.file}, @composio/openai@1.0.1/${openai.file}`
+    );
+    expect(npm.elapsed()).toBeGreaterThanOrEqual(20 * MINUTE);
+    expect(npm.elapsed()).toBeLessThan(22 * MINUTE);
   });
 });
 
@@ -211,7 +292,7 @@ describe('pinned candidate download', () => {
   ])('a pinned artifact with %s is refused before download', async (_name, overrides, message) => {
     const reads: string[] = [];
     const fetcher: Fetch = async input => {
-      const path = new URL(String(input)).pathname;
+      const path = new URL(fetchInputUrl(input)).pathname;
       reads.push(path);
       if (path === '/repos/ComposioHQ/composio/actions/artifacts/77')
         return new Response(JSON.stringify(listed(overrides)));
@@ -234,6 +315,32 @@ describe('pinned candidate download', () => {
   });
 });
 
+describe('npm dist-tag moves', () => {
+  // The E403 npm printed when the trusted publisher of @composio/slim lacked the dist-tag permission.
+  const refusal = [
+    'npm failed: npm error code E403',
+    'npm error 403 403 Forbidden - PUT https://registry.npmjs.org/-/package/@composio%2fslim/dist-tags/latest - This trusted publisher cannot manage dist-tags. Ask a package maintainer to enable Allow npm dist-tag.',
+  ].join('\n');
+  test('a dist-tag refusal names the trusted-publisher setting to enable', async () => {
+    const commands: string[][] = [];
+    await expect(
+      runRelease(
+        npmDistTag(['add', '@composio/slim@1.0.1', 'latest'], '@composio/slim').pipe(
+          Effect.provideService(NpmCli, {
+            run: args => {
+              commands.push([...args]);
+              return Effect.fail(new CommandError({ message: refusal, exitCode: 1 }));
+            },
+          })
+        )
+      )
+    ).rejects.toThrow(
+      /@composio\/slim.*Allow npm dist-tag.*Settings → Trusted publishing.*ts\/docs\/internal\/release\.md#npm-trusted-publishing/s
+    );
+    expect(commands).toEqual([['dist-tag', 'add', '@composio/slim@1.0.1', 'latest']]);
+  });
+});
+
 test('docs pins move only used packages forward, so an older retry never downgrades them', () => {
   expect(
     docsPinSpecs(
@@ -241,4 +348,38 @@ test('docs pins move only used packages forward, so an older retry never downgra
       { '@composio/core': '^0.28.0', '@composio/openai': '0.13.3', react: '^19' }
     )
   ).toEqual(['@composio/core@0.29.0']);
+});
+
+test('reference promotion includes only verified stable core publications', () => {
+  const combined: ReleaseBatch = {
+    ...batch,
+    plan: {
+      ...batch.plan,
+      choices: { ...batch.plan.choices, python: 'auto' },
+      releases: [
+        ...batch.plan.releases,
+        {
+          name: PYTHON_RELEASE_MARKER,
+          type: 'patch',
+          oldVersion: '2.0.0',
+          newVersion: '2.0.1',
+          changesets: [],
+          language: 'python',
+        },
+      ],
+    },
+  };
+  const both = { typescript: true, python: true };
+  expect(publishedReferenceVersions(combined, both)).toEqual({
+    typescript: '1.0.1',
+    python: '2.0.1',
+  });
+  expect(publishedReferenceVersions(combined, { typescript: false, python: true })).toEqual({
+    python: '2.0.1',
+  });
+  expect(publishedReferenceVersions(combined, { typescript: true, python: false })).toEqual({
+    typescript: '1.0.1',
+  });
+  expect(publishedReferenceVersions(batch, both)).toEqual({ typescript: '1.0.1' });
+  expect(publishedReferenceVersions(betaBatch, both)).toEqual({});
 });

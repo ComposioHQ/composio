@@ -23,7 +23,7 @@ export function formatConnectedAccountWhoami(item: ConnectedAccountItem): string
   lines.push(`${bold('Word Id:')} ${item.word_id || '-'}`);
   lines.push(`${bold('Status:')} ${formatStatus(item.status)}`);
   lines.push(`${bold('Toolkit:')} ${item.toolkit.slug}`);
-  lines.push(`${bold('User Id:')} ${item.user_id}`);
+  lines.push(`${bold('User Id:')} ${item.user_id ?? '-'}`);
   lines.push(`${bold('Auth Config:')} ${redact({ value: item.auth_config.id, prefix: 'ac_' })}`);
   lines.push(`${bold('Auth Scheme:')} ${item.auth_config.auth_scheme}`);
   return lines.join('\n');

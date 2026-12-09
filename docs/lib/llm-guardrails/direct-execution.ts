@@ -26,6 +26,23 @@ Create an **Auth Config** on [dashboard.composio.dev](https://dashboard.composio
 
 #### Python
 
+##### Async
+
+\`\`\`python
+from composio import AsyncComposio
+
+composio = AsyncComposio()
+
+connection = await composio.connected_accounts.link(
+    user_id="user_123",
+    auth_config_id="ac_...",  # from platform dashboard
+    callback_url="https://your-app.com/callback",
+)
+print(connection.redirect_url)  # send user here to authenticate
+\`\`\`
+
+##### Sync
+
 \`\`\`python
 from composio import Composio
 
@@ -37,6 +54,8 @@ connection = composio.connected_accounts.link(
 )
 print(connection.redirect_url)  # send user here to authenticate
 \`\`\`
+
+<!-- end-python-modes -->
 
 #### TypeScript
 
@@ -66,19 +85,40 @@ A toolkit version is **required** for direct execution — \`tools.execute()\` w
 
 #### Python
 
+##### Async
+
 \`\`\`python
-from composio import Composio
+from composio import AsyncComposio
 
-composio = Composio(toolkit_versions={"github": "latest"})
-tools = composio.tools.get("user_123", tools=["GITHUB_CREATE_ISSUE"])
+composio = AsyncComposio(toolkit_versions={"github": "latest"})
 
-result = composio.tools.execute(
-    "GITHUB_CREATE_ISSUE",
+tools = await composio.tools.get("user_123", tools=["GITHUB_CREATE_AN_ISSUE"])
+
+result = await composio.tools.execute(
+    "GITHUB_CREATE_AN_ISSUE",
     {"owner": "org", "repo": "repo", "title": "Bug report"},
     user_id="user_123",
     dangerously_skip_version_check=True,  # required when running "latest"
 )
 \`\`\`
+
+##### Sync
+
+\`\`\`python
+from composio import Composio
+
+composio = Composio(toolkit_versions={"github": "latest"})
+tools = composio.tools.get("user_123", tools=["GITHUB_CREATE_AN_ISSUE"])
+
+result = composio.tools.execute(
+    "GITHUB_CREATE_AN_ISSUE",
+    {"owner": "org", "repo": "repo", "title": "Bug report"},
+    user_id="user_123",
+    dangerously_skip_version_check=True,  # required when running "latest"
+)
+\`\`\`
+
+<!-- end-python-modes -->
 
 #### TypeScript
 
@@ -86,9 +126,9 @@ result = composio.tools.execute(
 import { Composio } from "@composio/core";
 
 const composio = new Composio({ toolkitVersions: { github: "latest" } });
-const tools = await composio.tools.get("user_123", { tools: ["GITHUB_CREATE_ISSUE"] });
+const tools = await composio.tools.get("user_123", { tools: ["GITHUB_CREATE_AN_ISSUE"] });
 
-const result = await composio.tools.execute("GITHUB_CREATE_ISSUE", {
+const result = await composio.tools.execute("GITHUB_CREATE_AN_ISSUE", {
     userId: "user_123",
     arguments: { owner: "org", repo: "repo", title: "Bug report" },
     dangerouslySkipVersionCheck: true, // required when running "latest"
@@ -103,8 +143,8 @@ The deliberate \`latest\` choice matches the SDK examples' explicit version-chec
 set -euo pipefail
 curl --fail-with-body -s --get https://backend.composio.dev/api/v3.1/tools \\
   -H "x-api-key: $COMPOSIO_API_KEY" \\
-  --data-urlencode 'tool_slugs=GITHUB_CREATE_ISSUE' --data-urlencode 'toolkit_versions=latest'
-curl --fail-with-body -s -X POST https://backend.composio.dev/api/v3.1/tools/execute/GITHUB_CREATE_ISSUE \\
+  --data-urlencode 'tool_slugs=GITHUB_CREATE_AN_ISSUE' --data-urlencode 'toolkit_versions=latest'
+curl --fail-with-body -s -X POST https://backend.composio.dev/api/v3.1/tools/execute/GITHUB_CREATE_AN_ISSUE \\
   -H "x-api-key: $COMPOSIO_API_KEY" -H "Content-Type: application/json" \\
   -d '{"user_id":"user_123","version":"latest","arguments":{"owner":"org","repo":"repo","title":"Bug report"}}'
 \`\`\`

@@ -90,7 +90,7 @@ describe('OpenAIAgentsProvider', () => {
           type: 'object',
           properties: mockTool.inputParameters?.properties || {},
           required: mockTool.inputParameters?.required || [],
-          additionalProperties: true,
+          additionalProperties: false,
         },
         strict: false,
         execute: expect.any(Function),
@@ -111,6 +111,12 @@ describe('OpenAIAgentsProvider', () => {
       ) as unknown as MockedOpenAIAgentTool;
 
       expect(wrapped._isMockedOpenAIAgentTool).toBe(true);
+      expect(wrapped.parameters).toEqual({
+        type: 'object',
+        properties: {},
+        required: [],
+        additionalProperties: false,
+      });
     });
 
     it('deduplicates required entries for directly wrapped tools', () => {
@@ -216,7 +222,7 @@ describe('OpenAIAgentsProvider', () => {
         type: 'object',
         properties: { headers: { type: 'object', additionalProperties: { type: 'string' } } },
         required: ['headers'],
-        additionalProperties: true,
+        additionalProperties: false,
       });
     });
 
@@ -272,7 +278,7 @@ describe('OpenAIAgentsProvider', () => {
           type: 'object',
           properties: mockTool.inputParameters?.properties || {},
           required: mockTool.inputParameters?.required || [],
-          additionalProperties: true,
+          additionalProperties: false,
         },
         strict: false,
         execute: expect.any(Function),
@@ -284,7 +290,7 @@ describe('OpenAIAgentsProvider', () => {
           type: 'object',
           properties: anotherTool.inputParameters?.properties || {},
           required: anotherTool.inputParameters?.required || [],
-          additionalProperties: true,
+          additionalProperties: false,
         },
         strict: false,
         execute: expect.any(Function),

@@ -33,24 +33,26 @@ export interface JSONSchemaProperty {
   [key: string]: unknown;
   type?: JSONSchemaTypeName | JSONSchemaTypeName[];
   description?: string;
-  anyOf?: JSONSchemaProperty[];
-  oneOf?: JSONSchemaProperty[];
-  allOf?: JSONSchemaProperty[];
-  not?: JSONSchemaProperty;
+  anyOf?: JSONSchemaValue[];
+  oneOf?: JSONSchemaValue[];
+  allOf?: JSONSchemaValue[];
+  not?: JSONSchemaValue;
   title?: string;
   default?: unknown;
   nullable?: boolean;
-  properties?: Record<string, JSONSchemaProperty>;
+  properties?: Record<string, JSONSchemaValue>;
   required?: string[];
   file_uploadable?: boolean;
   file_downloadable?: boolean;
-  items?: JSONSchemaProperty | JSONSchemaProperty[];
+  items?: JSONSchemaValue | JSONSchemaValue[];
+  prefixItems?: JSONSchemaValue[];
+  additionalItems?: JSONSchemaValue;
   enum?: unknown[];
   const?: unknown;
   minimum?: number;
   maximum?: number;
-  exclusiveMinimum?: number;
-  exclusiveMaximum?: number;
+  exclusiveMinimum?: number | boolean;
+  exclusiveMaximum?: number | boolean;
   multipleOf?: number;
   minLength?: number;
   maxLength?: number;
@@ -61,42 +63,109 @@ export interface JSONSchemaProperty {
   uniqueItems?: boolean;
   minProperties?: number;
   maxProperties?: number;
-  patternProperties?: Record<string, JSONSchemaProperty>;
-  additionalProperties?: boolean | JSONSchemaProperty;
+  patternProperties?: Record<string, JSONSchemaValue>;
+  additionalProperties?: JSONSchemaValue;
   examples?: unknown[];
   readOnly?: boolean;
   writeOnly?: boolean;
-  if?: JSONSchemaProperty;
-  then?: JSONSchemaProperty;
-  else?: JSONSchemaProperty;
+  if?: JSONSchemaValue;
+  then?: JSONSchemaValue;
+  else?: JSONSchemaValue;
   $ref?: string;
-  definitions?: Record<string, JSONSchemaProperty>;
-  $defs?: Record<string, JSONSchemaProperty>;
+  definitions?: Record<string, JSONSchemaValue>;
+  $defs?: Record<string, JSONSchemaValue>;
 }
 
-export const JSONSchemaPropertySchema: z.ZodType<JSONSchemaProperty> = z.object({
+export type JSONSchemaValue = boolean | JSONSchemaProperty;
+
+const JSONSchemaValueSchema: z.ZodType<JSONSchemaValue> = z.lazy(() =>
+  z.union([z.boolean(), JSONSchemaPropertySchema])
+);
+
+// Zod v3's object merger discards `__proto__`, including valid schema names.
+// Parse map children independently and build own data properties for every key.
+class JsonSchemaValueMap extends z.ZodType<Record<string, JSONSchemaValue>> {
+  _parse(input: z.ParseInput): z.SyncParseReturnType<Record<string, JSONSchemaValue>> {
+    const context = this._getOrReturnCtx(input);
+    const prototype =
+      context.parsedType === z.ZodParsedType.object
+        ? Object.getPrototypeOf(context.data)
+        : undefined;
+    if (
+      context.parsedType !== z.ZodParsedType.object ||
+      (prototype !== Object.prototype && prototype !== null)
+    ) {
+      z.addIssueToContext(context, {
+        code: z.ZodIssueCode.invalid_type,
+        expected: z.ZodParsedType.object,
+        received: context.parsedType,
+        message: 'Expected a plain JSON Schema map object',
+      });
+      return z.INVALID;
+    }
+    const entries: [string, JSONSchemaValue][] = [];
+    let failed = false;
+    for (const [key, value] of Object.entries(context.data)) {
+      const child = JSONSchemaValueSchema.safeParse(value, {
+        path: [...context.path, key],
+        errorMap: context.common.contextualErrorMap,
+      });
+      if (child.success) entries.push([key, child.data]);
+      else {
+        context.common.issues.push(...child.error.issues);
+        failed = true;
+      }
+    }
+    return failed ? z.INVALID : z.OK(Object.fromEntries(entries));
+  }
+}
+const JSONSchemaValueMapSchema = new JsonSchemaValueMap({});
+
+// Unknown schema annotations also pass through as own data, even when their
+// name is `__proto__`. Known fields still use Zod's parsed results.
+class JsonSchemaObject<Shape extends z.ZodRawShape> extends z.ZodObject<Shape, 'passthrough'> {
+  _parse(input: z.ParseInput): z.ParseReturnType<this['_output']> {
+    const preserve = (result: z.SyncParseReturnType<this['_output']>) => {
+      if (result.status !== 'aborted' && Object.hasOwn(input.data, '__proto__')) {
+        Object.defineProperty(result.value, '__proto__', {
+          configurable: true,
+          enumerable: true,
+          writable: true,
+          value: input.data.__proto__,
+        });
+      }
+      return result;
+    };
+    const parsed = super._parse(input);
+    return z.isAsync(parsed) ? parsed.then(preserve) : preserve(parsed);
+  }
+}
+const jsonSchemaObject = <Shape extends z.ZodRawShape>(shape: Shape) =>
+  new JsonSchemaObject(z.object(shape).passthrough()._def);
+
+export const JSONSchemaPropertySchema: z.ZodType<JSONSchemaProperty> = jsonSchemaObject({
   type: z.union([JSONSchemaType, z.array(JSONSchemaType)]).optional(),
   description: z.string().optional(),
-  anyOf: z.lazy(() => z.array(JSONSchemaPropertySchema)).optional(),
-  oneOf: z.lazy(() => z.array(JSONSchemaPropertySchema)).optional(),
-  allOf: z.lazy(() => z.array(JSONSchemaPropertySchema)).optional(),
-  not: z.lazy(() => JSONSchemaPropertySchema).optional(),
+  anyOf: z.lazy(() => z.array(JSONSchemaValueSchema)).optional(),
+  oneOf: z.lazy(() => z.array(JSONSchemaValueSchema)).optional(),
+  allOf: z.lazy(() => z.array(JSONSchemaValueSchema)).optional(),
+  not: JSONSchemaValueSchema.optional(),
   title: z.string().optional(),
   default: z.unknown().optional(),
   nullable: z.boolean().optional(),
-  properties: z.lazy(() => z.record(z.string(), JSONSchemaPropertySchema)).optional(),
+  properties: JSONSchemaValueMapSchema.optional(),
   required: z.array(z.string()).optional(),
   file_uploadable: z.boolean().optional(),
   file_downloadable: z.boolean().optional(),
-  items: z
-    .lazy(() => z.union([JSONSchemaPropertySchema, z.array(JSONSchemaPropertySchema)]))
-    .optional(),
+  items: z.lazy(() => z.union([JSONSchemaValueSchema, z.array(JSONSchemaValueSchema)])).optional(),
+  prefixItems: z.lazy(() => z.array(JSONSchemaValueSchema)).optional(),
+  additionalItems: JSONSchemaValueSchema.optional(),
   enum: z.array(z.unknown()).optional(),
   const: z.unknown().optional(),
   minimum: z.number().optional(),
   maximum: z.number().optional(),
-  exclusiveMinimum: z.number().optional(),
-  exclusiveMaximum: z.number().optional(),
+  exclusiveMinimum: z.union([z.number(), z.boolean()]).optional(),
+  exclusiveMaximum: z.union([z.number(), z.boolean()]).optional(),
   multipleOf: z.number().optional(),
   minLength: z.number().optional(),
   maxLength: z.number().optional(),
@@ -107,71 +176,48 @@ export const JSONSchemaPropertySchema: z.ZodType<JSONSchemaProperty> = z.object(
   uniqueItems: z.boolean().optional(),
   minProperties: z.number().optional(),
   maxProperties: z.number().optional(),
-  patternProperties: z.lazy(() => z.record(z.string(), JSONSchemaPropertySchema)).optional(),
-  additionalProperties: z.union([z.boolean(), z.lazy(() => JSONSchemaPropertySchema)]).optional(),
+  patternProperties: JSONSchemaValueMapSchema.optional(),
+  additionalProperties: JSONSchemaValueSchema.optional(),
   examples: z.array(z.unknown()).optional(),
   readOnly: z.boolean().optional(),
   writeOnly: z.boolean().optional(),
-  if: z.lazy(() => JSONSchemaPropertySchema).optional(),
-  then: z.lazy(() => JSONSchemaPropertySchema).optional(),
-  else: z.lazy(() => JSONSchemaPropertySchema).optional(),
+  if: JSONSchemaValueSchema.optional(),
+  then: JSONSchemaValueSchema.optional(),
+  else: JSONSchemaValueSchema.optional(),
   $ref: z.string().optional(),
-  definitions: z
-    .record(
-      z.string(),
-      z.lazy(() => JSONSchemaPropertySchema)
-    )
-    .optional(),
-  $defs: z
-    .record(
-      z.string(),
-      z.lazy(() => JSONSchemaPropertySchema)
-    )
-    .optional(),
+  definitions: JSONSchemaValueMapSchema.optional(),
+  $defs: JSONSchemaValueMapSchema.optional(),
 });
 
 // Schema for parameters (input/output)
-const ParametersSchema = z.preprocess(
-  deduplicateJsonSchemaRequiredArrays,
-  z.object({
-    type: z.literal('object'),
-    anyOf: z.array(JSONSchemaPropertySchema).optional(),
-    oneOf: z.array(JSONSchemaPropertySchema).optional(),
-    allOf: z.array(JSONSchemaPropertySchema).optional(),
-    not: JSONSchemaPropertySchema.optional(),
-    properties: z.record(z.string(), JSONSchemaPropertySchema).optional(),
-    required: z.array(z.string()).optional(),
-    title: z.string().optional(),
-    default: z.unknown().optional(),
-    nullable: z.boolean().optional(),
-    description: z.string().optional(),
-    // Dynamic-key constraints the Composio API ships at the parameters root.
-    // Both were previously lost on parse: `patternProperties` was stripped as an
-    // unknown key, and a schema-valued `additionalProperties` was rejected
-    // outright by the boolean-only schema. Omission still stays omission —
-    // downstream converters, not the parser, decide the implicit policy.
-    patternProperties: z.record(z.string(), JSONSchemaPropertySchema).optional(),
-    additionalProperties: z.union([z.boolean(), JSONSchemaPropertySchema]).optional(),
-    // Definition blocks targeted by `$ref` pointers. The Composio API ships
-    // these at the parameters root (e.g. `data` → `$ref` → `#/$defs/...`), but
-    // because `z.object` strips unknown keys they were being dropped on parse —
-    // leaving every nested `$ref` dangling and unresolvable downstream
-    // (providers, file modifiers). `JSONSchemaPropertySchema` already accepts
-    // both keywords; the parameters root must too.
-    $defs: z
-      .record(
-        z.string(),
-        z.lazy(() => JSONSchemaPropertySchema)
-      )
-      .optional(),
-    definitions: z
-      .record(
-        z.string(),
-        z.lazy(() => JSONSchemaPropertySchema)
-      )
-      .optional(),
-  })
-);
+const ParametersSchema = jsonSchemaObject({
+  type: z.literal('object'),
+  anyOf: z.array(JSONSchemaValueSchema).optional(),
+  oneOf: z.array(JSONSchemaValueSchema).optional(),
+  allOf: z.array(JSONSchemaValueSchema).optional(),
+  not: JSONSchemaValueSchema.optional(),
+  properties: JSONSchemaValueMapSchema.optional(),
+  required: z.array(z.string()).optional(),
+  title: z.string().optional(),
+  default: z.unknown().optional(),
+  nullable: z.boolean().optional(),
+  description: z.string().optional(),
+  // Dynamic-key constraints the Composio API ships at the parameters root.
+  // Both were previously lost on parse: `patternProperties` was stripped as an
+  // unknown key, and a schema-valued `additionalProperties` was rejected
+  // outright by the boolean-only schema. Omission still stays omission —
+  // downstream converters, not the parser, decide the implicit policy.
+  patternProperties: JSONSchemaValueMapSchema.optional(),
+  additionalProperties: JSONSchemaValueSchema.optional(),
+  // Definition blocks targeted by `$ref` pointers. The Composio API ships
+  // these at the parameters root (e.g. `data` → `$ref` → `#/$defs/...`), but
+  // because `z.object` strips unknown keys they were being dropped on parse —
+  // leaving every nested `$ref` dangling and unresolvable downstream
+  // (providers, file modifiers). `JSONSchemaPropertySchema` already accepts
+  // both keywords; the parameters root must too.
+  $defs: JSONSchemaValueMapSchema.optional(),
+  definitions: JSONSchemaValueMapSchema.optional(),
+}).transform(deduplicateJsonSchemaRequiredArrays);
 
 /**
  * Tool is a single action that can be performed by a toolkit.
@@ -459,7 +505,7 @@ export type ToolRetrievalOptions = {
    *
    * @example Override with specific version
    * ```typescript
-   * const tool = await tools.getRawComposioToolBySlug('GITHUB_CREATE_ISSUE', {
+   * const tool = await tools.getRawComposioToolBySlug('GITHUB_CREATE_AN_ISSUE', {
    *   version: '20250909_00'
    * });
    * ```

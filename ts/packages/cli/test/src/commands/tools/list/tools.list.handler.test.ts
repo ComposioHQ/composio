@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Console, Effect, Layer, Option } from 'effect';
 import { runToolsList, type ToolsListParams } from 'src/commands/tools/list/tools.list.handler';
 import { noToolsFoundMessage } from 'src/commands/tools/list/tools.list.format';

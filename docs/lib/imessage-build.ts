@@ -57,7 +57,7 @@ export const sendMessage = experimental_createTool('SEND', {
 `;
 
 const wiringClient = `import { Composio } from '@composio/core';
-import { EveProvider, requireApprovalForTools } from '@composio/experimental/eve';
+import { EveProvider, requireApprovalForTools } from '@composio/eve';
 
 export const composio = new Composio({
   provider: new EveProvider({
@@ -67,7 +67,7 @@ export const composio = new Composio({
 `;
 
 const wiringSession = `import { Composio } from '@composio/core';
-import { EveProvider, requireApprovalForTools } from '@composio/experimental/eve';
+import { EveProvider, requireApprovalForTools } from '@composio/eve';
 
 export const composio = new Composio({
   provider: new EveProvider({
@@ -79,7 +79,7 @@ export const session = composio.sessions.create('user_123');
 `;
 
 const wiringToolkit = `import { Composio } from '@composio/core';
-import { EveProvider, requireApprovalForTools } from '@composio/experimental/eve';
+import { EveProvider, requireApprovalForTools } from '@composio/eve';
 import { createImessageToolkit } from './imessage';
 
 export const composio = new Composio({

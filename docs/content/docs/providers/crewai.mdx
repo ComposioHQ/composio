@@ -1,8 +1,9 @@
 ---
 title: CrewAI
-description: Build an agent with CrewAI and enable it to use 1000+ tools with Composio.
+description: Build an agent with CrewAI and enable it to use %TOOLKIT_COUNT% apps with Composio.
 keywords: [crewai]
 ---
+
 
 {/* code-example: single-language-page reason="CrewAI has no TypeScript SDK; composio_crewai is Python-only" */}
 
@@ -33,6 +34,44 @@ OPENAI_API_KEY=xxxxxxxxx
 <Step>
 **Create session and run**
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from crewai import Agent, Crew, Task
+from composio import AsyncComposio
+from composio_crewai import CrewAIProvider
+
+
+async def main():
+    async with AsyncComposio(provider=CrewAIProvider()) as composio:
+        # Create a session for your user
+        session = await composio.create(user_id="user_123")
+        tools = await session.tools()
+
+        agent = Agent(
+            role="Email Agent",
+            goal="Send emails on behalf of the user",
+            backstory="You are an AI agent that sends emails using Gmail.",
+            tools=tools,
+            llm="gpt-5.2",
+        )
+
+        task = Task(
+            description="Send an email to john@example.com with the subject 'Hello' and body 'Hello from Composio!'",
+            agent=agent,
+            expected_output="Confirmation that the email was sent",
+        )
+
+        crew = Crew(agents=[agent], tasks=[task])
+        result = await asyncio.to_thread(crew.kickoff)
+        print(result)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from crewai import Agent, Crew, Task
 from composio import Composio
@@ -62,6 +101,8 @@ crew = Crew(agents=[agent], tasks=[task])
 result = crew.kickoff()
 print(result)
 ```
+</Tab>
+</Tabs>
 </Step>
 </Steps>
 
@@ -75,12 +116,21 @@ The provider preserves whether an optional argument was omitted or explicitly se
 
 When validation fails, the tool does not raise. It returns a structured result instead:
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 {"successful": False, "error": "<validation message>", "data": None}
 ```
+</Tab>
+<Tab value="Sync">
+```python
+{"successful": False, "error": "<validation message>", "data": None}
+```
+</Tab>
+</Tabs>
 
 Check `successful` in your task output rather than wrapping calls in `try`/`except`.
 
 ## Next
 
-<Card icon={<BookOpen />} title="What is a session?" href="/docs/how-composio-works" description="How sessions scope users, tools, and auth, and how to reuse them across requests." />
+<Card icon={<BookOpen />} title="What is a session?" href="/docs/sessions" description="How sessions scope users, tools, and auth, and how to reuse them across requests." />
