@@ -48,7 +48,7 @@ The request issue always shows where the release is: one status comment that the
 | `waiting`     | Another release PR is open. Request again after it finishes.                                                  | closed |
 | `blocked`     | A release merged into `next` but was never tagged. See [Recover a failed release](#recover-a-failed-release). | closed |
 | `empty`       | No pending changesets for the selected languages.                                                             | closed |
-| `abandoned`   | The release PR closed without merging.                                                                        | closed |
+| `abandoned`   | The release PR closed without merging. No workflow runs on that, so close the request issue by hand.          | closed |
 | `refused`     | The release PR merged but failed the gate. See [Recover a failed release](#recover-a-failed-release).         | closed |
 
 ## Request
@@ -79,7 +79,7 @@ Do not push to the release branch. The tag step accepts only the bot's commit, s
 
 ## Merge and publish
 
-A person merges the approved, green release PR under normal `next` protection. On merge, the `tag` job checks that the head is the bot's commit, the approval, and the candidate checks (plus `SDK candidate reference`, and `SDK candidate docs` for a stable release), then tags the head `sdk-release/<id>`. If the gate refuses the release it creates no tag and comments on the PR; [Recover a failed release](#recover-a-failed-release) says what to do next. Closing the release PR without merging abandons the release.
+A person merges the approved, green release PR under normal `next` protection. When the merge lands on `next`, the push starts the `tag` job. It runs the gate as `next` had it before the merge, finds the release from the plan the merge committed, and checks that the head is the bot's commit, the approval, and the candidate checks (plus `SDK candidate reference`, and `SDK candidate docs` for a stable release), then tags the head `sdk-release/<id>`. If the gate refuses the release it creates no tag and comments on the PR; [Recover a failed release](#recover-a-failed-release) says what to do next. Closing the release PR without merging abandons the release; close its request issue too. The `tag` job used to start from `pull_request_target`, which GitHub blocks on public repositories by default since 2026-12-02.
 
 The tag run then:
 
@@ -227,7 +227,7 @@ Complete these hosted prerequisites before the first release.
 5. Register a second trusted publisher for `.github/workflows/sdk.release.canary.yml` with the `npm-canary` environment on every npm package, and with `pypi-canary` on the `composio` PyPI project. npm allows up to 10 trusted publishers per package. Add them with `npm trust github <package> --repo ComposioHQ/composio --file sdk.release.canary.yml --env npm-canary --allow-publish --yes` from an interactive terminal: npm runs its browser 2FA flow only when stdin and stdout are a terminal, so don't capture its output, and tick the 5-minute 2FA skip on the first approval. npm 11.19's help still says a package takes one publisher, but adding a second works. **Allow npm dist-tag** still needs the website. Then run **SDK release canary** on `next` within 2 days so every new publisher publishes once.
 6. Restrict pushes to `sdk-release/batch-*` branches to the App. The tag step refuses heads the App did not commit, so this only prevents confusion.
 7. To merge docs promotion PRs automatically, install a second App with only repository Pull requests write; `next` needs an approval from someone other than the PR's author, the SDK release App. Set the `SDK_DOCS_APPROVER_CLIENT_ID` variable, and put `SDK_DOCS_APPROVER_PRIVATE_KEY` only in a `sdk-docs-approval` environment that deploys only from `sdk-release/*` tags. The `docs-merge` job is skipped while the variable is unset.
-7. Keep Actions artifact retention at 30 days or more.
+8. Keep Actions artifact retention at 30 days or more.
 
 ### Retire a publisher
 

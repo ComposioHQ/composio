@@ -405,7 +405,6 @@ type Environment = Config.Success<typeof Environment>;
 const EventEnvelope = Schema.Struct({
   sender: Schema.Struct({ login: Schema.String }),
   issue: Schema.optionalKey(Schema.Struct({ number: PositiveInt })),
-  pull_request: Schema.optionalKey(Schema.Struct({ number: PositiveInt })),
 });
 
 const plannedBatch = Config.schema(Schema.fromJsonString(ReleaseBatch), 'SDK_RELEASE_BATCH');
@@ -426,6 +425,20 @@ const outputIssue = (env: Environment, issue: Option.Option<number>) =>
 /** Writes a stage outcome as a job output for the stage's status job. */
 const outputState = (env: Environment, state: ReleaseState) =>
   appendFile(env.outputPath, `state=${JSON.stringify(state)}\n`);
+
+/**
+ * Tags the release whose plan `env.sha` carries, if its merged PR passes the gate. The push that
+ * merges a release PR runs it with the gate as `next` had it before the merge; a `regate`
+ * dispatch runs it with the gate as `next` has it now. A release already tagged is left alone.
+ */
+const tagCarriedRelease: Mode = (env, _event, envelope) =>
+  Effect.gen(function* () {
+    const appSlug = yield* Config.String('SDK_RELEASE_APP_SLUG');
+    const { pull, batch } = yield* releaseToRegate(envelope.sender.login, env.sha);
+    const issue = yield* trustedIssue(pull, batch, appSlug);
+    yield* outputIssue(env, issue);
+    yield* outputState(env, yield* regateRelease(pull, batch, appSlug));
+  });
 
 const MODES: Record<'plan' | 'release-pr' | 'tag' | 'regate', Mode> = {
   plan: (env: Environment, event: unknown, envelope: typeof EventEnvelope.Type) =>
@@ -464,23 +477,10 @@ const MODES: Record<'plan' | 'release-pr' | 'tag' | 'regate', Mode> = {
       );
       yield* outputState(env, state);
     }),
-  tag: (env: Environment, _event: unknown, envelope: typeof EventEnvelope.Type) =>
-    Effect.gen(function* () {
-      if (!envelope.pull_request) return yield* fail('Expected a closed release PR event');
-      const appSlug = yield* Config.String('SDK_RELEASE_APP_SLUG');
-      const { pull, batch } = yield* readReleasePull(envelope.pull_request.number);
-      const issue = yield* trustedIssue(pull, batch, appSlug);
-      yield* outputIssue(env, issue);
-      yield* outputState(env, yield* authorizeSourceTag(pull, batch, appSlug));
-    }),
-  regate: (env: Environment, _event: unknown, envelope: typeof EventEnvelope.Type) =>
-    Effect.gen(function* () {
-      const appSlug = yield* Config.String('SDK_RELEASE_APP_SLUG');
-      const { pull, batch } = yield* releaseToRegate(envelope.sender.login, env.sha);
-      const issue = yield* trustedIssue(pull, batch, appSlug);
-      yield* outputIssue(env, issue);
-      yield* outputState(env, yield* regateRelease(pull, batch, appSlug));
-    }),
+  tag: (env: Environment, event: unknown, envelope: typeof EventEnvelope.Type) =>
+    tagCarriedRelease(env, event, envelope),
+  regate: (env: Environment, event: unknown, envelope: typeof EventEnvelope.Type) =>
+    tagCarriedRelease(env, event, envelope),
 };
 
 /** `batch.ts plan`, `batch.ts release-pr <patch>`, `batch.ts tag`, or `batch.ts regate`. */
