@@ -80,18 +80,9 @@ const SELECTION_CASES: ReadonlyArray<SelectionCase> = [
     expected: { host: 'claude', hostSessionId: 'hook-chat' },
   },
   {
-    name: 'a hook export for pi, which its extension exports: the export wins',
-    variables: {
-      COMPOSIO_AGENT_HOST: 'pi',
-      COMPOSIO_AGENT_SESSION_ID: 'hook-chat',
-      CLAUDE_CODE_SESSION_ID: 'own-chat',
-    },
-    expected: { host: 'pi', hostSessionId: 'hook-chat' },
-  },
-  {
     name: 'a hook export for an unknown host: the export is ignored',
     variables: {
-      COMPOSIO_AGENT_HOST: 'unknown-host',
+      COMPOSIO_AGENT_HOST: 'pi',
       COMPOSIO_AGENT_SESSION_ID: 'hook-chat',
       CLAUDE_CODE_SESSION_ID: 'own-chat',
     },

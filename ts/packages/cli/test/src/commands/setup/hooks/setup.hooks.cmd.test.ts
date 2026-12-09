@@ -54,54 +54,6 @@ test('setup preserves other settings, registers both hosts, and is idempotent', 
     expect(JSON.parse(readFileSync(codex, 'utf8'))).toEqual({});
   }));
 
-test('installs, preserves, and removes the native hook files for every harness', () =>
-  temporaryDirectoryTask(home => {
-    const env = {
-      PI_CODING_AGENT_DIR: join(home, 'pi-home'),
-      GROK_HOME: join(home, 'grok-home'),
-      XDG_CONFIG_HOME: join(home, 'xdg'),
-    };
-    const pi = join(env.PI_CODING_AGENT_DIR, 'extensions/composio-cli.ts');
-    const grok = join(env.GROK_HOME, 'hooks/composio-cli.json');
-    const opencode = join(env.XDG_CONFIG_HOME, 'opencode/plugins/composio-cli/index.ts');
-    const agy = join(home, '.gemini/config/hooks.json');
-    const settings = { existing: { Stop: [{ command: 'existing-hook' }] } };
-    writeFile(agy, JSON.stringify(settings));
-    const setup = (extra: string[] = []) =>
-      runHook(home, ['setup', 'hooks', '--target', 'all', '--yes', ...extra], '', env);
-    const run = setup();
-    expect(run.status).toBe(0);
-    expect(JSON.parse(run.stdout).map(({ target }: { target: string }) => target)).toEqual([
-      'claude',
-      'codex',
-      'pi',
-      'antigravity',
-      'grok',
-      'opencode',
-    ]);
-    expect(readFileSync(pi, 'utf8')).toContain('"host":"pi"');
-    expect(readFileSync(opencode, 'utf8')).toContain('"host":"opencode"');
-    expect(JSON.parse(readFileSync(agy, 'utf8'))).toMatchObject({
-      ...settings,
-      'composio-cli': { PreInvocation: [{ type: 'command' }] },
-    });
-    expect(Object.keys(JSON.parse(readFileSync(grok, 'utf8')).hooks)).toEqual([
-      'SessionStart',
-      'PostCompact',
-    ]);
-    expect(JSON.parse(setup().stdout).every(({ changed }: { changed: boolean }) => !changed)).toBe(
-      true
-    );
-    expect(setup(['--uninstall']).status).toBe(0);
-    expect(existsSync(pi)).toBe(false);
-    expect(existsSync(opencode)).toBe(false);
-    expect(JSON.parse(readFileSync(agy, 'utf8'))).toEqual(settings);
-    expect(JSON.parse(readFileSync(grok, 'utf8'))).toEqual({});
-    writeFile(pi, '// user extension');
-    expect(runHook(home, ['setup', 'hooks', '--target', 'pi', '--yes'], '', env).status).toBe(1);
-    expect(readFileSync(pi, 'utf8')).toBe('// user extension');
-  }));
-
 test.skipIf(process.platform === 'win32')(
   'updates the target without replacing a settings link or its mode',
   () =>
@@ -122,34 +74,9 @@ test.skipIf(process.platform === 'win32')(
     })
 );
 
-test.skipIf(process.platform === 'win32')(
-  'follows a link to a managed extension and removes only the link',
-  () =>
-    temporaryDirectoryTask(home => {
-      const env = { PI_CODING_AGENT_DIR: join(home, 'pi-home') };
-      const pi = join(env.PI_CODING_AGENT_DIR, 'extensions/composio-cli.ts');
-      const target = join(home, 'dotfiles/composio-cli.ts');
-      const setup = (extra: string[] = []) =>
-        runHook(home, ['setup', 'hooks', '--target', 'pi', '--yes', ...extra], '', env);
-      writeFile(target, '// Managed by Composio CLI\n');
-      writeFile(join(env.PI_CODING_AGENT_DIR, 'extensions/.keep'), '');
-      symlinkSync(target, pi);
-      expect(setup().status).toBe(0);
-      expect(lstatSync(pi).isSymbolicLink()).toBe(true);
-      expect(readFileSync(target, 'utf8')).toContain('"host":"pi"');
-      expect(setup(['--uninstall']).status).toBe(0);
-      expect(existsSync(pi)).toBe(false);
-      expect(existsSync(target)).toBe(true);
-    })
-);
-
 test('fails without changes when no host is found or a non-interactive run lacks --yes', () =>
   temporaryDirectoryTask(home => {
-    const none = runHook(home, ['setup', 'hooks', '--yes'], '', {
-      PI_CODING_AGENT_DIR: join(home, 'pi-home'),
-      GROK_HOME: join(home, 'grok-home'),
-      XDG_CONFIG_HOME: join(home, 'xdg'),
-    });
+    const none = runHook(home, ['setup', 'hooks', '--yes']);
     expect(none.status).toBe(1);
     expect(none.stdout).toBe('');
     const unapproved = runHook(home, ['setup', 'hooks', '--target', 'claude']);

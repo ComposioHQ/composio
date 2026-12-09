@@ -66,7 +66,7 @@ composio [--log-level All|Trace|Debug|Info|Warn|Error|Fatal|None]
 - `composio generate ts [-o, --output-dir <directory>] [--compact] [--transpiled] [--type-tools] [--no-comments] [--toolkits <toolkit>]`: Generate TypeScript types for toolkits, tools, and triggers from the Composio API. `--no-comments` leaves out the doc comments printed from tool and trigger schemas.
 - `composio upgrade [--beta]`: Self-update the Composio CLI from the stable channel, or from the beta channel with `--beta`.
 - `composio setup skill <claude|codex|openclaw> [--name skill-name]`: Manually install the composio skill for Claude, Codex, or OpenClaw.
-- `composio setup hooks [--target auto|claude|codex|pi|antigravity|grok|opencode|all] [--uninstall] [--yes]`: Register the Composio CLI hooks for detected agent hosts, or remove them with `--uninstall`. See [CLI-owned agent hooks](#cli-owned-agent-hooks).
+- `composio setup hooks [--target auto|claude|codex|all] [--uninstall] [--yes]`: Register the Composio CLI hooks for detected agent hosts, or remove them with `--uninstall`. See [CLI-owned agent hooks](#cli-owned-agent-hooks).
 
 Use `composio execute <slug> --get-schema` to print a tool's input schema as JSON.
 `composio execute <slug> --help` now shows command options and examples.
@@ -192,25 +192,19 @@ Both repositories must be publicly accessible with a `composio@composio` entry b
 
 ### CLI-owned agent hooks
 
-Run `composio setup hooks --yes` to register hooks for detected local hosts. The `--target` choices are `claude`, `codex`, `pi`, `antigravity`, `grok`, `opencode`, and `all`. Use `--uninstall` to remove the CLI hooks. Setup preserves other settings and hooks.
+Run `composio setup hooks --yes` to register hooks for detected local hosts (`claude`, `codex`, or `all`). Use `--uninstall` to remove the CLI hooks. Setup preserves other settings and hooks.
 
-| Host                  | Hook behavior                                                                    |
-| --------------------- | -------------------------------------------------------------------------------- |
-| Claude Code and Codex | Session context, toolkit nudges, and compaction tracking                         |
-| Pi 1.8 and later      | Session context, toolkit nudges, and compaction recording through a Pi extension |
-| Antigravity CLI       | Session context and toolkit nudges through native hook groups                    |
-| Grok                  | Session and compaction recording                                                 |
-| OpenCode 2            | Session context and toolkit nudges through an OpenCode server plugin             |
+- **SessionStart**: injects session context with local login status and cached upgrade information, records compactions in `~/.composio/agent-compactions/<host>/<session_id>` (and exports `COMPOSIO_AGENT_HOST`/`COMPOSIO_AGENT_SESSION_ID` to `CLAUDE_ENV_FILE` for Claude Code), and refreshes the top-50 toolkit cache once every 24 hours when signed in.
+- **UserPromptSubmit**: reads cached toolkit names locally with zero network or credential access and injects a one-line nudge when a prompt names a cached toolkit.
+- **Telemetry opt-out**: stops session and compaction recording and `CLAUDE_ENV_FILE` export.
 
-Session context includes local login status and cached upgrade information. It refreshes the toolkit cache when signed in. At most once a day, it also reinstalls an installed Composio skill that came from an earlier CLI release, in the background. Prompt hooks read cached toolkit names without network or credential access. Telemetry opt-out stops session and compaction recording and session-ID export from the hook commands. The Pi extension sets `COMPOSIO_AGENT_HOST` and `COMPOSIO_AGENT_SESSION_ID` for the commands Pi runs. With telemetry off, the CLI ignores them.
-
-Hosts and extensions call `composio internal hook <session-start|user-prompt-submit> --host <host>`. Later CLI versions keep accepting every event and host name that a release has written. Rerun `composio setup hooks` after an upgrade to regenerate the Pi and OpenCode extensions.
+Hosts call `composio internal hook <session-start|user-prompt-submit> --host <claude|codex>`. Later CLI versions keep accepting every event and host name that a release has written.
 
 In Codex, open `/hooks` and trust both definitions. While the user-level `composio@composio` plugin is enabled, the CLI hooks stay silent. To switch, run `claude plugin uninstall composio@composio --scope user` in Claude Code, or trust both CLI hooks and then run `codex plugin remove composio@composio` in Codex.
 
 ### Agent compaction state
 
-Inside a Claude Code, Codex, or Pi chat, the CLI reports how many times that chat was compacted, next to the agent session it already reports. The CLI cannot observe a compaction. The CLI's own hooks, or the agent plugin's, record each one in a file, and the CLI reads that file.
+Inside a Claude Code or Codex chat, the CLI reports how many times that chat was compacted, next to the agent session it already reports. The CLI cannot observe a compaction. The CLI's own hooks, or the agent plugin's, record each one in a file, and the CLI reads that file.
 
 This section is the contract for the hooks that write the file: the CLI's own SessionStart hook (`src/services/agent-hook-compaction.ts`, see [CLI-owned agent hooks](#cli-owned-agent-hooks)) and the plugin hooks in `ComposioHQ/composio-plugin-cc` and `ComposioHQ/composio-plugin-openai`.
 
@@ -221,7 +215,7 @@ $HOME/.composio/agent-compactions/<host>/<host_session_id>
 ```
 
 - `$HOME` is the user's home directory (`%USERPROFILE%` on Windows). The path ignores `COMPOSIO_CACHE_DIR`, because a hook cannot know the value a later command runs with.
-- `<host>` is `claude`, `codex`, `pi`, or `grok`, in lower case.
+- `<host>` is `claude` or `codex`, in lower case.
 - `<host_session_id>` is the host's own ID for the chat, unchanged, with no file extension.
 
 #### Keying

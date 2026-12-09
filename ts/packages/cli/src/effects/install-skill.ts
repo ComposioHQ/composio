@@ -19,9 +19,7 @@ import {
 import { parseChecksumsText, readSha256, sha256Hex } from 'src/utils/checksums';
 import { extractZipSafely } from 'src/utils/extract-zip-safely';
 
-/** The name the Composio skill is installed under unless a caller picks another one. */
-export const DEFAULT_SKILL_NAME = 'composio-cli';
-const SKILL_NAME = DEFAULT_SKILL_NAME;
+const SKILL_NAME = 'composio-cli';
 const SKILL_ASSET_NAME = 'composio-skill.zip';
 const CHECKSUMS_ASSET_NAME = 'checksums.txt';
 export const SKILL_RELEASE_TAG_FILENAME = '.composio-release-tag';

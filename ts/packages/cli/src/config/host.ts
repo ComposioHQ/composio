@@ -48,13 +48,6 @@ export const HOST_CONFIG = {
     codexHome: optionalString('CODEX_HOME'),
   }),
 
-  HOOK_DIRECTORIES: Config.all({
-    pi: optionalString('PI_CODING_AGENT_DIR'),
-    grok: optionalString('GROK_HOME'),
-    opencode: optionalString('OPENCODE_CONFIG_DIR'),
-    xdgConfigHome: optionalString('XDG_CONFIG_HOME'),
-  }),
-
   // The agent chat this process runs in. The Composio plugin hook exports the first two as a
   // pair; the other three are the hosts' own session variables, read when the hook exported
   // nothing. `CODEX_THREAD_ID` is the same variable `AGENT_HOST` reads as a host marker.

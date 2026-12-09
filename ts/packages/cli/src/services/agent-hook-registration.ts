@@ -2,26 +2,15 @@ import { Data, Effect, Equal, FileSystem, Option, Path, Schema } from 'effect';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import { JSONParse, JsonRecordSchema } from 'src/effects/json';
 import { atomicWriteFileString } from 'src/utils/atomic-write';
-import {
-  type AgentHost,
-  type BridgeHookHost,
-  type GroupedHookHost,
-  type HookHost,
-  isBridgeHookHost,
-  isGroupedHookHost,
-} from './agent-host';
-import { MANAGED_BRIDGE_HEADER, renderBridge } from './agent-hook-bridge';
-import { hookConfigFile } from './agent-hook-host';
+import { HOOK_HOST_PROFILES, type HookHost } from './agent-host';
+import { hostConfigDirectory } from './agent-host-env';
 import { NodeProcess } from './node-process';
 
 const EVENTS = [
   { key: 'SessionStart', command: 'session-start', timeout: 8 },
   { key: 'UserPromptSubmit', command: 'user-prompt-submit', timeout: 5 },
 ] as const;
-const GROK_EVENTS = [
-  EVENTS[0],
-  { key: 'PostCompact', command: 'session-start', timeout: 8 },
-] as const;
+
 const decodeRecord = Schema.decodeUnknownOption(JsonRecordSchema);
 const decodeList = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown));
 const decodeGroup = Schema.decodeUnknownOption(
@@ -29,16 +18,6 @@ const decodeGroup = Schema.decodeUnknownOption(
 );
 const decodeCommand = Schema.decodeUnknownOption(
   Schema.Struct({ type: Schema.Literal('command'), command: Schema.String })
-);
-const decodeAntigravityGroup = Schema.decodeUnknownOption(
-  Schema.StructWithRest(
-    Schema.Struct({
-      SessionStart: Schema.Array(Schema.Unknown),
-      PreInvocation: Schema.Array(Schema.Unknown),
-      enabled: Schema.optionalKey(Schema.Boolean),
-    }),
-    [JsonRecordSchema]
-  )
 );
 
 class AgentHookConfigError extends Data.TaggedError('services/AgentHookConfigError')<{
@@ -50,6 +29,7 @@ class AgentHookConfigError extends Data.TaggedError('services/AgentHookConfigErr
     return true;
   }
 }
+
 const configError = (file: string, message: string, cause?: unknown) =>
   new AgentHookConfigError({
     file,
@@ -104,12 +84,11 @@ const readSettings = (file: string, source: ConfigSource) =>
     Effect.mapError(cause => configError(file, 'it is not a JSON object', cause))
   );
 
-const writeConfig = (file: string, source: ConfigSource, contents: string | undefined) =>
+const writeConfig = (file: string, source: ConfigSource, contents: string) =>
   Effect.gen(function* () {
     if (!Equal.equals(yield* sourceAt(file), source))
       return yield* configError(file, 'it changed during setup');
     const fs = yield* FileSystem.FileSystem;
-    if (contents === undefined) return yield* fs.remove(file);
     const path = yield* Path.Path;
     yield* fs.makeDirectory(path.dirname(source.target), { recursive: true });
     yield* atomicWriteFileString({ fs, target: source.target, contents, preserveMode: true });
@@ -122,9 +101,16 @@ const writeConfig = (file: string, source: ConfigSource, contents: string | unde
 const hookArgs = (host: HookHost, command: string) => ` internal hook ${command} --host ${host}`;
 const shellExecutable = (executable: string) =>
   executable === 'composio' ? executable : `"${executable}"`;
+
 type RegistrationMode = 'install' | 'uninstall';
 
-const loadGroupedHooks = (host: GroupedHookHost) =>
+const hookConfigFile = (host: HookHost) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    return path.join(yield* hostConfigDirectory(host), HOOK_HOST_PROFILES[host].hookFile);
+  });
+
+const loadHostHooks = (host: HookHost) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const file = yield* hookConfigFile(host);
@@ -134,7 +120,7 @@ const loadGroupedHooks = (host: GroupedHookHost) =>
       decodeRecord(settings.hooks === undefined ? {} : settings.hooks),
       () => configError(file, 'its `hooks` setting is not an object')
     );
-    const events = yield* Effect.forEach(host === 'grok' ? GROK_EVENTS : EVENTS, event =>
+    const events = yield* Effect.forEach(EVENTS, event =>
       Effect.fromOption(decodeList(hooks[event.key] === undefined ? [] : hooks[event.key]), () =>
         configError(file, `its \`hooks.${event.key}\` setting is not a list`)
       ).pipe(
@@ -148,21 +134,17 @@ const loadGroupedHooks = (host: GroupedHookHost) =>
     return { path, file, source, settings, hooks, events };
   });
 
-const startMatchers: Readonly<Record<GroupedHookHost, string | undefined>> = {
-  claude: 'startup|resume|clear|compact|fork',
-  codex: 'startup|resume|clear|compact',
-  grok: undefined,
-};
-
-const updateGroupedHooks = (host: GroupedHookHost, mode: RegistrationMode, executable: string) =>
+export const updateHookRegistration = (host: HookHost, mode: RegistrationMode) =>
   Effect.gen(function* () {
-    const { path, file, source, settings, hooks: before, events } = yield* loadGroupedHooks(host);
+    const { path, file, source, settings, hooks: before, events } = yield* loadHostHooks(host);
+    const { execPath } = yield* NodeProcess;
+    const executable = isExecutable(path, execPath) ? execPath : 'composio';
     const registered = mode === 'install';
     const hooks = { ...before };
 
     for (const { key, groups, args, timeout } of events) {
       const owns = ownsHook(path, args);
-      const matcher = key === 'SessionStart' ? startMatchers[host] : undefined;
+      const matcher = key === 'SessionStart' ? HOOK_HOST_PROFILES[host].startMatcher : undefined;
       const desired = {
         ...(matcher === undefined ? {} : { matcher }),
         hooks: [{ type: 'command', command: shellExecutable(executable) + args, timeout }],
@@ -192,85 +174,8 @@ const updateGroupedHooks = (host: GroupedHookHost, mode: RegistrationMode, execu
     return { host, file, changed, registered };
   });
 
-function ownsAntigravityGroup(
-  path: Path.Path,
-  group: NonNullable<ReturnType<typeof existingAntigravityGroup>>
-) {
-  const [session, prompt] = [group.SessionStart, group.PreInvocation];
-  return (
-    Object.keys(group).every(
-      key => key === 'SessionStart' || key === 'PreInvocation' || key === 'enabled'
-    ) &&
-    session.length === 1 &&
-    ownsHook(path, hookArgs('antigravity', EVENTS[0].command))(session[0]) &&
-    prompt.length === 1 &&
-    ownsHook(path, hookArgs('antigravity', EVENTS[1].command))(prompt[0])
-  );
-}
-
-const existingAntigravityGroup = (value: unknown) =>
-  Option.getOrUndefined(decodeAntigravityGroup(value));
-
-const updateAntigravityHooks = (host: 'antigravity', mode: RegistrationMode, executable: string) =>
-  Effect.gen(function* () {
-    const file = yield* hookConfigFile(host);
-    const source = yield* sourceAt(file);
-    const settings = yield* readSettings(file, source);
-    const path = yield* Path.Path;
-    const handler = (event: (typeof EVENTS)[number]) => ({
-      type: 'command',
-      command: shellExecutable(executable) + hookArgs(host, event.command),
-      timeout: event.timeout,
-    });
-    const groupName = 'composio-cli';
-    const { [groupName]: existing, ...rest } = settings;
-    const group = existingAntigravityGroup(existing);
-    if (existing !== undefined && (!group || !ownsAntigravityGroup(path, group)))
-      return yield* configError(file, 'its `composio-cli` hook group contains custom settings');
-    const desired = {
-      ...group,
-      SessionStart: [handler(EVENTS[0])],
-      PreInvocation: [handler(EVENTS[1])],
-    };
-    const registered = mode === 'install';
-    const changed = registered ? !Equal.equals(existing, desired) : existing !== undefined;
-    if (changed) {
-      const next = registered ? { ...rest, [groupName]: desired } : rest;
-      yield* writeConfig(file, source, `${JSON.stringify(next, null, 2)}\n`);
-    }
-    return { host, file, changed, registered };
-  });
-
-/**
- * Writes or removes the generated extension. A symbolic link is followed like any other config
- * file: the contents it points to decide whether Composio owns it, an install rewrites the
- * target, and an uninstall removes only the link.
- */
-const updateBridge = (host: BridgeHookHost, mode: RegistrationMode, executable: string) =>
-  Effect.gen(function* () {
-    const file = yield* hookConfigFile(host);
-    const source = yield* sourceAt(file);
-    if (source.raw !== undefined && !source.raw.startsWith(MANAGED_BRIDGE_HEADER))
-      return yield* configError(file, 'it is not a Composio-managed extension');
-    const registered = mode === 'install';
-    const contents = registered ? renderBridge({ executable, host }) : undefined;
-    const changed = source.raw !== contents;
-    if (changed) yield* writeConfig(file, source, contents);
-    return { host, file, changed, registered };
-  });
-
-export const updateHookRegistration = (host: HookHost, mode: RegistrationMode) =>
-  Effect.gen(function* () {
-    const path = yield* Path.Path;
-    const { execPath } = yield* NodeProcess;
-    const executable = isExecutable(path, execPath) ? execPath : 'composio';
-    if (isBridgeHookHost(host)) return yield* updateBridge(host, mode, executable);
-    if (isGroupedHookHost(host)) return yield* updateGroupedHooks(host, mode, executable);
-    return yield* updateAntigravityHooks(host, mode, executable);
-  });
-
-export const hasRegisteredAgentHooks = (host: AgentHost) =>
-  loadGroupedHooks(host).pipe(
+export const hasRegisteredAgentHooks = (host: HookHost) =>
+  loadHostHooks(host).pipe(
     Effect.map(({ path, events }) =>
       events.every(({ groups, args }) => {
         const owns = ownsHook(path, args);

@@ -1,6 +1,6 @@
 import { Effect, Match } from 'effect';
 import { HOOK_HOST_PROFILES, HOOK_HOSTS, type HookHost } from 'src/services/agent-host';
-import { hasHookDirectory } from 'src/services/agent-hook-host';
+import { hasHostConfigDirectory } from 'src/services/agent-host-env';
 import { isLegacyPluginActive } from 'src/services/agent-hook-legacy-plugin';
 import { updateHookRegistration } from 'src/services/agent-hook-registration';
 import { SetupCommandError, type SetupFailureReasonCode } from 'src/services/setup-command-error';
@@ -9,7 +9,7 @@ import { TerminalUI } from 'src/services/terminal-ui';
 type HookTarget = 'auto' | 'all' | HookHost;
 
 const resolveHosts = Match.type<HookTarget>().pipe(
-  Match.when('auto', () => Effect.filter(HOOK_HOSTS, hasHookDirectory)),
+  Match.when('auto', () => Effect.filter(HOOK_HOSTS, hasHostConfigDirectory)),
   Match.when('all', () => Effect.succeed(HOOK_HOSTS)),
   Match.orElse(host => Effect.succeed([host]))
 );

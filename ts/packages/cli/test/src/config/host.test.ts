@@ -18,7 +18,6 @@ describe('HOST_CONFIG', () => {
         CLAUDECODE: '1',
         CODEX_THREAD_ID: 'thread_test',
         CLAUDE_CONFIG_DIR: '  ',
-        PI_CODING_AGENT_DIR: ' /tmp/pi-agent ',
         COMPOSIO_CALLER_AGENT: 'Open-Claw',
         VITEST: 'off',
         COMPOSIO_AGENT_HOST: 'claude',
@@ -40,12 +39,6 @@ describe('HOST_CONFIG', () => {
           codexSandbox: undefined,
           claudeConfigDir: undefined,
           codexHome: undefined,
-        },
-        HOOK_DIRECTORIES: {
-          pi: '/tmp/pi-agent',
-          grok: undefined,
-          opencode: undefined,
-          xdgConfigHome: undefined,
         },
         AGENT_SESSION: {
           hookHost: 'claude',

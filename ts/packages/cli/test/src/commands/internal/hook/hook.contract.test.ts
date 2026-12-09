@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test';
 import { temporaryDirectoryTask } from 'tempy';
 import { runHook } from 'test/__utils__/agent-hooks';
 
-// Written into users' host configurations and generated extensions by released CLIs. Listed
-// here rather than imported, so removing or renaming one fails this test.
-const RELEASED_HOSTS = ['claude', 'codex', 'pi', 'antigravity', 'grok', 'opencode'];
+// Written into users' host configurations by released CLIs. Listed here rather than imported,
+// so removing or renaming one fails this test.
+const RELEASED_HOSTS = ['claude', 'codex'];
 const RELEASED_EVENTS = ['session-start', 'user-prompt-submit'];
 
 test.each(RELEASED_EVENTS.flatMap(event => RELEASED_HOSTS.map(host => [event, host])))(

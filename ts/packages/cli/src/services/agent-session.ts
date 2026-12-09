@@ -6,18 +6,18 @@ import { Effect, Option } from 'effect';
 import { uuidv5 } from 'uniku/uuid/v5';
 import { HOST_CONFIG, telemetryDisabled, type AgentSessionEnvironment } from 'src/config';
 import { USER_COMPOSIO_DIR } from 'src/constants';
-import { AGENT_HOSTS, type AgentHost, HOOK_HOSTS, type HookHost } from './agent-host';
+import { AGENT_HOSTS, type AgentHost } from './agent-host';
 import { NodeOs } from './node-os';
 
 /** A chat as its agent host identifies it. The host's ID stays on this device. */
 export type HostSession = {
-  readonly host: HookHost;
+  readonly host: AgentHost;
   readonly hostSessionId: string;
 };
 
 /** The agent session a command is part of: the host, and the ID derived for its chat. */
 export type AgentSession = {
-  readonly host: HookHost;
+  readonly host: AgentHost;
   readonly id: string;
   /**
    * How many times the chat was compacted, as the host's plugin hook recorded it. Unset when
@@ -26,14 +26,10 @@ export type AgentSession = {
   readonly compactionCount?: number;
 };
 
-/**
- * The pair a hook exported, when it names a known host and carries a session ID. Any host the
- * CLI-owned hooks support can export one: Claude Code through `CLAUDE_ENV_FILE`, Pi through its
- * generated extension.
- */
+/** The pair a hook exported, when it names a known host and carries a session ID. */
 const exportedSession = (env: AgentSessionEnvironment): Option.Option<HostSession> =>
   Option.all({
-    host: Option.fromUndefinedOr(HOOK_HOSTS.find(host => host === env.hookHost)),
+    host: Option.fromUndefinedOr(AGENT_HOSTS.find(host => host === env.hookHost)),
     hostSessionId: Option.fromUndefinedOr(env.hookSessionId),
   });
 

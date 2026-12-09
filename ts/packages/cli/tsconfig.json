@@ -10,5 +10,5 @@
     },
     "types": ["@types/bun"]
   },
-  "include": ["src/**/*", "test/**/*", "scripts/**/*", "agent-hook-bridge/**/*", "package.json"]
+  "include": ["src/**/*", "test/**/*", "scripts/**/*", "package.json"]
 }

@@ -80,17 +80,3 @@ test('session startup removes stale records for both hosts', () =>
     expect(existsSync(stale)).toBe(false);
     expect(readFileSync(join(home, '.composio/agent-compactions/claude/chat-1'), 'utf8')).toBe('');
   }));
-
-test('Grok records completed compactions once across its native and imported Claude hooks', () =>
-  temporaryDirectoryTask(home => {
-    const env = { COMPOSIO_CLI_TELEMETRY_DISABLED: '0' };
-    const argv = ['internal', 'hook', 'session-start', '--host'];
-    const start = '{"hookEventName":"session_start","sessionId":"grok-chat"}';
-    expect(runHook(home, [...argv, 'claude'], start, env).stdout).toBe('');
-    expect(runHook(home, [...argv, 'grok'], start, env).stdout).toBe('');
-    const compact = '{"hookEventName":"post_compact","sessionId":"grok-chat"}';
-    expect(runHook(home, [...argv, 'grok'], compact, env).status).toBe(0);
-    const file = join(home, '.composio/agent-compactions/grok/grok-chat');
-    expect(readFileSync(file, 'utf8')).toMatch(/^\d{4}-\d\d-\d\dT[^\n]+Z\n$/);
-    expect(existsSync(join(home, '.composio/agent-compactions/claude'))).toBe(false);
-  }));
