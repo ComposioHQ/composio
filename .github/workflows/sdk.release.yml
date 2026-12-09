@@ -7,10 +7,10 @@ run-name: SDK release (${{ github.event_name }}, ${{ github.actor }})
 #                the bot plans versions on protected next and opens one release PR.
 #                sdk.release.candidates.yml builds and smoke-tests the files on the release PR;
 #                an eligible repository writer approves, and a person merges.
-#   2. review    when the release PR closes, the bot re-checks approval and checks, then tags the
-#                reviewed head. A PR closed without merging is abandoned. A `regate` dispatch
-#                from next re-runs that gate, as next has it now, for a merged release that a
-#                since-fixed gate bug left untagged.
+#   2. review    when the merged release PR lands on next, the bot re-checks approval and checks,
+#                then tags the reviewed head. A `regate` dispatch from next re-runs that gate,
+#                as next has it now, for a merged release that a since-fixed gate bug left
+#                untagged. Closing a release PR without merging starts nothing.
 #   3. publish   the tag run uploads the reviewed files to npm and PyPI, then opens a docs PR
 #                that pins the released versions so twoslash checks against them.
 
@@ -39,11 +39,12 @@ on:
         type: choice
         options: [auto, patch, minor, major, skip]
         default: auto
-  # The tag job checks out the base commit, never the PR, and its gate only reads the PR.
-  pull_request_target: # zizmor: ignore[dangerous-triggers]
-    branches: [next]
-    types: [closed]
+  # A merged release PR is the only change that commits the release plan to next. GitHub blocks
+  # pull_request_target on public repositories by default, so the tag job starts from this push.
+  # Path filters don't apply to tag pushes.
   push:
+    branches: [next]
+    paths: ['.github/sdk-release-plan.json']
     tags: ['sdk-release/*']
 
 permissions:
@@ -185,16 +186,16 @@ jobs:
 
   # 3. tag -------------------------------------------------------------------------------------
 
-  # Runs next as it was before this merge, so the merged release PR cannot change the gate.
-  # Every release-PR closure runs it: an unmerged PR is recorded as abandoned.
+  # Runs the gate as next had it before this push, so the merged release PR cannot change it. The
+  # release comes from the plan the push committed, and its PR from the plan's branch.
   tag:
     if: >-
-      github.repository == 'ComposioHQ/composio' && github.event_name == 'pull_request_target' &&
-      startsWith(github.event.pull_request.head.ref, 'sdk-release/batch-')
+      github.repository == 'ComposioHQ/composio' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/next'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: sdk-release-control
-    # Shared with regate, so a re-gate and a closing release PR never tag at the same time.
+    # Shared with regate, so a re-gate and a merged release PR never tag at the same time.
     concurrency:
       group: sdk-release-tag
       queue: max
@@ -204,7 +205,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.event.before }}
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm-bun
       - run: pnpm install --frozen-lockfile --ignore-scripts
@@ -271,7 +272,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          ref: ${{ github.event_name == 'push' && github.event.before || github.sha }}
           persist-credentials: false
       - uses: ./.github/actions/setup-node-pnpm-bun
       - run: pnpm install --frozen-lockfile --ignore-scripts
