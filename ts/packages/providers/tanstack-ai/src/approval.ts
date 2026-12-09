@@ -1,9 +1,10 @@
 import type { ToolCallTarget } from '@composio/core';
+import * as z from 'zod/mini';
 import {
   COMPOSIO_APPROVAL_META_KEY,
   type ComposioApprovalCall,
   type ComposioApprovalRequest,
-  isRecord,
+  InputResponseSchema,
 } from './wire';
 
 /**
@@ -63,6 +64,19 @@ export type TicketCheck =
   | { status: 'foreign' };
 
 const encoder = new TextEncoder();
+
+const TicketClaimsSchema = z.object({
+  v: z.literal(1),
+  id: z.string(),
+  exp: z.number(),
+  threadId: z.string(),
+  toolCallId: z.string(),
+  toolName: z.string(),
+  argsDigest: z.string(),
+});
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 const DEFAULT_TTL_SECONDS = 900;
 
 const toBase64Url = (bytes: Uint8Array): string =>
@@ -154,15 +168,15 @@ export class ApprovalTickets {
       return { status: 'unreadable' };
     }
     if (!signed) return { status: 'foreign' };
-    const claims: unknown = JSON.parse(new TextDecoder().decode(fromBase64Url(body)));
-    if (
-      !isRecord(claims) ||
-      claims.v !== 1 ||
-      typeof claims.id !== 'string' ||
-      typeof claims.exp !== 'number'
-    ) {
+    let decoded: unknown;
+    try {
+      decoded = JSON.parse(new TextDecoder().decode(fromBase64Url(body)));
+    } catch {
       return { status: 'unreadable' };
     }
+    const parsed = TicketClaimsSchema.safeParse(decoded);
+    if (!parsed.success) return { status: 'unreadable' };
+    const claims = parsed.data;
     if (claims.exp <= Date.now()) return { status: 'expired' };
     const bound = (Object.keys(binding) as Array<keyof TicketBinding>).every(
       field => claims[field] === binding[field]
@@ -183,16 +197,11 @@ export type ApprovalAnswer =
 /** Reads TanStack's `ctx.inputResponse` into one of a closed set of answers. */
 export function readApprovalAnswer(inputResponse: unknown): ApprovalAnswer {
   if (inputResponse === undefined) return { kind: 'none' };
-  if (!isRecord(inputResponse)) return { kind: 'unreadable' };
-  if (inputResponse.status === 'cancelled') return { kind: 'declined' };
-  if (inputResponse.status !== 'resolved' || !isRecord(inputResponse.payload)) {
-    return { kind: 'unreadable' };
-  }
-  const { decision, reason, ticket } = inputResponse.payload;
-  if (decision === 'deny') {
-    return { kind: 'declined', ...(typeof reason === 'string' && reason && { reason }) };
-  }
-  if (decision !== 'approve') return { kind: 'unreadable' };
+  const parsed = InputResponseSchema.safeParse(inputResponse);
+  if (!parsed.success) return { kind: 'unreadable' };
+  if (parsed.data.status === 'cancelled') return { kind: 'declined' };
+  const { decision, reason, ticket } = parsed.data.payload;
+  if (decision === 'deny') return { kind: 'declined', ...(reason && { reason }) };
   return { kind: 'approved', ticket };
 }
 

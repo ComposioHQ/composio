@@ -1,3 +1,5 @@
+import * as z from 'zod/mini';
+
 /**
  * Shapes shared by the server tools and the browser helper. This module must
  * not import `@composio/core`, so the browser bundle stays small.
@@ -63,5 +65,29 @@ export interface ComposioApprovalAnswer {
   ticket: string;
 }
 
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+/** A pause's approval data, as the browser reads it back from the interrupt. */
+export const ApprovalDetailsSchema = z.object({
+  ticket: z.string(),
+  toolName: z.string(),
+  calls: z.array(
+    z.object({
+      slug: z.string(),
+      arguments: z.optional(z.record(z.string(), z.unknown())),
+      problem: z.optional(z.string()),
+    })
+  ),
+  notice: z.optional(z.string()),
+});
+
+/** TanStack's `ctx.inputResponse` for a resumed pause. */
+export const InputResponseSchema = z.union([
+  z.object({ status: z.literal('cancelled') }),
+  z.object({
+    status: z.literal('resolved'),
+    payload: z.object({
+      decision: z.enum(['approve', 'deny']),
+      reason: z.catch(z.optional(z.string()), undefined),
+      ticket: z.optional(z.unknown()),
+    }),
+  }),
+]);

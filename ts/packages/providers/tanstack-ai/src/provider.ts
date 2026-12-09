@@ -8,6 +8,7 @@ import {
   type McpServerGetResponse,
   type Tool,
   type ToolApprovalPolicy,
+  type ToolCallTarget,
   type ToolExecuteResponse,
   answerInputRequests,
   deduplicateJsonSchemaRequiredArrays,
@@ -201,17 +202,20 @@ export class TanStackAIProvider extends BaseAgenticProvider<
       case 'unreadable':
         return pause(NOTICES.unreadable);
       case 'none': {
-        const protectedTargets = this.requireApproval
-          ? targetsRequiringApproval(targets, this.requireApproval)
-          : [];
-        if (protectedTargets.length > 0) return pause();
-        return this.execute(executeTool, toolName, input, requests => {
-          approveAll(requests);
-          return pause(
-            undefined,
-            Object.values(requests).map(request => request.message)
-          );
-        });
+        if (this.callNeedsApproval(toolName, targets)) return pause();
+        return this.execute(
+          executeTool,
+          toolName,
+          input,
+          requests => {
+            approveAll(requests);
+            return pause(
+              undefined,
+              Object.values(requests).map(request => request.message)
+            );
+          },
+          'A tool this call runs asked for approval that could not be shown, so it did not run.'
+        );
       }
       case 'approved': {
         const ticket = await this.tickets.check(answer.ticket, await getBinding());
@@ -225,16 +229,37 @@ export class TanStackAIProvider extends BaseAgenticProvider<
         if (!(await this.tickets.claim(ticket.id, ticket.expiresAt))) {
           return notRun('This approval was already used.');
         }
-        return this.execute(executeTool, toolName, input, approveAll);
+        return this.execute(
+          executeTool,
+          toolName,
+          input,
+          approveAll,
+          'The session asked for input again after the approval was sent.'
+        );
       }
     }
+  }
+
+  // A listed slug also gates the call itself, so listing
+  // COMPOSIO_MULTI_EXECUTE_TOOL gates every batch, as it does in other providers.
+  private callNeedsApproval(toolName: string, targets: readonly ToolCallTarget[]): boolean {
+    const policy = this.requireApproval;
+    if (!policy) return false;
+    if (
+      typeof policy !== 'function' &&
+      policy.some(slug => slug.toUpperCase() === toolName.toUpperCase())
+    ) {
+      return true;
+    }
+    return targetsRequiringApproval(targets, policy).length > 0;
   }
 
   private async execute(
     executeTool: ExecuteToolFn,
     toolName: string,
     input: Record<string, unknown>,
-    onInputRequired: NonNullable<ExecuteToolCallOptions['onInputRequired']>
+    onInputRequired: NonNullable<ExecuteToolCallOptions['onInputRequired']>,
+    unansweredRequest: string
   ): Promise<ToolExecuteResponse> {
     try {
       return await executeTool(toolName, input, { onInputRequired });
@@ -242,9 +267,7 @@ export class TanStackAIProvider extends BaseAgenticProvider<
       if (error instanceof UnsupportedInputRequest) {
         return notRun('The session asked for input that only an approval prompt can collect.');
       }
-      if (error instanceof ComposioToolInputRequiredError) {
-        return notRun('The session asked for input again after the approval was sent.');
-      }
+      if (error instanceof ComposioToolInputRequiredError) return notRun(unansweredRequest);
       throw error;
     }
   }

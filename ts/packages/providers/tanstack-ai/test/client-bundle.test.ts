@@ -12,6 +12,6 @@ describe('@composio/tanstack-ai/client', () => {
       [...source.matchAll(/from '([^']+)'/g)].map(match => match[1])
     );
 
-    expect(imports.every(specifier => specifier === './wire')).toBe(true);
+    expect(imports.filter(specifier => !['./wire', 'zod/mini'].includes(specifier))).toEqual([]);
   });
 });

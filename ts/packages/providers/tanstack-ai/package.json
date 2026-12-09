@@ -62,6 +62,7 @@
     "vitest": "catalog:"
   },
   "dependencies": {
-    "@composio/json-schema-to-zod": "workspace:*"
+    "@composio/json-schema-to-zod": "workspace:*",
+    "zod": "catalog:"
   }
 }

@@ -550,6 +550,87 @@ describe('session "Ask first" requests', () => {
   });
 });
 
+describe('what an approval ticket binds', () => {
+  const context = { threadId: 'thread_1', toolCallId: 'call_1' };
+  const args = { to: 'priya@acme.com' };
+
+  /** Calls the wrapped tool directly, as chat() does, and returns what it threw. */
+  const callTool = async (provider: TanStackAIProvider, execute: ExecuteToolFn, ctx: object) => {
+    const [wrapped] = provider.wrapTools([sendEmail], execute);
+    try {
+      return { result: await wrapped!.execute!(args, ctx as never) };
+    } catch (thrown) {
+      return { thrown };
+    }
+  };
+  const ticketOf = (thrown: unknown) =>
+    (thrown as { request: { _meta: Record<string, { ticket: string }> } }).request._meta[
+      'composio/approval'
+    ]!.ticket;
+  const noticeOf = (thrown: unknown) =>
+    (thrown as { request: { _meta: Record<string, { notice?: string }> } }).request._meta[
+      'composio/approval'
+    ]!.notice;
+
+  it.each([
+    { name: 'another thread', change: { threadId: 'thread_2' }, notice: 'changed' },
+    { name: 'another tool call', change: { toolCallId: 'call_2' }, notice: 'changed' },
+  ])('pauses again when a ticket is answered on $name', async ({ change, notice }) => {
+    const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
+    const provider = new TanStackAIProvider(emailPolicy);
+    const { thrown } = await callTool(provider, execute, context);
+    const answer = { decision: 'approve', ticket: ticketOf(thrown) };
+
+    const replay = await callTool(provider, execute, {
+      ...context,
+      ...change,
+      inputResponse: { status: 'resolved', payload: answer },
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(noticeOf(replay.thrown)).toContain(notice);
+  });
+
+  it.each([
+    { name: 'no ticket', inputResponse: { status: 'resolved', payload: { decision: 'approve' } } },
+    {
+      name: 'a ticket that is not a string',
+      inputResponse: { status: 'resolved', payload: { decision: 'approve', ticket: 42 } },
+    },
+    {
+      name: 'an unknown decision',
+      inputResponse: { status: 'resolved', payload: { decision: 'maybe', ticket: 'x' } },
+    },
+    { name: 'no payload', inputResponse: { status: 'resolved' } },
+    { name: 'an unknown status', inputResponse: { status: 'pending' } },
+  ])('pauses again without running for an answer with $name', async ({ inputResponse }) => {
+    const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
+
+    const { thrown } = await callTool(new TanStackAIProvider(emailPolicy), execute, {
+      ...context,
+      inputResponse,
+    });
+
+    expect(execute).not.toHaveBeenCalled();
+    expect(noticeOf(thrown)).toContain('could not be read');
+  });
+
+  it('gates every batch when the multi-execute slug itself is listed', async () => {
+    const execute = vi.fn<ExecuteToolFn>().mockResolvedValue(ok());
+    const input = { tools: [{ tool_slug: 'HACKERNEWS_GET_USER', arguments: { username: 'pg' } }] };
+
+    const run = await runTurn({
+      provider: new TanStackAIProvider({ requireApproval: [MULTI] }),
+      tools: [multiExecute],
+      execute,
+      responses: [{ toolCalls: [{ id: 'call_1', name: MULTI, input }] }],
+    });
+
+    expect(run.interrupts).toHaveLength(1);
+    expect(execute).not.toHaveBeenCalled();
+  });
+});
+
 describe('approval settings', () => {
   it('refuses a shared secret without a shared claim store', () => {
     expect(() => new TanStackAIProvider({ approvals: { secret: 'shared' } })).toThrow(

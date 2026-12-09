@@ -8,29 +8,37 @@
  */
 import { e2e, type E2ETestResultWithSetup } from '@e2e-tests/utils';
 import { describe, it, expect, beforeAll } from 'bun:test';
+import { z } from 'zod';
 
-type Executed = { pid: number; slug: string; args: Record<string, unknown> };
+const Executed = z.object({
+  pid: z.number(),
+  slug: z.string(),
+  args: z.record(z.string(), z.unknown()),
+});
 
-type StepResult = {
-  pid: number;
-  interrupts: { id: string; reason: string }[];
-  results: { toolCallId: string; content: string }[];
-  executed: Executed[];
-  approval?: { message: string; toolName: string; calls: unknown[] };
-};
+const StepResult = z.object({
+  pid: z.number(),
+  interrupts: z.array(z.object({ id: z.string(), reason: z.string() })),
+  results: z.array(z.object({ toolCallId: z.string(), content: z.string() })),
+  executed: z.array(Executed),
+  approval: z.optional(
+    z.object({ message: z.string(), toolName: z.string(), calls: z.array(z.unknown()) })
+  ),
+});
 
-const line = <T = StepResult>(stdout: string, label: string): T => {
+const ToolResult = z.object({ successful: z.boolean(), error: z.string().nullable() });
+
+const rawLine = (stdout: string, label: string): unknown => {
   const found = stdout.split('\n').find(entry => entry.startsWith(`${label} `));
   if (!found) throw new Error(`${label} missing from fixture output`);
-  return JSON.parse(found.slice(label.length + 1)) as T;
+  return JSON.parse(found.slice(label.length + 1));
 };
 
-const toolResult = (request: StepResult) => {
+const line = (stdout: string, label: string) => StepResult.parse(rawLine(stdout, label));
+
+const toolResult = (request: z.infer<typeof StepResult>) => {
   expect(request.results).toHaveLength(1);
-  return JSON.parse(request.results[0]!.content) as {
-    successful: boolean;
-    error: string | null;
-  };
+  return ToolResult.parse(JSON.parse(request.results[0]!.content));
 };
 
 e2e(import.meta.url, {
@@ -118,7 +126,7 @@ e2e(import.meta.url, {
     });
 
     it('sends Composio only the approved call and the batch', () => {
-      const executed = line<Executed[]>(result.stdout, 'EXECUTED');
+      const executed = z.array(Executed).parse(rawLine(result.stdout, 'EXECUTED'));
       expect(executed.map(call => [call.slug, call.args])).toEqual([
         ['GMAIL_SEND_EMAIL', { to: 'approved@acme.com' }],
         [

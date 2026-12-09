@@ -2,14 +2,22 @@
  * Browser helper for answering a Composio approval pause. It imports nothing
  * from `@composio/core`.
  */
+import * as z from 'zod/mini';
 import {
+  ApprovalDetailsSchema,
   COMPOSIO_APPROVAL_META_KEY,
   COMPOSIO_APPROVAL_REASON,
   type ComposioApprovalAnswer,
   type ComposioApprovalCall,
   TANSTACK_INTERRUPT_PAYLOAD_KEY,
-  isRecord,
 } from './wire';
+
+const InterruptPayloadSchema = z.object({
+  request: z.object({
+    message: z.string(),
+    _meta: z.object({ [COMPOSIO_APPROVAL_META_KEY]: ApprovalDetailsSchema }),
+  }),
+});
 
 export type { ComposioApprovalAnswer, ComposioApprovalCall } from './wire';
 export { COMPOSIO_APPROVAL_REASON } from './wire';
@@ -43,26 +51,18 @@ export interface InterruptLike {
  */
 export function readComposioApproval(interrupt: InterruptLike): ComposioApproval | undefined {
   if (interrupt.reason !== COMPOSIO_APPROVAL_REASON) return undefined;
-  const payload = interrupt.metadata?.[TANSTACK_INTERRUPT_PAYLOAD_KEY];
-  const request = isRecord(payload) ? payload.request : undefined;
-  if (!isRecord(request) || typeof request.message !== 'string' || !isRecord(request._meta)) {
-    return undefined;
-  }
-  const details = request._meta[COMPOSIO_APPROVAL_META_KEY];
-  if (
-    !isRecord(details) ||
-    typeof details.ticket !== 'string' ||
-    typeof details.toolName !== 'string' ||
-    !Array.isArray(details.calls)
-  ) {
-    return undefined;
-  }
+  const parsed = InterruptPayloadSchema.safeParse(
+    interrupt.metadata?.[TANSTACK_INTERRUPT_PAYLOAD_KEY]
+  );
+  if (!parsed.success) return undefined;
+  const { message, _meta } = parsed.data.request;
+  const details = _meta[COMPOSIO_APPROVAL_META_KEY];
   const ticket = details.ticket;
   return {
-    message: request.message,
+    message,
     toolName: details.toolName,
-    calls: details.calls as ComposioApprovalCall[],
-    ...(typeof details.notice === 'string' && { notice: details.notice }),
+    calls: details.calls,
+    ...(details.notice !== undefined && { notice: details.notice }),
     approve: () => ({ decision: 'approve', ticket }),
     deny: reason => ({ decision: 'deny', ticket, ...(reason && { reason }) }),
   };
