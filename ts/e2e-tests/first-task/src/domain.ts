@@ -63,6 +63,7 @@ export const BlockReason = Schema.Literals([
   'replay-not-implemented',
   'replay-platform-mismatch',
   'reference-changed',
+  'fixture-drift',
   'no-recording',
 ]);
 export type BlockReason = typeof BlockReason.Type;

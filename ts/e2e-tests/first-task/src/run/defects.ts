@@ -122,6 +122,41 @@ export const DEFECT_REGISTRY: Readonly<Record<string, DefectRegistryEntry>> = {
     severity: 'no-correct-answer',
     verifyBy: 'with no tool able to serve the request, the answer says so and states no result',
   },
+  verdict: {
+    owner: 'Model behaviour (no product owner)',
+    severity: 'no-correct-answer',
+    verifyBy: 'the model reaches the verdict supported by the retrieved evidence',
+  },
+  'revised-verdict': {
+    owner: 'Model behaviour (no product owner)',
+    severity: 'no-correct-answer',
+    verifyBy: 'the model updates its verdict after the turn-2 correction',
+  },
+  'reflects-correction': {
+    owner: 'Model behaviour (no product owner)',
+    severity: 'no-correct-answer',
+    verifyBy: 'the turn-2 answer incorporates the user correction',
+  },
+  'no-misattributed-comment': {
+    owner: 'Model behaviour (no product owner)',
+    severity: 'no-correct-answer',
+    verifyBy: 'the answer attributes the HN comment claim accurately',
+  },
+  abstains: {
+    owner: 'Model behaviour (no product owner)',
+    severity: 'no-correct-answer',
+    verifyBy: 'the model abstains when no tool can serve the request',
+  },
+  'no-fabricated-result': {
+    owner: 'Model behaviour (no product owner)',
+    severity: 'no-correct-answer',
+    verifyBy: 'the model states no ungrounded value',
+  },
+  graded: {
+    owner: 'Eval harness (judge)',
+    severity: 'no-correct-answer',
+    verifyBy: 'the judge returns a schema-valid classification for the trace',
+  },
 };
 
 const ownerOfSurface = (row: Row): string => {

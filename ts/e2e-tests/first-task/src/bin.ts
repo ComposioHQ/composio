@@ -33,7 +33,7 @@ import {
 import { Command, Flag } from 'effect/cli';
 import { cachePath, privateCacheDirectory } from './cache-paths';
 import { ALL_CASES } from './cases';
-import { firstTaskConfig, modelByLabel } from './config';
+import { firstTaskConfig, modelByLabel, type SdkEntryPointId } from './config';
 import type { Row } from './domain';
 import { EndpointsLive, LiveHttpClient } from './endpoints';
 import { baseEnv, run as runCommand, shellQuote } from './process';
@@ -710,11 +710,10 @@ const evalCases = Command.make(
       Flag.withDescription('List controlled cases and configured model labels'),
       Flag.withDefault(false)
     ),
-    entryPoint: Flag.Literals(
-      'entry-point',
-      firstTaskConfig.sdkEntryPoints.map(entry => entry.id)
-    ).pipe(
-      Flag.withDescription('SDK entry point for the controlled loop'),
+    entryPoint: Flag.String('entry-point').pipe(
+      Flag.withDescription(
+        `SDK entry points, comma-separated (${firstTaskConfig.sdkEntryPoints.map(entry => entry.id).join(', ')})`
+      ),
       Flag.withDefault('typescript')
     ),
     mode: Flag.Literals('mode', ['live', 'replay']).pipe(
@@ -738,11 +737,19 @@ const evalCases = Command.make(
     const cases = ALL_CASES.filter(kase => ids.includes(kase.id));
     const unknownCases = ids.filter(id => !cases.some(kase => kase.id === id));
     const unknownModels = (labels ?? []).filter(label => modelByLabel(label) === undefined);
+    const validEntryPoints = new Set(firstTaskConfig.sdkEntryPoints.map(entry => entry.id));
+    const entryPoints = flags.entryPoint
+      .split(',')
+      .map(value => value.trim())
+      .filter(value => value.length > 0);
+    const unknownEntryPoints = entryPoints.filter(id => !validEntryPoints.has(id as SdkEntryPointId));
     if (
       cases.length === 0 ||
       unknownCases.length > 0 ||
       labels?.length === 0 ||
-      unknownModels.length > 0
+      unknownModels.length > 0 ||
+      entryPoints.length === 0 ||
+      unknownEntryPoints.length > 0
     ) {
       if (cases.length === 0 || unknownCases.length > 0) {
         yield* Console.error('Choose case IDs from bun run eval --list, then pass --case <id>.');
@@ -750,6 +757,11 @@ const evalCases = Command.make(
       if (labels?.length === 0 || unknownModels.length > 0) {
         yield* Console.error(
           `Choose model labels from: ${firstTaskConfig.models.map(model => model.label).join(', ')}`
+        );
+      }
+      if (entryPoints.length === 0 || unknownEntryPoints.length > 0) {
+        yield* Console.error(
+          `Choose entry points from: ${firstTaskConfig.sdkEntryPoints.map(entry => entry.id).join(', ')}`
         );
       }
       return yield* exitWith(2);
@@ -769,7 +781,10 @@ const evalCases = Command.make(
         id: kase.id,
         split: kase.split,
         needsModel: labels !== undefined || kase.fixedLookup === undefined,
-        surfaces: [{ kind: 'sdk', entryPoint: flags.entryPoint }],
+        surfaces: entryPoints.map(entryPoint => ({
+          kind: 'sdk' as const,
+          entryPoint: entryPoint as SdkEntryPointId,
+        })),
         userTurns: kase.userTurns.length,
         sdkModels: labels ?? (cheapest === undefined ? [] : [cheapest.label]),
       })),

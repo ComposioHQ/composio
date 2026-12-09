@@ -75,10 +75,10 @@ export const blockFromModelFailure = (failure: ModelFailure, who: string): Block
       };
     case 'no-fixture-match':
       return {
-        reason: 'model-unavailable',
-        detail: `${failure.model} could not be used: ${failure.kind}${
+        reason: 'fixture-drift',
+        detail: `${failure.model} replay missed the recorded fixture: ${failure.kind}${
           failure.status === null ? '' : ` (HTTP ${failure.status})`
-        } after ${firstTaskConfig.budget.infraRetries} retries`,
+        }`,
         evidence,
       };
   }

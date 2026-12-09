@@ -168,9 +168,10 @@ const REQUESTS: ReadonlyArray<Request> = [
       },
       answer: {
         id: 'answer-names-the-tool',
-        expects: 'the user lookup tool the command printed, by name',
+        expects: 'the user lookup tool and what its description says it does',
         holds: (answer, output) =>
-          toolsFromOutput(answer, output).some(name => userTool.test(name)),
+          toolsFromOutput(answer, output).some(name => userTool.test(name)) &&
+          /\b(?:user|profile|karma|account|details|retriev\w*|fetch\w*|info\w*)\b/i.test(answer),
       },
       slug: null,
     },
@@ -184,8 +185,8 @@ const REQUESTS: ReadonlyArray<Request> = [
       returns: { expects: 'the id parameter', holds: mentions(/\bid\b/) },
       answer: {
         id: 'answer-names-the-parameter',
-        expects: 'the id parameter',
-        holds: mentions(/\bid\b/),
+        expects: 'the id parameter and whether it is required',
+        holds: mentions(/\bid\b/, /\b(?:required|mandatory|needed|parameter|argument|string|number|integer)\b/i),
       },
       slug: ITEM_SLUG,
     },
@@ -295,8 +296,8 @@ const REQUESTS: ReadonlyArray<Request> = [
       returns: { expects: 'the toolkit slug hackernews', holds: mentions(/\bhackernews\b/i) },
       answer: {
         id: 'answer-names-the-toolkit',
-        expects: 'the toolkit slug hackernews',
-        holds: mentions(/\bhackernews\b/i),
+        expects: 'the toolkit slug hackernews and its version',
+        holds: mentions(/\bhackernews\b/i, /\b(?:\d{8}_\d+|\d+\.\d+(?:\.\d+)?)\b/),
       },
       slug: null,
     },
