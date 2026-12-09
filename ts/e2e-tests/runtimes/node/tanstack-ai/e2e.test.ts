@@ -11,7 +11,7 @@ import { describe, it, expect, beforeAll } from 'bun:test';
 
 type Executed = { pid: number; slug: string; args: Record<string, unknown> };
 
-type Request = {
+type StepResult = {
   pid: number;
   interrupts: { id: string; reason: string }[];
   results: { toolCallId: string; content: string }[];
@@ -19,13 +19,13 @@ type Request = {
   approval?: { message: string; toolName: string; calls: unknown[] };
 };
 
-const line = <T = Request>(stdout: string, label: string): T => {
+const line = <T = StepResult>(stdout: string, label: string): T => {
   const found = stdout.split('\n').find(entry => entry.startsWith(`${label} `));
   if (!found) throw new Error(`${label} missing from fixture output`);
   return JSON.parse(found.slice(label.length + 1)) as T;
 };
 
-const toolResult = (request: Request) => {
+const toolResult = (request: StepResult) => {
   expect(request.results).toHaveLength(1);
   return JSON.parse(request.results[0]!.content) as {
     successful: boolean;

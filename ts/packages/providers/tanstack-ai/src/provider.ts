@@ -62,7 +62,6 @@ export interface TanStackAIProviderOptions {
 
 const NOTICES = {
   unreadable: 'The answer to the earlier prompt could not be read, so the call is asking again.',
-  unusable: 'The answer to the earlier prompt could not be read, so the call is asking again.',
   expired: 'The earlier approval expired, so the call is asking again.',
   mismatch: 'The call changed after it was shown for approval, so it is asking again.',
 } as const;
@@ -73,9 +72,15 @@ const notRun = (reason: string): ToolExecuteResponse => ({
   successful: false,
 });
 
-// Raised inside onInputRequired when the session asks for something this
-// provider cannot collect, so the call ends as not run.
 class UnsupportedInputRequest extends Error {}
+
+const approveAll = (
+  requests: Parameters<NonNullable<ExecuteToolCallOptions['onInputRequired']>>[0]
+) => {
+  const answers = answerInputRequests(requests, 'approve');
+  if (!answers) throw new UnsupportedInputRequest();
+  return answers;
+};
 
 export class TanStackAIProvider extends BaseAgenticProvider<
   TanStackAIToolCollection,
@@ -165,12 +170,15 @@ export class TanStackAIProvider extends BaseAgenticProvider<
     executeTool: ExecuteToolFn
   ): Promise<ToolExecuteResponse> {
     const targets = toolCallTargets(toolName, input);
-    const binding: TicketBinding = {
-      threadId: context?.threadId ?? '',
-      toolCallId: context?.toolCallId ?? '',
-      toolName,
-      argsDigest: await digestArguments(input),
-    };
+    // Hashing the arguments is only needed when a ticket is minted or checked.
+    let binding: Promise<TicketBinding> | undefined;
+    const getBinding = () =>
+      (binding ??= digestArguments(input).then(argsDigest => ({
+        threadId: context?.threadId ?? '',
+        toolCallId: context?.toolCallId ?? '',
+        toolName,
+        argsDigest,
+      })));
     const pause = async (notice?: string, serverMessages?: string[]): Promise<never> => {
       throw {
         name: 'MCPInputRequiredError',
@@ -179,7 +187,7 @@ export class TanStackAIProvider extends BaseAgenticProvider<
         request: approvalRequest({
           toolName,
           targets,
-          ticket: await this.tickets.mint(binding),
+          ticket: await this.tickets.mint(await getBinding()),
           ...(notice && { notice }),
           ...(serverMessages && { serverMessages }),
         }),
@@ -190,15 +198,15 @@ export class TanStackAIProvider extends BaseAgenticProvider<
     switch (answer.kind) {
       case 'declined':
         return notRun(`The user denied this call${answer.reason ? `: ${answer.reason}` : '.'}`);
-      case 'unusable':
-        return pause(NOTICES.unusable);
+      case 'unreadable':
+        return pause(NOTICES.unreadable);
       case 'none': {
         const protectedTargets = this.requireApproval
           ? targetsRequiringApproval(targets, this.requireApproval)
           : [];
         if (protectedTargets.length > 0) return pause();
         return this.execute(executeTool, toolName, input, requests => {
-          if (!answerInputRequests(requests, 'approve')) throw new UnsupportedInputRequest();
+          approveAll(requests);
           return pause(
             undefined,
             Object.values(requests).map(request => request.message)
@@ -206,7 +214,7 @@ export class TanStackAIProvider extends BaseAgenticProvider<
         });
       }
       case 'approved': {
-        const ticket = await this.tickets.check(answer.ticket, binding);
+        const ticket = await this.tickets.check(answer.ticket, await getBinding());
         if (ticket.status === 'foreign') {
           throw new Error(
             'TanStackAIProvider: the approval ticket was signed with a different key. ' +
@@ -217,16 +225,11 @@ export class TanStackAIProvider extends BaseAgenticProvider<
         if (!(await this.tickets.claim(ticket.id, ticket.expiresAt))) {
           return notRun('This approval was already used.');
         }
-        return this.execute(executeTool, toolName, input, requests => {
-          const answers = answerInputRequests(requests, 'approve');
-          if (!answers) throw new UnsupportedInputRequest();
-          return answers;
-        });
+        return this.execute(executeTool, toolName, input, approveAll);
       }
     }
   }
 
-  /** Executes through Composio and turns an unanswerable input request into a not-run result. */
   private async execute(
     executeTool: ExecuteToolFn,
     toolName: string,
@@ -246,15 +249,8 @@ export class TanStackAIProvider extends BaseAgenticProvider<
     }
   }
 
-  /**
-   * Builds the TanStack server tool for a Composio tool around the function
-   * that handles each call.
-   *
-   * The declared schema passes to TanStack as plain JSON Schema, so it reaches
-   * the model adapter unchanged. A Composio call can write to an external
-   * system, so hosts must not run it again after a crash cut the run between
-   * the call and its result.
-   */
+  // A Composio call can write to an external system, so hosts must not run it
+  // again after a crash cut the run between the call and its result.
   private serverTool(
     tool: Tool,
     source: Record<string, unknown>,

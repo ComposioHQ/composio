@@ -6,7 +6,7 @@
 /** The interrupt reason a Composio approval pause carries. */
 export const COMPOSIO_APPROVAL_REASON = 'composio_approval';
 
-/** Key under which a pause and an answer carry Composio's approval data. */
+/** Key under which a pause's form request carries Composio's approval data. */
 export const COMPOSIO_APPROVAL_META_KEY = 'composio/approval';
 
 /** TanStack AI stores a paused tool's request in interrupt metadata under this key. */

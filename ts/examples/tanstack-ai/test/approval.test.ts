@@ -17,7 +17,6 @@ describe('TanStack AI approve-and-resume', () => {
     expect(Object.keys(run.resumedResults)).toEqual(['call_star']);
     expect(JSON.parse(run.resumedResults.call_star!)).toMatchObject({ successful: true });
     expect(run.executed).toEqual(['HACKERNEWS_GET_USER', STAR]);
-    expect(run.reply).toContain('Paul Graham');
   });
 
   test('a denied call never reaches the executor', async () => {

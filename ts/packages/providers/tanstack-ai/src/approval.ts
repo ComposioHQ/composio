@@ -178,21 +178,21 @@ export type ApprovalAnswer =
   | { kind: 'none' }
   | { kind: 'approved'; ticket: unknown }
   | { kind: 'declined'; reason?: string }
-  | { kind: 'unusable' };
+  | { kind: 'unreadable' };
 
 /** Reads TanStack's `ctx.inputResponse` into one of a closed set of answers. */
 export function readApprovalAnswer(inputResponse: unknown): ApprovalAnswer {
   if (inputResponse === undefined) return { kind: 'none' };
-  if (!isRecord(inputResponse)) return { kind: 'unusable' };
+  if (!isRecord(inputResponse)) return { kind: 'unreadable' };
   if (inputResponse.status === 'cancelled') return { kind: 'declined' };
   if (inputResponse.status !== 'resolved' || !isRecord(inputResponse.payload)) {
-    return { kind: 'unusable' };
+    return { kind: 'unreadable' };
   }
   const { decision, reason, ticket } = inputResponse.payload;
   if (decision === 'deny') {
     return { kind: 'declined', ...(typeof reason === 'string' && reason && { reason }) };
   }
-  if (decision !== 'approve') return { kind: 'unusable' };
+  if (decision !== 'approve') return { kind: 'unreadable' };
   return { kind: 'approved', ticket };
 }
 

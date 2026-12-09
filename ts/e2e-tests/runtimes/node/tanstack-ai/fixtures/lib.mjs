@@ -66,7 +66,7 @@ export const readExecuted = dir =>
         .map(line => JSON.parse(line))
     : [];
 
-const userMessage = { role: 'user', content: 'Send the report' };
+export const userMessage = { role: 'user', content: 'Send the report' };
 
 export const assistantCalling = calls => ({
   role: 'assistant',
@@ -105,5 +105,3 @@ export async function runTurn({ dir, threadId, responses, messages = [userMessag
       .map(chunk => ({ toolCallId: chunk.toolCallId, content: chunk.content })),
   };
 }
-
-export { userMessage };
