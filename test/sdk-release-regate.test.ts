@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Effect, Exit } from 'effect';
-import { regateRelease, releaseToRegate } from '../scripts/sdk-release/batch';
+import { carriedRelease, regateRelease, releaseToRegate } from '../scripts/sdk-release/batch';
 import {
   APP_SLUG,
   fakeController,
@@ -88,6 +88,28 @@ describe('regate', () => {
         : github.fetcher(input, init);
     expect(String(await regate(outsider, 'outsider'))).toContain('(404)');
     expect(github.writes).toEqual([]);
+  });
+});
+
+describe('tag', () => {
+  test('tags a release merged by someone outside ComposioHQ without checking membership', async () => {
+    const github = controller();
+    const fetcher: typeof github.fetcher = (input, init) =>
+      new URL(fetchInputUrl(input)).pathname.startsWith('/orgs/ComposioHQ/memberships/')
+        ? Promise.reject(new Error('membership checked'))
+        : github.fetcher(input, init);
+    const exit = await runRelease(
+      Effect.exit(
+        Effect.flatMap(carriedRelease(merge), ({ pull, batch }) =>
+          regateRelease(pull, batch, APP_SLUG)
+        )
+      ),
+      fetcher
+    );
+    expect(exit).toEqual(tagged);
+    expect(github.writes).toEqual([
+      { method: 'POST', path: '/git/refs', body: { ref: 'refs/tags/sdk-release/8', sha: head } },
+    ]);
   });
 });
 

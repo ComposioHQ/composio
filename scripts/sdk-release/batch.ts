@@ -345,14 +345,12 @@ export const authorizeSourceTag = (pull: PullDetail, batch: ReleaseBatch, appSlu
 // 4. regate ------------------------------------------------------------------------------------
 
 /**
- * The merged release PR behind the plan `next` carries, for re-gating with the gate as `next`
- * has it now: the recovery for a release that a since-fixed gate bug left untagged. The plan
- * names the release and its branch names the PR, so nobody can point this at another PR or
- * commit, and `authorizeSourceTag` then applies exactly the gate and tag a closing PR gets.
+ * The merged release PR behind the plan `sourceSha` carries. The plan names the release and its
+ * branch names the PR, so nobody can point this at another PR or commit, and
+ * `authorizeSourceTag` then applies exactly the gate and tag every merged release gets.
  */
-export const releaseToRegate = (actor: string, sourceSha: string) =>
+export const carriedRelease = (sourceSha: string) =>
   Effect.gen(function* () {
-    yield* requireActiveMember(actor);
     const id = yield* committedRelease(sourceSha);
     if (Option.isNone(id)) return yield* fail('Nothing to re-gate: `next` carries no release plan');
     const branch = releaseBranch(id.value);
@@ -373,6 +371,13 @@ export const releaseToRegate = (actor: string, sourceSha: string) =>
     if (!release) return yield* fail(`Nothing to re-gate: no closed release PR from ${branch}`);
     return release;
   });
+
+/**
+ * The release to re-gate with the gate as `next` has it now: the recovery for a release that a
+ * since-fixed gate bug left untagged. Only an active ComposioHQ member may dispatch it.
+ */
+export const releaseToRegate = (actor: string, sourceSha: string) =>
+  Effect.andThen(requireActiveMember(actor), carriedRelease(sourceSha));
 
 /**
  * Tags a release the gate left untagged. A release already tagged on its reviewed head is left
@@ -427,14 +432,17 @@ const outputState = (env: Environment, state: ReleaseState) =>
   appendFile(env.outputPath, `state=${JSON.stringify(state)}\n`);
 
 /**
- * Tags the release whose plan `env.sha` carries, if its merged PR passes the gate. The push that
- * merges a release PR runs it with the gate as `next` had it before the merge; a `regate`
- * dispatch runs it with the gate as `next` has it now. A release already tagged is left alone.
+ * Tags the release `find` returns, if its merged PR passes the gate. The push that merges a
+ * release PR runs it with the gate as `next` had it before the merge; a `regate` dispatch runs
+ * it with the gate as `next` has it now. A release already tagged is left alone.
  */
-const tagCarriedRelease: Mode = (env, _event, envelope) =>
+const tagRelease = (
+  env: Environment,
+  find: Effect.Effect<{ readonly pull: PullDetail; readonly batch: ReleaseBatch }, unknown, GitHub>
+) =>
   Effect.gen(function* () {
     const appSlug = yield* Config.String('SDK_RELEASE_APP_SLUG');
-    const { pull, batch } = yield* releaseToRegate(envelope.sender.login, env.sha);
+    const { pull, batch } = yield* find;
     const issue = yield* trustedIssue(pull, batch, appSlug);
     yield* outputIssue(env, issue);
     yield* outputState(env, yield* regateRelease(pull, batch, appSlug));
@@ -477,10 +485,11 @@ const MODES: Record<'plan' | 'release-pr' | 'tag' | 'regate', Mode> = {
       );
       yield* outputState(env, state);
     }),
-  tag: (env: Environment, event: unknown, envelope: typeof EventEnvelope.Type) =>
-    tagCarriedRelease(env, event, envelope),
-  regate: (env: Environment, event: unknown, envelope: typeof EventEnvelope.Type) =>
-    tagCarriedRelease(env, event, envelope),
+  // Only a merge into protected next pushes the plan, so whoever merged needs no membership check:
+  // an outside collaborator with write access may merge an approved release.
+  tag: (env: Environment) => tagRelease(env, carriedRelease(env.sha)),
+  regate: (env: Environment, _event: unknown, envelope: typeof EventEnvelope.Type) =>
+    tagRelease(env, releaseToRegate(envelope.sender.login, env.sha)),
 };
 
 /** `batch.ts plan`, `batch.ts release-pr <patch>`, `batch.ts tag`, or `batch.ts regate`. */
