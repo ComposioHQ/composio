@@ -124,9 +124,9 @@ jobs:
             composio.runtime=node
             composio.node_version=${{ matrix.node-version }}
 
-      # The eve suite runs a mock model against fake Composio tools, so it needs
-      # no key and runs on every PR, fork and Dependabot PRs included. The keys
-      # are blanked to keep it that way.
+      # The eve and tanstack-ai suites run a mock model against fake Composio
+      # tools, so they need no key and run on every PR, fork and Dependabot PRs
+      # included. The keys are blanked to keep it that way.
       - name: Run Node.js E2E Tests (no API keys)
         env:
           COMPOSIO_USER_API_KEY: ''
@@ -135,9 +135,12 @@ jobs:
           OPENAI_API_KEY: ''
           ANTHROPIC_API_KEY: ''
           GEMINI_API_KEY: ''
-        run: pnpm exec turbo test:e2e:node --filter=@e2e-tests/node-eve
+        run: >-
+          pnpm exec turbo test:e2e:node
+          --filter=@e2e-tests/node-eve
+          --filter=@e2e-tests/node-tanstack-ai
 
-      # After the keyless step, so a missing key cannot keep that suite from running.
+      # After the keyless step, so a missing key cannot keep those suites from running.
       - name: Check API keys
         id: api-keys
         env:
@@ -170,6 +173,7 @@ jobs:
           pnpm exec turbo test:e2e:node
           --filter='@e2e-tests/node-*'
           --filter='!@e2e-tests/node-eve'
+          --filter='!@e2e-tests/node-tanstack-ai'
 
   # CLI E2E tests, running in scratch Docker to isolate environment
   test-e2e-cli-docker:

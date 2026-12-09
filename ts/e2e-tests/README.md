@@ -37,6 +37,7 @@ ts/e2e-tests/
     │   ├── json-schema-to-zod-v4/           # @composio/json-schema-to-zod + Zod v4 tests
     │   ├── mastra-tool-router-zod-v4/       # @composio/mastra Tool Router + Zod v4 tests
     │   ├── openai-zod4-compat/              # OpenAI + Zod v4 compatibility tests
+    │   ├── tanstack-ai/                     # @composio/tanstack-ai approval round trip across processes with chat() (no API keys)
     │   ├── tool-router-files/              # Tool Router session files (list, upload, download, delete)
     │   ├── tool-router-pagination/          # Tool Router session.toolkits() cursor pagination
     │   ├── tool-router-proxy-execute/       # Tool Router proxyExecute session option (live API)
