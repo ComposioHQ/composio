@@ -11,6 +11,7 @@ A tool call can also hit the connected app's own quota. Check the full error bef
 | Limit | What it measures | Where to look |
 | --- | --- | --- |
 | Composio API rate limit | Requests across your organization in one minute | The rate limit response and headers below |
+| Managed app rate limit | Calls per organization to a shared Composio managed app | A `429` with error code `7800` and `X-RateLimit-Scope: managed_app`. See [Managed app rate limits](/toolkits/managed-auth#managed-app-rate-limits) |
 | Composio plan usage | Your plan's tool-call allowance | Your Composio usage and billing |
 | Provider quota | Requests or operations allowed by the connected app | The provider error in the tool result, including its quota name and request ID |
 

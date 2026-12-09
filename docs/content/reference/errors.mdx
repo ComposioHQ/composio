@@ -102,6 +102,8 @@ See [Triggers](/docs/triggers) for more help.
 
 When you hit rate limits, you'll receive a `429` status code. See [Rate Limits](/reference/rate-limits) for details on limits by plan and best practices for handling rate limit errors.
 
+A `429` with error code `7800` (`ManagedAppRateLimit_Exceeded`) means you reached a Composio managed app's rate limit. Wait the number of seconds in the `Retry-After` header before retrying. See [Managed app rate limits](/toolkits/managed-auth#managed-app-rate-limits).
+
 ## Getting help
 
 When contacting support, include the `request_id` from the error response.
