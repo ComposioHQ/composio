@@ -226,7 +226,7 @@ describe('login session: completed with an explicit session key', () => {
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       expect(clean(result.stderr)).toBe(
-        'Session not found or expired. Run `composio login --no-wait` to get a new session.'
+        '`--key` completes only the login this machine started last. Run `composio login --poll` to complete it, or `composio login` to start a new login.'
       );
       expect((await readStoredLogin(rig)).api_key).toBeNull();
     },
