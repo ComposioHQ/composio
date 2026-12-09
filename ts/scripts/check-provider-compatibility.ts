@@ -64,6 +64,10 @@ const PROVIDER_CONTRACTS: Record<
     agentic: true,
     exportName: 'OpenAIAgentsProvider',
   },
+  '@composio/tanstack-ai': {
+    agentic: true,
+    exportName: 'TanStackAIProvider',
+  },
   '@composio/typesafe': {
     agentic: false,
     exportName: 'TypesafeProvider',

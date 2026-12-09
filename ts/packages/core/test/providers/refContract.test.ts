@@ -20,6 +20,7 @@ const contracts: Record<string, string> = {
   mastra: 'test/schema-contract.test.ts',
   openai: 'test/schema-contract.test.ts',
   'openai-agents': 'test/schema-contract.test.ts',
+  'tanstack-ai': 'test/schema-contract.test.ts',
   typesafe: 'test/compile.test.ts',
   vercel: 'test/schema-contract.test.ts',
 };
