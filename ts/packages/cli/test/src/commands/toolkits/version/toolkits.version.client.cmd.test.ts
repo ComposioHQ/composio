@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 import { exitCodeOf } from 'test/__utils__/exit-code';
@@ -35,7 +35,9 @@ describe('CLI: composio dev toolkits version over the API client', () => {
           'Browse available toolkits:\n> composio dev toolkits list',
         ]);
         expect(exitCodeOf(exit)).toBe(1);
-        expect(stub.requests).toEqual([{ method: 'GET', path: '/api/v3.1/toolkits/unknown' }]);
+        expect<unknown>(stub.requests).toEqual([
+          { method: 'GET', path: '/api/v3.1/toolkits/unknown' },
+        ]);
       })
     );
   });

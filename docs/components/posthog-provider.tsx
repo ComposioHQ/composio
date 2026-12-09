@@ -4,15 +4,14 @@ import posthog from 'posthog-js';
 import { PostHogProvider as PHProvider, usePostHog } from 'posthog-js/react';
 import { Suspense, useEffect, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
+import { POSTHOG_ENABLED } from '@/lib/posthog';
 
 export function getPostHogPageViewUrl(
   origin: string,
   pathname: string,
   searchParams: URLSearchParams,
 ): string {
-  const visibleParams = new URLSearchParams(searchParams.toString());
-  if (pathname === '/kb/search') visibleParams.delete('q');
-  const queryString = visibleParams.toString();
+  const queryString = searchParams.toString();
   return `${origin}${pathname}${queryString ? `?${queryString}` : ''}`;
 }
 
@@ -20,7 +19,7 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
   const [isInitialized, setIsInitialized] = useState(false);
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && process.env.NEXT_PUBLIC_POSTHOG_KEY) {
+    if (POSTHOG_ENABLED && typeof window !== 'undefined' && process.env.NEXT_PUBLIC_POSTHOG_KEY) {
       // Already loaded (e.g., HMR, StrictMode remount)
       if (posthog.__loaded) {
         setIsInitialized(true);
@@ -40,7 +39,7 @@ export function PostHogProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  if (!process.env.NEXT_PUBLIC_POSTHOG_KEY) {
+  if (!POSTHOG_ENABLED || !process.env.NEXT_PUBLIC_POSTHOG_KEY) {
     return <>{children}</>;
   }
 

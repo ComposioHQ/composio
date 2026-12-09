@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect, Exit, Layer } from 'effect';
@@ -25,6 +26,7 @@ import {
 import { makeSessionInfo } from 'test/__utils__/models/account';
 import { makeToolkitFixture } from 'test/__utils__/models/toolkits';
 import { TerminalUITest } from 'test/__utils__/services/terminal-ui-test';
+import { DIRECTORY_PROJECT_SCOPE } from 'test/__utils__/layers/developer-project';
 
 describe('TestLayer', () => {
   it.effect('leaves globalThis.fetch untouched', () =>
@@ -39,7 +41,7 @@ describe('TestLayer', () => {
 
   it.effect('serves account endpoints from the mock client without calling fetch', () =>
     Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
+      const fetchSpy = spyOnFetch();
 
       const [sessionInfo, consumerProject] = yield* Effect.all([
         getSessionInfoByUserApiKey({ userApiKey: 'uak_test', orgId: 'org_selected' }),
@@ -58,7 +60,6 @@ describe('TestLayer', () => {
       expect(sessionInfo.project.org.id).toBe('org_selected');
       expect(consumerProject.consumer_user_id).toBe('consumer-user-org_selected');
       expect(fetchSpy).not.toHaveBeenCalled();
-      vi.restoreAllMocks();
     })
   );
 
@@ -97,7 +98,7 @@ describe('ToolkitsTest', () => {
   it.effect('dies on a repository method another family serves', () =>
     Effect.gen(function* () {
       const repo = yield* ComposioToolkitsRepository;
-      const exit = yield* repo.listAuthConfigs({}).pipe(Effect.exit);
+      const exit = yield* repo.listAuthConfigs(DIRECTORY_PROJECT_SCOPE, {}).pipe(Effect.exit);
 
       expect(Exit.hasDies(exit)).toBe(true);
     }).pipe(Effect.provide(ToolkitsTest()))
@@ -146,9 +147,13 @@ describe('ConnectedAccountsTest', () => {
   ])('serves the same auth-config and connected-account answers through $name', ({ layer }) =>
     Effect.gen(function* () {
       const repo = yield* ComposioToolkitsRepository;
-      const authConfigs = yield* repo.listAuthConfigs({ toolkit_slug: 'slack' });
-      const found = yield* repo.getConnectedAccount('con_gmail');
-      const missing = yield* repo.getAuthConfig('ac_nope').pipe(Effect.flip);
+      const authConfigs = yield* repo.listAuthConfigs(DIRECTORY_PROJECT_SCOPE, {
+        toolkit_slug: 'slack',
+      });
+      const found = yield* repo.getConnectedAccount(DIRECTORY_PROJECT_SCOPE, 'con_gmail');
+      const missing = yield* repo
+        .getAuthConfig(DIRECTORY_PROJECT_SCOPE, 'ac_nope')
+        .pipe(Effect.flip);
 
       expect(authConfigs.items.map(item => item.id)).toEqual(['ac_slack']);
       expect(found.toolkit.slug).toBe('gmail');

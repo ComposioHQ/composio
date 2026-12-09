@@ -351,41 +351,29 @@ describe('sanitizeSchemaPropertyKeys composition coverage', () => {
     });
   });
 
-  it('sanitizes (but does not restore) keys nested under `additionalProperties`', () => {
-    const schema = {
-      type: 'object',
-      properties: {},
-      additionalProperties: { type: 'object', properties: { $top: { type: 'integer' } } },
-    };
-
-    const { schema: out, mapping } = sanitizeSchemaPropertyKeys(schema);
-    // 400-prevention: the alias is emitted so Anthropic accepts the schema.
-    expect(
-      (out as unknown as { additionalProperties: SchemaWithProperties }).additionalProperties
-        .properties
-    ).toHaveProperty('dollar_top');
-    // Documented limitation: dynamic-key values are not restored — the alias
-    // reaches the backend rather than being silently (mis)mapped at every level.
-    expect(restoreOriginalKeys({ anyKey: { dollar_top: 1 } }, mapping)).toEqual({
-      anyKey: { dollar_top: 1 },
-    });
+  it('rejects aliases below dynamic keys whose values cannot be restored', () => {
+    expect(() =>
+      sanitizeSchemaPropertyKeys({
+        type: 'object',
+        properties: {},
+        additionalProperties: { type: 'object', properties: { $top: { type: 'integer' } } },
+      })
+    ).toThrow(/cannot.*restor|unsupported.*location/i);
   });
 
-  it('sanitizes keys nested under `$defs` for Anthropic acceptance', () => {
-    const { schema: out } = sanitizeSchemaPropertyKeys({
-      type: 'object',
-      properties: { x: { $ref: '#/$defs/Foo' } },
-      $defs: { Foo: { type: 'object', properties: { $top: { type: 'integer' } } } },
-    });
-
-    expectNoIllegalPropertyKeys(out);
-    expect(
-      (out as unknown as { $defs: { Foo: SchemaWithProperties } }).$defs.Foo.properties
-    ).toHaveProperty('dollar_top');
+  it('requires references to be resolved before aliasing definitions', () => {
+    expect(() =>
+      sanitizeSchemaPropertyKeys({
+        type: 'object',
+        properties: { x: { $ref: '#/$defs/Foo' } },
+        $defs: { Foo: { type: 'object', properties: { $top: { type: 'integer' } } } },
+      })
+    ).toThrow(/cannot.*restor|unsupported.*location|reference/i);
   });
 
   it('sanitizes and restores `prefixItems` tuples', () => {
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
       type: 'object',
       properties: {
         pair: {
@@ -410,6 +398,7 @@ describe('sanitizeSchemaPropertyKeys composition coverage', () => {
     // round-trip at their own positions — the prefix rename must not be dropped,
     // and the rest mapping must not bleed onto the prefix position.
     const { schema: out, mapping } = sanitizeSchemaPropertyKeys({
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
       type: 'object',
       properties: {
         tuple: {

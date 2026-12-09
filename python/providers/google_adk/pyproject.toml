@@ -1,6 +1,6 @@
 [project]
 name = "composio-google-adk"
-version = "0.32.0"
+version = "0.36.0"
 description = "Use Composio to get an array of tools with your Google AI Python Gemini model."
 readme = "README.md"
 requires-python = ">=3.11,<3.16"
@@ -14,7 +14,7 @@ classifiers = [
 ]
 dependencies = [
     "google-adk>=2.5.0,<3",
-    "composio",
+    "composio>=0.36.0,<1",
 ]
 
 [project.urls]

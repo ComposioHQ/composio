@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Logger } from 'effect';
 import { withoutClientNotices } from 'src/effects/without-client-notices';
 

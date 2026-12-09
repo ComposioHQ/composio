@@ -5,13 +5,14 @@ keywords: [Composio Instant, instant tools, Sessions, Instant usage, Instant acc
 experimental: true
 ---
 
-Instant Tools run supported actions on Composio's provider accounts and charge your organization's Composio balance. Your users don't need a separate provider account or API key.
 
-- **Set up basic controls:** [Allow or exclude toolkits and tools](#allow-or-exclude-specific-toolkits-and-tools), or [turn Instant off](#turn-instant-off).
-- **Want approval before spending?** Keep execution in your application and [ask before each call](#approve-a-tool-call-before-spending).
-- **Need a Session spend cap?** There is no built-in dollar cap. Use an [application-side budget](#limit-session-spending), or disable Instant with `instant=False` in Python or `instant: false` in TypeScript.
+Instant Tools let your agent use supported tools without asking each user for a provider account or API key. Composio runs the actions on its own provider accounts and charges your organization's Composio balance.
 
-New to Composio? Follow the [Quickstart](/docs/quickstart) for SDK installation and set `COMPOSIO_API_KEY` before running the examples.
+New to Composio? Follow the [Quickstart](/docs/quickstart) to install the SDK, and set `COMPOSIO_API_KEY` before running the examples.
+
+<Callout type="warning" title="Instant spends your balance">
+Calls through an Instant account are charged to your organization's prepaid balance, and there is no built-in dollar cap on a Session. To require approval, see [Approve a tool call before spending](#approve-a-tool-call-before-spending). To enforce a budget, see [Limit Session spending](#limit-session-spending). To prevent Instant spending, [turn Instant off](#turn-instant-off) with `instant=False` in Python or `instant: false` in TypeScript.
+</Callout>
 
 ## Enable Instant
 
@@ -24,6 +25,108 @@ Once enabled, eligible tools can use Instant in new and existing Sessions unless
 If the setting is unavailable, contact [support@composio.dev](mailto:support@composio.dev) to request access.
 </Callout>
 
+## Give your agent an Instant tool
+
+Create a Session with Firecrawl and pass its tools to your agent:
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.sessions.create(
+    user_id="instant_demo",
+    toolkits=["firecrawl"],
+)
+tools = await session.tools()
+```
+</Tab>
+<Tab value="Sync">
+```python
+session = composio.sessions.create(
+    user_id="instant_demo",
+    toolkits=["firecrawl"],
+)
+tools = session.tools()
+```
+</Tab>
+</Tabs>
+</Tab>
+<Tab value="TypeScript">
+```typescript
+import { Composio } from "@composio/core";
+const composio = new Composio();
+// ---cut---
+const session = await composio.create("instant_demo", {
+  toolkits: ["firecrawl"],
+});
+const tools = await session.tools();
+```
+</Tab>
+<Tab value="API">
+```bash
+SESSION_ID=$(curl -s -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "instant_demo", "toolkits": {"enable": ["firecrawl"]}}' \
+  | jq -r '.session_id')
+
+curl -X GET https://backend.composio.dev/api/v3.1/tool_router/session/$SESSION_ID/tools \
+  -H "x-api-key: $COMPOSIO_API_KEY"
+```
+</Tab>
+</Tabs>
+
+Ask your agent: “Read https://composio.dev and summarize what the company offers.” With Instant enabled and no existing Firecrawl connection, it can use a supported tool without asking for a Firecrawl API key.
+
+This example hands the tools straight to your agent, so it can spend without per-call approval. To gate spending, use [per-call approval](#approve-a-tool-call-before-spending). Instant works with `session.tools()`, `session.execute()`, and the Session's [MCP endpoint](/docs/sessions-via-mcp). For general filters and agent setup, see [Restrict tool access](/docs/sessions/tool-access) and the [Quickstart](/docs/quickstart).
+
+## Know which account runs the tool
+
+Composio picks the account for each call in this order:
+
+1. An account you select explicitly.
+2. Your user's own connection.
+3. An available shared connection.
+4. An Instant account, when the tool supports Instant and your project and Session policies allow it.
+
+```mermaid
+flowchart TD
+    accTitle: How Composio picks the account for a tool call
+    accDescr: An explicitly selected account is used first. Otherwise Composio uses the user's connection, then an available shared connection. If neither exists and the tool supports Instant and policy allows it, the call runs on an Instant account and is charged to your balance. Otherwise the normal connection flow applies.
+    A[Tool call] --> B{Account selected explicitly?}
+    B -- Yes --> C[Use the selected account]
+    B -- No --> D{User has a connection?}
+    D -- Yes --> E[Use the user's connection]
+    D -- No --> F{Shared connection available?}
+    F -- Yes --> G[Use the shared connection]
+    F -- No --> H{Tool supports Instant and policy allows it?}
+    H -- Yes --> I[Use an Instant account and charge your balance]
+    H -- No --> J[Normal connection flow]
+```
+
+Only calls through an Instant account incur an Instant charge. Your provider may separately bill calls made with your own account. A failed connected-account call does not fall back to Instant. Tools that don't support Instant use the normal connection flow.
+
+Instant uses shared provider accounts, so tools exposing account history or other customers' data are excluded. Arbitrary proxy requests are not supported. Connect your own account for private data or account-specific actions. Inputs still go to the provider; Instant does not imply [zero data retention](/docs/security/zero-data-retention).
+
+### Inspect or explicitly select an Instant account
+
+Session search returns `instant_account.allowed_tool_slugs` (`instantAccount.allowedToolSlugs` in TypeScript) for a toolkit served by an Instant account. Other tools in that toolkit need your own connection.
+
+To select Instant explicitly, pass `account="instant_account"` to Python `session.execute()`, or `{ account: "instant_account" }` as TypeScript execution options. This works in any Session, even when your user has connected the toolkit themselves. In the CLI, pass `composio execute <TOOL_SLUG> --account instant_account`. Project policy, Session policy, and tool eligibility still apply. A failed call does not fall back to another account.
+
+Composio-managed auth is different: Composio supplies the OAuth app credentials, but your user still connects their own account. It does not establish Instant support.
+
+## Find supported tools and rates
+
+Instant support is **per tool**. A toolkit supporting Instant does not mean every tool in that toolkit supports it. To check support and rates:
+
+- [List toolkits](/reference/api-reference/toolkits/getToolkits) and filter `items` by `instant.supported == true`.
+- [List tools](/reference/api-reference/tools/getTools) with `toolkit_slug`, `toolkit_versions=latest`, and `include_pricing=true`. Filter `items` by `instant.supported == true`.
+- [Get a tool](/reference/api-reference/tools/getToolsByToolSlug) with `include_pricing=true` to check its support, rate, and input schema before executing it.
+
+Follow `next_cursor` when listing tools or toolkits, including pages with no Instant matches. Instant metadata is absent for older toolkit versions and ineligible tools. Neither `no_auth` nor `composio_managed_auth_schemes` indicates Instant support.
+
 ## Control Instant usage
 
 The Session's top-level `toolkits` filter controls which toolkits your agent can use. The separate `instant` setting controls whether it can use Composio's Instant accounts for those tools.
@@ -34,6 +137,20 @@ Keep Exa and Firecrawl available, but allow Instant only for `EXA_SEARCH`:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.sessions.create(
+    user_id="user_123",
+    toolkits=["exa", "firecrawl"],
+    instant={
+        "toolkits": {"enable": ["exa"]},
+        "tools": {"exa": {"enable": ["EXA_SEARCH"]}},
+    },
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
@@ -44,6 +161,8 @@ session = composio.sessions.create(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -86,9 +205,18 @@ Your own connected accounts remain available when you disable Instant:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+await session.update(instant=False)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session.update(instant=False)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -119,6 +247,27 @@ This human-in-the-loop (HITL) example asks you to approve one Firecrawl scrape b
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        tool = await composio.client.get(
+            "/api/v3.1/tools/FIRECRAWL_SCRAPE",
+            cast_to=object,
+            query={"toolkit_versions": "latest", "include_pricing": True},
+        )
+        print(tool)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -130,6 +279,8 @@ tool = composio.client.get(
 )
 print(tool)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -157,6 +308,37 @@ Then run the example. It shows the exact arguments, waits for `yes`, and makes o
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import json
+from composio import AsyncComposio
+
+
+async def main():
+    tool = "FIRECRAWL_SCRAPE"
+    arguments = {"url": "https://composio.dev"}
+
+    print(tool, json.dumps(arguments))
+    if (await asyncio.to_thread(input, "Approve this call at the published rate? Type yes: ")).strip().lower() != "yes":
+        raise SystemExit("Not approved. No tool call made.")
+
+    async with AsyncComposio() as composio:
+        session = await composio.sessions.create(
+            user_id="instant_demo",
+            toolkits=["firecrawl"],
+            instant={"return_instant_charge": True},
+        )
+        result = await session.execute(tool, arguments=arguments, account="instant_account")
+        print(result)
+        print("Instant charge:", result.instant_charge)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import json
 from composio import Composio
@@ -178,6 +360,8 @@ result = session.execute(tool, arguments=arguments, account="instant_account")
 print(result)
 print("Instant charge:", result.instant_charge)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -252,16 +436,33 @@ For a per-Session budget, enforce it in the same application-side executor that 
 
 Use exact decimal arithmetic for USD amounts. Reject any call whose maximum cost you cannot bound if you need a strict dollar limit. For the simpler policy “no unapproved paid calls,” use the approval example above. To prevent all Instant spending in a Session, [turn Instant off](#turn-instant-off).
 
-## Report charges and use Instant tools
+## Report charges and show prices
+
+Charge reporting and price display change only what a response shows. They don't turn Instant usage on or off, and they don't stop billing.
 
 <Accordions>
-<Accordion title="Report charges and show prices">
+<Accordion title="Charge reporting and search prices">
 ### Return the charge with a call
 
 Charge reporting is off by default. To include the charge in a `session.execute()` response, set `return_instant_charge` in Python or `returnInstantCharge` in TypeScript:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+session = await composio.sessions.create(
+    user_id="instant_demo",
+    toolkits=["firecrawl"],
+    instant={"return_instant_charge": True},
+)
+result = await session.execute("FIRECRAWL_SCRAPE", arguments={"url": "https://composio.dev"})
+if result.instant_charge is not None:
+    print(result.instant_charge.amount, result.instant_charge.currency)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="instant_demo",
@@ -272,6 +473,8 @@ result = session.execute("FIRECRAWL_SCRAPE", arguments={"url": "https://composio
 if result.instant_charge is not None:
     print(result.instant_charge.amount, result.instant_charge.currency)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -311,6 +514,22 @@ To see what an Instant tool costs before you call it, set `return_prices_in_sear
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+session = await composio.sessions.create(
+    user_id="instant_demo",
+    toolkits=["firecrawl"],
+    instant={"return_prices_in_search": True},
+)
+results = await session.search(query="scrape a web page")
+for status in results.toolkit_connection_statuses:
+    if status.instant_account is not None:
+        print(status.toolkit, status.instant_account.prices)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="instant_demo",
@@ -322,6 +541,8 @@ for status in results.toolkit_connection_statuses:
     if status.instant_account is not None:
         print(status.toolkit, status.instant_account.prices)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -358,80 +579,10 @@ curl -s -X POST https://backend.composio.dev/api/v3.1/tool_router/session/$SESSI
 
 Each price has a `description` and, when one applies, a `discount`. Like charge reporting, this setting only controls what the response shows. It does not turn Instant usage on or off.
 
-</Accordion>
-<Accordion title="Pass Instant tools to your agent">
-
-If your agent can spend without per-call approval, pass it the Session tools as usual:
-
-<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
-<Tab value="Python">
-```python
-session = composio.sessions.create(
-    user_id="instant_demo",
-    toolkits=["firecrawl"],
-)
-tools = session.tools()
-```
-</Tab>
-<Tab value="TypeScript">
-```typescript
-import { Composio } from "@composio/core";
-const composio = new Composio();
-// ---cut---
-const session = await composio.create("instant_demo", {
-  toolkits: ["firecrawl"],
-});
-const tools = await session.tools();
-```
-</Tab>
-<Tab value="API">
-```bash
-SESSION_ID=$(curl -s -X POST https://backend.composio.dev/api/v3.1/tool_router/session \
-  -H "x-api-key: $COMPOSIO_API_KEY" \
-  -H "Content-Type: application/json" \
-  -d '{"user_id": "instant_demo", "toolkits": {"enable": ["firecrawl"]}}' \
-  | jq -r '.session_id')
-
-curl -X GET https://backend.composio.dev/api/v3.1/tool_router/session/$SESSION_ID/tools \
-  -H "x-api-key: $COMPOSIO_API_KEY"
-```
-</Tab>
-</Tabs>
-
-Ask your agent: “Read https://composio.dev and summarize what the company offers.” With Instant enabled and no existing Firecrawl connection, it can use a supported tool without asking for a Firecrawl API key.
-
-Instant works with `session.tools()`, `session.execute()`, and the Session's [MCP endpoint](/docs/sessions-via-mcp). For general filters and agent setup, see [Configuring Sessions](/docs/configuring-sessions) and the [Quickstart](/docs/quickstart).
+You can also change price reporting on an existing Session with `session.update(instant={"return_prices_in_search": True})` in Python or `await session.update({ instant: { returnPricesInSearch: true } })` in TypeScript.
 
 </Accordion>
 </Accordions>
-
-## Find supported tools and rates
-
-Instant support is **per tool**. A toolkit supporting Instant does not mean every tool in that toolkit supports it.
-
-- [List toolkits](/reference/api-reference/toolkits/getToolkits) and filter `items` by `instant.supported == true`.
-- [List tools](/reference/api-reference/tools/getTools) with `toolkit_slug`, `toolkit_versions=latest`, and `include_pricing=true`. Filter `items` by `instant.supported == true`.
-- [Get a tool](/reference/api-reference/tools/getToolsByToolSlug) with `include_pricing=true` to check its support, rate, and input schema before executing it.
-
-Follow `next_cursor` when listing tools or toolkits, including pages with no Instant matches. Instant metadata is absent for older toolkit versions and ineligible tools. Neither `no_auth` nor `composio_managed_auth_schemes` indicates Instant support.
-
-You can also change price reporting on an existing Session with `session.update(instant={"return_prices_in_search": True})` in Python or `await session.update({ instant: { returnPricesInSearch: true } })` in TypeScript.
-
-## Know which account runs the tool
-
-Composio uses your user's connection first, then an available shared connection, then an Instant account. Only calls through an Instant account incur an Instant charge. Your provider may separately bill calls made with your own account.
-
-An explicitly selected account takes priority. A failed connected-account call does not fall back to Instant. Tools that don't support Instant use the normal connection flow.
-
-Instant uses shared provider accounts, so tools exposing account history or other customers' data are excluded. Arbitrary proxy requests are not supported. Connect your own account for private data or account-specific actions. Inputs still go to the provider; Instant does not imply [zero data retention](/docs/security/zero-data-retention).
-
-### Inspect or explicitly select an Instant account
-
-Session search returns `instant_account.allowed_tool_slugs` (`instantAccount.allowedToolSlugs` in TypeScript) for a toolkit served by an Instant account. Other tools in that toolkit need your own connection.
-
-To select Instant explicitly, pass `account="instant_account"` to Python `session.execute()`, or `{ account: "instant_account" }` as TypeScript execution options. On a single-account project, this must match an active connection for the toolkit in the Session. Project policy, Session policy, and tool eligibility still apply. A failed call does not fall back to another account.
-
-Composio-managed auth is different: Composio supplies the OAuth app credentials, but your user still connects their own account. It does not establish Instant support.
 
 ## Balance, usage, and troubleshooting
 

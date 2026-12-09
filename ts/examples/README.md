@@ -27,7 +27,7 @@ Examples read configuration from environment variables and fail loudly, naming t
 
 Add `--initiate-missing` to also start an OAuth connection request for any toolkit (gmail, googledrive, github, slack) that has no active connected account yet; it prints an authorization URL to visit once in a browser. The serpapi API-key auth config is created automatically, no browser step needed.
 
-Run `node ../scripts/examples-provision.mjs --gc` to delete what example runs leave behind: connected accounts that never reached ACTIVE, surplus serpapi demo accounts, and MCP configs from earlier runs. It skips anything created in the last 24h and only touches resources the examples created. It deletes for real, so preview it with `--gc --dry-run` first and point it only at the disposable examples project.
+Run `node ../scripts/examples-provision.mjs --gc` to delete what example runs leave behind: connected accounts that never reached ACTIVE and surplus serpapi demo accounts. It skips anything created in the last 24h and only touches resources the examples created. It deletes for real, so preview it with `--gc --dry-run` first and point it only at the disposable examples project.
 
 ## A note on connection examples
 

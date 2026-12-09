@@ -12,13 +12,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Tool } from '@composio/core';
 import { MastraProvider } from '../src';
+import { isStandardSchemaWithJSON, standardSchemaToJSONSchema } from '@mastra/schema-compat';
 
 // `@mastra/core`'s `createTool` (>= 1.43) wraps JSON Schemas in a
 // `JsonSchemaWrapper` (a Standard Schema), so a wrapped tool's `inputSchema` /
 // `outputSchema` is no longer the raw JSON Schema. Reach through `getSchema()`
 // to inspect the resolved JSON Schema the compat layer produced.
 const unwrapSchema = (schema: unknown): unknown =>
-  (schema as { getSchema?: () => unknown }).getSchema?.() ?? schema;
+  isStandardSchemaWithJSON(schema)
+    ? standardSchemaToJSONSchema(schema, { io: 'input' })
+    : ((schema as { getSchema?: () => unknown }).getSchema?.() ?? schema);
 
 const containsRef = (value: unknown): boolean => {
   if (value === null || typeof value !== 'object') return false;
@@ -97,8 +100,8 @@ describe('MastraProvider regression: $ref in JSON Schema', () => {
     expect(skuProp?.type).toEqual(['string', 'null']);
   });
 
-  it('leaves no $ref in the produced schemas', () => {
-    expect(containsRef(unwrapSchema(wrapped.inputSchema))).toBe(false);
+  it('preserves input references while output compatibility expands them', () => {
+    expect(containsRef(unwrapSchema(wrapped.inputSchema))).toBe(true);
     expect(containsRef(unwrapSchema(wrapped.outputSchema))).toBe(false);
   });
 });

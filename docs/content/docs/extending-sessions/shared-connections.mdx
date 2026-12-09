@@ -6,6 +6,7 @@ llmGuardrails: "direct-execution"
 experimental: true
 ---
 
+
 By default, a connected account is **PRIVATE**: only the `userID` that created it can use it. A **SHARED** connection can be reached by other `userID`s, subject to a per-connection access control list (ACL).
 
 You use a shared connection by [pinning it into a session](#using-a-shared-connection): the session's `userID` doesn't own the connection, but the pin makes it available. A SHARED connection is never resolved implicitly, so a session reaches one only when you pin it explicitly.
@@ -31,6 +32,31 @@ Pass an `experimental` block to `link()` (`accountType` in TypeScript, `account_
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Create a SHARED Gmail connection that any userId can use,
+# except `user_bob`.
+connection_request = await composio.connected_accounts.link(
+    user_id="user_admin",
+    auth_config_id="ac_gmail_shared",
+    experimental={
+        "account_type": "SHARED",
+        "acl_config_for_shared": {
+            "allow_all_users": True,
+            "not_allowed_user_ids": ["user_bob"],
+        },
+    },
+)
+print(connection_request.redirect_url)
+
+# Have user_admin complete the OAuth flow at the redirect URL,
+# then wait for the connection to become ACTIVE.
+connected = await connection_request.wait_for_connection()
+print(f"Shared connection ready: {connected.id}")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Create a SHARED Gmail connection that any userId can use,
 # except `user_bob`.
@@ -52,6 +78,8 @@ print(connection_request.redirect_url)
 connected = connection_request.wait_for_connection()
 print(f"Shared connection ready: {connected.id}")
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -118,6 +146,23 @@ The session config itself is **not** experimental. You pin the connection by ID 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# user_alice starts a session that pins the shared Gmail connection.
+# Gmail tools loaded from this session will resolve to that connection
+# even though user_alice did not create it.
+session = await composio.create(
+    user_id="user_alice",
+    connected_accounts={
+        "gmail": ["ca_gmail_shared"],
+    },
+)
+
+tools = await session.tools()
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # user_alice starts a session that pins the shared Gmail connection.
 # Gmail tools loaded from this session will resolve to that connection
@@ -131,6 +176,8 @@ session = composio.create(
 
 tools = session.tools()
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -197,6 +244,30 @@ Call `updateAcl()` on the connected accounts namespace to change access after cr
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Open access to everyone.
+await composio.connected_accounts.update_acl(
+    "ca_gmail_shared",
+    allow_all_users=True,
+)
+
+# Add a targeted allow list (without touching the wildcard or deny list).
+await composio.connected_accounts.update_acl(
+    "ca_gmail_shared",
+    allowed_user_ids=["user_alice", "user_bob"],
+)
+
+# Revoke the allow list; only the creator can use it again
+# (unless allow_all_users is True).
+await composio.connected_accounts.update_acl(
+    "ca_gmail_shared",
+    allowed_user_ids=[],
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Open access to everyone.
 composio.connected_accounts.update_acl(
@@ -217,6 +288,8 @@ composio.connected_accounts.update_acl(
     allowed_user_ids=[],
 )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -283,21 +356,42 @@ By default `list()` returns **PRIVATE only**, so shared accounts must be request
 
 The filter is a flat query param on the wire (`?account_type=...`), so it stays flat in both SDKs, unlike the create and update surfaces, which nest under `experimental`.
 
+Use `user_ids` (`userIds` in TypeScript) to filter by connection owner. Granting a user access through the ACL lets them use the connection. Ownership stays with the original user.
+
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 # List every SHARED connection the caller has visibility into.
-shared = composio.connected_accounts.list(account_type="SHARED")
+shared = await composio.connected_accounts.list(account_type="SHARED")
 
 for item in shared.items:
     print(item.id, item.toolkit.slug)
 
 # Scope to a single user's SHARED connections.
+shared_for_alice = await composio.connected_accounts.list(
+    account_type="SHARED",
+    user_ids=["user_alice"],
+)
+```
+</Tab>
+<Tab value="Sync">
+```python
+# List SHARED connections in this project.
+shared = composio.connected_accounts.list(account_type="SHARED")
+
+for item in shared.items:
+    print(item.id, item.toolkit.slug)
+
+# List SHARED connections owned by user_alice.
 shared_for_alice = composio.connected_accounts.list(
     account_type="SHARED",
     user_ids=["user_alice"],
 )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -305,14 +399,14 @@ shared_for_alice = composio.connected_accounts.list(
 import { Composio } from '@composio/core';
 const composio = new Composio({ apiKey: 'your_api_key' });
 // ---cut---
-// List every SHARED connection the caller has visibility into.
+// List SHARED connections in this project.
 const shared = await composio.connectedAccounts.list({ accountType: "SHARED" });
 
 for (const item of shared.items) {
   console.log(item.id, item.toolkit.slug);
 }
 
-// Scope to a single user's SHARED connections.
+// List SHARED connections owned by user_alice.
 const sharedForAlice = await composio.connectedAccounts.list({
   accountType: "SHARED",
   userIds: ["user_alice"],
@@ -321,11 +415,11 @@ const sharedForAlice = await composio.connectedAccounts.list({
   </Tab>
   <Tab value="API">
 ```bash
-# List every SHARED connection the caller has visibility into.
+# List SHARED connections in this project.
 curl -X GET "https://backend.composio.dev/api/v3.1/connected_accounts?account_type=SHARED" \
   -H "x-api-key: $COMPOSIO_API_KEY"
 
-# Scope to a single user's SHARED connections.
+# List SHARED connections owned by user_alice.
 curl -X GET "https://backend.composio.dev/api/v3.1/connected_accounts?account_type=SHARED&user_ids=user_alice" \
   -H "x-api-key: $COMPOSIO_API_KEY"
 ```
@@ -338,6 +432,25 @@ curl -X GET "https://backend.composio.dev/api/v3.1/connected_accounts?account_ty
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+account = await composio.connected_accounts.get("ca_gmail_shared")
+
+if account.experimental:
+    print(f"Type: {account.experimental.account_type}")  # "PRIVATE" or "SHARED"
+
+    if account.experimental.acl_config_for_shared:
+        acl = account.experimental.acl_config_for_shared
+        print(f"Allow all users: {acl.allow_all_users}")
+        print(f"Allowed: {acl.allowed_user_ids}")
+        print(f"Denied: {acl.not_allowed_user_ids}")
+    else:
+        # You're not authorised to see the ACL on this connection.
+        print("ACL hidden")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 account = composio.connected_accounts.get("ca_gmail_shared")
 
@@ -353,6 +466,8 @@ if account.experimental:
         # You're not authorised to see the ACL on this connection.
         print("ACL hidden")
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -368,8 +483,9 @@ if (account.experimental) {
   if (account.experimental.aclConfigForShared) {
     const acl = account.experimental.aclConfigForShared;
     console.log("Allow all users:", acl.allowAllUsers);
-    console.log("Allowed:", acl.allowedUserIds);
-    console.log("Denied:", acl.notAllowedUserIds);
+    // The user lists can be omitted from the response.
+    console.log("Allowed:", acl.allowedUserIds ?? []);
+    console.log("Denied:", acl.notAllowedUserIds ?? []);
   } else {
     // You're not authorised to see the ACL on this connection.
     console.log("ACL hidden");
@@ -399,4 +515,4 @@ The access errors are caught the same way as any other Composio exception (`Comp
 
 ## Next
 
-<Card icon={<Wrench />} title="Configuring sessions" href="/docs/configuring-sessions" description="Pin connected accounts, auth configs, and toolkit restrictions into a session" />
+<Card icon={<Wrench />} title="Restrict tool access" href="/docs/sessions/tool-access" description="Pin connected accounts, auth configs, and toolkit restrictions into a session" />

@@ -28,6 +28,9 @@ from composio_client.types.tool_router import (
     session_patch_params,
     session_search_response,
 )
+from composio_client.types.tool_router.session_toolkits_response import (
+    SessionToolkitsResponse,
+)
 
 from composio import exceptions
 from composio.client import HttpClient
@@ -36,7 +39,12 @@ from composio.client.types import (
     session_config_history_params,
     session_config_history_response,
 )
-from composio.core.models._modifiers import Modifiers, apply_modifier_by_type
+from composio.core.models._modifiers import (
+    Modifiers,
+    apply_after_execute,
+    apply_before_execute,
+    apply_modifier_by_type,
+)
 from composio.core.models.connected_accounts import ConnectionRequest
 from composio.core.models.custom_tool import (
     find_custom_tool_map_entry_by_final_slug,
@@ -67,7 +75,6 @@ from composio.core.models.tool_router_session_delete import (
     delete_tool_router_session,
 )
 from composio.core.models.tools import (
-    ToolExecuteParams,
     ToolExecutionResponse,
     ToolRouterSessionExecuteResponse,
     require_execute_result,
@@ -199,8 +206,25 @@ class ToolRouterHookPromptInjectionCheckHandler(te.TypedDict):
     action: t.Literal["block"]
 
 
+class ToolRouterHookWebhookHandler(te.TypedDict):
+    """Sends the call to the project's session webhook URL and waits for your
+    endpoint's answer: let it run, block it, or change it.
+
+    ``fallback_action`` is what happens to the call when your endpoint times
+    out, can't be reached, or sends an answer that can't be read.
+    ``timeout_ms`` is how long to wait for the answer; it defaults to 3000.
+    Read the request in your endpoint with
+    ``composio.sessions.webhooks.parse()``.
+    """
+
+    type: t.Literal["webhook"]
+    fallback_action: t.Literal["block", "continue"]
+    timeout_ms: te.NotRequired[int]
+
+
 class ToolRouterBeforeExecuteHook(te.TypedDict):
-    """A hook that can block a tool call before it runs.
+    """A hook that can block a tool call before it runs. With a ``webhook``
+    handler it can also change the call.
 
     ``id`` is unique within the session and shows up in results and logs.
     ``name`` is optional; the agent sees it when this hook blocks a call.
@@ -210,11 +234,12 @@ class ToolRouterBeforeExecuteHook(te.TypedDict):
     id: str
     name: te.NotRequired[str]
     applies_to: ToolRouterHookAppliesTo
-    handler: ToolRouterHookConditionCheckHandler
+    handler: t.Union[ToolRouterHookConditionCheckHandler, ToolRouterHookWebhookHandler]
 
 
 class ToolRouterAfterExecuteHook(te.TypedDict):
     """A hook that can block a tool call's result before the agent sees it.
+    With a ``webhook`` handler it can also change the result.
 
     ``id`` is unique within the session and shows up in results and logs.
     ``name`` is optional; the agent sees it when this hook blocks a call.
@@ -225,7 +250,9 @@ class ToolRouterAfterExecuteHook(te.TypedDict):
     name: te.NotRequired[str]
     applies_to: ToolRouterHookAppliesTo
     handler: t.Union[
-        ToolRouterHookConditionCheckHandler, ToolRouterHookPromptInjectionCheckHandler
+        ToolRouterHookConditionCheckHandler,
+        ToolRouterHookPromptInjectionCheckHandler,
+        ToolRouterHookWebhookHandler,
     ]
 
 
@@ -313,7 +340,213 @@ _CUSTOM_TOOLKITS_DEPRECATION = (
 )
 
 
-class ToolRouterSession(t.Generic[TTool, TToolCollection]):
+class _LocalSessionTools:
+    _custom_tools_map: CustomToolsMap | None
+    _preloaded_custom_tool_slugs: list[str]
+    preload: ToolRouterSessionPreloadConfig
+
+    def _has_custom_tools(self) -> bool:
+        """Check if this session has any custom tools bound."""
+        if self._custom_tools_map is None:
+            return False
+        return len(self._custom_tools_map.by_final_slug) > 0
+
+    def _add_preloaded_custom_tools(
+        self,
+        tools: t.List[Tool],
+        modifiers: t.Optional["Modifiers"],
+    ) -> t.List[Tool]:
+        custom_tools = self._get_preloaded_custom_tool_schemas(modifiers)
+        if not custom_tools:
+            return tools
+
+        existing_slugs = {tool.slug.upper() for tool in tools}
+        appended_tools = [
+            tool for tool in custom_tools if tool.slug.upper() not in existing_slugs
+        ]
+        if not appended_tools:
+            return tools
+
+        return [*tools, *appended_tools]
+
+    def _get_preloaded_custom_tool_schemas(
+        self,
+        modifiers: t.Optional["Modifiers"],
+    ) -> t.List[Tool]:
+        if not self._custom_tools_map or not self._preloaded_custom_tool_slugs:
+            return []
+
+        tools: t.List[Tool] = []
+        for slug in self._preloaded_custom_tool_slugs:
+            entry = find_custom_tool_map_entry_by_final_slug(
+                self._custom_tools_map,
+                slug,
+            )
+            if entry is None:
+                continue
+
+            tool = self._custom_tool_entry_to_tool(entry)
+            if modifiers is not None:
+                tool = apply_modifier_by_type(
+                    modifiers=modifiers,
+                    toolkit=tool.toolkit.slug,
+                    tool=tool.slug,
+                    type="schema",
+                    schema=tool,
+                )
+            tools.append(tool)
+
+        return tools
+
+    def _custom_tool_entry_to_tool(self, entry: CustomToolsMapEntry) -> Tool:
+        toolkit_slug = entry.toolkit or "custom"
+        toolkit_name = (
+            self._custom_toolkit_name(toolkit_slug) or entry.toolkit or "Custom"
+        )
+
+        return Tool(
+            available_versions=[],
+            deprecated=ItemDeprecated(
+                available_versions=[],
+                displayName=entry.handle.name,
+                is_deprecated=False,
+                toolkit=ItemDeprecatedToolkit(logo=""),
+                version="latest",
+            ),
+            description=(
+                f"{DIRECT_CUSTOM_TOOL_DESCRIPTION_PREFIX}\n{entry.handle.description}"
+            ),
+            input_parameters=entry.handle.input_schema,
+            is_deprecated=False,
+            name=entry.handle.name,
+            no_auth=entry.handle.extends_toolkit is None,
+            output_parameters=entry.handle.output_schema or {},
+            scopes=[],
+            slug=entry.final_slug,
+            tags=[],
+            toolkit=ItemToolkit(logo="", name=toolkit_name, slug=toolkit_slug),
+            version="latest",
+        )
+
+    def _custom_toolkit_name(self, toolkit_slug: str) -> t.Optional[str]:
+        if self._custom_tools_map is None:
+            return None
+
+        for toolkit in self._custom_tools_map.toolkits or []:
+            if toolkit.slug.lower() == toolkit_slug.lower():
+                return toolkit.name
+        return None
+
+    def _parse_tool_item(self, item: t.Any) -> t.Dict[str, t.Any]:
+        """Parse an individual tool item from COMPOSIO_MULTI_EXECUTE_TOOL's tools array."""
+        if not isinstance(item, dict):
+            return {"tool_slug": "", "arguments": {}}
+        return {
+            "tool_slug": str(item.get("tool_slug", "")),
+            "arguments": item.get("arguments", {}),
+        }
+
+    def local_tools(
+        self, *, toolkit: t.Optional[str] = None
+    ) -> t.List[RegisteredLocalTool]:
+        """List all local tools registered in this session.
+
+        Returns tools with their final slugs, schemas, and resolved toolkit.
+
+        :param toolkit: Filter by toolkit slug (e.g. 'gmail', 'DEV_TOOLS')
+        :returns: Array of registered local tools
+        """
+        if not self._custom_tools_map:
+            return []
+
+        entries = list(self._custom_tools_map.by_final_slug.values())
+        if toolkit:
+            entries = [
+                e for e in entries if e.toolkit and e.toolkit.lower() == toolkit.lower()
+            ]
+
+        return [
+            RegisteredCustomTool(
+                slug=entry.final_slug,
+                name=entry.handle.name,
+                description=entry.handle.description,
+                toolkit=entry.toolkit,
+                input_schema=entry.handle.input_schema,
+                output_schema=entry.handle.output_schema,
+            )
+            for entry in entries
+        ]
+
+    def local_toolkits(self) -> t.List[RegisteredLocalToolkit]:
+        """List all toolkits of local tools registered in this session.
+
+        Returns toolkits with their tools showing final slugs.
+        """
+        if not self._custom_tools_map or not self._custom_tools_map.toolkits:
+            return []
+
+        result = []
+        for tk in self._custom_tools_map.toolkits:
+            tools = []
+            for tool in tk.tools:
+                entry = find_custom_tool_map_entry_by_toolkit_and_original_slug(
+                    self._custom_tools_map, tk.slug, tool.slug
+                )
+                if entry is None:
+                    # Only trust a bare alias that belongs to this toolkit.
+                    bare = self._custom_tools_map.by_original_slug.get(
+                        tool.slug.upper()
+                    )
+                    if (
+                        bare is not None
+                        and bare.toolkit is not None
+                        and bare.toolkit.lower() == tk.slug.lower()
+                    ):
+                        entry = bare
+                tools.append(
+                    RegisteredCustomTool(
+                        slug=entry.final_slug if entry else tool.slug,
+                        name=tool.name,
+                        description=tool.description,
+                        toolkit=tk.slug,
+                        input_schema=tool.input_schema,
+                        output_schema=tool.output_schema,
+                    )
+                )
+            result.append(
+                RegisteredCustomToolkit(
+                    slug=tk.slug,
+                    name=tk.name,
+                    description=tk.description,
+                    tools=tools,
+                )
+            )
+        return result
+
+    @te.deprecated(_CUSTOM_TOOLS_DEPRECATION, category=None)
+    def custom_tools(
+        self, *, toolkit: t.Optional[str] = None
+    ) -> t.List[RegisteredCustomTool]:
+        """Deprecated alias for :meth:`local_tools`."""
+        warnings.warn(
+            _CUSTOM_TOOLS_DEPRECATION,
+            exceptions.ComposioDeprecationWarning,
+            stacklevel=2,
+        )
+        return self.local_tools(toolkit=toolkit)
+
+    @te.deprecated(_CUSTOM_TOOLKITS_DEPRECATION, category=None)
+    def custom_toolkits(self) -> t.List[RegisteredCustomToolkit]:
+        """Deprecated alias for :meth:`local_toolkits`."""
+        warnings.warn(
+            _CUSTOM_TOOLKITS_DEPRECATION,
+            exceptions.ComposioDeprecationWarning,
+            stacklevel=2,
+        )
+        return self.local_toolkits()
+
+
+class ToolRouterSession(_LocalSessionTools, t.Generic[TTool, TToolCollection]):
     """
     A Composio session — the object returned by ``composio.create(...)`` /
     ``composio.use(...)``. Use it to fetch session-scoped tools, authorize
@@ -414,12 +647,6 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
                 inline_custom_tools_payload=inline_custom_tools_payload,
             )
 
-    def _has_custom_tools(self) -> bool:
-        """Check if this session has any custom tools bound."""
-        if self._custom_tools_map is None:
-            return False
-        return len(self._custom_tools_map.by_final_slug) > 0
-
     def _tool_router_backend_execute(
         self,
         tools_model: t.Any,
@@ -484,7 +711,7 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
                 t.cast(
                     NonAgenticProvider[TTool, TToolCollection], self._provider
                 ).wrap_tools(tools=router_tools),
-            )
+            )  # ty: ignore[redundant-cast]
 
         # For agentic providers: if custom tools are bound, create a routing
         # execute function that intercepts COMPOSIO_MULTI_EXECUTE_TOOL
@@ -501,168 +728,49 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
                 tools=router_tools,
                 execute_tool=bind_execution_target(execute_fn, self),
             ),
-        )
-
-    def _add_preloaded_custom_tools(
-        self,
-        tools: t.List[Tool],
-        modifiers: t.Optional["Modifiers"],
-    ) -> t.List[Tool]:
-        custom_tools = self._get_preloaded_custom_tool_schemas(modifiers)
-        if not custom_tools:
-            return tools
-
-        existing_slugs = {tool.slug.upper() for tool in tools}
-        appended_tools = [
-            tool for tool in custom_tools if tool.slug.upper() not in existing_slugs
-        ]
-        if not appended_tools:
-            return tools
-
-        return [*tools, *appended_tools]
-
-    def _get_preloaded_custom_tool_schemas(
-        self,
-        modifiers: t.Optional["Modifiers"],
-    ) -> t.List[Tool]:
-        if not self._custom_tools_map or not self._preloaded_custom_tool_slugs:
-            return []
-
-        tools: t.List[Tool] = []
-        for slug in self._preloaded_custom_tool_slugs:
-            entry = find_custom_tool_map_entry_by_final_slug(
-                self._custom_tools_map,
-                slug,
-            )
-            if entry is None:
-                continue
-
-            tool = self._custom_tool_entry_to_tool(entry)
-            if modifiers is not None:
-                tool = t.cast(
-                    Tool,
-                    apply_modifier_by_type(
-                        modifiers=modifiers,
-                        toolkit=tool.toolkit.slug,
-                        tool=tool.slug,
-                        type="schema",
-                        schema=tool,
-                    ),
-                )
-            tools.append(tool)
-
-        return tools
-
-    def _custom_tool_entry_to_tool(self, entry: CustomToolsMapEntry) -> Tool:
-        toolkit_slug = entry.toolkit or "custom"
-        toolkit_name = (
-            self._custom_toolkit_name(toolkit_slug) or entry.toolkit or "Custom"
-        )
-
-        return Tool(
-            available_versions=[],
-            deprecated=ItemDeprecated(
-                available_versions=[],
-                displayName=entry.handle.name,
-                is_deprecated=False,
-                toolkit=ItemDeprecatedToolkit(logo=""),
-                version="latest",
-            ),
-            description=(
-                f"{DIRECT_CUSTOM_TOOL_DESCRIPTION_PREFIX}\n{entry.handle.description}"
-            ),
-            input_parameters=entry.handle.input_schema,
-            is_deprecated=False,
-            name=entry.handle.name,
-            no_auth=entry.handle.extends_toolkit is None,
-            output_parameters=entry.handle.output_schema or {},
-            scopes=[],
-            slug=entry.final_slug,
-            tags=[],
-            toolkit=ItemToolkit(logo="", name=toolkit_name, slug=toolkit_slug),
-            version="latest",
-        )
-
-    def _custom_toolkit_name(self, toolkit_slug: str) -> t.Optional[str]:
-        if self._custom_tools_map is None:
-            return None
-
-        for toolkit in self._custom_tools_map.toolkits or []:
-            if toolkit.slug.lower() == toolkit_slug.lower():
-                return toolkit.name
-        return None
+        )  # ty: ignore[redundant-cast]
 
     def _create_routing_execute_fn(
         self,
         tools_model: t.Any,
         modifiers: t.Optional["Modifiers"],
     ) -> t.Callable[..., t.Any]:
-        """Create an execute function that routes local/remote tools.
-
-        Applies before_execute/after_execute modifiers around the overall
-        COMPOSIO_MULTI_EXECUTE_TOOL call, consistent with the standard path.
-        """
+        """Route provider tool calls and apply execution modifiers."""
         backend_execute = self._tool_router_backend_execute(
             tools_model, modifiers=modifiers
         )
 
         def routing_execute(slug: str, arguments: t.Dict) -> t.Dict:
-            if slug == COMPOSIO_MULTI_EXECUTE_TOOL:
-                # Apply before_execute modifiers
-                processed_arguments = arguments
-                if modifiers is not None:
-                    type_before: t.Literal["before_execute"] = "before_execute"
-                    params: ToolExecuteParams = {"arguments": arguments}
-                    modified = apply_modifier_by_type(
-                        modifiers=modifiers,
-                        toolkit="composio",
-                        tool=slug,
-                        type=type_before,
-                        request=params,
-                    )
-                    processed_arguments = modified.get("arguments", arguments)
+            is_batch = slug == COMPOSIO_MULTI_EXECUTE_TOOL
+            entry = None if is_batch else find_custom_tool(self._custom_tools_map, slug)
+            if not is_batch and entry is None:
+                assert_unambiguous_custom_tool_slug(self._custom_tools_map, slug)
+                return backend_execute(slug, arguments)
 
-                result = self._route_multi_execute(processed_arguments, tools_model)
-
-                # Apply after_execute modifiers
-                if modifiers is not None:
-                    type_after: t.Literal["after_execute"] = "after_execute"
-                    result = t.cast(
-                        t.Dict[str, t.Any],
-                        apply_modifier_by_type(
-                            modifiers=modifiers,
-                            toolkit="composio",
-                            tool=slug,
-                            type=type_after,
-                            response=t.cast(ToolExecutionResponse, result),
-                        ),
-                    )
-
-                return result
-            entry = find_custom_tool(self._custom_tools_map, slug)
-            if entry:
-                return t.cast(
-                    t.Dict[str, t.Any],
-                    execute_custom_tool(
-                        entry,
-                        arguments,
-                        t.cast(SessionContextImpl, self._session_context),
-                    ),
+            tool = entry.final_slug if entry is not None else slug
+            toolkit = (entry.toolkit or "custom") if entry is not None else "composio"
+            processed_arguments = apply_before_execute(
+                modifiers, tool=tool, toolkit=toolkit, arguments=arguments
+            )
+            if entry is None:
+                result = t.cast(
+                    ToolExecutionResponse,
+                    self._route_multi_execute(processed_arguments, tools_model),
                 )
-            assert_unambiguous_custom_tool_slug(self._custom_tools_map, slug)
-            # Non-multi-execute meta tools always go to backend
-            return backend_execute(slug, arguments)
+            else:
+                result = execute_custom_tool(
+                    entry,
+                    processed_arguments,
+                    t.cast(SessionContextImpl, self._session_context),
+                )
+            return t.cast(
+                t.Dict[str, t.Any],
+                apply_after_execute(
+                    modifiers, tool=tool, toolkit=toolkit, response=result
+                ),
+            )
 
         return routing_execute
-
-    def _parse_tool_item(self, item: t.Any) -> t.Dict[str, t.Any]:
-        """Parse an individual tool item from COMPOSIO_MULTI_EXECUTE_TOOL's tools array."""
-        if not isinstance(item, dict):
-            return {"tool_slug": "", "arguments": {}}
-        return {
-            "tool_slug": str(item.get("tool_slug", "")),
-            "arguments": item.get("arguments", {}),
-        }
 
     def _route_multi_execute(
         self,
@@ -710,154 +818,44 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
         ctx = self._session_context
         assert ctx is not None
 
-        # Determine worker count (capped at MAX_PARALLEL_WORKERS)
-        num_tasks = len(local_items) + (1 if remote_indices else 0)
-        num_workers = min(MAX_PARALLEL_WORKERS, num_tasks)
-
-        with ThreadPoolExecutor(max_workers=num_workers) as pool:
-            # Submit local tool executions
-            local_futures = []
-            for idx, entry in local_items:
-                future = pool.submit(
-                    execute_custom_tool,
-                    entry,
-                    parsed[idx]["arguments"],
-                    ctx,
-                )
-                local_futures.append((idx, future))
-
-            # Submit remote batch (single call) if any
-            # No modifiers here — the outer routing_execute handles them
-            remote_future = None
-            if remote_indices:
-                remote_tool_items = [tool_items[i] for i in remote_indices]
-                remote_input = {**input_args, "tools": remote_tool_items}
-                execute_fn = self._tool_router_backend_execute(tools_model)
-                remote_future = pool.submit(
-                    execute_fn,
+        # A remote input request must reach the caller before any local handler runs.
+        remote_result: t.Optional[t.Dict[str, t.Any]] = None
+        remote_error_message: t.Optional[str] = None
+        if remote_indices:
+            remote_input = {
+                **input_args,
+                "tools": [tool_items[i] for i in remote_indices],
+            }
+            try:
+                remote_result = self._tool_router_backend_execute(tools_model)(
                     COMPOSIO_MULTI_EXECUTE_TOOL,
                     remote_input,
                 )
+            except exceptions.ToolInputRequiredError:
+                raise
+            except Exception as error:
+                # A transport failure must not discard local results, so it is
+                # surfaced as per-tool failures below (matches TS).
+                remote_error_message = str(error) or "Remote tool execution failed"
 
-            # Gather local results
-            local_results: t.List[t.Tuple[int, ToolExecutionResponse]] = []
-            for idx, future in local_futures:
+        num_workers = min(MAX_PARALLEL_WORKERS, len(local_items))
+        local_results: t.List[t.Tuple[int, ToolExecutionResponse]] = []
+        with ThreadPoolExecutor(max_workers=num_workers) as pool:
+            futures = [
+                (
+                    idx,
+                    pool.submit(
+                        execute_custom_tool, entry, parsed[idx]["arguments"], ctx
+                    ),
+                )
+                for idx, entry in local_items
+            ]
+            for idx, future in futures:
                 local_results.append((idx, future.result()))
 
-            # Gather remote result. A transport failure (exception from the
-            # backend call) must not discard completed local results, so it
-            # is captured here and surfaced as per-tool failures below
-            # (matches TS).
-            remote_result: t.Optional[t.Dict[str, t.Any]] = None
-            remote_error_message: t.Optional[str] = None
-            if remote_future:
-                try:
-                    remote_result = remote_future.result()
-                except exceptions.ToolInputRequiredError:
-                    # An input request is not a per-tool failure: re-raise it so
-                    # the caller gets `input_requests` and `request_state`.
-                    # Accepted: local tools in this batch already ran and their results are discarded.
-                    raise
-                except Exception as error:
-                    remote_error_message = str(error) or "Remote tool execution failed"
-
-        # If only one local tool and no remote, return unwrapped
-        if not remote_indices and len(local_results) == 1:
-            return t.cast(t.Dict[str, t.Any], local_results[0][1])
-
-        # Build local result entries matching backend format
-        local_entries = []
-        for idx, result in local_results:
-            local_entry: t.Dict[str, t.Any] = {
-                "response": {
-                    "successful": result["successful"],
-                    "data": result["data"],
-                },
-                "tool_slug": parsed[idx]["tool_slug"],
-                "index": idx,
-            }
-            if result.get("error"):
-                local_entry["response"]["error"] = result["error"]
-                local_entry["error"] = result["error"]
-            local_entries.append(local_entry)
-
-        # Restore original request order, then re-index sequentially.
-        remote_data_raw = (remote_result or {}).get("data")
-        remote_data = remote_data_raw if isinstance(remote_data_raw, dict) else {}
-        remote_results_list: t.List[t.Dict[str, t.Any]]
-        if remote_error_message is not None:
-            remote_results_list = [
-                {
-                    "response": {
-                        "successful": False,
-                        "data": {},
-                        "error": remote_error_message,
-                    },
-                    "tool_slug": parsed[index]["tool_slug"],
-                    "error": remote_error_message,
-                }
-                for index in remote_indices
-            ]
-        else:
-            remote_results_list = (
-                remote_data.get("results", [])
-                if isinstance(remote_data.get("results"), list)
-                else []
-            )
-        merged_results = [
-            {
-                **entry,
-                "index": remote_indices[position]
-                if position < len(remote_indices)
-                else position,
-            }
-            for position, entry in enumerate(remote_results_list)
-        ]
-        merged_results.extend(local_entries)
-        merged_results.sort(key=lambda entry: int(entry["index"]))
-        all_results = [{**entry, "index": i} for i, entry in enumerate(merged_results)]
-        failed = sum(1 for r in all_results if r.get("error"))
-        merged_data = {**remote_data, "results": all_results}
-        if local_entries and (
-            remote_error_message is not None
-            or any(
-                key in remote_data
-                for key in ("total_count", "success_count", "error_count")
-            )
-        ):
-            merged_data["total_count"] = len(all_results)
-            merged_data["success_count"] = len(all_results) - failed
-            merged_data["error_count"] = failed
-
-        remote_error = remote_error_message
-        if remote_error is None and remote_result:
-            raw_remote_error = remote_result.get("error")
-            remote_error = (
-                str(raw_remote_error) if raw_remote_error is not None else None
-            )
-        # A failed execution can carry no error text, so success is read from
-        # each result's own verdict and not from the absence of an error message.
-        has_any_failure = (
-            any(not r["successful"] for _, r in local_results)
-            or (remote_result is not None and remote_result.get("successful") is False)
-            or bool(remote_error)
+        return _merge_multi_execute_results(
+            parsed, local_results, remote_indices, remote_result, remote_error_message
         )
-        error_message = None
-        if has_any_failure:
-            error_message = (
-                f"{failed} out of {len(all_results)} tools failed"
-                if failed > 0
-                else remote_error
-            )
-
-        merged: t.Dict[str, t.Any] = {
-            "data": merged_data,
-            "error": error_message,
-            "successful": not has_any_failure,
-        }
-        if remote_result and remote_result.get("instant_charge") is not None:
-            merged["instant_charge"] = remote_result["instant_charge"]
-        return merged
 
     def authorize(
         self,
@@ -914,14 +912,6 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
         """
         Get toolkit connection states for the session.
         """
-        from composio.core.models.tool_router import (
-            ToolkitConnectedAccount,
-            ToolkitConnection,
-            ToolkitConnectionAuthConfig,
-            ToolkitConnectionsDetails,
-            ToolkitConnectionState,
-        )
-
         toolkits_params: t.Dict[str, t.Any] = {}
         if next_cursor is not None:
             toolkits_params["cursor"] = next_cursor
@@ -939,52 +929,7 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
             **toolkits_params,
         )
 
-        toolkit_states: t.List[ToolkitConnectionState] = []
-        for item in result.items:
-            connected_account = item.connected_account
-            auth_config: t.Optional[ToolkitConnectionAuthConfig] = None
-            connected_acc: t.Optional[ToolkitConnectedAccount] = None
-
-            if connected_account:
-                if connected_account.auth_config:
-                    auth_config = ToolkitConnectionAuthConfig(
-                        id=connected_account.auth_config.id,
-                        mode=connected_account.auth_config.auth_scheme,
-                        is_composio_managed=connected_account.auth_config.is_composio_managed,
-                    )
-                connected_acc = ToolkitConnectedAccount(
-                    id=connected_account.id,
-                    status=connected_account.status,
-                )
-
-            connection = (
-                None
-                if item.is_no_auth
-                else ToolkitConnection(
-                    is_active=(
-                        connected_account.status == "ACTIVE"
-                        if connected_account
-                        else False
-                    ),
-                    auth_config=auth_config,
-                    connected_account=connected_acc,
-                )
-            )
-
-            toolkit_state = ToolkitConnectionState(
-                slug=item.slug,
-                name=item.name,
-                logo=item.meta.logo if item.meta else None,
-                is_no_auth=item.is_no_auth if item.is_no_auth else False,
-                connection=connection,
-            )
-            toolkit_states.append(toolkit_state)
-
-        return ToolkitConnectionsDetails(
-            items=toolkit_states,
-            next_cursor=result.next_cursor,
-            total_pages=int(result.total_pages),
-        )
+        return _toolkit_connections(result)
 
     def search(
         self,
@@ -1018,14 +963,27 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
         """
         Execute a tool within the session.
 
+        Use ``tool_slug=...`` (not the direct Tools API's ``slug=...``) and
+        ``arguments={...}``. The return value is a Pydantic model: read
+        ``result.result_type == "completed"`` for execution success,
+        ``result.model_dump(mode="json")`` for a JSON-compatible dictionary,
+        or ``result.model_dump_json()`` for a JSON string. Unlike provider
+        helper results and ``after_execute`` modifier dictionaries, it has
+        no ``successful`` key. This call has no model tool-call ID; retain
+        that ID separately when building provider messages.
+
         For custom tools, accepts the full slug (e.g. "LOCAL_GREP") or the
         original slug (e.g. "GREP") when that original slug is unique across
         the session's custom tools and toolkits. Custom tools are executed
         in-process; remote tools are sent to the Composio backend.
 
         :param account: Account ID or alias for direct app tool execution in
-            multi-account sessions. Helper/meta tools either ignore this
-            top-level field or define their own account-selection fields.
+            multi-account sessions. Pass ``"instant_account"`` in any session
+            to run the tool on the Composio Instant account for its toolkit,
+            even when the user has connected the toolkit themselves; the call
+            fails rather than falling back to another account. Helper/meta
+            tools either ignore this top-level field or define their own
+            account-selection fields.
         :param input_responses: Experimental. The user's answers to an earlier
             ``ToolInputRequiredError``, keyed by the IDs in its
             ``input_requests``. Repeat the same call (same tool and arguments)
@@ -1042,6 +1000,11 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
         call (a session hook blocked it) has empty ``data``, the hook's message
         in ``error``, and ``block_reason`` (``type`` and ``hook_id``).
         ``hook_results`` lists every session hook that applied.
+        A log ID correlates an execution; it does not prove that a provider
+        performed a side effect. Inspect the tool-specific ``data`` as well.
+        Transport and authentication errors raise instead of returning an
+        execution result. Handle authentication recovery separately from
+        returned tool failures; retry/idempotency decisions belong to you.
 
         :raises ToolInputRequiredError: If the tool needs input from the user
             (for example an approval) before it can run. Nothing was executed.
@@ -1134,105 +1097,6 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
             ),
             slug,
         )
-
-    def local_tools(
-        self, *, toolkit: t.Optional[str] = None
-    ) -> t.List[RegisteredLocalTool]:
-        """List all local tools registered in this session.
-
-        Returns tools with their final slugs, schemas, and resolved toolkit.
-
-        :param toolkit: Filter by toolkit slug (e.g. 'gmail', 'DEV_TOOLS')
-        :returns: Array of registered local tools
-        """
-        if not self._custom_tools_map:
-            return []
-
-        entries = list(self._custom_tools_map.by_final_slug.values())
-        if toolkit:
-            entries = [
-                e for e in entries if e.toolkit and e.toolkit.lower() == toolkit.lower()
-            ]
-
-        return [
-            RegisteredCustomTool(
-                slug=entry.final_slug,
-                name=entry.handle.name,
-                description=entry.handle.description,
-                toolkit=entry.toolkit,
-                input_schema=entry.handle.input_schema,
-                output_schema=entry.handle.output_schema,
-            )
-            for entry in entries
-        ]
-
-    def local_toolkits(self) -> t.List[RegisteredLocalToolkit]:
-        """List all toolkits of local tools registered in this session.
-
-        Returns toolkits with their tools showing final slugs.
-        """
-        if not self._custom_tools_map or not self._custom_tools_map.toolkits:
-            return []
-
-        result = []
-        for tk in self._custom_tools_map.toolkits:
-            tools = []
-            for tool in tk.tools:
-                entry = find_custom_tool_map_entry_by_toolkit_and_original_slug(
-                    self._custom_tools_map, tk.slug, tool.slug
-                )
-                if entry is None:
-                    # Only trust a bare alias that belongs to this toolkit.
-                    bare = self._custom_tools_map.by_original_slug.get(
-                        tool.slug.upper()
-                    )
-                    if (
-                        bare is not None
-                        and bare.toolkit is not None
-                        and bare.toolkit.lower() == tk.slug.lower()
-                    ):
-                        entry = bare
-                tools.append(
-                    RegisteredCustomTool(
-                        slug=entry.final_slug if entry else tool.slug,
-                        name=tool.name,
-                        description=tool.description,
-                        toolkit=tk.slug,
-                        input_schema=tool.input_schema,
-                        output_schema=tool.output_schema,
-                    )
-                )
-            result.append(
-                RegisteredCustomToolkit(
-                    slug=tk.slug,
-                    name=tk.name,
-                    description=tk.description,
-                    tools=tools,
-                )
-            )
-        return result
-
-    @te.deprecated(_CUSTOM_TOOLS_DEPRECATION, category=None)
-    def custom_tools(
-        self, *, toolkit: t.Optional[str] = None
-    ) -> t.List[RegisteredCustomTool]:
-        """Deprecated alias for :meth:`local_tools`."""
-        warnings.warn(
-            _CUSTOM_TOOLS_DEPRECATION,
-            exceptions.ComposioDeprecationWarning,
-            stacklevel=2,
-        )
-        return self.local_tools(toolkit=toolkit)
-
-    @te.deprecated(_CUSTOM_TOOLKITS_DEPRECATION, category=None)
-    def custom_toolkits(self) -> t.List[RegisteredCustomToolkit]:
-        """Deprecated alias for :meth:`local_toolkits`."""
-        warnings.warn(
-            _CUSTOM_TOOLKITS_DEPRECATION,
-            exceptions.ComposioDeprecationWarning,
-            stacklevel=2,
-        )
-        return self.local_toolkits()
 
     def proxy_execute(
         self,
@@ -1352,131 +1216,30 @@ class ToolRouterSession(t.Generic[TTool, TToolCollection]):
         """
         from composio.core.models.tool_router import _session_preload_config
 
-        if sandbox is not omit and workbench is not omit:
-            raise exceptions.InvalidParams(
-                "Pass either `sandbox` or `workbench`, not both. "
-                "`workbench` is a backwards-compatible alias for `sandbox`."
-            )
-        if instant is None:
-            raise exceptions.InvalidParams(
-                "`instant` does not accept None; pass False to disable "
-                "Instant usage, or omit it to keep the stored policy"
-            )
-        if (
-            not isinstance(hooks, Omit)
-            and isinstance(experimental, dict)
-            and experimental.get("session_config_id") is not None
-        ):
-            raise exceptions.InvalidParams(
-                "`hooks` cannot be combined with `experimental={'session_config_id': ...}`; "
-                "a saved Session config sets the session's access policy, so apply "
-                "hooks in a separate update"
-            )
-
-        precondition: t.Union[int, "Omit"]
-        if expected_config_version is None or expected_config_version is False:
-            precondition = omit
-        elif isinstance(expected_config_version, bool) or expected_config_version < 1:
-            raise exceptions.InvalidParams(
-                "`expected_config_version` must be a positive integer, or False to "
-                "send no precondition"
-            )
-        else:
-            precondition = expected_config_version
-
-        workbench_payload = sandbox if sandbox is not omit else workbench
-
-        # The spec does not declare the ``expected_config_version`` precondition
-        # until ComposioHQ/platform#13157 lands, so it travels as an extra root
-        # body field.
-        extra_body: t.Optional[t.Dict[str, t.Any]] = (
-            None
-            if isinstance(precondition, Omit)
-            else {"expected_config_version": precondition}
+        request, precondition = _session_patch_request(
+            self.session_id,
+            toolkits=toolkits,
+            instant=instant,
+            tools=tools,
+            tags=tags,
+            auth_configs=auth_configs,
+            connected_accounts=connected_accounts,
+            manage_connections=manage_connections,
+            sandbox=sandbox,
+            workbench=workbench,
+            multi_account=multi_account,
+            proxy_execute=proxy_execute,
+            hooks=hooks,
+            preload=preload,
+            search=search,
+            execute=execute,
+            experimental=experimental,
+            expected_config_version=expected_config_version,
         )
-
-        # Until ComposioHQ/platform#13157 lands, the spec does not mark every
-        # policy block nullable although the API accepts ``None`` (it removes the
-        # stored override), nor the subfield removals inside
-        # ``manage_connections``, ``multi_account`` and ``experimental``; the
-        # values are serialized as-is.
         try:
-            response = self._client.tool_router.session.patch(
-                session_id=self.session_id,
-                toolkits=t.cast(
-                    t.Union[session_patch_params.Toolkits, "Omit"], toolkits
-                ),
-                tools=t.cast(
-                    t.Union[t.Dict[str, session_patch_params.Tools], "Omit"], tools
-                ),
-                tags=t.cast(t.Union[session_patch_params.Tags, "Omit"], tags),
-                instant=t.cast(
-                    t.Union[
-                        t.Literal[False],
-                        session_patch_params.CurrentInstantVariant1,
-                        "Omit",
-                    ],
-                    instant,
-                ),
-                auth_configs=t.cast(t.Union[t.Dict[str, str], "Omit"], auth_configs),
-                connected_accounts=connected_accounts,
-                manage_connections=t.cast(
-                    t.Union[t.Optional[session_patch_params.ManageConnections], "Omit"],
-                    manage_connections,
-                ),
-                workbench=workbench_payload,
-                multi_account=t.cast(
-                    t.Union[t.Optional[session_patch_params.MultiAccount], "Omit"],
-                    multi_account,
-                ),
-                proxy_execute=(
-                    {"enable": proxy_execute}
-                    if isinstance(proxy_execute, bool)
-                    else proxy_execute
-                ),
-                preload=t.cast(t.Union[session_patch_params.Preload, "Omit"], preload),
-                search=t.cast(t.Union[session_patch_params.Search, "Omit"], search),
-                execute=t.cast(t.Union[session_patch_params.Execute, "Omit"], execute),
-                experimental=t.cast(
-                    t.Union[t.Optional[session_patch_params.Experimental], "Omit"],
-                    experimental,
-                ),
-                hooks=t.cast(
-                    t.Union[
-                        t.Optional[
-                            t.Iterable[
-                                t.Union[
-                                    session_patch_params.CurrentHookVariant0,
-                                    session_patch_params.CurrentHookVariant1,
-                                ]
-                            ]
-                        ],
-                        "Omit",
-                    ],
-                    hooks,
-                ),
-                extra_body=extra_body,
-                # A stale precondition is a deterministic 409: never retry it.
-                request_options={"max_retries": 0},
-            )
+            response = self._client.tool_router.session.patch(**request)
         except ConflictError as exc:
-            if precondition is omit:
-                message = (
-                    f"Session {self.session_id} configuration changed while this "
-                    "update was in flight; re-fetch the session and retry the update"
-                )
-            else:
-                message = (
-                    f"Session {self.session_id} configuration is no longer at "
-                    f"version {precondition}; re-fetch the session and retry the update"
-                )
-            raise exceptions.SessionConfigConflictError(
-                message,
-                session_id=self.session_id,
-                expected_config_version=(
-                    None if isinstance(precondition, Omit) else precondition
-                ),
-            ) from exc
+            raise _session_config_conflict(self.session_id, precondition) from exc
         self.config = t.cast(ToolRouterSessionConfig, response.config)
         self.config_version = response.config_version
         self.preload = _session_preload_config(response.config.preload)
@@ -1529,3 +1292,258 @@ class ToolRouterSessionWithMcp(ToolRouterSession[TTool, TToolCollection]):
     #: This is the recommended MCP path, gated behind ``mcp=True``.
     #: See https://docs.composio.dev/docs/sessions-via-mcp
     mcp: "ToolRouterMCPServerConfig"
+
+
+def _merge_multi_execute_results(
+    parsed: list[dict[str, t.Any]],
+    local_results: list[tuple[int, ToolExecutionResponse]],
+    remote_indices: list[int],
+    remote_result: dict[str, t.Any] | None,
+    remote_error_message: str | None,
+) -> dict[str, t.Any]:
+    # If only one local tool and no remote, return unwrapped
+    if not remote_indices and len(local_results) == 1:
+        return t.cast(t.Dict[str, t.Any], local_results[0][1])
+
+    # Build local result entries matching backend format
+    local_entries = []
+    for idx, result in local_results:
+        response: dict[str, t.Any] = {
+            "successful": result["successful"],
+            "data": result["data"],
+        }
+        local_entry: t.Dict[str, t.Any] = {
+            "response": response,
+            "tool_slug": parsed[idx]["tool_slug"],
+            "index": idx,
+        }
+        if result.get("error"):
+            response["error"] = result["error"]
+            local_entry["error"] = result["error"]
+        local_entries.append(local_entry)
+
+    # Restore original request order, then re-index sequentially.
+    remote_data_raw = (remote_result or {}).get("data")
+    remote_data = remote_data_raw if isinstance(remote_data_raw, dict) else {}
+    remote_results_list: t.List[t.Dict[str, t.Any]]
+    if remote_error_message is not None:
+        remote_results_list = [
+            {
+                "response": {
+                    "successful": False,
+                    "data": {},
+                    "error": remote_error_message,
+                },
+                "tool_slug": parsed[index]["tool_slug"],
+                "error": remote_error_message,
+            }
+            for index in remote_indices
+        ]
+    else:
+        remote_results_list = (
+            remote_data.get("results", [])
+            if isinstance(remote_data.get("results"), list)
+            else []
+        )
+    merged_results = [
+        {
+            **entry,
+            "index": remote_indices[position]
+            if position < len(remote_indices)
+            else position,
+        }
+        for position, entry in enumerate(remote_results_list)
+    ]
+    merged_results.extend(local_entries)
+    merged_results.sort(key=lambda entry: int(entry["index"]))
+    all_results = [{**entry, "index": i} for i, entry in enumerate(merged_results)]
+    failed = sum(1 for r in all_results if r.get("error"))
+    merged_data = {**remote_data, "results": all_results}
+    if local_entries and (
+        remote_error_message is not None
+        or any(
+            key in remote_data
+            for key in ("total_count", "success_count", "error_count")
+        )
+    ):
+        merged_data["total_count"] = len(all_results)
+        merged_data["success_count"] = len(all_results) - failed
+        merged_data["error_count"] = failed
+
+    remote_error = remote_error_message
+    if remote_error is None and remote_result:
+        raw_remote_error = remote_result.get("error")
+        remote_error = str(raw_remote_error) if raw_remote_error is not None else None
+    # A failed execution can carry no error text, so success is read from
+    # each result's own verdict and not from the absence of an error message.
+    has_any_failure = (
+        any(not r["successful"] for _, r in local_results)
+        or (remote_result is not None and remote_result.get("successful") is False)
+        or bool(remote_error)
+    )
+    error_message = None
+    if has_any_failure:
+        error_message = (
+            f"{failed} out of {len(all_results)} tools failed"
+            if failed > 0
+            else remote_error
+        )
+
+    merged: t.Dict[str, t.Any] = {
+        "data": merged_data,
+        "error": error_message,
+        "successful": not has_any_failure,
+    }
+    if remote_result and remote_result.get("instant_charge") is not None:
+        merged["instant_charge"] = remote_result["instant_charge"]
+    return merged
+
+
+def _toolkit_connections(result: SessionToolkitsResponse) -> ToolkitConnectionsDetails:
+    from composio.core.models.tool_router import (
+        ToolkitConnectedAccount,
+        ToolkitConnection,
+        ToolkitConnectionAuthConfig,
+        ToolkitConnectionsDetails,
+        ToolkitConnectionState,
+    )
+
+    toolkit_states: t.List[ToolkitConnectionState] = []
+    for item in result.items:
+        connected_account = item.connected_account
+        auth_config: t.Optional[ToolkitConnectionAuthConfig] = None
+        connected_acc: t.Optional[ToolkitConnectedAccount] = None
+
+        if connected_account:
+            if connected_account.auth_config:
+                auth_config = ToolkitConnectionAuthConfig(
+                    id=connected_account.auth_config.id,
+                    mode=connected_account.auth_config.auth_scheme,
+                    is_composio_managed=connected_account.auth_config.is_composio_managed,
+                )
+            connected_acc = ToolkitConnectedAccount(
+                id=connected_account.id,
+                status=connected_account.status,
+            )
+
+        connection = (
+            None
+            if item.is_no_auth
+            else ToolkitConnection(
+                is_active=(
+                    connected_account.status == "ACTIVE" if connected_account else False
+                ),
+                auth_config=auth_config,
+                connected_account=connected_acc,
+            )
+        )
+
+        toolkit_state = ToolkitConnectionState(
+            slug=item.slug,
+            name=item.name,
+            logo=item.meta.logo if item.meta else None,
+            is_no_auth=item.is_no_auth if item.is_no_auth else False,
+            connection=connection,
+        )
+        toolkit_states.append(toolkit_state)
+
+    return ToolkitConnectionsDetails(
+        items=toolkit_states,
+        next_cursor=result.next_cursor,
+        total_pages=int(result.total_pages),
+    )
+
+
+def _session_patch_request(
+    session_id: str,
+    *,
+    sandbox: t.Any,
+    workbench: t.Any,
+    instant: t.Any,
+    hooks: t.Any,
+    experimental: t.Any,
+    proxy_execute: t.Any,
+    expected_config_version: t.Union[int, None, t.Literal[False]],
+    **fields: t.Any,
+) -> t.Tuple[t.Dict[str, t.Any], t.Union[int, "Omit"]]:
+    """Validate ``update()`` options and build the PATCH keyword arguments."""
+    if sandbox is not omit and workbench is not omit:
+        raise exceptions.InvalidParams(
+            "Pass either `sandbox` or `workbench`, not both. "
+            "`workbench` is a backwards-compatible alias for `sandbox`."
+        )
+    if instant is None:
+        raise exceptions.InvalidParams(
+            "`instant` does not accept None; pass False to disable "
+            "Instant usage, or omit it to keep the stored policy"
+        )
+    if (
+        not isinstance(hooks, Omit)
+        and isinstance(experimental, dict)
+        and experimental.get("session_config_id") is not None
+    ):
+        raise exceptions.InvalidParams(
+            "`hooks` cannot be combined with `experimental={'session_config_id': ...}`; "
+            "a saved Session config sets the session's access policy, so apply "
+            "hooks in a separate update"
+        )
+
+    precondition: t.Union[int, "Omit"]
+    if expected_config_version is None or expected_config_version is False:
+        precondition = omit
+    elif isinstance(expected_config_version, bool) or expected_config_version < 1:
+        raise exceptions.InvalidParams(
+            "`expected_config_version` must be a positive integer, or False to "
+            "send no precondition"
+        )
+    else:
+        precondition = expected_config_version
+
+    # Until ComposioHQ/platform#13157 lands, the spec does not mark every
+    # policy block nullable although the API accepts ``None`` (it removes the
+    # stored override), nor the subfield removals inside
+    # ``manage_connections``, ``multi_account`` and ``experimental``; the
+    # values are serialized as-is. The ``expected_config_version``
+    # precondition travels as an extra root body field for the same reason.
+    return {
+        "session_id": session_id,
+        **fields,
+        "instant": instant,
+        "hooks": hooks,
+        "experimental": experimental,
+        "workbench": sandbox if sandbox is not omit else workbench,
+        "proxy_execute": (
+            {"enable": proxy_execute}
+            if isinstance(proxy_execute, bool)
+            else proxy_execute
+        ),
+        "extra_body": (
+            None
+            if isinstance(precondition, Omit)
+            else {"expected_config_version": precondition}
+        ),
+        # A stale precondition is a deterministic 409: never retry it.
+        "request_options": {"max_retries": 0},
+    }, precondition
+
+
+def _session_config_conflict(
+    session_id: str, precondition: t.Union[int, "Omit"]
+) -> exceptions.SessionConfigConflictError:
+    if isinstance(precondition, Omit):
+        message = (
+            f"Session {session_id} configuration changed while this "
+            "update was in flight; re-fetch the session and retry the update"
+        )
+    else:
+        message = (
+            f"Session {session_id} configuration is no longer at "
+            f"version {precondition}; re-fetch the session and retry the update"
+        )
+    return exceptions.SessionConfigConflictError(
+        message,
+        session_id=session_id,
+        expected_config_version=None
+        if isinstance(precondition, Omit)
+        else precondition,
+    )

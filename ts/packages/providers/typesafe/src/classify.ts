@@ -7,6 +7,8 @@ export type ArgumentClass =
   | { kind: 'enum_array'; values: Array<string | number>; maxItems?: number; minItems?: number }
   | { kind: 'open' };
 
+type JSONSchemaValue = JSONSchemaProperty | boolean;
+
 const OPEN: ArgumentClass = { kind: 'open' };
 
 const typesOf = (property: JSONSchemaProperty): string[] =>
@@ -16,13 +18,15 @@ const typesOf = (property: JSONSchemaProperty): string[] =>
  * Collects the literal members a property allows, or `undefined` when any branch is free-form.
  * `anyOf`/`oneOf` branches must each be a `const`, an `enum`, or `{ type: 'null' }`.
  */
-function literalMembers(property: JSONSchemaProperty): unknown[] | undefined {
+function literalMembers(property: JSONSchemaValue): unknown[] | undefined {
+  if (typeof property === 'boolean') return undefined;
   if (property.enum !== undefined) return property.enum;
   if (property.const !== undefined) return [property.const];
   const branches = property.anyOf ?? property.oneOf;
   if (branches === undefined || branches.length === 0) return undefined;
   const members: unknown[] = [];
   for (const branch of branches) {
+    if (typeof branch === 'boolean') return undefined;
     const types = typesOf(branch);
     if (types.length === 1 && types[0] === 'null' && branch.enum === undefined) {
       members.push(null);
@@ -57,7 +61,8 @@ function classifyMembers(members: unknown[], nullableHint: boolean): ArgumentCla
 }
 
 /** Classifies one dereferenced property. Anything that is not a closed set is open-ended. */
-export function classifyProperty(property: JSONSchemaProperty): ArgumentClass {
+export function classifyProperty(property: JSONSchemaValue): ArgumentClass {
+  if (typeof property === 'boolean') return OPEN;
   const types = typesOf(property);
   const nullableHint = property.nullable === true || types.includes('null');
   const valueTypes = types.filter(type => type !== 'null');

@@ -5,6 +5,7 @@ keywords: [local tools, local toolkits, custom tools, custom toolkits, experimen
 experimental: true
 ---
 
+
 For a complete agent that combines an internal lookup with a public API, follow [Combine your own tools with Composio](/examples/custom-tools).
 
 If you already have your own tool definitions, start with [Managed authentication for your own tools](/docs/authentication/managed-auth-for-custom-tools). You can call the authenticated proxy from your code without adopting the experimental session-extension API below.
@@ -15,7 +16,11 @@ Local tools let you define tools that run in-process alongside remote Composio t
 - **Extension tools**: wrap a Composio toolkit's API with custom business logic via `extendsToolkit` / `extends_toolkit`, using `ctx.proxyExecute()` / `ctx.proxy_execute()` for authenticated requests.
 - **Local toolkits**: group related standalone tools under a namespace.
 
-Local tools were previously called custom tools. The SDK options keep their names: `customTools` / `custom_tools` and `customToolkits` / `custom_toolkits`.
+Pass `experimental.localTools` and `experimental.localToolkits` in TypeScript, or `experimental={"local_tools": ..., "local_toolkits": ...}` in Python, when creating a session. Use the same names without `experimental` when resuming with `composio.use()`.
+
+The previous `customTools` / `custom_tools` and `customToolkits` / `custom_toolkits` options and session methods still work as deprecated aliases. Python emits `ComposioDeprecationWarning` when you use them. Passing both a new option and its alias throws `ValidationError` in TypeScript or raises `InvalidParams` in Python.
+
+For each pattern below, put the Python steps in one file and run it after the binding step. Async definitions stay at module scope; `main()` keeps the client open while the session runs. Add agent or session calls inside its `async with` block.
 
 <IntegrationTabs tabs={[
   { value: "standalone", label: "Standalone Tool" },
@@ -44,11 +49,22 @@ Local tools were previously called custom tools. The SDK options keep their name
 {/* code-example: no-api reason="SDK client constructor; REST calls send the key in the x-api-key header instead" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+composio = AsyncComposio(api_key="your_api_key")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
 composio = Composio(api_key="your_api_key")
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -68,12 +84,10 @@ A standalone tool handles internal app logic that doesn't need Composio auth. `c
 {/* code-example: no-api reason="local tool handlers are defined and run in-process in the SDK" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 from pydantic import BaseModel
-
-from composio import Composio
-
-composio = Composio(api_key="your_api_key")
 
 
 class UserLookupInput(BaseModel):
@@ -94,6 +108,32 @@ def get_user_profile(input: UserLookupInput, ctx):
         raise ValueError(f'No profile found for user "{ctx.user_id}"')
     return profile
 ```
+</Tab>
+<Tab value="Sync">
+```python
+from pydantic import BaseModel
+
+
+class UserLookupInput(BaseModel):
+    pass
+
+
+PROFILES = {
+    "user_1": {"name": "Alice Johnson", "email": "alice@myapp.com", "tier": "enterprise"},
+    "user_2": {"name": "Bob Smith", "email": "bob@myapp.com", "tier": "free"},
+}
+
+
+@composio.experimental.tool()
+def get_user_profile(input: UserLookupInput, ctx):
+    """Retrieve the current user's profile from the internal directory."""
+    profile = PROFILES.get(ctx.user_id)
+    if not profile:
+        raise ValueError(f'No profile found for user "{ctx.user_id}"')
+    return profile
+```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -129,20 +169,40 @@ Pass local tools via the `experimental` option. `session.tools()` returns both r
 {/* code-example: no-api reason="binding custom tools needs the SDK to serialize their schemas and run their handlers locally" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
-from composio import Composio
+import asyncio
 
-composio = Composio(api_key="your_api_key")
 
+async def main():
+    async with composio:
+        session = await composio.create(
+            user_id="user_1",
+            experimental={
+                "local_tools": [get_user_profile],
+            },
+        )
+
+        tools = await session.tools()
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
 session = composio.create(
     user_id="user_1",
     experimental={
-        "custom_tools": [get_user_profile],
+        "local_tools": [get_user_profile],
     },
 )
 
 tools = session.tools()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -155,7 +215,7 @@ const composio = new Composio({ apiKey: "your_api_key" });
 
 const session = await composio.create("user_1", {
   experimental: {
-    customTools: [getUserProfile],
+    localTools: [getUserProfile],
   },
 });
 
@@ -188,11 +248,22 @@ const tools = await session.tools();
 {/* code-example: no-api reason="SDK client constructor; REST calls send the key in the x-api-key header instead" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+composio = AsyncComposio(api_key="your_api_key")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
 composio = Composio(api_key="your_api_key")
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -214,14 +285,12 @@ Prefer relative `endpoint` values in proxy calls. They resolve against the toolk
 {/* code-example: no-api reason="extension tool handlers are defined and run in-process in the SDK" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 import base64
 
 from pydantic import BaseModel, Field
-
-from composio import Composio
-
-composio = Composio(api_key="your_api_key")
 
 
 class PromoEmailInput(BaseModel):
@@ -255,6 +324,47 @@ def send_promo_email(input: PromoEmailInput, ctx):
         raise RuntimeError(res["message"])
     return {"status": res["status"], "to": input.to}
 ```
+</Tab>
+<Tab value="Sync">
+```python
+import base64
+
+from pydantic import BaseModel, Field
+
+
+class PromoEmailInput(BaseModel):
+    to: str = Field(description="Recipient email address")
+
+
+@composio.experimental.tool(extends_toolkit="gmail")
+def send_promo_email(input: PromoEmailInput, ctx):
+    """Send the standard promotional email to a recipient."""
+    subject = "You're invited to try MyApp Pro"
+    body = (
+        "Hi there,\n\n"
+        "We'd love for you to try MyApp Pro — free for 14 days.\n\n"
+        "Best,\nThe MyApp Team"
+    )
+    raw_msg = (
+        f"To: {input.to}\r\n"
+        f"Subject: {subject}\r\n"
+        "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+        f"{body}"
+    )
+    raw = base64.urlsafe_b64encode(raw_msg.encode()).decode().rstrip("=")
+
+    res = ctx.proxy_execute(
+        toolkit="gmail",
+        endpoint="/gmail/v1/users/me/messages/send",
+        method="POST",
+        body={"raw": raw},
+    )
+    if res["result_type"] == "blocked":
+        raise RuntimeError(res["message"])
+    return {"status": res["status"], "to": input.to}
+```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -299,21 +409,42 @@ Pass local tools via the `experimental` option. Extension tools inherit auth fro
 {/* code-example: no-api reason="binding custom tools needs the SDK to serialize their schemas and run their handlers locally" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
-from composio import Composio
+import asyncio
 
-composio = Composio(api_key="your_api_key")
 
+async def main():
+    async with composio:
+        session = await composio.create(
+            user_id="user_1",
+            toolkits=["gmail"],
+            experimental={
+                "local_tools": [send_promo_email],
+            },
+        )
+
+        tools = await session.tools()
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
 session = composio.create(
     user_id="user_1",
     toolkits=["gmail"],
     experimental={
-        "custom_tools": [send_promo_email],
+        "local_tools": [send_promo_email],
     },
 )
 
 tools = session.tools()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -327,7 +458,7 @@ const composio = new Composio({ apiKey: "your_api_key" });
 const session = await composio.create("user_1", {
   toolkits: ["gmail"],
   experimental: {
-    customTools: [sendPromoEmail],
+    localTools: [sendPromoEmail],
   },
 });
 
@@ -360,11 +491,22 @@ const tools = await session.tools();
 {/* code-example: no-api reason="SDK client constructor; REST calls send the key in the x-api-key header instead" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+from composio import AsyncComposio
+
+composio = AsyncComposio(api_key="your_api_key")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
 composio = Composio(api_key="your_api_key")
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -384,14 +526,13 @@ A local toolkit groups related standalone tools under a namespace. Tools inside 
 {/* code-example: no-api reason="local toolkits and their tool handlers are defined in-process in the SDK" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
 import typing as t
 
 from pydantic import BaseModel, Field
 
-from composio import Composio
-
-composio = Composio(api_key="your_api_key")
 
 user_management = composio.experimental.Toolkit(
     slug="USER_MANAGEMENT",
@@ -410,6 +551,33 @@ def assign_role(input: AssignRoleInput, ctx):
     """Assign a role to a user in the internal system."""
     return {"user_id": input.user_id, "role": input.role, "assigned": True}
 ```
+</Tab>
+<Tab value="Sync">
+```python
+import typing as t
+
+from pydantic import BaseModel, Field
+
+
+user_management = composio.experimental.Toolkit(
+    slug="USER_MANAGEMENT",
+    name="User scoping",
+    description="Manage user roles and permissions",
+)
+
+
+class AssignRoleInput(BaseModel):
+    user_id: str = Field(description="Target user ID")
+    role: t.Literal["admin", "editor", "viewer"] = Field(description="Role to assign")
+
+
+@user_management.tool()
+def assign_role(input: AssignRoleInput, ctx):
+    """Assign a role to a user in the internal system."""
+    return {"user_id": input.user_id, "role": input.role, "assigned": True}
+```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -449,20 +617,40 @@ Pass local toolkits via the `experimental` option. `session.tools()` returns bot
 {/* code-example: no-api reason="binding custom toolkits needs the SDK to serialize their schemas and run their handlers locally" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
-from composio import Composio
+import asyncio
 
-composio = Composio(api_key="your_api_key")
 
+async def main():
+    async with composio:
+        session = await composio.create(
+            user_id="user_1",
+            experimental={
+                "local_toolkits": [user_management],
+            },
+        )
+
+        tools = await session.tools()
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
 session = composio.create(
     user_id="user_1",
     experimental={
-        "custom_toolkits": [user_management],
+        "local_toolkits": [user_management],
     },
 )
 
 tools = session.tools()
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -475,7 +663,7 @@ const composio = new Composio({ apiKey: "your_api_key" });
 
 const session = await composio.create("user_1", {
   experimental: {
-    customToolkits: [userManagement],
+    localToolkits: [userManagement],
   },
 });
 
@@ -499,6 +687,49 @@ preload applies to all tools in that toolkit; set `preload: false` /
 {/* code-example: no-api reason="preload is a property of SDK-defined local tools whose handlers run in-process" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from pydantic import BaseModel, Field
+
+from composio import AsyncComposio
+from composio_openai_agents import OpenAIAgentsProvider
+
+
+async def main():
+    async with AsyncComposio(
+        api_key="your_api_key",
+        provider=OpenAIAgentsProvider(),
+    ) as composio:
+        class ReplyGuideInput(BaseModel):
+            topic: str = Field(description="Email topic")
+
+
+        @composio.experimental.tool(preload=True)
+        def get_reply_style_guide(input: ReplyGuideInput, ctx):
+            """Return the team's email reply style guide."""
+            return {"topic": input.topic, "tone": "concise and helpful"}
+
+
+        session = await composio.create(
+            user_id="user_1",
+            experimental={
+                "local_tools": [get_reply_style_guide],
+            },
+        )
+
+        tools = await session.tools()
+        print([tool.name for tool in tools])
+        # LOCAL_GET_REPLY_STYLE_GUIDE
+        # COMPOSIO_SEARCH_TOOLS
+        # ... other default meta tools
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from pydantic import BaseModel, Field
 
@@ -524,7 +755,7 @@ def get_reply_style_guide(input: ReplyGuideInput, ctx):
 session = composio.create(
     user_id="user_1",
     experimental={
-        "custom_tools": [get_reply_style_guide],
+        "local_tools": [get_reply_style_guide],
     },
 )
 
@@ -534,6 +765,8 @@ print([tool.name for tool in tools])
 # COMPOSIO_SEARCH_TOOLS
 # ... other default meta tools
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -558,7 +791,7 @@ const replyGuide = experimental_createTool("GET_REPLY_STYLE_GUIDE", {
 
 const session = await composio.create("user_1", {
   experimental: {
-    customTools: [replyGuide],
+    localTools: [replyGuide],
   },
 });
 
@@ -585,6 +818,27 @@ Local tools work automatically with Composio's meta tools:
 <Callout type="info">
 Local tools are not supported in the sandbox.
 </Callout>
+
+## Execution modifiers
+
+Pass `beforeExecute` and `afterExecute` to `session.tools()` in TypeScript. In Python,
+pass `before_execute` and `after_execute` in `modifiers`. The before modifier runs once
+per provider call and receives the full arguments. The after modifier runs once when the
+call returns a result, before the agent sees it.
+
+- A direct call to a preloaded local tool reports its registered slug and toolkit. A
+  standalone local tool reports the toolkit as `custom`.
+- A `COMPOSIO_MULTI_EXECUTE_TOOL` call reports the whole batch and its merged response.
+
+In a mixed batch, the SDK processes the remote part first. If the backend asks for
+approval or other input, the provider receives the request before any local handler
+starts. The continuation state belongs to the remote part of the batch.
+[Direct session execution methods](/docs/sessions/executing-tools#handling-requests-for-user-input)
+carry that state for backend execution. If a local handler asks for input through
+`ctx.execute()` or `ctx.proxyExecute()`, the remote part may already have finished.
+
+These modifiers run in your application. [Session hooks](/docs/hooks) apply to configured
+toolkit operations on the backend.
 
 ## Context object (`ctx`)
 
@@ -615,15 +869,26 @@ See the full API in the SDK reference: [TypeScript](/reference/sdk-reference/typ
 
 ## Verifying registration
 
-Use these methods to list registered tools and toolkits. Slugs include their final `LOCAL_` prefix, and toolkit-scoped tools also include the toolkit slug.
+Use these methods to list registered tools and toolkits. In Async mode, add these lines inside the binding example’s `async with` block. Slugs include their final `LOCAL_` prefix, and toolkit-scoped tools also include the toolkit slug.
 
-{/* code-example: no-api reason="custom_tools() and custom_toolkits() read the SDK session's local registry" */}
+{/* code-example: no-api reason="local_tools() and local_toolkits() read the SDK session's local registry" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
 ```python
-custom_tools = session.custom_tools()
-custom_toolkits = session.custom_toolkits()
+# Add inside the binding or reuse example's async with block.
+local_tools = session.local_tools()
+local_toolkits = session.local_toolkits()
 ```
+</Tab>
+<Tab value="Sync">
+```python
+local_tools = session.local_tools()
+local_toolkits = session.local_toolkits()
+```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -631,19 +896,38 @@ import { Composio } from "@composio/core";
 const composio = new Composio({ apiKey: "your_api_key" });
 const session = await composio.create("user_1");
 // ---cut---
-const customTools = session.customTools();
-const customToolkits = session.customToolkits();
+const localTools = session.localTools();
+const localToolkits = session.localToolkits();
 ```
 </Tab>
 </Tabs>
 
 ## Reusing a session with local tools
 
-When [reusing a session](/docs/how-composio-works#how-sessions-behave) via `composio.use()`, you can attach local tools at the same time:
+Keep the standalone tool definition above at module scope. When [reusing a session](/docs/sessions/create-and-reuse#how-sessions-behave) via `composio.use()`, you can attach local tools at the same time:
 
 {/* code-example: no-api reason="attaching local tools on use() needs the SDK to run their handlers locally" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio(api_key="your_api_key") as composio:
+        session = await composio.use(
+            "session_id",
+            local_tools=[get_user_profile],
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -651,9 +935,11 @@ composio = Composio(api_key="your_api_key")
 
 session = composio.use(
     "session_id",
-    custom_tools=[get_user_profile],
+    local_tools=[get_user_profile],
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -665,7 +951,7 @@ const composio = new Composio({ apiKey: "your_api_key" });
 // ---cut---
 
 const session = await composio.use("session_id", {
-  customTools: [getUserProfile],
+  localTools: [getUserProfile],
 });
 ```
 </Tab>
@@ -673,14 +959,24 @@ const session = await composio.use("session_id", {
 
 ## Programmatic execution
 
-Use `session.execute()` to run local tools directly, outside of an agent loop. Local tools execute in-process; remote tools are sent to the backend automatically.
+Use `session.execute()` to run local tools directly, outside of an agent loop. In Async mode, add the call inside the binding or reuse example’s `async with` block. Local tools execute in-process; remote tools are sent to the backend automatically.
 
 {/* code-example: no-api reason="local tools execute in-process in the SDK, not on the backend" */}
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the binding or reuse example's async with block.
+result = await session.execute("GET_USER_PROFILE")
+```
+</Tab>
+<Tab value="Sync">
 ```python
 result = session.execute("GET_USER_PROFILE")
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -725,4 +1021,4 @@ qualified slugs instead of choosing one toolkit silently.
 
 ## Next
 
-<Card icon={<Wrench />} title="Configuring sessions" href="/docs/configuring-sessions" description="Filter toolkits and tools, set auth configs, and read tools with session.tools()" />
+<Card icon={<Wrench />} title="Restrict tool access" href="/docs/sessions/tool-access" description="Filter toolkits and tools, set auth configs, and read tools with session.tools()" />

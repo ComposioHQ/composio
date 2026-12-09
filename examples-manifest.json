@@ -226,6 +226,21 @@
       "notes": "gemini/notion are out of scope for this goal by decision (2026-08-10)"
     },
     {
+      "id": "ts/google-adk/index",
+      "lang": "ts",
+      "pkg": "google-adk-example",
+      "file": "ts/examples/google-adk/src/index.ts",
+      "tier": "1",
+      "env": [
+        "GEMINI_API_KEY"
+      ],
+      "toolkits": [
+        "hackernews"
+      ],
+      "timeoutSec": 180,
+      "llmMock": false
+    },
+    {
       "id": "ts/json-schema-to-zod/index",
       "lang": "ts",
       "pkg": "json-schema-to-zod-example",
@@ -1096,6 +1111,16 @@
         "COMPOSIO_EXAMPLES_GITHUB_CONNECTED_ACCOUNT_ID",
         "COMPOSIO_EXAMPLES_SLACK_CONNECTED_ACCOUNT_ID"
       ]
+    },
+    {
+      "id": "py/async_sdk",
+      "lang": "py",
+      "file": "python/examples/async_sdk.py",
+      "tier": "1",
+      "toolkits": [
+        "hackernews"
+      ],
+      "timeoutSec": 120
     },
     {
       "id": "py/tool_router/authorize",

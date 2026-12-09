@@ -1,11 +1,5 @@
-import type { ZodBackend } from '../backend/types';
-import type { JsonSchema, JsonSchemaObject } from '../types';
-
-const admitsNull = (branches: JsonSchema[] | undefined): boolean =>
-  Array.isArray(branches) &&
-  branches.some(
-    (schema: JsonSchema) => typeof schema === 'object' && schema !== null && schema.type === 'null'
-  );
+import { backend, type ZodType } from '../backend/zod';
+import type { JsonSchema } from '../types';
 
 /**
  * Wraps a parsed property for its place in an object: required properties
@@ -14,28 +8,17 @@ const admitsNull = (branches: JsonSchema[] | undefined): boolean =>
  * unless its schema already admits `null` through `anyOf`, `oneOf`, or
  * `nullable`.
  */
-export const applyPropertyPresence = <S>(
-  backend: ZodBackend<S>,
+export const applyPropertyPresence = (
   propJsonSchema: JsonSchema,
-  parsed: S,
+  parsed: ZodType,
   required: boolean
-): S => {
+): ZodType => {
   if (
     !required &&
     propJsonSchema &&
     typeof propJsonSchema === 'object' &&
     'default' in propJsonSchema
   ) {
-    if (propJsonSchema.default === null) {
-      const isNullable =
-        'nullable' in propJsonSchema &&
-        (propJsonSchema as JsonSchemaObject & { nullable?: boolean }).nullable === true;
-
-      if (admitsNull(propJsonSchema.anyOf) || admitsNull(propJsonSchema.oneOf) || isNullable) {
-        return backend.withDefault(backend.optional(parsed), null);
-      }
-      return backend.withDefault(backend.optional(backend.nullable(parsed)), null);
-    }
     return backend.withDefault(backend.optional(parsed), propJsonSchema.default);
   }
 

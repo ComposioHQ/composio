@@ -53,6 +53,7 @@ from composio.exceptions import (
     ToolNotFoundError,
     ToolVersionRequiredError,
     ValidationError,
+    sanitize_error_text,
 )
 from composio.utils.pydantic import none_to_omit
 from composio.utils.toolkit_version import get_toolkit_version
@@ -186,7 +187,9 @@ class ToolRouterSessionExecuteResponse(SessionExecuteResponse):
     ``instant.return_instant_charge`` and a charge is available.
     """
 
-    hook_results: t.Optional[t.List[ToolRouterHookResult]] = None  # type: ignore[assignment]
+    # The SDK normalizes the client's separate blocked variant into this model.
+    result_type: t.Optional[t.Literal["completed", "failed", "blocked"]] = None  # type: ignore[assignment]  # ty: ignore[incompatible-attribute-override]
+    hook_results: t.Optional[t.List[ToolRouterHookResult]] = None  # type: ignore[assignment]  # ty: ignore[incompatible-attribute-override]
 
 
 def _session_execute_result(
@@ -209,7 +212,7 @@ def hook_results_of(
     if hook_results is None:
         return None
     return [
-        t.cast(ToolRouterHookResult, hook_result.model_dump())
+        t.cast(ToolRouterHookResult, hook_result.model_dump(exclude_unset=True))
         for hook_result in hook_results
     ]
 
@@ -297,12 +300,61 @@ class InstantCharge(te.TypedDict):
 
 
 class ToolExecutionResponse(te.TypedDict):
+    """Dictionary returned by direct tools and provider execution adapters.
+
+    Read ``successful``, not ``error`` or the presence of a log ID. Session
+    adapters derive it from ``result_type == "completed"`` and retain the
+    session's ``result_type`` and ``log_id``. This is not a provider message;
+    serialize it with ``json.dumps`` when building message content.
+    """
+
     data: t.Dict
     error: t.Optional[str]
     successful: bool
+    log_id: te.NotRequired[str]
+    result_type: te.NotRequired[str]
     instant_charge: te.NotRequired[InstantCharge]
     """Present only when the Session sets
     ``instant.return_instant_charge`` and a charge is available."""
+
+
+def tool_execution_response_from_session(
+    response: ToolRouterSessionExecuteResponse,
+) -> ToolExecutionResponse:
+    """Adapt a validated session result without losing its outcome or log ID."""
+    result: ToolExecutionResponse = {
+        "data": response.data if hasattr(response, "data") else {},
+        "error": response.error if hasattr(response, "error") else None,
+        "successful": is_execution_successful(response.result_type),
+        "log_id": response.log_id,
+        "result_type": t.cast(str, response.result_type),
+    }
+    instant_charge = getattr(response, "instant_charge", None)
+    if isinstance(instant_charge, PydanticBaseModel):
+        result["instant_charge"] = t.cast(InstantCharge, instant_charge.model_dump())
+    return result
+
+
+def _prepare_tool_schemas(
+    raw_tools: list[Tool],
+    cache: dict[str, Tool],
+    modifiers: Modifiers | None,
+) -> list[Tool]:
+    """Cache pristine execution schemas and apply discovery modifiers to independent copies."""
+    cache.update({tool.slug: tool.model_copy(deep=True) for tool in raw_tools})
+    tools = [tool.model_copy(deep=True) for tool in raw_tools]
+    if modifiers is None:
+        return tools
+    return [
+        apply_modifier_by_type(
+            modifiers=modifiers,
+            toolkit=_toolkit_slug(tool, "unknown"),
+            tool=tool.slug,
+            type="schema",
+            schema=tool,
+        )
+        for tool in tools
+    ]
 
 
 class Tools(Resource, t.Generic[TTool, TToolCollection]):
@@ -400,7 +452,12 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             )
         except APIStatusError as error:
             if error.status_code in (400, 404):
-                raise ToolNotFoundError(f"Tool with slug {slug} not found") from error
+                message = f"Tool with slug {slug} not found"
+                if error.details is not None:
+                    message = (
+                        f"{message}: {sanitize_error_text(error.details['message'])}"
+                    )
+                raise ToolNotFoundError(message) from error
             raise
         return _normalize_tool(response)
 
@@ -471,7 +528,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             print(meta_tools)
 
             # Get meta tools with schema modifiers
-            from composio.core.models import schema_modifier
+            from composio import schema_modifier
 
             @schema_modifier
             def modify_schema(tool: str, toolkit: str, schema):
@@ -501,31 +558,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             if not cursor:
                 break
 
-        self._tool_schemas.update(
-            {tool.slug: tool.model_copy(deep=True) for tool in tools_list}
-        )
-
-        tools_list = [tool.model_copy(deep=True) for tool in tools_list]
-
-        # Apply schema modifiers if provided
-        if modifiers is not None:
-            from composio.core.models._modifiers import apply_modifier_by_type
-
-            tools_list = [
-                t.cast(
-                    Tool,
-                    apply_modifier_by_type(
-                        modifiers=modifiers,
-                        toolkit=_toolkit_slug(tool, "unknown"),
-                        tool=tool.slug,
-                        type="schema",
-                        schema=tool,
-                    ),
-                )
-                for tool in tools_list
-            ]
-
-        return tools_list
+        return _prepare_tool_schemas(tools_list, self._tool_schemas, modifiers)
 
     def _get(
         self,
@@ -545,25 +578,8 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             scopes=scopes,
             limit=limit,
         )
-        self._tool_schemas.update(
-            {tool.slug: tool.model_copy(deep=True) for tool in raw_tools}
-        )
+        tools_list = _prepare_tool_schemas(raw_tools, self._tool_schemas, modifiers)
 
-        tools_list = [tool.model_copy(deep=True) for tool in raw_tools]
-        if modifiers is not None:
-            tools_list = [
-                apply_modifier_by_type(
-                    modifiers=modifiers,
-                    toolkit=_toolkit_slug(tool, "unknown"),
-                    tool=tool.slug,
-                    type="schema",
-                    schema=tool,
-                )
-                for tool in tools_list
-            ]
-
-        # Always enhance schema descriptions (type hints and required notes)
-        # regardless of dangerously_allow_auto_upload_download_files
         for tool in tools_list:
             tool.input_parameters = self._file_helper.enhance_schema_descriptions(
                 schema=tool.input_parameters,
@@ -585,7 +601,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                 t.cast(
                     NonAgenticProvider[TTool, TToolCollection], self.provider
                 ).wrap_tools(tools=tools_list),
-            )
+            )  # ty: ignore[redundant-cast]
 
         return t.cast(
             TToolCollection,
@@ -596,7 +612,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                     modifiers=modifiers,
                 ),
             ),
-        )
+        )  # ty: ignore[redundant-cast]
 
     def get(
         self,
@@ -758,17 +774,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                 slug,
             )
 
-            # Convert response to standard format
-            result: ToolExecutionResponse = {
-                "data": response.data if hasattr(response, "data") else {},
-                "error": response.error if hasattr(response, "error") else None,
-                "successful": is_execution_successful(response.result_type),
-            }
-            instant_charge = getattr(response, "instant_charge", None)
-            if isinstance(instant_charge, PydanticBaseModel):
-                result["instant_charge"] = t.cast(
-                    InstantCharge, instant_charge.model_dump()
-                )
+            result = tool_execution_response_from_session(response)
 
             # Apply after_execute modifiers
             if modifiers is not None:

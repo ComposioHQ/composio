@@ -4,7 +4,7 @@
   "engines": {
     "node": ">=22.22.3"
   },
-  "version": "0.29.0",
+  "version": "0.34.0",
   "description": "Slim Composio core package without packaged source or docs",
   "main": "dist/index.mjs",
   "publishConfig": {
@@ -17,30 +17,35 @@
       "workerd": "./dist/platform/workerd.mjs",
       "edge-light": "./dist/platform/workerd.mjs",
       "node": "./dist/platform/node.mjs",
+      "convex": "./dist/platform/workerd.mjs",
       "default": "./dist/platform/node.mjs"
     },
     "#files": {
       "workerd": "./dist/models/Files.workerd.mjs",
       "edge-light": "./dist/models/Files.workerd.mjs",
       "node": "./dist/models/Files.node.mjs",
+      "convex": "./dist/models/Files.workerd.mjs",
       "default": "./dist/models/Files.node.mjs"
     },
     "#file_tool_modifier": {
       "workerd": "./dist/utils/modifiers/FileToolModifier.workerd.mjs",
       "edge-light": "./dist/utils/modifiers/FileToolModifier.workerd.mjs",
       "node": "./dist/utils/modifiers/FileToolModifier.node.mjs",
+      "convex": "./dist/utils/modifiers/FileToolModifier.workerd.mjs",
       "default": "./dist/utils/modifiers/FileToolModifier.node.mjs"
     },
     "#config_defaults": {
       "workerd": "./dist/utils/config-defaults/ConfigDefaults.workerd.mjs",
       "edge-light": "./dist/utils/config-defaults/ConfigDefaults.workerd.mjs",
       "node": "./dist/utils/config-defaults/ConfigDefaults.node.mjs",
+      "convex": "./dist/utils/config-defaults/ConfigDefaults.workerd.mjs",
       "default": "./dist/utils/config-defaults/ConfigDefaults.node.mjs"
     },
     "#ssrf_guard": {
       "workerd": "./dist/utils/ssrfGuard.workerd.mjs",
       "edge-light": "./dist/utils/ssrfGuard.workerd.mjs",
       "node": "./dist/utils/ssrfGuard.node.mjs",
+      "convex": "./dist/utils/ssrfGuard.convex.mjs",
       "default": "./dist/utils/ssrfGuard.node.mjs"
     },
     "#client_identity": "./package.json"
@@ -66,6 +71,10 @@
       "node": {
         "types": "./dist/platform/node.d.mts",
         "default": "./dist/platform/node.mjs"
+      },
+      "convex": {
+        "types": "./dist/platform/workerd.d.mts",
+        "default": "./dist/platform/workerd.mjs"
       },
       "default": {
         "types": "./dist/platform/node.d.mts",
@@ -102,7 +111,7 @@
   ],
   "license": "ISC",
   "peerDependencies": {
-    "zod": ">=3.25.76 <5"
+    "zod": ">=4.1.13 <5"
   },
   "devDependencies": {
     "@composio/core": "workspace:*"
@@ -112,12 +121,12 @@
     "@composio/json-schema-to-zod": "workspace:*",
     "@types/json-schema": "^7.0.15",
     "is-fs-case-sensitive": "^2.0.0",
+    "knotkit": "catalog:",
     "openai": "catalog:",
     "picocolors": "catalog:",
     "pusher-js": "^8.6.0",
-    "semver": "^7.8.5",
-    "undici": "^7.30.1",
-    "zod-to-json-schema": "catalog:"
+    "semver": "^7.8.6",
+    "undici": "^7.30.3"
   },
   "repository": {
     "type": "git",

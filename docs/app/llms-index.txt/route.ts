@@ -3,14 +3,9 @@ import {
   examplesSource,
   referenceSource,
   toolkitsSource,
-  knowledgeBaseSource,
 } from '@/lib/source';
 import { detectReferenceApiVersion } from '@/lib/api-version';
 import { TOOLKIT_COUNT_LABEL } from '@/lib/toolkit-count';
-import {
-  formatKnowledgeDiscoveryLinks,
-  getLocalKnowledgeDiscoveryPaths,
-} from '@/lib/knowledge/discovery';
 import type { ReactNode } from 'react';
 
 export const revalidate = false;
@@ -178,16 +173,10 @@ export async function GET() {
 ${legacyReferencePages.map(formatPage).join('\n')}
 `
         : '';
-    const knowledgeBasePages = knowledgeBaseSource.getPages();
-    const knowledgeDiscoveryLinks = formatKnowledgeDiscoveryLinks(
-      (await getLocalKnowledgeDiscoveryPaths()).filter(
-        (path) => !path.startsWith('/kb/guide/'),
-      ),
-    );
 
     const index = `# Composio Documentation
 
-> Composio powers ${TOOLKIT_COUNT_LABEL} toolkits, tool search, context management, authentication, and a sandboxed workbench to help you build AI agents that turn intent into action.
+> Composio powers ${TOOLKIT_COUNT_LABEL} apps, tool search, context management, authentication, and a sandboxed workbench to help you build AI agents that turn intent into action.
 
 For a shorter routing map, start at [llms.txt](https://docs.composio.dev/llms.txt).
 
@@ -196,12 +185,6 @@ ${docsTree}
 ## Examples
 
 ${examplesPages.map(formatPage).join('\n')}
-
-## Knowledge Base
-
-${knowledgeDiscoveryLinks}
-
-${knowledgeBasePages.map(formatPage).join('\n')}
 
 ## API Reference (v3.1, current)
 

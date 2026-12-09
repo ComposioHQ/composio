@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { normalizeRunScriptArgs } from 'src/commands/argv-compat';
 
 const argv = (...args: ReadonlyArray<string>) => ['bun', 'composio', ...args];

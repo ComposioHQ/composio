@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
 import { runAuthConfigsList } from 'src/commands/auth-configs/list/auth-configs.list.handler';
 import { redact } from 'src/ui/redact';
@@ -66,7 +66,7 @@ describe('runAuthConfigsList', () => {
     const limits: Array<number | undefined> = [];
     const { layer } = AuthConfigsHandlerTest({
       repository: {
-        listAuthConfigs: params =>
+        listAuthConfigs: (_scope, params) =>
           Effect.sync(() => {
             limits.push(params.limit);
             return {

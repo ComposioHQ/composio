@@ -37,10 +37,16 @@ const Written = Schema.Unknown;
  * it, so a late or re-run earlier stage never replaces a later stage's result; nothing else is
  * read back.
  */
-export const showStatus = (issue: number, state: ReleaseState, run: string, stage: Stage) =>
+export const showStatus = (
+  issue: number,
+  state: ReleaseState,
+  run: string,
+  stage: Stage,
+  note = ''
+) =>
   Effect.gen(function* () {
     const display = DISPLAY[state._tag];
-    const body = `${marker(stage)}\n**SDK release: ${display.label.replace('sdk-release:', '')}**\n\n${describe(state)}\n\n<sub>Updated by ${runUrl(run)}</sub>`;
+    const body = `${marker(stage)}\n**SDK release: ${display.label.replace('sdk-release:', '')}**\n\n${describe(state)}${note}\n\n<sub>Updated by ${runUrl(run)}</sub>`;
     const issuePath = `${REPOSITORY_PATH}/issues/${issue}`;
     const existing = yield* paginateArray(`${issuePath}/comments`, IssueComment).pipe(
       Stream.filter(
@@ -127,7 +133,17 @@ export const StatusEnvironment = Config.all({
   results: Config.schema(Schema.fromJsonString(Results), 'RESULTS'),
   outcome: Config.String('OUTCOME').pipe(Config.withDefault('')),
   issue: Config.String('ISSUE').pipe(Config.withDefault('')),
+  githubReleases: Config.schema(JobResult, 'GITHUB_RELEASES').pipe(Config.withDefault('skipped')),
 });
+
+/**
+ * GitHub Releases follow a publication without being part of it: the packages are installable
+ * either way, so a failure is a note under the outcome, not the outcome.
+ */
+export const githubReleasesNote = (result: typeof JobResult.Type) =>
+  result === 'failure' || result === 'cancelled'
+    ? '\n\nThe GitHub Releases for these versions were not all created. Open the run and choose "Re-run failed jobs"; a re-run creates only the missing ones.'
+    : '';
 
 /**
  * `report.ts status <stage>` runs last in every stage, even after a failure or cancellation. It
@@ -150,11 +166,14 @@ const statusMode = (stage: Stage) =>
       Effect.map(readJson(ReleaseBatch, BATCH_PATH), publishedState),
       env.runId
     );
-    yield* appendFile(env.summaryPath, `${describe(state)}\n`);
+    const note = githubReleasesNote(env.githubReleases);
+    yield* appendFile(env.summaryPath, `${describe(state)}${note}\n`);
     yield* Option.match(issue, {
       onNone: () => Console.log('No request issue to update'),
       onSome: issue =>
-        showStatus(issue, state, env.runId, stage).pipe(Effect.provide(GitHub.layer(env.token))),
+        showStatus(issue, state, env.runId, stage, note).pipe(
+          Effect.provide(GitHub.layer(env.token))
+        ),
     });
   });
 

@@ -4,6 +4,7 @@ description: Activate a trigger for a user so events start flowing
 keywords: [triggers, create trigger, trigger config]
 ---
 
+
 A trigger watches for one event (like `GITHUB_COMMIT_EVENT`) on one user's connected account. Create one, and events start flowing to your [subscription or webhook URL](/docs/setting-up-triggers/subscribing-to-events). For the bigger picture, see [Triggers](/docs/triggers).
 
 The user needs a [connected account](/docs/authentication) for the toolkit you want to monitor. See [Authentication](/docs/authentication) if you haven't set that up.
@@ -16,6 +17,24 @@ Each trigger type declares the config it needs. Check it before you create, so y
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        trigger_type = await composio.triggers.get_type("GITHUB_COMMIT_EVENT")
+        print(trigger_type.config)
+        # {"properties": {"owner": {...}, "repo": {...}}, "required": ["owner", "repo"]}
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -25,6 +44,8 @@ trigger_type = composio.triggers.get_type("GITHUB_COMMIT_EVENT")
 print(trigger_type.config)
 # {"properties": {"owner": {...}, "repo": {...}}, "required": ["owner", "repo"]}
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -51,6 +72,31 @@ Pass the user, the trigger slug, and the config the type requires.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        user_id = "user-id-123435"
+
+        # The user needs a connected account for this toolkit before this runs.
+        # Set it up first. See /docs/authentication.
+        trigger = await composio.triggers.create(
+            slug="GITHUB_COMMIT_EVENT",
+            user_id=user_id,
+            trigger_config={"owner": "your-repo-owner", "repo": "your-repo-name"},
+        )
+        print(f"Trigger created: {trigger.trigger_id}")
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -66,6 +112,8 @@ trigger = composio.triggers.create(
 )
 print(f"Trigger created: {trigger.trigger_id}")
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -100,6 +148,20 @@ If a user has more than one connected account for the toolkit, Composio uses the
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
   <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+# The SDK overload omits the supported user_id + connected_account_id combination.
+trigger = await composio.triggers.create(  # type: ignore[call-overload]
+    slug="GITHUB_COMMIT_EVENT",
+    user_id=user_id,
+    connected_account_id="ca_def456",
+    trigger_config={"owner": "your-repo-owner", "repo": "your-repo-name"},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # The SDK overload omits the supported user_id + connected_account_id combination.
 trigger = composio.triggers.create(  # type: ignore[call-overload]
@@ -109,6 +171,8 @@ trigger = composio.triggers.create(  # type: ignore[call-overload]
     trigger_config={"owner": "your-repo-owner", "repo": "your-repo-name"},
 )
 ```
+</Tab>
+</Tabs>
   </Tab>
   <Tab value="TypeScript">
 ```typescript
@@ -135,6 +199,77 @@ curl -X POST https://backend.composio.dev/api/v3.1/trigger_instances/GITHUB_COMM
 Trigger instances default to the `'latest'` toolkit version. If you parse payloads against a fixed schema, [pin a version](/docs/tools-direct/toolkit-versioning#choosing-between-latest-and-a-pinned-version) at SDK initialization.
 
 The trigger instance is created. Next, [receive its events](/docs/setting-up-triggers/subscribing-to-events) and test with a new matching event in the provider. If nothing arrives, follow [Troubleshooting triggers](/docs/setting-up-triggers/troubleshooting).
+
+## Choosing webhook or polling
+
+Some trigger types, including the Gmail and Google Calendar triggers, can receive events by webhook or by polling. Composio uses a webhook whenever it can set one up. Pass `type` as `"webhook"` or `"poll"` to choose yourself, and `polling_interval` to set the minutes between polls.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+  <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        trigger = await composio.triggers.create(
+            slug="GMAIL_NEW_GMAIL_MESSAGE",
+            user_id="user-id-123435",
+            type="poll",
+            polling_interval=2,
+        )
+        print(trigger.type, trigger.polling_interval, trigger.fallback_reason)
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python
+from composio import Composio
+
+composio = Composio()
+
+trigger = composio.triggers.create(
+    slug="GMAIL_NEW_GMAIL_MESSAGE",
+    user_id="user-id-123435",
+    type="poll",
+    polling_interval=2,
+)
+print(trigger.type, trigger.polling_interval, trigger.fallback_reason)
+```
+</Tab>
+</Tabs>
+  </Tab>
+  <Tab value="TypeScript">
+```typescript
+import { Composio } from '@composio/core';
+
+const composio = new Composio();
+
+const trigger = await composio.triggers.create('user-id-123435', 'GMAIL_NEW_GMAIL_MESSAGE', {
+  type: 'poll',
+  pollingInterval: 2,
+});
+console.log(trigger.type, trigger.pollingInterval, trigger.fallbackReason);
+```
+  </Tab>
+  <Tab value="API">
+```bash
+curl -X POST https://backend.composio.dev/api/v3.1/trigger_instances/GMAIL_NEW_GMAIL_MESSAGE/upsert \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"user_id": "user-id-123435", "type": "poll", "polling_interval": 2}'
+```
+  </Tab>
+</Tabs>
+
+Omit `type` to let Composio choose. The response reports what the instance uses. Composio sets `fallback_reason` when the instance polls because it couldn't set up a webhook, for example when your own OAuth app has no [webhook endpoint](/docs/setting-up-triggers/custom-oauth-webhooks) yet.
+
+Leave `polling_interval` out to use the default of 2 minutes.
 
 ## Next
 

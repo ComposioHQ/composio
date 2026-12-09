@@ -1,110 +1,482 @@
 {
-  "id": "42589989280",
-  "inputBase": "f22ab26848dbcc600131fb0b1d7261ab576ebb48",
+  "id": "48101236985",
+  "inputBase": "cab45ff24797b2354a93f015323a16ded2bfce7d",
   "requestedBy": "jkomyno",
-  "issue": 5277,
-  "date": "2026-11-09",
+  "issue": 5753,
+  "date": "2026-12-08",
   "plan": {
     "schemaVersion": 1,
-    "inputFingerprint": "ca87e5d8d9b4b77af52b8258910a562e111182fb3bb36d2567068d7352ea091b",
+    "inputFingerprint": "67be479de85f6d8fc7434c23dc0dc59d668d6ddf1624069013860f7fd378601a",
     "choices": {
-      "typescript": "auto",
-      "python": "auto",
+      "typescript": "minor",
+      "python": "minor",
       "channel": "stable",
-      "run": "42589989280"
+      "run": "48101236985"
     },
     "recommended": [
       {
+        "name": "@composio/anthropic",
+        "type": "minor",
+        "oldVersion": "0.11.10",
+        "newVersion": "0.12.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/claude-agent-sdk",
+        "type": "minor",
+        "oldVersion": "0.13.3",
+        "newVersion": "0.14.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/cloudflare",
+        "type": "minor",
+        "oldVersion": "0.11.1",
+        "newVersion": "0.12.0",
+        "changesets": [
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/convex",
+        "type": "minor",
+        "oldVersion": "0.0.0",
+        "newVersion": "0.1.0",
+        "changesets": [
+          "add-convex-component",
+          "dependabot-rollup"
+        ],
+        "language": "typescript"
+      },
+      {
         "name": "@composio/core",
         "type": "minor",
-        "oldVersion": "0.28.0",
-        "newVersion": "0.29.0",
+        "oldVersion": "0.33.0",
+        "newVersion": "0.34.0",
         "changesets": [
           "composio-client-update",
-          "custom-toolkit-mcp-url",
-          "local-tools-rename",
-          "sdk-rate-limit-handling"
+          "core-convex-export-condition",
+          "core-execute-schema-fetch-sharing",
+          "core-multi-execute-modifier-batch",
+          "dependabot-rollup",
+          "json-schema-contract",
+          "ready-client-three",
+          "toolkits-authorize-link"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/eve",
+        "type": "minor",
+        "oldVersion": "0.1.0",
+        "newVersion": "0.2.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/experimental",
+        "type": "minor",
+        "oldVersion": "0.3.0",
+        "newVersion": "0.4.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google",
+        "type": "minor",
+        "oldVersion": "0.13.1",
+        "newVersion": "0.14.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google-adk",
+        "type": "minor",
+        "oldVersion": "0.1.0",
+        "newVersion": "0.2.0",
+        "changesets": [
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/json-schema-to-zod",
+        "type": "minor",
+        "oldVersion": "0.4.3",
+        "newVersion": "0.5.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract",
+          "json-schema-to-zod-leading-flag-group"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/langchain",
+        "type": "minor",
+        "oldVersion": "0.11.4",
+        "newVersion": "0.12.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/llamaindex",
+        "type": "minor",
+        "oldVersion": "0.11.2",
+        "newVersion": "0.12.0",
+        "changesets": [
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/mastra",
+        "type": "minor",
+        "oldVersion": "0.10.8",
+        "newVersion": "0.11.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/openai",
+        "type": "minor",
+        "oldVersion": "0.13.0",
+        "newVersion": "0.14.0",
+        "changesets": [
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/openai-agents",
+        "type": "minor",
+        "oldVersion": "0.11.3",
+        "newVersion": "0.12.0",
+        "changesets": [
+          "json-schema-contract"
         ],
         "language": "typescript"
       },
       {
         "name": "@composio/python-sdk",
         "type": "minor",
-        "oldVersion": "0.31.0",
-        "newVersion": "0.32.0",
+        "oldVersion": "0.35.1",
+        "newVersion": "0.36.0",
         "changesets": [
-          "python-client-2-1-0",
-          "python-local-tools-rename",
-          "python-missing-api-key-message",
-          "python-rate-limit-handling"
+          "composio-client-update",
+          "core-multi-execute-modifier-batch",
+          "json-schema-contract",
+          "native-async-python-sdk",
+          "ready-client-three",
+          "toolkits-authorize-link"
         ],
         "language": "python"
       },
       {
         "name": "@composio/slim",
         "type": "minor",
-        "oldVersion": "0.28.0",
-        "newVersion": "0.29.0",
+        "oldVersion": "0.33.0",
+        "newVersion": "0.34.0",
         "changesets": [
-          "custom-toolkit-mcp-url",
-          "local-tools-rename"
+          "core-convex-export-condition",
+          "core-execute-schema-fetch-sharing",
+          "core-multi-execute-modifier-batch",
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/typesafe",
+        "type": "minor",
+        "oldVersion": "0.2.0",
+        "newVersion": "0.3.0",
+        "changesets": [
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/vercel",
+        "type": "minor",
+        "oldVersion": "0.13.0",
+        "newVersion": "0.14.0",
+        "changesets": [
+          "json-schema-contract"
         ],
         "language": "typescript"
       }
     ],
     "releases": [
       {
+        "name": "@composio/anthropic",
+        "type": "minor",
+        "oldVersion": "0.11.10",
+        "newVersion": "0.12.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/claude-agent-sdk",
+        "type": "minor",
+        "oldVersion": "0.13.3",
+        "newVersion": "0.14.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/cloudflare",
+        "type": "minor",
+        "oldVersion": "0.11.1",
+        "newVersion": "0.12.0",
+        "changesets": [
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/convex",
+        "type": "minor",
+        "oldVersion": "0.0.0",
+        "newVersion": "0.1.0",
+        "changesets": [
+          "add-convex-component",
+          "dependabot-rollup"
+        ],
+        "language": "typescript"
+      },
+      {
         "name": "@composio/core",
         "type": "minor",
-        "oldVersion": "0.28.0",
-        "newVersion": "0.29.0",
+        "oldVersion": "0.33.0",
+        "newVersion": "0.34.0",
         "changesets": [
           "composio-client-update",
-          "custom-toolkit-mcp-url",
-          "local-tools-rename",
-          "sdk-rate-limit-handling"
+          "core-convex-export-condition",
+          "core-execute-schema-fetch-sharing",
+          "core-multi-execute-modifier-batch",
+          "dependabot-rollup",
+          "json-schema-contract",
+          "ready-client-three",
+          "toolkits-authorize-link"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/eve",
+        "type": "minor",
+        "oldVersion": "0.1.0",
+        "newVersion": "0.2.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/experimental",
+        "type": "minor",
+        "oldVersion": "0.3.0",
+        "newVersion": "0.4.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google",
+        "type": "minor",
+        "oldVersion": "0.13.1",
+        "newVersion": "0.14.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/google-adk",
+        "type": "minor",
+        "oldVersion": "0.1.0",
+        "newVersion": "0.2.0",
+        "changesets": [
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/json-schema-to-zod",
+        "type": "minor",
+        "oldVersion": "0.4.3",
+        "newVersion": "0.5.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract",
+          "json-schema-to-zod-leading-flag-group"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/langchain",
+        "type": "minor",
+        "oldVersion": "0.11.4",
+        "newVersion": "0.12.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/llamaindex",
+        "type": "minor",
+        "oldVersion": "0.11.2",
+        "newVersion": "0.12.0",
+        "changesets": [
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/mastra",
+        "type": "minor",
+        "oldVersion": "0.10.8",
+        "newVersion": "0.11.0",
+        "changesets": [
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/openai",
+        "type": "minor",
+        "oldVersion": "0.13.0",
+        "newVersion": "0.14.0",
+        "changesets": [
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/openai-agents",
+        "type": "minor",
+        "oldVersion": "0.11.3",
+        "newVersion": "0.12.0",
+        "changesets": [
+          "json-schema-contract"
         ],
         "language": "typescript"
       },
       {
         "name": "@composio/python-sdk",
         "type": "minor",
-        "oldVersion": "0.31.0",
-        "newVersion": "0.32.0",
+        "oldVersion": "0.35.1",
+        "newVersion": "0.36.0",
         "changesets": [
-          "python-client-2-1-0",
-          "python-local-tools-rename",
-          "python-missing-api-key-message",
-          "python-rate-limit-handling"
+          "composio-client-update",
+          "core-multi-execute-modifier-batch",
+          "json-schema-contract",
+          "native-async-python-sdk",
+          "ready-client-three",
+          "toolkits-authorize-link"
         ],
         "language": "python"
       },
       {
         "name": "@composio/slim",
         "type": "minor",
-        "oldVersion": "0.28.0",
-        "newVersion": "0.29.0",
+        "oldVersion": "0.33.0",
+        "newVersion": "0.34.0",
         "changesets": [
-          "custom-toolkit-mcp-url",
-          "local-tools-rename"
+          "core-convex-export-condition",
+          "core-execute-schema-fetch-sharing",
+          "core-multi-execute-modifier-batch",
+          "dependabot-rollup",
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/typesafe",
+        "type": "minor",
+        "oldVersion": "0.2.0",
+        "newVersion": "0.3.0",
+        "changesets": [
+          "json-schema-contract"
+        ],
+        "language": "typescript"
+      },
+      {
+        "name": "@composio/vercel",
+        "type": "minor",
+        "oldVersion": "0.13.0",
+        "newVersion": "0.14.0",
+        "changesets": [
+          "json-schema-contract"
         ],
         "language": "typescript"
       }
     ],
     "changesets": [
       {
+        "id": "add-convex-component",
+        "summary": "Add `@composio/convex`, a Convex component for Composio. It stores Tool Router sessions, connected accounts, and verified webhook events in component tables, and runs in Convex's default V8 runtime. The `Composio` client builds AI SDK tools for `@convex-dev/agent`, starts and syncs OAuth connections, executes tools directly, manages triggers, and mounts a signed V3 webhook route. `composio.api()` exposes browser-callable functions that derive the user on the server.\n\nThe component supports server-side continuation for tool calls that require approval or other user input. Webhook retries preserve unfinished deliveries, and connection reconciliation preserves updates that arrived after the sync began.",
+        "releases": [
+          {
+            "name": "@composio/convex",
+            "type": "minor"
+          }
+        ]
+      },
+      {
         "id": "composio-client-update",
-        "summary": "Update @composio/client to 2.1.0 to include the latest API changes.",
+        "summary": "Update the API client dependencies to 2.6.0 to include the latest API changes.",
         "releases": [
           {
             "name": "@composio/core",
-            "type": "patch"
+            "type": "minor"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "minor"
           }
         ]
       },
       {
-        "id": "custom-toolkit-mcp-url",
-        "summary": "Breaking (experimental API): `composio.experimental.customToolkits.create()` and `upsert()` take the MCP server URL as `mcpUrl` instead of `appUrl`, and send it to the API as `mcp_url`.",
+        "id": "core-convex-export-condition",
+        "summary": "`@composio/core` and `@composio/slim` now load V8-compatible builds in default Convex actions. Use a `\"use node\"` action for SDK-managed file transfers so the SDK can validate the destination before fetching.",
         "releases": [
           {
             "name": "@composio/core",
@@ -117,8 +489,8 @@
         ]
       },
       {
-        "id": "local-tools-rename",
-        "summary": "Renames in-process custom tools to local tools, so they are no longer confused with the server-side custom toolkits on `composio.experimental.customToolkits`. Pass `experimental.localTools` and `experimental.localToolkits` to `composio.create()`, and `localTools` and `localToolkits` to `composio.use()`. List them with `session.localTools()` and `session.localToolkits()`. The types are now `LocalTool`, `LocalToolkit`, `RegisteredLocalTool`, `RegisteredLocalToolkit`, `CreateLocalToolParams`, `CreateLocalToolkitParams` and `LocalToolExecuteFn`. The `customTools` and `customToolkits` options, the `session.customTools()` and `session.customToolkits()` methods, and the `Custom*` type names are deprecated and keep working. Passing both a new option and its deprecated alias throws `ValidationError`. The request sent to the API is unchanged.",
+        "id": "core-execute-schema-fetch-sharing",
+        "summary": "Concurrent `tools.execute()` calls for the same tool and version now share one schema fetch instead of each sending a request. A call that passes a `signal` still fetches on its own, so aborting it never fails another call. The schema cache now drops the least recently used schema past 500 entries, instead of the one fetched first.\n\nRealtime trigger subscriptions retain at most 100 incomplete events per subscriber. Unfinished events expire 60 seconds after the first chunk, and chunk indices outside 0 through 1,000 are ignored.",
         "releases": [
           {
             "name": "@composio/core",
@@ -131,51 +503,195 @@
         ]
       },
       {
-        "id": "python-client-2-1-0",
-        "summary": "Update `composio-client` to 2.1.0. Breaking (experimental API): `composio.experimental.custom_toolkits.create()` and `upsert()` take the MCP server URL as `mcp_url` instead of `app_url`.",
-        "releases": [
-          {
-            "name": "@composio/python-sdk",
-            "type": "minor"
-          }
-        ]
-      },
-      {
-        "id": "python-local-tools-rename",
-        "summary": "Renames in-process custom tools to local tools, so they are no longer confused with the server-side custom toolkits on `composio.experimental.custom_toolkits`. Pass `experimental={\"local_tools\": ..., \"local_toolkits\": ...}` to `composio.create()`, and `local_tools=` and `local_toolkits=` to `composio.use()`. List them with `session.local_tools()` and `session.local_toolkits()`. The types are now `LocalTool`, `LocalToolkit`, `RegisteredLocalTool` and `RegisteredLocalToolkit`. The `custom_tools` and `custom_toolkits` options and session methods still work but emit `ComposioDeprecationWarning`, and the `Custom*` type names remain as aliases. Passing both a new option and its deprecated alias raises `InvalidParams`. The request sent to the API is unchanged.",
-        "releases": [
-          {
-            "name": "@composio/python-sdk",
-            "type": "minor"
-          }
-        ]
-      },
-      {
-        "id": "python-missing-api-key-message",
-        "summary": "The error for a missing API key now explains how to set `COMPOSIO_API_KEY` or pass `api_key=`, and links to where to get a project API key, instead of suggesting `composio login`, which the Python package doesn't install.",
-        "releases": [
-          {
-            "name": "@composio/python-sdk",
-            "type": "patch"
-          }
-        ]
-      },
-      {
-        "id": "python-rate-limit-handling",
-        "summary": "`wait_for_connection()` handles rate limits: the delay between polls grows from 1 to 5 seconds, and a poll rejected with a 429 waits as long as its `Retry-After` header asks (up to the timeout) and polls again instead of failing the wait. A NaN timeout now times out instead of polling forever.",
-        "releases": [
-          {
-            "name": "@composio/python-sdk",
-            "type": "minor"
-          }
-        ]
-      },
-      {
-        "id": "sdk-rate-limit-handling",
-        "summary": "Handle rate limits better: `tools.execute()` reuses tool schemas instead of fetching one per call, `waitForConnection()` backs off between polls and waits out a 429, and tool fetches and executions rejected with a 429 throw `ComposioToolFetchRateLimitError` or `ComposioToolExecutionRateLimitError` (check with `isComposioRateLimitError`).",
+        "id": "core-multi-execute-modifier-batch",
+        "summary": "Run `session.tools()` execution modifiers once around each provider-visible call, including local tools and the full `COMPOSIO_MULTI_EXECUTE_TOOL` batch. `beforeExecute` can rewrite local and remote arguments before dispatch, and `afterExecute` can transform the merged response before it reaches the agent. A batch that mixes local and remote tools now sends its remote part first, so an approval or input request reaches the caller before any local tool runs.",
         "releases": [
           {
             "name": "@composio/core",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/slim",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "minor"
+          }
+        ]
+      },
+      {
+        "id": "dependabot-rollup",
+        "summary": "Refresh TypeScript SDK and provider dependencies.",
+        "releases": [
+          {
+            "name": "@composio/anthropic",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/claude-agent-sdk",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/convex",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/core",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/eve",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/experimental",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/google",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/json-schema-to-zod",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/langchain",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/mastra",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/slim",
+            "type": "minor"
+          }
+        ]
+      },
+      {
+        "id": "json-schema-contract",
+        "summary": "Both SDKs now interpret tool input schemas under one written contract, version 1 (`test/fixtures/json-schema/CONTRACT.md`), and read the same regression data. Schemas the contract does not support fail when a tool is built, with an error that names the fix, instead of failing or silently misbehaving when the tool runs.\n\nDialects: a schema without `$schema` uses Draft 7. A declared `$schema` must exactly match a Draft 7 or Draft 2020-12 URI. Draft 3, 4, 6, 2019-09, any other URI, and a non-string `$schema` now fail with `unsupported-dialect`, including inside definitions no reference uses; the message names both supported URIs. A Draft 2020-12 subschema inside a Draft 7 document fails once a reference reaches it. `$recursiveRef` and `$recursiveAnchor` are plain data. OpenAPI 3.0 annotations (`nullable`, boolean `exclusiveMinimum`/`exclusiveMaximum`, `min`/`max`, `format: int64`, `contentEncoding: base64`) still apply under both dialects.\n\nConstruction also rejects unresolved or remote references, reference cycles that make no progress through the input, `$dynamicRef`, patterns that cannot be evaluated safely or are longer than 1,024 characters (newly enforced in Python), and non-object values in active `properties`, `patternProperties`, `dependencies`, or `dependentSchemas` maps (new in TypeScript; Python raised an unhandled error before).\n\nValidation follows JSON types: booleans are not integers and strings are not coerced into numbers, so Python no longer applies Pydantic coercions. RFC 3339 `time` and `date-time` values require a zone. In preservation mode, invalid, conflicting, or nonterminating defaults fail at construction; suppression mode removes default annotations without changing which fields are required. Exporting a converted model returns the source schema; a structural edit to a converted model fails, so edit the JSON Schema and convert again.\n\nTypeScript supports Zod 4 only. `@composio/json-schema-to-zod` returns Zod 4 schemas from its main entry, keeps `/v4` as a deprecated alias, and drops the Zod 3 backend. Custom tools whose `inputParams` or `outputParams` are Zod 3 schemas throw `Custom tool schemas must use Zod 4`; rebuild them with Zod 4.1.13 or later, or pass a JSON Schema document. The Zod peer range for core, slim, and the converter is now `>=4.1.13 <5`, and `@composio/core` no longer depends on `zod-to-json-schema`.\n\nThe TypeScript converter prepares a shared reference index for nested validators, so each nested validator can use the index without cloning the enclosing schema. Default conflict checks use the contract’s construction work limit.\n\nProviders: agentic adapters in both SDKs validate arguments against the source schema before the tool runs, so invalid arguments now raise a validation error on the client instead of reaching the backend. The strict structured-output projection keeps optional fields as nullable placeholders instead of deleting them, and restores arguments against the original schema. `@composio/langchain` registers its tools with a `z.any()` schema that validates through the converted model and carries the JSON Schema declaration as metadata; code that reads fields from `tool.schema` sees `z.any()`. `@composio/anthropic` and both TypeSafe providers reject schemas whose property aliases would sit under dynamic keys, or whose references are missing or recursive. TypeSafe also rejects root `not`, `if`, `dependencies`, `dependentRequired`, and `dependentSchemas`, and still publishes questions rather than lossless declarations. Python LangChain and LangGraph fail when their native serializer cannot preserve a schema. The TypeScript Google ADK provider validates call arguments against its declaration before executing. TypeScript providers and `@composio/experimental` require this core release through their `workspace:^` peer.\n\nOpenAI Responses: when the same provider fetches different schemas for a tool name, pass the original tool declarations in the TypeScript execution options or as Python `tools=`. Each strict call then restores and validates arguments against the exact declaration used for that request. Calls with an unambiguous schema can keep their existing signatures.\n\nPython Gemini: `GeminiProvider` returns native, noncallable Google GenAI tools whose declarations include defaults. Use manual function calling and pass the fetched tools to `handle_response(response, tools=tools)`; the Gemini provider README shows the loop. Invalid arguments come back to the model as an error function response it can correct, instead of raising. A second fetch of the same tool for the same user or session requires `tools=`. The previous automatic function-calling path discarded arguments before validation.\n\nPython `composio-claude-agent-sdk` now depends on `mcp>=1.23,<2` and validates arguments with the source schema before execution; failures return `is_error: True`.",
+        "releases": [
+          {
+            "name": "@composio/core",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/slim",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/json-schema-to-zod",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/anthropic",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/claude-agent-sdk",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/cloudflare",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/eve",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/experimental",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/google",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/google-adk",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/langchain",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/llamaindex",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/mastra",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/openai",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/openai-agents",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/typesafe",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/vercel",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "minor"
+          }
+        ]
+      },
+      {
+        "id": "json-schema-to-zod-leading-flag-group",
+        "summary": "A `pattern` or `patternProperties` key that starts with `(?i)`, `(?s)`, `(?is)`, or `(?si)` now converts instead of throwing `InvalidPatternError`. The group makes the whole pattern case-insensitive, lets `.` match line terminators, or both, matching what the Python SDK already accepts. JSON Schema emitted from the converted model keeps the authored pattern. Other inline flag syntax, such as `(?m)` or a flag group after the start of the pattern, still fails conversion.",
+        "releases": [
+          {
+            "name": "@composio/json-schema-to-zod",
+            "type": "minor"
+          }
+        ]
+      },
+      {
+        "id": "native-async-python-sdk",
+        "summary": "Use `from composio import AsyncComposio` in asyncio applications. Open the client with `async with` and await SDK calls such as session creation and tool execution. Existing synchronous applications continue to use `Composio` from the same package.",
+        "releases": [
+          {
+            "name": "@composio/python-sdk",
+            "type": "minor"
+          }
+        ]
+      },
+      {
+        "id": "ready-client-three",
+        "summary": "Report removed tool log operators as a validation error in the TypeScript SDK. Preserve optional session hook details exactly as returned by the API in the Python SDK.\n\nExpose connection-revocation support when the toolkit auth config provides it.",
+        "releases": [
+          {
+            "name": "@composio/core",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/python-sdk",
+            "type": "minor"
+          }
+        ]
+      },
+      {
+        "id": "toolkits-authorize-link",
+        "summary": "Start `toolkits.authorize()` connections for Composio-managed OAuth through Connect Link. The legacy endpoint rejects these auth configs. The returned request is initially `INITIATED`. Send the user to its `redirectUrl` (`redirect_url` in Python) to complete authorization. Custom auth configs and other schemes continue to use direct initiation.",
+        "releases": [
+          {
+            "name": "@composio/core",
+            "type": "minor"
+          },
+          {
+            "name": "@composio/python-sdk",
             "type": "minor"
           }
         ]

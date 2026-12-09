@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { createToolkitIndex } from 'src/generation/create-toolkit-index';
 import { makeTestToolkits } from 'test/__utils__/models/toolkits';
 import { TRIGGER_TYPES_GMAIL } from 'test/__mocks__/trigger-types-gmail';
@@ -32,7 +32,7 @@ describe('createToolkitIndex', () => {
       triggerTypes: [],
     });
 
-    expect(index).toEqual({
+    expect<unknown>(index).toEqual({
       GMAIL: {
         slug: 'gmail',
         typeableTools: { withTypes: false, value: {} },
@@ -71,7 +71,7 @@ describe('createToolkitIndex', () => {
       triggerTypes,
     });
 
-    expect(index).toEqual({
+    expect<unknown>(index).toEqual({
       GMAIL: {
         slug: 'gmail',
         typeableTools: {

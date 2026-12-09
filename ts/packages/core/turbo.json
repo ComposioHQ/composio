@@ -1,0 +1,24 @@
+{
+  "extends": ["//"],
+  "tasks": {
+    "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/docs/content/reference/sdk-reference/typescript/**"
+      ]
+    },
+    "test:convex": {
+      "dependsOn": ["build"]
+    },
+    "test": {
+      "dependsOn": ["^build", "test:convex"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/scripts/docs-reference-check/**",
+        "$TURBO_ROOT$/docs/content/reference/sdk-reference/typescript/index.mdx",
+        "$TURBO_ROOT$/test/fixtures/mime/**",
+        "$TURBO_ROOT$/python/tests/fixtures/session-execution/**"
+      ]
+    }
+  }
+}

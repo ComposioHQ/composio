@@ -31,15 +31,13 @@ const tools = await client.tools();
 mcpProgress.succeed(`${Object.values(tools).length} tools retrieved from MCP`);
 
 console.log(`🤖 Waiting for agent response...`);
-const stream = await streamText({
+const stream = streamText({
   model: openai('gpt-4o-mini'),
   prompt: 'Summarize my latest received email from gmail.',
   stopWhen: stepCountIs(10),
   onStepFinish: step => {
-    if (step.toolCalls.length > 0) {
-      for (const toolCall of step.toolCalls) {
-        console.log(`🔧 Executed ${toolCall.toolName}`);
-      }
+    for (const toolCall of step.toolCalls) {
+      console.log(`🔧 Executed ${toolCall.toolName}`);
     }
   },
   tools,

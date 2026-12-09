@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-import base64
 import functools
-import hashlib
-import hmac
 import json
 import logging
 import re
@@ -37,6 +34,16 @@ from composio.core.types import ToolkitVersionParam
 from composio.exceptions import ComposioSDKTimeoutError
 from composio.utils.logging import WithLogger
 from composio.utils.pydantic import none_to_omit
+from composio.utils.webhook_verification import (
+    body_to_str,
+    extract_request_body,
+    get_header,
+    validate_webhook_timestamp,
+    verify_webhook_signature,
+)
+
+if t.TYPE_CHECKING:
+    from composio.client._async import AsyncHttpClient
 
 PUSHER_AUTH_URL = "{base_url}/api/v3/internal/sdk/realtime/auth?source=python"
 
@@ -584,35 +591,13 @@ def _build_trigger_event_from_v3(data: WebhookPayloadV3) -> TriggerEvent:
     )
 
 
-class TriggerSubscription(Resource):
-    """Trigger subscription."""
+class _SubscriptionFrames(WithLogger):
+    """Decode, assemble and filter realtime frames for both delivery modes."""
 
-    _pusher: Pusher
-    _channel: PusherChannel
-    _connection: PusherConnection
-    _alive: bool
+    _chunks: t.Dict[str, t.Dict[int, str]]
 
-    def __init__(self, client: HttpClient) -> None:
-        """Initialize subscription object."""
-        super().__init__(client=client)
-        self.client = client
-        self._alive = False
-        self._chunks: t.Dict[str, t.Dict[int, str]] = {}
-        self._callbacks: t.List[t.Tuple[TriggerCallback, TriggerEventFilters]] = []
-        self._on_subscription_error: t.Optional[SubscriptionErrorCallback] = None
-        self._connection_error: t.Optional[Exception] = None
-
-    def handle(
-        self, **filters: te.Unpack[TriggerEventFilters]
-    ) -> t.Callable[[TriggerCallback], TriggerCallback]:
-        """Register a trigger callaback."""
-
-        def _wrap(f: TriggerCallback) -> TriggerCallback:
-            self.logger.debug(f"Registering callback `{f.__name__}`")
-            self._callbacks.append((f, filters))
-            return f
-
-        return _wrap
+    def _handle_event(self, event: str) -> None:
+        raise NotImplementedError
 
     def _parse_payload(self, event: str) -> t.Optional[TriggerEvent]:
         """Parse a realtime event payload into a ``TriggerEvent``.
@@ -749,12 +734,57 @@ class TriggerSubscription(Resource):
             if check_str and str(value).lower() == check_str.lower():
                 continue
 
+            # Payloads don't carry the toolkit slug, so ``toolkit_slug`` is the
+            # trigger slug's first ``_`` segment, which is wrong for toolkits
+            # whose slug contains an underscore (``ONE_DRIVE_FILE_CREATED_TRIGGER``
+            # gives ``ONE``). Trigger slugs start with ``<TOOLKIT>_``, so the
+            # toolkit filter also matches on that prefix.
+            if (
+                name == "toolkit"
+                and str(value)
+                and str(data["trigger_slug"])
+                .lower()
+                .startswith(f"{str(value).lower()}_")
+            ):
+                continue
+
             self.logger.debug(
                 f"Skipping `{callback}` since "
                 f"`{name}` filter does not match the event metadata",
             )
             return False
         return True
+
+
+class TriggerSubscription(Resource, _SubscriptionFrames):
+    """Trigger subscription."""
+
+    _pusher: Pusher
+    _channel: PusherChannel
+    _connection: PusherConnection
+    _alive: bool
+
+    def __init__(self, client: HttpClient) -> None:
+        """Initialize subscription object."""
+        super().__init__(client=client)
+        self.client = client
+        self._alive = False
+        self._chunks: t.Dict[str, t.Dict[int, str]] = {}
+        self._callbacks: t.List[t.Tuple[TriggerCallback, TriggerEventFilters]] = []
+        self._on_subscription_error: t.Optional[SubscriptionErrorCallback] = None
+        self._connection_error: t.Optional[Exception] = None
+
+    def handle(
+        self, **filters: te.Unpack[TriggerEventFilters]
+    ) -> t.Callable[[TriggerCallback], TriggerCallback]:
+        """Register a trigger callaback."""
+
+        def _wrap(f: TriggerCallback) -> TriggerCallback:
+            self.logger.debug(f"Registering callback `{f.__name__}`")  # ty: ignore[missing-attribute]
+            self._callbacks.append((f, filters))
+            return f
+
+        return _wrap
 
     def _handle_callback(
         self,
@@ -763,14 +793,14 @@ class TriggerSubscription(Resource):
         filters: TriggerEventFilters,
     ) -> t.Any:
         """Handle callback."""
-        if not self._filters_match(data, filters, callback.__name__):
+        if not self._filters_match(data, filters, callback.__name__):  # ty: ignore[missing-attribute]
             return
 
         try:
             callback(data)
         except Exception:
             self.logger.error(
-                f"Error executing `{callback.__name__}` for "
+                f"Error executing `{callback.__name__}` for "  # ty: ignore[missing-attribute]
                 f"event `{data['metadata']['trigger_slug']}` "
                 f"with error:\n {traceback.format_exc()}"
             )
@@ -994,7 +1024,7 @@ class _ComposioPusher(Pusher):
     def _request_channel_auth(self, request_data: t.Dict[str, t.Any]) -> str:
         try:
             response = requests.post(
-                self.auth_endpoint,
+                self.auth_endpoint,  # ty: ignore[invalid-argument-type]
                 data=request_data,
                 headers=self.auth_endpoint_headers,
                 timeout=PUSHER_AUTH_TIMEOUT,
@@ -1020,6 +1050,22 @@ class _ComposioPusher(Pusher):
                 "Realtime channel auth response did not carry an `auth` token"
             )
         return auth
+
+
+def _new_realtime_pusher(
+    client: HttpClient | AsyncHttpClient, key: str, cluster: str
+) -> Pusher:
+    """Construct the shared realtime transport with the SDK's credential policy."""
+    return _ComposioPusher(
+        key=key,
+        cluster=_validate_pusher_cluster(cluster),
+        auth_endpoint=PUSHER_AUTH_URL.format(base_url=client.base_url),
+        auth_endpoint_headers={
+            **credential_headers(client),
+            "x-request-id": str(uuid.uuid4()),
+        },
+        auto_sub=True,
+    )
 
 
 class _SubcriptionBuilder(WithLogger):
@@ -1077,17 +1123,7 @@ class _SubcriptionBuilder(WithLogger):
         return _connection_handler
 
     def _get_pusher_instance(self, key: str, cluster: str) -> Pusher:
-        """Get a pusher instance."""
-        return _ComposioPusher(
-            key=key,
-            cluster=_validate_pusher_cluster(cluster),
-            auth_endpoint=PUSHER_AUTH_URL.format(base_url=self._client.base_url),
-            auth_endpoint_headers={
-                **credential_headers(self._client),
-                "x-request-id": str(uuid.uuid4()),
-            },
-            auto_sub=True,
-        )
+        return _new_realtime_pusher(self._client, key, cluster)
 
     def connect(
         self,
@@ -1143,7 +1179,251 @@ class _SubcriptionBuilder(WithLogger):
             raise
 
 
-class Triggers(Resource):
+class _WebhookParser:
+    """Shared local parsing and verification of trigger webhook payloads."""
+
+    def verify_webhook(
+        self,
+        *,
+        id: str,
+        payload: str,
+        secret: str,
+        signature: str,
+        timestamp: str,
+        tolerance: int = 300,
+    ) -> VerifyWebhookResult:
+        """Verify an incoming webhook payload and signature."""
+        # Validate timestamp if tolerance is set
+        if tolerance > 0:
+            validate_webhook_timestamp(timestamp, tolerance)
+
+        # Verify signature using the correct algorithm
+        verify_webhook_signature(
+            webhook_id=id,
+            webhook_timestamp=timestamp,
+            payload=payload,
+            signature=signature,
+            secret=secret,
+        )
+
+        # Parse and detect version
+        version, raw_payload, normalized_payload = self._parse_webhook_payload(payload)
+
+        return {
+            "version": version,
+            "payload": normalized_payload,
+            "raw_payload": raw_payload,
+        }
+
+    def parse(
+        self,
+        request: t.Any = None,
+        *,
+        body: t.Union[str, bytes, t.Mapping[str, t.Any], None] = None,
+        headers: t.Union[t.Mapping[str, t.Any], None] = None,
+        verify_secret: t.Union[str, None, Omit] = omit,
+        tolerance: int = 300,
+    ) -> VerifyWebhookResult:
+        """Parse an incoming webhook request into a typed, normalized trigger payload."""
+        raw_body = body if body is not None else extract_request_body(request)
+        raw_headers = (
+            headers if headers is not None else getattr(request, "headers", None)
+        )
+
+        payload = body_to_str(raw_body)
+
+        # Distinguish "caller omitted verify_secret" (explicit opt-out) from
+        # "caller passed verify_secret but it resolved to empty" (almost always
+        # an unset COMPOSIO_WEBHOOK_SECRET). The latter must fail loudly rather
+        # than silently skip verification and accept forged events.
+        if isinstance(verify_secret, Omit):
+            version, raw_payload, normalized_payload = self._parse_webhook_payload(
+                payload
+            )
+            return {
+                "version": version,
+                "payload": normalized_payload,
+                "raw_payload": raw_payload,
+            }
+
+        if not verify_secret:
+            raise exceptions.ValidationError(
+                "Cannot verify webhook: `verify_secret` was provided but is empty — "
+                "your COMPOSIO_WEBHOOK_SECRET is likely unset. Set the secret, or omit "
+                "`verify_secret` entirely to parse without verification."
+            )
+
+        # Secret provided: signature headers are required to verify.
+        webhook_id = get_header(raw_headers, "webhook-id")
+        timestamp = get_header(raw_headers, "webhook-timestamp")
+        signature = get_header(raw_headers, "webhook-signature")
+
+        missing = [
+            name
+            for name, value in (
+                ("webhook-id", webhook_id),
+                ("webhook-timestamp", timestamp),
+                ("webhook-signature", signature),
+            )
+            if not value
+        ]
+        if missing:
+            raise exceptions.ValidationError(
+                "Cannot verify webhook: missing signature header(s) "
+                f"{', '.join(repr(name) for name in missing)}. "
+                "Pass the raw, unparsed request body and ensure the Composio "
+                "signature headers (webhook-id, webhook-timestamp, "
+                "webhook-signature) are forwarded to triggers.parse(). "
+                "To parse without verifying, omit `verify_secret`."
+            )
+
+        return self.verify_webhook(
+            id=t.cast(str, webhook_id),
+            payload=payload,
+            secret=verify_secret,
+            signature=t.cast(str, signature),
+            timestamp=t.cast(str, timestamp),
+            tolerance=tolerance,
+        )
+
+    def _parse_webhook_payload(
+        self, payload: str
+    ) -> t.Tuple[WebhookVersion, WebhookPayload, TriggerEvent]:
+        """
+        Parse webhook payload and detect version.
+
+        :param payload: The raw webhook payload string
+        :return: Tuple of (version, raw_payload, normalized_payload)
+        :raises WebhookPayloadError: If payload cannot be parsed
+        """
+        try:
+            data = json.loads(payload)
+        except json.JSONDecodeError as e:
+            raise exceptions.WebhookPayloadError(
+                f"Failed to parse webhook payload as JSON: {e}"
+            ) from e
+
+        # Try V3 first — same envelope the realtime channel uses, so reuse the
+        # shared detector/normalizer to keep the two paths from drifting.
+        if _is_v3_envelope(data):
+            return (
+                WebhookVersion.V3,
+                t.cast(WebhookPayloadV3, data),
+                _build_trigger_event_from_v3(t.cast(WebhookPayloadV3, data)),
+            )
+
+        # Try V2 (has 'type', 'timestamp', 'data' with nested fields)
+        if (
+            isinstance(data, dict)
+            and "type" in data
+            and "timestamp" in data
+            and "data" in data
+            and isinstance(data.get("data"), dict)
+            and "connection_id" in data.get("data", {})
+        ):
+            return (
+                WebhookVersion.V2,
+                t.cast(WebhookPayloadV2, data),
+                self._normalize_v2_payload(t.cast(WebhookPayloadV2, data)),
+            )
+
+        # Try V1 (has 'trigger_name', 'connection_id', 'trigger_id', 'payload')
+        if (
+            isinstance(data, dict)
+            and "trigger_name" in data
+            and "connection_id" in data
+            and "trigger_id" in data
+            and "payload" in data
+        ):
+            return (
+                WebhookVersion.V1,
+                t.cast(WebhookPayloadV1, data),
+                self._normalize_v1_payload(t.cast(WebhookPayloadV1, data)),
+            )
+
+        raise exceptions.WebhookPayloadError(
+            "Webhook payload does not match any known version (V1, V2, or V3). "
+            "Please ensure the payload structure is correct."
+        )
+
+    def _normalize_v1_payload(self, data: WebhookPayloadV1) -> TriggerEvent:
+        """Normalize V1 payload to TriggerEvent format."""
+        return t.cast(
+            TriggerEvent,
+            {
+                "id": data["trigger_id"],
+                "uuid": data["trigger_id"],
+                "user_id": "",  # V1 doesn't have user_id
+                "toolkit_slug": "",  # V1 doesn't have toolkit_slug
+                "trigger_slug": data["trigger_name"],
+                "metadata": {
+                    "id": data["trigger_id"],
+                    "uuid": data["trigger_id"],
+                    "toolkit_slug": "",
+                    "trigger_slug": data["trigger_name"],
+                    "trigger_data": None,
+                    "trigger_config": {},
+                    "connected_account": {
+                        "id": data["connection_id"],
+                        "uuid": data["connection_id"],
+                        "auth_config_id": "",
+                        "auth_config_uuid": "",
+                        "user_id": "",
+                        "status": "ACTIVE",
+                    },
+                },
+                "payload": data["payload"],
+                "original_payload": None,
+            },
+        )
+
+    def _normalize_v2_payload(self, data: WebhookPayloadV2) -> TriggerEvent:
+        """Normalize V2 payload to TriggerEvent format."""
+        payload_data = data["data"]
+        return t.cast(
+            TriggerEvent,
+            {
+                "id": payload_data.get(
+                    "trigger_nano_id", payload_data.get("trigger_id", "")
+                ),
+                "uuid": payload_data.get("trigger_id", ""),
+                "user_id": payload_data.get("user_id", ""),
+                "toolkit_slug": data["type"].upper() if data.get("type") else "",
+                "trigger_slug": data["type"].upper() if data.get("type") else "",
+                "metadata": {
+                    "id": payload_data.get("trigger_nano_id", ""),
+                    "uuid": payload_data.get("trigger_id", ""),
+                    "toolkit_slug": data["type"].upper() if data.get("type") else "",
+                    "trigger_slug": data["type"].upper() if data.get("type") else "",
+                    "trigger_data": None,
+                    "trigger_config": {},
+                    "connected_account": {
+                        "id": payload_data.get("connection_nano_id", ""),
+                        "uuid": payload_data.get("connection_id", ""),
+                        "auth_config_id": "",
+                        "auth_config_uuid": "",
+                        "user_id": payload_data.get("user_id", ""),
+                        "status": "ACTIVE",
+                    },
+                },
+                "payload": {
+                    k: v
+                    for k, v in payload_data.items()
+                    if k
+                    not in (
+                        "connection_id",
+                        "connection_nano_id",
+                        "trigger_nano_id",
+                        "trigger_id",
+                        "user_id",
+                    )
+                },
+                "original_payload": None,
+            },
+        )
+
+
+class Triggers(Resource, _WebhookParser):
     """Triggers (instance) class"""
 
     enable: t.Callable
@@ -1192,7 +1472,7 @@ class Triggers(Resource):
 
         Example:
             composio.triggers.set_webhook_subscription(
-                webhook_url=f"{APP_URL}/webhooks/composio",
+                webhook_url="https://example.com/webhooks/composio",
             )
         """
         return WebhookSubscriptions(client=self._client).set(
@@ -1215,10 +1495,10 @@ class Triggers(Resource):
 
     def list_active(
         self,
-        trigger_ids: t.Optional[list[str]] = None,
-        trigger_names: t.Optional[list[str]] = None,
-        auth_config_ids: t.Optional[list[str]] = None,
-        connected_account_ids: t.Optional[list[str]] = None,
+        trigger_ids: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
+        trigger_names: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
+        auth_config_ids: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
+        connected_account_ids: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
         show_disabled: t.Optional[bool] = None,
         limit: t.Optional[int] = None,
         cursor: t.Optional[str] = None,
@@ -1250,7 +1530,7 @@ class Triggers(Resource):
         *,
         cursor: t.Optional[str] = None,
         limit: t.Optional[int] = None,
-        toolkit_slugs: t.Optional[list[str]] = None,
+        toolkit_slugs: t.Optional[list[str]] = None,  # ty: ignore[invalid-type-form]
     ):
         """
         List all the trigger types.
@@ -1409,46 +1689,27 @@ class Triggers(Resource):
         :raises WebhookPayloadError: If the payload cannot be parsed or is invalid
 
         Example:
-            # In a Flask webhook handler
-            @app.route('/webhook', methods=['POST'])
-            def webhook():
-                try:
-                    result = composio.triggers.verify_webhook(
-                        id=request.headers.get('webhook-id', ''),
-                        payload=request.get_data(as_text=True),
-                        signature=request.headers.get('webhook-signature', ''),
-                        timestamp=request.headers.get('webhook-timestamp', ''),
-                        secret=os.environ['COMPOSIO_WEBHOOK_SECRET'],
-                    )
+            from collections.abc import Mapping
 
-                    # Process the verified payload
-                    print(f"Version: {result['version']}")
-                    print(f"Received trigger: {result['payload']['trigger_slug']}")
-                    return 'OK', 200
-                except WebhookSignatureVerificationError:
-                    return 'Unauthorized', 401
+            def verify_trigger(body: str, headers: Mapping[str, str], secret: str):
+                # Pass the raw body and headers from your HTTP handler.
+                result = composio.triggers.verify_webhook(
+                    id=headers["webhook-id"],
+                    payload=body,
+                    signature=headers["webhook-signature"],
+                    timestamp=headers["webhook-timestamp"],
+                    secret=secret,
+                )
+                return result["payload"]
         """
-        # Validate timestamp if tolerance is set
-        if tolerance > 0:
-            self._validate_webhook_timestamp_header(timestamp, tolerance)
-
-        # Verify signature using the correct algorithm
-        self._verify_webhook_signature(
-            webhook_id=id,
-            webhook_timestamp=timestamp,
+        return super().verify_webhook(
+            id=id,
             payload=payload,
-            signature=signature,
             secret=secret,
+            signature=signature,
+            timestamp=timestamp,
+            tolerance=tolerance,
         )
-
-        # Parse and detect version
-        version, raw_payload, normalized_payload = self._parse_webhook_payload(payload)
-
-        return {
-            "version": version,
-            "payload": normalized_payload,
-            "raw_payload": raw_payload,
-        }
 
     def parse(
         self,
@@ -1487,406 +1748,21 @@ class Triggers(Resource):
         :raises WebhookPayloadError: If the payload cannot be parsed
 
         Example:
-            # Flask: verify the signature
-            @app.route('/webhooks/composio', methods=['POST'])
-            def webhook():
-                try:
-                    result = composio.triggers.parse(
-                        request,
-                        verify_secret=os.environ['COMPOSIO_WEBHOOK_SECRET'],
-                    )
-                    print(f"Trigger: {result['payload']['trigger_slug']}")
-                    print(f"Event data: {result['payload']['payload']}")
-                    return 'OK', 200
-                except exceptions.WebhookSignatureVerificationError:
-                    return 'Unauthorized', 401
+            from collections.abc import Mapping
 
-            # FastAPI: parse without verifying after reading the async body
-            @app.post('/webhooks/composio')
-            async def webhook(request: Request):
-                raw = await request.body()
-                result = composio.triggers.parse(body=raw, headers=request.headers)
-                return {'trigger': result['payload']['trigger_slug']}
+            def parse_trigger(body: bytes, headers: Mapping[str, str], secret: str):
+                # Pass the raw body and headers from your HTTP handler.
+                result = composio.triggers.parse(
+                    body=body,
+                    headers=headers,
+                    verify_secret=secret,
+                )
+                return result["payload"]
         """
-        raw_body = body if body is not None else self._extract_request_body(request)
-        raw_headers = (
-            headers if headers is not None else getattr(request, "headers", None)
-        )
-
-        payload = self._body_to_str(raw_body)
-
-        # Distinguish "caller omitted verify_secret" (explicit opt-out) from
-        # "caller passed verify_secret but it resolved to empty" (almost always
-        # an unset COMPOSIO_WEBHOOK_SECRET). The latter must fail loudly rather
-        # than silently skip verification and accept forged events.
-        if isinstance(verify_secret, Omit):
-            version, raw_payload, normalized_payload = self._parse_webhook_payload(
-                payload
-            )
-            return {
-                "version": version,
-                "payload": normalized_payload,
-                "raw_payload": raw_payload,
-            }
-
-        if not verify_secret:
-            raise exceptions.ValidationError(
-                "Cannot verify webhook: `verify_secret` was provided but is empty — "
-                "your COMPOSIO_WEBHOOK_SECRET is likely unset. Set the secret, or omit "
-                "`verify_secret` entirely to parse without verification."
-            )
-
-        # Secret provided: signature headers are required to verify.
-        webhook_id = self._get_header(raw_headers, "webhook-id")
-        timestamp = self._get_header(raw_headers, "webhook-timestamp")
-        signature = self._get_header(raw_headers, "webhook-signature")
-
-        missing = [
-            name
-            for name, value in (
-                ("webhook-id", webhook_id),
-                ("webhook-timestamp", timestamp),
-                ("webhook-signature", signature),
-            )
-            if not value
-        ]
-        if missing:
-            raise exceptions.ValidationError(
-                "Cannot verify webhook: missing signature header(s) "
-                f"{', '.join(repr(name) for name in missing)}. "
-                "Pass the raw, unparsed request body and ensure the Composio "
-                "signature headers (webhook-id, webhook-timestamp, "
-                "webhook-signature) are forwarded to triggers.parse(). "
-                "To parse without verifying, omit `verify_secret`."
-            )
-
-        return self.verify_webhook(
-            id=t.cast(str, webhook_id),
-            payload=payload,
-            secret=verify_secret,
-            signature=t.cast(str, signature),
-            timestamp=t.cast(str, timestamp),
+        return super().parse(
+            request=request,
+            body=body,
+            headers=headers,
+            verify_secret=verify_secret,
             tolerance=tolerance,
-        )
-
-    @staticmethod
-    def _extract_request_body(request: t.Any) -> t.Union[str, bytes, None]:
-        """Read the raw body from a framework request object.
-
-        Tries the common attributes used by Flask (``get_data``/``data``),
-        Django (``body``) and similar. Returns ``None`` when nothing usable is
-        found so the caller surfaces a clear parse error.
-        """
-        if request is None:
-            return None
-
-        # Flask: request.get_data() returns the raw body bytes.
-        get_data = getattr(request, "get_data", None)
-        if callable(get_data):
-            return get_data()
-
-        for attr in ("body", "data"):
-            value = getattr(request, attr, None)
-            if value is not None and not callable(value):
-                return value
-
-        return None
-
-    @staticmethod
-    def _body_to_str(body: t.Union[str, bytes, t.Mapping[str, t.Any], None]) -> str:
-        """Coerce a body (str, bytes, parsed mapping, or None) into a raw string."""
-        if body is None:
-            return ""
-        if isinstance(body, str):
-            return body
-        if isinstance(body, (bytes, bytearray)):
-            return bytes(body).decode("utf-8")
-        # Already-parsed mapping (e.g. a framework that pre-parsed JSON). Note:
-        # re-serializing cannot reproduce the exact signed bytes, so signature
-        # verification on a pre-parsed body is best-effort only.
-        return json.dumps(body)
-
-    @staticmethod
-    def _get_header(headers: t.Any, name: str) -> t.Optional[str]:
-        """Read a header value case-insensitively from a headers mapping.
-
-        Supports both plain ``dict`` headers and framework header objects
-        (Werkzeug/Django ``HttpHeaders``) that expose a ``get`` method, which is
-        already case-insensitive.
-        """
-        if headers is None:
-            return None
-
-        get = getattr(headers, "get", None)
-        if callable(get):
-            value = get(name)
-            if value is not None:
-                return str(value)
-
-        # Fall back to a manual case-insensitive scan for plain mappings.
-        try:
-            items = headers.items()
-        except AttributeError:
-            return None
-
-        target = name.lower()
-        for key, value in items:
-            if isinstance(key, str) and key.lower() == target:
-                return str(value) if value is not None else None
-        return None
-
-    def _verify_webhook_signature(
-        self,
-        *,
-        webhook_id: str,
-        webhook_timestamp: str,
-        payload: str,
-        signature: str,
-        secret: str,
-    ) -> None:
-        """
-        Verify the HMAC-SHA256 signature of a webhook payload.
-
-        The signature is computed as: HMAC-SHA256(webhookId.webhookTimestamp.payload, secret)
-        and then base64 encoded with a 'v1,' prefix.
-
-        :param webhook_id: The webhook message ID from header
-        :param webhook_timestamp: The webhook timestamp from header
-        :param payload: The raw webhook payload
-        :param signature: The signature to verify (format: 'v1,base64EncodedSignature')
-        :param secret: The webhook secret
-        :raises WebhookSignatureVerificationError: If verification fails
-        """
-        if not payload:
-            raise exceptions.WebhookSignatureVerificationError(
-                "No webhook payload was provided."
-            )
-
-        if not signature:
-            raise exceptions.WebhookSignatureVerificationError(
-                "No signature header value was provided. "
-                "Please pass the value of the webhook signature header."
-            )
-
-        if not secret:
-            raise exceptions.WebhookSignatureVerificationError(
-                "No webhook secret was provided. "
-                "You can find your webhook secret in your Composio dashboard."
-            )
-
-        if not webhook_id:
-            raise exceptions.WebhookSignatureVerificationError(
-                "No webhook ID was provided. "
-                "Please pass the value of the 'webhook-id' header."
-            )
-
-        if not webhook_timestamp:
-            raise exceptions.WebhookSignatureVerificationError(
-                "No webhook timestamp was provided. "
-                "Please pass the value of the 'webhook-timestamp' header."
-            )
-
-        # Parse signature header - format is "v1,base64Sig" or "v1,sig1 v1,sig2"
-        # Split by space to handle multiple signatures
-        signature_parts = signature.split(" ")
-        v1_signatures: t.List[str] = []
-
-        for part in signature_parts:
-            if part.startswith("v1,"):
-                v1_signatures.append(part[3:])  # Remove "v1," prefix
-
-        if not v1_signatures:
-            raise exceptions.WebhookSignatureVerificationError(
-                "No valid v1 signature found in the signature header. "
-                "Expected format: 'v1,base64EncodedSignature'"
-            )
-
-        # Construct the string to sign: webhookId.webhookTimestamp.payload
-        to_sign = f"{webhook_id}.{webhook_timestamp}.{payload}"
-
-        # Compute expected signature
-        expected_signature_bytes = hmac.new(
-            key=secret.encode("utf-8"),
-            msg=to_sign.encode("utf-8"),
-            digestmod=hashlib.sha256,
-        ).digest()
-        expected_signature_b64 = base64.b64encode(expected_signature_bytes).decode(
-            "utf-8"
-        )
-
-        # Check if any of the provided signatures match (timing-safe)
-        for provided_sig in v1_signatures:
-            try:
-                if hmac.compare_digest(provided_sig, expected_signature_b64):
-                    return  # Signature is valid
-            except Exception:
-                continue  # Invalid signature format, try next
-
-        raise exceptions.WebhookSignatureVerificationError(
-            "The signature provided is invalid."
-        )
-
-    def _validate_webhook_timestamp_header(
-        self, timestamp: str, tolerance: int
-    ) -> None:
-        """
-        Validate that the webhook timestamp header is within the allowed tolerance.
-
-        :param timestamp: The webhook timestamp from header (Unix seconds)
-        :param tolerance: Maximum allowed age in seconds
-        :raises WebhookSignatureVerificationError: If timestamp is outside tolerance
-        :raises WebhookPayloadError: If timestamp format is invalid
-        """
-        try:
-            timestamp_seconds = int(timestamp)
-        except (ValueError, TypeError) as e:
-            raise exceptions.WebhookPayloadError(
-                f"Invalid webhook timestamp: {timestamp}. "
-                "Expected Unix timestamp in seconds."
-            ) from e
-
-        current_time = int(time.time())
-        time_difference = abs(current_time - timestamp_seconds)
-
-        if time_difference > tolerance:
-            raise exceptions.WebhookSignatureVerificationError(
-                f"The webhook timestamp is outside the allowed tolerance. "
-                f"The webhook was sent {time_difference} seconds ago, "
-                f"but the maximum allowed age is {tolerance} seconds."
-            )
-
-    def _parse_webhook_payload(
-        self, payload: str
-    ) -> t.Tuple[WebhookVersion, WebhookPayload, TriggerEvent]:
-        """
-        Parse webhook payload and detect version.
-
-        :param payload: The raw webhook payload string
-        :return: Tuple of (version, raw_payload, normalized_payload)
-        :raises WebhookPayloadError: If payload cannot be parsed
-        """
-        try:
-            data = json.loads(payload)
-        except json.JSONDecodeError as e:
-            raise exceptions.WebhookPayloadError(
-                f"Failed to parse webhook payload as JSON: {e}"
-            ) from e
-
-        # Try V3 first — same envelope the realtime channel uses, so reuse the
-        # shared detector/normalizer to keep the two paths from drifting.
-        if _is_v3_envelope(data):
-            return (
-                WebhookVersion.V3,
-                t.cast(WebhookPayloadV3, data),
-                _build_trigger_event_from_v3(t.cast(WebhookPayloadV3, data)),
-            )
-
-        # Try V2 (has 'type', 'timestamp', 'data' with nested fields)
-        if (
-            isinstance(data, dict)
-            and "type" in data
-            and "timestamp" in data
-            and "data" in data
-            and isinstance(data.get("data"), dict)
-            and "connection_id" in data.get("data", {})
-        ):
-            return (
-                WebhookVersion.V2,
-                t.cast(WebhookPayloadV2, data),
-                self._normalize_v2_payload(t.cast(WebhookPayloadV2, data)),
-            )
-
-        # Try V1 (has 'trigger_name', 'connection_id', 'trigger_id', 'payload')
-        if (
-            isinstance(data, dict)
-            and "trigger_name" in data
-            and "connection_id" in data
-            and "trigger_id" in data
-            and "payload" in data
-        ):
-            return (
-                WebhookVersion.V1,
-                t.cast(WebhookPayloadV1, data),
-                self._normalize_v1_payload(t.cast(WebhookPayloadV1, data)),
-            )
-
-        raise exceptions.WebhookPayloadError(
-            "Webhook payload does not match any known version (V1, V2, or V3). "
-            "Please ensure the payload structure is correct."
-        )
-
-    def _normalize_v1_payload(self, data: WebhookPayloadV1) -> TriggerEvent:
-        """Normalize V1 payload to TriggerEvent format."""
-        return t.cast(
-            TriggerEvent,
-            {
-                "id": data["trigger_id"],
-                "uuid": data["trigger_id"],
-                "user_id": "",  # V1 doesn't have user_id
-                "toolkit_slug": "",  # V1 doesn't have toolkit_slug
-                "trigger_slug": data["trigger_name"],
-                "metadata": {
-                    "id": data["trigger_id"],
-                    "uuid": data["trigger_id"],
-                    "toolkit_slug": "",
-                    "trigger_slug": data["trigger_name"],
-                    "trigger_data": None,
-                    "trigger_config": {},
-                    "connected_account": {
-                        "id": data["connection_id"],
-                        "uuid": data["connection_id"],
-                        "auth_config_id": "",
-                        "auth_config_uuid": "",
-                        "user_id": "",
-                        "status": "ACTIVE",
-                    },
-                },
-                "payload": data["payload"],
-                "original_payload": None,
-            },
-        )
-
-    def _normalize_v2_payload(self, data: WebhookPayloadV2) -> TriggerEvent:
-        """Normalize V2 payload to TriggerEvent format."""
-        payload_data = data["data"]
-        return t.cast(
-            TriggerEvent,
-            {
-                "id": payload_data.get(
-                    "trigger_nano_id", payload_data.get("trigger_id", "")
-                ),
-                "uuid": payload_data.get("trigger_id", ""),
-                "user_id": payload_data.get("user_id", ""),
-                "toolkit_slug": data["type"].upper() if data.get("type") else "",
-                "trigger_slug": data["type"].upper() if data.get("type") else "",
-                "metadata": {
-                    "id": payload_data.get("trigger_nano_id", ""),
-                    "uuid": payload_data.get("trigger_id", ""),
-                    "toolkit_slug": data["type"].upper() if data.get("type") else "",
-                    "trigger_slug": data["type"].upper() if data.get("type") else "",
-                    "trigger_data": None,
-                    "trigger_config": {},
-                    "connected_account": {
-                        "id": payload_data.get("connection_nano_id", ""),
-                        "uuid": payload_data.get("connection_id", ""),
-                        "auth_config_id": "",
-                        "auth_config_uuid": "",
-                        "user_id": payload_data.get("user_id", ""),
-                        "status": "ACTIVE",
-                    },
-                },
-                "payload": {
-                    k: v
-                    for k, v in payload_data.items()
-                    if k
-                    not in (
-                        "connection_id",
-                        "connection_nano_id",
-                        "trigger_nano_id",
-                        "trigger_id",
-                        "user_id",
-                    )
-                },
-                "original_payload": None,
-            },
         )

@@ -1,13 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ComposioClient from '@composio/client';
+import { Composio } from '../../src/composio';
 import { CustomToolkits } from '../../src/models/CustomToolkits';
 import { Experimental } from '../../src/models/Experimental';
-import { telemetry } from '../../src/telemetry/Telemetry';
 import { ValidationError } from '../../src/errors/ValidationErrors';
+import { MockProvider } from '../utils/mocks/provider.mock';
+
+const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
 
 vi.mock('../../src/telemetry/Telemetry', () => ({
   telemetry: {
-    instrument: vi.fn(),
+    instrument,
   },
 }));
 
@@ -19,6 +22,21 @@ const createMockClient = () => ({
     sync: vi.fn(),
     deleteToolkit: vi.fn(),
   },
+});
+
+describe('composio.customToolkits', () => {
+  it('is the same object as the deprecated composio.experimental.customToolkits', () => {
+    const composio = new Composio({
+      apiKey: 'ak_test',
+      baseURL: 'https://api.test.com',
+      provider: new MockProvider(),
+      allowTracking: false,
+      disableVersionCheck: true,
+    });
+
+    expect(composio.customToolkits).toBeInstanceOf(CustomToolkits);
+    expect(composio.experimental.customToolkits).toBe(composio.customToolkits);
+  });
 });
 
 describe('Experimental.customToolkits', () => {
@@ -33,7 +51,7 @@ describe('Experimental.customToolkits', () => {
 
   it('mounts on the experimental namespace and instruments it', () => {
     expect(customToolkits).toBeInstanceOf(CustomToolkits);
-    expect(telemetry.instrument).toHaveBeenCalledWith(customToolkits, 'CustomToolkits');
+    expect(instrument).toHaveBeenCalledWith(customToolkits, 'CustomToolkits');
   });
 
   describe('create', () => {

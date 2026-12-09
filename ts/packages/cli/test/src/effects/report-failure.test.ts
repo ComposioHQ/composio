@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Runtime } from 'effect';
 import { printFailure, reportFailure, ReportedFailure } from 'src/effects/report-failure';
 import { getTerminalCapabilities, TerminalUI } from 'src/services/terminal-ui';

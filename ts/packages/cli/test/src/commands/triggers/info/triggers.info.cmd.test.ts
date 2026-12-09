@@ -1,4 +1,5 @@
-import { assert, describe, expect, layer } from '@effect/vitest';
+import assert from 'node:assert/strict';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { isUsageFailure } from 'src/commands/errors';
 import { ConfigProvider, Effect } from 'effect';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
@@ -120,11 +121,15 @@ describe('CLI: composio dev triggers info', () => {
         Effect.gen(function* () {
           const failure = yield* cli(['triggers', 'info']).pipe(Effect.flip);
 
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            command: 'triggers info',
-            message: expect.stringContaining('> composio triggers info "GMAIL_NEW_GMAIL_MESSAGE"'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              command: 'triggers info',
+              message: expect.stringContaining(
+                '> composio triggers info "GMAIL_NEW_GMAIL_MESSAGE"'
+              ),
+            })
+          );
         })
       );
     }

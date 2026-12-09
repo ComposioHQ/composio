@@ -2,12 +2,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "install:vercel": "VERCEL_TGZ=$(npm pack /app/ts/packages/providers/vercel --pack-destination . --silent) && test -n \"$VERCEL_TGZ\" && npm install --ignore-scripts --legacy-peer-deps --package-lock=false /app/ts/packages/core \"./$VERCEL_TGZ\"",
+    "install:vercel": "pnpm --dir /app/ts/packages/json-schema-to-zod pack --pack-destination \"$PWD\" --silent >/dev/null && pnpm --dir /app/ts/packages/core pack --pack-destination \"$PWD\" --silent >/dev/null && pnpm --dir /app/ts/packages/providers/vercel pack --pack-destination \"$PWD\" --silent >/dev/null && npm install --ignore-scripts --legacy-peer-deps --package-lock=false ./composio-json-schema-to-zod-*.tgz ./composio-core-*.tgz ./composio-vercel-*.tgz",
     "typecheck": "tsc --noEmit && echo vercel ai sdk compatibility typecheck passed"
   },
   "dependencies": {
     "ai": "6.0.211",
     "typescript": "5.8.3",
-    "zod": "4.5.4"
+    "zod": "4.6.7"
   }
 }

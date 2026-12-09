@@ -27,7 +27,7 @@ def example_with_specific_toolkits():
     """Create a session with specific toolkits enabled."""
     print("=== Specific Toolkits Example ===")
 
-    session = composio.tool_router.create(
+    session = composio.tool_router.create(  # ty: ignore[deprecated]
         user_id=user_id, toolkits=["github", "slack", "linear"]
     )
 
@@ -40,7 +40,7 @@ def example_with_disabled_toolkits():
     """Create a session with specific toolkits disabled."""
     print("\n=== Disabled Toolkits Example ===")
 
-    session = composio.tool_router.create(
+    session = composio.tool_router.create(  # ty: ignore[deprecated]
         user_id=user_id, toolkits={"disable": ["linear", "jira"]}
     )
 
@@ -53,7 +53,7 @@ def example_with_connection_management_config():
     """Create a session with connection management and callback URL."""
     print("\n=== Connection Management with Callback Example ===")
 
-    session = composio.tool_router.create(
+    session = composio.tool_router.create(  # ty: ignore[deprecated]
         user_id=user_id,
         manage_connections={
             "enable": True,
@@ -70,7 +70,7 @@ def example_with_auth_configs():
     """Create a session with specific auth configs for toolkits."""
     print("\n=== Auth Configs Example ===")
 
-    session = composio.tool_router.create(
+    session = composio.tool_router.create(  # ty: ignore[deprecated]
         user_id=user_id,
         toolkits=["github", "slack"],
         auth_configs={"github": github_auth_config_id, "slack": slack_auth_config_id},
@@ -87,7 +87,7 @@ def example_with_connected_accounts():
     """Create a session with pre-configured connected accounts."""
     print("\n=== Connected Accounts Example ===")
 
-    session = composio.tool_router.create(
+    session = composio.tool_router.create(  # ty: ignore[deprecated]
         user_id=user_id,
         toolkits=["github", "slack"],
         connected_accounts={
@@ -108,7 +108,7 @@ def example_with_all_parameters():
     """Create a session with all parameters configured."""
     print("\n=== All Parameters Example ===")
 
-    session = composio.tool_router.create(
+    session = composio.tool_router.create(  # ty: ignore[deprecated]
         user_id=user_id,
         toolkits=["github", "slack"],
         manage_connections={
@@ -139,11 +139,11 @@ def example_minimal_vs_maximal():
     print("\n=== Minimal vs Maximal Example ===")
 
     # Minimal - just user ID
-    minimal_session = composio.tool_router.create(user_id=user_id)
+    minimal_session = composio.tool_router.create(user_id=user_id)  # ty: ignore[deprecated]
     print(f"Minimal session: {minimal_session.session_id}")
 
     # Maximal - all options
-    maximal_session = composio.tool_router.create(
+    maximal_session = composio.tool_router.create(  # ty: ignore[deprecated]
         user_id=user_id,
         toolkits=["github", "slack"],
         manage_connections={"enable": True, "callback_url": "https://app.com/cb"},
@@ -173,7 +173,7 @@ def example_type_safe_configuration():
         "callback_url": "https://secure.app.com/oauth",
     }
 
-    session = composio.tool_router.create(
+    session = composio.tool_router.create(  # ty: ignore[deprecated]
         user_id=user_id,
         toolkits=toolkit_config,
         manage_connections=connection_config,

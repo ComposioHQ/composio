@@ -2,6 +2,7 @@ import { dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { createMDX } from 'fumadocs-mdx/next';
 import { withEve } from 'eve/next';
+import { kbRedirects } from './lib/kb-redirects.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const withMDX = createMDX();
@@ -47,9 +48,8 @@ const config = {
     '/llms.mdx/**': [...OPENAPI_SPEC_FILES, './.generated/content-freshness.json'],
     '/llms-full.txt/**': [...OPENAPI_SPEC_FILES],
     '/llms.txt/**': [...OPENAPI_SPEC_FILES],
-    '/llms-index.txt/**': [...OPENAPI_SPEC_FILES, './kb/**'],
-    '/kb/**': ['./kb/**'],
-    '/api/knowledge-search/**': [...OPENAPI_SPEC_FILES, './content/**', './kb/**'],
+    '/llms-index.txt/**': [...OPENAPI_SPEC_FILES],
+    '/api/knowledge-search/**': [...OPENAPI_SPEC_FILES, './content/**', './sdk-reference-snapshots/**'],
     // The OG route reads its fonts and wordmark from disk at request time.
     '/api/og/**': ['./app/fonts/Geist*.ttf', './public/Composio Logo*.svg', './public/og/*'],
   },
@@ -69,6 +69,30 @@ const config = {
   },
   async redirects() {
     return [
+      // Saved policies retain their section anchors at the new URL.
+      ...['/docs/session-configs'].flatMap(source => [
+        { source, destination: '/docs/sessions/saved-session-policies', permanent: true },
+        { source: `${source}.md`, destination: '/docs/sessions/saved-session-policies.md', permanent: true },
+        { source: `${source}.mdx`, destination: '/docs/sessions/saved-session-policies.md', permanent: true },
+        { source: `/llms.mdx${source}`, destination: '/docs/sessions/saved-session-policies.md', permanent: true },
+      ]),
+      // Vendor security review now lives in docs; preserve KB aliases and Markdown URLs.
+      ...[
+        '/kb/guide/platform-compliance-data-handling',
+        '/kb/security-and-trust/platform-compliance-data-handling',
+        '/kb/sdk-and-api/platform-compliance-data-handling',
+        '/kb/guide/canonical-public-sources',
+        '/kb/guide/model-training',
+        '/kb/guide/third-party-providers',
+        '/kb/guide/zero-data-retention-and-no-training-requirements',
+      ].flatMap(source => [
+        { source, destination: '/docs/security/vendor-security-review', permanent: true },
+        { source: `${source}.md`, destination: '/docs/security/vendor-security-review.md', permanent: true },
+        { source: `${source}.mdx`, destination: '/docs/security/vendor-security-review.md', permanent: true },
+        { source: `/llms.mdx${source}`, destination: '/docs/security/vendor-security-review.md', permanent: true },
+      ]),
+      // The Knowledge Base was retired; send its URLs to the closest maintained pages.
+      ...kbRedirects(),
       // === Docs v3 reorganization redirects (auto-generated: route moves vs pre-reorg) ===
       // Renamed/moved pages -> new location
       {
@@ -154,12 +178,12 @@ const config = {
       },
       {
         source: '/docs/toolkits/enable-and-disable-toolkits',
-        destination: '/docs/configuring-sessions',
+        destination: '/docs/sessions/tool-access#enabling-toolkits',
         permanent: true,
       },
       {
         source: '/docs/toolkits/fetching-tools-and-toolkits',
-        destination: '/docs/configuring-sessions',
+        destination: '/docs/sessions/tool-access#browsing-the-catalog',
         permanent: true,
       },
       {
@@ -570,7 +594,7 @@ const config = {
       },
       {
         source: '/docs/user-management',
-        destination: '/docs/how-composio-works#users',
+        destination: '/docs/sessions#users',
         permanent: true,
       },
             {
@@ -1101,6 +1125,18 @@ const config = {
         destination: '/docs',
         permanent: true,
       },
+      // Guessed /auth slugs that have a real target page (DEVREL-330).
+      // Must precede the /auth/:path* catch-all below.
+      {
+        source: '/auth/token-custody',
+        destination: '/docs/security/token-custody',
+        permanent: true,
+      },
+      {
+        source: '/auth/proxy-execute',
+        destination: '/docs/extending-sessions/proxy-execute',
+        permanent: true,
+      },
       {
         source: '/auth/:path*',
         destination: '/docs/authentication',
@@ -1159,6 +1195,33 @@ const config = {
         destination: '/docs/authentication/white-labeling-authentication',
         permanent: true,
       },
+      // Exact legacy entry points reported in DEVREL-304. Machine-readable
+      // requests redirect to .md destinations rather than the HTML guides.
+      {
+        source: '/authentication/authentication-overview',
+        destination: '/docs/authentication',
+        permanent: true,
+      },
+      {
+        source: '/authentication/connected-accounts/overview',
+        destination: '/docs/authentication/manually-authenticating',
+        permanent: true,
+      },
+      {
+        source: '/llms.mdx/authentication/connected-accounts/overview',
+        destination: '/docs/authentication/manually-authenticating.md',
+        permanent: true,
+      },
+      {
+        source: '/llms.mdx/sessions/sessions-via-mcp',
+        destination: '/docs/sessions-via-mcp.md',
+        permanent: true,
+      },
+      {
+        source: '/docs/manually-authenticating.md',
+        destination: '/docs/authentication/manually-authenticating.md',
+        permanent: true,
+      },
       // Auth, security, and deployment paths coding agents guess while
       // evaluating Composio. Each source returned 404 in Gauge agent sessions.
       {
@@ -1177,13 +1240,28 @@ const config = {
         permanent: true,
       },
       {
-        source: '/docs/:legacy(self-hosting|deployment)',
-        destination: '/docs/security/token-custody#deployment-options',
+        source: '/docs/self-hosting',
+        destination: '/docs/deployment',
+        permanent: true,
+      },
+      {
+        source: '/docs/byoc',
+        destination: '/docs/deployment/byoc',
+        permanent: true,
+      },
+      {
+        source: '/docs/security/byoc',
+        destination: '/docs/deployment/byoc',
+        permanent: true,
+      },
+      {
+        source: '/docs/hosting/aws',
+        destination: '/docs/deployment/byoc-architecture',
         permanent: true,
       },
       {
         source: '/docs/hosting/:path*',
-        destination: '/docs/security/token-custody#deployment-options',
+        destination: '/docs/deployment',
         permanent: true,
       },
       {
@@ -1227,11 +1305,6 @@ const config = {
         permanent: true,
       },
       {
-        source: '/docs/sessions',
-        destination: '/docs/configuring-sessions',
-        permanent: true,
-      },
-      {
         source: '/quickstart',
         destination: '/docs/quickstart',
         permanent: true,
@@ -1239,6 +1312,63 @@ const config = {
       {
         source: '/cli',
         destination: '/docs/cli',
+        permanent: true,
+      },
+      // Framework, MCP, and Connect Link URLs agents guess from feature
+      // names (DEVREL-330). Each source returned 404 in Gauge sessions.
+      {
+        source: '/docs/mastra',
+        destination: '/docs/providers/mastra',
+        permanent: true,
+      },
+      {
+        source: '/docs/vercel-ai-sdk',
+        destination: '/docs/providers/vercel',
+        permanent: true,
+      },
+      {
+        source: '/docs/integrations/vercel-ai-sdk',
+        destination: '/docs/providers/vercel',
+        permanent: true,
+      },
+      {
+        source: '/docs/:legacy(langchain|langgraph)',
+        destination: '/docs/providers/langchain',
+        permanent: true,
+      },
+      {
+        source: '/docs/providers/vercel-ai-sdk',
+        destination: '/docs/providers/vercel',
+        permanent: true,
+      },
+      {
+        source: '/providers/vercel-ai-sdk',
+        destination: '/docs/providers/vercel',
+        permanent: true,
+      },
+      {
+        source: '/docs/connect-links',
+        destination: '/docs/authentication',
+        permanent: true,
+      },
+      {
+        source: '/docs/mcp-auth',
+        destination: '/docs/authentication/managed-auth-for-custom-tools',
+        permanent: true,
+      },
+      {
+        source: '/docs/auth-tools/auth-on-mcp',
+        destination: '/docs/authentication/managed-auth-for-custom-tools',
+        permanent: true,
+      },
+      {
+        source: '/providers/mcp',
+        destination: '/docs/single-toolkit-mcp',
+        permanent: true,
+      },
+      {
+        source: '/docs/providers/mcp',
+        destination: '/docs/single-toolkit-mcp',
         permanent: true,
       },
     ];

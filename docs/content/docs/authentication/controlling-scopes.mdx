@@ -4,9 +4,12 @@ description: Override the default OAuth scopes Composio requests for a toolkit
 keywords: [oauth scopes, scopes, permissions, custom scopes, user scopes, least privilege]
 ---
 
+
 Scopes are the permissions an OAuth toolkit grants your app: read email, write to a repo, manage calendar events. Composio requests a sensible set of default scopes for each toolkit, so most apps never set scopes at all. Override them when the defaults grant too much or too little: to follow least privilege, or to reach an API the defaults don't cover.
 
 You control scopes on an [auth config](/docs/authentication#behind-the-scenes), then [pass that auth config to a session](#use-the-auth-config-in-a-session) so the session requests your scopes when users connect.
+
+Scopes limit what the app's API allows. To limit which tools an agent can call with those credentials, add tool filters to the session. See [Per-action permissions](/docs/governance/action-permissions).
 
 <Callout type="info">
 Scopes apply to OAuth toolkits. Toolkits that authenticate with API keys or bearer tokens don't have scopes to set.
@@ -22,7 +25,21 @@ Recommendations can depend on account type or other grant contexts. Inspect the 
 Scope recommendations and grant-context APIs are experimental. Review the recommendation before using it in your auth config.
 </Callout>
 
-Toolkit auth details also expose `required_scopes` (Python) or `requiredScopes` (TypeScript): scopes the auth method always requests, regardless of tool-specific scopes. Auth fields expose `user_visible` or `userVisible` to indicate whether the hosted connection flow displays them. These fields may be absent when the API does not provide them.
+Toolkit auth details also expose `required_scopes` (Python) or `requiredScopes` (TypeScript): scopes the auth method always requests, regardless of tool-specific scopes. In TypeScript, `allScopes` lists every scope in the auth method's catalog, which is useful for building a scope picker. It is `null` or absent when no catalog is available. Auth fields expose `user_visible` or `userVisible` to indicate whether the hosted connection flow displays them. These fields may be absent when the API does not provide them.
+
+## Google scope approvals
+
+For [Gmail](/toolkits/gmail) and [Google Super](/toolkits/googlesuper), the toolkit's default `scopes` value describes the permissions to request. It doesn't list the scopes Google has approved for Composio's managed OAuth app. Scope recommendations identify permissions needed by tools, and `available_scopes` is a constraint you supply, not an approval list returned by Google.
+
+Confirm that the managed app supports your exact scope URLs with [Composio support](mailto:support@composio.dev) before relying on a different scope set. Setting `credentials.scopes` passes scopes to Composio's API; it doesn't verify the OAuth app with Google.
+
+If Google shows "This app is blocked" after you add scopes:
+
+1. Check which auth config your session uses and which scopes it requests.
+2. Remove the added scopes if your tools don't need them. If a required scope isn't approved for the managed app, use your own Google OAuth app and complete Google's required verification for that app and its requested scopes.
+3. [Reconnect the account](#update-scopes-on-an-existing-config) so the user grants the new scope set.
+
+With your own OAuth app, configure the scopes your tools need in the provider's portal and in your custom auth config. Google consent uses that app's identity; managed auth uses Composio's app identity. See [Managed vs custom auth](/docs/authentication/custom-app-vs-managed-app) to choose an app and set up its credentials.
 
 ## Set scopes with Composio managed auth
 
@@ -30,6 +47,29 @@ Pass a `scopes` field in `credentials` to override the defaults while still usin
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        auth_config = await composio.auth_configs.create(
+            toolkit="hubspot",
+            options={
+                "type": "use_composio_managed_auth",
+                "name": "HubSpot",
+                "credentials": {"scopes": "sales-email-read,tickets"},
+            },
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -44,6 +84,8 @@ auth_config = composio.auth_configs.create(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -77,10 +119,35 @@ curl -X POST https://backend.composio.dev/api/v3.1/auth_configs \
 
 ## Set scopes with your own OAuth app
 
-When you bring your own OAuth credentials, put `scopes` alongside the client ID and secret. Make sure your OAuth app has those scopes approved in the provider's portal.
+Use your own OAuth app when a tool needs a scope that Composio's managed app isn't approved for. When you bring your own OAuth credentials, put `scopes` alongside the client ID and secret. Make sure your OAuth app has those scopes approved in the provider's portal.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+import os
+from typing import cast
+from composio.client.types import auth_config_create_params as auth_types
+
+auth_config = await composio.auth_configs.create(
+    toolkit="github",
+    options={
+        "type": "use_custom_auth",
+        "auth_scheme": "OAUTH2",
+        "name": "GitHub",
+        # The generated credentials type omits OAuth client fields accepted by the API.
+        "credentials": cast(auth_types.AuthConfigUnionMember1Credentials, {
+            "client_id": os.environ["GITHUB_CLIENT_ID"],
+            "client_secret": os.environ["GITHUB_CLIENT_SECRET"],
+            "scopes": "repo,read:org",
+        }),
+    },
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 import os
 from typing import cast
@@ -101,6 +168,8 @@ auth_config = composio.auth_configs.create(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -148,6 +217,28 @@ Change the scopes on an auth config you already created without recreating it.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+The high-level `auth_configs.update()` helper does not forward `scopes` or `user_scopes`. Use the public generated client for these fields:
+
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        await composio.client.auth_configs.update(
+            "ac_1234",
+            type="default",
+            scopes="repo,read:org,read:user",
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 The high-level `auth_configs.update()` helper does not forward `scopes` or `user_scopes`. Use the public generated client for these fields:
 
 ```python
@@ -160,6 +251,8 @@ composio.client.auth_configs.update(
     scopes="repo,read:org,read:user",
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -186,18 +279,35 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/auth_configs/ac_1234 \
 Changing scopes affects new connections only. Users with an existing [connected account](/docs/authentication#behind-the-scenes) keep the scopes they already granted until they reconnect. To apply new scopes to a current user, have them re-authenticate.
 </Callout>
 
+## Tools that need a different auth scheme
+
+Some tools work only under certain auth schemes. When a tool isn't available under your auth config's scheme, create an auth config for the toolkit with a scheme the tool supports, and have users connect through it. A toolkit lists its schemes in `auth_config_details`: see [Discover the required fields](/docs/authentication/programmatic-auth-configs#discover-the-required-fields) and [Other auth types](/docs/authentication/programmatic-auth-configs#other-auth-types).
+
 ## Use the auth config in a session
 
 Setting scopes on an auth config does nothing until a session uses it. Pass the auth config ID to `authConfigs` (keyed by toolkit) when you create the session, and the session requests your scopes when the user connects that toolkit.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+session = await composio.create(
+    user_id="user_123",
+    auth_configs={"github": auth_config.id},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.create(
     user_id="user_123",
     auth_configs={"github": auth_config.id},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

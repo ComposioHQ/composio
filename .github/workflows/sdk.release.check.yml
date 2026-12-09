@@ -2,7 +2,6 @@ name: SDK release checks
 
 on:
   pull_request:
-    branches: [next]
     types: [opened, synchronize, reopened]
     paths:
       - '.changeset/**'
@@ -11,10 +10,14 @@ on:
       - 'ts/scripts/validate-changesets.*'
       - 'ts/scripts/check-provider-compatibility.ts'
       - 'scripts/sdk-release/**'
+      - 'scripts/lib/**'
       - 'test/sdk-release-*'
       - 'tsconfig.sdk-release.json'
       - 'docs/scripts/generate-sdk-release-notes.ts'
       - '.github/workflows/sdk.release*.yml'
+      - '.github/workflows/docs-sdk-reference-drift.yml'
+      - '.github/ISSUE_TEMPLATE/sdk-release.yml'
+      - '.github/actions/**'
       - 'package.json'
       - 'pnpm-lock.yaml'
 
@@ -44,3 +47,32 @@ jobs:
       - run: pnpm run typecheck:sdk-release
       - run: pnpm exec oxlint scripts/sdk-release test/sdk-release-*.ts
       - run: pnpm run test:sdk-release
+
+  # actionlint checks syntax, expressions and shell; zizmor checks for security problems such as
+  # template injection, unpinned actions and dangerous triggers. Each accepted zizmor finding is
+  # suppressed inline with its reason. The reference-drift check runs generators on PR code, so it
+  # is linted here too.
+  workflows:
+    name: SDK release workflow lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-python-uv
+        with:
+          enable-caching: 'false'
+      # actionlint 1.7.12 predates the concurrency `queue` key, which GitHub accepts.
+      - name: actionlint
+        run: >-
+          uvx --from actionlint-py==1.7.12.24 actionlint
+          -ignore 'unexpected key "queue" for "concurrency" section'
+          .github/workflows/sdk.release*.yml
+          .github/workflows/docs-sdk-reference-drift.yml
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          uvx zizmor==1.31.1 --min-severity medium --format github
+          .github/workflows/sdk.release*.yml
+          .github/workflows/docs-sdk-reference-drift.yml

@@ -9,6 +9,7 @@ gallery:
   order: 10
 ---
 
+
 Build an agent that retrieves a Hacker News profile and adds a note from your own application. Composio executes the public lookup remotely. Your local tool reads the internal note in your process.
 
 This follows the [TypeScript](https://github.com/ComposioHQ/composio/blob/next/ts/examples/tool-router/src/direct-tools-preset.ts) and [Python](https://github.com/ComposioHQ/composio/blob/next/python/examples/tool_router/direct_tools_preset.py) direct-tools examples. The task needs no connected account.
@@ -41,6 +42,72 @@ The `HN_RESEARCH` toolkit contains one local tool. The direct-tools preset puts 
 <Tabs groupId="language" items={['Python', 'TypeScript']} persist>
 <Tab value="Python">
 
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+Save as `research.py`:
+
+```python
+import asyncio
+from agents import Agent, Runner
+from composio import AsyncComposio, SESSION_PRESET_DIRECT_TOOLS
+from composio_openai_agents import OpenAIAgentsProvider
+from pydantic import BaseModel, Field
+
+
+async def main():
+    async with AsyncComposio(provider=OpenAIAgentsProvider()) as composio:
+        class UserNoteInput(BaseModel):
+            username: str = Field(description="Hacker News username, for example pg")
+
+
+        research = composio.experimental.Toolkit(
+            slug="HN_RESEARCH",
+            name="Hacker News research",
+            description="Internal research notes for Hacker News users.",
+        )
+
+
+        @research.tool(slug="GET_USER_NOTE", name="Get internal research note")
+        def get_user_note(input: UserNoteInput, ctx):
+            """Return the internal research note for a Hacker News username."""
+            notes = {"pg": "Paul Graham; YC co-founder and essayist."}
+            return {"note": notes.get(input.username.lower(), "No internal note found.")}
+
+
+        session = await composio.create(
+            user_id="custom-tools-demo",
+            session_preset=SESSION_PRESET_DIRECT_TOOLS,
+            toolkits=["hackernews"],
+            tools={"hackernews": {"enable": ["HACKERNEWS_GET_USER"]}},
+            experimental={"local_toolkits": [research]},
+        )
+        try:
+            tools = await session.tools()
+            print("Available tools:", [tool.name for tool in tools])
+            agent = Agent(
+                name="Research agent",
+                model="gpt-5.2",
+                instructions="Use both tools. Distinguish public facts from internal notes.",
+                tools=tools,
+            )
+            result = await Runner.run(
+                agent,
+                "Look up pg on Hacker News and include our internal research note.",
+                max_turns=10,
+            )
+            print(result.final_output)
+        finally:
+            await session.delete()
+
+
+asyncio.run(main())
+```
+
+```bash
+python research.py
+```
+</Tab>
+<Tab value="Sync">
 Save as `research.py`:
 
 ```python title="research.py"
@@ -75,7 +142,7 @@ session = composio.create(
     session_preset=SESSION_PRESET_DIRECT_TOOLS,
     toolkits=["hackernews"],
     tools={"hackernews": {"enable": ["HACKERNEWS_GET_USER"]}},
-    experimental={"custom_toolkits": [research]},
+    experimental={"local_toolkits": [research]},
 )
 try:
     tools = session.tools()
@@ -99,6 +166,8 @@ finally:
 ```bash
 python research.py
 ```
+</Tab>
+</Tabs>
 
 </Tab>
 <Tab value="TypeScript">
@@ -134,7 +203,7 @@ const session = await composio.create('custom-tools-demo', {
   sessionPreset: SessionPreset.DIRECT_TOOLS,
   toolkits: ['hackernews'],
   tools: { hackernews: { enable: ['HACKERNEWS_GET_USER'] } },
-  experimental: { customToolkits: [research] },
+  experimental: { localToolkits: [research] },
 });
 try {
   const tools = await session.tools();
@@ -177,7 +246,7 @@ The repository's [TypeScript preload example](https://github.com/ComposioHQ/comp
 - `preload: true` on a local tool or toolkit exposes its local tools immediately.
 - Other allowed tools remain discoverable through search.
 
-See [preloading tools](/docs/configuring-sessions#preloading-tools) for the configuration in both languages. Preloading controls initial visibility; use the session's tool filters to restrict what the agent can access.
+See [preloading tools](/docs/sessions/loading-tools#preloading-tools) for the configuration in both languages. Preloading controls initial visibility; use the session's tool filters to restrict what the agent can access.
 
 ## Replace the demo note with your application data
 

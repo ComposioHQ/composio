@@ -6,7 +6,6 @@ on:
       - 'docs/**'
       - '.github/actions/setup-node-pnpm-bun/action.yml'
       - '.github/workflows/docs-update-data.yml'
-      - '.github/workflows/docs-rebuild-kb-semantic.yml'
       - '.github/workflows/docs-tests.yml'
       - 'mise.toml'
       - 'mise.lock'
@@ -50,10 +49,7 @@ jobs:
         run: bun install
 
       - name: Run static tests
-        run: bun run test
-
-      - name: Check KB semantic artifact
-        run: bun run check:kb-semantic --allow-stale
+        run: bun run test --timeout 30000
 
       - name: Build
         run: bun run build

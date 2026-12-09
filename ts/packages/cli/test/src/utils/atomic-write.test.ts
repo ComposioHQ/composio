@@ -1,6 +1,6 @@
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Deferred, Effect, Fiber, FileSystem, Layer, Path, PlatformError } from 'effect';
 
 type WriteFileOptions = Parameters<FileSystem.FileSystem['writeFileString']>[2];

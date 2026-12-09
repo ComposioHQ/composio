@@ -6,6 +6,7 @@ import {
   verifyPublishedProviders,
 } from '../scripts/sdk-release/consumers';
 import {
+  fetchInputUrl,
   makeExecutable,
   readText,
   resolvePath,
@@ -128,7 +129,7 @@ describe('candidate core with published providers', () => {
         `echo "$@" >> ${log}`,
         'if [ "$1" = venv ]; then',
         '  mkdir -p "$4/bin"',
-        `  printf '#!/bin/sh\\ncase "$0" in *composio-broken*) echo "ImportError: boom" >&2; exit 1;; esac\\n' > "$4/bin/python"`,
+        `  printf '#!/bin/sh\\ncase "$0" in *composio-broken*) echo "ImportError: boom" >&2; exit 1;; esac\\nif [ "$2" = -c ]; then echo 0.34.0; fi\\n' > "$4/bin/python"`,
         '  chmod +x "$4/bin/python"',
         'fi',
       ].join('\n')
@@ -139,7 +140,7 @@ describe('candidate core with published providers', () => {
       process.env.PATH = `${bin}:${previous}`;
       await expect(
         runRelease(verifyPublishedProviders(cwd, candidates, '1.0.0', work), async input =>
-          String(input).includes('/composio-brandnew/')
+          fetchInputUrl(input).includes('/composio-brandnew/')
             ? new Response('{}', { status: 404 })
             : new Response('{}')
         )
@@ -151,10 +152,12 @@ describe('candidate core with published providers', () => {
       .split('\n')
       .filter(line => line.startsWith('pip install'));
     const core = `${candidates}/composio-1.0.0-py3-none-any.whl`;
-    expect(installs).toHaveLength(2);
+    expect(installs).toHaveLength(3);
     expect(installs[0]).toContain(core);
     expect(installs[0]).toMatch(/ composio-broken$/);
-    expect(installs[1]).toContain(core);
-    expect(installs[1]).toMatch(/ composio-openai$/);
+    expect(installs[1]).not.toContain(core);
+    expect(installs[1]).toMatch(/ composio composio-openai$/);
+    expect(installs[2]).toContain(core);
+    expect(installs[2]).toMatch(/ composio-openai==0\.34\.0$/);
   });
 });

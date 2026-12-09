@@ -38,6 +38,21 @@ class ConfigToolkit(te.TypedDict, total=False):
     """Specific auth configuration ID for this toolkit."""
 
 
+def _toolkit_ids(
+    toolkits: t.List[t.Union[ConfigToolkit, str]],
+) -> tuple[list[str], list[str]]:
+    """Collect unique toolkit names and auth config IDs in request order."""
+    names: list[str] = []
+    ids: list[str] = []
+    for item in toolkits:
+        config = ConfigToolkit(toolkit=item) if isinstance(item, str) else item
+        if "toolkit" in config and config["toolkit"] not in names:
+            names.append(config["toolkit"])
+        if "auth_config_id" in config and config["auth_config_id"] not in ids:
+            ids.append(config["auth_config_id"])
+    return names, ids
+
+
 class MCPCreateResponse(CustomCreateResponse):
     """MCP Create Response with generate method (extends CustomCreateResponse)."""
 
@@ -163,73 +178,45 @@ class MCP(Resource):
         :return: Created server details with generate method
 
         Examples:
-            >>> # Using toolkit configuration objects with auth
-            >>> server = composio.experimental.mcp.create(
-            ...     'personal-mcp-server',
-            ...     toolkits=[
-            ...         {
-            ...             'toolkit': 'github',
-            ...             'auth_config_id': 'ac_xyz',
-            ...         },
-            ...         {
-            ...             'toolkit': 'slack',
-            ...             'auth_config_id': 'ac_abc',
-            ...         },
-            ...     ],
-            ...     allowed_tools=['GITHUB_CREATE_ISSUE', 'GITHUB_LIST_REPOS', 'SLACK_SEND_MESSAGE'],
-            ...     manually_manage_connections=False
-            ... )
-            >>>
-            >>> # Using simple toolkit names (most common usage)
-            >>> server = composio.experimental.mcp.create(
-            ...     'simple-mcp-server',
-            ...     toolkits=['composio_search', 'text_to_pdf'],
-            ...     allowed_tools=['COMPOSIO_SEARCH_DUCK_DUCK_GO_SEARCH', 'TEXT_TO_PDF_CONVERT_TEXT_TO_PDF']
-            ... )
-            >>>
-            >>> # Using all tools from toolkits (default behavior)
-            >>> server = composio.experimental.mcp.create(
-            ...     'all-tools-server',
-            ...     toolkits=['composio_search', 'text_to_pdf']
-            ...     # allowed_tools=None means all tools from these toolkits
-            ... )
-            >>>
-            >>> # Get server instance for a user
-            >>> mcp = server.generate('user_12345')
+            # Using toolkit configuration objects with auth
+            server = composio.mcp.create(
+                'personal-mcp-server',
+                toolkits=[
+                    {
+                        'toolkit': 'github',
+                        'auth_config_id': 'ac_xyz',
+                    },
+                    {
+                        'toolkit': 'slack',
+                        'auth_config_id': 'ac_abc',
+                    },
+                ],
+                allowed_tools=['GITHUB_CREATE_AN_ISSUE', 'GITHUB_LIST_REPOS', 'SLACK_SEND_MESSAGE'],
+                manually_manage_connections=False
+            )
+
+            # Using simple toolkit names (most common usage)
+            server = composio.mcp.create(
+                'simple-mcp-server',
+                toolkits=['composio_search', 'text_to_pdf'],
+                allowed_tools=['COMPOSIO_SEARCH_DUCK_DUCK_GO_SEARCH', 'TEXT_TO_PDF_CONVERT_TEXT_TO_PDF']
+            )
+
+            # Using all tools from toolkits (default behavior)
+            server = composio.mcp.create(
+                'all-tools-server',
+                toolkits=['composio_search', 'text_to_pdf']
+                # allowed_tools=None means all tools from these toolkits
+            )
+
+            # Get server instance for a user
+            mcp = server.generate('user_12345', None)
         """
         if not toolkits:
             raise ValidationError("At least one toolkit configuration is required")
 
         try:
-            # Normalize toolkits to MCPToolkitConfig format
-            normalized_toolkit_configs: t.List[ConfigToolkit] = []
-            for toolkit in toolkits:
-                if isinstance(toolkit, str):
-                    # Convert string to MCPToolkitConfig
-                    normalized_toolkit_configs.append(ConfigToolkit(toolkit=toolkit))
-                else:
-                    # Already MCPToolkitConfig, use as-is
-                    normalized_toolkit_configs.append(toolkit)
-
-            # Extract toolkits and prepare for API call
-            toolkit_configs = normalized_toolkit_configs
-
-            # Get unique toolkits and auth config IDs
-            toolkit_names = []
-            auth_config_ids = []
-
-            for toolkit_config in toolkit_configs:
-                if (
-                    "toolkit" in toolkit_config
-                    and toolkit_config["toolkit"] not in toolkit_names
-                ):
-                    toolkit_names.append(toolkit_config["toolkit"])
-
-                if (
-                    "auth_config_id" in toolkit_config
-                    and toolkit_config["auth_config_id"] not in auth_config_ids
-                ):
-                    auth_config_ids.append(toolkit_config["auth_config_id"])
+            toolkit_names, auth_config_ids = _toolkit_ids(toolkits)
 
             # Use the allowed_tools parameter instead of individual toolkit configs
             # (`custom_tools` is the deprecated create-time alias)
@@ -273,14 +260,14 @@ class MCP(Resource):
         :return: Paginated list of MCP servers
 
         Examples:
-            >>> # List all servers
-            >>> all_servers = composio.experimental.mcp.list()
-            >>>
-            >>> # List with pagination
-            >>> paged_servers = composio.experimental.mcp.list(page_no=2, limit=5)
-            >>>
-            >>> # Filter by toolkit
-            >>> github_servers = composio.experimental.mcp.list(toolkits='github', name='personal')
+            # List all servers
+            all_servers = composio.mcp.list()
+
+            # List with pagination
+            paged_servers = composio.mcp.list(page_no=2, limit=5)
+
+            # Filter by toolkit
+            github_servers = composio.mcp.list(toolkits='github', name='personal')
         """
 
         try:
@@ -316,12 +303,12 @@ class MCP(Resource):
         :return: Complete MCP server information
 
         Example:
-            >>> server = composio.experimental.mcp.get('mcp_12345')
-            >>>
-            >>> print(server['name'])  # "My Personal MCP Server"
-            >>> print(server['allowed_tools'])  # ["GITHUB_CREATE_ISSUE", "SLACK_SEND_MESSAGE"]
-            >>> print(server['toolkits'])  # ["github", "slack"]
-            >>> print(server['server_instance_count'])  # 3
+            server = composio.mcp.get('mcp_12345')
+
+            print(server['name'])  # "My Personal MCP Server"
+            print(server['allowed_tools'])  # ["GITHUB_CREATE_AN_ISSUE", "SLACK_SEND_MESSAGE"]
+            print(server['toolkits'])  # ["github", "slack"]
+            print(server['server_instance_count'])  # 3
         """
         try:
             response = self._client.mcp.retrieve(server_id)
@@ -350,29 +337,29 @@ class MCP(Resource):
         :return: Updated MCP server information
 
         Examples:
-            >>> # Update server name only
-            >>> updated_server = composio.experimental.mcp.update(
-            ...     'mcp_12345',
-            ...     name='My Updated MCP Server'
-            ... )
-            >>>
-            >>> # Update toolkits and tools
-            >>> server_with_new_tools = composio.experimental.mcp.update(
-            ...     'mcp_12345',
-            ...     toolkits=['github', 'slack'],
-            ...     allowed_tools=['GITHUB_CREATE_ISSUE', 'SLACK_SEND_MESSAGE']
-            ... )
-            >>>
-            >>> # Update with auth configs
-            >>> server_with_auth = composio.experimental.mcp.update(
-            ...     'mcp_12345',
-            ...     toolkits=[
-            ...         {'toolkit': 'github', 'auth_config_id': 'auth_abc123'},
-            ...         {'toolkit': 'slack', 'auth_config_id': 'auth_def456'}
-            ...     ],
-            ...     allowed_tools=['GITHUB_CREATE_ISSUE', 'SLACK_SEND_MESSAGE'],
-            ...     manually_manage_connections=False
-            ... )
+            # Update server name only
+            updated_server = composio.mcp.update(
+                'mcp_12345',
+                name='My Updated MCP Server'
+            )
+
+            # Update toolkits and tools
+            server_with_new_tools = composio.mcp.update(
+                'mcp_12345',
+                toolkits=['github', 'slack'],
+                allowed_tools=['GITHUB_CREATE_AN_ISSUE', 'SLACK_SEND_MESSAGE']
+            )
+
+            # Update with auth configs
+            server_with_auth = composio.mcp.update(
+                'mcp_12345',
+                toolkits=[
+                    {'toolkit': 'github', 'auth_config_id': 'auth_abc123'},
+                    {'toolkit': 'slack', 'auth_config_id': 'auth_def456'}
+                ],
+                allowed_tools=['GITHUB_CREATE_AN_ISSUE', 'SLACK_SEND_MESSAGE'],
+                manually_manage_connections=False
+            )
         """
         try:
             update_params: t.Dict[str, t.Any] = {}
@@ -381,35 +368,7 @@ class MCP(Resource):
                 update_params["name"] = name
 
             if toolkits is not None:
-                # Normalize toolkits to ConfigToolkit format (same as create method)
-                normalized_toolkit_configs: t.List[ConfigToolkit] = []
-                for toolkit in toolkits:
-                    if isinstance(toolkit, str):
-                        # Convert string to ConfigToolkit
-                        normalized_toolkit_configs.append(
-                            ConfigToolkit(toolkit=toolkit)
-                        )
-                    else:
-                        # Already ConfigToolkit, use as-is
-                        normalized_toolkit_configs.append(toolkit)
-
-                # Extract toolkits and prepare for API call
-                toolkit_names = []
-                auth_config_ids = []
-
-                for toolkit_config in normalized_toolkit_configs:
-                    if (
-                        "toolkit" in toolkit_config
-                        and toolkit_config["toolkit"] not in toolkit_names
-                    ):
-                        toolkit_names.append(toolkit_config["toolkit"])
-
-                    if (
-                        "auth_config_id" in toolkit_config
-                        and toolkit_config["auth_config_id"] not in auth_config_ids
-                    ):
-                        auth_config_ids.append(toolkit_config["auth_config_id"])
-
+                toolkit_names, auth_config_ids = _toolkit_ids(toolkits)
                 update_params["toolkits"] = toolkit_names
                 update_params["auth_config_ids"] = auth_config_ids
 
@@ -439,13 +398,13 @@ class MCP(Resource):
         :return: Deletion result
 
         Example:
-            >>> # Delete a server
-            >>> result = composio.experimental.mcp.delete('mcp_12345')
-            >>>
-            >>> if result['deleted']:
-            ...     print(f"Server {result['id']} has been successfully deleted")
-            >>> else:
-            ...     print(f"Failed to delete server {result['id']}")
+            # Delete a server
+            result = composio.mcp.delete('mcp_12345')
+
+            if result['deleted']:
+                print(f"Server {result['id']} has been successfully deleted")
+            else:
+                print(f"Failed to delete server {result['id']}")
         """
         try:
             response = self._client.mcp.delete(server_id)
@@ -475,14 +434,14 @@ class MCP(Resource):
         :return: MCP server instance
 
         Example:
-            >>> mcp = composio.experimental.mcp.generate(
-            ...     'user_12345',
-            ...     'mcp_67890',
-            ...     manually_manage_connections=False
-            ... )
-            >>>
-            >>> print(mcp['url'])  # Server URL for the user
-            >>> print(mcp['allowed_tools'])  # Available tools
+            mcp = composio.mcp.generate(
+                'user_12345',
+                'mcp_67890',
+                manually_manage_connections=False
+            )
+
+            print(mcp['url'])  # Server URL for the user
+            print(mcp['allowed_tools'])  # Available tools
         """
 
         try:

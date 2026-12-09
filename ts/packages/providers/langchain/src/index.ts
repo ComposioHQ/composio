@@ -1,3 +1,5 @@
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
+import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
 /**
  * Langchain Provider
  *
@@ -11,8 +13,7 @@
  */
 import {
   BaseAgenticProvider,
-  dereferenceJsonSchema,
-  jsonSchemaToZodSchema,
+  deduplicateJsonSchemaRequiredArrays,
   Tool,
   ExecuteToolFn,
   McpUrlResponse,
@@ -20,6 +21,7 @@ import {
   normalizeToolArguments,
 } from '@composio/core';
 import { DynamicStructuredTool } from '@langchain/core/tools';
+import { z } from 'zod/v4';
 
 export type LangChainToolCollection = Array<DynamicStructuredTool>;
 export class LangchainProvider extends BaseAgenticProvider<
@@ -129,24 +131,31 @@ export class LangchainProvider extends BaseAgenticProvider<
     if (!appName) {
       throw new Error('App name is not defined');
     }
-    const func = async (...args: unknown[]): Promise<unknown> => {
-      // Models occasionally emit tool input as a JSON string rather than an object (issue #2406).
-      const result = await executeTool(toolName, normalizeToolArguments(args[0], toolName));
-      return JSON.stringify(result);
-    };
     if (!tool.inputParameters) {
       throw new Error('Tool input parameters are not defined');
     }
-    const parameters = jsonSchemaToZodSchema(
-      dereferenceJsonSchema(tool.inputParameters, { onUnresolved: 'sentinel' })
+    const parameters = deduplicateJsonSchemaRequiredArrays(
+      prepareJsonSchemaObjectPolicy(tool.inputParameters)
     );
+    const validator = jsonSchemaToZod(parameters as JsonSchema);
+    const func = async (...args: unknown[]): Promise<unknown> => {
+      const input = await validator.parseAsync(normalizeToolArguments(args[0], toolName));
+      const result = await executeTool(toolName, input);
+      return JSON.stringify(result);
+    };
 
-    // See https://github.com/langchain-ai/langchainjs/issues/8468 and pnpm-workspace.yaml.
-    // @ts-expect-error: error TS2589: Type instantiation is excessively deep and possibly infinite.
     return new DynamicStructuredTool({
       name: toolName,
       description: description || '',
-      schema: parameters,
+      // Public Zod metadata carries the declaration while the owned parser
+      // enforces the SDK profile before LangChain invokes the function.
+      schema: z
+        .any()
+        .superRefine((input, context) => {
+          const result = validator.safeParse(input);
+          if (!result.success) context.addIssue({ code: 'custom', message: result.error.message });
+        })
+        .meta({ $schema: 'http://json-schema.org/draft-07/schema#', ...parameters }),
       func: func,
     });
   }

@@ -1,13 +1,14 @@
-import { describe, expect, layer } from '@effect/vitest';
+import * as installSkillModule from 'src/effects/install-skill';
+import { afterEach, mock, vi } from 'bun:test';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
-import { afterEach, vi } from 'vitest';
 import { APP_VERSION } from 'src/constants';
 import { installSkillSafe } from 'src/effects/install-skill';
 import { UpgradeBinary, UpgradeBinaryError } from 'src/services/upgrade-binary';
 import { cli, TestLive } from 'test/__utils__';
 
-vi.mock('src/effects/install-skill', async original => ({
-  ...(await original<typeof import('src/effects/install-skill')>()),
+await mock.module('src/effects/install-skill', () => ({
+  ...installSkillModule,
   installSkillSafe: vi.fn(() => Effect.void),
 }));
 
@@ -49,7 +50,8 @@ describe('CLI: composio upgrade', () => {
           );
 
           expect(upgrader.calls).toEqual([{ prerelease, tag }]);
-          expect(installSkillSafe).toHaveBeenCalledExactlyOnceWith({
+          expect(installSkillSafe).toHaveBeenCalledTimes(1);
+          expect(installSkillSafe).toHaveBeenCalledWith({
             releaseTag: '@composio/cli@9.9.9',
           });
         })
@@ -61,7 +63,8 @@ describe('CLI: composio upgrade', () => {
 
         yield* cli(['upgrade']).pipe(Effect.provideService(UpgradeBinary, upgrader.service));
 
-        expect(installSkillSafe).toHaveBeenCalledExactlyOnceWith({
+        expect(installSkillSafe).toHaveBeenCalledTimes(1);
+        expect(installSkillSafe).toHaveBeenCalledWith({
           releaseTag: `@composio/cli@${APP_VERSION}`,
         });
       })
@@ -77,7 +80,8 @@ describe('CLI: composio upgrade', () => {
             Effect.provideService(UpgradeBinary, upgrader.service)
           );
 
-          expect(installSkillSafe).toHaveBeenCalledExactlyOnceWith({
+          expect(installSkillSafe).toHaveBeenCalledTimes(1);
+          expect(installSkillSafe).toHaveBeenCalledWith({
             releaseTag: '@composio/cli@0.13.1',
           });
         })

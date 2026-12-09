@@ -16,10 +16,12 @@
 - `.github/workflows/build-cli-binaries.yml` owns beta and stable GitHub Releases.
 - `.github/scripts/cli-release/resolve-release-target.sh` decides the tag and source commit.
 - `.github/scripts/cli-release/verify-assets.sh` defines the required asset set.
+- `ts/packages/cli/scripts/upgrade-from-release.ts` checks, on every native build leg, that the latest stable release can `composio upgrade` to the new ZIP. Add `--tar-xz <archive>` to verify that the candidate also upgrades from the checksummed Unix pilot asset. Run it locally (`pnpm --filter @composio/cli test:upgrade-from-release --archive <zip> --to <tag>`) after changing what an archive contains or how `upgrade` validates it.
 - `.github/workflows/cli.test-installation.yml` validates installers after publication.
-- `.changeset/config.json` ignores `@composio/cli`.
+- `.github/workflows/cli.changelog.yml` opens one PR for the package and public changelogs as the SDK release App after a successful promotion.
+- `.changeset/cli-*.md` changesets hold the notes for the next stable release.
 
-`sdk.release.yml` owns stable and beta Python/TypeScript publication from `next`; `ts.release.yml` retains the 1.0 prerelease train on `main`. CLI binary releases use their own workflow.
+`sdk.release.yml` owns stable and beta Python/TypeScript publication from `next`. CLI binary releases use their own workflow.
 
 ## Choose The Path
 
@@ -36,11 +38,19 @@ dispatch an explicitly versioned beta, verify it, and promote that exact beta.
 
 ## Changeset Rule
 
-Never create a `.changeset/*.md` entry for `@composio/cli` while it remains in `.changeset/config.json#ignore`.
+Record each user-visible CLI change as a changeset that targets only `@composio/cli`,
+in a file named `.changeset/cli-*.md`. SDK releases and canaries leave these pending.
+The bump type only groups the note in the changelog; the release tag, not the
+changeset, decides the CLI version.
 
-An ignored-package changeset makes `changesets/action` enter version-PR mode, while `changeset version` emits no commit. The action then fails with `No commits between next and changeset-release/next` and blocks unrelated SDK publishing.
+After a stable promotion, the changelog workflow reads the CLI changesets in the
+tree of each published stable tag (and the `## Unreleased` notes of tags cut before
+CLI changesets). Its PR files the notes a release shipped under that version in
+`ts/packages/cli/CHANGELOG.md`, adds them to the public docs changelog with the
+release's publication date, and deletes the consumed changesets. If that PR was
+missed, dispatch `cli.changelog.yml` on `next` to regenerate it.
 
-If a CLI change needs a human-facing note, update `ts/packages/cli/CHANGELOG.md` directly. Run this guard before handoff:
+Run this guard before handoff:
 
 ```bash
 pnpm validate:changesets
@@ -71,14 +81,18 @@ gh release view "$BETA_TAG" \
   --jq '{tagName,isDraft,isPrerelease,publishedAt,targetCommitish,assets:[.assets[] | {name,state}]}'
 ```
 
-The beta must have `isDraft: false`, `isPrerelease: true`, and these six assets in `uploaded` state:
+The beta must have `isDraft: false`, `isPrerelease: true`, and the following assets in `uploaded` state:
 
-- `composio-linux-x64.zip`
-- `composio-linux-aarch64.zip`
-- `composio-darwin-x64.zip`
-- `composio-darwin-aarch64.zip`
+- `composio-linux-x64.zip` and `composio-linux-x64.tar.xz`
+- `composio-linux-aarch64.zip` and `composio-linux-aarch64.tar.xz`
+- `composio-darwin-x64.zip` and `composio-darwin-x64.tar.xz`
+- `composio-darwin-aarch64.zip` and `composio-darwin-aarch64.tar.xz`
+- `composio-windows-x64.zip` (experimental: included when the `Windows x64` job passed)
+- `composio-windows-aarch64.zip` (experimental: included when the `Windows ARM64` job passed)
 - `composio-skill.zip`
 - `checksums.txt`
+
+A failed Windows architecture does not block the other platforms. Its archive is omitted before checksum generation and removed from a resumed draft. Older betas may have no ARM64 archive. Confirm the per-architecture native job results rather than assuming both exist.
 
 Find the beta workflow run by its target commit and require it to be green, including the reusable installation-test jobs:
 
@@ -164,8 +178,9 @@ Do not call the release complete until all of these are true:
 
 1. `Build CLI Binaries` completed successfully.
 2. The stable release is published with `isDraft: false` and `isPrerelease: false`.
-3. All six canonical assets are present and uploaded.
+3. The four Linux/macOS archives, skill bundle and checksums are uploaded, plus each independently verified Windows archive. There are six to eight assets.
 4. The workflow's installation-test matrix passed.
+5. **Update CLI Changelog** opened or updated the bot PR for the package and public changelogs, which also deletes the consumed `.changeset/cli-*.md` files. After the PR merges and deploys, verify the public entry on the docs site.
 
 ```bash
 gh release view "$STABLE_TAG" \
@@ -182,4 +197,4 @@ Report the stable tag, promoted beta, target commit, workflow URL, asset count a
 - **Draft exists, publish did not finish:** inspect the failure, then re-run or re-dispatch the same beta. Draft assets are safely replaced with `--clobber`.
 - **Duplicate run says the release is already published:** this is an intentional safety failure. Verify the published release and stop the duplicate.
 - **Installation failed after publication:** do not mutate the published tag. Fix forward through a new beta and the next stable patch.
-- **TS release says there are no commits for the release PR:** remove any pending Changeset that targets an ignored CLI package, preserve its note in the CLI changelog, run `pnpm validate:changesets`, and let the next push retry the SDK release train.
+- **SDK release says `@composio/cli` is not an SDK release target:** a changeset targets the CLI and an SDK package together. Split it into an SDK changeset and a `.changeset/cli-*.md` one, then run `pnpm validate:changesets`.

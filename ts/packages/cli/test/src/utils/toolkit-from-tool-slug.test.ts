@@ -1,7 +1,8 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import {
   guessToolkitFromToolSlug,
   longestPrefix,
+  makeLongestPrefixMatcher,
   matchToolkitFromToolSlug,
 } from 'src/utils/toolkit-from-tool-slug';
 
@@ -42,6 +43,18 @@ describe('longestPrefix', () => {
 
   it('applies no policy: the composio candidate is returned as-is', () => {
     expect(longestPrefix('COMPOSIO_ENABLE_TRIGGER', ['composio'])).toBe('composio');
+  });
+});
+
+describe('makeLongestPrefixMatcher', () => {
+  it('preserves prefix results after enough lookups to promote the catalog to a trie', () => {
+    const match = makeLongestPrefixMatcher(['A', 'a__b', 'a__b', 'a_', '']);
+    const slugs = ['A__B_RUN', 'A__RUN', '_RUN', 'A', 'unknown_tool'];
+    const expected = ['a__b', 'a_', '', undefined, undefined];
+
+    expect(slugs.map(match)).toEqual(expected);
+    Array.from({ length: 2_048 }, () => match('A_RUN'));
+    expect(slugs.map(match)).toEqual(expected);
   });
 });
 

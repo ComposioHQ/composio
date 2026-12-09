@@ -13,7 +13,7 @@ export function formatConnectedAccountsTable(items: ReadonlyArray<ConnectedAccou
     const id = truncate(redact({ value: item.id, prefix: 'con_' }), 18).padEnd(18);
     const alias = truncate(item.alias || '-', 14).padEnd(14);
     const wordId = truncate(item.word_id || '-', 12).padEnd(12);
-    const userId = truncate(item.user_id, 20).padEnd(20);
+    const userId = truncate(item.user_id ?? '-', 20).padEnd(20);
     const toolkit = truncate(item.toolkit.slug, 14).padEnd(14);
     const authConfig = truncate(redact({ value: item.auth_config.id, prefix: 'ac_' }), 18).padEnd(
       18

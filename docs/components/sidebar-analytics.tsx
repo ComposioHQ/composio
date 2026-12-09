@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { usePostHog } from 'posthog-js/react';
+import { POSTHOG_ENABLED } from '@/lib/posthog';
 import type { SidebarNavIndex } from '@/lib/sidebar-nav-index';
 
 /**
@@ -19,8 +20,8 @@ export function SidebarAnalytics({ index }: { index: SidebarNavIndex }) {
     // `usePostHog()` falls back to the module singleton when no provider is
     // mounted, so it is truthy even with no key — capturing on it would only
     // log "You must initialize PostHog before calling posthog.capture". Gate on
-    // the same env var `components/posthog-provider.tsx` gates on; Next inlines it.
-    if (!posthog || !process.env.NEXT_PUBLIC_POSTHOG_KEY) return;
+    // the same switch and env var `components/posthog-provider.tsx` gates on; Next inlines it.
+    if (!POSTHOG_ENABLED || !posthog || !process.env.NEXT_PUBLIC_POSTHOG_KEY) return;
 
     function handleClick(event: MouseEvent) {
       // `click` skips middle-click, which would drop every sidebar link opened

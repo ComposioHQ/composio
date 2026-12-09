@@ -4,6 +4,7 @@ description: Brand hosted Connect Link or build your own connection UI with cust
 keywords: [branding, own oauth, custom redirect, white label, app-owned connection UI]
 ---
 
+
 You can brand the hosted Connect Link or build your own connection UI with a custom OAuth app. Neither option removes the provider's sign-in and consent screens, and a callback forwarder still sends the browser to Composio.
 
 ## Choose your connection UI
@@ -17,6 +18,26 @@ For the hosted path, create an auth config, then run this on your server with a 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        request = await composio.connected_accounts.link(
+            user_id="user_123",
+            auth_config_id="ac_your_github_config",
+            callback_url="https://your-app.com/connections/callback",
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -27,6 +48,8 @@ request = composio.connected_accounts.link(
     callback_url="https://your-app.com/connections/callback",
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -62,7 +85,7 @@ Set `COMPOSIO_API_KEY` in your server environment; the API option also requires 
 Use [your own OAuth app](#using-your-own-oauth-apps) to change the provider consent-screen identity in either mode. Use an application `callbackUrl` to return to your product after authentication. If you don't want the hosted connection page, follow [Build an app-owned connection UI](#build-an-app-owned-connection-ui).
 
 <Callout type="warn" title="Branding is not domain replacement">
-Connect Link branding doesn't change its `connect.composio.dev` host. A custom OAuth app doesn't remove provider domains or Composio's callback domain. The setup below doesn't provide a CNAME or a self-hosted Connect Link.
+In Composio Cloud, Connect Link branding doesn't change its `connect.composio.dev` host. A custom OAuth app doesn't remove provider domains or Composio's callback domain. The setup below doesn't provide a CNAME or a self-hosted Connect Link. In a BYOC deployment, you use your own OAuth apps, and the redirect URI uses your deployment's hostname. See [Use your own OAuth apps](/docs/deployment/byoc#use-your-own-oauth-apps).
 </Callout>
 
 ## Customizing the Connect Link
@@ -117,6 +140,20 @@ Use these values exactly as written. Any other value, including variants such as
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+from urllib.parse import urlencode
+
+connection_request = await session.authorize("gmail")
+
+if connection_request.redirect_url:
+    # Show the Connect Link in Spanish
+    connect_url = f"{connection_request.redirect_url}?{urlencode({'locale': 'es'})}"
+    print(connect_url)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from urllib.parse import urlencode
 
@@ -127,6 +164,8 @@ if connection_request.redirect_url:
     connect_url = f"{connection_request.redirect_url}?{urlencode({'locale': 'es'})}"
     print(connect_url)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -188,6 +227,29 @@ For sessions, select the custom config explicitly:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.create(
+            user_id="user_123",
+            auth_configs={"github": "ac_your_github_config"},
+        )
+        request = await session.authorize(
+            "github",
+            callback_url="https://your-app.com/connections/callback",
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -201,6 +263,8 @@ request = session.authorize(
     callback_url="https://your-app.com/connections/callback",
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -241,11 +305,8 @@ Set `COMPOSIO_API_KEY` in your server environment. Persist `request.id` with the
 
 ### Switching from Composio-managed to your own OAuth app
 
-Existing connected accounts are tied to the auth config they were created with. Switching to a custom auth config affects new connections for that toolkit; existing users keep using their current connected accounts until they re-authenticate or you import/migrate their credentials.
-
-- To use the custom config for new connections, pass `authConfigs` when creating or updating the session.
-- Existing connections continue refreshing with their original auth config.
-- To fully migrate an existing user, delete the old connected account and have them re-authenticate with the new auth config, or import their credentials into the new config where supported.
+Existing connected accounts stay on the auth config they were created with, and tokens issued to Composio's app can't move to yours, so existing users reconnect.
+Follow [Move to your own OAuth app](/docs/migration-guide/managed-to-own-app) to run both configs side by side, reconnect users, and recreate their triggers.
 
 ## Build an app-owned connection UI
 
@@ -263,6 +324,30 @@ For a toolkit that supports direct OAuth2 initiation with custom credentials, yo
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        request = await composio.connected_accounts.initiate(
+            user_id="user_123",
+            auth_config_id="ac_your_github_config",
+            callback_url="https://your-app.com/connections/callback",
+            config={
+                "auth_scheme": "OAUTH2",
+                "val": {"status": "INITIALIZING", "long_redirect_url": True},
+            },
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -277,6 +362,8 @@ request = composio.connected_accounts.initiate(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -328,6 +415,27 @@ After verification, pass the connected account ID to a session for the same serv
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.create(
+            user_id="user_123",
+            auth_configs={"github": "ac_your_github_config"},
+            connected_accounts={"github": "ca_verified_github_account"},
+            manage_connections=False,
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -339,6 +447,8 @@ session = composio.create(
     manage_connections=False,
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -419,12 +529,25 @@ Pass an application `callbackUrl` when starting either flow to return to your pr
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+connection_request = await session.authorize(
+    "gmail",
+    callback_url="https://your-app.com/callback"
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 connection_request = session.authorize(
     "gmail",
     callback_url="https://your-app.com/callback"
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -460,6 +583,28 @@ Before marking an integration connected:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        accounts = await composio.connected_accounts.list(
+            connected_account_ids=["ca_saved_connection_id"],
+            user_ids=["user_123"],
+            auth_config_ids=["ac_your_github_config"],
+            toolkit_slugs=["github"],
+            statuses=["ACTIVE"],
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -472,6 +617,8 @@ accounts = composio.connected_accounts.list(
     statuses=["ACTIVE"],
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

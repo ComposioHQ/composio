@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { runInNewContext } from 'node:vm';
 
 import {
   classifyDocsProduct,
@@ -14,21 +15,17 @@ import { buildProductPageTree, pageTreeUrls } from '../../lib/product-page-tree'
 import { referenceSource, source } from '../../lib/source';
 
 describe('Docs product navigation', () => {
-  test('defines the product labels, descriptions, landings, and themes once', () => {
+  test('defines the product labels, descriptions, and landings once', () => {
     expect(DEFAULT_DOCS_PRODUCT).toBe('platform');
     expect(DOCS_PRODUCTS['for-you']).toMatchObject({
       product: 'For You',
       switcherDescription: 'Connect your apps to AI clients.',
       landingRoute: '/docs/agent-plugins',
-      theme: 'light',
-      themeColor: '#ffffff',
     });
     expect(DOCS_PRODUCTS.platform).toMatchObject({
       product: 'Platform',
       switcherDescription: 'Build agents with the Composio SDK.',
       landingRoute: '/docs/quickstart',
-      theme: 'dark',
-      themeColor: '#131211',
     });
   });
 
@@ -45,6 +42,8 @@ describe('Docs product navigation', () => {
     expect(classifyDocsProduct('/docs/using-composio-skill')).toBeNull();
     expect(classifyDocsProduct('/docs/security/overview')).toBe('platform');
     expect(classifyDocsProduct('/docs/security/token-custody')).toBe('platform');
+    expect(classifyDocsProduct('/docs/deployment')).toBe('platform');
+    expect(classifyDocsProduct('/docs/deployment/byoc')).toBe('platform');
     expect(classifyDocsProduct('/docs/security/data-retention')).toBe('platform');
     expect(classifyDocsProduct('/docs/security/zero-data-retention')).toBe('platform');
   });
@@ -129,8 +128,9 @@ describe('Docs product navigation', () => {
     for (const url of [
       '/docs/quickstart',
       '/docs/providers',
-      '/docs/how-composio-works',
+      '/docs/sessions',
       '/docs/authentication',
+      '/docs/authentication/session-cant-find-account',
       '/docs/skills',
       '/docs/triggers',
       '/docs/consumer-agents',
@@ -175,23 +175,63 @@ describe('Docs product navigation', () => {
 
     const securityUrls = [
       '/docs/security/overview',
-      '/docs/security/audit-logs',
-      '/docs/security/token-custody',
+      '/docs/security/vendor-security-review',
+      'https://trust.composio.dev',
       '/docs/security/data-retention',
       '/docs/security/zero-data-retention',
+      '/docs/security/token-custody',
+      '/docs/deployment/byoc',
+      '/docs/security/audit-logs',
+      '/docs/security/outbound-ips',
     ];
-    const security = platformTree.children.flatMap(node =>
-      node.type === 'folder' ? [node, ...node.children] : [node],
-    ).find(node => node.type === 'folder' && node.name === 'Security and data');
-    expect(security?.type).toBe('folder');
-    if (security?.type !== 'folder') throw new Error('Security and data folder missing');
-    expect(security.children.flatMap(node => node.type === 'page' ? [node.url] : [])).toEqual(
-      securityUrls,
+    const securityStart = platformTree.children.findIndex(
+      node => node.type === 'separator' && node.name === 'Security and Compliance',
     );
+    expect(securityStart).toBeGreaterThan(-1);
+    const shipStart = platformTree.children.findIndex(
+      node => node.type === 'separator' && node.name === 'Ship',
+    );
+    expect(shipStart).toBeGreaterThan(-1);
+    expect(platformTree.children.slice(shipStart + 1, securityStart)).toMatchObject([
+      { type: 'page', url: '/docs/production-readiness' },
+      { type: 'page', url: '/docs/authentication/white-labeling-authentication' },
+      { type: 'folder', $ref: { folder: 'deployment' } },
+      { type: 'folder', $ref: { folder: 'poc-to-prod' } },
+    ]);
+    const securityPages = platformTree.children.slice(
+      securityStart + 1,
+      platformTree.children.findIndex(
+        (node, index) => index > securityStart && node.type === 'separator',
+      ),
+    );
+    expect(securityPages).toMatchObject([
+      { type: 'page', url: '/docs/security/overview' },
+      { type: 'folder', name: 'Compliance' },
+      { type: 'folder', name: 'Data privacy' },
+      { type: 'folder', name: 'Security controls' },
+    ]);
+    expect(pageTreeUrls({ children: securityPages })).toEqual(securityUrls);
+    expect(securityPages.slice(1).map(node => node.type)).toEqual(['folder', 'folder', 'folder']);
+    const compliance = securityPages[1];
+    if (compliance.type !== 'folder') throw new Error('Compliance group missing');
+    expect(compliance.index?.url).toBe('/docs/security/vendor-security-review');
+    expect(compliance.children).toContainEqual(expect.objectContaining({
+      type: 'page', url: 'https://trust.composio.dev', external: true,
+    }));
     for (const url of securityUrls) {
-      expect(platformUrls.filter(candidate => candidate === url)).toHaveLength(1);
+      expect(platformUrls.filter(candidate => candidate === url)).toHaveLength(
+        url === '/docs/deployment/byoc' ? 2 : 1,
+      );
       expect(forYouUrls).not.toContain(url);
     }
+    expect(source.getPage(['security', 'vendor-security-review'])?.url).toBe(
+      '/docs/security/vendor-security-review',
+    );
+    const governance = platformTree.children.find(
+      node => node.type === 'folder' && node.name === 'Governance',
+    );
+    expect(governance?.type).toBe('folder');
+    expect(securityPages).not.toContain(governance);
 
     const readiness = platformTree.children.flatMap(node =>
       node.type === 'folder' ? [node, ...node.children] : [node],
@@ -202,6 +242,7 @@ describe('Docs product navigation', () => {
     expect(readinessUrls).toEqual([
       '/docs/authentication/custom-app-vs-managed-app',
       '/reference/rate-limits',
+      '/docs/poc-to-prod/avoid-rate-limits',
       '/docs/poc-to-prod/stream-logs-to-a-siem',
     ]);
     for (const url of readinessUrls) {
@@ -226,6 +267,9 @@ describe('Docs product navigation', () => {
     const sharedLayoutSource = await Bun.file(
       new URL('../../lib/layout.shared.tsx', import.meta.url),
     ).text();
+    const headerSource = await Bun.file(
+      new URL('../../components/docs-header.tsx', import.meta.url),
+    ).text();
     const contextSource = await Bun.file(
       new URL('../../components/docs-product-context.tsx', import.meta.url),
     ).text();
@@ -242,19 +286,45 @@ describe('Docs product navigation', () => {
     expect(switcherSource).toContain('focus-visible:outline-2');
     expect(switcherSource).toContain('aria-label="Composio home"');
     expect(switcherSource).toContain('href="/"');
-    expect(sharedLayoutSource).toContain('slots: { navTitle: ProductNavTitle }');
+    expect(sharedLayoutSource).toContain('slots: { header: DocsHeader }');
+    expect(headerSource).toContain('<ProductNavTitle />');
+    expect(headerSource).toContain('<ThemeToggle />');
     expect(sharedLayoutSource).toContain('themeSwitch: { enabled: false }');
-    expect(contextSource).toContain('applyProductTheme(product)');
-    expect(contextSource).toContain('.querySelector(\'meta[name="theme-color"]\')');
-    expect(contextSource).toContain("?.setAttribute('content', themeColor)");
+    expect(contextSource).not.toContain('applyProductTheme');
     expect(contextSource).toContain('window.setTimeout(finish, 1500)');
-    expect(rootLayoutSource).toContain('forcedTheme: initialTheme');
+    expect(rootLayoutSource).not.toContain('forcedTheme');
+    expect(rootLayoutSource).toContain("defaultTheme: 'system'");
+    expect(rootLayoutSource).toContain('enableSystem: true');
     expect(rootLayoutSource).toContain("storageKey: 'composio-docs-theme'");
-    expect(rootLayoutSource).toContain(
-      'content={DOCS_PRODUCTS[initialProduct].themeColor}',
-    );
+    expect(rootLayoutSource).toContain('<ThemeColorSync />');
     expect(contextSource).not.toContain("localStorage.setItem('theme'");
     expect(rootLayoutSource).not.toContain("localStorage.setItem('theme'");
     expect(rootLayoutSource).toContain('hotKey: false');
+  });
+
+  test('sets browser chrome before first paint from the saved choice or OS preference', async () => {
+    const rootLayoutSource = await Bun.file(
+      new URL('../../app/layout.tsx', import.meta.url),
+    ).text();
+    const script = rootLayoutSource.match(/__html: `([^`]+)`/)?.[1];
+    expect(script).toBeDefined();
+
+    for (const savedTheme of [null, 'system', 'light', 'dark']) {
+      for (const osDark of [false, true]) {
+        let color = '#ffffff';
+        runInNewContext(script!, {
+          localStorage: { getItem: () => savedTheme },
+          matchMedia: () => ({ matches: osDark }),
+          document: {
+            querySelector: () => ({
+              setAttribute: (_name: string, value: string) => { color = value; },
+            }),
+          },
+        });
+        const dark = savedTheme === 'dark' ||
+          ((savedTheme === null || savedTheme === 'system') && osDark);
+        expect(color).toBe(dark ? '#131211' : '#ffffff');
+      }
+    }
   });
 });

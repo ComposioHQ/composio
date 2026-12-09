@@ -4,7 +4,6 @@ import {
   getReferenceSource,
   examplesSource,
   toolkitsSource,
-  knowledgeBaseSource,
   changelogEntries,
   slugToDate,
   formatDate,
@@ -30,105 +29,45 @@ import { encodeMarkdownTableCell } from '@/lib/markdown-escaping';
 import type { MetaTool, MetaToolParameter } from '@/lib/meta-tools-data';
 import type { Toolkit, Tool, Trigger, ParameterSchema } from '@/types/toolkit';
 import { apiToolListSchema, apiTriggerListSchema } from '@/lib/toolkit-schema';
+import {
+  createComposioClientFromEnv,
+  LIVE_TRAVERSAL_TIMEOUT_MS,
+  listToolkitTools,
+  listToolkitTriggers,
+} from '@/lib/composio-api';
 import { z } from 'zod';
-import {
-  getKnowledgeByProductArea,
-  getKnowledgeByToolkit,
-  getKnowledgeToolkitSummaries,
-  type KnowledgeLink,
-} from '@/lib/knowledge/catalog';
-import { getProductArea, isProductAreaSlug, PRODUCT_AREAS } from '@/lib/knowledge/taxonomy';
-import {
-  getToolkitKnowledgeMarkdownHref,
-  getToolkitKnowledgeRedirect,
-} from '@/lib/knowledge/toolkit-routing';
 
 export const revalidate = false;
 
-const API_BASE = process.env.COMPOSIO_API_BASE || 'https://backend.composio.dev/api/v3';
-const API_KEY = process.env.COMPOSIO_API_KEY;
-const API_FETCH_LIMIT = 1000; // Note: Toolkits with more items will be truncated
+// COMPOSIO_BASE_URL selects the API host; production by default.
+const client = process.env.COMPOSIO_API_KEY
+  ? createComposioClientFromEnv(process.env, { revalidate: 3600 })
+  : null;
 
 // Fetch detailed tool info from Composio API
 async function fetchDetailedTools(toolkitSlug: string): Promise<Tool[] | null> {
-  if (!API_KEY) {
+  if (!client) {
     return null;
   }
 
   try {
-    const response = await fetch(
-      `${API_BASE}/tools?toolkit_slug=${toolkitSlug.toUpperCase()}&toolkit_versions=latest&include_pricing=true&limit=${API_FETCH_LIMIT}`,
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': API_KEY,
-        },
-        next: { revalidate: 3600 },
-      }
-    );
-
-    if (!response.ok) {
-      console.warn(`[LLM Markdown] Failed to fetch tools for ${toolkitSlug}: ${response.status}`);
-      return null;
-    }
-
-    const parsed = apiToolListSchema.safeParse(await response.json());
-    if (!parsed.success) {
-      console.warn(`[LLM Markdown] Invalid API response format for toolkit ${toolkitSlug}`);
-      return null;
-    }
-
-    if (parsed.data.length >= API_FETCH_LIMIT) {
-      console.warn(
-        `[LLM Markdown] Toolkit ${toolkitSlug} has ${parsed.data.length}+ tools, results may be truncated`
-      );
-    }
-
-    return parsed.data;
-  } catch {
+    return apiToolListSchema.parse(await listToolkitTools(client, toolkitSlug, { signal: AbortSignal.timeout(LIVE_TRAVERSAL_TIMEOUT_MS) }));
+  } catch (error) {
+    console.warn(`[LLM Markdown] Failed to fetch tools for ${toolkitSlug}:`, error);
     return null;
   }
 }
 
 // Fetch detailed trigger info from Composio API
 async function fetchDetailedTriggers(toolkitSlug: string): Promise<Trigger[] | null> {
-  if (!API_KEY) {
+  if (!client) {
     return null;
   }
 
   try {
-    const response = await fetch(
-      `${API_BASE}/triggers_types?toolkit_slugs=${toolkitSlug.toUpperCase()}&toolkit_versions=latest&limit=${API_FETCH_LIMIT}`,
-      {
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': API_KEY,
-        },
-        next: { revalidate: 3600 },
-      }
-    );
-
-    if (!response.ok) {
-      console.warn(
-        `[LLM Markdown] Failed to fetch triggers for ${toolkitSlug}: ${response.status}`
-      );
-      return null;
-    }
-
-    const parsed = apiTriggerListSchema.safeParse(await response.json());
-    if (!parsed.success) {
-      console.warn(`[LLM Markdown] Invalid API response format for triggers ${toolkitSlug}`);
-      return null;
-    }
-
-    if (parsed.data.length >= API_FETCH_LIMIT) {
-      console.warn(
-        `[LLM Markdown] Toolkit ${toolkitSlug} has ${parsed.data.length}+ triggers, results may be truncated`
-      );
-    }
-
-    return parsed.data;
-  } catch {
+    return apiTriggerListSchema.parse(await listToolkitTriggers(client, toolkitSlug, { signal: AbortSignal.timeout(LIVE_TRAVERSAL_TIMEOUT_MS) }));
+  } catch (error) {
+    console.warn(`[LLM Markdown] Failed to fetch triggers for ${toolkitSlug}:`, error);
     return null;
   }
 }
@@ -753,7 +692,6 @@ interface PageSource {
 
 const sources: Array<{ prefix: string; source: PageSource }> = [
   { prefix: 'docs', source },
-  { prefix: 'kb', source: knowledgeBaseSource },
   { prefix: 'examples', source: examplesSource },
   { prefix: 'toolkits', source: toolkitsSource },
 ];
@@ -1104,50 +1042,6 @@ async function generateToolkitsIndex(): Promise<string> {
 const LLM_FOOTER =
   '\n\n---\n\n📚 **More documentation:** [View all docs](https://docs.composio.dev/llms.txt) | [Glossary](https://docs.composio.dev/llms.mdx/reference/glossary) | [Examples](https://docs.composio.dev/llms.mdx/examples) | [API Reference](https://docs.composio.dev/llms.mdx/reference)';
 
-function knowledgeLinksToMarkdown(links: KnowledgeLink[]): string {
-  return links
-    .map((link) => `- [${link.title}](${link.href}) — ${link.description} (${link.sourceLabel})`)
-    .join('\n');
-}
-
-async function knowledgeBrowseToMarkdown(rest: string[]): Promise<string | null> {
-  if (rest.length === 0) {
-    const areas = PRODUCT_AREAS.filter((area) => area.defaultBrowse)
-      .map((area) => `- [${area.title}](https://docs.composio.dev/kb/topic/${area.slug}) — ${area.description}`)
-      .join('\n');
-    return `# Composio Knowledge Base\n\nSearch and browse public Composio knowledge across docs, verified support answers, OAuth guides, toolkits, examples, reference, and changelog.\n\n- [Search support knowledge](https://docs.composio.dev/kb/search)\n- [Browse all toolkits](https://docs.composio.dev/kb/toolkits)\n\n## Support topics\n\n${areas}${LLM_FOOTER}`;
-  }
-
-  if (rest.length === 1 && rest[0] === 'search') {
-    return `# Search Composio support knowledge\n\nUse the [Knowledge Base search](https://docs.composio.dev/kb/search) to find canonical public support answers and toolkit-specific fixes.${LLM_FOOTER}`;
-  }
-
-  if (rest.length === 1 && rest[0] === 'toolkits') {
-    const toolkits = await getKnowledgeToolkitSummaries();
-    const rows = toolkits
-      .map((toolkit) => `- [${toolkit.name}](https://docs.composio.dev${getToolkitKnowledgeMarkdownHref(toolkit)}) — ${toolkit.knowledgeCount} resource${toolkit.knowledgeCount === 1 ? '' : 's'}`)
-      .join('\n');
-    return `# Toolkit knowledge\n\nBrowse canonical public knowledge by provider.\n\n${rows}${LLM_FOOTER}`;
-  }
-
-  if (rest.length === 2 && rest[0] === 'topic' && isProductAreaSlug(rest[1])) {
-    const area = getProductArea(rest[1]);
-    const links = await getKnowledgeByProductArea(rest[1]);
-    if (!area.defaultBrowse && links.length === 0) return null;
-    return `# ${area.title}\n\n${area.description}\n\n${knowledgeLinksToMarkdown(links)}${LLM_FOOTER}`;
-  }
-
-  if (rest.length === 2 && rest[0] === 'toolkit') {
-    const toolkits = await getKnowledgeToolkitSummaries();
-    const toolkit = toolkits.find((candidate) => candidate.slug === rest[1]);
-    if (!toolkit) return null;
-    const links = await getKnowledgeByToolkit(toolkit.slug);
-    return `# ${toolkit.name} knowledge\n\nCanonical public Composio information for ${toolkit.name}.\n\n${knowledgeLinksToMarkdown(links)}${LLM_FOOTER}`;
-  }
-
-  return null;
-}
-
 // Render meta tool parameters as markdown
 function renderMetaToolParams(
   properties: Record<string, MetaToolParameter>,
@@ -1269,26 +1163,6 @@ async function renderMarkdown(_req: Request, { params }: { params: Promise<{ slu
   try {
     const { slug = [] } = await params;
     const [prefix, ...rest] = slug;
-
-    if (prefix === 'kb') {
-      if (rest.length === 2 && rest[0] === 'toolkit') {
-        const toolkits = await getKnowledgeToolkitSummaries();
-        const toolkit = toolkits.find((candidate) => candidate.slug === rest[1]);
-        const redirectPath = toolkit ? getToolkitKnowledgeRedirect(toolkit) : null;
-        if (redirectPath) {
-          return new Response(null, {
-            status: 307,
-            headers: { Location: `${redirectPath}.md` },
-          });
-        }
-      }
-      const browseMarkdown = await knowledgeBrowseToMarkdown(rest);
-      if (browseMarkdown) {
-        return new Response(browseMarkdown, {
-          headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
-        });
-      }
-    }
 
     // Special handling for toolkits index - generate comprehensive list
     if (prefix === 'toolkits' && rest.length === 0) {

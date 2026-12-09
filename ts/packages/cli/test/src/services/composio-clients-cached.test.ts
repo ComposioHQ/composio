@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
+import { vi } from 'bun:test';
 import { ConfigProvider, DateTime, Effect, Layer } from 'effect';
 import * as tempy from 'tempy';
 import { InternalServerError } from '@composio/client/effect';
@@ -48,7 +49,7 @@ const withCountingRepository = <A>(
     readonly cacheDir: string;
   }) => Effect.Effect<
     A,
-    GetToolkitsError | GetProjectToolkitsError,
+    GetProjectToolkitsError,
     ComposioToolkitsRepository | FileSystem.FileSystem
   >,
   config: ReadonlyArray<readonly [string, string]> = [],
@@ -296,7 +297,7 @@ describe('ComposioToolkitsRepositoryCached', () => {
       );
       yield* repository.searchTools(params);
 
-      expect(searchTools).toHaveBeenCalledOnce();
+      expect(searchTools).toHaveBeenCalledTimes(1);
       expect(searchTools).toHaveBeenCalledWith(params);
     })
   );

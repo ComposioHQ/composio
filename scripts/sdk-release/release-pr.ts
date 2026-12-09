@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { PositiveInt, SDK_RELEASE_REPOSITORY, Sha, runUrl } from './github';
-import type { Channel } from './channel';
+import type { RequestedChannel } from './channel';
 import { PYTHON_RELEASE_MARKER, REGISTRY_VERSION } from './lanes';
 import { issueUrl, type ReleaseBatch } from './source';
 
@@ -80,7 +80,7 @@ const changesetLine = (note: Changeset) => {
 
 /** How a release PR explains its channel to the reviewer. */
 const CHANNEL_COPY: Record<
-  Channel,
+  RequestedChannel,
   {
     readonly title: string;
     readonly summary: string;
@@ -98,7 +98,7 @@ const CHANNEL_COPY: Record<
   beta: {
     title: 'chore(release): publish SDK beta packages',
     summary:
-      'A beta release: npm moves `next` to these versions and never touches `latest`, and pip installs them only with `--pre` or an exact pin. This PR commits only the release plan. The candidate checks apply its versions, so `next` keeps its stable versions and every changeset below stays pending for the stable release.',
+      'A beta release: npm moves `beta` to these versions and never touches `latest`, and pip installs them only with `--pre` or an exact pin. This PR commits only the release plan. The candidate checks apply its versions, so `next` keeps its stable versions and every changeset below stays pending for the stable release.',
     notes: '## Changesets previewed',
     afterPublish:
       '5. A beta opens no docs PR: the docs keep following stable releases. The request issue lists the published versions.',
@@ -160,7 +160,7 @@ export const releasePullBody = (
     '## How this ships',
     [
       `1. Release source is frozen at ${batch.inputBase}. Later \`next\` commits and their changesets wait for the next release.`,
-      `2. Review the diff and approve this head. Approval must come from a writer other than the requester (@${batch.requestedBy}). Do not push to this branch: the tag step only accepts the release bot's commit. To change the notes, fix the changesets on \`next\`, close this PR and request a new release.`,
+      `2. Review the diff and approve this head. Approval must come from a repository writer; the requester (@${batch.requestedBy}) may approve only with repository admin permission at release time. Do not push to this branch: the tag step only accepts the release bot's commit. To change the notes, fix the changesets on \`next\`, close this PR and request a new release.`,
       `3. After approval and green checks, merge this PR. The release workflow rechecks the approval and tags this exact head \`sdk-release/${batch.id}\`; if the check fails, it creates no tag and asks you to revert this PR and request the release again.`,
       '4. The tag run publishes the exact files the `SDK candidate` checks built and the `SDK candidate smoke` checks installed on this PR. If a publish job fails, use "Re-run failed jobs" on that run.',
       copy.afterPublish,

@@ -1,0 +1,331 @@
+---
+title: Run Browser Use with Instant
+description: Run Browser Use through Composio Instant for each of your users, with no Browser Use account or API key. Complete Python, TypeScript, and API examples.
+keywords: [browser agent, browser automation, instant, browser use, live view, profiles, python, typescript]
+---
+
+
+Browser Use runs its own agent on your task and streams the run as events, with a live view. This page is part of [Run browser agents with Instant](/examples/browser-agents-instant). Before you start, follow [Set up the project](/examples/browser-agents-instant#set-up-the-project) there: turn on Instant, install the SDK, and set `COMPOSIO_API_KEY` and `COMPOSIO_USER_ID`.
+
+The script opens a browser for one user, runs a small task on `https://example.com`, prints the result, and then cleans up everything it created. Every script starts with a `run()` helper that executes one tool on the user's Instant account and raises if the call fails; the API scripts use an equivalent `call` helper and a `trap` that cleans up on exit. If a call fails, read [Errors you may see](/examples/browser-agents-instant#errors-you-may-see).
+
+`BROWSER_USE_START_RUN` starts Browser Use's agent on your task and returns a run `id`. Read the run's events with `BROWSER_USE_LIST_RUN_EVENTS` until it finishes; the live view URL arrives in a `browser.ready` event. `BROWSER_USE_GET_RUN` returns the final status and answer.
+
+## What the example contains
+
+| Part | What it does |
+|---|---|
+| **Run**<br />`BROWSER_USE_START_RUN` | Starts the agent on your `task`. `model` picks the agent model, and `max_cost_usd` sets a limit for the run. Returns the run `id`. |
+| **Event loop**<br />`BROWSER_USE_LIST_RUN_EVENTS` | Returns the run's events in order as `items`. Pass `next_cursor` back as `after` to read only new events. Stop when you see `run.completed`, `run.failed`, or `run.cancelled`. |
+| **Live view** | A `browser.ready` or `browser.attached` event carries `data.live_view_url`. Embed it in an `iframe` so the user can watch. |
+| **Result**<br />`BROWSER_USE_GET_RUN` | `run.status` and `run.result` (or `run.error`) once the run has ended. |
+| **Stop**<br />`BROWSER_USE_CANCEL_RUN` | Cancels a run that is still going, for example when the user presses Stop. |
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+import os
+
+from composio import AsyncComposio
+
+
+async def main() -> None:
+    async with AsyncComposio() as composio:
+        session = await composio.create(
+            user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["browser_use"]
+        )
+
+        async def run(slug: str, arguments: dict) -> dict:
+            result = await session.execute(
+                slug, arguments=arguments, account="instant_account"
+            )
+            if result.result_type != "completed":
+                raise RuntimeError(f"{slug} failed: {result.error}")
+            return result.data
+
+        started = await run(
+            "BROWSER_USE_START_RUN",
+            {
+                "task": "Open https://example.com and return the page title.",
+                "model": "bu-ultrafast",
+                "max_cost_usd": 0.10,
+            },
+        )
+        run_id = started["id"]
+        cursor, live_url, finished = None, None, False
+        try:
+            while not finished:
+                arguments = {"run_id": run_id, "limit": 200}
+                if cursor:
+                    arguments["after"] = cursor
+                page = await run("BROWSER_USE_LIST_RUN_EVENTS", arguments)
+                for event in page.get("items", []):
+                    if (
+                        event["type"] in ("browser.ready", "browser.attached")
+                        and live_url is None
+                    ):
+                        live_url = event["data"]["live_view_url"]
+                        print("Live view:", live_url)
+                    if event["type"] in (
+                        "run.completed",
+                        "run.failed",
+                        "run.cancelled",
+                    ):
+                        finished = True
+                cursor = page.get("next_cursor") or cursor
+                await asyncio.sleep(3)
+        except (KeyboardInterrupt, asyncio.CancelledError):
+            # asyncio.run() cancels this task on Ctrl+C.
+            await run("BROWSER_USE_CANCEL_RUN", {"run_id": run_id})
+            raise
+
+        final = (await run("BROWSER_USE_GET_RUN", {"run_id": run_id}))["run"]
+        print(final["status"], final.get("result") or final.get("error"))
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
+```python title="browser_use.py"
+import os
+import time
+
+from composio import Composio
+
+composio = Composio()
+session = composio.create(
+    user_id=os.environ["COMPOSIO_USER_ID"], toolkits=["browser_use"]
+)
+
+
+def run(slug: str, arguments: dict) -> dict:
+    result = session.execute(
+        slug, arguments=arguments, account="instant_account"
+    )
+    if result.result_type != "completed":
+        raise RuntimeError(f"{slug} failed: {result.error}")
+    return result.data
+
+
+started = run(
+    "BROWSER_USE_START_RUN",
+    {
+        "task": "Open https://example.com and return the page title.",
+        "model": "bu-ultrafast",
+        "max_cost_usd": 0.10,
+    },
+)
+run_id = started["id"]
+cursor, live_url, finished = None, None, False
+try:
+    while not finished:
+        arguments = {"run_id": run_id, "limit": 200}
+        if cursor:
+            arguments["after"] = cursor
+        page = run("BROWSER_USE_LIST_RUN_EVENTS", arguments)
+        for event in page.get("items", []):
+            if (
+                event["type"] in ("browser.ready", "browser.attached")
+                and live_url is None
+            ):
+                live_url = event["data"]["live_view_url"]
+                print("Live view:", live_url)
+            if event["type"] in (
+                "run.completed",
+                "run.failed",
+                "run.cancelled",
+            ):
+                finished = True
+        cursor = page.get("next_cursor") or cursor
+        time.sleep(3)
+except KeyboardInterrupt:
+    run("BROWSER_USE_CANCEL_RUN", {"run_id": run_id})
+    raise
+
+final = run("BROWSER_USE_GET_RUN", {"run_id": run_id})["run"]
+print(final["status"], final.get("result") or final.get("error"))
+```
+</Tab>
+</Tabs>
+
+</Tab>
+<Tab value="TypeScript">
+
+```typescript title="browser_use.ts"
+import { Composio } from '@composio/core';
+
+const userId = process.env.COMPOSIO_USER_ID;
+if (!userId) throw new Error('Set COMPOSIO_USER_ID');
+const composio = new Composio();
+const session = await composio.create(userId, { toolkits: ['browser_use'] });
+
+async function run(slug: string, args: Record<string, unknown>) {
+  const result = await session.execute(slug, args, {
+    account: 'instant_account',
+  });
+  if (result.resultType !== 'completed')
+    throw new Error(`${slug} failed: ${result.error}`);
+  return result.data as Record<string, any>;
+}
+
+const started = await run('BROWSER_USE_START_RUN', {
+  task: 'Open https://example.com and return the page title.',
+  model: 'bu-ultrafast',
+  max_cost_usd: 0.1,
+});
+const runId = started.id;
+let cursor: string | undefined;
+let liveUrl: string | undefined;
+let finished = false;
+const stop = () =>
+  run('BROWSER_USE_CANCEL_RUN', { run_id: runId }).finally(() =>
+    process.exit(1),
+  );
+process.once('SIGINT', stop);
+
+while (!finished) {
+  const page = await run('BROWSER_USE_LIST_RUN_EVENTS', {
+    run_id: runId,
+    limit: 200,
+    ...(cursor ? { after: cursor } : {}),
+  });
+  for (const event of page.items ?? []) {
+    if (
+      ['browser.ready', 'browser.attached'].includes(event.type) &&
+      !liveUrl
+    ) {
+      liveUrl = event.data.live_view_url;
+      console.log('Live view:', liveUrl);
+    }
+    if (['run.completed', 'run.failed', 'run.cancelled'].includes(event.type))
+      finished = true;
+  }
+  cursor = page.next_cursor ?? cursor;
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+}
+process.off('SIGINT', stop);
+
+const final = (await run('BROWSER_USE_GET_RUN', { run_id: runId })).run;
+console.log(final.status, final.result ?? final.error);
+```
+
+</Tab>
+<Tab value="API">
+
+```bash title="browser_use.sh"
+set -euo pipefail
+API=https://backend.composio.dev/api/v3.1/tool_router/session
+SESSION_ID=$(curl -s -X POST $API \
+  -H "x-api-key: $COMPOSIO_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d "$(jq -n --arg user "$COMPOSIO_USER_ID" \
+    '{user_id: $user, toolkits: {enable: ["browser_use"]}}')" \
+  | jq -r '.session_id')
+
+# call SLUG [--arg NAME VALUE ...] 'JQ_OBJECT'
+# Builds the arguments with jq, runs the tool on the Instant account, and
+# prints its data. On failure it prints the error and the script stops.
+call() {
+  local slug=$1 args out
+  shift
+  args=$(jq -n "$@")
+  out=$(curl -s -X POST "$API/$SESSION_ID/execute" \
+    -H "x-api-key: $COMPOSIO_API_KEY" \
+    -H "Content-Type: application/json" \
+    -d "$(jq -n --arg slug "$slug" --argjson args "$args" \
+      '{tool_slug: $slug, arguments: $args, account: "instant_account"}')")
+  if [ "$(echo "$out" | jq -r '.result_type // empty')" != "completed" ]; then
+    echo "$slug failed: $(echo "$out" | jq -c '.error')" >&2
+    return 1
+  fi
+  echo "$out" | jq '.data'
+}
+
+RUN_ID=""
+cleanup() {
+  # Runs on success and on any failure: cancel a run that hasn't ended.
+  if [ -n "$RUN_ID" ]; then
+    call BROWSER_USE_CANCEL_RUN --arg id "$RUN_ID" '{run_id: $id}' \
+      >/dev/null || true
+  fi
+}
+trap cleanup EXIT
+
+RUN_ID=$(call BROWSER_USE_START_RUN '{
+  task: "Open https://example.com and return the page title.",
+  model: "bu-ultrafast",
+  max_cost_usd: 0.1
+}' | jq -r '.id')
+
+CURSOR=""
+LIVE_URL=""
+while true; do
+  PAGE=$(call BROWSER_USE_LIST_RUN_EVENTS \
+    --arg id "$RUN_ID" --arg after "$CURSOR" \
+    '{run_id: $id, limit: 200}
+      + (if $after == "" then {} else {after: $after} end)')
+  if [ -z "$LIVE_URL" ]; then
+    LIVE_URL=$(echo "$PAGE" | jq -r '[.items[]
+      | select(.type == "browser.ready" or .type == "browser.attached")
+      | .data.live_view_url][0] // empty')
+    [ -n "$LIVE_URL" ] && echo "Live view: $LIVE_URL"
+  fi
+  if echo "$PAGE" | jq -e 'any(.items[]; .type
+      | IN("run.completed", "run.failed", "run.cancelled"))' >/dev/null; then
+    break
+  fi
+  CURSOR=$(echo "$PAGE" | jq -r --arg c "$CURSOR" '.next_cursor // $c')
+  sleep 3
+done
+
+FINAL=$(call BROWSER_USE_GET_RUN --arg id "$RUN_ID" '{run_id: $id}')
+RUN_ID=""  # The run has ended: nothing to cancel.
+echo "$FINAL" | jq '{status: .run.status, result: (.run.result // .run.error)}'
+```
+
+</Tab>
+</Tabs>
+
+To run a follow-up task in the same browser, pass the `session_id` returned by the first run and set `keep_alive` (seconds) so the browser stays open between runs.
+
+## All tools in this toolkit
+
+Every Browser Use tool. Required arguments are listed; open a tool in the [toolkit catalog](/toolkits/browser_use) for every argument and response field.
+
+**Runs**
+
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `BROWSER_USE_CANCEL_RUN` | Idempotently cancel an in-flight browser-agent run; completed work cannot be resumed by this call. | `run_id` |
+| `BROWSER_USE_GET_RUN` | Get a run's full result, usage, and optionally its ordered input-file attachments. | `run_id` |
+| `BROWSER_USE_GET_RUN_STATUS` | Read a run's lightweight indexed status for caller-controlled polling. | `run_id` |
+| `BROWSER_USE_LIST_RUNS` | List browser-agent runs, optionally restricted to one conversation session, one page at a time. | None |
+| `BROWSER_USE_LIST_RUN_EVENTS` | Read one page of a run's execution events incrementally, with optional event output payloads. | `run_id` |
+| `BROWSER_USE_START_RUN` | Start an asynchronous hosted browser-agent task that may make irreversible changes on external sites, with an optional max_cost_usd run cost cap. | `task` |
+
+**Profiles**
+
+| Tool | What it does | Required arguments |
+|---|---|---|
+| `BROWSER_USE_CREATE_PROFILE` | Create a persistent browser profile for reusable cookies and browser state. | None |
+| `BROWSER_USE_DELETE_PROFILE` | Permanently delete a persistent browser profile and its configuration. | `profile_id` |
+| `BROWSER_USE_LIST_PROFILES` | List or search persistent browser profiles one page at a time. | None |
+
+## Try it with your own task
+
+Replace the task in the script with your own. For example:
+
+```text
+Open https://news.ycombinator.com and return the titles of the top three stories.
+```
+
+## Next steps
+
+- Compare the other browser toolkits in [Run browser agents with Instant](/examples/browser-agents-instant#choose-a-toolkit).
+- To move from Browser Use to an alternative, follow [Browser Use to Hyperbrowser](https://docs.composio.dev/docs/migration-guide/browser-use-to-hyperbrowser) or [Browser Use to Browserbase](https://docs.composio.dev/docs/migration-guide/browser-use-to-browserbase).
+- Read how to [clean up](/examples/browser-agents-instant#clean-up).
