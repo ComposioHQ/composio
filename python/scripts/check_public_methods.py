@@ -55,11 +55,20 @@ def _binds_callable(value: ast.expr) -> str | None:
 
 
 def _mentions_callable(annotation: ast.expr) -> bool:
-    return any(
-        (isinstance(node, ast.Name) and node.id == "Callable")
-        or (isinstance(node, ast.Attribute) and node.attr == "Callable")
-        for node in ast.walk(annotation)
-    )
+    for node in ast.walk(annotation):
+        if (isinstance(node, ast.Name) and node.id == "Callable") or (
+            isinstance(node, ast.Attribute) and node.attr == "Callable"
+        ):
+            return True
+        # A quoted annotation such as "t.Callable[[str], Foo]".
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            try:
+                quoted = ast.parse(node.value, mode="eval").body
+            except SyntaxError:
+                continue
+            if _mentions_callable(quoted):
+                return True
+    return False
 
 
 def check_source(source: str, filename: str) -> list[str]:
@@ -90,12 +99,22 @@ def check_source(source: str, filename: str) -> list[str]:
             if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             for node in ast.walk(stmt):
-                if not isinstance(node, ast.Assign) or ignored(node):
+                if not isinstance(node, (ast.Assign, ast.AnnAssign)) or ignored(node):
                     continue
-                reason = _binds_callable(node.value)
+                if isinstance(node, ast.Assign):
+                    targets, value = node.targets, node.value
+                else:
+                    targets, value = [node.target], node.value
+                reason = None if value is None else _binds_callable(value)
+                if (
+                    reason is None
+                    and isinstance(node, ast.AnnAssign)
+                    and _mentions_callable(node.annotation)
+                ):
+                    reason = "a Callable-annotated attribute"
                 if reason is None:
                     continue
-                for target in node.targets:
+                for target in targets:
                     chain = _attribute_chain(target)
                     if len(chain) == 2 and chain[0] == "self" and _is_public(chain[1]):
                         errors.append(

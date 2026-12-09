@@ -24,6 +24,11 @@ class Resource:
         self.get = self._client.things.retrieve
         self.disable = functools.partial(self._client.things.update, enabled=False)
         self.label = lambda thing: thing.name
+        self.find: t.Callable = self._client.things.search
+        self.count: "t.Callable[[], int]"
+
+class Quoted:
+    get: "t.Callable[[str], dict]"
 '''
 
 ALLOWED = """
@@ -36,6 +41,8 @@ class Resource:
     def __init__(self, client):
         self._client = client
         self.base_url = self._client.base_url
+        self.timeout: float = 30.0
+        self.name: "str" = "things"
         self._retrieve = self._client.things.retrieve
 
     def get(self, nanoid: str):
@@ -55,6 +62,9 @@ def test_flags_public_methods_that_are_not_defs():
         "Resource.get",
         "Resource.disable",
         "Resource.label",
+        "Resource.find",
+        "Resource.count",
+        "Quoted.get",
     ]
 
 
