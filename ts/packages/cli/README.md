@@ -192,22 +192,11 @@ Both repositories must be publicly accessible with a `composio@composio` entry b
 
 ### CLI-owned agent hooks
 
-The CLI runs the SessionStart and UserPromptSubmit hooks the `composio@composio` plugins used to run as shell scripts, as unlisted commands:
+Run `composio setup hooks --yes` to register SessionStart and UserPromptSubmit for detected hosts. Use `--target claude`, `--target codex`, or `--target all` to choose explicitly. Use `--uninstall` to remove the CLI hooks. Setup preserves other settings and hooks.
 
-```text
-composio internal hook session-start --host <claude|codex>
-composio internal hook user-prompt-submit --host <claude|codex>
-```
+SessionStart prints local login and upgrade context and refreshes the toolkit cache when signed in. UserPromptSubmit checks prompts against the cached toolkit names without network or credential access. Telemetry opt-out also stops the CLI hook from recording compactions and exporting session IDs.
 
-- **SessionStart** refreshes the toolkit cache within a 3-second budget and prints the session context, including local login status and any upgrade found in `~/.composio/update-check.json`. When telemetry is enabled, it also records the chat in the [agent compaction state](#agent-compaction-state) and exports the session identifiers to `CLAUDE_ENV_FILE` under Claude Code.
-- **UserPromptSubmit** prints a one-line nudge when the prompt names one of the top 50 toolkits cached in `<COMPOSIO_CACHE_DIR or ~/.composio>/agent-hook-toolkits.cache` (one normalized slug or name per line, refreshed at most once a day by SessionStart while logged in). It reads local files only and makes no network call.
-- Both read the host's JSON payload on stdin and print at most one `{"hookSpecificOutput":{…}}` line. They tolerate empty or malformed payloads and processing errors. They skip the CLI invocation hooks and lifecycle telemetry.
-
-`composio setup hooks` writes them to `settings.json` in the Claude Code config directory (`CLAUDE_CONFIG_DIR`, by default `~/.claude`) and to `hooks.json` in the Codex home (`CODEX_HOME`, by default `~/.codex`). Setup recognizes Composio's complete command for the event and host and preserves unrelated settings and hooks. Re-running setup is idempotent, and `--uninstall` removes Composio's hooks.
-
-**Codex hook trust.** After registration, open `/hooks` in Codex and trust both Composio CLI hook definitions. Codex skips user hooks until you trust them.
-
-**Coexistence with the plugins.** The CLI hooks stay silent while the user-level `composio@composio` plugin is enabled for the host. After registering the CLI hooks, use `claude plugin uninstall composio@composio --scope user` in Claude Code to hand over. In Codex, trust the CLI hooks first, then run `codex plugin remove composio@composio`. Plain `composio setup` continues to install the plugins.
+In Codex, open `/hooks` and trust both definitions. While the user-level `composio@composio` plugin is enabled, the CLI hooks stay silent. To switch, run `claude plugin uninstall composio@composio --scope user` in Claude Code, or trust both CLI hooks and then run `codex plugin remove composio@composio` in Codex.
 
 ### Agent compaction state
 

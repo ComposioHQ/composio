@@ -115,23 +115,16 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
       });
 
     const runHooks = yield* invocationHooks;
-    const started = yield* Ref.make(
-      Option.none<{ context: Option.Option<CliCommandTelemetryContext> }>()
-    );
+    // None is unstarted. Some(None) means a quiet command already began.
+    const started = yield* Ref.make(Option.none<Option.Option<CliCommandTelemetryContext>>());
     const entered = yield* Ref.make(ROOT_IDENTITY);
     const start = (identity: CommandIdentity, input: Option.Option<unknown>) =>
-      Effect.gen(function* () {
-        const context = identity.meta.lifecycleTelemetry
-          ? Option.some(yield* contextFor(identity, input))
-          : Option.none<CliCommandTelemetryContext>();
-        const record = { context };
-        yield* Ref.set(started, Option.some(record));
-        yield* Option.match(context, { onNone: () => Effect.void, onSome: telemetry.invoked });
-        return record;
-      });
-    const report = (track: (context: CliCommandTelemetryContext) => Effect.Effect<void>) =>
-      Effect.flatMap(outcomeContext, ({ context }) =>
-        Option.match(context, { onNone: () => Effect.void, onSome: track })
+      (identity.meta.lifecycleTelemetry
+        ? Effect.asSome(contextFor(identity, input))
+        : Effect.succeedNone
+      ).pipe(
+        Effect.tap(context => Ref.set(started, Option.some(context))),
+        Effect.tap(Option.match({ onNone: () => Effect.void, onSome: telemetry.invoked }))
       );
     const invocation: CommandInvocationShape = {
       // Only the first command to begin counts: the bare group whose help ended in `ShowHelp`.
@@ -150,11 +143,9 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
           })
         ),
       enter: identity => Ref.set(entered, identity),
-      runId: Effect.map(
-        Ref.get(started),
-        Option.flatMap(({ context }) =>
-          Option.flatMap(context, value => Option.fromNullishOr(value.runId))
-        )
+      runId: Ref.get(started).pipe(
+        Effect.map(Option.flatten),
+        Effect.map(Option.flatMap(value => Option.fromNullishOr(value.runId)))
       ),
     };
     // The command the outcome is reported for: the one that began, else the deepest registration
@@ -165,6 +156,8 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
         onNone: () => Effect.flatMap(Ref.get(entered), identity => start(identity, Option.none())),
       })
     );
+    const report = (track: (context: CliCommandTelemetryContext) => Effect.Effect<void>) =>
+      Effect.flatMap(outcomeContext, Option.match({ onNone: () => Effect.void, onSome: track }));
 
     return yield* runWithArgs(argv).pipe(
       Effect.provideService(CommandInvocation, invocation),

@@ -481,22 +481,17 @@ export const recordLatestStableRelease = (releaseTag: string) =>
     })
   );
 
-/**
- * Reads the cached upgrade nudge for stable builds without waiting on the network.
- */
+/** Reads the upgrade nudge from the local cache. */
 export const readCachedStableUpgrade = (current: string) =>
   Effect.gen(function* () {
     const currentVersion = semver.valid(current);
-    if (currentVersion === null || semver.prerelease(currentVersion) !== null) {
-      return Option.none<string>();
-    }
+    if (currentVersion === null || semver.prerelease(currentVersion)) return Option.none<string>();
 
-    const state = yield* readUpdateCheckState(yield* defaultStateFile);
-    const latestVersion = semver.valid(state.latestVersion);
-    if (latestVersion === null || semver.prerelease(latestVersion) !== null) {
-      return Option.none<string>();
-    }
-    return semver.gt(latestVersion, currentVersion) ? Option.some(latestVersion) : Option.none();
+    const { latestVersion } = yield* readUpdateCheckState(yield* defaultStateFile);
+    return Option.filter(
+      Option.fromNullishOr(semver.valid(latestVersion)),
+      latest => semver.prerelease(latest) === null && semver.gt(latest, currentVersion)
+    );
   }).pipe(Effect.orElseSucceed(() => Option.none<string>()));
 
 /**

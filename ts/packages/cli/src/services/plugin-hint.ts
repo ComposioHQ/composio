@@ -12,7 +12,7 @@ import {
   decodeClaudeInstalledPlugins,
   decodeCodexPluginEntry,
   readPluginConfigIfPresent,
-} from './agent-plugin-config';
+} from './agent-hook-legacy-plugin';
 import {
   CommandLifecycleTelemetry,
   type CommandLifecycleTelemetryShape,

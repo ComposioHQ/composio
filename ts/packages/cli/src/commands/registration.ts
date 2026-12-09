@@ -118,14 +118,15 @@ export const withRegisteredSubcommands =
   ) =>
   <const Name extends string, Input, ContextInput, E, R>(
     self: Command.Command<Name, Input, ContextInput, E, R>
-  ) => {
-    const begun = Command.provideEffectDiscard(self, (input: Input) =>
-      beginSelected(options.ownAction === true ? Option.some(input) : Option.none())
-    );
-    return Command.withSubcommands(
-      options.ownAction === true ? Command.provide(begun, selectedCommandLayer) : begun,
+  ) =>
+    Command.withSubcommands(
+      self.pipe(
+        Command.provideEffectDiscard((input: Input) =>
+          beginSelected(options.ownAction === true ? Option.some(input) : Option.none())
+        ),
+        Command.provide(selectedCommandLayer)
+      ),
       subcommands.map(child =>
         registerSubcommand<Subcommands[number]>(child)
       ) satisfies ReadonlyArray<Registered<Subcommands[number]>>
     );
-  };

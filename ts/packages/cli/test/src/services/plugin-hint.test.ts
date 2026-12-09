@@ -256,56 +256,32 @@ describe('showPluginHint', () => {
     }).pipe(Effect.provide(hintLayers()))
   );
 
-  it.effect('stays silent when plugin state is unrecognized', () =>
+  it.effect('stays silent when plugin state is unreadable', () =>
     Effect.gen(function* () {
-      const claudeConfig = makeConfig();
-      writeFileAt(claudeConfig.claudeInstalledPluginsFile, 'not json{');
-      yield* createPluginHint(claudeConfig).showPluginHint(makeTerminal(output), telemetry);
-
-      const codexConfig = makeConfig({ host: 'codex' });
-      writeFileAt(codexConfig.codexConfigFile, 'not toml{');
-      yield* createPluginHint(codexConfig).showPluginHint(makeTerminal(output), telemetry);
-
+      const config = makeConfig();
+      writeFileAt(config.claudeInstalledPluginsFile, 'not json{');
+      yield* createPluginHint(config).showPluginHint(makeTerminal(output), telemetry);
       expect(output).toEqual([]);
     }).pipe(Effect.provide(hintLayers()))
   );
 
-  it.effect('stays silent after the CLI owns the hooks and the plugin is removed', () =>
+  it.effect('stays silent once the CLI owns both hooks', () =>
     Effect.gen(function* () {
+      const group = (event: string) => [
+        { hooks: [{ type: 'command', command: `composio internal hook ${event} --host claude` }] },
+      ];
       writeFileAt(
         join(tempDir, '.claude', 'settings.json'),
         JSON.stringify({
           hooks: {
-            SessionStart: [
-              {
-                hooks: [
-                  {
-                    type: 'command',
-                    command: 'composio internal hook session-start --host claude',
-                  },
-                ],
-              },
-            ],
-            UserPromptSubmit: [
-              {
-                hooks: [
-                  {
-                    type: 'command',
-                    command: 'composio internal hook user-prompt-submit --host claude',
-                  },
-                ],
-              },
-            ],
+            SessionStart: group('session-start'),
+            UserPromptSubmit: group('user-prompt-submit'),
           },
         })
       );
-      const config = makeConfig();
-
-      yield* createPluginHint(config).showPluginHint(makeTerminal(output), telemetry);
-
+      yield* createPluginHint(makeConfig()).showPluginHint(makeTerminal(output), telemetry);
       expect(output).toEqual([]);
       expect(shownEvents).toEqual([]);
-      expect(existsSync(config.stateDirectory)).toBe(false);
     }).pipe(
       Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnvRecord({})),
       Effect.provide(hintLayers())

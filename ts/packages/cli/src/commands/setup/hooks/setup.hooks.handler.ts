@@ -1,35 +1,17 @@
-import { Effect } from 'effect';
-import { AGENT_HOST_LABELS, AGENT_HOSTS, type AgentHost } from 'src/services/agent-host';
-import { hasHostConfigDirectory } from 'src/services/agent-host-env';
+import { Effect, Match } from 'effect';
+import { AGENT_HOST_LABELS, AGENT_HOSTS } from 'src/services/agent-host';
 import { isLegacyPluginActive } from 'src/services/agent-hook-legacy-plugin';
 import { updateHookRegistration } from 'src/services/agent-hook-registration';
+import { hasHostConfigDirectory } from 'src/services/agent-host-env';
 import type { SetupTarget } from 'src/services/setup';
-import { SetupCommandError } from 'src/services/setup-command-error';
+import { SetupCommandError, type SetupFailureReasonCode } from 'src/services/setup-command-error';
 import { TerminalUI } from 'src/services/terminal-ui';
 
-const formatHosts = (hosts: ReadonlyArray<AgentHost>): string =>
-  hosts.map(host => AGENT_HOST_LABELS[host]).join(' and ');
-
-const LEGACY_PLUGIN_REMOVAL: Readonly<Record<AgentHost, string>> = {
-  claude: 'claude plugin uninstall composio@composio --scope user',
-  codex: 'codex plugin remove composio@composio',
-};
-
-const resolveHosts = (target: SetupTarget) => {
-  if (target === 'auto') return Effect.filter(AGENT_HOSTS, hasHostConfigDirectory);
-  return Effect.succeed(target === 'all' ? AGENT_HOSTS : [target]);
-};
-
-const failSetup = (
-  message: string,
-  operation: 'setup' | 'uninstall',
-  reasonCode: 'no_host_detected' | 'non_interactive_requires_yes'
-) =>
-  Effect.gen(function* () {
-    const ui = yield* TerminalUI;
-    yield* ui.error(message);
-    return yield* new SetupCommandError({ message, operation, reasonCode });
-  });
+const resolveHosts = Match.type<SetupTarget>().pipe(
+  Match.when('auto', () => Effect.filter(AGENT_HOSTS, hasHostConfigDirectory)),
+  Match.when('all', () => Effect.succeed(AGENT_HOSTS)),
+  Match.orElse(host => Effect.succeed([host]))
+);
 
 export const runSetupHooks = ({
   target,
@@ -42,77 +24,68 @@ export const runSetupHooks = ({
 }) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
-    const terminal = yield* ui.capabilities;
-    const operation = uninstall ? 'uninstall' : 'setup';
     const hosts = yield* resolveHosts(target);
+    const operation = uninstall ? 'uninstall' : 'setup';
+    const fail = (reasonCode: SetupFailureReasonCode, message: string) =>
+      ui
+        .error(message)
+        .pipe(Effect.andThen(new SetupCommandError({ operation, reasonCode, message })));
+
     if (hosts.length === 0) {
-      return yield* failSetup(
-        'No supported agent host was detected. Install Claude Code or Codex, or pass `--target claude` or `--target codex`.',
-        operation,
-        'no_host_detected'
+      return yield* fail(
+        'no_host_detected',
+        'No supported agent host was detected. Install Claude Code or Codex, or pass `--target claude` or `--target codex`.'
       );
     }
-
-    if (!yes) {
-      if (!terminal.canPrompt) {
-        return yield* failSetup(
-          `Non-interactive ${uninstall ? 'removal' : 'setup'} of Composio hooks requires \`--yes\` to approve local changes.`,
-          operation,
-          'non_interactive_requires_yes'
-        );
-      }
-      const confirmed = yield* ui.confirm(
-        uninstall
-          ? `Remove the Composio hooks from ${formatHosts(hosts)}?`
-          : `Register the Composio hooks for ${formatHosts(hosts)}?`,
-        { defaultValue: !uninstall }
+    if (!yes && !(yield* ui.capabilities).canPrompt) {
+      return yield* fail(
+        'non_interactive_requires_yes',
+        `Non-interactive ${uninstall ? 'removal' : 'setup'} of Composio hooks requires \`--yes\` to approve local changes.`
       );
-      if (!confirmed) {
-        yield* ui.log.info('No changes made.');
-        return;
-      }
     }
+    const labels = hosts.map(host => AGENT_HOST_LABELS[host]).join(' and ');
+    const action = uninstall ? 'Remove the Composio hooks from' : 'Register the Composio hooks for';
+    const confirmed =
+      yes || (yield* ui.confirm(`${action} ${labels}?`, { defaultValue: !uninstall }));
+    if (!confirmed) return yield* ui.log.info('No changes made.');
 
+    const mode = uninstall ? 'uninstall' : 'install';
     const results = yield* Effect.forEach(hosts, host =>
       Effect.gen(function* () {
-        const result = yield* updateHookRegistration(host, uninstall ? 'uninstall' : 'install');
-        const legacyPluginActive = yield* isLegacyPluginActive(host);
+        const { file, changed, registered } = yield* updateHookRegistration(host, mode);
         const label = AGENT_HOST_LABELS[host];
-        if (uninstall) {
-          yield* result.changed
-            ? ui.log.success(`Removed the Composio hooks for ${label} from ${result.file}.`)
-            : ui.log.info(`No Composio hooks registered for ${label}.`);
-        } else {
-          yield* result.changed
-            ? ui.log.success(`Registered the Composio hooks for ${label} in ${result.file}.`)
-            : ui.log.info(`The Composio hooks for ${label} are already registered.`);
-          if (host === 'codex' && legacyPluginActive) {
-            yield* ui.error(
-              'In Codex, open `/hooks` and trust the two Composio CLI hooks. Then run `codex plugin remove composio@composio` to switch from the plugin hooks to the CLI hooks.'
-            );
-          } else if (host === 'codex') {
-            yield* ui.error(
-              'In Codex, open `/hooks` and trust the two Composio CLI hooks before using them.'
-            );
-          } else if (legacyPluginActive) {
-            yield* ui.log.warn(
-              `The Composio plugin is still enabled for ${label}, so its own hooks keep running and the CLI hooks stay silent. Run \`${LEGACY_PLUGIN_REMOVAL[host]}\` to hand over to the CLI hooks.`
-            );
-          }
-        }
-        return { ...result, legacyPluginActive };
+        const legacy = yield* isLegacyPluginActive(host);
+        const message = Match.value({ uninstall, changed }).pipe(
+          Match.when(
+            { uninstall: true, changed: true },
+            () => `Removed the Composio hooks for ${label} from ${file}.`
+          ),
+          Match.when({ uninstall: true }, () => `No Composio hooks registered for ${label}.`),
+          Match.when(
+            { changed: true },
+            () => `Registered the Composio hooks for ${label} in ${file}.`
+          ),
+          Match.orElse(() => `The Composio hooks for ${label} are already registered.`)
+        );
+        yield* changed ? ui.log.success(message) : ui.log.info(message);
+        yield* Match.value({ uninstall, host, legacy }).pipe(
+          Match.when({ uninstall: false, host: 'codex' }, () =>
+            ui.error(
+              'In Codex, open `/hooks` and trust the two Composio CLI hooks' +
+                (legacy
+                  ? '. Then run `codex plugin remove composio@composio` to switch from the plugin hooks to the CLI hooks.'
+                  : ' before using them.')
+            )
+          ),
+          Match.when({ uninstall: false, legacy: true }, () =>
+            ui.log.warn(
+              'The Composio plugin is still enabled for Claude Code, so its own hooks keep running and the CLI hooks stay silent. Run `claude plugin uninstall composio@composio --scope user` to hand over to the CLI hooks.'
+            )
+          ),
+          Match.orElse(() => Effect.void)
+        );
+        return { target: host, file, changed, registered, legacy_plugin_active: legacy };
       })
     );
-
-    yield* ui.output(
-      JSON.stringify(
-        results.map(result => ({
-          target: result.host,
-          file: result.file,
-          changed: result.changed,
-          registered: result.registered,
-          legacy_plugin_active: result.legacyPluginActive,
-        }))
-      )
-    );
+    yield* ui.output(JSON.stringify(results));
   });

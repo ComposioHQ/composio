@@ -1,220 +1,71 @@
-import * as FileSystem from 'effect/FileSystem';
-import * as Path from 'effect/Path';
-import { Data, Effect, Equal, Option, Schema } from 'effect';
+import { Data, Effect, Equal, FileSystem, Option, Path, Schema } from 'effect';
 import { ExpectedFailure } from 'src/effects/expected-failure';
-import { JsonRecordSchema } from 'src/effects/json';
+import { JSONParse, JsonRecordSchema } from 'src/effects/json';
 import { atomicWriteFileString } from 'src/utils/atomic-write';
 import type { AgentHost } from './agent-host';
 import { hostConfigDirectory } from './agent-host-env';
-import type { AgentHookEvent } from './agent-hooks';
 import { NodeProcess } from './node-process';
 
-const HOOK_SUBCOMMANDS: Readonly<Record<AgentHookEvent, string>> = {
-  SessionStart: 'session-start',
-  UserPromptSubmit: 'user-prompt-submit',
-};
+const EVENTS = [
+  { key: 'SessionStart', command: 'session-start', timeout: 8 },
+  { key: 'UserPromptSubmit', command: 'user-prompt-submit', timeout: 5 },
+] as const;
+const decodeRecord = Schema.decodeUnknownOption(JsonRecordSchema);
+const decodeList = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown));
+const decodeGroup = Schema.decodeUnknownOption(
+  Schema.StructWithRest(Schema.Struct({ hooks: Schema.Array(Schema.Unknown) }), [JsonRecordSchema])
+);
+const decodeCommand = Schema.decodeUnknownOption(
+  Schema.Struct({ type: Schema.Literal('command'), command: Schema.String })
+);
 
-const AGENT_HOOK_EVENTS: ReadonlyArray<AgentHookEvent> = ['SessionStart', 'UserPromptSubmit'];
-
-const SESSION_START_MATCHERS: Readonly<Record<AgentHost, string>> = {
-  claude: 'startup|resume|clear|compact|fork',
-  codex: 'startup|resume|clear|compact',
-};
-
-const HOOK_TIMEOUTS: Readonly<Record<AgentHookEvent, number>> = {
-  SessionStart: 8,
-  UserPromptSubmit: 5,
-};
-
-const HOOK_CONFIG_FILES: Readonly<Record<AgentHost, string>> = {
-  claude: 'settings.json',
-  codex: 'hooks.json',
-};
-
-export class AgentHookConfigError extends Data.TaggedError('services/AgentHookConfigError')<{
-  readonly message: string;
+class AgentHookConfigError extends Data.TaggedError('services/AgentHookConfigError')<{
   readonly file: string;
+  readonly message: string;
   readonly cause?: unknown;
 }> {
   get [ExpectedFailure]() {
     return true;
   }
 }
-
-type JsonObject = typeof JsonRecordSchema.Type;
-
-const decodeConfigJson = Schema.decodeUnknownEffect(Schema.fromJsonString(JsonRecordSchema));
-const decodeRecord = Schema.decodeUnknownOption(JsonRecordSchema);
-const decodeHookList = Schema.decodeUnknownOption(Schema.Array(Schema.Unknown));
-const decodeCommandHook = Schema.decodeUnknownOption(
-  Schema.Struct({ type: Schema.Literal('command'), command: Schema.String })
-);
-
-const isComposioExecutable = (path: Path.Path, file: string): boolean =>
-  path.isAbsolute(file) &&
-  path
-    .basename(file)
-    .toLowerCase()
-    .replace(/\.exe$/u, '') === 'composio' &&
-  !/["$`%\r\n]/u.test(file);
-
-/** A desktop launcher may start the host without the CLI on PATH. */
-const resolveHookExecutable = Effect.gen(function* () {
-  const path = yield* Path.Path;
-  const { execPath } = yield* NodeProcess;
-  return isComposioExecutable(path, execPath) ? `"${execPath}"` : 'composio';
-});
-
-const hookCommand = (executable: string, event: AgentHookEvent, host: AgentHost): string =>
-  `${executable} internal hook ${HOOK_SUBCOMMANDS[event]} --host ${host}`;
-
-// Host settings have no ownership marker. Recognize only the CLI invocation shape.
-const ownsHook = (path: Path.Path, event: AgentHookEvent, host: AgentHost) => (entry: unknown) => {
-  const hook = decodeCommandHook(entry);
-  const args = hookCommand('', event, host);
-  if (Option.isNone(hook) || !hook.value.command.endsWith(args)) return false;
-
-  const executable = hook.value.command.slice(0, -args.length);
-  if (executable === 'composio') return true;
-  if (executable.startsWith('"') && executable.endsWith('"')) {
-    return isComposioExecutable(path, executable.slice(1, -1));
-  }
-  // An older unquoted absolute path can be recognized as one literal executable token.
-  const literalPath = path.sep === '\\' ? /^[\w./:\\-]+$/u : /^[\w./-]+$/u;
-  return literalPath.test(executable) && isComposioExecutable(path, executable);
-};
-
-const managedHookGroup = (
-  executable: string,
-  event: AgentHookEvent,
-  host: AgentHost
-): JsonObject => ({
-  ...(event === 'SessionStart' ? { matcher: SESSION_START_MATCHERS[host] } : {}),
-  hooks: [
-    {
-      type: 'command',
-      command: hookCommand(executable, event, host),
-      timeout: HOOK_TIMEOUTS[event],
-    },
-  ],
-});
-
-const readHooks = (settings: JsonObject) =>
-  settings.hooks === undefined
-    ? Effect.succeed<JsonObject>({})
-    : Effect.fromOption(decodeRecord(settings.hooks), () => 'its `hooks` setting is not an object');
-
-const readEventGroups = (hooks: JsonObject, event: AgentHookEvent) =>
-  hooks[event] === undefined
-    ? Effect.succeed<ReadonlyArray<unknown>>([])
-    : Effect.fromOption(
-        decodeHookList(hooks[event]),
-        () => `its \`hooks.${event}\` setting is not a list`
-      );
-
-const decodeHookGroup = (group: unknown) =>
-  Option.flatMap(decodeRecord(group), record =>
-    Option.map(decodeHookList(record.hooks), hooks => ({ record, hooks }))
-  );
-
-type HookRegistrationMode = 'install' | 'uninstall';
-
-const reconcileGroups = (
-  groups: ReadonlyArray<unknown>,
-  desired: JsonObject,
-  owns: (entry: unknown) => boolean,
-  mode: HookRegistrationMode
-): ReadonlyArray<unknown> => {
-  let managedCount = 0;
-  let hasDesired = false;
-  const retained = groups.flatMap(group => {
-    const parsed = decodeHookGroup(group);
-    if (Option.isNone(parsed)) return [group];
-    const { record, hooks } = parsed.value;
-    const remaining = hooks.filter(hook => !owns(hook));
-    if (remaining.length === hooks.length) return [group];
-    managedCount++;
-    hasDesired ||= Equal.equals(record, desired);
-    return remaining.length === 0 ? [] : [{ ...record, hooks: remaining }];
-  });
-  if (mode === 'uninstall') return managedCount === 0 ? groups : retained;
-  return managedCount === 1 && hasDesired ? groups : [...retained, desired];
-};
-
-const applyHookRegistration = (params: {
-  readonly path: Path.Path;
-  readonly settings: JsonObject;
-  readonly host: AgentHost;
-  readonly executable: string;
-  readonly mode: HookRegistrationMode;
-}): Effect.Effect<JsonObject, string> =>
-  Effect.gen(function* () {
-    const hooks = { ...(yield* readHooks(params.settings)) };
-    let changed = false;
-    for (const event of AGENT_HOOK_EVENTS) {
-      const existing = yield* readEventGroups(hooks, event);
-      const desired = managedHookGroup(params.executable, event, params.host);
-      const next = reconcileGroups(
-        existing,
-        desired,
-        ownsHook(params.path, event, params.host),
-        params.mode
-      );
-      if (next === existing) continue;
-      changed = true;
-      if (next.length === 0) delete hooks[event];
-      else hooks[event] = next;
-    }
-    if (!changed) return params.settings;
-    if (Object.keys(hooks).length === 0) {
-      return Object.fromEntries(Object.entries(params.settings).filter(([key]) => key !== 'hooks'));
-    }
-    return { ...params.settings, hooks };
-  });
-
-interface HookRegistrationResult {
-  readonly host: AgentHost;
-  readonly file: string;
-  readonly changed: boolean;
-  readonly registered: boolean;
-}
-
-const hookConfigFile = (host: AgentHost) =>
-  Effect.gen(function* () {
-    const path = yield* Path.Path;
-    return path.join(yield* hostConfigDirectory(host), HOOK_CONFIG_FILES[host]);
-  });
-
 const configError = (file: string, message: string, cause?: unknown) =>
   new AgentHookConfigError({
     file,
     message: `Composio did not change ${file}: ${message}. Fix the file, then rerun the command.`,
-    ...(cause === undefined ? {} : { cause }),
+    cause,
   });
 
-const readConfigSource = (file: string) =>
+const isExecutable = (path: Path.Path, file: string) =>
+  path.isAbsolute(file) &&
+  /^composio(?:\.exe)?$/iu.test(path.basename(file)) &&
+  !/["$`%\r\n]/u.test(file);
+
+const ownsHook = (path: Path.Path, args: string) => (value: unknown) =>
+  Option.exists(decodeCommand(value), ({ command }) => {
+    if (!command.endsWith(args)) return false;
+    const executable = command.slice(0, -args.length);
+    if (executable === 'composio') return true;
+    if (/^"[^"]+"$/u.test(executable)) return isExecutable(path, executable.slice(1, -1));
+    const literalPath = path.sep === '\\' ? /^[\w./:\\-]+$/u : /^[\w./-]+$/u;
+    return literalPath.test(executable) && isExecutable(path, executable);
+  });
+
+const sourceAt = (file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const info = yield* fs.lstat(file).pipe(
-      Effect.map(Option.some),
-      Effect.catchReason('PlatformError', 'NotFound', () => Effect.succeed(Option.none()))
-    );
-    if (Option.isNone(info)) return { target: file, raw: undefined };
+    // lstat distinguishes a dangling link from an absent config.
+    const info = yield* fs
+      .lstat(file)
+      .pipe(Effect.catchReason('PlatformError', 'NotFound', () => Effect.succeed(undefined)));
+    if (info === undefined) return { target: file, raw: undefined };
 
-    // lstat sees dangling links, so a failed realPath protects them from replacement.
+    const message =
+      info.type === 'SymbolicLink'
+        ? 'its symbolic link target could not be resolved'
+        : 'it could not be read';
     const target = yield* fs
       .realPath(file)
-      .pipe(
-        Effect.mapError(cause =>
-          configError(
-            file,
-            info.value.type === 'SymbolicLink'
-              ? 'its symbolic link target could not be resolved'
-              : 'it could not be read',
-            cause
-          )
-        )
-      );
+      .pipe(Effect.mapError(cause => configError(file, message, cause)));
     return { target, raw: yield* fs.readFileString(target) };
   }).pipe(
     Effect.catchTag('PlatformError', cause =>
@@ -222,64 +73,96 @@ const readConfigSource = (file: string) =>
     )
   );
 
-const decodeSettings = (file: string, raw: string | undefined) =>
-  raw === undefined || raw.trim() === ''
-    ? Effect.succeed<JsonObject>({})
-    : decodeConfigJson(raw).pipe(
-        Effect.mapError(cause => configError(file, 'it is not a JSON object', cause))
-      );
-
-export const updateHookRegistration = (host: AgentHost, mode: HookRegistrationMode) =>
+const loadConfig = (host: AgentHost) =>
   Effect.gen(function* () {
-    const file = yield* hookConfigFile(host);
-    const source = yield* readConfigSource(file);
-    const settings = yield* decodeSettings(file, source.raw);
     const path = yield* Path.Path;
-    const executable = yield* resolveHookExecutable;
-    const next = yield* applyHookRegistration({ path, settings, host, executable, mode }).pipe(
-      Effect.mapError(message => configError(file, message))
+    const name = host === 'claude' ? 'settings.json' : 'hooks.json';
+    const file = path.join(yield* hostConfigDirectory(host), name);
+    const source = yield* sourceAt(file);
+    const settings = yield* JSONParse(source.raw?.trim() ? source.raw : '{}').pipe(
+      Effect.mapError(cause => configError(file, 'it is not a JSON object', cause))
     );
-    const changed = settings !== next;
-    if (changed) {
-      const fs = yield* FileSystem.FileSystem;
-      const current = yield* readConfigSource(file);
-      if (source.raw !== current.raw || source.target !== current.target) {
-        return yield* configError(file, 'it changed during setup');
-      }
-      yield* fs.makeDirectory(path.dirname(source.target), { recursive: true }).pipe(
-        Effect.andThen(
-          atomicWriteFileString({
-            fs,
-            target: source.target,
-            contents: `${JSON.stringify(next, null, 2)}\n`,
-            preserveMode: true,
-          })
-        ),
-        Effect.mapError(cause => configError(file, 'it could not be written', cause))
-      );
-    }
-    return { host, file, changed, registered: mode === 'install' } satisfies HookRegistrationResult;
+    const hooks = yield* Effect.fromOption(
+      decodeRecord(settings.hooks === undefined ? {} : settings.hooks),
+      () => configError(file, 'its `hooks` setting is not an object')
+    );
+    const events = yield* Effect.forEach(EVENTS, event =>
+      Effect.fromOption(decodeList(hooks[event.key] === undefined ? [] : hooks[event.key]), () =>
+        configError(file, `its \`hooks.${event.key}\` setting is not a list`)
+      ).pipe(
+        Effect.map(groups => ({
+          ...event,
+          groups,
+          args: ` internal hook ${event.command} --host ${host}`,
+        }))
+      )
+    );
+    return { path, file, source, settings, hooks, events };
   });
 
-/** Whether `host` has CLI commands registered for both supported events. */
-export const hasRegisteredAgentHooks = (host: AgentHost) =>
+export const updateHookRegistration = (host: AgentHost, mode: 'install' | 'uninstall') =>
   Effect.gen(function* () {
-    const file = yield* hookConfigFile(host);
-    const path = yield* Path.Path;
-    const { raw } = yield* readConfigSource(file);
-    const settings = yield* decodeSettings(file, raw);
-    const hooks = yield* readHooks(settings);
+    const { path, file, source, settings, hooks: before, events } = yield* loadConfig(host);
+    const { execPath } = yield* NodeProcess;
+    const executable = isExecutable(path, execPath) ? `"${execPath}"` : 'composio';
+    const registered = mode === 'install';
+    const hooks = { ...before };
+    const matcher =
+      host === 'claude' ? 'startup|resume|clear|compact|fork' : 'startup|resume|clear|compact';
 
-    for (const event of AGENT_HOOK_EVENTS) {
-      const owns = ownsHook(path, event, host);
-      const groups = yield* readEventGroups(hooks, event);
-      if (
-        !groups.some(group =>
-          Option.exists(decodeHookGroup(group), parsed => parsed.hooks.some(owns))
-        )
-      ) {
-        return false;
-      }
+    for (const { key, groups, args, timeout } of events) {
+      const owns = ownsHook(path, args);
+      const desired = {
+        ...(key === 'SessionStart' ? { matcher } : {}),
+        hooks: [{ type: 'command', command: executable + args, timeout }],
+      };
+      const managed = groups.filter(group =>
+        Option.exists(decodeGroup(group), group => group.hooks.some(owns))
+      );
+      if (managed.length === 0 && !registered) continue;
+      if (registered && managed.length === 1 && Equal.equals(managed[0], desired)) continue;
+      const next = groups.flatMap(group => {
+        const decoded = Option.getOrUndefined(decodeGroup(group));
+        if (decoded === undefined) return [group];
+        const remaining = decoded.hooks.filter(hook => !owns(hook));
+        if (remaining.length === decoded.hooks.length) return [group];
+        return remaining.length ? [{ ...decoded, hooks: remaining }] : [];
+      });
+      if (registered) next.push(desired);
+      if (next.length) hooks[key] = next;
+      else delete hooks[key];
     }
-    return true;
-  }).pipe(Effect.orElseSucceed(() => false));
+
+    const changed = !Equal.equals(hooks, before);
+    if (!changed) return { host, file, changed, registered };
+    if (!Equal.equals(yield* sourceAt(file), source))
+      return yield* configError(file, 'it changed during setup');
+    const fs = yield* FileSystem.FileSystem;
+    const { hooks: _previousHooks, ...otherSettings } = settings;
+    const next = Object.keys(hooks).length ? { ...settings, hooks } : otherSettings;
+    yield* fs.makeDirectory(path.dirname(source.target), { recursive: true }).pipe(
+      Effect.andThen(
+        atomicWriteFileString({
+          fs,
+          target: source.target,
+          contents: `${JSON.stringify(next, null, 2)}\n`,
+          preserveMode: true,
+        })
+      ),
+      Effect.mapError(cause => configError(file, 'it could not be written', cause))
+    );
+    return { host, file, changed, registered };
+  });
+
+export const hasRegisteredAgentHooks = (host: AgentHost) =>
+  loadConfig(host).pipe(
+    Effect.map(({ path, events }) =>
+      events.every(({ groups, args }) => {
+        const owns = ownsHook(path, args);
+        return groups.some(group =>
+          Option.exists(decodeGroup(group), ({ hooks }) => hooks.some(owns))
+        );
+      })
+    ),
+    Effect.orElseSucceed(() => false)
+  );
