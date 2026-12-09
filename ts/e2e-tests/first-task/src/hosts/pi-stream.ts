@@ -5,13 +5,11 @@ import { Schema } from 'effect';
 import type { StopReason, TraceEvent } from '../domain';
 import {
   decodeLines,
-  finalEvent,
-  missingFinal,
   names,
   type ParsedTurn,
   SHELL,
   shellOutcome,
-  toolEvent,
+  turnAccumulator,
 } from './trace';
 
 const ContentBlock = Schema.Struct({
@@ -98,19 +96,13 @@ const skillNames = (section: unknown): ReadonlyArray<string> =>
 
 export const parsePiStream = (lines: ReadonlyArray<string>, turn: number): ParsedTurn => {
   const { events: stream, unread } = decodeLines(PiLine, lines);
-  const events: Array<TraceEvent> = [];
+  const acc = turnAccumulator(turn, 'pi', unread);
   const started = new Map<string, Readonly<Record<string, unknown>>>();
-  const facts: Record<string, string> = {};
   const routes = new Set<string>();
   const costSources = new Set<string>();
-  let sessionId: string | null = null;
-  let observedModelId: string | null = null;
-  let costTotal: number | null = null;
-  let modelCalls = 0;
-  let final: Extract<TraceEvent, { type: 'final' }> | null = null;
 
   for (const event of stream) {
-    if (event.type === 'session') sessionId = event.id ?? sessionId;
+    if (event.type === 'session') acc.setSessionId(event.id);
     if (event.type === 'tool_execution_start' && event.toolCallId !== undefined) {
       started.set(event.toolCallId, event.args ?? {});
     }
@@ -119,24 +111,21 @@ export const parsePiStream = (lines: ReadonlyArray<string>, turn: number): Parse
       const exitCode = isShell
         ? (event.result?.structuredContent?.exit_code ?? undefined)
         : undefined;
-      events.push(
-        toolEvent({
-          turn,
-          callId: event.toolCallId,
-          name: isShell ? SHELL : (event.toolName ?? 'unknown'),
-          arguments: started.get(event.toolCallId) ?? {},
-          outcome: shellOutcome(exitCode, event.isError === true),
-          exitCode,
-          result: event.result?.structuredContent?.output ?? textOf(event.result?.content),
-          ms: event.durationMs ?? 0,
-        })
-      );
+      acc.addTool({
+        callId: event.toolCallId,
+        name: isShell ? SHELL : (event.toolName ?? 'unknown'),
+        arguments: started.get(event.toolCallId) ?? {},
+        outcome: shellOutcome(exitCode, event.isError === true),
+        exitCode,
+        result: event.result?.structuredContent?.output ?? textOf(event.result?.content),
+        ms: event.durationMs ?? 0,
+      });
     }
     if (event.type !== 'message_end' || event.message === undefined) continue;
     const message = event.message;
     if (message.role === 'system') {
-      facts.sessionSkills = names(skillNames(message.sections?.skills));
-      facts.sessionTools = names((message.toolsAdded ?? []).map(tool => tool.name));
+      acc.setFact('sessionSkills', names(skillNames(message.sections?.skills)));
+      acc.setFact('sessionTools', names((message.toolsAdded ?? []).map(tool => tool.name)));
       continue;
     }
     if (message.role !== 'assistant') continue;
@@ -154,18 +143,15 @@ export const parsePiStream = (lines: ReadonlyArray<string>, turn: number): Parse
     );
     const text = textOf(message.content);
     const total = message.usage?.cost?.total;
-    if (total !== undefined) costTotal = (costTotal ?? 0) + total;
+    acc.addCost(total, 'turn');
     const served = message.responseModel ?? message.model;
-    observedModelId = served ?? observedModelId;
+    acc.setObservedModelId(served);
     if (total !== undefined)
       costSources.add(message.usage?.cost?.totalFromProvider === true ? 'provider' : 'pi-estimate');
     if (message.provider !== undefined && message.model !== undefined) {
       routes.add(`${message.provider}/${message.model} via ${message.api ?? 'unknown'}`);
     }
-    events.push({
-      type: 'model',
-      turn,
-      index: modelCalls,
+    acc.addModel({
       text,
       toolCalls,
       stop: STOP[message.stopReason ?? ''] ?? 'other',
@@ -178,35 +164,21 @@ export const parsePiStream = (lines: ReadonlyArray<string>, turn: number): Parse
       ...(total === undefined ? {} : { reportedCost: total }),
       ms: message.durationMs ?? 0,
     });
-    modelCalls += 1;
-    // The turn's answer is the last assistant message that asks for no tool.
     if (toolCalls.length === 0) {
-      final =
-        message.stopReason === 'stop'
-          ? finalEvent(turn, text, 'answered')
-          : message.stopReason === 'length'
-            ? finalEvent(turn, text, 'max-tokens', 'pi stopReason: length')
-            : finalEvent(
-                turn,
-                text,
-                'error',
-                message.errorMessage ?? `pi stopReason: ${message.stopReason ?? 'unknown'}`
-              );
+      if (message.stopReason === 'stop') acc.setFinal(text, 'answered');
+      else if (message.stopReason === 'length') acc.setFinal(text, 'max-tokens', 'pi stopReason: length');
+      else
+        acc.setFinal(
+          text,
+          'error',
+          message.errorMessage ?? `pi stopReason: ${message.stopReason ?? 'unknown'}`
+        );
     } else {
-      final = null;
+      acc.clearFinal();
     }
   }
 
-  if (routes.size > 0) facts.sessionModelRoutes = names([...routes]);
-  // A cost pi computed from its own price table is zero for a model declared through models.json.
-  if (costSources.size > 0) facts.sessionCostSource = names([...costSources]);
-  return {
-    sessionId,
-    events: [...events, final ?? missingFinal(turn, 'pi')],
-    observedModelId,
-    cost: costTotal === null ? null : { amount: costTotal, scope: 'turn' },
-    unattended: null,
-    facts,
-    unreadLines: unread,
-  };
+  if (routes.size > 0) acc.setFact('sessionModelRoutes', names([...routes]));
+  if (costSources.size > 0) acc.setFact('sessionCostSource', names([...costSources]));
+  return acc.finish();
 };

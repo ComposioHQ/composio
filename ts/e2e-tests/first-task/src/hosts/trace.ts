@@ -101,6 +101,70 @@ export const finalEvent = (
 export const missingFinal = (turn: number, host: string): FinalEvent =>
   finalEvent(turn, '', 'error', `${host} exited without reporting a result for this turn`);
 
+/**
+ * Shared stateful accumulator for host stream parsers, eliminating duplicated `sessionId`,
+ * `observedModelId`, `cost`, `modelCalls`, `facts`, and `final` plumbing across hosts.
+ */
+export const turnAccumulator = (turn: number, hostName: string, unreadLines: number) => {
+  const events: Array<TraceEvent> = [];
+  const facts: Record<string, string> = {};
+  let sessionId: string | null = null;
+  let observedModelId: string | null = null;
+  let cost: ParsedTurn['cost'] = null;
+  let unattended: string | null = null;
+  let modelCalls = 0;
+  let final: FinalEvent | null = null;
+
+  return {
+    get eventCount(): number {
+      return events.length;
+    },
+    setSessionId(id: string | null | undefined) {
+      if (id !== undefined && id !== null && id.length > 0) sessionId = id;
+    },
+    setObservedModelId(id: string | null | undefined) {
+      if (id !== undefined && id !== null && id.length > 0) observedModelId = id;
+    },
+    addCost(amount: number | undefined, scope: 'turn' | 'session' = 'turn') {
+      if (amount === undefined || !Number.isFinite(amount)) return;
+      cost =
+        scope === 'session'
+          ? { amount, scope: 'session' }
+          : { amount: (cost?.amount ?? 0) + amount, scope: 'turn' };
+    },
+    setUnattended(reason: string | null) {
+      unattended = reason;
+    },
+    setFact(key: string, value: string) {
+      facts[key] = value;
+    },
+    addTool(params: Omit<Parameters<typeof toolEvent>[0], 'turn'>) {
+      events.push(toolEvent({ ...params, turn }));
+    },
+    addModel(params: Omit<ModelEvent, 'type' | 'turn' | 'index'>) {
+      events.push({ type: 'model', turn, index: modelCalls, ...params });
+      modelCalls += 1;
+    },
+    setFinal(text: string, ended: FinalEvent['ended'], detail?: string) {
+      final = finalEvent(turn, text, ended, detail);
+    },
+    clearFinal() {
+      final = null;
+    },
+    finish(fallback?: FinalEvent | null): ParsedTurn {
+      return {
+        sessionId,
+        events: [...events, final ?? fallback ?? missingFinal(turn, hostName)],
+        observedModelId,
+        cost,
+        unattended,
+        facts,
+        unreadLines,
+      };
+    },
+  };
+};
+
 const WRAPPERS = new Set(['command', 'exec', 'env', 'time', 'nohup', 'sudo', 'builtin', 'noglob']);
 
 export interface ShellSegment {

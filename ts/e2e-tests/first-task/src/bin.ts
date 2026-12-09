@@ -43,6 +43,7 @@ import {
   FIXTURES_LOCK_FILE,
   packFixtureArchive,
 } from './fixtures/archive';
+import { MODELS_DEV_PRICES_FILE, syncModelsDevPrices } from './model/models-dev';
 import { fixturesRoot } from './fixtures/bundle';
 import { restsOnReference, stampReference } from './fixtures/reference';
 import { createLayout, installCli, packageRoot } from './hosts/home';
@@ -1268,6 +1269,28 @@ const fixturesPack = Command.make(
   Command.withDescription('Pack fixtures/ into a .tar.gz archive and write fixtures.lock.json')
 );
 
+const pricesSync = Command.make(
+  'sync',
+  {},
+  Effect.fn(function* () {
+    const path = yield* Path.Path;
+    const outcome = yield* syncModelsDevPrices(
+      firstTaskConfig.models,
+      path.join(packageRoot, MODELS_DEV_PRICES_FILE)
+    ).pipe(Effect.result);
+    if (Result.isFailure(outcome)) {
+      yield* Console.error(`prices sync failed: ${outcome.failure.message}`);
+      return yield* exitWith(1);
+    }
+    yield* json(outcome.success);
+  })
+).pipe(Command.withDescription('Refresh models.dev.prices.json from https://models.dev/api.json'));
+
+const prices = Command.make('prices').pipe(
+  Command.withDescription('Manage model pricing snapshots from models.dev'),
+  Command.withSubcommands([pricesSync])
+);
+
 const fixtures = Command.make('fixtures').pipe(
   Command.withDescription('Fetch or pack the external replay fixture archive'),
   Command.withSubcommands([fixturesFetch, fixturesPack])
@@ -1285,6 +1308,7 @@ Command.make('first-task').pipe(
     regrade,
     cache,
     fixtures,
+    prices,
     findings,
     defects,
     cliDirect,

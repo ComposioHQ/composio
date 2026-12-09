@@ -6,12 +6,11 @@ import type { StopReason, TraceEvent } from '../domain';
 import {
   decodeLines,
   finalEvent,
-  missingFinal,
   names,
   type ParsedTurn,
   SHELL,
   shellOutcome,
-  toolEvent,
+  turnAccumulator,
 } from './trace';
 
 const ToolState = Schema.Struct({
@@ -92,19 +91,13 @@ export const opencodeCostOnLine = (line: string): number | null => {
 
 export const parseOpenCodeStream = (lines: ReadonlyArray<string>, turn: number): ParsedTurn => {
   const { events: stream, unread } = decodeLines(OpenCodeLine, lines);
-  const events: Array<TraceEvent> = [];
-  let sessionId: string | null = null;
-  let totalCost: number | null = null;
+  const acc = turnAccumulator(turn, 'opencode', unread);
   let stepText = '';
   let lastAnswer = '';
   let lastError: string | null = null;
-  let modelCalls = 0;
-  let final: Extract<TraceEvent, { type: 'final' }> | null = null;
 
   for (const event of stream) {
-    if (event.sessionID !== undefined && event.sessionID.length > 0) {
-      sessionId = event.sessionID;
-    }
+    acc.setSessionId(event.sessionID);
     const err = errorText(event.error);
     if (err !== null) lastError = err;
 
@@ -127,18 +120,15 @@ export const parseOpenCodeStream = (lines: ReadonlyArray<string>, turn: number):
         state?.time?.start !== undefined && state?.time?.end !== undefined
           ? Math.max(0, state.time.end - state.time.start)
           : 0;
-      events.push(
-        toolEvent({
-          turn,
-          callId: part.callID ?? part.id ?? `opencode-tool-${events.length}`,
-          name: isShell ? SHELL : part.tool,
-          arguments: state?.input ?? {},
-          outcome: shellOutcome(exitCode, isError),
-          exitCode,
-          result: state?.output ?? state?.error ?? '',
-          ms: duration,
-        })
-      );
+      acc.addTool({
+        callId: part.callID ?? part.id ?? `opencode-tool-${acc.eventCount}`,
+        name: isShell ? SHELL : part.tool,
+        arguments: state?.input ?? {},
+        outcome: shellOutcome(exitCode, isError),
+        exitCode,
+        result: state?.output ?? state?.error ?? '',
+        ms: duration,
+      });
       continue;
     }
 
@@ -148,50 +138,34 @@ export const parseOpenCodeStream = (lines: ReadonlyArray<string>, turn: number):
         (part.tokens?.cache?.read ?? 0) +
         (part.tokens?.cache?.write ?? 0);
       const outputTokens = (part.tokens?.output ?? 0) + (part.tokens?.reasoning ?? 0);
-      const stepCost = part.cost;
-      if (typeof stepCost === 'number' && Number.isFinite(stepCost)) {
-        totalCost = (totalCost ?? 0) + stepCost;
-      }
-      events.push({
-        type: 'model',
-        turn,
-        index: modelCalls,
+      acc.addCost(part.cost, 'turn');
+      acc.addModel({
         text: stepText,
         toolCalls: [],
         stop: STOP[part.reason ?? ''] ?? 'other',
         observedModelId: '',
         inputTokens,
         outputTokens,
-        ...(typeof stepCost === 'number' && Number.isFinite(stepCost)
-          ? { reportedCost: stepCost }
+        ...(typeof part.cost === 'number' && Number.isFinite(part.cost)
+          ? { reportedCost: part.cost }
           : {}),
         ms: 0,
       });
-      modelCalls += 1;
       if (part.reason === 'stop' && stepText !== '') {
-        final = finalEvent(turn, stepText, 'answered');
+        acc.setFinal(stepText, 'answered');
       } else if (part.reason === 'length') {
-        final = finalEvent(turn, stepText, 'max-tokens', 'opencode stop reason: length');
+        acc.setFinal(stepText, 'max-tokens', 'opencode stop reason: length');
       }
       stepText = '';
     }
   }
 
-  const settledFinal =
-    final ??
-    (lastError !== null && lastAnswer === ''
+  acc.setFact('eventTypes', names(stream.map(item => item.type)));
+  const fallback =
+    lastError !== null && lastAnswer === ''
       ? finalEvent(turn, '', 'error', lastError)
       : lastAnswer !== ''
         ? finalEvent(turn, lastAnswer, 'answered')
-        : missingFinal(turn, 'opencode'));
-
-  return {
-    sessionId,
-    events: [...events, settledFinal],
-    observedModelId: null,
-    cost: totalCost === null ? null : { amount: totalCost, scope: 'turn' },
-    unattended: null,
-    facts: { eventTypes: names(stream.map(item => item.type)) },
-    unreadLines: unread,
-  };
+        : null;
+  return acc.finish(fallback);
 };

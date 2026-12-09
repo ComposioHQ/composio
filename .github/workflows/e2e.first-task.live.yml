@@ -1275,6 +1275,10 @@ jobs:
           FIRST_TASK_REPLAY_CLI: '1'
         run: bun test test/replay.test.ts test/run-zero-accounts.test.ts test/scan-committed.test.ts
 
+      - name: Refresh model prices from models.dev
+        if: steps.merge.outputs.has_changes == 'true'
+        run: bun run src/bin.ts prices sync
+
       - name: Pack fixture archive and update fixtures.lock.json
         id: pack
         if: steps.merge.outputs.has_changes == 'true'
@@ -1328,6 +1332,7 @@ jobs:
           base: next
           add-paths: |
             ts/e2e-tests/first-task/fixtures.lock.json
+            ts/e2e-tests/first-task/models.dev.prices.json
 
   report-failure:
     needs: [plan, preflight, sdk-matrix, hosts, manifest-sweep, examples, report, publish-fixtures]
