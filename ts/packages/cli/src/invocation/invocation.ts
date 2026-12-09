@@ -109,10 +109,19 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
     const runHooks = yield* invocationHooks;
     const started = yield* Ref.make(Option.none<CliCommandTelemetryContext>());
     const entered = yield* Ref.make(ROOT_IDENTITY);
+    // A command whose `CommandMeta` turns lifecycle telemetry off reports none of its events.
+    const reported = yield* Ref.make(true);
     const start = (identity: CommandIdentity, input: Option.Option<unknown>) =>
       contextFor(identity, input).pipe(
         Effect.tap(context => Ref.set(started, Option.some(context))),
-        Effect.tap(context => telemetry.invoked(context))
+        Effect.tap(() => Ref.set(reported, identity.meta.lifecycleTelemetry)),
+        Effect.tap(context =>
+          identity.meta.lifecycleTelemetry ? telemetry.invoked(context) : Effect.void
+        )
+      );
+    const report = (track: (context: CliCommandTelemetryContext) => Effect.Effect<void>) =>
+      Effect.flatMap(outcomeContext, context =>
+        Effect.flatMap(Ref.get(reported), enabled => (enabled ? track(context) : Effect.void))
       );
     const invocation: CommandInvocationShape = {
       // Only the first command to begin counts: the bare group whose help ended in `ShowHelp`.
@@ -151,10 +160,8 @@ const runWithTelemetry = (argv: ReadonlyArray<string>) =>
       Effect.mapError(error =>
         CliError.isCliError(error) ? error : mapOnlyComposioOverrideError({ error })
       ),
-      Effect.tap(() => Effect.flatMap(outcomeContext, context => telemetry.succeeded(context))),
-      Effect.tapCause(cause =>
-        Effect.flatMap(outcomeContext, context => telemetry.failed(context, cause))
-      )
+      Effect.tap(() => report(telemetry.succeeded)),
+      Effect.tapCause(cause => report(context => telemetry.failed(context, cause)))
     );
   });
 

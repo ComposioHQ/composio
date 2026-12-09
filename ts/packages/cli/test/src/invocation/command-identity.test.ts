@@ -47,6 +47,20 @@ const FAMILIES: Readonly<Record<string, TelemetryFamily>> = {
 };
 
 /**
+ * Commands added after the identity came from the parsed command tree: the argv extractor never
+ * recorded them, so `RECORDED_BEFORE_IDENTITY` (frozen) has no entry for them.
+ */
+const ADDED_AFTER_IDENTITY: ReadonlySet<string> = new Set(
+  [
+    'internal',
+    'internal hook',
+    'internal hook session-start',
+    'internal hook user-prompt-submit',
+    'setup hooks',
+  ].flatMap(name => [name, `help ${name}`])
+);
+
+/**
  * The command paths the argv extractor recorded wrongly (`RECORDED_BEFORE_IDENTITY`): a token
  * missing from its allowlist stopped it early, so these were recorded as `composio`, as their
  * parent (`dev init` as `dev`), or as their parent's family (`setup skill` as `setup`). Every
@@ -72,7 +86,9 @@ const CORRECTED_PATHS = [
   'setup skill',
   'signup',
   // `composio help <command>`, all recorded as `composio`.
-  ...PATHS.filter(({ args }) => args[0] === 'help').map(({ name }) => name),
+  ...PATHS.filter(({ args, name }) => args[0] === 'help' && !ADDED_AFTER_IDENTITY.has(name)).map(
+    ({ name }) => name
+  ),
 ].toSorted();
 
 class StopAtBegin extends Data.TaggedError('test/StopAtBegin') {}
@@ -118,8 +134,13 @@ describe('command identity', () => {
         : before.path !== name || before.family !== (FAMILIES[name] ?? 'command');
     }).map(({ name }) => name);
     expect(changed.toSorted()).toEqual(CORRECTED_PATHS);
-    expect(PATHS.map(({ name }) => name).toSorted()).toEqual(
-      Object.keys(RECORDED_BEFORE_IDENTITY).toSorted()
+    expect(
+      PATHS.map(({ name }) => name)
+        .filter(name => !ADDED_AFTER_IDENTITY.has(name))
+        .toSorted()
+    ).toEqual(Object.keys(RECORDED_BEFORE_IDENTITY).toSorted());
+    expect(PATHS.filter(({ name }) => ADDED_AFTER_IDENTITY.has(name))).toHaveLength(
+      ADDED_AFTER_IDENTITY.size
     );
   });
 });
@@ -191,6 +212,16 @@ describe('lifecycle telemetry from the command identity', () => {
           ]
         );
       })
+  );
+
+  it.effect.each([
+    { args: ['internal', 'hook', 'session-start', '--host', 'claude'] },
+    { args: ['internal', 'hook', 'user-prompt-submit', '--host', 'codex'] },
+    { args: ['internal', 'hook', 'session-start'] },
+  ])('[Given] `composio $args` [Then] records no lifecycle event', ({ args }) =>
+    Effect.gen(function* () {
+      expect(yield* lifecycleOf(args)).toEqual([]);
+    })
   );
 
   it.effect('records a typo against the path the parser reached, never the typed token', () =>

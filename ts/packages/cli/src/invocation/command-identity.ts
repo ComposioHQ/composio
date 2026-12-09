@@ -69,6 +69,12 @@ export interface CommandMetaShape {
    * ran (`src/commands/registration.ts`), instead of being accepted and ignored.
    */
   readonly sharedFlags?: Partial<Readonly<Record<SharedFlagName, boolean>>>;
+  /**
+   * Whether the invocation reports the command's lifecycle events (invoked, then succeeded or
+   * failed). On unless the command, or a group above it, says `false`; inherited. Only the agent
+   * host hooks (`composio internal hook …`) turn it off: a host runs them on every prompt.
+   */
+  readonly lifecycleTelemetry?: boolean;
 }
 
 export const CommandMeta = Context.Reference<CommandMetaShape>('commands/CommandMeta', {
@@ -83,6 +89,7 @@ export interface ResolvedCommandMeta {
   readonly hooks: Readonly<Record<InvocationHookName, HookPolicy>>;
   /** The shared flags the command cannot honor, declared on itself or on a group above it. */
   readonly unsupportedSharedFlags: ReadonlyArray<SharedFlagName>;
+  readonly lifecycleTelemetry: boolean;
 }
 
 const EVERY_HOOK: ResolvedCommandMeta['hooks'] = {
@@ -113,6 +120,7 @@ export const resolveCommandMeta = (
       ? (parent?.unsupportedSharedFlags.includes(flag) ?? false)
       : !declared;
   }),
+  lifecycleTelemetry: own.lifecycleTelemetry ?? parent?.lifecycleTelemetry ?? true,
 });
 
 /** Whether `hook` runs for a command with `meta`, given the input `effect/cli` parsed for it. */

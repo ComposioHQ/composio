@@ -479,6 +479,39 @@ export const recordLatestStableRelease = (releaseTag: string) =>
   );
 
 /**
+ * The latest stable release the cache in `~/.composio/update-check.json` records, without
+ * refreshing it. None when the cache is missing, unreadable, or records no stable `X.Y.Z`
+ * version. Powers the agent hooks' upgrade nudge, which must never wait on the network.
+ */
+export const readCachedLatestStableVersion: Effect.Effect<
+  Option.Option<string>,
+  never,
+  FileSystem.FileSystem | Path.Path | NodeOs
+> = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const raw = yield* fs.readFileString(yield* defaultStateFile);
+  const state = yield* Schema.decodeUnknownEffect(UpdateCheckStateSchema)(raw);
+  return Option.fromNullishOr(semver.valid(state.latestVersion)).pipe(
+    Option.filter(version => semver.prerelease(version) === null)
+  );
+}).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+
+/**
+ * The stable release to suggest upgrading to: `latest` when it is strictly newer than the
+ * stable `current` version. None for a prerelease or development build, whose version cannot be
+ * compared with a release.
+ */
+export const newerStableRelease = (current: string, latest: string): Option.Option<string> => {
+  const currentVersion = semver.valid(current);
+  const latestVersion = semver.valid(latest);
+  if (currentVersion === null || latestVersion === null) return Option.none();
+  if (semver.prerelease(currentVersion) !== null || semver.prerelease(latestVersion) !== null) {
+    return Option.none();
+  }
+  return semver.gt(latestVersion, currentVersion) ? Option.some(latestVersion) : Option.none();
+};
+
+/**
  * Refresh the release cache if stale and return a machine-readable status.
  * Powers `composio version --check`.
  */

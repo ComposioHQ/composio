@@ -24,6 +24,7 @@ describe('HOST_CONFIG', () => {
         COMPOSIO_AGENT_SESSION_ID: 'hook_session_test',
         CLAUDE_CODE_SESSION_ID: 'claude_session_test',
         CODEX_SESSION_ID: 'codex_session_test',
+        CLAUDE_ENV_FILE: ' /tmp/claude-env ',
       });
       deepStrictEqual(actual, {
         SHELL: '/bin/zsh',
@@ -46,6 +47,7 @@ describe('HOST_CONFIG', () => {
           codexSessionId: 'codex_session_test',
           codexThreadId: 'thread_test',
         },
+        CLAUDE_ENV_FILE: '/tmp/claude-env',
         MASTER_SIGNALS: { codex: true, claude: true },
         CALLER_AGENT_SIGNALS: { explicit: 'Open-Claw', codex: true, claude: true, openclaw: false },
       });

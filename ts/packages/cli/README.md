@@ -66,6 +66,7 @@ composio [--log-level All|Trace|Debug|Info|Warn|Error|Fatal|None]
 - `composio generate ts [-o, --output-dir <directory>] [--compact] [--transpiled] [--type-tools] [--no-comments] [--toolkits <toolkit>]`: Generate TypeScript types for toolkits, tools, and triggers from the Composio API. `--no-comments` leaves out the doc comments printed from tool and trigger schemas.
 - `composio upgrade [--beta]`: Self-update the Composio CLI from the stable channel, or from the beta channel with `--beta`.
 - `composio setup skill <claude|codex|openclaw> [--name skill-name]`: Manually install the composio skill for Claude, Codex, or OpenClaw.
+- `composio setup hooks [--target auto|claude|codex|all] [--uninstall] [--yes]`: Register the Composio CLI hooks for Claude Code and Codex, or remove them with `--uninstall`. See [CLI-owned agent hooks](#cli-owned-agent-hooks).
 
 Use `composio execute <slug> --get-schema` to print a tool's input schema as JSON.
 `composio execute <slug> --help` now shows command options and examples.
@@ -189,11 +190,28 @@ composio upgrade --beta
 
 Both repositories must be publicly accessible with a `composio@composio` entry before releasing a CLI version that advertises automatic plugin setup. The CLI release must also contain `composio-skill.zip`; Claude setup installs that standalone skill, while the Codex plugin bundles its own copy.
 
+### CLI-owned agent hooks
+
+The CLI runs the SessionStart and UserPromptSubmit hooks the `composio@composio` plugins used to run as shell scripts, as unlisted commands:
+
+```text
+composio internal hook session-start --host <claude|codex>
+composio internal hook user-prompt-submit --host <claude|codex>
+```
+
+- **SessionStart** records the chat in the [agent compaction state](#agent-compaction-state) (and, under Claude Code, appends `export COMPOSIO_AGENT_HOST=…` and `export COMPOSIO_AGENT_SESSION_ID=…` to `CLAUDE_ENV_FILE`), refreshes the toolkit cache within a 3-second budget, and prints the session context: whether the stored credentials are logged in (read locally, no request) and, from `~/.composio/update-check.json`, whether a newer stable CLI is available.
+- **UserPromptSubmit** prints a one-line nudge when the prompt names one of the top 50 toolkits cached in `<COMPOSIO_CACHE_DIR or ~/.composio>/agent-hook-toolkits.cache` (one normalized slug or name per line, refreshed at most once a day by SessionStart while logged in). It reads local files only and makes no network call.
+- Both read the host's JSON payload on stdin, print at most one `{"hookSpecificOutput":{…}}` line, and exit 0 on empty or malformed input or any error. They run no invocation hook (update notice, plugin hint, background update check, backend mismatch warning) and report no lifecycle telemetry.
+
+`composio setup hooks` writes them to `settings.json` in the Claude Code config directory (`CLAUDE_CONFIG_DIR`, by default `~/.claude`) and to `hooks.json` in the Codex home (`CODEX_HOME`, by default `~/.codex`). A hook is Composio's when its command runs `composio internal hook <event>`; every other key and hook in those files is kept as it was. Running it again changes nothing, and `--uninstall` removes only Composio's hooks. Plain `composio setup` does not register them yet.
+
+**Coexistence with the plugins.** While the `composio@composio` plugin is enabled for a host (Claude Code: `enabledPlugins` in `settings.json` and an install in `plugins/installed_plugins.json`; Codex: `[plugins."composio@composio"]` in `config.toml`, not `enabled = false`), the CLI hooks for that host print and record nothing, so a chat never gets its context twice nor counts a compaction twice. Removing the plugin (`claude plugin uninstall composio@composio --scope user`, `codex plugin remove composio@composio`) hands over to the CLI hooks. Users who never run `composio setup hooks` keep the plugin hooks alone.
+
 ### Agent compaction state
 
 Inside a Claude Code or Codex chat, the CLI reports how many times that chat was compacted, next to the agent session it already reports. The CLI cannot observe a compaction. The agent plugin's hooks record each one in a file, and the CLI reads that file.
 
-This section is the contract for the hooks that write the file, in `ComposioHQ/composio-plugin-cc` and `ComposioHQ/composio-plugin-openai`. No released plugin writes it yet, so the CLI reports no count today.
+This section is the contract for the hooks that write the file: the CLI's own SessionStart hook (`src/services/agent-hook-compaction.ts`, see [CLI-owned agent hooks](#cli-owned-agent-hooks)) and the plugin hooks in `ComposioHQ/composio-plugin-cc` and `ComposioHQ/composio-plugin-openai`.
 
 #### Path
 
