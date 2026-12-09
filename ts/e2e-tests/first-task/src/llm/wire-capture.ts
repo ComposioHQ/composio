@@ -45,6 +45,12 @@ export type CapturedWire = keyof typeof CAPTURED_WIRES;
 
 export const isCapturedWire = (wire: string): wire is CapturedWire => wire in CAPTURED_WIRES;
 
+export const CapturedBody = Schema.Union([
+  Schema.Record(Schema.String, Schema.Unknown),
+  Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
+]);
+export type CapturedBody = typeof CapturedBody.Type;
+
 export const WireCapture = Schema.Struct({
   $comment: Schema.optional(Schema.String),
   version: Schema.Number,
@@ -53,8 +59,8 @@ export const WireCapture = Schema.Struct({
     Schema.Struct({
       /** The ID `finish` gave the recorded turn this body answered. */
       id: Schema.String,
-      /** The provider's response body, as it was received. */
-      body: Schema.Record(Schema.String, Schema.Unknown),
+      /** The provider's response body (JSON object) or SSE frames (JSON object array). */
+      body: CapturedBody,
     })
   ),
 });
@@ -97,8 +103,7 @@ const GeminiFunctionCall = Schema.Struct({
 });
 const decodeGeminiFunctionCall = Schema.decodeUnknownOption(GeminiFunctionCall);
 
-/** As AIMock's recorder reads a generateContent body: thought parts are not answer text. */
-const geminiAnswerOf = (body: unknown): CapturedAnswer | null =>
+const geminiAnswerOfSingle = (body: unknown): CapturedAnswer | null =>
   Option.match(decodeGeminiBody(body), {
     onNone: () => null,
     onSome: decoded => {
@@ -119,21 +124,35 @@ const geminiAnswerOf = (body: unknown): CapturedAnswer | null =>
     },
   });
 
+/** As AIMock's recorder reads a generateContent or streamGenerateContent body: thought parts are not answer text. */
+const geminiAnswerOf = (body: unknown): CapturedAnswer | null => {
+  if (!Array.isArray(body)) return geminiAnswerOfSingle(body);
+  const parsed = body.map(geminiAnswerOfSingle).filter((item): item is CapturedAnswer => item !== null);
+  if (parsed.length === 0) return null;
+  return {
+    text: parsed.map(item => item.text).join(''),
+    calls: parsed.flatMap(item => item.calls),
+  };
+};
+
 /** Null for a body that is not a response of the wire. */
 export const capturedAnswerOf = (wire: CapturedWire, body: unknown): CapturedAnswer | null =>
   ({ 'gemini-generate-content': geminiAnswerOf })[wire](body);
 
-/** The fixture response that has AIMock send a captured body as it is. */
+/** The fixture response that has AIMock send a captured body (JSON or SSE frames) as it is. */
 export const passthroughResponse = (
   wire: CapturedWire,
-  body: Readonly<Record<string, unknown>>
-): Record<string, unknown> => ({ raw: { wire: CAPTURED_WIRES[wire], json: body } });
+  body: CapturedBody
+): Record<string, unknown> =>
+  Array.isArray(body)
+    ? { raw: { wire: CAPTURED_WIRES[wire], events: body } }
+    : { raw: { wire: CAPTURED_WIRES[wire], json: body } };
 
 /** One successful upstream response the proxy relayed. */
 export interface CapturedExchange {
   /** The request path, which on the Gemini wire names the model. */
   readonly path: string;
-  readonly body: Readonly<Record<string, unknown>>;
+  readonly body: CapturedBody;
 }
 
 export interface CaptureProxy {
@@ -162,6 +181,25 @@ const REQUEST_HEADERS_DROPPED = new Set([
 const decodeJsonObject = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown))
 );
+
+/** Parses JSON payloads from an SSE `text/event-stream` response body. */
+export const parseSseJsonFrames = (
+  text: string
+): ReadonlyArray<Readonly<Record<string, unknown>>> => {
+  const frames: Array<Readonly<Record<string, unknown>>> = [];
+  for (const block of text.split(/\r?\n\r?\n/)) {
+    const dataLines = block
+      .split(/\r?\n/)
+      .filter(line => line.startsWith('data:'))
+      .map(line => line.slice('data:'.length).trimStart());
+    if (dataLines.length === 0) continue;
+    const payload = dataLines.join('\n').trim();
+    if (payload === '' || payload === '[DONE]') continue;
+    const decoded = decodeJsonObject(payload);
+    if (Option.isSome(decoded)) frames.push(decoded.value);
+  }
+  return frames;
+};
 
 const failed = (message: string) =>
   HttpServerResponse.text(
@@ -223,9 +261,15 @@ export const startCaptureProxy = (options: {
         const response = yield* client.execute(upstream);
         const body = new Uint8Array(yield* response.arrayBuffer);
         const contentType = response.headers['content-type'] ?? 'application/json';
-        if (response.status >= 200 && response.status < 300 && /json/i.test(contentType)) {
-          const decoded = decodeJsonObject(new TextDecoder().decode(body));
-          if (Option.isSome(decoded)) slots[slot] = { path: url.pathname, body: decoded.value };
+        if (response.status >= 200 && response.status < 300) {
+          const text = new TextDecoder().decode(body);
+          if (/json/i.test(contentType)) {
+            const decoded = decodeJsonObject(text);
+            if (Option.isSome(decoded)) slots[slot] = { path: url.pathname, body: decoded.value };
+          } else if (/event-stream/i.test(contentType)) {
+            const frames = parseSseJsonFrames(text);
+            if (frames.length > 0) slots[slot] = { path: url.pathname, body: frames };
+          }
         }
         return body.byteLength === 0
           ? HttpServerResponse.empty({ status: response.status })

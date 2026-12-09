@@ -33,14 +33,14 @@ export default defineConfig({
   budget: {
     currency: 'USD',
     /** New cells with a model stop being scheduled once the batch has spent this much. */
-    maxBatchCost: 60,
+    maxBatchCost: 70,
     /**
      * One live cycle is three jobs: the SDK batch, the host batch and the published examples,
      * each capped by `maxBatchCost` on its own. Their sum is the most a cycle can spend
-     * (60 x 3 = 180), named once here so a fourth job or a raised per-job ceiling cannot creep
+     * (70 x 3 = 210), named once here so a fourth job or a raised per-job ceiling cannot creep
      * in unstated: the planner refuses a cycle whose estimate, or whose ceilings, pass it.
      */
-    maxCycleCost: 180,
+    maxCycleCost: 210,
     /** One cell is cut off (and fails as over budget) past this. */
     maxCellCost: 6,
     /** Model calls allowed per user turn before the turn fails as not converging. */
@@ -267,9 +267,10 @@ export default defineConfig({
   },
 
   /**
-   * Real host subprocesses. Each model runs once per condition; `plugin` follows the published
-   * setup verbatim and `no-plugin` uses the installer's opt-out. Hosts with no Composio plugin
-   * have the single condition `default`.
+   * Real host subprocesses. Each model runs once per condition; `plugin` (for plugin hosts) and
+   * `skills` (for skill-only hosts) follow the published setup verbatim, while `no-plugin` and
+   * `no-skills` opt out and strip standalone Composio skills so the matrix tracks user outcomes
+   * with and without Composio plugins or skills installed.
    */
   hosts: [
     {
@@ -297,10 +298,10 @@ export default defineConfig({
       title: 'Antigravity CLI',
       binary: 'agy',
       // Antigravity updates itself in place, so the pin follows what the install reports.
-      version: '1.5.24',
+      version: '1.5.27',
       credentialEnv: 'GEMINI_API_KEY',
       models: ['gemini-4-neon', 'gemini-4-carbon'],
-      conditions: ['default'],
+      conditions: ['skills', 'no-skills'],
       plugin: null,
     },
     {
@@ -310,7 +311,17 @@ export default defineConfig({
       version: '1.6.1',
       credentialEnv: 'OPENROUTER_API_KEY',
       models: ['deepseek-v4.1-flash', 'zai-glm-5.4', 'kimi-k3.1-pro'],
-      conditions: ['default'],
+      conditions: ['skills', 'no-skills'],
+      plugin: null,
+    },
+    {
+      id: 'opencode',
+      title: 'OpenCode',
+      binary: 'opencode',
+      version: '2.5.0',
+      credentialEnv: 'OPENROUTER_API_KEY',
+      models: ['deepseek-v4.1-flash', 'zai-glm-5.4', 'kimi-k3.1-pro'],
+      conditions: ['skills', 'no-skills'],
       plugin: null,
     },
   ],

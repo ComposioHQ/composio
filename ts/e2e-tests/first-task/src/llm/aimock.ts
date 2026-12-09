@@ -61,6 +61,7 @@ import type { ModelError } from '../services';
 import { mapStrings, type RequestNormalizer } from './normalize';
 import {
   type CapturedAnswer,
+  type CapturedBody,
   capturedAnswerOf,
   type CapturedWire,
   type CaptureProxy,
@@ -1145,7 +1146,7 @@ export const startRecording = (
       const captured: Array<{
         readonly wire: CapturedWire;
         readonly id: string;
-        readonly body: Readonly<Record<string, unknown>>;
+        readonly body: CapturedBody;
       }> = [];
       for (const [provider, { wire, proxy }] of captures) {
         const open = [...proxy.exchanges()];

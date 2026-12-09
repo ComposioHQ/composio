@@ -238,13 +238,13 @@ export const fixtureRows = (): ReadonlyArray<Row> => {
       ['source hash of case hn-research was sha256:0aaa when recorded and is sha256:1f0c now']
     ),
     plannedRow(
-      find(one, { kind: 'host', host: 'pi', condition: 'default' }, 'kimi-3.1', 1),
+      find(one, { kind: 'host', host: 'pi', condition: 'skills' }, 'kimi-3.1', 1),
       CONTEXT
     ),
     {
       // Blocked after the journey had started: what it spent is kept, and reported apart.
       ...blockedRow(
-        find(one, { kind: 'host', host: 'agy', condition: 'default' }, 'gemini-4-neon', 1),
+        find(one, { kind: 'host', host: 'agy', condition: 'skills' }, 'gemini-4-neon', 1),
         CONTEXT,
         {
           reason: 'provider-timeout',

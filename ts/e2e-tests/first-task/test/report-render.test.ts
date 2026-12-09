@@ -321,7 +321,7 @@ describe('what a reader could not tell from the matrix before', () => {
     expect(matrix).toContain(
       '- Claude Code (plugin): host claude 2.1.335; Composio CLI 0.6.5; permission mode \u0060dontAsk + allowedTools=Bash\u0060; plugin \u0060composio@composio\u0060 0.2.4 installed, loaded in the session'
     );
-    expect(matrix).toContain('- Pi (default): no row of this surface recorded what it exercised');
+    expect(matrix).toContain('- Pi (skills): no row of this surface recorded what it exercised');
     for (const row of rows) {
       const entry = markdown.split('<a id="' + rowAnchor(row.rowId) + '"></a>')[1] ?? '';
       expect(entry.split('<a id=')[0]).toContain('- Artifacts: ');
@@ -389,7 +389,7 @@ describe('what a reader could not tell from the matrix before', () => {
     const { rows } = await load();
     expect(ungradedSpend(rows).map(entry => [entry.row.rowId, entry.spend])).toEqual([
       ['first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1', 0.0029],
-      ['hn-research__staging__host-agy-default__gemini-4-neon__t1', 0.0123],
+      ['hn-research__staging__host-agy-skills__gemini-4-neon__t1', 0.0123],
     ]);
     const costs = section(await render(rows), 'Cost per successful task');
     expect(costs).toContain('| blocked (\u0060provider-timeout\u0060) | USD 0.0123 | USD 0.0000 |');

@@ -20,9 +20,11 @@ import {
   piListsModel,
   probeAgyModels,
   probeCodexModels,
+  probeOpenCodeModels,
   probePiModels,
   type ModelProbe,
 } from './model-probes';
+import { opencodeCostOnLine, parseOpenCodeStream } from './opencode-stream';
 import { parsePiStream } from './pi-stream';
 import { tail } from '../process';
 import type { ParsedTurn } from './trace';
@@ -576,9 +578,97 @@ const agy = {
     'none in the host; the runner stops the stream once the usage each finished step reports, priced from the table, passes what is left of the cell ceiling, and bounds wall time and model calls per turn',
 } satisfies HostDescriptor;
 
+const OpenCodeConfig = Schema.fromJsonString(
+  Schema.Struct({
+    $schema: Schema.optional(Schema.String),
+    provider: Schema.optional(
+      Schema.Record(
+        Schema.String,
+        Schema.Struct({
+          options: Schema.optional(
+            Schema.Struct({
+              baseURL: Schema.optional(Schema.String),
+            })
+          ),
+        })
+      )
+    ),
+  })
+);
+
+const opencode = {
+  id: 'opencode',
+  install: pathOrMise,
+  permissions: {
+    sandbox: 'none',
+    preApprovedTools: null,
+    args: ['--auto'],
+    description: '--auto (auto-approves tool permissions in a standalone session)',
+  },
+  invocation: {
+    prompt: 'argument',
+    resume: ['--session'],
+    args: [
+      'run',
+      '--standalone',
+      '--archived',
+      arg.permissions,
+      '--format',
+      'json',
+      '--model',
+      arg.model,
+      arg.resume,
+      '--',
+      arg.prompt,
+    ],
+  },
+  modelCallGranularity: 'call',
+  perCallTiming: 'model-and-tool-calls',
+  requiredFlags: [
+    {
+      args: ['run', '--help'],
+      flags: ['--standalone', '--archived', '--auto', '--format', '--model', '--session'],
+    },
+  ],
+  modelProbe: probeOpenCodeModels,
+  prepare: context =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const override = context.providerBaseUrl !== defaultBaseUrl(context.model);
+      if (override) {
+        const configDir = hostConfigDirectory(context.layout, 'opencode');
+        yield* fs
+          .makeDirectory(configDir, { recursive: true })
+          .pipe(Effect.mapError(cause => setupFailed('opencode', 'opencode.json', String(cause))));
+        const config = yield* Schema.encodeEffect(OpenCodeConfig)({
+          provider: {
+            [context.model.provider]: {
+              options: { baseURL: `${context.providerBaseUrl}/v1` },
+            },
+          },
+        }).pipe(Effect.mapError(cause => setupFailed('opencode', 'opencode.json', String(cause))));
+        yield* fs
+          .writeFileString(`${configDir}/opencode.json`, config)
+          .pipe(Effect.mapError(cause => setupFailed('opencode', 'opencode.json', String(cause))));
+      }
+      return {
+        modelId: `${context.model.provider}/${context.catalogId}`,
+        extraEnv: {},
+        extraArgs: [],
+        facts: { baseUrlOverride: override ? `${context.providerBaseUrl}/v1` : 'none' },
+      };
+    }),
+  parse: parseOpenCodeStream,
+  modelCallCounter: countLines(line => line.includes('"type":"step_finish"')),
+  lineCost: () => line => opencodeCostOnLine(line) ?? 0,
+  costBound:
+    'none in the host; the runner stops the stream once the cost each step_finish reports passes what is left of the cell ceiling, and bounds wall time and model calls per turn',
+} satisfies HostDescriptor;
+
 export const HOST_DESCRIPTORS: { readonly [Id in HostId]: HostDescriptor & { readonly id: Id } } = {
   claude,
   codex,
   agy,
   pi,
+  opencode,
 };

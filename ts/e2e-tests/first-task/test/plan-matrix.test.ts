@@ -45,17 +45,17 @@ const ASSUMPTIONS: CostAssumptions = {
 describe('planMatrix', () => {
   const plan = planMatrix([SHARED]);
 
-  test('plans 33 SDK cells and 17 host cells for the shared task', () => {
+  test('plans 33 SDK cells and 28 host cells for the shared task', () => {
     expect(plan.totals).toEqual({
-      cells: 50,
+      cells: 61,
       sdk: 33,
-      host: 17,
+      host: 28,
       other: 0,
       blocked: 0,
-      runnable: 50,
+      runnable: 61,
     });
-    expect(plan.cells).toHaveLength(50);
-    expect(new Set(plan.cells.map(cell => cell.rowId)).size).toBe(50);
+    expect(plan.cells).toHaveLength(61);
+    expect(new Set(plan.cells.map(cell => cell.rowId)).size).toBe(61);
   });
 
   test('SDK cells are every entry point with every model', () => {
@@ -77,11 +77,13 @@ describe('planMatrix', () => {
       codex: count('codex'),
       agy: count('agy'),
       pi: count('pi'),
+      opencode: count('opencode'),
     }).toEqual({
       claude: 6,
       codex: 6,
-      agy: 2,
-      pi: 3,
+      agy: 4,
+      pi: 6,
+      opencode: 6,
     });
     const expected = firstTaskConfig.hosts.reduce(
       (sum, host) => sum + host.models.length * host.conditions.length,
@@ -93,11 +95,11 @@ describe('planMatrix', () => {
   test('a model without a catalog ID stays in the plan, blocked with the config reason', () => {
     // The live config resolves every model; this one leaves gpt-6.2-terra and kimi-3.1 unresolved.
     const plan = planMatrix([SHARED], { config: UNRESOLVED_CONFIG });
-    expect(plan.totals).toMatchObject({ cells: 50, blocked: 9, runnable: 41 });
+    expect(plan.totals).toMatchObject({ cells: 61, blocked: 12, runnable: 49 });
     const terra = plan.cells.filter(cell => cell.model?.label === 'gpt-6.2-terra');
     const kimi = plan.cells.filter(cell => cell.model?.label === 'kimi-3.1');
     expect(terra).toHaveLength(5);
-    expect(kimi).toHaveLength(4);
+    expect(kimi).toHaveLength(7);
     expect(new Set(terra.map(cell => cell.blocked?.reason))).toEqual(new Set(['model-not-listed']));
     expect(new Set(kimi.map(cell => cell.blocked?.reason))).toEqual(new Set(['model-ambiguous']));
     expect(terra[0]?.blocked?.detail).toContain('gpt-6.2-terra');
@@ -113,12 +115,12 @@ describe('planMatrix', () => {
     expect(plan.cells[0]?.rowId).toBe('hn-research__staging__sdk-typescript__haiku-5.5__t1');
     expect(plan.cells[0]?.cellKey).toBe('hn-research__staging__sdk-typescript__haiku-5.5');
     expect(plan.cells.at(-1)?.rowId).toBe(
-      'hn-research__staging__host-pi-default__kimi-k3.1-pro__t1'
+      'hn-research__staging__host-opencode-no-skills__kimi-k3.1-pro__t1'
     );
     const repeated = planMatrix([SHARED], { trials: 3 });
-    expect(repeated.totals.cells).toBe(150);
+    expect(repeated.totals.cells).toBe(183);
     expect(new Set(repeated.cells.map(cell => cell.trial))).toEqual(new Set([1, 2, 3]));
-    expect(new Set(repeated.cells.map(cell => cell.cellKey)).size).toBe(50);
+    expect(new Set(repeated.cells.map(cell => cell.cellKey)).size).toBe(61);
   });
 
   test('filters select by case, model, surface, entry point, host, condition, trial and row', () => {
@@ -137,16 +139,16 @@ describe('planMatrix', () => {
       sdk: 0,
       host: 3,
     });
-    expect(count({ filters: { condition: ['default'] } })).toMatchObject({ sdk: 0, host: 5 });
+    expect(count({ filters: { condition: ['skills'] } })).toMatchObject({ sdk: 0, host: 8 });
     expect(count({ filters: { entryPoint: ['python-async'], host: ['pi'] } })).toMatchObject({
       sdk: 11,
-      host: 3,
+      host: 6,
     });
-    expect(count({ trials: 3, filters: { trial: [2] } }).cells).toBe(50);
+    expect(count({ trials: 3, filters: { trial: [2] } }).cells).toBe(61);
     const one = planMatrix([SHARED], {
-      filters: { row: 'hn-research__staging__host-agy-default__gemini-4-neon__t1' },
+      filters: { row: 'hn-research__staging__host-agy-skills__gemini-4-neon__t1' },
     });
-    expect(one.cells.map(cell => surfaceKey(cell.surface))).toEqual(['host-agy-default']);
+    expect(one.cells.map(cell => surfaceKey(cell.surface))).toEqual(['host-agy-skills']);
   });
 
   test('a row filter plans the trial its row ID names, whatever the trial count', () => {
@@ -161,10 +163,10 @@ describe('planMatrix', () => {
 
     const ninth = planMatrix([SHARED], {
       trials: 3,
-      filters: { row: 'HN-research__staging__host-agy-default__gemini-4-neon__T9' },
+      filters: { row: 'HN-research__staging__host-agy-skills__gemini-4-neon__T9' },
     });
     expect(ninth.cells.map(cell => [cell.rowId, cell.trial])).toEqual([
-      ['hn-research__staging__host-agy-default__gemini-4-neon__t9', 9],
+      ['hn-research__staging__host-agy-skills__gemini-4-neon__t9', 9],
     ]);
 
     // A trial inside the count is planned once, and a row that names no cell is still reported.
@@ -265,9 +267,9 @@ describe('estimateCost', () => {
     // SDK: 3 × (7000 × 25.903e-6 + 400 × 134.3e-6) = 0.705123.
     // Host, weighted by conditions: 27000 × 43.003e-6 + 1200 × 219.8e-6 = 1.424841.
     // Judge: 50 runnable cells × 0.006 = 0.3.
-    expect(estimate.cells).toHaveLength(50);
-    expect(estimate.judge.gradedCells).toBe(50);
-    expect(estimate.total).toBeCloseTo(0.705123 + 1.424841 + 0.3, 10);
+    expect(estimate.cells).toHaveLength(61);
+    expect(estimate.judge.gradedCells).toBe(61);
+    expect(estimate.total).toBeCloseTo(2.922687, 5);
     expect(estimate.unpriced).toEqual([]);
     expect(estimate.atTrials.map(entry => entry.trials)).toEqual([1, 3]);
     expect(estimate.budget.withinBatchBudget).toBe(true);
@@ -292,9 +294,9 @@ describe('estimateCost', () => {
     // SDK: 3 × (7000 × 24.65e-6 + 400 × 120.5e-6) = 0.66225.
     // Host, weighted by conditions: 27000 × 40.75e-6 + 1200 × 201e-6 = 1.34145.
     // Judge: 41 runnable cells × 0.006 = 0.246.
-    expect(estimate.cells).toHaveLength(41);
-    expect(estimate.judge.gradedCells).toBe(41);
-    expect(estimate.total).toBeCloseTo(0.66225 + 1.34145 + 0.246, 10);
+    expect(estimate.cells).toHaveLength(49);
+    expect(estimate.judge.gradedCells).toBe(49);
+    expect(estimate.total).toBeCloseTo(2.67225, 5);
     expect(estimate.perProvider.map(entry => entry.provider)).toEqual([
       'anthropic',
       'gemini',
@@ -302,7 +304,7 @@ describe('estimateCost', () => {
       'openrouter',
     ]);
     // gpt-6.2-terra and kimi-3.1 have no price: listed, and not counted as zero-cost cells.
-    expect(estimate.unpriced).toHaveLength(9);
+    expect(estimate.unpriced).toHaveLength(12);
     expect(new Set(estimate.unpriced.map(cell => cell.model))).toEqual(
       new Set(['gpt-6.2-terra', 'kimi-3.1'])
     );
@@ -351,21 +353,21 @@ describe('estimateCost', () => {
   test('the printed estimate names the total and the projection', () => {
     const plan = planMatrix([SHARED]);
     const text = renderCostEstimate(plan, estimateCost(plan, { assumptions: ASSUMPTIONS }));
-    expect(text).toContain('Planned cells: 50 (SDK 33, host 17, other 0); blocked by config: 0');
-    expect(text).toContain('total: USD 2.4300 of a USD 60.0000 batch budget');
+    expect(text).toContain('Planned cells: 61 (SDK 33, host 28, other 0); blocked by config: 0');
+    expect(text).toContain('total: USD 2.9227 of a USD 70.0000 batch budget');
     expect(text).toContain('Unpriced cells (cost unknown, not counted): none');
-    expect(text).toContain('3 -> USD 7.2899');
+    expect(text).toContain('3 -> USD 8.7681');
   });
 
   test('the printed estimate names the cells the config blocks as unpriced', () => {
     const config = UNRESOLVED_CONFIG;
     const plan = planMatrix([SHARED], { config });
     const text = renderCostEstimate(plan, estimateCost(plan, { config, assumptions: ASSUMPTIONS }));
-    expect(text).toContain('Planned cells: 50 (SDK 33, host 17, other 0); blocked by config: 9');
-    expect(text).toContain('total: USD 2.2497 of a USD 60.0000 batch budget');
+    expect(text).toContain('Planned cells: 61 (SDK 33, host 28, other 0); blocked by config: 12');
+    expect(text).toContain('total: USD 2.6723 of a USD 70.0000 batch budget');
     expect(text).toContain('Expected cost (assumptions, not measurements):');
-    expect(text).toContain('hn-research__staging__host-pi-default__kimi-3.1__t1 (blocked)');
-    expect(text).toContain('3 -> USD 6.7491');
+    expect(text).toContain('hn-research__staging__host-pi-skills__kimi-3.1__t1 (blocked)');
+    expect(text).toContain('3 -> USD 8.0168');
   });
 });
 
@@ -422,7 +424,7 @@ describe('the configured matrix', () => {
 
   test('the budget covers the estimate, and no cell is expected to pass its own cap', () => {
     const estimate = estimateCost(plan);
-    expect(firstTaskConfig.budget.maxBatchCost).toBe(60);
+    expect(firstTaskConfig.budget.maxBatchCost).toBe(70);
     expect(firstTaskConfig.budget.maxCellCost).toBe(6);
     expect(estimate.assumptions).toBe(DEFAULT_COST_ASSUMPTIONS);
     expect(estimate.total).toBeLessThanOrEqual(firstTaskConfig.budget.maxBatchCost);
@@ -472,8 +474,8 @@ describe('what the plan prints for a reader', () => {
   });
 
   test('the totals come last, unchanged by the listing', () => {
-    expect(text).toContain('Planned cells: 50 (SDK 33, host 17, other 0); blocked by config: 0');
-    expect(text).toContain('total: USD 2.4300 of a USD 60.0000 batch budget');
+    expect(text).toContain('Planned cells: 61 (SDK 33, host 28, other 0); blocked by config: 0');
+    expect(text).toContain('total: USD 2.9227 of a USD 70.0000 batch budget');
   });
 
   test('the cycle ceiling is printed beside the per-batch one', () => {

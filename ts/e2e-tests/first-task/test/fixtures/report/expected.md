@@ -48,14 +48,14 @@ Exercised on each surface:
 
 ### `hn-research` (dev)
 
-| Model | SDK typescript | SDK python-sync | SDK python-async | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (default) | Pi (default) |
+| Model | SDK typescript | SDK python-sync | SDK python-async | Claude Code (plugin) | Claude Code (no-plugin) | Codex (plugin) | Codex (no-plugin) | Antigravity CLI (skills) | Pi (skills) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | haiku-5.5 | [t1: T1 pass, T2 pass; first attempt](traces/hn-research__staging__sdk-typescript__haiku-5.5__t1.json) ([details](#row-hn-research__staging__sdk-typescript__haiku-5.5__t1))<br>[t2: T1 pass, T2 fail](traces/hn-research__staging__sdk-typescript__haiku-5.5__t2.json) ([details](#row-hn-research__staging__sdk-typescript__haiku-5.5__t2))<br>[t3: T1 pass, T2 pass; after recovery](traces/hn-research__staging__sdk-typescript__haiku-5.5__t3.json) ([details](#row-hn-research__staging__sdk-typescript__haiku-5.5__t3)) | - | - | [T1 fail](traces/hn-research__staging__host-claude-plugin__haiku-5.5__t1.json) ([details](#row-hn-research__staging__host-claude-plugin__haiku-5.5__t1)) | stale ([details](#row-hn-research__staging__host-claude-no-plugin__haiku-5.5__t1)) | - | - | - | - |
 | sonnet-5.5 | - | [T1 pass, T2 pass; first attempt](traces/hn-research__staging__sdk-python-sync__sonnet-5.5__t1.json) ([details](#row-hn-research__staging__sdk-python-sync__sonnet-5.5__t1)) | - | - | - | - | - | - | - |
 | gpt-6.2-sol | - | - | - | - | - | not run ([details](#row-hn-research__staging__host-codex-plugin__gpt-6.2-sol__t1)) | not run ([details](#row-hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1)) | - | - |
-| gemini-4-neon | - | - | - | - | - | - | - | blocked: provider-timeout ([details](#row-hn-research__staging__host-agy-default__gemini-4-neon__t1)) | - |
+| gemini-4-neon | - | - | - | - | - | - | - | blocked: provider-timeout ([details](#row-hn-research__staging__host-agy-skills__gemini-4-neon__t1)) | - |
 | gpt-6.2-terra | - | - | blocked: model-not-listed ([details](#row-hn-research__staging__sdk-python-async__gpt-6.2-terra__t1)) | - | - | - | - | - | - |
-| kimi-3.1 | - | - | - | - | - | - | - | - | blocked: model-ambiguous ([details](#row-hn-research__staging__host-pi-default__kimi-3.1__t1)) |
+| kimi-3.1 | - | - | - | - | - | - | - | - | blocked: model-ambiguous ([details](#row-hn-research__staging__host-pi-skills__kimi-3.1__t1)) |
 
 Exercised on each surface:
 
@@ -66,8 +66,8 @@ Exercised on each surface:
 - Claude Code (no-plugin): no row of this surface recorded what it exercised
 - Codex (plugin): no row of this surface recorded what it exercised
 - Codex (no-plugin): no row of this surface recorded what it exercised
-- Antigravity CLI (default): no row of this surface recorded what it exercised
-- Pi (default): no row of this surface recorded what it exercised
+- Antigravity CLI (skills): no row of this surface recorded what it exercised
+- Pi (skills): no row of this surface recorded what it exercised
 
 ### `seed-hn-8863` (diagnostic)
 
@@ -119,7 +119,7 @@ The primary measure, per case: the cost of every executed row of the case, failu
 | Row | Outcome | Subject cost | Judge cost |
 | --- | --- | --- | --- |
 | [`first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1`](#row-first-run-without-login__staging__host-claude-plugin__haiku-5.5__t1) | observed | USD 0.0029 | USD 0.0000 |
-| [`hn-research__staging__host-agy-default__gemini-4-neon__t1`](#row-hn-research__staging__host-agy-default__gemini-4-neon__t1) | blocked (`provider-timeout`) | USD 0.0123 | USD 0.0000 |
+| [`hn-research__staging__host-agy-skills__gemini-4-neon__t1`](#row-hn-research__staging__host-agy-skills__gemini-4-neon__t1) | blocked (`provider-timeout`) | USD 0.0123 | USD 0.0000 |
 
 ## Per surface
 
@@ -176,8 +176,8 @@ Rows of observation-only cases: they record what a surface does today. Their che
 | Row | Reason | Detail | Evidence |
 | --- | --- | --- | --- |
 | [`hn-research__staging__sdk-python-async__gpt-6.2-terra__t1`](#row-hn-research__staging__sdk-python-async__gpt-6.2-terra__t1) | `model-not-listed` | GET /v1/models has no gpt-6.2-terra; the literal ID returns 404 model_not_found. | first-task.config.ts: gpt-6.2-terra has catalogId null on openai; nearest catalog entries: gpt-6.1-terra, gpt-5.6-terra |
-| [`hn-research__staging__host-agy-default__gemini-4-neon__t1`](#row-hn-research__staging__host-agy-default__gemini-4-neon__t1) | `provider-timeout` | generateContent returned no bytes within 180 s, three times | POST /v1beta/models/gemini-4-neon:generateContent: no response |
-| [`hn-research__staging__host-pi-default__kimi-3.1__t1`](#row-hn-research__staging__host-pi-default__kimi-3.1__t1) | `model-ambiguous` | No exact Kimi 3.1 entry; whether K3.1 Pro is the requested model is unconfirmed. | first-task.config.ts: kimi-3.1 has catalogId null on openrouter; nearest catalog entries: moonshotai/kimi-k3.1-pro, moonshotai/kimi-k3 |
+| [`hn-research__staging__host-agy-skills__gemini-4-neon__t1`](#row-hn-research__staging__host-agy-skills__gemini-4-neon__t1) | `provider-timeout` | generateContent returned no bytes within 180 s, three times | POST /v1beta/models/gemini-4-neon:generateContent: no response |
+| [`hn-research__staging__host-pi-skills__kimi-3.1__t1`](#row-hn-research__staging__host-pi-skills__kimi-3.1__t1) | `model-ambiguous` | No exact Kimi 3.1 entry; whether K3.1 Pro is the requested model is unconfirmed. | first-task.config.ts: kimi-3.1 has catalogId null on openrouter; nearest catalog entries: moonshotai/kimi-k3.1-pro, moonshotai/kimi-k3 |
 
 ## Stale, excluded and not-run rows
 
@@ -415,13 +415,13 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Trace: none
 - Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-codex-no-plugin__gpt-6.2-sol__t1 --mode live  # spends money`
 
-<a id="row-hn-research__staging__host-agy-default__gemini-4-neon__t1"></a>
+<a id="row-hn-research__staging__host-agy-skills__gemini-4-neon__t1"></a>
 
-### `hn-research__staging__host-agy-default__gemini-4-neon__t1`
+### `hn-research__staging__host-agy-skills__gemini-4-neon__t1`
 
 - Status: blocked (`provider-timeout`)
 - Case: `hn-research` (dev, source `sha256:1f0c`)
-- Surface: Antigravity CLI (default)
+- Surface: Antigravity CLI (skills)
 - Artifacts: none recorded
 - Model: gemini-4-neon (gemini; requested `gemini-4-neon`, advertised `gemini-4-neon`, observed none)
 - Trial 1, mode live, batch `2026-12-03-fixture`, started 2026-12-03T10:00:00.000Z
@@ -434,15 +434,15 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: USD 0.0123 subject (price-table) = USD 0.0123
 - Time: 0.0 s wall
 - Trace: none
-- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-agy-default__gemini-4-neon__t1 --mode live  # spends money`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-agy-skills__gemini-4-neon__t1 --mode live  # spends money`
 
-<a id="row-hn-research__staging__host-pi-default__kimi-3.1__t1"></a>
+<a id="row-hn-research__staging__host-pi-skills__kimi-3.1__t1"></a>
 
-### `hn-research__staging__host-pi-default__kimi-3.1__t1`
+### `hn-research__staging__host-pi-skills__kimi-3.1__t1`
 
 - Status: blocked (`model-ambiguous`)
 - Case: `hn-research` (dev, source `sha256:1f0c`)
-- Surface: Pi (default)
+- Surface: Pi (skills)
 - Artifacts: none recorded
 - Model: kimi-3.1 (openrouter; requested `kimi-3.1`, advertised none, observed none)
 - Trial 1, mode live, batch `2026-12-03-fixture`, started 2026-12-03T10:00:00.000Z
@@ -455,7 +455,7 @@ Runner failures: 1 row was not run because the suite itself failed on the cell, 
 - Cost: none (the row did not run)
 - Time: 0.0 s wall
 - Trace: none
-- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-pi-default__kimi-3.1__t1 --mode live  # spends money`
+- Rerun: `cd ts/e2e-tests/first-task && bun run src/bin.ts run --row hn-research__staging__host-pi-skills__kimi-3.1__t1 --mode live  # spends money`
 
 <a id="row-seed-hn-8863__staging__sdk-python-async__no-model__t1"></a>
 

@@ -508,9 +508,7 @@ describe('what each job of the live workflow holds', () => {
     const scan = stepOf('hosts', 'Scan rows, traces and bundles before they are uploaded');
     expect(scan.run).toContain('bun src/scan/workflow.ts "results/hosts-$RUN"');
     expect(scan.run).toContain('bash -euo pipefail -c "$STAGE_RECORDINGS"');
-    expect(live.env?.STAGE_RECORDINGS).toContain(
-      'git ls-files --others --modified --exclude-standard -- fixtures'
-    );
+    expect(live.env?.STAGE_RECORDINGS).toContain('for manifest in fixtures/*/manifest.json; do');
     expect(live.env?.STAGE_RECORDINGS).toContain('bun src/scan/workflow.ts "$bundle"');
     // A raw scan of the whole tree is not the gate: it fails on the stand-ins the committed
     // corpus carries by design, which test/scan-committed.test.ts is the one to allow.
@@ -576,19 +574,25 @@ describe('the scan on the pull-request path', () => {
     return step;
   };
 
-  test('the replay job scans the committed reports before it trusts them', () => {
-    const scan = stepIn('replay', 'Scan the committed reports');
-    expect(scan.run).toContain('bun src/scan/workflow.ts reports');
+  test('the replay job builds @composio/core, fetches fixtures, and replays checkout SDKs plus cli-direct', () => {
+    const build = stepIn('replay', 'Build @composio/core');
+    expect(build.run).toContain('pnpm --filter @composio/core build');
+    const fetch = stepIn('replay', 'Fetch replay fixtures');
+    expect(fetch.run).toContain('bun run src/bin.ts fixtures fetch');
     const names = (replay.jobs.replay?.steps ?? []).map(step => step.name ?? '');
-    expect(names.indexOf('Scan the committed reports')).toBeLessThan(
-      names.indexOf('Keyless tests')
-    );
-    expect(names.indexOf('Scan the committed reports')).toBeLessThan(
+    expect(names.indexOf('Fetch replay fixtures')).toBeLessThan(names.indexOf('Keyless tests'));
+    expect(names.indexOf('Fetch replay fixtures')).toBeLessThan(
       names.indexOf('Replay the matrix')
     );
-    // Committed bundles are scanned by test/scan-committed.test.ts, which the keyless tests
-    // run: it carries the stand-ins a raw scan of the tree would fail on.
-    expect(names).toContain('Keyless tests');
+    const keyless = stepIn('replay', 'Keyless tests');
+    expect(keyless.env?.FIRST_TASK_SDK_SOURCE).toBe('checkout');
+    expect(keyless.env?.FIRST_TASK_REPLAY_CLI).toBe('1');
+    expect(keyless.env?.FIRST_TASK_WARN_STALE_AGE).toBe('1');
+    const matrix = stepIn('replay', 'Replay the matrix');
+    expect(matrix.env?.FIRST_TASK_SDK_SOURCE).toBe('checkout');
+    expect(matrix.env?.FIRST_TASK_REPLAY_CLI).toBe('1');
+    expect(matrix.env?.FIRST_TASK_WARN_STALE_AGE).toBe('1');
+    expect(matrix.run).toContain('--allow-cli-replay');
   });
 
   test('the scanner accepts clean artifacts and rejects a credential without printing it', () => {

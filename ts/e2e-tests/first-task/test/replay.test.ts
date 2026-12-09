@@ -289,7 +289,7 @@ describe('what keeps a batch from being green', () => {
   test('a host cell is only missing where its bundles are recorded', () => {
     const hostRow: Row = {
       ...blocked('host-cell', 'replay', 'no-recording'),
-      surface: { kind: 'host', host: 'agy', condition: 'default' },
+      surface: { kind: 'host', host: 'agy', condition: 'skills' },
     };
     const recording = firstTaskConfig.recording.hostPlatform;
     const elsewhere = recording === 'linux' ? 'darwin' : 'linux';

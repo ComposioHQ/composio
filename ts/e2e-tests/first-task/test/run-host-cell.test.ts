@@ -229,7 +229,7 @@ describe('the condition the session reported', () => {
     expect(conditionStateOf('no-plugin', pluginArtifacts('true')).established).toBe(false);
     expect(conditionStateOf('no-plugin', pluginArtifacts('false')).established).toBe(true);
     expect(
-      conditionStateOf('default', { [CONDITION_ARTIFACTS.pluginLoaded]: 'not-applicable' })
+      conditionStateOf('skills', { [CONDITION_ARTIFACTS.pluginLoaded]: 'not-applicable' })
     ).toMatchObject({ established: true, pluginId: null, conditionDifferences: [] });
     expect(conditionStateOf('plugin', {})).toMatchObject({
       established: false,

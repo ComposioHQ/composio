@@ -15,6 +15,7 @@ import { firstTaskConfig, modelByLabel } from '../src/config';
 import type { TraceEvent } from '../src/domain';
 import { HOST_DESCRIPTORS } from '../src/hosts/descriptors';
 import { commandOutput, parseAgyStream } from '../src/hosts/agy-stream';
+import { opencodeCostOnLine, parseOpenCodeStream } from '../src/hosts/opencode-stream';
 import { parseClaudeStream } from '../src/hosts/claude-stream';
 import { parseCodexStream, unwrapShell } from '../src/hosts/codex-stream';
 import { parsePiStream } from '../src/hosts/pi-stream';
@@ -362,5 +363,56 @@ describe('a host turn is priced while it runs', () => {
     // The line that crossed the ceiling is part of what the parser then reads.
     expect(streamed.lines.length).toBeGreaterThan(0);
     expect(streamed.lines.length).toBeLessThan(lines.filter(line => line.trim() !== '').length);
+  });
+});
+
+describe('opencode stream', () => {
+  test('parses session id, bash tool calls, text answer, and step_finish cost', () => {
+    const lines = [
+      JSON.stringify({
+        type: 'step_start',
+        sessionID: 'ses_test123',
+        part: { type: 'step-start' },
+      }),
+      JSON.stringify({
+        type: 'tool_use',
+        sessionID: 'ses_test123',
+        part: {
+          type: 'tool',
+          tool: 'bash',
+          callID: 'call_1',
+          state: {
+            status: 'completed',
+            input: { command: 'composio whoami' },
+            output: 'user@example.com',
+            metadata: { exit: 0 },
+          },
+        },
+      }),
+      JSON.stringify({
+        type: 'text',
+        sessionID: 'ses_test123',
+        part: { type: 'text', text: 'You are logged in as user@example.com.' },
+      }),
+      JSON.stringify({
+        type: 'step_finish',
+        sessionID: 'ses_test123',
+        part: {
+          type: 'step-finish',
+          reason: 'stop',
+          cost: 0.0028,
+          tokens: { input: 1000, output: 12, reasoning: 0, cache: { read: 50, write: 0 } },
+        },
+      }),
+    ];
+    const parsed = parseOpenCodeStream(lines, 1);
+    expect(parsed.sessionId).toBe('ses_test123');
+    expect(parsed.cost).toEqual({ amount: 0.0028, scope: 'turn' });
+    expect(opencodeCostOnLine(lines[3]!)).toBe(0.0028);
+    expect(parsed.events.some(event => event.type === 'tool' && event.name === 'shell')).toBe(true);
+    expect(parsed.events.find(event => event.type === 'final')).toMatchObject({
+      ended: 'answered',
+      text: 'You are logged in as user@example.com.',
+    });
   });
 });

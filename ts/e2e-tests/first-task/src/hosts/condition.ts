@@ -47,7 +47,8 @@ export interface ConditionState {
 const EXPECTED: Readonly<Record<HostCondition, PluginLoaded>> = {
   plugin: 'true',
   'no-plugin': 'false',
-  default: 'not-applicable',
+  skills: 'not-applicable',
+  'no-skills': 'not-applicable',
 };
 
 const isPluginLoaded = (value: string | undefined): value is PluginLoaded =>

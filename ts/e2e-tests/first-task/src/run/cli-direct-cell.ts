@@ -196,7 +196,7 @@ export const driveCliDirectWith =
       // without its plugin, because no host runs here.
       const host = firstTaskConfig.hosts[0];
       if (host === undefined) return yield* Effect.die(new Error('the config has no host'));
-      const condition = host.conditions.includes('no-plugin') ? 'no-plugin' : 'default';
+      const condition = host.conditions.includes('no-plugin') ? 'no-plugin' : 'no-skills';
       const layout = yield* createLayout(host.id, options.cell ?? `cli-direct-${operation}`);
       const installed = yield* install({ layout, host, condition, composio });
       yield* selectOrg({ layout, host, composio });

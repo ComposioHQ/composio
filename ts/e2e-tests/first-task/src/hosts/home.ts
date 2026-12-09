@@ -270,11 +270,21 @@ export const locateHostBinary = (
     const fs = yield* FileSystem.FileSystem;
     const onPath = options.skipPath === true ? null : onParentPath(host.binary);
     if (onPath !== null) {
-      // A mise shim is mise itself under the tool's name. It runs the tool only where the
-      // developer's mise config activates it, which a cell's clean home never does, so a shim
-      // is not the binary: the pinned version is installed through mise below instead.
+      // A mise shim is mise itself under the tool's name. Resolve the real binary through
+      // `mise which` so a developer's installed version works inside a clean cell home.
       const real = yield* fs.realPath(onPath).pipe(Effect.orElseSucceed(() => onPath));
       if (!/(^|\/)mise$/.test(real)) return { path: onPath, source: 'path' as const };
+      const resolved = yield* runStep(host.id, 'mise-which', {
+        command: real,
+        args: ['which', host.binary],
+        env: process.env as Record<string, string>,
+        cwd: process.cwd(),
+        timeoutSeconds: 15,
+      }).pipe(Effect.orElseSucceed(() => null));
+      const target = resolved !== null && resolved.exitCode === 0 ? resolved.stdout.trim() : '';
+      if (target !== '' && !/(^|\/)mise$/.test(target)) {
+        return { path: target, source: 'path' as const };
+      }
     }
     if (options.method === 'path') {
       return yield* binaryNotInstalled(host.id, host.binary, 'not on PATH');
@@ -525,7 +535,8 @@ export interface CliInstall {
 /** The documented command for a condition, as a user would paste it. */
 export const publishedInstallCommand = (condition: HostCondition): string => {
   const { installer, pluginOptOutEnv, releaseTag } = firstTaskConfig.cli;
-  const shell = condition === 'no-plugin' ? `${pluginOptOutEnv}=0 sh` : 'sh';
+  const shell =
+    condition === 'no-plugin' || condition === 'no-skills' ? `${pluginOptOutEnv}=0 sh` : 'sh';
   return `curl -fsSL ${installer} | ${shell} -s -- ${releaseTag}`;
 };
 
@@ -624,7 +635,7 @@ export const installCli = (params: {
         Effect.flatMap((response: HttpClientResponse.HttpClientResponse) => response.text),
         orSetupFailure(host.id, 'composio-installer-download')
       );
-    const optOut = condition === 'no-plugin';
+    const optOut = condition === 'no-plugin' || condition === 'no-skills';
     const installed = yield* runStep(host.id, 'composio-installer', {
       command: '/bin/sh',
       args: ['-s', '--', releaseTag],
@@ -737,6 +748,15 @@ export const installCli = (params: {
         `the installer was asked for ${releaseTag} and the installed CLI reports @composio/cli@${version}`,
         tail(reported.stdout)
       );
+    }
+    if (optOut) {
+      // Ensure no standalone Composio skill leaks into `no-plugin` or `no-skills` cells.
+      for (const skillPath of [
+        `${layout.home}/.agents/skills/composio-cli`,
+        `${hostConfigDirectory(layout, host.id)}/skills/composio-cli`,
+      ]) {
+        yield* fs.remove(skillPath, { recursive: true, force: true }).pipe(Effect.ignore);
+      }
     }
     return {
       releaseTag,

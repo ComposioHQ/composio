@@ -89,8 +89,8 @@ export const Surface = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal('host'),
-    host: Schema.Literals(['claude', 'codex', 'agy', 'pi']),
-    condition: Schema.Literals(['plugin', 'no-plugin', 'default']),
+    host: Schema.Literals(['claude', 'codex', 'agy', 'pi', 'opencode']),
+    condition: Schema.Literals(['plugin', 'no-plugin', 'skills', 'no-skills']),
   }),
   /** A deterministic invocation with no model: the control when a host fails. */
   Schema.Struct({ kind: Schema.Literal('cli-direct') }),

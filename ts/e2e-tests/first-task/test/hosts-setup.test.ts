@@ -348,7 +348,7 @@ describe('plugin setup checked against what the host lists', () => {
   });
 
   test('a host with no plugin, or one whose listing could not be read, is not judged', () => {
-    expect(pluginSetupFault('default', null, inventory([]))).toBeNull();
+    expect(pluginSetupFault('skills', null, inventory([]))).toBeNull();
     expect(pluginSetupFault('plugin', 'composio@composio', inventory([], false))).toBeNull();
   });
 });

@@ -188,6 +188,8 @@ export interface CurrentState {
   readonly format?: number;
   /** Defaults to `recording.maxAgeDays`. */
   readonly maxAgeDays?: number;
+  /** When true, expired bundles are allowed to replay (for example on PR CI before weekly refresh). */
+  readonly allowExpired?: boolean;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -196,6 +198,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const CLOCK_SKEW_MS = 5 * 60 * 1000;
 
 const shown = (value: string | number | null): string => (value === null ? 'none' : String(value));
+
+/**
+ * Matches a recorded SDK version against the current one. A bundle recorded against a published
+ * release may be replayed against a checkout of the same version so PR replay exercises branch
+ * source without invalidating the weekly published recording.
+ */
+export const sdkVersionMatches = (recorded: string | null, current: string | null): boolean => {
+  if (recorded === current) return true;
+  if (recorded === null || current === null) return false;
+  return (
+    recorded.startsWith('published:') &&
+    current.startsWith('checkout:') &&
+    recorded.slice('published:'.length) === current.slice('checkout:'.length)
+  );
+};
 
 /**
  * Whether a bundle may still be replayed. Every reason it may not is listed, not only the
@@ -235,7 +252,17 @@ export const checkBundle = (manifest: Manifest, current: CurrentState): Freshnes
     manifest.toolSchemaDigest,
     current.toolSchemaDigest
   );
-  differs('sdk-version-changed', 'SDK version', manifest.versions.sdk, current.sdkVersion);
+  if (!sdkVersionMatches(manifest.versions.sdk, current.sdkVersion)) {
+    reasons.push({
+      code: 'sdk-version-changed',
+      detail:
+        'SDK version was ' +
+        shown(manifest.versions.sdk) +
+        ' when recorded and is ' +
+        shown(current.sdkVersion) +
+        ' now',
+    });
+  }
   differs(
     'model-id-changed',
     'advertised model ID',
@@ -268,6 +295,7 @@ export const checkBundle = (manifest: Manifest, current: CurrentState): Freshnes
   const maxAgeDays = current.maxAgeDays ?? firstTaskConfig.recording.maxAgeDays;
   const recordedAt = Date.parse(manifest.recordedAt);
   const now = typeof current.now === 'string' ? Date.parse(current.now) : current.now.getTime();
+  const allowExpired = current.allowExpired ?? process.env.FIRST_TASK_WARN_STALE_AGE === '1';
   if (Number.isNaN(recordedAt) || Number.isNaN(now)) {
     reasons.push({
       code: 'too-old',
@@ -279,7 +307,7 @@ export const checkBundle = (manifest: Manifest, current: CurrentState): Freshnes
       code: 'recorded-in-future',
       detail: 'recordedAt is ' + manifest.recordedAt + ', which is later than the current time',
     });
-  } else if (now - recordedAt > maxAgeDays * DAY_MS) {
+  } else if (!allowExpired && now - recordedAt > maxAgeDays * DAY_MS) {
     reasons.push({
       code: 'too-old',
       detail:

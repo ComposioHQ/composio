@@ -315,6 +315,7 @@ const INVENTORY: Readonly<
   codex: codexInventory,
   pi: plainInventory('.pi/agent/mcp.json', 'mcpServers', ['skills']),
   agy: plainInventory('.gemini/config/mcp_config.json', 'mcpServers', ['skills']),
+  opencode: plainInventory('.config/opencode/opencode.json', 'mcp', ['skills']),
 };
 
 export const takeInventory = (

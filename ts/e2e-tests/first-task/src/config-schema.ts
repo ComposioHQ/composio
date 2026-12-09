@@ -33,8 +33,8 @@ export const DEFAULT_MAX_PRICE_AGE_DAYS = 90;
 export const DEFAULT_BATCH_WALL_TIME_SECONDS = 120 * 60;
 
 export type SdkEntryPointId = 'typescript' | 'python-sync' | 'python-async';
-export type HostId = 'claude' | 'codex' | 'agy' | 'pi';
-export type HostCondition = 'plugin' | 'no-plugin' | 'default';
+export type HostId = 'claude' | 'codex' | 'agy' | 'pi' | 'opencode';
+export type HostCondition = 'plugin' | 'no-plugin' | 'skills' | 'no-skills';
 
 export interface ProviderConfig {
   readonly credentialEnv: string;
@@ -218,7 +218,10 @@ export const configProblems = (value: FirstTaskConfig): ReadonlyArray<string> =>
       const model = value.models.find(candidate => candidate.label === label);
       if (model === undefined) problems.push(`host ${host.id} names unknown model ${label}`);
     }
-    if (host.plugin === null && host.conditions.some(condition => condition !== 'default')) {
+    if (
+      host.plugin === null &&
+      host.conditions.some(condition => condition === 'plugin' || condition === 'no-plugin')
+    ) {
       problems.push(`host ${host.id} has plugin conditions but no plugin`);
     }
   }

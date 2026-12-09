@@ -65,6 +65,24 @@ export const probeCodexModels: ModelProbe = (probe, models) =>
     )
   );
 
+export const probeOpenCodeModels: ModelProbe = (probe, models) =>
+  probe.credentialPresent
+    ? probeOutput(probe, ['models', '--standalone'], 90).pipe(
+        Effect.map(listing =>
+          models.map(model =>
+            listing.exitCode !== 0
+              ? {
+                  resolvable: null,
+                  detail: `\`opencode models --standalone\` exited ${listing.exitCode}`,
+                }
+              : listing.text.includes(`openrouter/${model.catalogId}`)
+                ? { resolvable: true, detail: 'listed by `opencode models --standalone`' }
+                : { resolvable: false, detail: 'not listed by `opencode models --standalone`' }
+          )
+        )
+      )
+    : Effect.succeed(models.map(() => ({ resolvable: null, detail: needsCredential(probe) })));
+
 export const probePiModels: ModelProbe = (probe, models) =>
   Effect.forEach(models, (model): Effect.Effect<ModelAvailability, never, Platform> =>
     probe.credentialPresent

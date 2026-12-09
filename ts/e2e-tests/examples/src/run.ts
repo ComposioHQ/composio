@@ -212,7 +212,8 @@ const locate = (plan: RunPlan, inventory: Inventory): Located => {
 };
 
 interface Execution {
-  readonly result: Completed;
+  readonly result: Completed | null;
+  readonly error: string | null;
   readonly backend: ReadonlyArray<CapturedExchange>;
   readonly model: ReadonlyArray<CapturedExchange>;
   /** Model IDs the code itself put on the wire, before any override. */
@@ -261,13 +262,21 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
         const fixture = yield* startOfflineFixture.pipe(
           Effect.mapError(exampleRunError(plan.id, 'cannot start the offline fixture'))
         );
-        const result = yield* spawn({
-          COMPOSIO_BASE_URL: fixture.baseUrl,
-          OPENAI_BASE_URL: fixture.baseUrl,
-          ANTHROPIC_BASE_URL: fixture.baseUrl,
-          GOOGLE_GEMINI_BASE_URL: fixture.baseUrl,
-        });
-        return { result, backend: fixture.exchanges(), model: [], modelsInCode: [] };
+        const spawned = yield* Effect.result(
+          spawn({
+            COMPOSIO_BASE_URL: fixture.baseUrl,
+            OPENAI_BASE_URL: fixture.baseUrl,
+            ANTHROPIC_BASE_URL: fixture.baseUrl,
+            GOOGLE_GEMINI_BASE_URL: fixture.baseUrl,
+          })
+        );
+        return {
+          result: Result.isSuccess(spawned) ? spawned.success : null,
+          error: Result.isFailure(spawned) ? spawned.failure.message : null,
+          backend: fixture.exchanges(),
+          model: [],
+          modelsInCode: [],
+        };
       }
 
       const placeholder = localProxyKey('sk-first-task-');
@@ -313,9 +322,10 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
         env[options.target.providerKeyEnv(route.keyOf)] = placeholder;
         env[route.baseUrlEnv] = `${model.baseUrl}${route.basePath}`;
       }
-      const result = yield* spawn(env);
+      const spawned = yield* Effect.result(spawn(env));
       return {
-        result,
+        result: Result.isSuccess(spawned) ? spawned.success : null,
+        error: Result.isFailure(spawned) ? spawned.failure.message : null,
         backend: backend.exchanges(),
         model: model?.exchanges() ?? [],
         modelsInCode,
@@ -868,7 +878,7 @@ const runPlan = (
       checks.push(check('exit-zero', false, run.failure.message));
       return finish('failed');
     }
-    const { result, backend, model, modelsInCode } = run.success;
+    const { result, error, backend, model, modelsInCode } = run.success;
     const wire = plan.model?.wire ?? null;
     const transcript = wire === null ? null : transcriptOf(wire, model);
     const literal = modelsInCode[0] ?? 'unknown';
@@ -881,8 +891,8 @@ const runPlan = (
           path.join(out, plan.runtime === 'typescript' ? 'snippet.ts' : 'snippet.py'),
           code
         ),
-        scrubbedWrite(path.join(out, 'stdout.txt'), result.stdout),
-        scrubbedWrite(path.join(out, 'stderr.txt'), result.stderr),
+        scrubbedWrite(path.join(out, 'stdout.txt'), result?.stdout ?? ''),
+        scrubbedWrite(path.join(out, 'stderr.txt'), result?.stderr ?? ''),
         scrubbedWrite(path.join(out, 'backend-exchanges.json'), { json: backend }),
         scrubbedWrite(path.join(out, 'model-exchanges.json'), { json: model }),
       ],
@@ -923,6 +933,11 @@ const runPlan = (
         );
         return finish('failed', null, ran);
       }
+    }
+
+    if (result === null) {
+      checks.push(check('exit-zero', false, error ?? 'the example did not run to completion'));
+      return finish('failed', null, ran);
     }
 
     checks.push(

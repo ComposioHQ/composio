@@ -140,16 +140,16 @@ env:
   MODE: ${{ github.event_name == 'schedule' && 'record' || inputs.mode }}
   RUN: ${{ github.run_id }}-${{ github.run_attempt }}
   # The recording jobs produce disjoint rows from the same checkout. Transfer complete
-  # copies of changed bundles only, after scanning them with the live credentials.
+  # copies of recorded bundles only, after scanning them with the live credentials.
   STAGE_RECORDINGS: |
     destination="$RUNNER_TEMP/recorded-fixtures/$GITHUB_JOB"
     mkdir -p "$destination"
-    changed="$(git ls-files --others --modified --exclude-standard -- fixtures | cut -d/ -f1-2 | sort -u)"
-    while IFS= read -r bundle; do
-      if [ ! -d "$bundle" ]; then continue; fi
+    shopt -s nullglob
+    for manifest in fixtures/*/manifest.json; do
+      bundle="${manifest%/manifest.json}"
       bun src/scan/workflow.ts "$bundle"
       cp -R "$bundle" "$destination/"
-    done <<< "$changed"
+    done
 
   # The upper bound of what a batch spent, from the rows it wrote. A jq filter, run as:
   # jq -rn --argjson ceiling <budget.maxCellCost> --slurpfile rows <rows.jsonl> "$COST_BOUND"
@@ -1221,6 +1221,9 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: pnpm install --frozen-lockfile --ignore-scripts
 
+      - name: Hydrate current fixture archive
+        run: bun run src/bin.ts fixtures fetch
+
       - name: Download changed bundles from both recording jobs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -1229,10 +1232,12 @@ jobs:
           merge-multiple: true
 
       - name: Scan and merge changed bundles, then rebuild the index
+        id: merge
         run: |
           set -euo pipefail
           shopt -s nullglob
           merged="$(mktemp -d "$RUNNER_TEMP/merged-fixtures.XXXXXX")"
+          count=0
           for bundle in "$RUNNER_TEMP"/fixture-artifacts/{sdk-matrix,hosts}/*; do
             row="${bundle##*/}"
             if [[ ! "$row" =~ ^[A-Za-z0-9_.-]+__t[0-9]+$ ]] ||
@@ -1243,6 +1248,7 @@ jobs:
             fi
             bun src/scan/workflow.ts "$bundle"
             mv "$bundle" "$merged/$row"
+            count=$((count + 1))
           done
           for bundle in "$merged"/*; do
             row="${bundle##*/}"
@@ -1255,63 +1261,73 @@ jobs:
           import { rebuildIndex } from './src/fixtures/bundle';
           await Effect.runPromise(rebuildIndex('fixtures').pipe(Effect.provide(BunServices.layer)));
           "
+          if [ "$count" -gt 0 ]; then
+            echo "has_changes=true" >> "${GITHUB_OUTPUT:-/dev/null}"
+          else
+            echo "has_changes=false" >> "${GITHUB_OUTPUT:-/dev/null}"
+            echo "No bundle changed."
+          fi
 
       # What the replay workflow will ask of the pull request, asked here first.
       - name: Replay the bundle set without keys
+        if: steps.merge.outputs.has_changes == 'true'
         env:
           FIRST_TASK_REPLAY_CLI: '1'
         run: bun test test/replay.test.ts test/run-zero-accounts.test.ts test/scan-committed.test.ts
 
-      - name: Check for changes
-        id: changes
-        working-directory: ${{ github.workspace }}
+      - name: Pack fixture archive and update fixtures.lock.json
+        id: pack
+        if: steps.merge.outputs.has_changes == 'true'
         run: |
           set -euo pipefail
-          if [ -z "$(git status --porcelain -- ts/e2e-tests/first-task/fixtures)" ]; then
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            echo "No bundle changed."
-          else
-            echo "has_changes=true" >> "$GITHUB_OUTPUT"
-            git status --short -- ts/e2e-tests/first-task/fixtures
-          fi
+          tag="first-task-fixtures-${RUN}"
+          archive="$RUNNER_TEMP/${tag}.tar.gz"
+          bun run src/bin.ts fixtures pack --tag "$tag" --out "$archive"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
 
       - name: Generate GitHub App token
         id: app-token
-        if: steps.changes.outputs.has_changes == 'true'
+        if: steps.merge.outputs.has_changes == 'true'
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
-          # The token can push the one branch and open the pull request, nothing more.
+          # The token can publish the fixture release, push the refresh branch, and open the PR.
           permission-contents: write
           permission-pull-requests: write
 
+      - name: Publish fixture archive release
+        if: steps.merge.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${{ steps.pack.outputs.tag }}" "${{ steps.pack.outputs.archive }}" \
+            --repo "${{ github.repository }}" \
+            --title "First-task fixtures (${{ env.RUN }})" \
+            --notes "Recorded by weekly first-task run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --prerelease
+
       - name: Create Pull Request
-        if: steps.changes.outputs.has_changes == 'true'
+        if: steps.merge.outputs.has_changes == 'true'
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
         with:
           token: ${{ steps.app-token.outputs.token }}
-          commit-message: 'test(e2e): refresh first-task replay bundles'
-          title: 'test(e2e): refresh first-task replay bundles'
+          commit-message: 'test(e2e): refresh first-task fixture archive'
+          title: 'test(e2e): refresh first-task fixture archive'
           body: |
             ## Summary
-            Replay bundles recorded by the weekly first-task batch against staging:
+            Updates `ts/e2e-tests/first-task/fixtures.lock.json` to the fixture archive recorded by
+            the weekly first-task batch against staging:
             ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-            A bundle is in this pull request only because its cell was graded live and its
-            recording then replayed to the same verdict without keys. Changed bundles were
-            scanned for secrets in the job that held the keys and again before publication.
-
-            A cell that failed live has a bundle that records the failed verdict. Its
-            replay fails on the same checks, which keeps the replay check green while the
-            matrix shows the row as failed. A cell that was blocked or could not be
-            recorded keeps its old bundle, which goes stale once it is older than
-            `recording.maxAgeDays` in the config. See "Replay bundles" in
-            `ts/e2e-tests/first-task/docs/RUNBOOK.md` for what to do then.
+            Release asset: `${{ steps.pack.outputs.tag }}`. Every updated bundle replayed to its
+            recorded verdict without keys and passed the secret scanner before publication.
           branch: chore/first-task-refresh-bundles
           base: next
           add-paths: |
-            ts/e2e-tests/first-task/fixtures/**
+            ts/e2e-tests/first-task/fixtures.lock.json
 
   report-failure:
     needs: [plan, preflight, sdk-matrix, hosts, manifest-sweep, examples, report, publish-fixtures]

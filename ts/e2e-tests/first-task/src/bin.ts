@@ -37,6 +37,12 @@ import { firstTaskConfig, modelByLabel } from './config';
 import type { Row } from './domain';
 import { EndpointsLive, LiveHttpClient } from './endpoints';
 import { baseEnv, run as runCommand, shellQuote } from './process';
+import {
+  DEFAULT_FIXTURES_REPOSITORY,
+  fetchFixtureArchive,
+  FIXTURES_LOCK_FILE,
+  packFixtureArchive,
+} from './fixtures/archive';
 import { fixturesRoot } from './fixtures/bundle';
 import { restsOnReference, stampReference } from './fixtures/reference';
 import { createLayout, installCli, packageRoot } from './hosts/home';
@@ -1154,7 +1160,7 @@ const cliDirect = Command.make(
         }),
       };
       const layout = yield* createLayout(host.id, `cli-direct-${host.id}`);
-      const condition = host.conditions.includes('no-plugin') ? 'no-plugin' : 'default';
+      const condition = host.conditions.includes('no-plugin') ? 'no-plugin' : 'no-skills';
       const cli = yield* installCli({ layout, host, condition, composio });
       yield* Console.error(`installed ${firstTaskConfig.cli.releaseTag} into a clean home`);
       return { cli, direct: yield* runCliDirect({ layout, host: host.id, composio }) };
@@ -1181,6 +1187,77 @@ const cliDirect = Command.make(
   Command.withDescription('Drive the published Composio CLI directly, with no host and no model')
 );
 
+const fixturesFetch = Command.make(
+  'fetch',
+  {
+    archive: Flag.String('archive').pipe(
+      Flag.optional,
+      Flag.withDescription('Local .tar.gz archive path to verify and extract instead of downloading')
+    ),
+    force: Flag.Boolean('force').pipe(
+      Flag.withDefault(false),
+      Flag.withDescription('Re-extract even when the local stamp matches fixtures.lock.json')
+    ),
+  },
+  Effect.fn(function* (flags) {
+    const path = yield* Path.Path;
+    const fixturesDir = yield* fixturesRoot(packageRoot);
+    const outcome = yield* fetchFixtureArchive({
+      packageRoot,
+      fixturesDir,
+      lockPath: path.join(packageRoot, FIXTURES_LOCK_FILE),
+      ...(Option.isSome(flags.archive) ? { archiveOverride: flags.archive.value } : {}),
+      force: flags.force,
+    }).pipe(Effect.result);
+    if (Result.isFailure(outcome)) {
+      yield* Console.error(`fixtures fetch failed: ${outcome.failure.message}`);
+      return yield* exitWith(1);
+    }
+    yield* json(outcome.success);
+  })
+).pipe(
+  Command.withDescription(
+    'Download and SHA-256 verify the replay fixture archive pinned in fixtures.lock.json'
+  )
+);
+
+const fixturesPack = Command.make(
+  'pack',
+  {
+    tag: Flag.String('tag').pipe(
+      Flag.withDescription('GitHub Release tag that will publish this fixture archive')
+    ),
+    out: Flag.String('out').pipe(Flag.withDescription('Output .tar.gz path')),
+    repository: Flag.String('repository').pipe(
+      Flag.withDefault(DEFAULT_FIXTURES_REPOSITORY),
+      Flag.withDescription('GitHub repository (owner/name) hosting the release asset')
+    ),
+  },
+  Effect.fn(function* (flags) {
+    const path = yield* Path.Path;
+    const fixturesDir = yield* fixturesRoot(packageRoot);
+    const outcome = yield* packFixtureArchive({
+      fixturesDir,
+      lockPath: path.join(packageRoot, FIXTURES_LOCK_FILE),
+      outPath: flags.out,
+      tag: flags.tag,
+      repository: flags.repository,
+    }).pipe(Effect.result);
+    if (Result.isFailure(outcome)) {
+      yield* Console.error(`fixtures pack failed: ${outcome.failure.message}`);
+      return yield* exitWith(1);
+    }
+    yield* json(outcome.success);
+  })
+).pipe(
+  Command.withDescription('Pack fixtures/ into a .tar.gz archive and write fixtures.lock.json')
+);
+
+const fixtures = Command.make('fixtures').pipe(
+  Command.withDescription('Fetch or pack the external replay fixture archive'),
+  Command.withSubcommands([fixturesFetch, fixturesPack])
+);
+
 Command.make('first-task').pipe(
   Command.withDescription('First-task end-to-end suite'),
   Command.withSubcommands([
@@ -1192,6 +1269,7 @@ Command.make('first-task').pipe(
     report,
     regrade,
     cache,
+    fixtures,
     findings,
     defects,
     cliDirect,

@@ -55,6 +55,7 @@ export const HOST_CONFIG_DIRECTORY: Readonly<
   pi: { variable: 'PI_CODING_AGENT_DIR', relative: '.pi/agent' },
   // agy documents no such variable; its settings path is fixed relative to HOME.
   agy: { variable: null, relative: '.gemini/antigravity-cli' },
+  opencode: { variable: null, relative: '.config/opencode' },
 };
 
 export const SYSTEM_PATH: ReadonlyArray<string> = ['/usr/bin', '/bin', '/usr/sbin', '/sbin'];
@@ -65,6 +66,7 @@ const HOST_FIXED: Readonly<Record<HostId, Readonly<Record<string, string>>>> = {
   codex: {},
   pi: { PI_SKIP_VERSION_CHECK: '1', PI_TELEMETRY: '0' },
   agy: {},
+  opencode: {},
 };
 
 const BASE_VARIABLES = ['HOME', 'PATH', 'TERM', 'SHELL', 'TMPDIR', 'LANG'] as const;

@@ -20,6 +20,9 @@ import {
   type Recording,
 } from '../src/fixtures/bundle';
 import {
+  capturedAnswerOf,
+  parseSseJsonFrames,
+  passthroughResponse,
   WIRE_CAPTURE_FILE,
   WIRE_CAPTURE_VERSION,
   wireCaptureBundleFile,
@@ -307,5 +310,44 @@ describe('replaying a Gemini row', () => {
 
   test('the model of the planned row is one the capture applies to', () => {
     expect(modelByLabel(cell.model?.label ?? '')?.provider).toBe('gemini');
+  });
+
+  test('captures and replays streamed Gemini SSE frames while skipping thought parts', () => {
+    const sse = [
+      `data: ${JSON.stringify({
+        candidates: [{ content: { role: 'model', parts: [{ text: 'thinking...', thought: true }] } }],
+      })}`,
+      '',
+      `data: ${JSON.stringify({
+        candidates: [
+          {
+            content: {
+              role: 'model',
+              parts: [
+                { text: 'Hello ' },
+                { functionCall: { id: 'fc_1', name: 'bash', args: { command: 'composio whoami' } }, thoughtSignature: 'sig-1' },
+              ],
+            },
+          },
+        ],
+      })}`,
+      '',
+      `data: ${JSON.stringify({
+        candidates: [{ content: { role: 'model', parts: [{ text: 'world.' }] }, finishReason: 'STOP' }],
+      })}`,
+      '',
+      'data: [DONE]',
+      '',
+    ].join('\n');
+
+    const frames = parseSseJsonFrames(sse);
+    expect(frames).toHaveLength(3);
+    expect(capturedAnswerOf('gemini-generate-content', frames)).toEqual({
+      text: 'Hello world.',
+      calls: [{ id: 'fc_1', name: 'bash', arguments: { command: 'composio whoami' } }],
+    });
+    expect(passthroughResponse('gemini-generate-content', frames)).toEqual({
+      raw: { wire: 'gemini', events: frames },
+    });
   });
 });

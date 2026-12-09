@@ -26,7 +26,12 @@ import {
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { arrayDeque } from 'knotkit/deque';
 import { cachePath, privateCacheDirectory } from '../cache-paths';
-import { firstTaskConfig, type SdkEntryPointConfig, type SdkEntryPointId } from '../config';
+import {
+  effectiveSdkEntryPoint,
+  firstTaskConfig,
+  type SdkEntryPointConfig,
+  type SdkEntryPointId,
+} from '../config';
 import type { JsonObject, ToolDefinition } from '../domain';
 import {
   Endpoints,
@@ -198,10 +203,11 @@ const locations = Effect.gen(function* () {
 
 const describeArtifactWith = (entryPoint: SdkEntryPointConfig) =>
   Effect.gen(function* () {
-    const artifact = entryPoint.artifact;
+    const resolved = effectiveSdkEntryPoint(entryPoint);
+    const artifact = resolved.artifact;
     if (artifact.kind === 'published') {
       return {
-        entryPoint: entryPoint.id,
+        entryPoint: resolved.id,
         kind: artifact.kind,
         package: artifact.package,
         version: artifact.version,
@@ -213,7 +219,7 @@ const describeArtifactWith = (entryPoint: SdkEntryPointConfig) =>
     const { repoRoot } = yield* locations;
     const root = path.join(repoRoot, artifact.path);
     const version =
-      entryPoint.id === 'typescript'
+      resolved.id === 'typescript'
         ? yield* fs.readFileString(path.join(root, 'package.json')).pipe(
             Effect.flatMap(Schema.decodeUnknownEffect(ManifestVersion)),
             Effect.map(manifest => manifest.version)
@@ -227,7 +233,7 @@ const describeArtifactWith = (entryPoint: SdkEntryPointConfig) =>
             })
           );
     return {
-      entryPoint: entryPoint.id,
+      entryPoint: resolved.id,
       kind: artifact.kind,
       package: artifact.package,
       version,
@@ -509,8 +515,9 @@ const make = Effect.gen(function* () {
       )
     );
 
-  const start: SdkRuntimeShape['start'] = entryPoint =>
+  const start: SdkRuntimeShape['start'] = rawEntryPoint =>
     Effect.gen(function* () {
+      const entryPoint = effectiveSdkEntryPoint(rawEntryPoint);
       const id = entryPoint.id;
       const baseUrl = endpoints.composioBaseUrl;
       const projectKey = yield* endpoints.composioProjectKey;
