@@ -1,4 +1,5 @@
 import { after } from 'next/server';
+import { POSTHOG_ENABLED } from '@/lib/posthog';
 import type {
   KnowledgeDegradationReason,
   KnowledgeFilter,
@@ -155,6 +156,7 @@ export async function sendKnowledgeSearchAnalytics(
 }
 
 export function queueKnowledgeSearchAnalytics(event: KnowledgeSearchAnalyticsEvent): void {
+  if (!POSTHOG_ENABLED) return;
   after(() => sendKnowledgeSearchAnalytics(event, {
     apiKey: process.env.POSTHOG_PROJECT_KEY ?? process.env.NEXT_PUBLIC_POSTHOG_KEY,
     host: process.env.POSTHOG_HOST ?? process.env.NEXT_PUBLIC_POSTHOG_HOST,

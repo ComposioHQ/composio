@@ -3,7 +3,7 @@ import { stubEnv, spyOnFetch } from 'test/__utils__/test-state';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { ConfigProvider, Effect, FileSystem, Layer, Path } from 'effect';
+import { ConfigProvider, Effect, FileSystem, Layer, Option, Path } from 'effect';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { FetchHttpClient } from 'effect/http';
@@ -14,6 +14,7 @@ import {
   getCurrentCwdSessionId,
   linkApolloIdentityForAnalytics,
   readApiBaseUrl,
+  readInstallIdWhenTelemetryEnabled,
   runBackgroundWorkerFromArgv,
   trackCliCodactFailureEffect,
   trackCliEventEffect,
@@ -21,7 +22,7 @@ import {
 import { CLI_ANALYTICS_EVENTS, getPluginLifecycleSucceededEvent } from 'src/analytics/events';
 import type { TrackEvent } from 'src/analytics/types';
 import { CommandInvocation } from 'src/invocation/command-identity';
-import { APP_VERSION, USER_CONFIG_FILE_NAME } from 'src/constants';
+import { APP_VERSION, POSTHOG_ENABLED, USER_CONFIG_FILE_NAME } from 'src/constants';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { TerminalUITest } from 'test/__utils__/services/terminal-ui-test';
 import { liveEnvConfigProvider } from 'test/__utils__/live-env-config-provider';
@@ -38,6 +39,10 @@ await mock.module('node:child_process', () => ({
 }));
 
 const originalArgv = [...process.argv];
+
+// Tests of what the CLI sends to PostHog run only while the `POSTHOG_ENABLED`
+// kill switch in src/constants.ts is on (`itPostHog`); the kill-switch tests cover it off.
+const itPostHog = it.effect.skipIf(!POSTHOG_ENABLED);
 
 /** The cache key of `/workspace/project`: its djb2 hash in base 36. */
 const WORKSPACE_PROJECT_CWD_HASH = '1uj8qfp';
@@ -207,7 +212,7 @@ describe('CLI analytics dispatch', () => {
     ]).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('delivers analytics worker payloads directly to PostHog', () => {
+  itPostHog('delivers analytics worker payloads directly to PostHog', () => {
     const home = tempy.temporaryDirectory();
     const envelope = {
       event: 'cli_command_invoked',
@@ -318,7 +323,52 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('spawns a detached analytics worker with a decodable envelope', () => {
+  describe.skipIf(POSTHOG_ENABLED)('PostHog kill switch off', () => {
+    it.effect('enqueues no event and links no identity with telemetry enabled and a key', () => {
+      const home = tempy.temporaryDirectory();
+      const scriptPath = `${home}/composio.ts`;
+      enableTelemetry();
+      process.argv[1] = scriptPath;
+
+      return Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        yield* fs.writeFileString(scriptPath, '');
+        yield* trackCliEventEffect({ name: 'producer_event', properties: { sample: 'value' } });
+        expect(yield* emitPostHogAlias('install_off', 'apollo_user_off')).toBe(false);
+        yield* linkApolloIdentityForAnalytics('apollo_user_off', 'uak_test');
+        expect(Option.isNone(yield* readInstallIdWhenTelemetryEnabled)).toBe(true);
+
+        expect(childProcessMocks.spawn).not.toHaveBeenCalled();
+        expect(yield* fs.exists(path.join(home, '.composio', 'analytics.json'))).toBe(false);
+      }).pipe(Effect.provide(makePlatformLayer(home)));
+    });
+
+    it.effect('makes no capture request from an analytics worker', () => {
+      const home = tempy.temporaryDirectory();
+      enableTelemetry();
+      stubEnv('COMPOSIO_POSTHOG_INGEST_URL', 'https://posthog.example.test/i/v0/e/');
+      const fetchSpy = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
+
+      return Effect.gen(function* () {
+        yield* runBackgroundWorkerFromArgv([
+          process.execPath,
+          'composio',
+          '__analytics-worker',
+          encodeWorkerPayload({
+            event: 'cli_command_invoked',
+            sentAt: '2026-07-16T00:00:00.000Z',
+            source: 'cli',
+            distinctId: 'install_test',
+            installId: 'install_test',
+          }),
+        ]).pipe(Effect.provide(makePlatformLayerWithFetch(home, fetchSpy)));
+
+        expect(fetchSpy).not.toHaveBeenCalled();
+      });
+    });
+  });
+
+  itPostHog('spawns a detached analytics worker with a decodable envelope', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
     enableTelemetry();
@@ -359,7 +409,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('stamps the enqueued envelope with the agent host it runs under', () => {
+  itPostHog('stamps the enqueued envelope with the agent host it runs under', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
     enableTelemetry();
@@ -378,7 +428,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  describe('agent session', () => {
+  describe.skipIf(!POSTHOG_ENABLED)('agent session', () => {
     // Made-up host session IDs and the UUID v5 each one derives to.
     const CLAUDE_SESSION = '00000000-0000-4000-8000-000000000001';
     const CLAUDE_AGENT_SESSION_ID = 'df095fd9-410b-5ec9-b678-4ed04b5ab2dd';
@@ -505,7 +555,7 @@ describe('CLI analytics dispatch', () => {
     });
   });
 
-  it.effect('propagates telemetry debug to the detached worker without an env write', () => {
+  itPostHog('propagates telemetry debug to the detached worker without an env write', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
     enableTelemetry();
@@ -619,7 +669,7 @@ describe('CLI analytics dispatch', () => {
     }
   );
 
-  it.effect('keeps both producer effects non-fatal when spawn throws', () => {
+  itPostHog('keeps both producer effects non-fatal when spawn throws', () => {
     const home = tempy.temporaryDirectory();
     enableTelemetry();
     childProcessMocks.spawn.mockImplementation(() => {
@@ -662,7 +712,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('keys pre-login events on the bare install_id', () => {
+  itPostHog('keys pre-login events on the bare install_id', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
     // No persisted apollo_user_id and no user API key -> anonymous device identity.
@@ -684,7 +734,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('uses one install_id across concurrent first-run events', () => {
+  itPostHog('uses one install_id across concurrent first-run events', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
     enableTelemetry('');
@@ -719,7 +769,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('waits for a live analytics-state lock instead of exhausting retries', () => {
+  itPostHog('waits for a live analytics-state lock instead of exhausting retries', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = path.join(home, 'composio.ts');
     const composioDir = path.join(home, '.composio');
@@ -743,7 +793,7 @@ describe('CLI analytics dispatch', () => {
     );
   });
 
-  it.effect('bounds the delay when another process leaves a live state lock behind', () => {
+  itPostHog('bounds the delay when another process leaves a live state lock behind', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = path.join(home, 'composio.ts');
     const composioDir = path.join(home, '.composio');
@@ -772,7 +822,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('adopts the persisted install_id when the bounded lock wait expires', () => {
+  itPostHog('adopts the persisted install_id when the bounded lock wait expires', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = path.join(home, 'composio.ts');
     const composioDir = path.join(home, '.composio');
@@ -807,7 +857,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('keys post-login events on the persisted apollo_user_id', () => {
+  itPostHog('keys post-login events on the persisted apollo_user_id', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
     enableTelemetry('uak_persisted');
@@ -831,7 +881,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('persists apollo_user_id and emits exactly one $create_alias at login', () => {
+  itPostHog('persists apollo_user_id and emits exactly one $create_alias at login', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
     enableTelemetry('');
@@ -908,7 +958,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('retries an alias after the worker reports a failed delivery', () => {
+  itPostHog('retries an alias after the worker reports a failed delivery', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
     enableTelemetry('');
@@ -945,7 +995,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('emits one alias across concurrent identity links', () => {
+  itPostHog('emits one alias across concurrent identity links', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
     enableTelemetry('uak_concurrent');
@@ -977,7 +1027,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('retries the alias when the first attempt could not be enqueued', () => {
+  itPostHog('retries the alias when the first attempt could not be enqueued', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
     enableTelemetry();
@@ -1005,7 +1055,7 @@ describe('CLI analytics dispatch', () => {
     }).pipe(Effect.provide(makePlatformLayer(home)));
   });
 
-  it.effect('clears the Apollo identity on logout so events revert to install_id', () => {
+  itPostHog('clears the Apollo identity on logout so events revert to install_id', () => {
     const home = tempy.temporaryDirectory();
     const scriptPath = `${home}/composio.ts`;
     enableTelemetry('');
@@ -1125,7 +1175,7 @@ describe('CLI analytics dispatch', () => {
   });
 
   describe('CLI analytics identity safety', () => {
-    it.effect('does not attribute events to a stale identity when the active key differs', () => {
+    itPostHog('does not attribute events to a stale identity when the active key differs', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
       enableTelemetry('uak_user_a');
@@ -1151,7 +1201,7 @@ describe('CLI analytics dispatch', () => {
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
 
-    it.effect('binds identity to the credential the caller passes, not one read back', () => {
+    itPostHog('binds identity to the credential the caller passes, not one read back', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
       // Mirrors real login: identity is resolved BEFORE the credential is persisted,
@@ -1176,7 +1226,7 @@ describe('CLI analytics dispatch', () => {
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
 
-    it.effect('does not reuse the aliased install_id after logout', () => {
+    itPostHog('does not reuse the aliased install_id after logout', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
       enableTelemetry('uak_logged_in');
@@ -1203,7 +1253,7 @@ describe('CLI analytics dispatch', () => {
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
 
-    it.effect('attaches org_id from user config to events', () => {
+    itPostHog('attaches org_id from user config to events', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
       enableTelemetry();
@@ -1229,7 +1279,7 @@ describe('CLI analytics dispatch', () => {
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
 
-    it.effect('reads the user config from COMPOSIO_CACHE_DIR rather than the homedir', () => {
+    itPostHog('reads the user config from COMPOSIO_CACHE_DIR rather than the homedir', () => {
       const home = tempy.temporaryDirectory();
       const cacheDir = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
@@ -1271,7 +1321,7 @@ describe('CLI analytics dispatch', () => {
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
 
-    it.effect('rotates to a fresh install_id when a second Apollo user links', () => {
+    itPostHog('rotates to a fresh install_id when a second Apollo user links', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
       enableTelemetry();
@@ -1318,7 +1368,7 @@ describe('CLI analytics dispatch', () => {
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
 
-    it.effect('trusts the persisted identity when the api key lives in the OS keyring', () => {
+    itPostHog('trusts the persisted identity when the api key lives in the OS keyring', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
       // No env key and no plaintext api_key on disk -> no fingerprint.
@@ -1358,7 +1408,7 @@ describe('CLI analytics dispatch', () => {
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
 
-    it.effect('does not reuse a stale keychain identity when logout loses the state lock', () => {
+    itPostHog('does not reuse a stale keychain identity when logout loses the state lock', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
       enableTelemetry('');
@@ -1407,7 +1457,7 @@ describe('CLI analytics dispatch', () => {
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
 
-    it.effect('does not trust a fingerprint-less identity outside keychain modes', () => {
+    itPostHog('does not trust a fingerprint-less identity outside keychain modes', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
       enableTelemetry('');
@@ -1446,7 +1496,7 @@ describe('CLI analytics dispatch', () => {
       }).pipe(Effect.provide(makePlatformLayer(home)));
     });
 
-    it.effect('redacts secret-shaped tokens from event properties', () => {
+    itPostHog('redacts secret-shaped tokens from event properties', () => {
       const home = tempy.temporaryDirectory();
       const scriptPath = `${home}/composio.ts`;
       enableTelemetry();

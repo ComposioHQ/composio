@@ -21,6 +21,7 @@ import {
   DashboardToolExecutionError,
   resolveConsumerExecutionTransport,
 } from 'src/services/dashboard-tool-execution';
+import { POSTHOG_ENABLED } from 'src/constants';
 import { cliRequestHeaders } from 'src/services/client-provenance';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { ComposioUserContext } from 'src/services/user-context';
@@ -570,14 +571,25 @@ describe('DashboardToolExecution install ID header', () => {
       { home }
     );
 
-  it.effect('sends the stored install ID verbatim on both procedures when telemetry is on', () =>
+  it.effect.skipIf(!POSTHOG_ENABLED)(
+    'sends the stored install ID verbatim on both procedures when telemetry is on',
+    () =>
+      Effect.gen(function* () {
+        enableTelemetry();
+        const home = homeWithAnalyticsState(
+          JSON.stringify({ install_id: INSTALL_ID, apollo_user_id: 'user_linked' })
+        );
+
+        expect(yield* sentInstallId(home)).toEqual([INSTALL_ID, INSTALL_ID]);
+      })
+  );
+
+  it.effect.skipIf(POSTHOG_ENABLED)('omits the header while the PostHog kill switch is off', () =>
     Effect.gen(function* () {
       enableTelemetry();
-      const home = homeWithAnalyticsState(
-        JSON.stringify({ install_id: INSTALL_ID, apollo_user_id: 'user_linked' })
-      );
+      const home = homeWithAnalyticsState(JSON.stringify({ install_id: INSTALL_ID }));
 
-      expect(yield* sentInstallId(home)).toEqual([INSTALL_ID, INSTALL_ID]);
+      expect<unknown>(yield* sentInstallId(home)).toEqual([undefined, undefined]);
     })
   );
 
