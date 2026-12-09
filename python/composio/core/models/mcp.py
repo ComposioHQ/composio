@@ -56,6 +56,7 @@ def _toolkit_ids(
 class MCPCreateResponse(CustomCreateResponse):
     """MCP Create Response with generate method (extends CustomCreateResponse)."""
 
+    # public-method-check: ignore -- set per response by _add_generate_method
     generate: t.Callable[[str, t.Optional[bool]], "MCPServerInstance"]
 
 

@@ -7,6 +7,80 @@ Examples prefer `AsyncComposio`. Sync remains supported and is not deprecated to
 
 ## Methods
 
+### list_enum()
+
+List the slug of every available trigger type.
+
+```python signature
+def list_enum() -> triggers_type_retrieve_enum_response.TriggersTypeRetrieve...
+```
+
+**Returns**
+
+`triggers_type_retrieve_enum_response.TriggersTypeRetrieve...` — The trigger type slugs.
+
+---
+
+### delete()
+
+Delete a trigger instance.
+
+```python signature
+def delete(trigger_id: str) -> manage_delete_response.ManageDeleteResponse
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `trigger_id` | `str` | The trigger instance ID. |
+
+**Returns**
+
+`manage_delete_response.ManageDeleteResponse` — The deletion result.
+
+---
+
+### enable()
+
+Enable a trigger instance.
+
+```python signature
+def enable(trigger_id: str) -> manage_update_response.ManageUpdateResponse
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `trigger_id` | `str` | The trigger instance ID. |
+
+**Returns**
+
+`manage_update_response.ManageUpdateResponse` — The update result.
+
+---
+
+### disable()
+
+Disable a trigger instance.
+
+```python signature
+def disable(trigger_id: str) -> manage_update_response.ManageUpdateResponse
+```
+
+**Parameters**
+
+| Name | Type | Description |
+|------|------|-------------|
+| `trigger_id` | `str` | The trigger instance ID. |
+
+**Returns**
+
+`manage_update_response.ManageUpdateResponse` — The update result.
+
+---
+
 ### set_webhook_subscription()
 
 Create or update the project webhook subscription used for webhook delivery.  If a subscription already exists, the first subscription is updated. Otherwise a new subscription is created. By default this subscribes to V3 trigger message events.
@@ -288,4 +362,4 @@ def parse_trigger(body: bytes, headers: Mapping[str, str], secret: str):
 
 ---
 
-[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/triggers.py#L1426)
+[View source](https://github.com/composiohq/composio/blob/next/python/composio/core/models/triggers.py#L1430)
