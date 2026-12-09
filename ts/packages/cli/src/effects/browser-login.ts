@@ -607,6 +607,8 @@ export const browserLogin = (params: {
 
     // e.g., "uak_b813ydmoEYdB_xBxGHeW"
     const uakApiKey = linkedSession.api_key;
+    // The API issues the key once: save it before any request that could fail.
+    yield* ctx.login(uakApiKey);
     const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey: uakApiKey });
     yield* Effect.logDebug('UAK session info:', {
       xProjectId: sessionInfo.project.nano_id,

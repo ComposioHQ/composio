@@ -7,6 +7,9 @@ import { Effect } from 'effect';
 import { Digest, SecureRandom } from 'effect/crypto';
 import { Base64Url } from 'effect/encoding';
 
+/** The header that carries the verifier on `get-session`. */
+export const CLI_SESSION_SECRET_HEADER = 'x-cli-session-secret';
+
 /** The only challenge method the API accepts. */
 export const CODE_CHALLENGE_METHOD = 'S256';
 

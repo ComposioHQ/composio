@@ -13,7 +13,17 @@ import { Digest, SecureRandom } from 'effect/crypto';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
-import { Clock, ConfigProvider, Console, DateTime, Effect, Fiber, Layer, Option } from 'effect';
+import {
+  Clock,
+  ConfigProvider,
+  Console,
+  DateTime,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+} from 'effect';
 import { Base64Url } from 'effect/encoding';
 import { HttpClient } from 'effect/http';
 import { TestClock } from 'effect/testing';
@@ -241,6 +251,8 @@ interface LoginFixture {
   readonly challengeMethod?: string | null;
   /** stdin and stderr are terminals, so the login waits instead of printing instructions. */
   readonly interactive?: boolean;
+  /** The account lookup after the key arrives fails. */
+  readonly sessionInfoFails?: boolean;
 }
 
 // A resource the account mocks do not shadow reaches this transport and dies with its URL.
@@ -277,7 +289,17 @@ const loginHandlerTest = (fixture: LoginFixture = {}) => {
     // client the same way.
     ({
       ...baseClient,
-      ...mockAccountResources({ sessionInfo: sessionInfoFor, organizations: ORGANIZATIONS }, scope),
+      ...mockAccountResources(
+        {
+          sessionInfo: fixture.sessionInfoFails
+            ? () => {
+                throw new Error('session info unavailable');
+              }
+            : sessionInfoFor,
+          organizations: ORGANIZATIONS,
+        },
+        scope
+      ),
     }) as unknown as ComposioClientShape;
 
   const dir = tempy.temporaryDirectory({ prefix: 'login-handler' });
@@ -563,6 +585,8 @@ describe('handlePollLogin', () => {
 
         expect(sessionRequests).toEqual([{ id: 'session-key', verifier: VERIFIER }]);
         expect(logins).toEqual([
+          // Saved as soon as it arrives, then again with the org it belongs to.
+          { apiKey: 'uak_linked', orgId: undefined, testUserId: undefined },
           { apiKey: 'uak_linked', orgId: 'org_first', testUserId: 'pg-test-member_org_first' },
         ]);
         expect(analytics.linked).toEqual(['member_org_first']);
@@ -587,13 +611,31 @@ describe('handlePollLogin', () => {
   );
 
   it.effect(
+    '[Given] the account lookup fails after the key arrives [Then] the once-issued key is already saved',
+    () => {
+      const { layer, logins } = loginHandlerTest({
+        pending: cachedLogin(),
+        sessionInfoFails: true,
+      });
+      return Effect.gen(function* () {
+        const exit = yield* Effect.exit(
+          handlePollLogin({ noSkillInstall: true, timeout: Option.none() })
+        );
+
+        expect(Exit.isFailure(exit)).toBe(true);
+        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked']);
+      }).pipe(Effect.provide(layer));
+    }
+  );
+
+  it.effect(
     '[Given] --timeout long enough for the person to finish [Then] completes the login as the default wait does',
     () => {
       const { layer, logins, pending } = loginHandlerTest({ pending: cachedLogin() });
       return Effect.gen(function* () {
         yield* handlePollLogin({ noSkillInstall: true, timeout: Option.some('60') });
 
-        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked']);
+        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked', 'uak_linked']);
         expect(Option.isNone(pending.current())).toBe(true);
       }).pipe(Effect.provide(layer));
     }
@@ -668,7 +710,7 @@ describe('handlePollLogin', () => {
           handlePollLogin({ noSkillInstall: true, timeout: Option.none() })
         );
 
-        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked']);
+        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked', 'uak_linked']);
         expect(pending.current()).toEqual(Option.some(OTHER_LOGIN));
       }).pipe(Effect.provide(layer));
     }
@@ -792,7 +834,7 @@ describe('handlePollLogin', () => {
       return Effect.gen(function* () {
         yield* whilePolling(handlePollLogin({ noSkillInstall: true, timeout: Option.none() }));
 
-        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked']);
+        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked', 'uak_linked']);
         expect(Option.isNone(pending.current())).toBe(true);
       }).pipe(Effect.provide(layer));
     }
@@ -887,7 +929,7 @@ describe('handleSessionKeyLogin', () => {
         yield* handleSessionKeyLogin({ key: 'session-key', noWait: true, noSkillInstall: true });
 
         expect(sessionRequests).toEqual([{ id: 'session-key', verifier: VERIFIER }]);
-        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked']);
+        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked', 'uak_linked']);
         expect(outputs).toEqual([
           JSON.stringify({ email: 'cli@example.com', org_id: 'org_home', org_name: 'Home Org' }),
         ]);
@@ -1155,7 +1197,7 @@ describe('handleBrowserLogin', () => {
         expect(sessionRequests).toHaveLength(1);
         expect(challenges).toEqual([yield* s256(sessionRequests[0].verifier)]);
         expect(sessionRequests[0].id).toBe('session-new');
-        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked']);
+        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked', 'uak_linked']);
         expect(Option.isNone(pending.current())).toBe(true);
         const lines = (yield* MockConsole.getLines()).join('\n');
         expect(lines).toContain('Confirmation code: 001122');
@@ -1171,7 +1213,7 @@ describe('handleBrowserLogin', () => {
       return Effect.gen(function* () {
         yield* whileAnotherTerminalCaches(handleBrowserLogin(params({ yes: true })));
 
-        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked']);
+        expect(logins.map(login => login.apiKey)).toEqual(['uak_linked', 'uak_linked']);
         expect(pending.current()).toEqual(Option.some(OTHER_LOGIN));
       }).pipe(Effect.provide(layer));
     }

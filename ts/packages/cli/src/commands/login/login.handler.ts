@@ -187,6 +187,7 @@ const loginWithKey = (
 ) =>
   Effect.gen(function* () {
     const client = yield* ComposioSessionRepository;
+    const ctx = yield* ComposioUserContext;
     const getSession = client
       .getSession({ id: params.key, verifier: params.verifier })
       .pipe(
@@ -207,6 +208,8 @@ const loginWithKey = (
     ).pipe(settlingPendingLogin(params.key));
 
     const uakApiKey = linkedSession.api_key;
+    // The API issues the key once: save it before any request that could fail.
+    yield* ctx.login(uakApiKey);
     const sessionInfo = yield* getSessionInfoByUserApiKey({ userApiKey: uakApiKey });
     const organizations: ReadonlyArray<OrganizationSummary> = params.defaultToFirstOrg
       ? yield* listOrganizations({ apiKey: uakApiKey }).pipe(

@@ -15,7 +15,7 @@ import {
 } from 'src/effects/toolkit-version-overrides';
 import { CreatedSession, RetrievedSession } from 'src/models/session';
 import { APP_VERSION } from 'src/constants';
-import { CODE_CHALLENGE_METHOD } from 'src/effects/cli-session-proof';
+import { CLI_SESSION_SECRET_HEADER, CODE_CHALLENGE_METHOD } from 'src/effects/cli-session-proof';
 import { NodeOs } from './node-os';
 import { TriggerTypes, TriggerTypesAsEnums } from 'src/models/trigger-types';
 import { buildCliComposioClient } from './composio-client-factory';
@@ -499,8 +499,6 @@ export class ComposioToolkitsRepository extends Context.Service<
     makeComposioToolkitsRepository
   ).pipe(Layer.provide(ComposioClientSingleton.Default));
 }
-
-const CLI_SESSION_SECRET_HEADER = 'x-cli-session-secret';
 
 const CREATE_SESSION_PATH = '/api/v3.1/cli/create-session';
 
