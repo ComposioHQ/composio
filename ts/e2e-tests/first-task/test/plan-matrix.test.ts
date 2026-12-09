@@ -269,7 +269,7 @@ describe('estimateCost', () => {
     // Judge: 50 runnable cells × 0.006 = 0.3.
     expect(estimate.cells).toHaveLength(61);
     expect(estimate.judge.gradedCells).toBe(61);
-    expect(estimate.total).toBeCloseTo(2.922687, 5);
+    expect(estimate.total).toBeCloseTo(2.913897, 5);
     expect(estimate.unpriced).toEqual([]);
     expect(estimate.atTrials.map(entry => entry.trials)).toEqual([1, 3]);
     expect(estimate.budget.withinBatchBudget).toBe(true);
@@ -296,7 +296,7 @@ describe('estimateCost', () => {
     // Judge: 41 runnable cells × 0.006 = 0.246.
     expect(estimate.cells).toHaveLength(49);
     expect(estimate.judge.gradedCells).toBe(49);
-    expect(estimate.total).toBeCloseTo(2.67225, 5);
+    expect(estimate.total).toBeCloseTo(2.66766, 5);
     expect(estimate.perProvider.map(entry => entry.provider)).toEqual([
       'anthropic',
       'gemini',
@@ -354,9 +354,9 @@ describe('estimateCost', () => {
     const plan = planMatrix([SHARED]);
     const text = renderCostEstimate(plan, estimateCost(plan, { assumptions: ASSUMPTIONS }));
     expect(text).toContain('Planned cells: 61 (SDK 33, host 28, other 0); blocked by config: 0');
-    expect(text).toContain('total: USD 2.9227 of a USD 70.0000 batch budget');
+    expect(text).toContain('total: USD 2.9139 of a USD 70.0000 batch budget');
     expect(text).toContain('Unpriced cells (cost unknown, not counted): none');
-    expect(text).toContain('3 -> USD 8.7681');
+    expect(text).toContain('3 -> USD 8.7417');
   });
 
   test('the printed estimate names the cells the config blocks as unpriced', () => {
@@ -364,10 +364,10 @@ describe('estimateCost', () => {
     const plan = planMatrix([SHARED], { config });
     const text = renderCostEstimate(plan, estimateCost(plan, { config, assumptions: ASSUMPTIONS }));
     expect(text).toContain('Planned cells: 61 (SDK 33, host 28, other 0); blocked by config: 12');
-    expect(text).toContain('total: USD 2.6723 of a USD 70.0000 batch budget');
+    expect(text).toContain('total: USD 2.6677 of a USD 70.0000 batch budget');
     expect(text).toContain('Expected cost (assumptions, not measurements):');
     expect(text).toContain('hn-research__staging__host-pi-skills__kimi-3.1__t1 (blocked)');
-    expect(text).toContain('3 -> USD 8.0168');
+    expect(text).toContain('3 -> USD 8.0030');
   });
 });
 
@@ -475,7 +475,7 @@ describe('what the plan prints for a reader', () => {
 
   test('the totals come last, unchanged by the listing', () => {
     expect(text).toContain('Planned cells: 61 (SDK 33, host 28, other 0); blocked by config: 0');
-    expect(text).toContain('total: USD 2.9227 of a USD 70.0000 batch budget');
+    expect(text).toContain('total: USD 2.9139 of a USD 70.0000 batch budget');
   });
 
   test('the cycle ceiling is printed beside the per-batch one', () => {

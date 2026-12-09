@@ -7,12 +7,12 @@
  * - wilson: the 95% Wilson score interval for c passes in n trials.
  */
 
-const choose = (n: number, k: number): number => {
-  if (k < 0 || k > n) return 0;
-  let result = 1;
-  for (let i = 1; i <= k; i += 1) result = (result * (n - k + i)) / i;
-  return result;
-};
+import { logBinomialCoefficient } from 'knotkit/combinatorics';
+
+const ratio = (numeratorN: number, denominatorN: number, k: number): number =>
+  k > numeratorN
+    ? 0
+    : Math.exp(logBinomialCoefficient(numeratorN, k) - logBinomialCoefficient(denominatorN, k));
 
 const assertCounts = (n: number, c: number, k: number): void => {
   if (!Number.isInteger(n) || !Number.isInteger(c) || !Number.isInteger(k)) {
@@ -31,7 +31,7 @@ const assertCounts = (n: number, c: number, k: number): void => {
  */
 export const passAtK = (n: number, c: number, k: number): number => {
   assertCounts(n, c, k);
-  return 1 - choose(n - c, k) / choose(n, k);
+  return 1 - ratio(n - c, n, k);
 };
 
 /**
@@ -40,7 +40,7 @@ export const passAtK = (n: number, c: number, k: number): number => {
  */
 export const passHatK = (n: number, c: number, k: number): number => {
   assertCounts(n, c, k);
-  return choose(c, k) / choose(n, k);
+  return ratio(c, n, k);
 };
 
 /** The 95% Wilson score interval for c passes in n trials. */

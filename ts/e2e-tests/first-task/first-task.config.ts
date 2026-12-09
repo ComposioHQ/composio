@@ -17,6 +17,7 @@ import {
   DEFAULT_MAX_PRICE_AGE_DAYS,
   defineConfig,
 } from './src/config-schema';
+import { priceFromModelsDev } from './src/model/models-dev';
 
 export default defineConfig({
   environment: {
@@ -104,19 +105,14 @@ export default defineConfig({
     },
   },
 
-  /** Prices are USD per million tokens, read from the named source on `checkedOn`. */
+  /** Prices are USD per million tokens, loaded from `models.dev.prices.json` (models.dev). */
   models: [
     {
       label: 'haiku-5.5',
       provider: 'anthropic',
       requestedId: 'haiku-5.5',
       catalogId: 'claude-haiku-5-5',
-      price: {
-        input: 0.1,
-        output: 0.5,
-        source: 'platform.claude.com pricing',
-        checkedOn: '2026-12-03',
-      },
+      price: priceFromModelsDev('claude-haiku-5-5'),
     },
     {
       label: 'sonnet-5.5',
@@ -125,106 +121,70 @@ export default defineConfig({
       catalogId: 'claude-sonnet-5-5',
       // HTTP 400 on 2026-12-03: 'tool_choice: type "tool" and "any" are not supported for this model.'
       forcedToolChoice: false,
-      price: {
-        input: 2,
-        output: 10,
-        source: 'platform.claude.com pricing',
-        checkedOn: '2026-12-03',
-      },
+      price: priceFromModelsDev('claude-sonnet-5-5'),
     },
     {
       label: 'opus-5.5',
       provider: 'anthropic',
       requestedId: 'opus-5.5',
       catalogId: 'claude-opus-5-5',
-      price: {
-        input: 4,
-        output: 20,
-        source: 'platform.claude.com pricing',
-        checkedOn: '2026-12-03',
-      },
+      price: priceFromModelsDev('claude-opus-5-5'),
     },
     {
       label: 'gpt-6.1-terra',
       provider: 'openai',
       requestedId: 'gpt-6.1-terra',
       catalogId: 'gpt-6.1-terra',
-      price: {
-        input: 1,
-        output: 5,
-        source: 'price aggregators citing developers.openai.com pricing',
-        checkedOn: '2026-12-04',
-      },
+      price: priceFromModelsDev('gpt-6.1-terra'),
     },
     {
       label: 'gpt-6.2-sol',
       provider: 'openai',
       requestedId: 'gpt-6.2-sol',
       catalogId: 'gpt-6.2-sol',
-      price: {
-        input: 2,
-        output: 10,
-        source: 'developers.openai.com pricing',
-        checkedOn: '2026-12-03',
-      },
+      price: priceFromModelsDev('gpt-6.2-sol'),
     },
     {
       label: 'gpt-6.2-astra',
       provider: 'openai',
       requestedId: 'gpt-6.2-astra',
       catalogId: 'gpt-6.2-astra',
-      price: {
-        input: 8,
-        output: 40,
-        source: 'developers.openai.com pricing',
-        checkedOn: '2026-12-03',
-      },
+      price: priceFromModelsDev('gpt-6.2-astra'),
     },
     {
       label: 'gemini-4-neon',
       provider: 'gemini',
       requestedId: 'gemini-4-neon',
       catalogId: 'gemini-4-neon',
-      price: {
-        input: 3,
-        output: 15,
-        source: 'aistudio.google.com pricing',
-        checkedOn: '2026-12-03',
-      },
+      price: priceFromModelsDev('gemini-4-neon'),
     },
     {
       label: 'gemini-4-carbon',
       provider: 'gemini',
       requestedId: 'gemini-4-carbon',
       catalogId: 'gemini-4-carbon',
-      price: {
-        input: 4,
-        output: 20,
-        source: 'aistudio.google.com pricing',
-        checkedOn: '2026-12-03',
-      },
+      price: priceFromModelsDev('gemini-4-carbon'),
     },
     {
       label: 'deepseek-v4.1-flash',
       provider: 'openrouter',
       requestedId: 'deepseek-v4.1-flash',
       catalogId: 'deepseek/deepseek-v4.1-flash',
-      // OpenRouter's headline price is the cheapest upstream; rows use the cost it reports per request.
-      price: { input: 0.15, output: 0.6, source: 'openrouter usage.cost', checkedOn: '2026-12-03' },
+      price: priceFromModelsDev('deepseek/deepseek-v4.1-flash'),
     },
     {
       label: 'zai-glm-5.4',
       provider: 'openrouter',
       requestedId: 'zai-glm-5.4',
       catalogId: 'z-ai/glm-5.4',
-      price: { input: 1.4, output: 4.4, source: 'openrouter catalog', checkedOn: '2026-12-03' },
+      price: priceFromModelsDev('z-ai/glm-5.4'),
     },
     {
       label: 'kimi-k3.1-pro',
       provider: 'openrouter',
       requestedId: 'moonshotai/kimi-k3.1-pro',
       catalogId: 'moonshotai/kimi-k3.1-pro',
-      price: { input: 0.253, output: 8.8, source: 'openrouter catalog', checkedOn: '2026-12-04' },
+      price: priceFromModelsDev('moonshotai/kimi-k3.1-pro'),
     },
   ],
 

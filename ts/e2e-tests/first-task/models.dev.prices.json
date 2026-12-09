@@ -1,0 +1,50 @@
+{
+  "source": "https://models.dev/api.json",
+  "checkedOn": "2026-12-09",
+  "models": {
+    "claude-haiku-5-5": {
+      "input": 0.1,
+      "output": 0.5
+    },
+    "claude-sonnet-5-5": {
+      "input": 2,
+      "output": 10
+    },
+    "claude-opus-5-5": {
+      "input": 4,
+      "output": 20
+    },
+    "gpt-6.1-terra": {
+      "input": 1,
+      "output": 5
+    },
+    "gpt-6.2-sol": {
+      "input": 2,
+      "output": 10
+    },
+    "gpt-6.2-astra": {
+      "input": 8,
+      "output": 40
+    },
+    "gemini-4-neon": {
+      "input": 3,
+      "output": 15
+    },
+    "gemini-4-carbon": {
+      "input": 4,
+      "output": 20
+    },
+    "deepseek/deepseek-v4.1-flash": {
+      "input": 0.12,
+      "output": 0.48
+    },
+    "z-ai/glm-5.4": {
+      "input": 1.4,
+      "output": 4.4
+    },
+    "moonshotai/kimi-k3.1-pro": {
+      "input": 0.253,
+      "output": 8.1
+    }
+  }
+}
