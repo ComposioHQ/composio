@@ -89,6 +89,16 @@ const loginAgainCommand = Effect.gen(function* () {
 });
 
 /**
+ * Whether `composio login` can replace a rejected user API key with a new login. Not when the key
+ * comes from COMPOSIO_USER_API_KEY, which would keep overriding whatever `login` stores, nor when
+ * it is the saved agent identity's, which `agent login` replaces instead; for those,
+ * {@link rejectedUserApiKeyHint} names the way out.
+ */
+export const loginCanReplaceRejectedKey = Effect.gen(function* () {
+  return !(yield* keyFromEnv) && !(yield* loggedInAsAgent);
+});
+
+/**
  * How to recover from a rejected user API key. `composio logout` forgets the stored login's
  * backend, so the login command names the backend that rejected the key, and its Dashboard,
  * when they are not production's. Reads the user context when the caller has one, without requiring it.
