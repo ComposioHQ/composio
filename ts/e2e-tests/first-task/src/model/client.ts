@@ -1,26 +1,14 @@
 /**
- * `ModelClient` for live, record and replay runs alike: the adapter is chosen by the
- * provider's wire, and where the request goes and with which credential is whatever
- * `Endpoints` says.
+ * `ModelClient` for live, record and replay runs alike, backed by Vercel AI SDK
+ * (`./ai-sdk`) with every request routed through Effect's `HttpClient` and `Endpoints`.
  */
 import { Effect, Layer } from 'effect';
 import { HttpClient } from 'effect/http';
-import { type ModelConfig, providerOf, type Wire } from '../config';
+import { type ModelConfig, providerOf } from '../config';
 import type { ToolDefinition } from '../domain';
 import { Endpoints, ModelClient, ModelError, type ModelConversation } from '../services';
-import { anthropicMessages } from './anthropic-messages';
-import { geminiGenerateContent } from './gemini-generate-content';
-import { openaiChatCompletions } from './openai-chat-completions';
-import { openaiResponses } from './openai-responses';
+import { openAiSdkConversation } from './ai-sdk';
 import { makeTransport, policyFromConfig, type Transport, type TransportPolicy } from './transport';
-import type { WireAdapter } from './wire';
-
-export const wireAdapters: Readonly<Record<Wire, WireAdapter>> = {
-  'anthropic-messages': anthropicMessages,
-  'openai-responses': openaiResponses,
-  'gemini-generate-content': geminiGenerateContent,
-  'openai-chat-completions': openaiChatCompletions,
-};
 
 export interface OpenParams {
   readonly model: ModelConfig;
@@ -42,8 +30,8 @@ const unresolved = (model: ModelConfig): ModelError =>
   });
 
 /**
- * Opens a conversation on the model's wire. `modelId` overrides the catalog ID for
- * diagnostics that must send a literal ID; the matrix never passes it.
+ * Opens a conversation on the model's wire through Vercel AI SDK. `modelId` overrides the
+ * catalog ID for diagnostics that must send a literal ID; the matrix never passes it.
  */
 export const openConversation = (
   transport: Transport,
@@ -55,7 +43,7 @@ export const openConversation = (
     const endpoints = yield* Endpoints;
     const credential = yield* endpoints.providerCredential(params.model.provider);
     const wire = providerOf(params.model).wire;
-    return yield* wireAdapters[wire]({
+    return yield* openAiSdkConversation({
       wire,
       model: params.model,
       modelId,
@@ -66,7 +54,8 @@ export const openConversation = (
       maxOutputTokens: params.maxOutputTokens,
       forcedTool:
         params.model.forcedToolChoice === false ? null : (params.toolChoice?.tool ?? null),
-      transport,
+      httpClient: transport.httpClient,
+      policy: transport.policy,
     });
   });
 

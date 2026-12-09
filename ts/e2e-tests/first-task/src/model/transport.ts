@@ -35,6 +35,8 @@ export interface JsonRequest {
 export type BodySchema<A> = Schema.Codec<A, unknown, never, unknown>;
 
 export interface Transport {
+  readonly httpClient: HttpClient.HttpClient;
+  readonly policy: TransportPolicy;
   /** Sends the request and decodes a 2xx body. `model` only labels the error. */
   readonly json: <A>(
     request: JsonRequest,
@@ -52,6 +54,8 @@ export const makeTransport = (
   client: HttpClient.HttpClient,
   policy: TransportPolicy
 ): Transport => ({
+  httpClient: client,
+  policy,
   json: (request, schema, model) => {
     const decodeBody = Schema.decodeUnknownEffect(Schema.fromJsonString(schema));
     const prepared = (

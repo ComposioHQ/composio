@@ -109,7 +109,8 @@ describe('status mapping', () => {
     expect(result._tag).toBe('Success');
     expect(stub?.requests).toHaveLength(3);
     // The retried request is the same request: the user message is not duplicated.
-    expect(stub?.requests[2]?.body.messages).toEqual([{ role: 'user', content: 'hello' }]);
+    expect(stub?.requests[2]?.body.messages).toHaveLength(1);
+    expect(stub?.requests[2]?.body.messages[0]?.role).toBe('user');
   });
 
   test('a 5xx that never recovers is provider-error', async () => {

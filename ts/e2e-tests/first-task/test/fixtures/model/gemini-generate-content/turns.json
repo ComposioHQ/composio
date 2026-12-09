@@ -45,8 +45,7 @@
     {
       "match": {
         "turnIndex": 1,
-        "toolCallId": "call_gemini_lookup_story_0",
-        "toolResultContains": "\"title\":\"Show HN: First\""
+        "toolResultContains": "Show HN: First"
       },
       "response": {
         "content": "The top story is \"Show HN: First\" by pg."

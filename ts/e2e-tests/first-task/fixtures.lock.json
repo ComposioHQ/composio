@@ -1,13 +1,13 @@
 {
   "format": 1,
-  "tag": "first-task-fixtures-2026-12-09",
-  "asset": "first-task-fixtures-2026-12-09.tar.gz",
-  "url": "https://github.com/ComposioHQ/composio/releases/download/first-task-fixtures-2026-12-09/first-task-fixtures-2026-12-09.tar.gz",
-  "sha256": "237445ae3f5d4e1db72ec464ced9cb06afcbf2724c59baedb7164dce94242581",
-  "sizeBytes": 18334422,
+  "tag": "first-task-fixtures-2026-12-09-ai-sdk",
+  "asset": "first-task-fixtures-2026-12-09-ai-sdk.tar.gz",
+  "url": "https://github.com/ComposioHQ/composio/releases/download/first-task-fixtures-2026-12-09-ai-sdk/first-task-fixtures-2026-12-09-ai-sdk.tar.gz",
+  "sha256": "d1c17392e3a86a7b2c031b6270fc380daf11f42874b2ce96558286313ec1ff93",
+  "sizeBytes": 17669971,
   "bundles": 204,
   "recordedAtRange": [
     "2026-12-03T19:38:17.292Z",
-    "2026-12-09T10:29:33.449Z"
+    "2026-12-09T11:15:52.705Z"
   ]
 }

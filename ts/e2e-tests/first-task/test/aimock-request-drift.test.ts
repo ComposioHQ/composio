@@ -146,7 +146,13 @@ const toolRound = (provider: Provider) =>
  */
 const withoutFirstUserMessage = (provider: Provider, body: any): unknown => {
   if (provider === 'anthropic') return { ...body, messages: body.messages.slice(1) };
-  if (provider === 'openai') return { ...body, input: body.input.slice(1) };
+  if (provider === 'openai') {
+    const firstUser = body.input.findIndex((item: any) => item.role === 'user');
+    return {
+      ...body,
+      input: body.input.filter((_: unknown, index: number) => index !== firstUser),
+    };
+  }
   if (provider === 'gemini') return { ...body, contents: body.contents.slice(1) };
   return {
     ...body,
@@ -165,11 +171,10 @@ const withOtherAnswerText = (provider: Provider, body: any): unknown => {
     };
   }
   if (provider === 'openai') {
-    // On replay a stand-in reasoning item sits between the user message and the answer.
     return {
       ...body,
       input: body.input.map((item: any) =>
-        item.type === 'message'
+        item.role === 'assistant' || item.type === 'message'
           ? { ...item, content: [{ type: 'output_text', text, annotations: [] }] }
           : item
       ),
