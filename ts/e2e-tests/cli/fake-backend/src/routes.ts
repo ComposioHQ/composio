@@ -6,6 +6,7 @@
  * decodes each one with the client's own schema.
  */
 
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { errorEnvelope } from './faults';
 import { badRequest, notFound, singlePage, type Route, type RouteContext } from './route';
@@ -527,6 +528,12 @@ const ACCOUNT_ROUTES: ReadonlyArray<Route> = [
   }),
 ];
 
+const CreateSessionBody = z.object({ code_challenge: z.string().optional() }).loose();
+
+/** Apollo's check: the verifier's base64url SHA-256 must equal the stored challenge. */
+const provesSession = (challenge: string, verifier: string | null) =>
+  verifier !== null && createHash('sha256').update(verifier).digest('base64url') === challenge;
+
 const LOGIN_ROUTES: ReadonlyArray<Route> = [
   backend({
     name: '_internal.cli.createSession',
@@ -534,8 +541,9 @@ const LOGIN_ROUTES: ReadonlyArray<Route> = [
     path: '/api/:v/cli/create-session',
     typed: true,
     auth: 'none',
-    handle: ({ world }) => {
-      const session = world.createLoginSession();
+    handle: ({ world, body }) => {
+      const challenge = CreateSessionBody.parse(body ?? {}).code_challenge ?? null;
+      const session = world.createLoginSession(challenge);
       return {
         json: {
           id: session.id,
@@ -543,6 +551,7 @@ const LOGIN_ROUTES: ReadonlyArray<Route> = [
           expiresAt: SEEDED_EXPIRY,
           status: session.status,
           scope: 'user',
+          ...(challenge === null ? {} : { code_challenge_method: 'S256' }),
         },
       };
     },
@@ -553,10 +562,23 @@ const LOGIN_ROUTES: ReadonlyArray<Route> = [
     path: '/api/:v/cli/get-session',
     typed: true,
     auth: 'none',
-    handle: ({ world, query }) => {
+    handle: ({ world, query, headers }) => {
       const reference = query.get('id') ?? query.get('code') ?? '';
       const session = world.loginSessions.find(s => s.id === reference || s.code === reference);
       if (!session) return notFound(`CLI session ${reference} not found`, 'Cli_SessionNotFound');
+      if (
+        session.codeChallenge !== null &&
+        !provesSession(session.codeChallenge, headers.get('x-cli-session-secret'))
+      ) {
+        return {
+          status: 401,
+          json: errorEnvelope({
+            status: 401,
+            message: 'The CLI session proof is missing or wrong',
+            slug: 'CLI_SessionProofInvalid',
+          }),
+        };
+      }
       const linked = session.status === 'linked';
       if (linked) session.reportedLinked = true;
       return {
