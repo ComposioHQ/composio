@@ -10,6 +10,7 @@ import {
   normalizeToolArguments,
   omitNullToolArguments,
   toStrictJsonSchema,
+  toolCallTargets,
   type Tool,
   type ToolExecuteResponse,
 } from '@composio/core';
@@ -24,8 +25,6 @@ export type EveNeedsApproval = (
   tool: Tool,
   context: ApprovalContext<Record<string, unknown>>
 ) => boolean;
-
-const MULTI_EXECUTE_TOOL_SLUG = 'COMPOSIO_MULTI_EXECUTE_TOOL';
 
 // Composio tools run on the session's connected accounts, not on eve
 // connections, so eve cannot tell on its own that a steered turn reaches the
@@ -55,28 +54,15 @@ const toEveInputSchema = (
   return { schema: result.schema as JsonObject, source: result.source };
 };
 
-const isProtectedToolItem = (item: unknown, protectedSlugs: ReadonlySet<string>): boolean => {
-  if (typeof item !== 'object' || item === null) return false;
-
-  const toolSlug = (item as Record<string, unknown>).tool_slug;
-  if (typeof toolSlug !== 'string') return false;
-
-  return protectedSlugs.has(toolSlug.toUpperCase());
-};
-
 /** Require approval for direct calls and matching entries inside a multi-execute call. */
 export const requireApprovalForTools = (...toolSlugs: string[]): EveNeedsApproval => {
   const protectedSlugs = new Set(toolSlugs.map(slug => slug.toUpperCase()));
-  return (tool, context) => {
-    const normalizedToolSlug = tool.slug.toUpperCase();
-    if (protectedSlugs.has(normalizedToolSlug)) return true;
-    if (normalizedToolSlug !== MULTI_EXECUTE_TOOL_SLUG) return false;
-
-    const requestedTools = context.toolInput?.tools;
-    if (!Array.isArray(requestedTools)) return false;
-
-    return requestedTools.some(item => isProtectedToolItem(item, protectedSlugs));
-  };
+  return (tool, context) =>
+    protectedSlugs.has(tool.slug.toUpperCase()) ||
+    toolCallTargets(tool.slug, context.toolInput ?? {}).some(
+      // Only the listed slugs need approval, so unreadable batch entries do not.
+      target => target.kind !== 'malformed' && protectedSlugs.has(target.slug)
+    );
 };
 
 export interface EveProviderOptions {
