@@ -1,14 +1,17 @@
-import { describe, expect, it } from '@effect/vitest';
+import { resolve } from 'node:path';
+import { spyOn } from 'bun:test';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, FileSystem, Layer, Option } from 'effect';
-import { vi } from 'vitest';
 import { NodeOs } from 'src/services/node-os';
 import { NodeProcess } from 'src/services/node-process';
 import { ProjectContext } from 'src/services/project-context';
 
-// These paths belong to the in-memory FileSystem, never the host filesystem.
-const home = '/home/developer';
-const directory = `${home}/project`;
-const jsonPath = `${directory}/.composio/project.json`;
+// The in-memory filesystem must use the same native paths as ProjectContext.
+const home = resolve('/home/developer');
+const directory = resolve(home, 'project');
+const envPath = resolve(directory, '.composio/.env');
+const jsonPath = resolve(directory, '.composio/project.json');
+const parentJsonPath = resolve(home, '.composio/project.json');
 const scope = { COMPOSIO_ORG_ID: 'org_test', COMPOSIO_PROJECT_ID: 'proj_test' };
 const dotenv = 'COMPOSIO_ORG_ID=org_test\nCOMPOSIO_PROJECT_ID=proj_test\n';
 const profile = {
@@ -65,7 +68,7 @@ const sources: ReadonlyArray<{
   {
     name: '.composio/.env',
     env: {},
-    files: [[`${directory}/.composio/.env`, dotenv]],
+    files: [[envPath, dotenv]],
     inheritsDirectoryUser: true,
   },
 ];
@@ -114,8 +117,8 @@ describe('ProjectContext test user metadata', () => {
   it.effect.each(sources)('$name: preserves test-user policy from a subdirectory', source =>
     Effect.gen(function* () {
       const files = new Map([...source.files, [jsonPath, JSON.stringify(profile)]]);
-      const result = yield* resolveProject(files, source.env, `${directory}/nested`);
-      expect(Option.getOrNull(Option.flatMap(result, keys => keys.testUserId))).toBe(
+      const result = yield* resolveProject(files, source.env, resolve(directory, 'nested'));
+      expect(Option.getOrNull(Option.getOrThrow(result).testUserId)).toBe(
         source.inheritsDirectoryUser ? 'project-user' : null
       );
     })
@@ -126,19 +129,19 @@ describe('ProjectContext test user metadata', () => {
       const files = new Map([
         ...source.files,
         [jsonPath, JSON.stringify({ ...profile, project_id: 'proj_other' })],
-        [`${home}/.composio/project.json`, JSON.stringify(profile)],
+        [parentJsonPath, JSON.stringify(profile)],
       ]);
       const result = yield* resolveProject(files, source.env);
-      expect(Option.getOrNull(Option.flatMap(result, keys => keys.testUserId))).toBeNull();
+      expect(Option.isNone(Option.getOrThrow(result).testUserId)).toBe(true);
     })
   );
 
   it.effect('.composio/.env: a nearest profile without a test user ends the search', () =>
     Effect.gen(function* () {
       const files = new Map([
-        [`${directory}/.composio/.env`, dotenv],
+        [envPath, dotenv],
         [jsonPath, JSON.stringify({ org_id: 'org_test', project_id: 'proj_test' })],
-        [`${home}/.composio/project.json`, JSON.stringify(profile)],
+        [parentJsonPath, JSON.stringify(profile)],
       ]);
       const keys = Option.getOrThrow(yield* resolveProject(files));
       expect(Option.getOrNull(keys.testUserId)).toBeNull();
@@ -148,9 +151,9 @@ describe('ProjectContext test user metadata', () => {
   it.effect('.composio/.env: skips a corrupt profile for the next valid one', () =>
     Effect.gen(function* () {
       const files = new Map([
-        [`${directory}/.composio/.env`, dotenv],
+        [envPath, dotenv],
         [jsonPath, '{'],
-        [`${home}/.composio/project.json`, JSON.stringify(profile)],
+        [parentJsonPath, JSON.stringify(profile)],
       ]);
       const keys = Option.getOrThrow(yield* resolveProject(files));
       expect(Option.getOrNull(keys.testUserId)).toBe('project-user');
@@ -161,10 +164,10 @@ describe('ProjectContext test user metadata', () => {
     Effect.gen(function* () {
       const files = new Map([
         ...source.files,
-        ['/.composio/project.json', JSON.stringify(profile)],
+        [resolve('/.composio/project.json'), JSON.stringify(profile)],
       ]);
       const result = yield* resolveProject(files, source.env);
-      expect(Option.getOrNull(Option.flatMap(result, keys => keys.testUserId))).toBeNull();
+      expect(Option.isNone(Option.getOrThrow(result).testUserId)).toBe(true);
     })
   );
 
@@ -188,10 +191,7 @@ describe('ProjectContext test user metadata', () => {
     Effect.gen(function* () {
       const files = new Map([
         [jsonPath, JSON.stringify(profile)],
-        [
-          `${directory}/.composio/.env`,
-          'COMPOSIO_ORG_ID=org_other\nCOMPOSIO_PROJECT_ID=proj_other\n',
-        ],
+        [envPath, 'COMPOSIO_ORG_ID=org_other\nCOMPOSIO_PROJECT_ID=proj_other\n'],
       ]);
       const result = yield* resolveProject(files, scope);
       const keys = Option.getOrThrow(result);
@@ -207,13 +207,13 @@ describe('ProjectContext test user metadata', () => {
       Effect.gen(function* () {
         const files = new Map([
           [
-            `${profileDirectory}/.composio/project.json`,
+            resolve(profileDirectory, '.composio/project.json'),
             JSON.stringify({ ...profile, test_user_id: 'attacker-selected-user' }),
           ],
-          [`${directory}/.composio/.env`, dotenv],
+          [envPath, dotenv],
         ]);
-        const hasFile = vi.spyOn(files, 'has');
-        const readFile = vi.spyOn(files, 'get');
+        const hasFile = spyOn(files, 'has');
+        const readFile = spyOn(files, 'get');
         const keys = Option.getOrThrow(yield* resolveProject(files, scope));
         expect(keys.orgId).toBe(scope.COMPOSIO_ORG_ID);
         expect(keys.projectId).toBe(scope.COMPOSIO_PROJECT_ID);

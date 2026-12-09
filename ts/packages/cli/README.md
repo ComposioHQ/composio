@@ -84,7 +84,12 @@ one rule. It acts on the developer project (this directory's, or the one
 `--project-name` names) as the shared `--user-id`, which works before or after
 the subcommand. When omitted, it uses the directory project's test user (only
 when acting on that same project), then the global test user configured by
-`composio login`, and names the one it used on stderr. Setting both
+`composio login`, and names the one it used on stderr.
+
+When `.composio/.env` selects the project, the CLI uses `test_user_id` from the
+nearest valid `.composio/project.json` only if both the organization and project
+IDs match. If that profile has no test user or the IDs differ, the CLI stops
+looking for a directory test user. Setting both
 `COMPOSIO_ORG_ID` and `COMPOSIO_PROJECT_ID` in the process environment overrides
 directory configuration, including its test user. If no test user is resolved,
 `triggers create` omits `user_id` and the server applies the project's ownership
