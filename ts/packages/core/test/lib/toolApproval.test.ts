@@ -38,6 +38,18 @@ describe('toolCallTargets', () => {
     }
   );
 
+  it('marks a batch nested in a batch as opaque, so a slug list always gates it', () => {
+    const targets = multiExecute([
+      {
+        tool_slug: 'composio_multi_execute_tool',
+        arguments: { tools: [{ tool_slug: 'GMAIL_SEND_EMAIL', arguments: {} }] },
+      },
+    ]);
+
+    expect(targets.map(target => target.kind)).toEqual(['opaque']);
+    expect(targetsRequiringApproval(targets, ['GMAIL_SEND_EMAIL'])).toEqual(targets);
+  });
+
   it('marks unreadable multi-execute arguments as malformed', () => {
     expect(multiExecute('GMAIL_SEND_EMAIL')).toEqual([
       expect.objectContaining({ kind: 'malformed', slug: 'COMPOSIO_MULTI_EXECUTE_TOOL' }),

@@ -7,10 +7,10 @@
  */
 import type { ToolRouterInputRequest } from '../errors/ToolRouterErrors';
 import type { ToolRouterInputResponse } from '../types/toolRouter.types';
-import { isPlainObject } from '../utils/modifiers/FileToolModifier.utils.neutral';
+import { z } from 'zod/v3';
+import { LOCAL_TOOL_PREFIX } from '../models/CustomTool';
 
 const MULTI_EXECUTE_TOOL_SLUG = 'COMPOSIO_MULTI_EXECUTE_TOOL';
-const LOCAL_TOOL_PREFIX = 'LOCAL_';
 
 // These meta tools run model-written code or raw HTTP against any connected
 // app, so a slug list cannot tell which action they take.
@@ -46,6 +46,21 @@ export type ToolApprovalPolicy = readonly string[] | ((target: ToolCallTarget) =
 /** A person's answer to an approval prompt. @experimental */
 export type ToolApprovalDecision = 'approve' | 'deny';
 
+const BatchInput = z.object({ tools: z.array(z.unknown()) });
+const BatchItem = z.object({
+  tool_slug: z.string(),
+  arguments: z.record(z.unknown()).catch({}),
+});
+const DecisionChoice = z.object({ const: z.string() });
+const DecisionForm = z.object({
+  properties: z.object({
+    decision: z.object({
+      oneOf: z.array(z.unknown()).optional().catch(undefined),
+      enum: z.array(z.unknown()).optional().catch(undefined),
+    }),
+  }),
+});
+
 const classify = (slug: string, args: Record<string, unknown>): ToolCallTarget =>
   OPAQUE_TOOL_SLUGS.has(slug)
     ? { kind: 'opaque', slug, arguments: args }
@@ -65,18 +80,22 @@ export function toolCallTargets(
   const slug = toolSlug.toUpperCase();
   if (slug !== MULTI_EXECUTE_TOOL_SLUG) return [classify(slug, input)];
 
-  const items = input.tools;
-  if (!Array.isArray(items)) {
+  const batch = BatchInput.safeParse(input);
+  if (!batch.success) {
     return [{ kind: 'malformed', slug, reason: '`tools` is not an array' }];
   }
-  return items.map((item, index): ToolCallTarget => {
-    if (!isPlainObject(item) || typeof item.tool_slug !== 'string') {
+  return batch.data.tools.map((raw, index): ToolCallTarget => {
+    const item = BatchItem.safeParse(raw);
+    if (!item.success) {
       return { kind: 'malformed', slug, reason: `\`tools[${index}]\` has no tool_slug` };
     }
-    return classify(
-      item.tool_slug.toUpperCase(),
-      isPlainObject(item.arguments) ? item.arguments : {}
-    );
+    const nestedSlug = item.data.tool_slug.toUpperCase();
+    const args = item.data.arguments;
+    // A batch inside a batch hides its tools from a slug list, so treat it like
+    // the other meta tools whose action a slug cannot describe.
+    return nestedSlug === MULTI_EXECUTE_TOOL_SLUG
+      ? { kind: 'opaque', slug: nestedSlug, arguments: args }
+      : classify(nestedSlug, args);
   });
 }
 
@@ -116,18 +135,19 @@ export function targetsRequiringApproval(
 }
 
 const decisionChoices = (request: ToolRouterInputRequest): string[] => {
-  const schema = request.requestedSchema;
-  if (!isPlainObject(schema) || !isPlainObject(schema.properties)) return [];
-  const decision = schema.properties.decision;
-  if (!isPlainObject(decision)) return [];
-  if (Array.isArray(decision.oneOf)) {
-    return decision.oneOf.flatMap(choice =>
-      isPlainObject(choice) && typeof choice.const === 'string' ? [choice.const] : []
-    );
+  const form = DecisionForm.safeParse(request.requestedSchema);
+  if (!form.success) return [];
+  const { oneOf, enum: values } = form.data.properties.decision;
+  if (oneOf) {
+    return oneOf.flatMap(choice => {
+      const parsed = DecisionChoice.safeParse(choice);
+      return parsed.success ? [parsed.data.const] : [];
+    });
   }
-  return Array.isArray(decision.enum)
-    ? decision.enum.filter((choice): choice is string => typeof choice === 'string')
-    : [];
+  return (values ?? []).flatMap(value => {
+    const parsed = z.string().safeParse(value);
+    return parsed.success ? [parsed.data] : [];
+  });
 };
 
 /**

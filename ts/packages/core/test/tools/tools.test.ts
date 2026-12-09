@@ -1974,6 +1974,59 @@ describe('Tools', () => {
         });
       });
 
+      it('answers an input request through the handler a provider passes, then sends the answers once', async () => {
+        const tools = [toolMocks.transformedTool as unknown as Tool];
+        let capturedExecuteFn: ExecuteToolFn | undefined;
+        context.mockProvider.wrapTools.mockImplementation((tools, executeFn) => {
+          capturedExecuteFn = executeFn;
+          return 'wrapped-tools';
+        });
+        context.tools.wrapToolsForToolRouter(sessionId, tools);
+        mockClient.toolRouter.session.execute
+          .mockResolvedValueOnce({
+            result_type: 'input_required',
+            input_requests: {
+              approval_1: {
+                type: 'elicitation',
+                mode: 'form',
+                message: 'Allow COMPOSIO_TOOL?',
+                requested_schema: { type: 'object' },
+              },
+            },
+            request_state: 'opaque-state-token',
+          })
+          .mockResolvedValueOnce({
+            result_type: 'completed',
+            data: { results: true },
+            error: null,
+            log_id: '123',
+          });
+        const onInputRequired = vi.fn().mockReturnValue({
+          approval_1: { action: 'accept', content: { decision: 'approve' } },
+        });
+
+        const result = await capturedExecuteFn!(
+          'COMPOSIO_TOOL',
+          { query: 'test' },
+          { onInputRequired }
+        );
+
+        expect(onInputRequired).toHaveBeenCalledOnce();
+        expect(mockClient.toolRouter.session.execute).toHaveBeenCalledTimes(2);
+        expect(mockClient.toolRouter.session.execute).toHaveBeenLastCalledWith(
+          sessionId,
+          expect.objectContaining({
+            tool_slug: 'COMPOSIO_TOOL',
+            input_responses: { approval_1: { action: 'accept', content: { decision: 'approve' } } },
+            request_state: 'opaque-state-token',
+          }),
+          { maxRetries: 0 }
+        );
+        expect(result).toEqual(
+          expect.objectContaining({ successful: true, data: { results: true } })
+        );
+      });
+
       it('should pass modifiers to the execute function', async () => {
         const tools = [toolMocks.transformedTool as unknown as Tool];
         const modifiers = {
