@@ -458,6 +458,23 @@ Every trigger event arrives in the same envelope. `metadata` tells you where the
 This is the V3 payload, the default for new organizations. See [webhook payload versions](#webhook-payload-versions) for V2 and V1.
 </Callout>
 
+## Delivery and retries
+
+A delivery succeeds when your endpoint responds with any `2xx` status within 3 seconds. Composio treats anything else as a failed attempt: a non-`2xx` status (including `429` and `5xx`), a timeout, or a connection error.
+
+Composio retries a failed delivery up to 3 times with exponential backoff, so an event gets at most 4 attempts:
+
+| Attempt | Sent |
+| --- | --- |
+| 1 | When the event fires |
+| 2 | 2 seconds after attempt 1 fails |
+| 3 | 4 seconds after attempt 2 fails |
+| 4 | 8 seconds after attempt 3 fails |
+
+If the fourth attempt also fails, the delivery is marked failed and Composio stops retrying it.
+
+Every attempt carries the same payload and `webhook-id`, so use `webhook-id` as an idempotency key. The `x-composio-delivery-attempt` header gives the attempt number, starting at `1`.
+
 ## Verifying signatures
 
 Composio signs every webhook request. `parse({ verifySecret })` verifies the signature for you (and `verifyWebhook()` does the same at a lower level), so most handlers need nothing more. You only need this section if you're **not** using the Composio SDK.
