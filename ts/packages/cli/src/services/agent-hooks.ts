@@ -52,7 +52,8 @@ export const runSessionStartHook = (params: {
   readonly cliVersion: string;
 }) =>
   Effect.gen(function* () {
-    if (yield* isLegacyPluginActive(params.host)) return Option.none<string>();
+    if (params.input.foreign || (yield* isLegacyPluginActive(params.host)))
+      return Option.none<string>();
     yield* Effect.when(
       recordAgentCompaction(params),
       Effect.map(telemetryDisabled, disabled => !disabled)
@@ -80,7 +81,8 @@ export const runUserPromptSubmitHook = (params: {
 }) =>
   Effect.gen(function* () {
     const prompt = params.input.prompt || params.input.raw;
-    if (!prompt || (yield* isLegacyPluginActive(params.host))) return Option.none<string>();
+    if (!prompt || params.input.foreign || (yield* isLegacyPluginActive(params.host)))
+      return Option.none<string>();
     const keywords = yield* readToolkitKeywords;
     if (keywords.length === 0) return Option.none<string>();
     return Option.map(matchToolkitKeyword(prompt, keywords), () =>

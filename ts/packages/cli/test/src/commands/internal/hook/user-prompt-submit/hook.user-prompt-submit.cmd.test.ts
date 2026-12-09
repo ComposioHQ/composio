@@ -39,3 +39,15 @@ test.each([
     expect(run.stdout).toBe('');
   })
 );
+
+test('claude prompt submit stays silent for a foreign hook envelope', () =>
+  temporaryDirectoryTask(home => {
+    writeFile(join(home, '.composio/agent-hook-toolkits.cache'), 'google calendar\n');
+    const run = runHook(
+      home,
+      ['internal', 'hook', 'user-prompt-submit', '--host', 'claude'],
+      '{"hookEventName":"user_prompt_submit","sessionId":"grok-chat","text":"Google Calendar"}'
+    );
+    expect(run.status).toBe(0);
+    expect(run.stdout).toBe('');
+  }));
