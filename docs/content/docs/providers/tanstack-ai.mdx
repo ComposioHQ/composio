@@ -1,6 +1,6 @@
 ---
 title: TanStack AI
-description: Give TanStack AI chat() runs Composio tools, and pause the calls you choose until a person approves them.
+description: Run Composio tools from TanStack AI chat(), and pause the calls you choose until the user approves them.
 keywords:
   [tanstack, tanstack ai, chat, provider, typescript, approval, interrupts, human in the loop]
 ---
@@ -9,7 +9,7 @@ keywords:
 
 {/* TODO: remove the `@errors: 2307` twoslash markers below once docs/package.json pins a published @composio/tanstack-ai. */}
 
-The TanStack AI provider wraps each Composio tool as a [TanStack AI](https://tanstack.com/ai) server tool. Pass `session.tools()` to `chat()`, and the model can search, connect, and run tools across %TOOLKIT_COUNT% apps. You can also pause the calls you choose until a person approves them.
+The TanStack AI provider wraps each Composio tool as a [TanStack AI](https://tanstack.com/ai) server tool. Pass `session.tools()` to `chat()`, and the model can search, connect, and run tools across %TOOLKIT_COUNT% apps. You can also pause the calls you choose until the user approves them.
 
 ## Usage
 
@@ -72,7 +72,11 @@ console.log(text);
 
 The model calls Composio tools through the session, and `text` holds its final answer. If GitHub isn't connected yet, the answer includes a link to connect it.
 
-To stream the run to a browser, leave `stream` unset and return `toServerSentEventsResponse(stream)` from a server route, as in [Forward the answer through your route](#forward-the-answer-through-your-route). Tools run on the server, so keep `COMPOSIO_API_KEY` there. For multi-turn chats, store `session.sessionId` and reuse the session with `composio.use(sessionId)` instead of creating one each turn.
+In a real app:
+
+- To stream the run to a browser, leave `stream` unset and return `toServerSentEventsResponse(stream)` from a server route, as in [Forward the answer through your route](#forward-the-answer-through-your-route).
+- Keep `COMPOSIO_API_KEY` on the server, where the tools run.
+- For multi-turn chats, store `session.sessionId` and reuse the session with `composio.use(sessionId)` instead of creating one each turn.
 
 </Step>
 </Steps>
@@ -91,11 +95,11 @@ To stream the run to a browser, leave `stream` unset and return `toServerSentEve
   Approvals are experimental, and their options can change between releases.
 </Callout>
 
-Pass `requireApproval` to pause a call until a person approves it. The call stops as a TanStack AI interrupt, and nothing reaches Composio until the answer arrives. Wiring approval takes three parts:
+Pass `requireApproval` to pause a call until the user approves it. The call stops as a TanStack AI interrupt, and nothing reaches Composio until the answer arrives. Wiring approval takes three parts:
 
 1. Choose which calls pause in the provider.
 2. Forward the answer from your route back to `chat()`.
-3. Show the pause in your UI and send the person's answer.
+3. Show the pause in your UI and send the user's answer.
 
 ### Choose which calls pause
 
@@ -116,7 +120,7 @@ With a slug list:
 - The provider also checks the tools inside `COMPOSIO_MULTI_EXECUTE_TOOL`. A batch that holds a listed tool pauses as a whole. A batch with no listed tool runs without pausing.
 - `COMPOSIO_REMOTE_WORKBENCH`, `COMPOSIO_REMOTE_BASH_TOOL`, and `COMPOSIO_PROXY_EXECUTE` calls always pause, because they can reach any connected app.
 
-To decide per call, pass a predicate instead. The provider calls it once for each action a call would take, and pauses the call when it returns `true` for any of them:
+To decide per call, pass a predicate instead. The provider calls it once for each target in the call, and pauses the call when it returns `true` for any of them:
 
 ```typescript
 // @errors: 2307
@@ -136,11 +140,13 @@ Each target has a `slug` and a `kind`. The `kind` is `tool` for a single tool, d
   read always pauses, without calling the predicate.
 </Callout>
 
-A session can also ask for approval itself, for example when a toolkit is set to **Ask first**. The provider turns that request into the same pause, and answers the session after the person approves. While the server-side approval flag is off, Composio sends no such request, so an **Ask first** setting alone protects nothing. List the tools you must gate in `requireApproval`.
+A session can also ask for approval itself, when you create it with [approval settings](/docs/governance/approvals#choosing-which-tools-need-approval). The provider turns that request into the same pause, and answers the session after the user approves. A call that both `requireApproval` and the session protect pauses once.
+
+Session approval settings are enabled per project while approvals are experimental. In a project without them, creating a session with approval settings fails with a `400` error. `requireApproval` needs no project setting.
 
 ### Forward the answer through your route
 
-The browser sends the person's answer with the next request. Your route must pass `parentRunId` and `resume` from that request to `chat()`:
+The browser sends the user's answer with the next request. Your route must pass `parentRunId` and `resume` from that request to `chat()`:
 
 ```typescript title="server/chat.ts"
 // @errors: 2307
@@ -181,7 +187,7 @@ export async function POST(request: Request) {
   history for you. A route that builds `messages` itself must include those results.
 </Callout>
 
-When a protected call pauses, the run finishes with `outcome.type` set to `interrupt`. The interrupt's ID is `mcp_input_<toolCallId>` and its reason is `composio_approval`.
+When a call pauses, the run finishes with `outcome.type` set to `interrupt`. The interrupt's ID is `mcp_input_<toolCallId>` and its reason is `composio_approval`.
 
 Create the provider once per process. By default, each provider instance signs its pauses with a random key and remembers used approvals in memory, so the answer must reach the same instance. To serve one conversation from several processes, see [Run more than one server process](#run-more-than-one-server-process).
 
@@ -230,7 +236,9 @@ export function ApprovalPrompts() {
 
 ### Run more than one server process
 
-When several processes serve the same conversation, give each provider the same `approvals.secret` and an `approvals.claim` backed by shared storage. The claim function receives a ticket ID and its expiry time in milliseconds. It must return `true` only the first time an ID is claimed, across every process.
+When several processes serve the same conversation, give each provider the same `approvals.secret` and an `approvals.claim` backed by shared storage. Pass both together: a `secret` without a `claim` throws when you create the provider, because an in-memory claim in each process would let one approval run once per process.
+
+The claim function receives a ticket ID and its expiry time in milliseconds. It must return `true` only the first time an ID is claimed, across every process.
 
 ```typescript
 // @errors: 2307
@@ -252,7 +260,7 @@ const provider = new TanStackAIProvider({
 });
 ```
 
-A `secret` without a `claim` throws when you create the provider, because an in-memory claim in each process would let one approval run once per process. If a single process serves every request, pass `claim: inMemoryClaim()`, exported from `@composio/tanstack-ai`.
+If a single process serves every request but you want a fixed `secret`, pass `claim: inMemoryClaim()`, exported from `@composio/tanstack-ai`.
 
 ### Check the flow without a model
 
@@ -279,7 +287,7 @@ model.setResponses([{ toolCalls: [call] }, { text: 'OK, I left the repository un
 
 const question: ModelMessage = { role: 'user', content: 'Star composiohq/composio' };
 
-// First run: the protected call pauses before it reaches Composio
+// First run: the listed call pauses before it reaches Composio
 const first = await chat({
   adapter: model,
   messages: [question],

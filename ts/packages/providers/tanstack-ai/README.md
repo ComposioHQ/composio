@@ -4,7 +4,7 @@ Composio provider for [TanStack AI](https://tanstack.com/ai) (`@tanstack/ai`). I
 
 ## Installation
 
-You need **Node.js 22.22.3 or newer** and `@tanstack/ai` 1.11 or later. The SDK is **ESM-only**: use `import` rather than CommonJS `require()`, and set `"type": "module"` in your project's `package.json`.
+You need Node.js 22.22.3 or newer and `@tanstack/ai` 1.11 or later. The package is ESM-only, so use `import` instead of CommonJS `require()`.
 
 ```bash
 npm install @composio/core @composio/tanstack-ai @tanstack/ai @tanstack/ai-openai
@@ -48,13 +48,15 @@ For multi-turn use, store `session.sessionId` and reuse it with `composio.use(se
 
 ## How tools are wrapped
 
-Each Composio tool becomes a TanStack AI server tool named after the tool slug. Its `inputSchema` is the tool's input schema as plain JSON Schema, keeping `$defs` and their `$ref` pointers, so enums, defaults, nested objects and free-form objects reach the model adapter unchanged. Objects with named properties are closed unless the schema allows other keys. When the model calls the tool, the provider validates the arguments against the tool's input schema; invalid arguments fail the call without reaching Composio. Valid arguments run through Composio for the user or session that produced the tools, and the Composio response becomes the tool result the model sees. A failed Composio call is returned to the model as data, not thrown.
-
-The tools are marked `replay: 'never'`, because a Composio call can change an external system: a host that recovers a run cut short by a crash does not run the call a second time.
+- Each Composio tool becomes a TanStack AI server tool named after the tool slug.
+- Its `inputSchema` is the tool's input schema as plain JSON Schema, including `$defs` and their `$ref` pointers. Enums, defaults, nested objects, and free-form objects reach the model adapter unchanged. Objects with named properties are closed unless the schema allows other keys.
+- The provider validates the model's arguments against that schema. Invalid arguments fail the call before anything reaches Composio.
+- Valid arguments run through Composio for the user or session that produced the tools. The Composio response becomes the tool result the model sees, and a failed call returns to the model as data instead of throwing.
+- Every tool is marked `replay: 'never'`, because a Composio call can change an external system. A host that recovers a run cut short by a crash doesn't run the call a second time.
 
 ## Approvals
 
-Pass `requireApproval` to pause a call until a person approves it. The call stops as a TanStack AI interrupt, and nothing reaches Composio until the answer arrives.
+Pass `requireApproval` to pause a call until the user approves it. The call stops as a TanStack AI interrupt, and nothing reaches Composio until the answer arrives.
 
 ```typescript
 const provider = new TanStackAIProvider({
@@ -65,7 +67,7 @@ const provider = new TanStackAIProvider({
 - A slug list also checks the tools inside `COMPOSIO_MULTI_EXECUTE_TOOL`. A batch with no listed tool runs without pausing.
 - With a slug list, remote workbench, remote bash and proxy execute calls always pause, because they can reach any connected app.
 - A predicate, `(target) => boolean`, decides for every call instead, including those three.
-- A session whose toolkit is set to "Ask first" pauses the same way, without `requireApproval`.
+- A session created with approval settings pauses the same way, without `requireApproval`. Session approval settings are enabled per project while approvals are experimental. In a project without them, creating such a session fails with a `400` error.
 
 Answer the interrupt in the browser with the helper from `@composio/tanstack-ai/client`, which does not load `@composio/core`:
 

@@ -1,4 +1,4 @@
-# TanStack AI Example
+# TanStack AI example
 
 This example runs [TanStack AI](https://tanstack.com/ai)'s `chat()` with the tools of a Composio session, using `@composio/tanstack-ai`. It also shows how to pause a tool call for approval and resume the run.
 
