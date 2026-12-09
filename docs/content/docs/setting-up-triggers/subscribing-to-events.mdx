@@ -342,11 +342,7 @@ Composio retries a failed delivery up to 3 times with exponential backoff, so an
 
 If the fourth attempt also fails, the delivery is marked failed and Composio stops retrying it.
 
-Composio doesn't read a `Retry-After` header. A `429` from your endpoint gets the same schedule as any other failure, so all 4 attempts happen within about 30 seconds of the first one. If your handler can't keep up, return `200` right away and queue the event for your own processing instead of rate limiting Composio.
-
-Every attempt carries the same payload and the same `webhook-id`. Each attempt is signed with a new `webhook-timestamp` and includes an `x-composio-delivery-attempt` header that starts at `1`. Use `webhook-id` as an idempotency key so a retry of an event you already processed doesn't run your handler twice.
-
-To stay within the 3-second limit, verify the signature, store or enqueue the event, and return `200` before you do slow work such as calling an LLM or another API.
+Every attempt carries the same payload and `webhook-id`, so use `webhook-id` as an idempotency key. The `x-composio-delivery-attempt` header gives the attempt number, starting at `1`.
 
 ## Verifying signatures
 
