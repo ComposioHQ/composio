@@ -13,7 +13,12 @@ export const SKILL_METADATA_FILENAME = '.composio-skill-meta.json';
 export const MANAGED_SKILL_NAME = 'composio';
 
 const MANIFEST_FETCH_TIMEOUT = Duration.seconds(5);
+export const SKILL_ZIP_DOWNLOAD_TIMEOUT = Duration.seconds(15);
+const MAX_MANIFEST_BYTES = 256 * 1024;
+export const MAX_SKILL_ZIP_BYTES = 10 * 1024 * 1024;
 const MAX_METADATA_FILE_SIZE = 16 * 1024;
+
+const OFFICIAL_RELEASE_URL_PREFIX = 'https://github.com/ComposioHQ/plugins/releases/download/';
 
 const SkillManifestVariantSchema = Schema.Struct({
   version: Schema.String,
@@ -57,23 +62,65 @@ const decodeManifest = Schema.decodeUnknownOption(SkillManifestSchema);
 const decodeInstalledMetadata = Schema.decodeUnknownOption(InstalledSkillMetadataSchema);
 
 /**
+ * Ensures a manifest bundle URL uses HTTPS and points to the official `ComposioHQ/plugins`
+ * releases path (or matches the explicit `COMPOSIO_SKILL_MANIFEST_URL` origin in dev/tests).
+ */
+export const isAllowedSkillBundleUrl = (
+  bundleUrl: string,
+  manifestUrl: string,
+  isExplicitManifestOverride: boolean
+): boolean => {
+  const parsedBundle = URL.parse(bundleUrl);
+  if (!parsedBundle) return false;
+  if (!isExplicitManifestOverride) {
+    return (
+      parsedBundle.protocol === 'https:' &&
+      parsedBundle.href.startsWith(OFFICIAL_RELEASE_URL_PREFIX)
+    );
+  }
+  const parsedManifest = URL.parse(manifestUrl);
+  if (!parsedManifest) return false;
+  if (parsedBundle.protocol !== 'https:' && parsedBundle.protocol !== 'http:') return false;
+  return parsedBundle.origin === parsedManifest.origin;
+};
+
+/**
  * Deterministically selects a skill variant from `manifest`:
  * 1. Explicit `overrideVariant` when it names a variant in `manifest.variants`.
- * 2. Weighted SHA-256 bucketing of `bucketKey` over variants sorted by name.
- * 3. `manifest.defaultVariant` fallback.
+ * 2. Previously installed `stickyVariant` when it still has `weight > 0` in `manifest.variants`.
+ * 3. Weighted SHA-256 bucketing of `bucketKey` over variants sorted by name.
+ * 4. `manifest.defaultVariant` fallback.
  */
 export const selectSkillVariant = (params: {
   readonly manifest: SkillManifest;
   readonly bucketKey: string;
   readonly overrideVariant?: string;
+  readonly stickyVariant?: string;
 }): Effect.Effect<Option.Option<SelectedSkillVariant>> =>
   Effect.gen(function* () {
-    const { manifest, bucketKey, overrideVariant } = params;
+    const { manifest, bucketKey, overrideVariant, stickyVariant } = params;
     const trimmedOverride = overrideVariant?.trim();
-    if (trimmedOverride && trimmedOverride in manifest.variants) {
+    if (
+      trimmedOverride &&
+      Object.prototype.hasOwnProperty.call(manifest.variants, trimmedOverride)
+    ) {
       const chosen = manifest.variants[trimmedOverride]!;
       return Option.some({
         variant: trimmedOverride,
+        version: chosen.version,
+        url: chosen.url,
+        sha256: chosen.sha256,
+      });
+    }
+
+    if (
+      stickyVariant &&
+      Object.prototype.hasOwnProperty.call(manifest.variants, stickyVariant) &&
+      manifest.variants[stickyVariant]!.weight > 0
+    ) {
+      const chosen = manifest.variants[stickyVariant]!;
+      return Option.some({
+        variant: stickyVariant,
         version: chosen.version,
         url: chosen.url,
         sha256: chosen.sha256,
@@ -108,8 +155,10 @@ export const selectSkillVariant = (params: {
       }
     }
 
-    const fallback = manifest.variants[manifest.defaultVariant];
-    if (!fallback) return Option.none<SelectedSkillVariant>();
+    if (!Object.prototype.hasOwnProperty.call(manifest.variants, manifest.defaultVariant)) {
+      return Option.none<SelectedSkillVariant>();
+    }
+    const fallback = manifest.variants[manifest.defaultVariant]!;
     return Option.some({
       variant: manifest.defaultVariant,
       version: fallback.version,
@@ -126,24 +175,24 @@ export const resolveSkillManifestUrl = Effect.map(
 export const resolveSkillVariantOverride = Effect.orDie(APP_CONFIG.SKILL_VARIANT);
 
 /**
- * Fetches and decodes the decoupled skill manifest. Returns `None` on any network, HTTP,
- * timeout, or schema error so callers can fall back to the legacy CLI-release skill bundle.
+ * Fetches and decodes the decoupled skill manifest with a single timeout covering both
+ * headers and body and a 256 KiB size cap. Returns `None` on any error.
  */
 export const fetchSkillManifest = (httpClient: HttpClient.HttpClient, url: string) =>
   httpClient.get(url).pipe(
-    Effect.timeoutOption(MANIFEST_FETCH_TIMEOUT),
-    Effect.flatMap(
-      Option.match({
-        onNone: () => Effect.succeed(Option.none<SkillManifest>()),
-        onSome: response =>
-          response.status >= 200 && response.status < 300
-            ? response.text.pipe(
-                Effect.map(decodeManifest),
-                Effect.orElseSucceed(() => Option.none<SkillManifest>())
-              )
-            : Effect.succeed(Option.none<SkillManifest>()),
-      })
+    Effect.flatMap(response =>
+      response.status >= 200 && response.status < 300
+        ? response.text.pipe(
+            Effect.map(text =>
+              new TextEncoder().encode(text).byteLength <= MAX_MANIFEST_BYTES
+                ? decodeManifest(text)
+                : Option.none<SkillManifest>()
+            )
+          )
+        : Effect.succeed(Option.none<SkillManifest>())
     ),
+    Effect.timeoutOption(MANIFEST_FETCH_TIMEOUT),
+    Effect.map(Option.flatten),
     Effect.orElseSucceed(() => Option.none<SkillManifest>())
   );
 

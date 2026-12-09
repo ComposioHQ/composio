@@ -8,7 +8,9 @@ import { HttpClient, HttpClientResponse } from 'effect/http';
 import * as tempy from 'tempy';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import {
+  DEFAULT_SKILL_MANIFEST_URL,
   fetchSkillManifest,
+  isAllowedSkillBundleUrl,
   MANAGED_SKILL_NAME,
   readInstalledSkillMetadata,
   selectSkillVariant,
@@ -83,6 +85,56 @@ describe('selectSkillVariant', () => {
       expect(seen.has('web-first')).toBe(true);
     })
   );
+
+  it.effect('keeps stickyVariant when active and no explicit override is set', () =>
+    Effect.gen(function* () {
+      const selected = yield* selectSkillVariant({
+        manifest: SAMPLE_MANIFEST,
+        bucketKey: 'any-key',
+        stickyVariant: 'web-first',
+      });
+      expect(Option.getOrThrow(selected).variant).toBe('web-first');
+    })
+  );
+});
+
+describe('isAllowedSkillBundleUrl', () => {
+  it('restricts default manifest bundles to official ComposioHQ/plugins HTTPS releases', () => {
+    expect(
+      isAllowedSkillBundleUrl(
+        'https://github.com/ComposioHQ/plugins/releases/download/skills-abc1234/composio-skill-control-abc1234.zip',
+        DEFAULT_SKILL_MANIFEST_URL,
+        false
+      )
+    ).toBe(true);
+    expect(
+      isAllowedSkillBundleUrl('https://evil.example/payload.zip', DEFAULT_SKILL_MANIFEST_URL, false)
+    ).toBe(false);
+    expect(
+      isAllowedSkillBundleUrl(
+        'http://github.com/ComposioHQ/plugins/releases/download/skills-abc1234/x.zip',
+        DEFAULT_SKILL_MANIFEST_URL,
+        false
+      )
+    ).toBe(false);
+  });
+
+  it('allows same-origin URLs when COMPOSIO_SKILL_MANIFEST_URL is explicitly overridden', () => {
+    expect(
+      isAllowedSkillBundleUrl(
+        'https://skills.example.test/bundle.zip',
+        'https://skills.example.test/manifest.json',
+        true
+      )
+    ).toBe(true);
+    expect(
+      isAllowedSkillBundleUrl(
+        'https://other.example.test/bundle.zip',
+        'https://skills.example.test/manifest.json',
+        true
+      )
+    ).toBe(false);
+  });
 });
 
 describe('fetchSkillManifest', () => {

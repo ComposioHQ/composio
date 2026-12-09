@@ -202,7 +202,6 @@ const makeSetupSkillInstaller = Effect.gen(function* () {
 
       yield* installSkill({
         target: 'claude',
-        releaseTag: targetReleaseTag,
         silent: true,
       });
       return true;

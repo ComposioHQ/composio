@@ -945,7 +945,87 @@ describe('install-skill', () => {
           ).toBe(true);
           expect(yield* fs.exists(legacyLink)).toBe(false);
           expect(yield* fs.exists(legacyCanonical)).toBe(false);
+
+          // Subsequent fallback (manifest 404 or explicit releaseTag) keeps the active `composio`
+          // skill instead of installing a competing `composio-cli` copy alongside it.
+          const { httpClient: missingManifestClient } = cannedGitHub({});
+          yield* installSkill({ target: 'claude', silent: true }).pipe(
+            Effect.provide(
+              Layer.mergeAll(
+                TestPlatform,
+                Layer.succeed(HttpClient.HttpClient, missingManifestClient),
+                TerminalUITest,
+                Layer.succeed(NodeOs, defaultNodeOs({ homedir: home })),
+                ConfigProvider.layer(
+                  ConfigProvider.fromEnv({
+                    env: { COMPOSIO_SKILL_MANIFEST_URL: manifestUrl },
+                  })
+                )
+              )
+            )
+          );
+          expect(yield* fs.exists(legacyLink)).toBe(false);
+          expect(
+            yield* fs.exists(path.join(home, '.claude', 'skills', 'composio', 'SKILL.md'))
+          ).toBe(true);
         }).pipe(Effect.provide(TestPlatform), Effect.scoped)
+    );
+
+    it.effect('refuses to overwrite an unmanaged user-owned composio skill directory', () =>
+      Effect.gen(function* () {
+        const home = yield* Effect.acquireRelease(
+          Effect.sync(() => tempy.temporaryDirectory()),
+          dir =>
+            Effect.promise(() =>
+              import('node:fs/promises').then(m => m.rm(dir, { recursive: true, force: true }))
+            )
+        );
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const hash = yield* Effect.promise(() => sha256Hex(TEST_SKILL_ZIP));
+        const manifestUrl = 'https://skills.example.test/manifest.json';
+        const zipUrl = 'https://skills.example.test/composio-skill-control-abc1234.zip';
+
+        const userSkillDir = path.join(home, '.claude', 'skills', 'composio');
+        yield* fs.makeDirectory(userSkillDir, { recursive: true });
+        yield* fs.writeFileString(path.join(userSkillDir, 'SKILL.md'), '# User owned\n');
+
+        const { httpClient } = cannedGitHub({
+          [manifestUrl]: {
+            status: 200,
+            body: JSON.stringify({
+              schemaVersion: 1,
+              generatedAt: '2026-12-09T00:00:00.000Z',
+              commit: 'abc1234567890abcdef1234567890abcdef12345',
+              defaultVariant: 'control',
+              variants: {
+                control: { version: '0.1.0+abc1234', weight: 100, url: zipUrl, sha256: hash },
+              },
+            }),
+          },
+          [zipUrl]: { status: 200, body: TEST_SKILL_ZIP },
+        });
+
+        const exit = yield* Effect.exit(
+          installSkill({ target: 'claude', silent: true }).pipe(
+            Effect.provide(
+              Layer.mergeAll(
+                TestPlatform,
+                Layer.succeed(HttpClient.HttpClient, httpClient),
+                TerminalUITest,
+                Layer.succeed(NodeOs, defaultNodeOs({ homedir: home })),
+                ConfigProvider.layer(
+                  ConfigProvider.fromEnv({ env: { COMPOSIO_SKILL_MANIFEST_URL: manifestUrl } })
+                )
+              )
+            )
+          )
+        );
+        expect(exit._tag).toBe('Failure');
+        expect(yield* fs.readFileString(path.join(userSkillDir, 'SKILL.md'))).toBe(
+          '# User owned\n'
+        );
+      }).pipe(Effect.provide(TestPlatform), Effect.scoped)
     );
   });
 });
