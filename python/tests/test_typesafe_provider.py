@@ -58,7 +58,6 @@ from pydantic import TypeAdapter  # noqa: E402
 from pydantic import ValidationError as PydanticValidationError  # noqa: E402
 
 from composio.client.types import Tool  # noqa: E402
-from composio.core.models.base import allow_tracking  # noqa: E402
 from composio.core.models.tools import Tools  # noqa: E402
 from composio.exceptions import JSONSchemaRefResolutionError  # noqa: E402
 from tests.conftest import mock_http_client  # noqa: E402
@@ -75,13 +74,6 @@ CORPUS: t.Dict[str, t.Any] = json.loads(CORPUS_PATH.read_text(encoding="utf-8"))
 
 NONE = "__none__"
 NOT_STATED = "__not_stated__"
-
-
-@pytest.fixture(autouse=True)
-def disable_telemetry():
-    token = allow_tracking.set(False)
-    yield
-    allow_tracking.reset(token)
 
 
 def to_tool(raw: t.Mapping[str, t.Any]) -> Tool:

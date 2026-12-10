@@ -19,7 +19,7 @@ abstract class BaseProvider<TMcpResponse> {
   /**
    * @public
    * The name of the provider.
-   * Used to identify the provider in the telemetry.
+   * Identifies the provider in logs and debugging.
    */
   abstract readonly name: string;
   /**

@@ -74,7 +74,7 @@ export class MyAIProvider extends BaseNonAgenticProvider<
   MyAITool,
   MyAIMcpResponse
 > {
-  // Required: Unique provider name for telemetry
+  // Required: Unique provider name
   readonly name = 'my-ai-platform';
 
   /**
@@ -188,7 +188,7 @@ export class MyAgentProvider extends BaseAgenticProvider<
   AgentTool,
   MyAgentMcpResponse
 > {
-  // Required: Unique provider name for telemetry
+  // Required: Unique provider name
   readonly name = 'my-agent-platform';
 
   /**
@@ -657,7 +657,7 @@ console.log(result.output);
 6. **Support MCP servers**: Implement `wrapMcpServerResponse` if your platform needs custom MCP server response formatting
 7. **Use the built-in executeTool method**: Always use `this.executeTool()` for tool execution rather than implementing your own
 8. **Provide clear documentation**: Document your provider's unique features and usage patterns
-9. **Use meaningful provider names**: Set a descriptive provider name for telemetry and debugging
+9. **Use meaningful provider names**: Set a descriptive provider name for debugging
 10. **Handle authentication properly**: Pass through `ExecuteToolFnOptions` for connected accounts and custom auth parameters
 
 ## Key Implementation Notes

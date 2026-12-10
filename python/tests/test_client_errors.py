@@ -20,17 +20,8 @@ from composio_client import ProjectAuth
 
 from composio import api_error_details, exceptions
 from composio.client import HttpClient
-from composio.core.models.base import allow_tracking
 from composio.core.models.tools import Tools
 from composio.core.models.triggers import Triggers
-
-
-@pytest.fixture(autouse=True)
-def disable_telemetry():
-    """Disable telemetry for all tests to prevent thread issues."""
-    token = allow_tracking.set(False)
-    yield
-    allow_tracking.reset(token)
 
 
 def _client_returning(

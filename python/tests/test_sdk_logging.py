@@ -23,7 +23,6 @@ from composio.client import (
     _forwarding_wrappers,
 )
 from composio.client._async import AsyncHttpClient
-from composio.core.models.base import allow_tracking
 from composio.utils.logging import LogLevel
 
 _LIST_BODY: dict[str, t.Any] = {
@@ -33,13 +32,6 @@ _LIST_BODY: dict[str, t.Any] = {
     "current_page": 1,
     "total_items": 0,
 }
-
-
-@pytest.fixture(autouse=True)
-def disable_telemetry():
-    token = allow_tracking.set(False)
-    yield
-    allow_tracking.reset(token)
 
 
 @pytest.fixture(autouse=True)

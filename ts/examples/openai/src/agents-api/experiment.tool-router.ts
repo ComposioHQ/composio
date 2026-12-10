@@ -8,7 +8,6 @@ import 'dotenv/config';
 const composio = new Composio({
   apiKey: process.env.COMPOSIO_API_KEY,
   provider: new OpenAIAgentsProvider(),
-  allowTracking: false,
 });
 
 const externalUserId = 'default';

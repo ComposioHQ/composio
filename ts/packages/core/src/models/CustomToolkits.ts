@@ -22,7 +22,7 @@ import {
 } from '../types/customToolkits.types';
 import { ComposioRequestOptions } from '../types/requestOptions.types';
 import { ValidationError } from '../errors/ValidationErrors';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import { withCancellation } from '../utils/cancellation';
 import logger from '../utils/logger';
 import {
@@ -67,7 +67,7 @@ export class CustomToolkits {
 
   constructor(client: ComposioClient) {
     this.client = client;
-    telemetry.instrument(this, 'CustomToolkits');
+    bindAsyncMethods(this);
   }
 
   /**

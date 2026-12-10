@@ -22,7 +22,6 @@ from composio.core.models import (
     Triggers,
     Webhooks,
 )
-from composio.core.models.base import allow_tracking
 from composio.core.models.mcp import MCP
 from composio.core.provider import TTool, TToolCollection
 from composio.core.provider._openai import (
@@ -52,6 +51,7 @@ class _CommonSDKConfig(te.TypedDict):
     base_url: te.NotRequired[str]
     timeout: te.NotRequired[int]
     max_retries: te.NotRequired[int]
+    # Deprecated: accepted for backward compatibility; the SDK sends no telemetry.
     allow_tracking: te.NotRequired[bool]
     file_download_dir: te.NotRequired[str]
     toolkit_versions: te.NotRequired[ToolkitVersionParam]
@@ -287,7 +287,6 @@ class Composio(t.Generic[TTool, TToolCollection], WithLogger):
         # Process toolkit versions with environment variable support
         toolkit_versions = get_toolkit_versions(kwargs.get("toolkit_versions"))
 
-        allow_tracking.set(kwargs.get("allow_tracking", True))
         self._client = HttpClient(
             environment=kwargs.get("environment", "production"),
             provider=actual_provider.name,

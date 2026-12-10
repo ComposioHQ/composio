@@ -13,21 +13,12 @@ from unittest.mock import Mock, call
 
 import pytest
 from composio.client.types import Tool, tool_list_response
-from composio.core.models.base import allow_tracking
 from composio.core.models.tools import Tools
 from composio.core.provider import AgenticProvider, NonAgenticProvider
 from pydantic import ValidationError
 
 from tests.conftest import mock_http_client
 from tests.fixtures.json_schema_conversion_corpus import find_case
-
-
-@pytest.fixture(autouse=True)
-def disable_telemetry():
-    """Disable telemetry for all tests to prevent thread issues."""
-    token = allow_tracking.set(False)
-    yield
-    allow_tracking.reset(token)
 
 
 def create_mock_tool(

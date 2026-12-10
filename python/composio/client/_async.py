@@ -51,7 +51,6 @@ class AsyncHttpClient(AsyncComposio, WithLogger):
         http_client: httpx.AsyncClient | None = None,
         logger: logging.Logger | None = None,
         logging_level: LogLevel | None = None,
-        allow_tracking: bool = True,
         _strict_response_validation: bool = False,
     ) -> None:
         WithLogger.__init__(self, logger=logger, logging_level=logging_level)
@@ -67,7 +66,6 @@ class AsyncHttpClient(AsyncComposio, WithLogger):
             http_client=http_client,
             _strict_response_validation=_strict_response_validation,
         )
-        self.allow_tracking = allow_tracking
         self.sdk_auth = auth
         self.provider = provider
         self.request_ctx = _new_request_context(provider)
@@ -106,7 +104,6 @@ class AsyncHttpClient(AsyncComposio, WithLogger):
             identity=identity,
             _extra_kwargs={
                 "provider": self.provider,
-                "allow_tracking": self.allow_tracking,
                 "logger": self._logger.logger,
                 **_extra_kwargs,
             },

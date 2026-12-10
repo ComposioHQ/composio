@@ -19,18 +19,9 @@ from composio.core.models._files import (
     _fetch_file_from_url,
     upload,
 )
-from composio.core.models.base import allow_tracking
 from composio.exceptions import ErrorUploadingFile, ResponseTooLargeError
 from composio.utils import mimetypes
 from composio.utils.url_safety import parse_content_length
-
-
-@pytest.fixture(autouse=True)
-def disable_telemetry():
-    """Disable telemetry for all tests to prevent thread issues."""
-    token = allow_tracking.set(False)
-    yield
-    allow_tracking.reset(token)
 
 
 def _stream_response(

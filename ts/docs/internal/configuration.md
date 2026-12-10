@@ -37,7 +37,6 @@ The SDK supports several environment variables for configuration:
 
   - Values: `development`, `production`, `test`
   - Affects:
-    - Telemetry collection (disabled in development/test)
     - Error handling verbosity
     - Version check notifications
 
@@ -51,13 +50,6 @@ The SDK supports several environment variables for configuration:
   - Set to any value to indicate CI environment
   - Affects certain behaviors like version checks
 
-### Telemetry
-
-- `COMPOSIO_DISABLE_TELEMETRY`: Disable telemetry collection
-  - Set to `"true"` to disable
-  - Default: `"false"`
-  - Alternative to `allowTracking` initialization option
-
 ## SDK Initialization Options
 
 When initializing the SDK, you can provide configuration through the constructor:
@@ -66,10 +58,8 @@ When initializing the SDK, you can provide configuration through the constructor
 const composio = new Composio({
   apiKey: 'your-api-key', // Override COMPOSIO_API_KEY
   baseURL: 'custom-url', // Override COMPOSIO_BASE_URL
-  allowTracking: false, // Disable telemetry
   allowTracing: true, // Enable tracing
   provider: new CustomProvider(), // Custom provider
-  host: 'mcp', // host where the sdk is being used
 });
 ```
 
@@ -105,9 +95,8 @@ export COMPOSIO_API_KEY=your-api-key
 ### Testing Setup
 
 ```bash
-# Test environment with telemetry disabled
+# Test environment
 export NODE_ENV=test
-export COMPOSIO_DISABLE_TELEMETRY=true
 export COMPOSIO_API_KEY=your-test-api-key
 ```
 
@@ -125,13 +114,7 @@ export COMPOSIO_API_KEY=your-test-api-key
    - Use environment variables or secure secrets management
    - Consider using different API keys for different environments
 
-3. **Telemetry**
-
-   - Enable telemetry in production for better support
-   - Disable telemetry in development and testing
-   - Use custom telemetry transport for specific needs
-
-4. **Error Handling**
+3. **Error Handling**
    - Set appropriate log levels for error tracking
    - Use debug level during development
    - Use error or warn level in production

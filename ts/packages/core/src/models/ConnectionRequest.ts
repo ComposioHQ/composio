@@ -16,7 +16,7 @@ import {
   ConnectionRequestTimeoutError,
 } from '../errors/ConnectionRequestErrors';
 import { ComposioConnectedAccountNotFoundError } from '../errors/ConnectedAccountsErrors';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import { transformConnectedAccountResponse } from '../utils/transformers/connectedAccounts';
 import { ConnectionRequest, ConnectionRequestState } from '../types/connectionRequest.types';
 import { getRetryAfterSeconds, isRateLimitResponse } from '../utils/rateLimit';
@@ -55,7 +55,7 @@ export function createConnectionRequest(
     toString: () => JSON.stringify(request.toJSON(), null, 2),
   };
 
-  telemetry.instrument(request, 'ConnectionRequest');
+  bindAsyncMethods(request);
 
   /**
    * Waits for the connection request to complete and become active.

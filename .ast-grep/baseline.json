@@ -175,18 +175,6 @@
   },
   {
     "ruleId": "ts-double-assertion",
-    "file": "ts/packages/core/src/telemetry/Telemetry.ts",
-    "source": "      (instance as unknown as Record<string, Function>)[name] = async (...args: unknown[]) => {",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/core/src/telemetry/Telemetry.ts",
-    "source": "      const originalMethod = (instance as unknown as Record<string, Function>)[name] as (",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
     "file": "ts/packages/core/src/utils/pinnedDispatcher.node.ts",
     "source": "  const slots = globalThis as unknown as Record<symbol, { constructor?: { name?: string } }>;",
     "count": 1

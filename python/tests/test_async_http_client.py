@@ -162,20 +162,3 @@ async def test_cancelled_request_exits_context_and_closes_transport() -> None:
     assert cancelled.is_set()
     assert transport.is_closed
     await client.aclose()
-
-
-async def test_tracking_preference_is_local_to_the_async_client(monkeypatch):
-    from composio import AsyncComposio
-    from composio.core.models import base
-
-    events = []
-    monkeypatch.setattr(base, "push_event", lambda *, event: events.append(event))
-    async with AsyncComposio(api_key="test", allow_tracking=False) as quiet:
-        async with AsyncComposio(api_key="test", allow_tracking=True) as tracked:
-            quiet.tools.sanitize_payload({})
-            assert not events
-            tracked.tools.sanitize_payload({})
-            assert len(events) == 1
-        events.clear()
-        quiet.tools.sanitize_payload({})
-    assert events == []

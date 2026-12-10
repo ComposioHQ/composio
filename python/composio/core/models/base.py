@@ -3,18 +3,11 @@ Base resource class for representing resources in the composio client.
 """
 
 import contextvars
-import functools
-import inspect
-import os
-import time
-import traceback
 import typing as t
 from collections.abc import Mapping
-from contextlib import contextmanager
 
 from composio_client import AutoAuth, NoAuth, ProjectAuth, Scope, UserAuth
 
-from composio.__version__ import __version__
 from composio.client import HttpClient
 from composio.core.models.tool_router_constants import (
     ORG_ID_HEADER,
@@ -22,9 +15,6 @@ from composio.core.models.tool_router_constants import (
     USER_API_KEY_HEADER,
 )
 from composio.utils.logging import WithLogger
-from composio.utils.redaction import redact_sensitive_text
-
-from ._telemetry import create_event, push_event
 
 if t.TYPE_CHECKING:
     from composio.client._async import AsyncHttpClient
@@ -32,83 +22,12 @@ if t.TYPE_CHECKING:
 
 PayloadT = t.TypeVar("PayloadT", bound=dict)
 
+#: Kept importable for test suites that set it to turn tracking off. The SDK
+#: sends no telemetry, so nothing reads it.
 allow_tracking = contextvars.ContextVar[bool]("allow_tracking", default=True)
-_environment = os.getenv("ENVIRONMENT", "development")
 
 
-@contextmanager
-def _trace_invocation(name: str, provider: str) -> t.Generator[None, None, None]:
-    start = time.monotonic()
-    event = create_event(
-        type="metric",
-        functionName=name,
-        timestamp=time.time(),
-        props={},
-        source={
-            "environment": _environment,
-            "language": "python",
-            "service": "sdk",
-            "version": __version__,
-        },
-        metadata={"provider": provider},
-    )
-    try:
-        yield
-    except Exception as exc:
-        _, payload = event
-        payload["error"] = {
-            "name": type(exc).__name__,
-            "message": redact_sensitive_text(str(exc)),
-            "stack": redact_sensitive_text(traceback.format_exc()),
-        }
-        event = ("error", payload)
-        raise
-    finally:
-        event[1]["durationMs"] = (time.monotonic() - start) * 1000
-        push_event(event=event)
-
-
-def trace_method(method: t.Callable, name: str) -> t.Callable:
-    """Record the entire invocation, including time spent awaiting I/O."""
-    if getattr(method, "__self__", None) is not None:
-        return method
-
-    if inspect.iscoroutinefunction(method):
-
-        @functools.wraps(method)
-        async def trace_async(self, *args: t.Any, **kwargs: t.Any) -> t.Any:
-            if not self._tracking_enabled:
-                return await method(self, *args, **kwargs)
-            with _trace_invocation(name, self._client.provider):
-                return await method(self, *args, **kwargs)
-
-        return trace_async
-
-    @functools.wraps(method)
-    def trace_sync(self, *args: t.Any, **kwargs: t.Any) -> t.Any:
-        if not self._tracking_enabled:
-            return method(self, *args, **kwargs)
-        with _trace_invocation(name, self._client.provider):
-            return method(self, *args, **kwargs)
-
-    return trace_sync
-
-
-class ResourceMeta(type):
-    """Meta class for resource classes."""
-
-    def __init__(cls, name, bases, attrs):
-        for attr in attrs:
-            if attr.startswith("_") or not callable(getattr(cls, attr)):
-                continue
-            setattr(cls, attr, trace_method(getattr(cls, attr), f"{name}.{attr}"))
-
-
-class _ResourceBase(WithLogger, metaclass=ResourceMeta):
-    @property
-    def _tracking_enabled(self) -> bool:
-        return allow_tracking.get()
-
+class _ResourceBase(WithLogger):
     def sanitize_payload(self, payload: PayloadT) -> PayloadT:
         return t.cast(PayloadT, dict(payload))
 
@@ -119,10 +38,6 @@ class AsyncResource(_ResourceBase):
     def __init__(self, client: "AsyncHttpClient"):
         super().__init__()
         self._client = client
-
-    @property
-    def _tracking_enabled(self) -> bool:
-        return self._client.allow_tracking
 
 
 class Resource(_ResourceBase):

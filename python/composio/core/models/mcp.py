@@ -454,9 +454,8 @@ class MCP(Resource):
             global _managed_auth_deprecation_warned
             if managed_auth_by_composio and not _managed_auth_deprecation_warned:
                 _managed_auth_deprecation_warned = True
-                # 3: past ``Resource``'s trace wrapper to the caller's line.
                 warnings.warn(
-                    _MANAGED_AUTH_DEPRECATION, ComposioDeprecationWarning, stacklevel=3
+                    _MANAGED_AUTH_DEPRECATION, ComposioDeprecationWarning, stacklevel=2
                 )
             # The API defaults the field to false, so opting out omits it and
             # raises no client notice.

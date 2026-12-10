@@ -7,7 +7,7 @@
 import ComposioClient from '@composio/client';
 import { KeyringTransferKeysResponse } from '../types/keyring.types';
 import { ComposioRequestOptions } from '../types/requestOptions.types';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import { withCancellation } from '../utils/cancellation';
 import { transformKeyringTransferKeysResponse } from '../utils/transformers/keyring';
 
@@ -25,7 +25,7 @@ export class Keyring {
 
   constructor(client: ComposioClient) {
     this.client = client;
-    telemetry.instrument(this, 'Keyring');
+    bindAsyncMethods(this);
   }
 
   /**

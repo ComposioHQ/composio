@@ -15,10 +15,6 @@ import {
   isComposioRateLimitError,
 } from '../../src/errors/ToolErrors';
 
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: { instrument: vi.fn() },
-}));
-
 const SLUG = 'GITHUB_GET_REPOS';
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {

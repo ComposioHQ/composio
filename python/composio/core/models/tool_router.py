@@ -425,7 +425,7 @@ def _resolve_local_option(
     old_name: str,
     old_value: t.Optional[_LocalOption],
     *,
-    warning_stacklevel: int = 4,
+    warning_stacklevel: int = 3,
 ) -> t.Optional[_LocalOption]:
     # `custom_*` options were renamed to `local_*` because "custom toolkits"
     # also names the server-side Custom MCP toolkits.
@@ -439,8 +439,7 @@ def _resolve_local_option(
     warnings.warn(
         f"`{old_name}` is deprecated; use `{new_name}`",
         ComposioDeprecationWarning,
-        # Point at the caller of create()/use(), past this helper and the
-        # Resource tracing wrapper around those methods.
+        # Point at the caller of create()/use(), past the helper frames.
         stacklevel=warning_stacklevel,
     )
     return old_value
@@ -896,14 +895,14 @@ def _prepare_session_create(
             experimental.get("local_tools"),
             "custom_tools",
             experimental.get("custom_tools"),
-            warning_stacklevel=5,
+            warning_stacklevel=4,
         )
         custom_toolkits = _resolve_local_option(
             "local_toolkits",
             experimental.get("local_toolkits"),
             "custom_toolkits",
             experimental.get("custom_toolkits"),
-            warning_stacklevel=5,
+            warning_stacklevel=4,
         )
 
     inline_custom_tools_payload = _prepare_inline_custom_tools(

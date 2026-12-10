@@ -26,13 +26,6 @@ import { ComposioSessionConfigConflictError } from '../../src/errors/ToolRouterE
 import { ComposioToolExecutionError } from '../../src/errors/ToolErrors';
 
 // Mock dependencies
-const { instrument } = vi.hoisted(() => ({ instrument: vi.fn() }));
-
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: {
-    instrument,
-  },
-}));
 
 vi.mock('../../src/models/Tools', () => {
   return {
@@ -195,7 +188,6 @@ describe('ToolRouter', () => {
   describe('constructor', () => {
     it('should create an instance successfully', () => {
       expect(toolRouter).toBeInstanceOf(ToolRouter);
-      expect(instrument).toHaveBeenCalledWith(toolRouter, 'ToolRouter');
     });
 
     it('should store the config reference', () => {

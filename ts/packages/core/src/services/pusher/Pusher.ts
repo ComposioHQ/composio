@@ -11,7 +11,7 @@ import {
 } from '../../errors/TriggerErrors';
 import logger from '../../utils/logger';
 import { invokeUserCallback } from '../../utils/userCallback';
-import { telemetry } from '../../telemetry/Telemetry';
+import { bindAsyncMethods } from '../../utils/bindAsyncMethods';
 import { resolveCredentialHeaders } from '../../utils/sdk';
 import type { ComposioRequestHeaders } from '../../types/composio.types';
 
@@ -90,7 +90,7 @@ export class PusherService {
       orgApiKey: options.orgApiKey,
       defaultHeaders: options.defaultHeaders,
     });
-    telemetry.instrument(this, 'PusherService');
+    bindAsyncMethods(this);
   }
 
   /**

@@ -11,10 +11,6 @@ import { buildCustomToolsMap, createCustomTool } from '../../src/models/CustomTo
 import type { CustomToolsMap, SessionContext } from '../../src/types/customTool.types';
 import { MockProvider } from '../utils/mocks/provider.mock';
 
-vi.mock('../../src/telemetry/Telemetry', () => ({
-  telemetry: { instrument: vi.fn() },
-}));
-
 // The execute and proxy-execute endpoints answer `result_type: "input_required"`
 // when a call needs the user's input (an approval, for example) before it can
 // run. That answer carries no data, log ID or HTTP status, so it cannot be

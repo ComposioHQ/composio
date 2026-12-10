@@ -7,7 +7,6 @@ import 'dotenv/config';
 const composio = new Composio({
   apiKey: process.env.COMPOSIO_API_KEY,
   provider: new OpenAIResponsesProvider(),
-  allowTracking: false,
 });
 
 const authConfigId = process.env.COMPOSIO_EXAMPLES_GMAIL_AUTH_CONFIG_ID; // your Gmail auth config ID

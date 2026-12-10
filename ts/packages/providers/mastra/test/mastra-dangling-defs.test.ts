@@ -17,13 +17,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import {
-  logger,
-  telemetry,
-  type ExecuteToolFn,
-  type Tool,
-  type ToolExecuteResponse,
-} from '@composio/core';
+import { logger, type ExecuteToolFn, type Tool, type ToolExecuteResponse } from '@composio/core';
 import { MastraProvider } from '../src';
 import { isStandardSchemaWithJSON, standardSchemaToJSONSchema } from '@mastra/schema-compat';
 
@@ -129,7 +123,6 @@ const resolvableRefTool = makeTool({
 describe('MastraProvider: dangling $ref tolerance', () => {
   let provider: MastraProvider;
   let warnSpy: ReturnType<typeof vi.spyOn>;
-  let telemetrySpy: ReturnType<typeof vi.spyOn>;
   let exec: ExecuteToolFn;
 
   beforeEach(() => {
@@ -140,7 +133,6 @@ describe('MastraProvider: dangling $ref tolerance', () => {
     exec = mockExec;
     provider._setExecuteToolFn(exec);
     warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    telemetrySpy = vi.spyOn(telemetry, 'sendMetric').mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -220,36 +212,6 @@ describe('MastraProvider: dangling $ref tolerance', () => {
     // Escapes appear in their JSON-encoded form instead.
     expect(message).toContain('\\n');
     expect(message).toContain('\\u001b');
-  });
-
-  it('fires one telemetry event per (toolSlug, ref) pair next to the warn', () => {
-    provider.wrapTool(danglingOutputTool, exec);
-    provider.wrapTool(danglingOutputTool, exec); // dedup: still 1 event
-
-    const calls = telemetrySpy.mock.calls.filter(([payload]) => {
-      const events = payload as Array<{ functionName: string; props?: Record<string, unknown> }>;
-      return events.some(e => e.functionName === 'composio.mastra.wrapTool.danglingRef');
-    });
-    expect(calls).toHaveLength(1);
-
-    const event = (calls[0][0] as Array<Record<string, unknown>>)[0];
-    expect(event.functionName).toBe('composio.mastra.wrapTool.danglingRef');
-    expect(event.props).toMatchObject({
-      toolSlug: 'DANGLING_OUTPUT_TOOL',
-      toolkitSlug: 'dangling',
-      ref: '#/$defs/FetchEmailsResponse',
-      reason: 'missing-target',
-    });
-    expect(event.metadata).toEqual({ provider: 'mastra' });
-  });
-
-  it('does NOT fire telemetry for tools whose $refs all resolve', () => {
-    provider.wrapTool(resolvableRefTool, exec);
-    const calls = telemetrySpy.mock.calls.filter(([payload]) => {
-      const events = payload as Array<{ functionName: string }>;
-      return events.some(e => e.functionName === 'composio.mastra.wrapTool.danglingRef');
-    });
-    expect(calls).toHaveLength(0);
   });
 
   it('preserves resolvable $defs (regression guard — no degraded permissive anyOf)', () => {

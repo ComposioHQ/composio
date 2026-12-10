@@ -49,7 +49,7 @@ import {
   updateConnectedAccountAcl,
 } from './Experimental';
 import { ValidationError } from '../errors/ValidationErrors';
-import { telemetry } from '../telemetry/Telemetry';
+import { bindAsyncMethods } from '../utils/bindAsyncMethods';
 import {
   transformConnectedAccountListResponse,
   transformConnectedAccountResponse,
@@ -92,7 +92,7 @@ export class ConnectedAccounts {
 
   constructor(client: ComposioClient) {
     this.client = client;
-    telemetry.instrument(this, 'ConnectedAccounts');
+    bindAsyncMethods(this);
   }
 
   /**

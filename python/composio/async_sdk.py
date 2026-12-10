@@ -88,7 +88,6 @@ class AsyncComposio(t.Generic[TTool, TToolCollection], WithLogger):
         self._client = AsyncHttpClient(
             environment=kwargs.get("environment", "production"),
             provider=self.provider.name,
-            allow_tracking=kwargs.get("allow_tracking", True),
             auth=auth,
             scope=scope,
             base_url=kwargs.get("base_url") or os.environ.get("COMPOSIO_BASE_URL"),

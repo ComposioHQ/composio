@@ -1,4 +1,4 @@
-"""Tests for telemetry secret redaction."""
+"""Tests for secret redaction."""
 
 import json
 from typing import NamedTuple
@@ -63,7 +63,7 @@ def test_redacts_secrets_in_json_and_dict_reprs(text: str, secret: str) -> None:
 
 
 def test_redacts_secret_in_serialized_error_payload() -> None:
-    """The shape that reaches the telemetry error field via a tool failure."""
+    """The shape a tool failure message takes when it is logged."""
     text = (
         "Error executing tool: request body was rejected: "
         '{"toolkit": "GMAIL", "arguments": {"api_key": "sk-live-CUSTOMER", "to": "x@y.z"}}'

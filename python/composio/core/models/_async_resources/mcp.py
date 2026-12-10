@@ -169,7 +169,7 @@ class AsyncMCP(AsyncResource):
             if managed_auth_by_composio and not sync._managed_auth_deprecation_warned:
                 sync._managed_auth_deprecation_warned = True
                 warnings.warn(
-                    _MANAGED_AUTH_DEPRECATION, ComposioDeprecationWarning, stacklevel=3
+                    _MANAGED_AUTH_DEPRECATION, ComposioDeprecationWarning, stacklevel=2
                 )
             url_response = await self._client.mcp.generate.url(
                 mcp_server_id=mcp_config_id,

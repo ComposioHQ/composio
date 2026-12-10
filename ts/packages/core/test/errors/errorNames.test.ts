@@ -8,8 +8,8 @@ import {
 
 // The base ComposioError assigns `name` as a class field, so a subclass that does
 // not reassign `this.name` in its constructor inherits the base value and reports
-// 'ComposioError'. error.name is forwarded to error telemetry (see Telemetry.ts),
-// where that silently mis-groups distinct error types under the base name. These
+// 'ComposioError', which silently mis-groups distinct error types under the base
+// name wherever callers branch or log on `error.name`. These
 // three subclasses had omitted the reassignment their ~30 siblings all perform.
 describe('ComposioError subclass names', () => {
   it('ComposioToolVersionRequiredError reports its own name', () => {
