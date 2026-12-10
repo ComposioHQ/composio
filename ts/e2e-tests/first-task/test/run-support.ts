@@ -1,5 +1,5 @@
 /**
- * Shared by the run tests: replays a committed bundle through the variant runner with no key and
+ * Shared by the run tests: replays a recorded bundle through the variant runner with no key and
  * no network, and makes tampered copies of a bundle to prove the faults a replay must catch.
  */
 import { createHash } from 'node:crypto';
@@ -92,7 +92,7 @@ export const reindex = (root: string): void => {
 };
 
 /**
- * A private copy of a committed bundle: `root` is a fixtures directory holding only it,
+ * A private copy of a recorded bundle: `root` is a fixtures directory holding only it,
  * with an index that lists it.
  */
 export const copyBundle = (rowId: string): { readonly root: string; readonly dir: string } => {

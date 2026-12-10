@@ -39,7 +39,7 @@ describe('a host bundle replayed on another OS', () => {
     expect(problems('host-variants-not-enabled')).toEqual([]);
     expect(problems('cli-replay-not-enabled')).toEqual([]);
     expect(problems('no-recording')).toEqual([
-      'committed has a committed bundle and was blocked (no-recording)',
+      'committed has a recorded bundle and was blocked (no-recording)',
     ]);
   });
 });

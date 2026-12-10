@@ -97,7 +97,7 @@ env:
 
 jobs:
   replay:
-    name: Replay committed bundles
+    name: Replay recorded bundles
     # The schedule is there for `host-bundles`; a scheduled run would replay the whole matrix
     # for no new information, because a merge to next runs this job anyway. A dispatch runs it.
     if: ${{ github.event_name != 'schedule' }}
@@ -269,7 +269,7 @@ jobs:
 
       # A host bundle replays the pinned host and the pinned Composio CLI, installed into the
       # package's cache. No credential is read: the replay hands the variant stand-in keys.
-      - name: Replay the CLI controls and one committed bundle per host
+      - name: Replay the CLI controls and one recorded bundle per host
         env:
           FIRST_TASK_REPLAY_HOSTS: '1'
           FIRST_TASK_REPLAY_CLI: '1'

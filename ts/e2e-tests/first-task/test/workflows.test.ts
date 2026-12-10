@@ -627,7 +627,7 @@ describe('the scan on the pull-request path', () => {
     for (const step of job.steps ?? []) expect(holdsSecret(step.env)).toBe(false);
     // One bundle per host, not the whole matrix.
     const run = (job.steps ?? []).find(
-      step => step.name === 'Replay the CLI controls and one committed bundle per host'
+      step => step.name === 'Replay the CLI controls and one recorded bundle per host'
     );
     expect(run?.run).toBe("bun test test/replay.test.ts -t '__host-|__cli-direct__'");
     expect(run?.env?.FIRST_TASK_REPLAY_HOSTS).toBe('1');

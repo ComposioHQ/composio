@@ -646,7 +646,7 @@ The replay workflow runs the typecheck, a scan of the committed reports, `bun te
 the published-examples lock. It appends the matrix to the job summary and uploads the batch. A bundle that records a failed live verdict keeps the check green as long as its
 replay fails on the same checks. The matrix still shows the row as `failed`.
 
-Two things about that job are worth knowing. `bun test` scans every committed bundle and
+Two things about that job are worth knowing. `bun test` scans every recorded bundle and
 cassette with `test/scan-committed.test.ts`, so a pull request that adds or edits one is scanned
 before review. The workflow scans committed reports in the preceding step. The Linux replay
 job leaves standalone execution disabled. See [What is verified in replay today](#what-is-verified-in-replay-today).

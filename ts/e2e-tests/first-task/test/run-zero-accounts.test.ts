@@ -1,7 +1,7 @@
 /**
  * The suite's initial environment is a user with no connected account, and every case it
  * plans for an SDK entry point has to run in it. This is shown against the replay backend:
- * each committed bundle recorded the account count the variant saw, and a variant that would start
+ * each recorded bundle recorded the account count the variant saw, and a variant that would start
  * with an account already connected is refused.
  */
 import { describe, expect, test } from 'bun:test';
@@ -57,7 +57,7 @@ describe('zero connected accounts', () => {
     expect(plan.variants.filter(variant => variant.blocked?.detail.includes('connect')).length).toBe(0);
   });
 
-  test('every committed bundle recorded a user with zero connected accounts', () => {
+  test('every recorded bundle recorded a user with zero connected accounts', () => {
     expect(rowIds.length).toBeGreaterThan(0);
     for (const rowId of rowIds) {
       const cassette = readJson<Cassette>(join(committedFixtures, rowId, 'backend.cassette.json'));

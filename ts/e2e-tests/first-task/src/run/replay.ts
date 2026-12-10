@@ -188,7 +188,7 @@ export const hostPlatformBlock = (
 const indexStateProblem = (rowId: string, state: Exclude<IndexState, 'ok' | 'absent'>): string => {
   const fixtures = firstTaskConfig.recording.fixturesDir;
   return {
-    missing: `${fixtures}/${INDEX_FILE} lists a bundle for this row and ${fixtures}/${rowId}/manifest.json is absent: restore the committed bundle`,
+    missing: `${fixtures}/${INDEX_FILE} lists a bundle for this row and ${fixtures}/${rowId}/manifest.json is absent: restore it with bun run fixtures:fetch --force, or record the row again`,
     unindexed: `${fixtures}/${rowId} is on disk and ${fixtures}/${INDEX_FILE} does not list it: the bundle was added without promoting it`,
     changed: `${fixtures}/${rowId}/manifest.json is not the manifest ${fixtures}/${INDEX_FILE} lists: the bundle was edited after it was promoted`,
   }[state];
@@ -451,9 +451,9 @@ export const reproducesLiveFailure = (row: Row): boolean =>
  *   reproduction of a failed live verdict: the model failing the case is what the matrix
  *   shows, and the replay doing so again is the replay working.
  * - No row ran at all: a batch in which everything is blocked proves nothing.
- * - In replay, a blocked row that `indexedRowIds` (the committed bundles) holds a bundle for:
+ * - In replay, a blocked row that `indexedRowIds` (the recorded bundles) holds a bundle for:
  *   a bundle that exists and was not exercised.
- * - In replay, a run of the whole matrix in which planned variants have no committed bundle at
+ * - In replay, a run of the whole matrix in which planned variants have no recorded bundle at
  *   all. One row with a verdict beside a hundred variants that were never recorded is not a green
  *   replay of the matrix. A variant that is deliberately not recorded (`RecordingCoverage`) is
  *   expected, and a scoped rerun answers for its own variants only.
@@ -472,13 +472,13 @@ export interface BatchProblemParams {
 }
 
 /**
- * Where a planned variant stands with the committed bundles, named so the gate can be read:
+ * Where a planned variant stands with the recorded bundles, named so the gate can be read:
  *
  * - `deliberately-unrecorded`: no bundle is expected. A host variant on another OS
  *   (`replay-platform-mismatch`), a row the config puts out of scope (`excluded`), and a variant
  *   the plan already blocks (its row carries that block's own reason, never `no-recording`).
  * - `missing`: a variant of this matrix that should have a bundle and has none.
- * - `unexercised`: a committed bundle that was not exercised, because its row did not run.
+ * - `unexercised`: a recorded bundle that was not exercised, because its row did not run.
  */
 export type RecordingCoverage = 'deliberately-unrecorded' | 'missing' | 'unexercised';
 
@@ -493,7 +493,7 @@ export const recordedElsewhere = (
   platform: string = process.platform
 ): boolean => surface.kind === 'host' && platform !== firstTaskConfig.recording.hostPlatform;
 
-/** Where one row stands with the committed bundles: `recorded`, or one of the three others. */
+/** Where one row stands with the recorded bundles: `recorded`, or one of the three others. */
 export const coverageOf = (
   row: Row,
   indexed: ReadonlySet<string>,
@@ -556,12 +556,12 @@ export const batchProblems = (params: BatchProblemParams): ReadonlyArray<string>
         ]),
     ...unexercised.map(
       row =>
-        `${row.rowId} has a committed bundle and was blocked (${row.blocked?.reason ?? 'no reason given'})`
+        `${row.rowId} has a recorded bundle and was blocked (${row.blocked?.reason ?? 'no reason given'})`
     ),
     ...(missing.length === 0
       ? []
       : [
-          `${missing.length} of ${matrix.length} planned variant(s) have no committed bundle, and this run replays the whole matrix: ${missing
+          `${missing.length} of ${matrix.length} planned variant(s) have no recorded bundle, and this run replays the whole matrix: ${missing
             .map(row => row.rowId)
             .join(', ')}`,
         ]),
@@ -575,7 +575,7 @@ export const batchProblems = (params: BatchProblemParams): ReadonlyArray<string>
 const wholeMatrixRowIds = (): ReadonlyArray<string> =>
   planMatrix(describeCases(RUN_CASES).descriptors).variants.map(variant => variant.rowId);
 
-/** Row IDs of the committed bundles, as `index.json` lists them. Empty when it cannot be read. */
+/** Row IDs of the recorded bundles, as `index.json` lists them. Empty when it cannot be read. */
 export const committedBundleRowIds = (
   fixturesRoot: string
 ): Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSystem | Path.Path> =>

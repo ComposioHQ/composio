@@ -413,12 +413,12 @@ describe('a host bundle whose variant cannot run', () => {
       expect(row.artifacts[REPRODUCED_ARTIFACT]).toBe('false');
       // The unused turns are detail on a row that says why it could not run, never a verdict.
       expect(row.turns).toEqual([]);
-      // A blocked row that has a committed bundle is exactly what the batch must report.
+      // A blocked row that has a recorded bundle is exactly what the batch must report.
       const indexed = await Effect.runPromise(
         committedBundleRowIds(fixturesRoot).pipe(Effect.provide(BunServices.layer))
       );
       expect(batchProblems({ mode: 'replay', rows: [row], indexedRowIds: indexed })).toContain(
-        `${rowId} has a committed bundle and was blocked (host-not-installed)`
+        `${rowId} has a recorded bundle and was blocked (host-not-installed)`
       );
     },
     HOST_TIMEOUT

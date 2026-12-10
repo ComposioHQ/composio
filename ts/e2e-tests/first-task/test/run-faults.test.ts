@@ -1,5 +1,5 @@
 /**
- * A replay has to fail for the right reason. Each test copies a committed bundle, breaks one
+ * A replay has to fail for the right reason. Each test copies a recorded bundle, breaks one
  * thing in the copy, and shows the row that comes out: a failure the graders or the replay
  * check name, or a stale row. None of them may pass. The last group runs the command line
  * itself on a copy of the package, because what it prints and how it exits are part of what
@@ -65,7 +65,7 @@ interface FixtureFile {
 }
 
 describe('faults a replay must catch', () => {
-  test('the committed bundles the faults are made from exist', () => {
+  test('the recorded bundles the faults are made from exist', () => {
     expect(lookupRow).toBeDefined();
     expect(modelRow).toBeDefined();
   });
@@ -263,7 +263,7 @@ describe('a replay consults the fixture index', () => {
       const row = await replayRow(lookupRow ?? '', root);
       expect(row.status).toBe('stale');
       expect(row.blocked).toBeNull();
-      expect(row.statusDetail).toContain('restore the committed bundle');
+      expect(row.statusDetail).toContain('bun run fixtures:fetch --force');
     },
     TIMEOUT
   );
@@ -640,7 +640,7 @@ const replayCli = (
 
 describe('the command line in replay mode', () => {
   test(
-    'exits 0 for a committed bundle that replays',
+    'exits 0 for a recorded bundle that replays',
     () => {
       const ran = replayCli(packageCopy(), ['--row', lookupRow ?? '']);
       expect(ran.summary.rows.map(row => row.status)).toEqual(['passed']);
@@ -675,7 +675,7 @@ describe('the command line in replay mode', () => {
   );
 
   test(
-    'exits non-zero when a committed bundle is missing or was edited, instead of blocking the row',
+    'exits non-zero when a recorded bundle is missing or was edited, instead of blocking the row',
     () => {
       const copy = packageCopy();
       const fixtures = join(copy, firstTaskConfig.recording.fixturesDir);

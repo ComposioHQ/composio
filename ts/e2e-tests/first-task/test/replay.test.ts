@@ -1,5 +1,5 @@
 /**
- * Every committed bundle replays, keyless and offline, through the current loop and graders,
+ * Every recorded bundle replays, keyless and offline, through the current loop and graders,
  * the replay uses each recorded turn exactly once, and it arrives at the last live verdict:
  * a bundle recorded from a passing live run passes, and one recorded from a failing live run
  * fails on the same checks. A bundle that is stale, unmatched, partly unused or graded
@@ -61,7 +61,7 @@ const lastLive = (rowId: string): 'passed' | 'failed' => manifestOf(rowId).lastL
 /** The judge exchanges a bundle recorded, which its replay must serve. */
 const judgeTurns = (rowId: string): ReadonlyArray<string> => manifestOf(rowId).turns.judge;
 
-describe('committed replay bundles', () => {
+describe('recorded replay bundles', () => {
   test('at least one bundle is committed, and the index describes exactly what is there', async () => {
     expect(rowIds.length).toBeGreaterThan(0);
     const index = await Effect.runPromise(
@@ -198,10 +198,10 @@ describe('what keeps a batch from being green', () => {
     ).toEqual([]);
   });
 
-  test('in replay, a blocked row that has a committed bundle is not green', () => {
+  test('in replay, a blocked row that has a recorded bundle is not green', () => {
     const rows = [base('a', 'replay'), blocked('b', 'replay', 'no-recording')];
     expect(problems('replay', rows, ['a', 'b'])).toEqual([
-      'b has a committed bundle and was blocked (no-recording)',
+      'b has a recorded bundle and was blocked (no-recording)',
     ]);
   });
 
@@ -257,7 +257,7 @@ describe('what keeps a batch from being green', () => {
     expect(
       batchProblems({ mode: 'replay', rows, indexedRowIds: [], matrixRowIds: matrix })
     ).toEqual([
-      '1 of 4 planned variant(s) have no committed bundle, and this run replays the whole matrix: b',
+      '1 of 4 planned variant(s) have no recorded bundle, and this run replays the whole matrix: b',
     ]);
     // A scoped run answers only for the variants it planned: this batch is half the matrix.
     expect(
@@ -313,7 +313,7 @@ describe('what keeps a batch from being green', () => {
       matrixRowIds: matrix,
     });
     expect(problems).toEqual([
-      '11 of 12 planned variant(s) have no committed bundle, and this run replays the whole matrix: variant-1, variant-2, variant-3, variant-4, variant-5, variant-6, variant-7, variant-8, variant-9, variant-10, variant-11',
+      '11 of 12 planned variant(s) have no recorded bundle, and this run replays the whole matrix: variant-1, variant-2, variant-3, variant-4, variant-5, variant-6, variant-7, variant-8, variant-9, variant-10, variant-11',
     ]);
     // The same rows against a matrix one variant larger: the batch no longer claims all of it.
     expect(
@@ -338,7 +338,7 @@ describe('what keeps a batch from being green', () => {
   });
 
   test('an SDK row that was never recorded is blocked as no-recording', async () => {
-    // Every planned SDK row has a committed bundle, so the row is replayed from a fixtures
+    // Every planned SDK row has a recorded bundle, so the row is replayed from a fixtures
     // directory that holds none.
     const unrecorded = variants.find(
       variant => variant.surface.kind === 'sdk' && variant.blocked === null && variant.rowId !== sdkVariant?.rowId

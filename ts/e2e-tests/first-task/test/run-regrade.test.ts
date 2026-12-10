@@ -2,7 +2,7 @@
  * `regrade` accepts a scorer change offline: it grades the stored traces of a batch again,
  * serves the judge from the exchanges recorded for the same run, and rewrites a row, its trace
  * verdict and its bundle only when the verdict or the case source hash moved. Every test runs
- * on a batch and a fixtures directory built in a temporary directory from committed bundles,
+ * on a batch and a fixtures directory built in a temporary directory from recorded bundles,
  * with no key and no network.
  */
 import { describe, expect, test } from 'bun:test';
@@ -60,12 +60,12 @@ const manifestOf = (dir: string): Manifest => readJson<Manifest>(join(dir, MANIF
 const verdictOf = (dir: string): LiveVerdict => readJson<LiveVerdict>(join(dir, 'verdict.json'));
 
 const committed = committedRowIds().filter(rowId => rowId.includes('__sdk-typescript__'));
-/** A committed bundle whose grader asked the judge, and one that ran with no model. */
+/** A recorded bundle whose grader asked the judge, and one that ran with no model. */
 const judged = committed.find(
   rowId => manifestOf(join(committedFixtures, rowId)).turns.judge.length > 0
 );
 const seed = committed.find(rowId => rowId.includes('__no-model__'));
-/** A committed bundle of a run with a model that passed on checks alone, with no judge. */
+/** A recorded bundle of a run with a model that passed on checks alone, with no judge. */
 const deterministic = committed.find(rowId => {
   const manifest = manifestOf(join(committedFixtures, rowId));
   return (
@@ -303,7 +303,7 @@ const asGradedByAnOlderScorer = (dir: string): string => {
 };
 
 describe('regrade', () => {
-  test('the committed bundles offer a judged row and a row with no model to regrade', () => {
+  test('the recorded bundles offer a judged row and a row with no model to regrade', () => {
     expect(judged).toBeDefined();
     expect(seed).toBeDefined();
   });
