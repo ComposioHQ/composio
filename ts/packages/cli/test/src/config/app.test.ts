@@ -142,4 +142,35 @@ describe('APP_CONFIG', () => {
       );
     })
   );
+
+  it.effect(
+    '[Given] COMPOSIO_BASE_URL names a known backend [Then] its Dashboard is the web URL',
+    () =>
+      Effect.gen(function* () {
+        deepStrictEqual(yield* read(urls, { COMPOSIO_BASE_URL: constants.EU_BASE_URL }), {
+          base: constants.EU_BASE_URL,
+          web: constants.EU_WEB_URL,
+        });
+        deepStrictEqual(
+          yield* read(urls, { COMPOSIO_BASE_URL: 'HTTPS://Staging-Backend-EU.composio.dev//' }),
+          { base: 'HTTPS://Staging-Backend-EU.composio.dev//', web: constants.EU_STAGING_WEB_URL }
+        );
+        // The known backend's Dashboard beats the COMPOSIO_ENVIRONMENT default.
+        deepStrictEqual(
+          yield* read(urls, {
+            COMPOSIO_ENVIRONMENT: 'staging',
+            COMPOSIO_BASE_URL: constants.EU_BASE_URL,
+          }),
+          { base: constants.EU_BASE_URL, web: constants.EU_WEB_URL }
+        );
+        // COMPOSIO_WEB_URL still wins.
+        deepStrictEqual(
+          yield* read(urls, {
+            COMPOSIO_BASE_URL: constants.EU_BASE_URL,
+            COMPOSIO_WEB_URL: 'https://custom-web.localhost',
+          }),
+          { base: constants.EU_BASE_URL, web: 'https://custom-web.localhost' }
+        );
+      })
+  );
 });

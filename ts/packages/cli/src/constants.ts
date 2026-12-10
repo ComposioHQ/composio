@@ -27,6 +27,31 @@ export const STAGING_BASE_URL = 'https://staging-backend.composio.dev';
  */
 export const STAGING_WEB_URL = 'https://staging-dashboard.composio.dev/';
 
+/** Base URL for the EU region's Composio API server (backend). */
+export const EU_BASE_URL = 'https://backend-eu.composio.dev';
+
+/** Base URL for the EU region's Composio web app (frontend). */
+export const EU_WEB_URL = 'https://dashboard-eu.composio.dev/';
+
+/** Base URL for the EU region's staging Composio API server (backend). */
+export const EU_STAGING_BASE_URL = 'https://staging-backend-eu.composio.dev';
+
+/** Base URL for the EU region's staging Composio web app (frontend). */
+export const EU_STAGING_WEB_URL = 'https://staging-dashboard-eu.composio.dev/';
+
+/**
+ * Each Composio backend and the Dashboard that serves it. A `COMPOSIO_BASE_URL` naming one of
+ * these backends selects its Dashboard when `COMPOSIO_WEB_URL` is not set, so a login to the EU
+ * backend opens the EU Dashboard.
+ */
+export const KNOWN_BACKENDS: ReadonlyArray<{ readonly baseURL: string; readonly webURL: string }> =
+  [
+    { baseURL: DEFAULT_BASE_URL, webURL: DEFAULT_WEB_URL },
+    { baseURL: STAGING_BASE_URL, webURL: STAGING_WEB_URL },
+    { baseURL: EU_BASE_URL, webURL: EU_WEB_URL },
+    { baseURL: EU_STAGING_BASE_URL, webURL: EU_STAGING_WEB_URL },
+  ];
+
 /**
  * Name of the user config file used by the Composio CLI.
  */

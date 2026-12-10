@@ -1,4 +1,5 @@
 import { Option } from 'effect';
+import { KNOWN_BACKENDS } from 'src/constants';
 
 /** The environment variable that chose the backend, when one did. */
 export type BackendVariable = 'COMPOSIO_BASE_URL' | 'COMPOSIO_ENVIRONMENT';
@@ -51,6 +52,15 @@ export interface BackendMismatch {
 }
 
 export const withoutTrailingSlashes = (url: string) => url.replace(/\/+$/u, '');
+
+/**
+ * The Dashboard of a known Composio backend (`KNOWN_BACKENDS`), compared without trailing
+ * slashes and case; `undefined` for any other backend.
+ */
+export const knownWebURLFor = (baseURL: string): string | undefined => {
+  const base = withoutTrailingSlashes(baseURL).toLowerCase();
+  return KNOWN_BACKENDS.find(known => withoutTrailingSlashes(known.baseURL) === base)?.webURL;
+};
 
 /** Set when an env var sends the stored login's key to a backend other than its issuer. */
 export const backendMismatch = (

@@ -1,6 +1,6 @@
 import { Effect, FileSystem, Option, Path } from 'effect';
 import { APP_CONFIG } from 'src/config';
-import { withoutTrailingSlashes } from 'src/config/backend';
+import { knownWebURLFor, withoutTrailingSlashes } from 'src/config/backend';
 import * as constants from 'src/constants';
 import { getCurrentLoggedInAgent } from 'src/services/agents';
 import { NodeOs } from 'src/services/node-os';
@@ -35,7 +35,10 @@ const loginTargetPrefix = (baseURL: string, webURL: string) => {
       ? ['', constants.DEFAULT_WEB_URL]
       : base === withoutTrailingSlashes(constants.STAGING_BASE_URL)
         ? ['COMPOSIO_ENVIRONMENT=staging ', constants.STAGING_WEB_URL]
-        : [`COMPOSIO_BASE_URL=${shellWord(base)} `, constants.DEFAULT_WEB_URL];
+        : [
+            `COMPOSIO_BASE_URL=${shellWord(base)} `,
+            knownWebURLFor(base) ?? constants.DEFAULT_WEB_URL,
+          ];
   const web = withoutTrailingSlashes(webURL);
   const webVar =
     web === withoutTrailingSlashes(impliedWebURL) ? '' : `COMPOSIO_WEB_URL=${shellWord(web)} `;

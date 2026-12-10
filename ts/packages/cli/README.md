@@ -120,6 +120,8 @@ By default, both files are stored in `~/.composio`, but you can specify a custom
 | FORCE_USE_CACHE                          | -                                   | Whether to force the use of previously cached HTTP responses                                           | None                                                                     |
 | NO_COLOR                                 | -                                   | If set, disables color output in the CLI (https://no-color.org/)                                       | None                                                                     |
 
+When `COMPOSIO_WEB_URL` is not set and `COMPOSIO_BASE_URL` names a Composio backend, the CLI uses that backend's Dashboard: `https://backend-eu.composio.dev` selects `https://dashboard-eu.composio.dev/` (EU region), and `https://staging-backend-eu.composio.dev` selects `https://staging-dashboard-eu.composio.dev/`. Any other `COMPOSIO_BASE_URL` keeps the `COMPOSIO_ENVIRONMENT` default.
+
 `composio login` records the backend it logged in to as `base_url` and `web_url` in `user_data.json`, and later commands keep using it. Setting `COMPOSIO_BASE_URL` or `COMPOSIO_ENVIRONMENT` overrides it; when that sends the stored API key to a different backend, the CLI prints a warning on stderr. A key from `COMPOSIO_USER_API_KEY` always uses the backend the environment selects. `composio logout` forgets the recorded backend.
 
 The CLI, its installer, and the Composio agent plugins use these variables to coordinate nested commands. They aren't intended for manual configuration.

@@ -1,6 +1,6 @@
 import { Config, Option, Schema } from 'effect';
 import * as constants from 'src/constants';
-import type { EnvBackend } from './backend';
+import { type EnvBackend, knownWebURLFor } from './backend';
 import { flag, optionalLogLevel, optionalString } from './env';
 
 const ENVIRONMENT = optionalString('COMPOSIO_ENVIRONMENT');
@@ -15,7 +15,24 @@ const url = (name: string, prodDefault: string, stagingDefault: string) =>
   );
 
 const BASE_URL = url('COMPOSIO_BASE_URL', constants.DEFAULT_BASE_URL, constants.STAGING_BASE_URL);
-const WEB_URL = url('COMPOSIO_WEB_URL', constants.DEFAULT_WEB_URL, constants.STAGING_WEB_URL);
+
+/**
+ * `COMPOSIO_WEB_URL`, else the Dashboard of the selected backend when it is a known one (so
+ * `COMPOSIO_BASE_URL=https://backend-eu.composio.dev` opens the EU Dashboard), else the
+ * `COMPOSIO_ENVIRONMENT` default.
+ */
+const WEB_URL = Config.all({
+  explicit: optionalString('COMPOSIO_WEB_URL'),
+  base: BASE_URL,
+  environment: ENVIRONMENT,
+}).pipe(
+  Config.map(
+    ({ explicit, base, environment }) =>
+      explicit ??
+      knownWebURLFor(base) ??
+      (environment === 'staging' ? constants.STAGING_WEB_URL : constants.DEFAULT_WEB_URL)
+  )
+);
 
 const BACKEND: Config.Config<EnvBackend> = Config.all({
   baseURL: BASE_URL,
@@ -42,7 +59,7 @@ const BACKEND: Config.Config<EnvBackend> = Config.all({
  *
  * URL precedence (highest → lowest), applied by `resolveBackend` in `./backend.ts`:
  *   COMPOSIO_BASE_URL  →  COMPOSIO_ENVIRONMENT-derived  →  stored login's `base_url`  →  DEFAULT_BASE_URL
- *   COMPOSIO_WEB_URL   →  COMPOSIO_ENVIRONMENT-derived  →  stored login's `web_url`   →  DEFAULT_WEB_URL
+ *   COMPOSIO_WEB_URL   →  known backend's Dashboard  →  COMPOSIO_ENVIRONMENT-derived  →  stored login's `web_url`   →  DEFAULT_WEB_URL
  *
  * The stored login's URLs are the backend `composio login` recorded. They apply only while
  * neither COMPOSIO_BASE_URL nor COMPOSIO_ENVIRONMENT is set, and only to the stored key: a key
