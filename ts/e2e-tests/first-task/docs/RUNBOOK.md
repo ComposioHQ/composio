@@ -14,7 +14,7 @@ and the commands. Run every command on this page from `ts/e2e-tests/first-task`.
   - [Security of host variants](#security-of-host-variants)
   - [Run a coding-agent host](#run-a-coding-agent-host)
     - [Host variants are opt-in in the live workflow](#host-variants-are-opt-in-in-the-live-workflow)
-- [Read a result: from a matrix variant to its evidence](#read-a-result-from-a-matrix-variant-to-its-evidence)
+- [Trace a row from the report to its evidence](#trace-a-row-from-the-report-to-its-evidence)
 - [Replay bundles](#replay-bundles)
   - [Recording identity](#recording-identity)
   - [When a bundle goes stale](#when-a-bundle-goes-stale)
@@ -54,15 +54,15 @@ reproducibility using an indexed SDK bundle. For a standalone grader test, use
 
 ## Migration notes
 
-| If you have | What to do |
-| --- | --- |
-| An indexed product bundle | Keep its files and index entry. The format, row IDs, and replay checks are compatible with prior recordings. New recordings use the compact model fixture layout. |
-| An existing product case | Keep its registry and matrix rule. Retain the case ID to preserve row IDs. Use `eval` for a local SDK comparison. |
-| A new experiment without a product matrix rule | Use a standalone `EvaluationCase`, or register a `FirstTaskCase` in `ALL_CASES` and run `eval --mode live`. Add a matrix rule and replay recordings when the experiment becomes release coverage. |
-| A grader-only update | Bump `scorerRevision` and try offline `regrade`. Use the resulting `needsLiveRerun` list to identify rows that need a new recording. |
-| Changed user turns, session, model ID, or SDK or host version | Preview and refresh the affected product rows. Restore missing or edited files from Git when the recorded inputs still match. |
-| A script using `plan`, `run`, or `preflight --skip-hosts` | Keep the command. To examine a real host, pass `--allow-host-variants` explicitly. |
-| A harness import from `src/loop/agent-loop.ts` or `src/hosts/adapters.ts` | Use `src/core/agent-loop.ts` or `HOST_DESCRIPTORS` from `src/hosts/descriptors.ts`. The shared `turnCommand` reads the descriptor's invocation and permissions. |
+| If you have                                                               | What to do                                                                                                                                                                                        |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An indexed product bundle                                                 | Keep its files and index entry. The format, row IDs, and replay checks are compatible with prior recordings. New recordings use the compact model fixture layout.                                 |
+| An existing product case                                                  | Keep its registry and matrix rule. Retain the case ID to preserve row IDs. Use `eval` for a local SDK comparison.                                                                                 |
+| A new experiment without a product matrix rule                            | Use a standalone `EvaluationCase`, or register a `FirstTaskCase` in `ALL_CASES` and run `eval --mode live`. Add a matrix rule and replay recordings when the experiment becomes release coverage. |
+| A grader-only update                                                      | Bump `scorerRevision` and try offline `regrade`. Use the resulting `needsLiveRerun` list to identify rows that need a new recording.                                                              |
+| Changed user turns, session, model ID, or SDK or host version             | Preview and refresh the affected product rows. Restore missing or edited files from Git when the recorded inputs still match.                                                                     |
+| A script using `plan`, `run`, or `preflight --skip-hosts`                 | Keep the command. To examine a real host, pass `--allow-host-variants` explicitly.                                                                                                                |
+| A harness import from `src/loop/agent-loop.ts` or `src/hosts/adapters.ts` | Use `src/core/agent-loop.ts` or `HOST_DESCRIPTORS` from `src/hosts/descriptors.ts`. The shared `turnCommand` reads the descriptor's invocation and permissions.                                   |
 
 A core trace recording is a separate input to `replayGrade`. Leave it with the authored
 evaluation. The product fixture index lists validated SDK, CLI, and host bundles.
@@ -138,14 +138,14 @@ The suite reads credentials from the environment by name. It never reads `.env` 
 this page use `keyshroud run --only <names> -- <command>`, which passes only the named keys to
 one command. Any secret manager that sets environment variables for one command works.
 
-| Name                    | Needed for                                                                                                        |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `COMPOSIO_API_KEY`      | Every live and record run. It must be a project key for the staging backend.                                      |
+| Name                    | Needed for                                                                                                           |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `COMPOSIO_API_KEY`      | Every live and record run. It must be a project key for the staging backend.                                         |
 | `COMPOSIO_USER_API_KEY` | Host variants that log the Composio CLI in, and the logged-in half of `cli-direct`. The CLI accepts only a user key. |
-| `ANTHROPIC_API_KEY`     | Anthropic models, the judge, and judge calibration.                                                               |
-| `OPENAI_API_KEY`        | OpenAI models.                                                                                                    |
-| `GEMINI_API_KEY`        | Gemini models.                                                                                                    |
-| `OPENROUTER_API_KEY`    | Models served through OpenRouter.                                                                                 |
+| `ANTHROPIC_API_KEY`     | Anthropic models, the judge, and judge calibration.                                                                  |
+| `OPENAI_API_KEY`        | OpenAI models.                                                                                                       |
+| `GEMINI_API_KEY`        | Gemini models.                                                                                                       |
+| `OPENROUTER_API_KEY`    | Models served through OpenRouter.                                                                                    |
 
 A missing key never stops a batch. The variants that need it become `blocked` rows with the
 reason `missing-credential`, and the detail names the key. Every other variant runs.
@@ -161,13 +161,13 @@ in `ts/e2e-tests/examples`, which owns the published-examples inventory.
 gh secret set OPENROUTER_API_KEY --repo ComposioHQ/composio
 ```
 
-| Optional setting | Why it exists |
-| --- | --- |
-| `FIRST_TASK_HOST_VARIANTS=enabled` | Lets the scheduled workflow run coding agents with a shell. For a single manual run, use the `host_variants` input. |
+| Optional setting                                                                             | Why it exists                                                                                                                       |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `FIRST_TASK_HOST_VARIANTS=enabled`                                                           | Lets the scheduled workflow run coding agents with a shell. For a single manual run, use the `host_variants` input.                 |
 | `FIRST_TASK_APPROVED_CANDIDATE_TARBALL_SHA256`, `FIRST_TASK_APPROVED_CANDIDATE_WHEEL_SHA256` | Pin the approved bytes of an optional TypeScript or Python client artifact before a manually dispatched manifest sweep installs it. |
-| `FIRST_TASK_SDK_CACHE`, `FIRST_TASK_HOSTS_CACHE`, `FIRST_TASK_EXAMPLES_CACHE` | Override the local directories for installed SDKs, hosts, or example dependencies. Each has a default. |
-| `FIRST_TASK_COMPOSIO_BINARY` | Lets the documented CLI command checks use a local build. |
-| `FIRST_TASK_REPLAY_CLI=1`, `FIRST_TASK_REPLAY_HOSTS=1` | Opt the Bun test runner into installing and driving the pinned CLI and coding agents for replay. Host replay uses the recording OS. |
+| `FIRST_TASK_SDK_CACHE`, `FIRST_TASK_HOSTS_CACHE`, `FIRST_TASK_EXAMPLES_CACHE`                | Override the local directories for installed SDKs, hosts, or example dependencies. Each has a default.                              |
+| `FIRST_TASK_COMPOSIO_BINARY`                                                                 | Lets the documented CLI command checks use a local build.                                                                           |
+| `FIRST_TASK_REPLAY_CLI=1`, `FIRST_TASK_REPLAY_HOSTS=1`                                       | Opt the Bun test runner into installing and driving the pinned CLI and coding agents for replay. Host replay uses the recording OS. |
 
 The workflows set `FIRST_TASK_WORKFLOW_ARGS`, `FIRST_TASK_WORKFLOW_SUMMARY`, and `FIRST_TASK_WORKFLOW_EXIT_FILE` to pass arguments and collect the exit status and report through `bun:test`. The examples jobs set `EXAMPLES_CHECK_INVENTORY`, `EXAMPLES_RUN_PUBLISHED`, `EXAMPLES_MAX_COST`, and `EXAMPLES_SMOKE_PROVIDER` to select their checks and budget. `EXAMPLES_MANIFEST_ARGS` passes the manifest command and its arguments to `bun:test`. The SDK launcher sets `FIRST_TASK_SDK_RESOLVE_FROM` so the child loads the installed release. `FIRST_TASK_PARENT_MARKER` is a test value used to verify host environment isolation.
 
@@ -279,17 +279,20 @@ For a keyless host replay, pass a committed row ID to `run --mode replay --row` 
 `--allow-host-variants` on the recording OS. Host binaries and the CLI may install, and the
 agent's own shell or web tools can still use the network.
 
-## Read a result: from a matrix variant to its evidence
+## Trace a row from the report to its evidence
+
+This section follows one row to the evidence behind its verdict. To decide what a status or a
+missed funnel step means first, see [How to reason about a failure](../README.md#how-to-reason-about-a-failure).
 
 A batch directory holds everything about one run.
 
 | File                       | Contents                                                                                                                  |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `rows.jsonl`               | One JSON row per planned variant.                                                                                            |
+| `rows.jsonl`               | One JSON row per planned variant.                                                                                         |
 | `matrix.md`                | The report: counts, what was real, one table per case, the funnel, costs, defects, observations, and one section per row. |
 | `traces/<rowId>.json`      | The full record of one executed row.                                                                                      |
 | `preflight.json`           | The preflight of a live or record batch.                                                                                  |
-| `failed-evidence/<rowId>/` | The recording of a record-mode variant that did not qualify as a bundle.                                                     |
+| `failed-evidence/<rowId>/` | The recording of a record-mode variant that did not qualify as a bundle.                                                  |
 
 To go from a variant in `matrix.md` to what happened, follow these steps.
 
@@ -331,11 +334,11 @@ A replay reads only bundles that the index lists.
 | File                      | Contents                                                                                                                                                                                                                                                                                              |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `manifest.json`           | The row and case IDs, the case source hash, the model, the SDK, CLI, host, and plugin versions, a digest of the tool definitions, a digest of the judge prompts, the recording time, the batch and commit it came from, the live verdict, the number of recorded turns, and a checksum of every file. |
-| `llm/recording.json`      | Request match keys and the model's responses. Absent for cases that run with no model.                                                                                                                                                                                                                          |
+| `llm/recording.json`      | Request match keys and the model's responses. Absent for cases that run with no model.                                                                                                                                                                                                                |
 | `llm.wire.json`           | The wire capture of the provider's own response bodies, for the wires that cannot be rebuilt from `llm/recording.json` (Gemini). Checksummed in the manifest, and its absence makes a replay refuse the bundle. Present only when the model's wire needed it.                                         |
 | `judge.wire.json`         | The same capture for the judge's model, when its wire needed it.                                                                                                                                                                                                                                      |
 | `backend.cassette.json`   | Every request to the Composio backend with its response.                                                                                                                                                                                                                                              |
-| `dashboard.cassette.json` | Every request to the Composio dashboard with its response. Present in CLI control bundles and required in current host bundles.                                                                                                                                                                                                      |
+| `dashboard.cassette.json` | Every request to the Composio dashboard with its response. Present in CLI control bundles and required in current host bundles.                                                                                                                                                                       |
 | `judge/recording.json`    | The judge's requests and responses. Absent when no check uses the judge.                                                                                                                                                                                                                              |
 | `trace.json`              | The trace of the live run.                                                                                                                                                                                                                                                                            |
 | `verdict.json`            | The verdict of the live run. A replay must reproduce it.                                                                                                                                                                                                                                              |
@@ -368,7 +371,7 @@ config it was recorded from. The row's detail names one or more of these reasons
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `format-changed`                                                        | `recording.format` in the config changed.                                                                                                                                           |
 | `case-source-changed`                                                   | The case's user turns, session, `scorerRevision`, or a rubric revision changed.                                                                                                     |
-| `prompt-revision-changed`                                               | The subject system prompt or judge configuration changed.                                                                                                                                                             |
+| `prompt-revision-changed`                                               | The subject system prompt or judge configuration changed.                                                                                                                           |
 | `tool-schema-changed`                                                   | The tool definitions given to the model differ from the recorded ones (SDK and CLI rows; a host row notes it in `hostToolDrift`, since a host describes its platform in its tools). |
 | `sdk-version-changed`                                                   | The SDK release in the config changed.                                                                                                                                              |
 | `model-id-changed`                                                      | The model's catalog ID changed.                                                                                                                                                     |
@@ -590,32 +593,32 @@ bun --no-env-file src/judge/run-trace-audit.ts --report /path/to/completed-revie
 
 A `blocked` row always names one of these reasons, with a detail and the evidence for it.
 
-| Reason                         | Meaning                                                                                                                                       |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reason                         | Meaning                                                                                                                                          |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `missing-credential`           | A key the variant needs is not in the environment. The detail names the key.                                                                     |
-| `model-not-listed`             | The config marks the model as absent from its provider's catalog.                                                                             |
-| `model-ambiguous`              | More than one catalog entry could be the model, and the config does not choose one.                                                           |
-| `model-unavailable`            | The provider rejected the model, or the host could not select it.                                                                             |
-| `model-silent-fallback`        | The provider or host answered with a different model than the one requested.                                                                  |
-| `provider-timeout`             | The provider did not answer within the configured timeout.                                                                                    |
-| `provider-rate-limited`        | The provider kept answering with a rate limit through the configured retries.                                                                 |
-| `provider-error`               | The provider kept answering with a server error through the configured retries.                                                               |
-| `variant-timeout`                 | The variant ran longer than `budget.variantWallTimeSeconds` and was cut off.                                                                        |
-| `host-not-installed`           | The host CLI is missing and could not be installed.                                                                                           |
-| `host-version-mismatch`        | The host CLI reports a version other than the configured one.                                                                                 |
-| `host-cannot-run-unattended`   | The host could not run without a person, or its output could not be parsed.                                                                   |
-| `host-variants-not-enabled`       | A run selected host variants without `--allow-host-variants`.                                                                                       |
-| `cli-replay-not-enabled`       | A replay selected standalone CLI controls without `--allow-cli-replay`.                                                                       |
+| `model-not-listed`             | The config marks the model as absent from its provider's catalog.                                                                                |
+| `model-ambiguous`              | More than one catalog entry could be the model, and the config does not choose one.                                                              |
+| `model-unavailable`            | The provider rejected the model, or the host could not select it.                                                                                |
+| `model-silent-fallback`        | The provider or host answered with a different model than the one requested.                                                                     |
+| `provider-timeout`             | The provider did not answer within the configured timeout.                                                                                       |
+| `provider-rate-limited`        | The provider kept answering with a rate limit through the configured retries.                                                                    |
+| `provider-error`               | The provider kept answering with a server error through the configured retries.                                                                  |
+| `variant-timeout`              | The variant ran longer than `budget.variantWallTimeSeconds` and was cut off.                                                                     |
+| `host-not-installed`           | The host CLI is missing and could not be installed.                                                                                              |
+| `host-version-mismatch`        | The host CLI reports a version other than the configured one.                                                                                    |
+| `host-cannot-run-unattended`   | The host could not run without a person, or its output could not be parsed.                                                                      |
+| `host-variants-not-enabled`    | A run selected host variants without `--allow-host-variants`.                                                                                    |
+| `cli-replay-not-enabled`       | A replay selected standalone CLI controls without `--allow-cli-replay`.                                                                          |
 | `condition-not-established`    | The host session did not show the plugin state that the variant's condition requires.                                                            |
-| `environment-unreachable`      | The backend did not answer as the configured origin, or setup against it failed.                                                              |
-| `tool-catalog-missing`         | A toolkit or tool the cases depend on is not in the catalog.                                                                                  |
-| `reference-changed`            | An official page a case is graded against no longer states what the case expects.                                                             |
+| `environment-unreachable`      | The backend did not answer as the configured origin, or setup against it failed.                                                                 |
+| `tool-catalog-missing`         | A toolkit or tool the cases depend on is not in the catalog.                                                                                     |
+| `reference-changed`            | An official page a case is graded against no longer states what the case expects.                                                                |
 | `budget-exhausted`             | The batch budget was spent before the variant started.                                                                                           |
 | `batch-cut-short`              | The batch's own wall clock passed, or the process was signalled, before the variant started. Restart it, or raise `budget.batchWallTimeSeconds`. |
-| `replay-transport-unsupported` | Earlier batches only: Gemini replay before the suite captured provider response bodies.                                                    |
-| `replay-not-implemented`       | Earlier batches only: a host variant, before host variants could be replayed.                                                                       |
-| `replay-platform-mismatch`     | A host variant replayed on an OS other than `recording.hostPlatform`: the system tools on a variant's PATH differ by OS.                            |
-| `no-recording`                 | Replay mode found no bundle for the row.                                                                                                      |
+| `replay-transport-unsupported` | Earlier batches only: Gemini replay before the suite captured provider response bodies.                                                          |
+| `replay-not-implemented`       | Earlier batches only: a host variant, before host variants could be replayed.                                                                    |
+| `replay-platform-mismatch`     | A host variant replayed on an OS other than `recording.hostPlatform`: the system tools on a variant's PATH differ by OS.                         |
+| `no-recording`                 | Replay mode found no bundle for the row.                                                                                                         |
 
 A failure of Composio's own published setup on a host is not a block. A failed installer,
 binary, version check, checksum, or plugin setup gives a `failed` row at the funnel's setup
@@ -623,13 +626,13 @@ step, with the first failed operation `setup:<step>`. Network failures during se
 `blocked`.
 
 Blocked rows stay in the report. See [When a run exits 1](../README.md#when-a-run-exits-1) for
-the matrix gate and [Evaluate selected cases](../README.md#evaluate-selected-cases) for local runs.
+the matrix gate and [Start here](../README.md#start-here) for local runs.
 
 ## CI workflows
 
 | Workflow                                      | Runs                                                                                                                             | Real dependencies                                            |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `.github/workflows/e2e.first-task.replay.yml` | On pull requests and pushes to `next` that touch the suite, the core SDK, the Python SDK or its lockfile, or published examples. | Keyless. Cold caches may download pinned artifacts.                               |
+| `.github/workflows/e2e.first-task.replay.yml` | On pull requests and pushes to `next` that touch the suite, the core SDK, the Python SDK or its lockfile, or published examples. | Keyless. Cold caches may download pinned artifacts.          |
 | `.github/workflows/e2e.first-task.live.yml`   | Weekly, and on manual dispatch.                                                                                                  | Models, staging, the judge, and hosts when they are enabled. |
 
 The replay workflow runs the typecheck, a scan of the committed reports, `bun test`,

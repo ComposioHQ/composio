@@ -1,66 +1,61 @@
 # First-task E2E suite
 
-This suite measures whether a developer's first task with Composio completes. A model, or a
-coding agent such as Claude Code, gets a plain-language request and the Composio tools a new
-project has. The suite records what the model did, grades the answer against the data the
-tools returned, and reports the cost of each successful task.
+This suite answers one product question: does a developer's first task with Composio complete?
+A model, or a coding agent such as Claude Code, gets a plain-language request and the Composio
+tools a new project has. The suite records what it did, grades the answer against the data the
+tools returned, and reports the funnel step where the task stopped and what each success cost.
 
 Run the commands on this page from `ts/e2e-tests/first-task` after installing the workspace
 dependencies. The suite uses Bun and Effect. Live and record runs target staging.
 
-| If you want to | Use |
-| --- | --- |
-| Compare cases, prompts, or models locally | [`eval` with the SDK tool loop](#evaluate-selected-cases) |
-| Write a standalone check for a tool-routing decision | [The evaluation core](docs/AUTHORING.md#add-a-controlled-evaluation) |
-| Measure first-task completion and cost for a release | [`plan` and `run` for the product matrix](#plan-a-run-and-see-its-cost) |
-| Verify published setup, plugin discovery, permissions, or CLI usage inside a real coding agent | [An opt-in host variant](docs/RUNBOOK.md#run-a-coding-agent-host) |
-| Replace one stale recording | [`refresh` for the affected row](docs/RUNBOOK.md#refresh-a-bundle) |
+## Start here
 
-## Evaluate selected cases
-
-Run a fixed lookup on the TypeScript SDK using a committed recording. The summary reports
-one pass and zero provider spend.
+Replay the shared task on the TypeScript SDK. It needs no keys and spends nothing.
 
 ```bash
-bun run eval --case seed-hn-8863
+bun run fixtures:fetch   # once: download the recordings that replay serves
+bun run eval
 ```
 
-Run `bun run eval --list` to see case IDs and model labels. Pass comma-separated IDs and labels
-to compare several runs. Each selected pair runs once. Pick an SDK with `--entry-point`. With no
-model label, fixed lookups run without a model and other cases use the cheapest priced model
-with a catalog ID.
+stderr prints one line per variant as it finishes. A failed line names the first funnel step
+it missed, the turn, and the check that decided it. stdout gets a JSON summary, and the report is
+`results/eval/<batch>/matrix.md`.
 
-To measure a changed prompt or current model behavior, preview the cost with `--dry-run`
-before running live against staging.
+Widen one thing at a time from there.
 
 ```bash
-bun run eval --case migration-decision --model gpt-6.2-sol --mode live --dry-run
+bun run eval --list                                    # the cases, grouped by role
+bun run eval --case seed-hn-8863 --model haiku-5.5     # a diagnostic case, with a model
+bun run eval --entry-point typescript,python-sync      # the shared task on two SDKs
+bun run eval --model haiku-5.5 --mode live --dry-run   # the cost of a live run on staging
 ```
 
-The progress log shows the first failed funnel step and check when the grader provides them.
-The command exits nonzero if any requested run fails or is blocked. The JSON summary points to the traces and report under `results/eval/<batch>/`.
-See [Run a prompt change](docs/RUNBOOK.md#run-a-prompt-change).
+Replay covers only the variants that someone recorded. A variant with no recording gets a
+`blocked` row with the reason `no-recording`. To evaluate it, run it with `--mode live`. See
+[Run a prompt change](docs/RUNBOOK.md#run-a-prompt-change) for the keys a live run needs.
 
-## Evaluation core and product matrix
-
-`src/core/` runs a case with the model conversation, tools, guard, limits, and grader you supply.
-The loop dispatches the supplied tools without launching a coding-agent host. Scripted adapters
-run keyless. A single JSON trace lets you grade the same evidence again.
-The core only depends on Effect and its supplied adapters. See
-[Add a controlled evaluation](docs/AUTHORING.md#add-a-controlled-evaluation).
-
-Both `eval` and the matrix use that loop for SDK cases. They add staging setup and strict
-request replay with indexed bundles. The product matrix also plans release coverage, runs CLI
-controls and opted-in hosts, and aggregates the funnel and cost per successful first task.
-See [Migration notes](docs/RUNBOOK.md#migration-notes) for existing scripts, cases, and bundles.
+| If you want to                                                                 | Use                                                                  |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
+| Compare cases, prompts, or models on an SDK                                    | `eval`, as above                                                     |
+| Add a case that needs no host and no new recording                             | [Add a diagnostic case](docs/AUTHORING.md#add-a-diagnostic-case)     |
+| Measure first-task completion and cost for a release                           | [`plan` and `run`](#plan-a-run-and-see-its-cost)                     |
+| Check published setup, plugin discovery, or CLI use inside a real coding agent | [A host variant](docs/RUNBOOK.md#run-a-coding-agent-host)            |
+| Replace one stale recording                                                    | [`refresh`](docs/RUNBOOK.md#refresh-a-bundle)                        |
+| Write a standalone check of one tool-routing decision                          | [The evaluation core](docs/AUTHORING.md#add-a-controlled-evaluation) |
 
 ## Contents
 
-- [What the suite measures](#what-the-suite-measures)
+- [Concepts](#concepts)
+  - [The shared task, the diagnostic cases, and the examples inventory](#the-shared-task-the-diagnostic-cases-and-the-examples-inventory)
+  - [Case, variant, and row](#case-variant-and-row)
+  - [Row statuses](#row-statuses)
+  - [The funnel](#the-funnel)
+  - [Cost per successful task](#cost-per-successful-task)
+- [Controlled runs and real hosts](#controlled-runs-and-real-hosts)
+- [How to reason about a failure](#how-to-reason-about-a-failure)
 - [Where the rest of the documentation is](#where-the-rest-of-the-documentation-is)
 - [Layout](#layout)
 - [Configuration](#configuration)
-- [Migration notes](docs/RUNBOOK.md#migration-notes)
 - [Commands](#commands)
   - [Plan a run and see its cost](#plan-a-run-and-see-its-cost)
   - [Run variants](#run-variants)
@@ -73,20 +68,49 @@ See [Migration notes](docs/RUNBOOK.md#migration-notes) for existing scripts, cas
   - [Check the Composio CLI directly](#check-the-composio-cli-directly)
   - [Prune the cache](#prune-the-cache)
 
-## What the suite measures
+## Concepts
 
-A **case** defines the task, its user turns, the session, and the grader. A
-**variant** is one case on one surface with one model. A **row** is the result of one trial of
-one variant. Every planned variant produces exactly one row, including the variants that could not run.
+### The shared task, the diagnostic cases, and the examples inventory
+
+Every case has one of three roles. `bun run eval --list` prints the cases under their role.
+
+- The **shared task**, `migration-decision`, is the first task the suite measures. Over two
+  turns, the developer asks whether a site can move from Cloudflare Pages to Workers, given a
+  Hacker News comment and the Cloudflare docs. Its pass rate is the headline result. It is the
+  only case in the `dev` split, the one you tune prompts against.
+- The **held-out cases** reword the shared task. They show whether a prompt change helps the
+  task or only its wording. They are the `held-out` split, and you never tune against them.
+- The **diagnostic cases** each isolate one step, such as a fixed lookup with no model, a
+  session restricted to one app, or a request that no tool can serve. When the shared task
+  fails, they tell you which step broke. They are the `diagnostic` split, and they never count
+  as the headline result.
+
+The **published-examples inventory** is not part of this suite. It lives in its own package,
+[`ts/e2e-tests/examples`](../examples/README.md), and checks that every code snippet in the docs
+and the READMEs still compiles and runs. It has no cases and no grader.
+
+### Case, variant, and row
+
+| Term    | Meaning                                                                                                                                                                                                                                          |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Case    | What the developer asks (one or two user turns), the Composio session the model gets, and the grader that decides the answer. Cases live in `src/cases/`.                                                                                        |
+| Surface | Where a case runs: an SDK entry point (`sdk-typescript`, `sdk-python-sync`, `sdk-python-async`), the Composio CLI with no model (`cli-direct`), or a coding-agent host under a condition, such as `host-claude-plugin`.                          |
+| Variant | One case on one surface with one model. The `matrix` rules in the config decide which variants exist, and `plan` lists them. Earlier versions of the suite called a variant a "cell".                                                            |
+| Trial   | One attempt at a variant. `budget.trials` sets how many trials a run makes.                                                                                                                                                                      |
+| Row     | The result of one trial of one variant: one line of `rows.jsonl` and one entry in the report. Every planned variant gets a row, even a variant that could not run. The row ID, `<case>__<environment>__<surface>__<model>__t<trial>`, reruns it. |
+| Batch   | The rows of one `eval` or `run` command, written under `results/<batch>/`.                                                                                                                                                                       |
+| Bundle  | The recorded traffic of one row. Replay serves it so the variant runs with no keys. See [Replay bundles](docs/RUNBOOK.md#replay-bundles).                                                                                                        |
+
+### Row statuses
 
 A row has one of six statuses.
 
-| Status     | Meaning                                                                                                  |
-| ---------- | -------------------------------------------------------------------------------------------------------- |
-| `passed`   | The case ran and every deciding check passed on every turn.                                              |
-| `failed`   | The case ran and a deciding check failed, or a host's published Composio setup failed.                   |
+| Status     | Meaning                                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------------------------------- |
+| `passed`   | The case ran and every deciding check passed on every turn.                                                 |
+| `failed`   | The case ran and a deciding check failed, or a host's published Composio setup failed.                      |
 | `blocked`  | A named precondition kept the variant from running. See [Blocked reasons](docs/RUNBOOK.md#blocked-reasons). |
-| `stale`    | A replay bundle no longer matches what it was recorded from.                                             |
+| `stale`    | A replay bundle no longer matches what it was recorded from.                                                |
 | `excluded` | The variant is out of scope by rule.                                                                        |
 | `not-run`  | The variant was planned and never started, for example after the batch budget ran out.                      |
 
@@ -95,27 +119,75 @@ rule marks `observation: true`, such as the logged-out first run. The report lis
 with their turn verdicts in their own section, outside the pass and fail counts, and they never
 fail a command.
 
-Each executed row also carries a funnel: clean setup, first discovery, correct tool, successful
-execution, and grounded answer. A step that the row never reached is recorded as not reached,
-and the report leaves it out of that step's denominator.
+### The funnel
 
-**Cost per successful task** is the cost of every executed row of a case, failures included,
+Every executed row records the five steps of a first task, in order. A step that the row never
+reached is recorded as not reached, and the report leaves it out of that step's denominator.
+
+| Step                 | Field            | The row passes the step when                                                                                                                                       |
+| -------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Clean setup          | `setup`          | The SDK, the CLI, or the host's Composio setup worked, and the model got its first turn.                                                                           |
+| First discovery      | `discovery`      | The model found Composio's tools, for example through a search. Each grader decides what counts, and a grader that does not measure the step leaves it unrecorded. |
+| Correct tool         | `correctTool`    | The model called the tool that the case needs.                                                                                                                     |
+| Successful execution | `execution`      | That tool call returned data.                                                                                                                                      |
+| Grounded answer      | `groundedAnswer` | The final answer agrees with the data that the tools returned.                                                                                                     |
+
+### Cost per successful task
+
+Cost per successful task is the cost of every executed row of a case, failures included,
 divided by the rows that passed. The report gives it per case and surface and per case and
 model, with the shared task first. Each figure is the subject's cost plus the judge's cost. A row
 that ran with no model has a known subject cost of zero. The figure is undefined when no row
 passed. It is unknown while any row has no cost. A missing cost is never counted as zero.
 
-Cases belong to one of three splits. The `dev` case is the shared task you tune against. The
-`held-out` cases reword it, and you do not tune against them. The `diagnostic` cases
-isolate one step, such as a fixed lookup with no model, and never count as the headline result.
+## Controlled runs and real hosts
+
+The suite runs a case in one of two ways. Start with a controlled run. Use a host variant only
+when the question is about the agent's own setup or behavior.
+
+|                 | Controlled run                                                                                                                                                | Host variant                                                                                                                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| What runs       | The suite's own tool loop. It calls the model and gives it the Composio tools through an SDK entry point. `cli-direct` drives the Composio CLI with no model. | A real coding agent (Claude Code, Codex, Antigravity CLI, Pi, or OpenCode) with its own shell, set up the way a developer would set it up.          |
+| What it answers | Can a model finish the task with the tools that Composio gives it?                                                                                            | Do the published setup, plugin or skill discovery, and CLI use work inside that agent?                                                              |
+| Commands        | `eval`, or `run`                                                                                                                                              | `run --allow-host-variants`                                                                                                                         |
+| Replay          | On Linux and macOS, with no keys. `cli-direct` replays need `--allow-cli-replay`, because they install the standalone CLI.                                    | On macOS only, the OS in `recording.hostPlatform`. On any other OS, a host replay is `blocked` with `replay-platform-mismatch`.                     |
+| Live cost       | `plan` estimates one shared-task SDK variant at USD 0.02 to 1.65, depending on the model.                                                                     | Higher, and `plan` counts its estimate as a lower bound.                                                                                            |
+| Risk            | The read-only guard checks every SDK tool call before it runs.                                                                                                | The agent holds live keys and a shell that runs as your OS user. Read [Security of host variants](docs/RUNBOOK.md#security-of-host-variants) first. |
+
+Both ways share the cases, the graders, the rows, and the report, so a host row and an SDK row
+of one case sit in the same table.
+
+## How to reason about a failure
+
+Read a row's status first. Only a `failed` row says something about the product. For a failed
+row, find the first funnel step it missed. The progress line of `eval` and `run` names it, and so
+does the row's section in `matrix.md`.
+
+| The row says                         | What happened                                                                                                                                                                 | Where to look next                                                                                                                           |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `blocked`                            | The variant never ran, because a named precondition failed: a key, a model, a host install, an opt-in flag, or a recording. It says nothing about the product.                | The reason in [Blocked reasons](docs/RUNBOOK.md#blocked-reasons). Fix it and rerun the row.                                                  |
+| `stale`                              | The bundle no longer matches the code or the config it was recorded from.                                                                                                     | [Refresh the bundle](docs/RUNBOOK.md#refresh-a-bundle), or `regrade` after a grader-only change.                                             |
+| `not-run`                            | The batch ran out of budget or time, or the suite itself failed on the variant.                                                                                               | Rerun the row. A runner failure is a defect in the suite, not a result.                                                                      |
+| `failed` at `setup`                  | The developer never got a working start. The SDK, the session, the CLI, or a host's published Composio setup failed. On a host, the first failed operation is `setup:<step>`. | Composio's install path, or the host's plugin or skill setup.                                                                                |
+| `failed` at `discovery`              | The model never found Composio's tools, for example because no search ran.                                                                                                    | Tool search, and what the session tells the model.                                                                                           |
+| `failed` at `correctTool`            | The model never called the tool that the case needs.                                                                                                                          | Search ranking, tool descriptions, and the session's toolkits. Compare the diagnostic cases that name the app.                               |
+| `failed` at `execution`              | The model called the right tool, and the call failed or was refused.                                                                                                          | The tool, its arguments, or auth. On a host, run [`cli-direct`](#check-the-composio-cli-directly) to tell a CLI defect from a model failure. |
+| `failed` at `groundedAnswer`         | The tools worked, but the answer is wrong or is not backed by what they returned.                                                                                             | The model or the prompt. Read the failed check's evidence and the trace.                                                                     |
+| `failed`, with no funnel step missed | A case-specific check failed, such as the read-only guard or a required citation.                                                                                             | The check that the progress line names.                                                                                                      |
+| `observed`                           | An observation case failed as expected, such as the logged-out first run.                                                                                                     | Nothing fails. Read its turn verdicts in the report.                                                                                         |
+
+A replayed row that fails on the same checks as its recorded live run reproduces a known
+failure, and the batch stays green. `defects` groups failed rows that share a check and its
+evidence into one bug, with the command that reproduces it. To follow a row to its trace, see
+[Trace a row from the report to its evidence](docs/RUNBOOK.md#trace-a-row-from-the-report-to-its-evidence).
 
 ## Where the rest of the documentation is
 
-| Read                                             | For                                                                                                                                                                                                          |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Read                                             | For                                                                                                                                                                                                                |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md)               | Modes, credentials, [security of host variants](docs/RUNBOOK.md#security-of-host-variants), reading a result, replay bundles and staleness, the graders, judge calibration, blocked reasons, and the CI workflows. |
-| [docs/AUTHORING.md](docs/AUTHORING.md)           | Writing cases and graders and registering host descriptors.                                                                                                                                                                          |
-| [`../examples/README.md`](../examples/README.md) | The published-examples inventory: does every code snippet in the docs and the READMEs still compile and run. It is a separate package.                                                                       |
+| [docs/AUTHORING.md](docs/AUTHORING.md)           | Writing cases and graders and registering host descriptors.                                                                                                                                                        |
+| [`../examples/README.md`](../examples/README.md) | The published-examples inventory: does every code snippet in the docs and the READMEs still compile and run. It is a separate package.                                                                             |
 
 ## Layout
 
@@ -123,16 +195,16 @@ isolate one step, such as a fixed lookup with no model, and never count as the h
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `first-task.config.ts`                | The single configuration file. See [Configuration](#configuration).                                                               |
 | `src/bin.ts`                          | The command-line entry point for every command on this page.                                                                      |
-| `src/core/`                           | Case and adapter contracts, the controlled loop, and single-trace recording and grading. |
+| `src/core/`                           | Case and adapter contracts, the controlled loop, and single-trace recording and grading.                                          |
 | `src/cases/`                          | Case definitions, the read-only guard, and the map from product findings to cases.                                                |
 | `src/graders/`                        | Evidence extraction and the checks that decide a verdict.                                                                         |
 | `src/judge/`                          | Rubrics, the model judge, and the mapping from judge labels to checks.                                                            |
-| `src/plan.ts`                         | The planner: matrix rules to variants, filters, and the cost estimate.                                                               |
+| `src/plan.ts`                         | The planner: matrix rules to variants, filters, and the cost estimate.                                                            |
 | `src/preflight.ts`                    | Checks of staging, the tool catalog, credentials, models, SDK versions, and hosts.                                                |
-| `src/run/`                            | Batch execution, SDK, host, and CLI variants, recording, replay, regrade, findings, and defects.                                     |
+| `src/run/`                            | Batch execution, SDK, host, and CLI variants, recording, replay, regrade, findings, and defects.                                  |
 | `src/sdk/`, `drivers/`                | The TypeScript and Python programs that drive each SDK entry point.                                                               |
-| `src/hosts/`                          | Host descriptors, clean homes, and stream parsers for Claude Code, Codex, Antigravity CLI, and Pi.                                     |
-| `src/llm/`, `src/model/`, `src/loop/` | Provider wire formats, the model catalog and prices, and the fixed-lookup control.                                                          |
+| `src/hosts/`                          | Host descriptors, clean homes, and stream parsers for Claude Code, Codex, Antigravity CLI, and Pi.                                |
+| `src/llm/`, `src/model/`, `src/loop/` | Provider wire formats, the model catalog and prices, and the fixed-lookup control.                                                |
 | `src/backend/`, `src/fixtures/`       | The backend recorder and the replay bundle format.                                                                                |
 | `src/scan/`                           | The secret and personal-data scanner for rows, traces, reports, and bundles.                                                      |
 | `src/report/`                         | The matrix renderer.                                                                                                              |
@@ -149,19 +221,19 @@ isolate one step, such as a fixed lookup with no model, and never count as the h
 host versions, budgets, and matrix rules. The workflows and the code read these values from
 the config. Don't repeat them anywhere else.
 
-| To change                                    | Edit                                                            |
-| -------------------------------------------- | --------------------------------------------------------------- |
-| The backend the suite targets                | `environment`                                                   |
-| A model, its catalog ID, or its price        | `models`. Each price records its `source` and `checkedOn` date. |
-| A provider's key name or wire format         | `providers`                                                     |
-| The model that judges answers                | `judge`                                                         |
-| An SDK release under test                    | `sdkEntryPoints`                                                |
-| A host CLI version or its conditions         | `hosts`                                                         |
-| A host installation method, invocation, permissions, or output parser | `src/hosts/descriptors.ts` |
-| The Composio CLI release hosts install       | `cli.releaseTag`                                                |
-| Spending and time limits                     | `budget`                                                        |
-| Which cases run on which surfaces and models | `matrix`                                                        |
-| How long a replay bundle stays valid         | `recording.maxAgeDays`                                          |
+| To change                                                             | Edit                                                            |
+| --------------------------------------------------------------------- | --------------------------------------------------------------- |
+| The backend the suite targets                                         | `environment`                                                   |
+| A model, its catalog ID, or its price                                 | `models`. Each price records its `source` and `checkedOn` date. |
+| A provider's key name or wire format                                  | `providers`                                                     |
+| The model that judges answers                                         | `judge`                                                         |
+| An SDK release under test                                             | `sdkEntryPoints`                                                |
+| A host CLI version or its conditions                                  | `hosts`                                                         |
+| A host installation method, invocation, permissions, or output parser | `src/hosts/descriptors.ts`                                      |
+| The Composio CLI release hosts install                                | `cli.releaseTag`                                                |
+| Spending and time limits                                              | `budget`                                                        |
+| Which cases run on which surfaces and models                          | `matrix`                                                        |
+| How long a replay bundle stays valid                                  | `recording.maxAgeDays`                                          |
 
 The product configuration types are in `src/config-schema.ts`. See the [host descriptor guide](docs/AUTHORING.md#add-or-update-a-host-descriptor) for host protocol fields.
 
@@ -186,19 +258,19 @@ stale. Record them again in the same pull request. See
 
 Every command prints its result to stdout and its progress to stderr.
 
-| Command       | What it does                                                                                                                                | Exits 1 when                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `eval`        | Evaluates selected cases and models using an SDK through the controlled loop. Defaults to TypeScript replay. | A requested run does not pass. |
-| `preflight`   | Checks staging, the catalog, credentials, models, SDK versions, and the CLI release. Checks hosts on opt-in. Writes `preflight.json`.                        | Any check failed.                                                                     |
-| `plan`        | Lists the variants a run would execute and estimates their cost. Needs no keys.                                                                | The filters match no variant, the estimate breaks the cycle budget, or a price is stale. |
-| `run`         | Runs the planned variants and writes one row per variant.                                                                                         | The batch is not green. See [When a run exits 1](#when-a-run-exits-1).                |
-| `refresh`     | Records and verifies one product row, then replaces its bundle. Accepts `--dry-run`. | The bundle was not promoted. |
-| `report`      | Renders `matrix.md` from a batch's rows, or one `matrix.md` from several batches with `--merge`.                                            | A row is `failed` or `stale`.                                                         |
-| `regrade`     | Grades a batch's stored traces again with the current graders, offline. See [After a grader change](docs/RUNBOOK.md#after-a-grader-change). | A row needs a live rerun.                                                             |
-| `findings`    | Decides each product finding from the checks that measure it.                                                                               | A finding reproduced.                                                                 |
-| `defects`     | Groups failed rows into reproducible bugs, each with a rerun command, a likely owner, and what verifies a fix.                              | Any defect is listed.                                                                 |
-| `cli-direct`  | Runs the Composio CLI directly, with no model, as the control for host failures.                                                            | An operation failed, or the CLI's help lacks a flag that an operation uses.           |
-| `cache prune` | Removes the example cache entries nothing has used for a while, and prints what it freed.                                                   | Nothing: an entry it cannot remove is reported and left out of the count.             |
+| Command       | What it does                                                                                                                                | Exits 1 when                                                                             |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `eval`        | Evaluates selected cases and models using an SDK through the controlled loop. Defaults to TypeScript replay.                                | A requested run does not pass.                                                           |
+| `preflight`   | Checks staging, the catalog, credentials, models, SDK versions, and the CLI release. Checks hosts on opt-in. Writes `preflight.json`.       | Any check failed.                                                                        |
+| `plan`        | Lists the variants a run would execute and estimates their cost. Needs no keys.                                                             | The filters match no variant, the estimate breaks the cycle budget, or a price is stale. |
+| `run`         | Runs the planned variants and writes one row per variant.                                                                                   | The batch is not green. See [When a run exits 1](#when-a-run-exits-1).                   |
+| `refresh`     | Records and verifies one product row, then replaces its bundle. Accepts `--dry-run`.                                                        | The bundle was not promoted.                                                             |
+| `report`      | Renders `matrix.md` from a batch's rows, or one `matrix.md` from several batches with `--merge`.                                            | A row is `failed` or `stale`.                                                            |
+| `regrade`     | Grades a batch's stored traces again with the current graders, offline. See [After a grader change](docs/RUNBOOK.md#after-a-grader-change). | A row needs a live rerun.                                                                |
+| `findings`    | Decides each product finding from the checks that measure it.                                                                               | A finding reproduced.                                                                    |
+| `defects`     | Groups failed rows into reproducible bugs, each with a rerun command, a likely owner, and what verifies a fix.                              | Any defect is listed.                                                                    |
+| `cli-direct`  | Runs the Composio CLI directly, with no model, as the control for host failures.                                                            | An operation failed, or the CLI's help lacks a flag that an operation uses.              |
+| `cache prune` | Removes the example cache entries nothing has used for a while, and prints what it freed.                                                   | Nothing: an entry it cannot remove is reported and left out of the count.                |
 
 Add `--help` to any command to see its flags.
 
@@ -227,15 +299,15 @@ ID, and the cost of each.
 
 `plan` and `run` share these filters. Each takes comma-separated values.
 
-| Flag                    | Selects                                                                       |
-| ----------------------- | ----------------------------------------------------------------------------- |
-| `--case`                | Case IDs.                                                                     |
-| `--model`               | Model labels from the config.                                                 |
-| `--surface`             | A kind (`sdk`, `host`, `cli-direct`), or a key such as `sdk-typescript`.      |
+| Flag                    | Selects                                                                          |
+| ----------------------- | -------------------------------------------------------------------------------- |
+| `--case`                | Case IDs.                                                                        |
+| `--model`               | Model labels from the config.                                                    |
+| `--surface`             | A kind (`sdk`, `host`, `cli-direct`), or a key such as `sdk-typescript`.         |
 | `--entry-point`         | SDK entry points. Used without `--host`, it drops host variants.                 |
 | `--host`, `--condition` | Hosts and host conditions. Used without `--entry-point`, they drop SDK variants. |
-| `--trial`               | Trial numbers.                                                                |
-| `--row`                 | Exactly one row ID.                                                           |
+| `--trial`               | Trial numbers.                                                                   |
+| `--row`                 | Exactly one row ID.                                                              |
 | `--trials`              | The number of trials per variant. The default is `budget.trials`.                |
 
 ### Run variants

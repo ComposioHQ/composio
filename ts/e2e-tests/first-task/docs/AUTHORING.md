@@ -1,63 +1,67 @@
 # First-task authoring guide
 
 How to add a case, write a grader, and register a coding-agent host. Read the
-[README](../README.md) for what the suite measures and the
-[runbook](RUNBOOK.md) for the modes, the bundles and the graders at work. Run every command on
+[README](../README.md) first for the concepts (case, variant, row, and the funnel), and the
+[runbook](RUNBOOK.md) for the modes, the bundles, and the graders at work. Run every command on
 this page from `ts/e2e-tests/first-task`. The inventory of published examples is a separate
-package: see [`ts/e2e-tests/examples`](../../examples/README.md).
+package. See [`ts/e2e-tests/examples`](../../examples/README.md).
+
+Most new cases start as a diagnostic case: you register it and run it with `eval`, with no host,
+no matrix rule, and no recording. Promote it to the product matrix only when it should count in
+release reporting and replay in CI.
 
 ## Contents
 
-- [Add a controlled evaluation](#add-a-controlled-evaluation)
+- [Add a diagnostic case](#add-a-diagnostic-case)
 - [Add a product case](#add-a-product-case)
 - [Add a grader](#add-a-grader)
+- [Add a controlled evaluation](#add-a-controlled-evaluation)
 - [Add or update a host descriptor](#add-or-update-a-host-descriptor)
 - [The inventory of published examples](#the-inventory-of-published-examples)
 
-## Add a controlled evaluation
+## Add a diagnostic case
 
-Use the core when a case can be judged from the conversation and tool results. A routing
-check can require an expected tool call, a successful result, and an answer grounded in that
-result. Use scripted adapters for repeatable checks of guard and grader behavior. Use live
-`eval` to measure how current models respond to changes.
+A diagnostic case isolates one step of the funnel, so that a failure of the shared task can be
+traced to it. `eval` runs a registered case on an SDK, so the case needs no host, no matrix rule,
+and no recording.
 
-1. Define an `EvaluationCase` with an ID, user turns, a tool guard, and a grader. The verdict
-   shape belongs to the case. For example, a routing grader can return the expected and
-   actual tool names along with its verdict.
-2. Call `evaluate(case, runtime)` from `src/core/evaluate.ts`. The runtime supplies the
-   `ModelConversation`, `JourneySession`, limits, and cost function. An SDK session can supply
-   the tools directly. The loop calls only listed tools and applies the guard before dispatch.
-3. Inspect the returned `trace` and `verdict`. A grader error stays in the verdict `Result`,
-   so you can still inspect the trace.
-4. Pass the trace and a redactor to `recordTrace`. Serialize the returned recording to JSON.
-   Use `decodeRecording` and `replayGrade` to grade that evidence again. Inspect the redacted
-   trace before sharing it. Supply a scripted judge if the grader needs one for offline replay.
+1. Define a `FirstTaskCase` in `src/cases/diagnostics.ts`. Give it an `id`, a one-line
+   `title`, `split: 'diagnostic'`, the `userTurns` in the user's own words, and a `session`
+   that names its toolkits and whether search is on. Use only toolkits that need no connected
+   account: `hackernews`, `gleif`, or `cloudflare_docs_mcp`.
+2. Set `guard: readOnlyGuard`. Pick a `grade` function from `src/graders/`, and write a new
+   one only when no existing grader can decide the answer. See [Add a grader](#add-a-grader).
+   Set `scorerRevision: 1`, and list the judge `rubrics` the grader uses, or none.
+3. Add the case to `DIAGNOSTIC_CASES` at the end of the file. It now appears in
+   `bun run eval --list`.
+4. Name the product finding the case measures. Put the finding's number in the case's
+   `findings`, and the case ID in that finding's `caseIds` in `src/cases/findings.ts`. The
+   registry test fails for a case that no finding references.
+5. Run the registry test.
 
-The runnable example uses a scripted model, a `get_status` tool, and a grader that requires
-both the call and the grounded answer. The test then replays the redacted evidence.
-See [Standalone evaluation example](../test/core-evaluation.test.ts).
+   ```bash
+   bun test test/cases-registry.test.ts
+   ```
 
-```bash
-bun test test/core-evaluation.test.ts
-```
+6. Preview the cost, then run the case live against staging. A new case has no recording, so
+   replay blocks it with `no-recording`.
 
-### Run a new case against staging
+   ```bash
+   bun run eval --case <id> --model haiku-5.5 --mode live --dry-run
+   keyshroud run --only COMPOSIO_API_KEY,ANTHROPIC_API_KEY -- \
+     bun run eval --case <id> --model haiku-5.5 --mode live
+   ```
 
-Define a `FirstTaskCase` in `src/cases/` and register it in `ALL_CASES` in
-`src/cases/index.ts`. Alongside the prompts, guard, and grader, set the session's toolkit
-restriction and search setting. Set the title, split, findings, `scorerRevision`, and rubrics.
-Use empty findings and rubric arrays when the case has none.
+7. Read the trace under `results/eval/<batch>/traces/` before you trust the verdict. See
+   [Run a prompt change](RUNBOOK.md#run-a-prompt-change).
 
-Use toolkits that require no connected account. Keep the prompt in the user's language and
-the tool policy read-only. The case appears in `bun run eval --list` as soon as you register it.
-Use `eval --mode live --dry-run` to preview its cost before a live run.
-See [Run a prompt change](RUNBOOK.md#run-a-prompt-change).
-
-Keep exploratory cases in the eval registry while you tune prompts or skills. When you need
-repeatable offline grading, save a redacted trace. Add a product matrix rule when the case
-belongs in release reporting.
+The case stays out of `plan`, `run`, and the release report until it has a matrix rule. Add one
+when the case should count as release coverage. See [Add a product case](#add-a-product-case).
 
 ## Add a product case
+
+A product case has a rule in the config's `matrix`, so `plan` and `run` include its variants, the
+release report counts it, and CI replays its bundles.
 
 1. Start with a registered `FirstTaskCase`. If the case depends on a real host, register it
    in `HOST_ONLY_CASES` in `src/cases/first-run.ts`.
@@ -118,6 +122,34 @@ regrade the batch that recorded the bundles, instead of recording them again. A 
 grader now scores differently is `failed` in replay until then: its detail says that the
 replayed verdict differs from the last live verdict, because the recorded traffic is still
 valid and only the stored verdict is out of date.
+
+## Add a controlled evaluation
+
+The evaluation core in `src/core/` runs one case with the model, tools, guard, and grader that
+you supply, and needs no staging, registry, or recording. Use the core when a case can be judged from the conversation and tool results. A routing
+check can require an expected tool call, a successful result, and an answer grounded in that
+result. Use scripted adapters for repeatable checks of guard and grader behavior. Use live
+`eval` to measure how current models respond to changes.
+
+1. Define an `EvaluationCase` with an ID, user turns, a tool guard, and a grader. The verdict
+   shape belongs to the case. For example, a routing grader can return the expected and
+   actual tool names along with its verdict.
+2. Call `evaluate(case, runtime)` from `src/core/evaluate.ts`. The runtime supplies the
+   `ModelConversation`, `JourneySession`, limits, and cost function. An SDK session can supply
+   the tools directly. The loop calls only listed tools and applies the guard before dispatch.
+3. Inspect the returned `trace` and `verdict`. A grader error stays in the verdict `Result`,
+   so you can still inspect the trace.
+4. Pass the trace and a redactor to `recordTrace`. Serialize the returned recording to JSON.
+   Use `decodeRecording` and `replayGrade` to grade that evidence again. Inspect the redacted
+   trace before sharing it. Supply a scripted judge if the grader needs one for offline replay.
+
+The runnable example uses a scripted model, a `get_status` tool, and a grader that requires
+both the call and the grounded answer. The test then replays the redacted evidence.
+See [Standalone evaluation example](../test/core-evaluation.test.ts).
+
+```bash
+bun test test/core-evaluation.test.ts
+```
 
 ## Add or update a host descriptor
 
