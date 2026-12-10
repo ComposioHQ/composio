@@ -137,6 +137,7 @@ describe('checkout SDK override and PR replay freshness', () => {
     expect(sdkVersionMatches('published:0.33.0', 'checkout:0.34.0', false)).toBe(false);
     expect(sdkVersionMatches('published:0.33.0', 'checkout:0.34.0', true)).toBe(true);
     expect(sdkVersionMatches('checkout:0.35.1', 'checkout:0.36.0', true)).toBe(true);
+    expect(sdkVersionMatches('checkout:0.35.1', 'checkout:0.36.0', false)).toBe(true);
     expect(sdkVersionMatches('checkout:0.35.1', 'published:0.35.1', false)).toBe(false);
   });
 
