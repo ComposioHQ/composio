@@ -17,7 +17,7 @@ import semver from 'semver';
 import {
   findIgnoredChangesetReleases,
   validateChangesets,
-} from '../ts/scripts/validate-changesets.mjs';
+} from '../ts/scripts/validate-changesets';
 
 const packageJson = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const tsCorePackageJson = JSON.parse(
@@ -329,7 +329,7 @@ touch "$target/dist/provider.whl"
   }
 }
 
-if (packageJson.scripts?.['validate:changesets'] !== 'node ts/scripts/validate-changesets.mjs') {
+if (packageJson.scripts?.['validate:changesets'] !== 'bun ts/scripts/validate-changesets.ts') {
   throw new Error('validate:changesets must use the ignored-package guard');
 }
 

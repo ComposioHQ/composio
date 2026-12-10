@@ -90,7 +90,7 @@ export const selectManifestEntries = (
   };
 };
 
-// Selection flags shared by harness/run.mjs and scripts/examples-provision.mjs:
+// Selection flags shared by harness/run.mjs and scripts/examples-provision.ts:
 // [--lang ts|py] [--ids a,b] [--tiers 1,2,3] [--exclude-toolkits a,b]
 export const parseOption = (argv, name, fallback) => {
   const index = argv.indexOf(`--${name}`);
