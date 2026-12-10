@@ -43,6 +43,7 @@
     "security/token-custody",
     "security/data-retention",
     "security/zero-data-retention",
+    "security/customer-file-storage",
     "security/audit-logs",
     "security/outbound-ips",
     "---Migration---",

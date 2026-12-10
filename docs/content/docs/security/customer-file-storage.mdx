@@ -1,0 +1,273 @@
+---
+title: Store files in your own S3 bucket
+description: Connect an Amazon S3 bucket you own, so Composio stages a project's tool files there and signs every link with temporary credentials from an IAM role you control.
+keywords: [customer-owned storage, own bucket, bring your own bucket, S3, file storage, data residency, IAM role, external ID, zero data retention]
+---
+
+Composio can store your project's files in an Amazon S3 bucket that you own. After you connect a bucket, Composio writes the files your tools upload and download to that bucket, and signs every link to them with temporary credentials from an IAM role that you control. You decide how long files stay, how they are encrypted, and who can reach them.
+
+<Callout type="info">
+This feature is experimental. You connect a bucket through the API, and the dashboard does not show the setting yet.
+</Callout>
+
+## How it works
+
+```mermaid
+flowchart LR
+    accTitle: How files move between your apps, Composio, and your bucket
+    accDescr: Composio assumes your IAM role with your external ID and signs a link for one file. Your app, a tool, or a third-party service then uploads or downloads that file directly in your S3 bucket with the link. The role reaches only the project_scope folder.
+    A["Composio API"] -- "1. Assume your role with your external ID" --> B["IAM role in your AWS account"]
+    A -- "2. Signed link for one file" --> C["Your apps and tools"]
+    C -- "3. PUT or GET the file directly" --> D["Your S3 bucket"]
+    B -. "Access limited to project_scope/" .-> D
+```
+
+Composio assumes your role (1) and returns a signed link for one file (2). Your app, a tool, or a third-party service then uploads or downloads that file directly with the link (3). The role reaches only the `project_scope/` folder, and Composio uses the same role when it writes [Proxy Execute](/docs/extending-sessions/proxy-execute) binaries itself.
+
+## Which files go to your bucket
+
+After you connect a bucket, Composio writes every new file of these three kinds to it. Each file lands under `project_scope/<organization ID>/<project ID>/files/` with a random name that keeps the original extension, such as `k3x9qm2p7wz4.pdf`.
+
+| File | What it is | Example |
+| --- | --- | --- |
+| Uploads for a tool | A file the Composio SDK uploads before a tool runs | A PDF your agent attaches to an outgoing email |
+| Tool outputs | A file a tool downloads from the connected app and returns to your agent | An invoice attached to a Gmail message |
+| Proxy Execute binaries | A binary response from an API called through Proxy Execute | An image downloaded through the Google Drive API |
+
+Files in the Tool Router workbench mount (`/mnt/files`) stay in Composio storage, and so does data that Composio services pass to each other while a request runs.
+
+## Before you begin
+
+You need the following before you start.
+
+- An AWS account in the standard AWS partition. AWS GovCloud (US) and the China Regions are not supported.
+- Permission in that account to create IAM roles and policies and to manage S3 buckets, for example `iam:CreateRole`, `iam:PutRolePolicy`, `s3:CreateBucket`, and `s3:PutLifecycleConfiguration`.
+- An organization API key that belongs to a member with the **Admin** role. Only admins can change where a project stores files.
+- The AWS CLI version 2, only if you prefer the command-line steps to the AWS Management Console.
+
+The setting applies to one Composio project. To use one bucket for several projects in your organization, repeat Step 4 for each project. Every project in your organization has the same external ID, so one role serves them all.
+
+## Step 1: Prepare your S3 bucket
+
+You can use a new bucket or an existing one. A dedicated bucket keeps Composio's files apart from your other data and lets one lifecycle rule govern all of them.
+
+1. Choose a bucket name of 3 to 63 lowercase letters, numbers, and hyphens. Do not use dots, because a dotted name breaks the TLS certificate on the links Composio signs. AWS-reserved names, such as those starting with `xn--` or ending with `-s3alias`, are not supported.
+2. Create the bucket in the AWS Region where you want the files to live, for example `eu-central-1`. Note the Region, because you enter it in Step 4.
+3. Keep **Block all public access** turned on. Composio reaches the bucket through your role and through signed links, never through public access.
+4. Keep default encryption turned on. SSE-S3 needs no extra setup. If you use SSE-KMS with a customer managed key, the role also needs permission to use that key, as shown in Step 3.
+
+To create the bucket with the AWS CLI, run this command.
+
+```bash
+aws s3api create-bucket \
+  --bucket my-composio-files \
+  --region eu-central-1 \
+  --create-bucket-configuration LocationConstraint=eu-central-1
+```
+
+In `us-east-1`, leave out the `--create-bucket-configuration` option. You do not need a CORS rule unless code in a web browser uploads files directly with the links Composio returns.
+
+## Step 2: Copy your Composio values
+
+Your role's trust policy names Composio's AWS account and requires your organization ID as the external ID.
+
+Copy your organization ID from the project's **Settings** > **General** page, under **Debug info for support**. It is the `@org_id` value and starts with `ok_`.
+
+| Value | What it is | What to use |
+| --- | --- | --- |
+| Composio's AWS account | The AWS account Composio runs in. Your trust policy names it as the principal. | `arn:aws:iam::008971668139:root` |
+| External ID | Your Composio organization ID. Composio sends it every time it assumes your role, and your trust policy requires it. | Your `org_id`, for example `ok_8kf2Lq9xWd3m` |
+
+The external ID is not a secret. It stops another Composio customer from using your role. If someone else enters your role ARN in their project, Composio assumes the role with their organization ID, and your trust policy refuses it.
+
+## Step 3: Create the IAM role
+
+The role lets Composio write and read files in one folder of your bucket, and nothing else. Name it with the prefix `composio-customer-`, for example `composio-customer-files`, and do not give it a path. Composio only assumes roles named `composio-customer-*` without a path.
+
+### Trust policy
+
+The trust policy lets Composio's AWS account assume the role, but only with your external ID. Replace the external ID with your organization ID from Step 2.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowComposioToAssumeThisRole",
+      "Effect": "Allow",
+      "Principal": {
+        "AWS": "arn:aws:iam::008971668139:root"
+      },
+      "Action": "sts:AssumeRole",
+      "Condition": {
+        "StringEquals": {
+          "sts:ExternalId": "ok_8kf2Lq9xWd3m"
+        }
+      }
+    }
+  ]
+}
+```
+
+Every project in your organization sends the same external ID, so this role works for all of them. To share the role with another Composio organization, list both organization IDs, for example `"sts:ExternalId": ["ok_8kf2Lq9xWd3m", "ok_3nQv7tYp1Rz9"]`.
+
+### Permissions policy
+
+The permissions policy grants two S3 actions on the `project_scope/` folder. Replace `my-composio-files` with your bucket name and `111122223333` with your 12-digit AWS account ID.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AllowComposioFileStorage",
+      "Effect": "Allow",
+      "Action": ["s3:PutObject", "s3:GetObject"],
+      "Resource": "arn:aws:s3:::my-composio-files/project_scope/*",
+      "Condition": {
+        "StringEquals": {
+          "aws:ResourceAccount": "111122223333"
+        }
+      }
+    }
+  ]
+}
+```
+
+- `s3:PutObject` lets Composio write files and lets the upload links it signs work.
+- `s3:GetObject` lets the download links it signs work. Composio never reads your bucket with its own identity.
+- The `aws:ResourceAccount` condition stops the role from reaching a bucket with the same name in another AWS account, for example if you delete the bucket and someone else creates one with that name.
+
+If the bucket uses SSE-KMS with a customer managed key, add this statement and replace the key ARN with your own.
+
+```json
+{
+  "Sid": "AllowComposioToUseTheBucketKey",
+  "Effect": "Allow",
+  "Action": ["kms:GenerateDataKey", "kms:Decrypt"],
+  "Resource": "arn:aws:kms:eu-central-1:111122223333:key/<key-id>"
+}
+```
+
+### Create the role in the AWS Management Console
+
+1. Open the IAM console, choose **Roles**, and then choose **Create role**.
+2. For **Trusted entity type**, choose **Custom trust policy**, paste the trust policy, and choose **Next**.
+3. On the **Add permissions** page, choose **Next** without selecting a policy.
+4. For **Role name**, enter `composio-customer-files`, and then choose **Create role**.
+5. Open the new role, choose **Add permissions** > **Create inline policy**, choose **JSON**, paste the permissions policy, and save it as `composio-file-storage`.
+6. Copy the role's **ARN**, for example `arn:aws:iam::111122223333:role/composio-customer-files`.
+
+### Create the role with the AWS CLI
+
+Save the two policies as `trust-policy.json` and `permissions-policy.json`, and then run these commands.
+
+```bash
+aws iam create-role \
+  --role-name composio-customer-files \
+  --assume-role-policy-document file://trust-policy.json
+
+aws iam put-role-policy \
+  --role-name composio-customer-files \
+  --policy-name composio-file-storage \
+  --policy-document file://permissions-policy.json
+```
+
+You do not need to change the bucket policy, because the role belongs to the bucket's own account. A bucket policy that only allows access from a VPC endpoint or an IP range blocks the links that Composio and third-party apps use. For details, see [Limits and considerations](#limits-and-considerations).
+
+## Step 4: Connect the bucket in Composio
+
+Send the bucket name, the Region, and the role ARN to the project with your organization API key.
+
+<Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
+<Tab value="Python">
+<Callout type="info">
+The Python SDK has no method for updating a project with an organization API key. Use the API tab, which calls [Update project configuration](/reference/api-reference/projects/patchOrgOwnerProjectByNanoId).
+</Callout>
+</Tab>
+<Tab value="TypeScript">
+<Callout type="info">
+The TypeScript SDK has no method for updating a project with an organization API key. Use the API tab, which calls [Update project configuration](/reference/api-reference/projects/patchOrgOwnerProjectByNanoId).
+</Callout>
+</Tab>
+<Tab value="API">
+{/* code-example: unchecked-api reason="The committed v3.1 schema predates the experimental customer_file_storage field" rule="api-body-schema" operation="PATCH /api/v3.1/org/owner/project/{nano_id}" field="config.customer_file_storage" */}
+```bash
+curl -X PATCH https://backend.composio.dev/api/v3.1/org/owner/project/$PROJECT_ID \
+  -H "x-org-api-key: $COMPOSIO_ORG_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "config": {
+      "customer_file_storage": {
+        "provider": "aws_s3",
+        "bucket": "my-composio-files",
+        "region": "eu-central-1",
+        "role_arn": "arn:aws:iam::111122223333:role/composio-customer-files"
+      }
+    }
+  }'
+```
+</Tab>
+</Tabs>
+
+Composio checks that it can use the bucket before it saves anything.
+
+1. It assumes your role with your external ID.
+2. It assumes your role again with a different external ID, and requires your trust policy to refuse it.
+3. It writes a small file, `project_scope/<organization ID>/<project ID>/files/composio-connection-check-<random ID>.txt`, through a signed link.
+4. It checks that the bucket belongs to the role's AWS account.
+5. It reads the file back through a signed link.
+
+If any check fails, Composio saves nothing and returns the error. For each message and its fix, see [Troubleshooting](#troubleshooting). A 503 status means S3 did not answer, so send the request again. Each check leaves one small file in your bucket, because the role does not allow deletes, and your lifecycle rule removes it like any other file.
+
+When the check passes, Composio saves the setting, and the project's next file goes to your bucket. Composio records the change in your organization's audit log with the bucket, the Region, and the role ARN. The project's details do not show the setting yet.
+
+## Change or disconnect your bucket
+
+Only organization admins can change or disconnect a project's bucket, and Composio records each change in the audit log.
+
+| Action | How | What happens to files |
+| --- | --- | --- |
+| Change the bucket, Region, or role | Send the request from Step 4 with the new values. Composio runs the same check. | New files go to the new bucket. Links to earlier files stop working, because Composio now signs them for the new bucket. To keep earlier files usable, copy them to the new bucket under the same names. |
+| Disconnect the bucket | Send the request from Step 4 with `"customer_file_storage": null`. | New files go back to Composio's temporary storage, which deletes them after about a day. Files in your bucket stay until your lifecycle rule removes them, and Composio no longer signs links to them. |
+| Revoke access in AWS | Delete the role, or remove Composio from its trust policy. | Deleting the role or its permissions policy stops file steps at once. Removing Composio from the trust policy takes effect when Composio's current session ends, within an hour. File steps then fail until you restore the role or disconnect the bucket. Composio never moves files back to its own storage on its own. |
+
+## Limits and considerations
+
+| Item | Limit |
+| --- | --- |
+| Storage provider | Amazon S3 only |
+| AWS Regions | Regions in the standard AWS partition, such as `us-east-1`, `eu-central-1`, and `ap-southeast-1` |
+| Bucket type | General purpose buckets |
+| Bucket name | 3 to 63 lowercase letters, numbers, and hyphens, with no dots |
+| Link lifetime | Between 29 and 59 minutes, or the project's **File download link expiry** if that is shorter |
+| Network access | The bucket must accept signed requests from the internet |
+| Buckets per project | One at a time |
+| Files stored before you connect | Not moved |
+
+## Troubleshooting
+
+### When you connect the bucket
+
+| Message | Cause | Fix |
+| --- | --- | --- |
+| Only an org admin can change project settings. | The organization API key belongs to a member who is not an Admin. | Use a key that belongs to an organization admin. |
+| Use 3 to 63 lowercase letters, numbers, and hyphens, starting and ending with a letter or number | The bucket name has dots, capitals, or other characters Composio does not accept. | Use a bucket whose name meets the rule in Step 1. |
+| Use an AWS commercial region, such as us-east-1 | The Region is misspelled or outside the standard AWS partition. | Enter the bucket's Region code exactly as AWS shows it. |
+| Use a role named `composio-customer-*`, without a path, such as `arn:aws:iam::123456789012:role/composio-customer-files` | The role name does not start with `composio-customer-`, or the role has a path. | Create the role as in Step 3. |
+| `<role ARN>` is in one of Composio's own AWS accounts. | The role ARN names an AWS account that Composio owns. | Use a role in your own AWS account. |
+| Composio could not assume the role `<role ARN>`. | The trust policy does not name Composio's AWS account, or the external ID is not your organization ID. | Compare the trust policy with Step 3 and the values in Step 2. |
+| The trust policy of `<role ARN>` lets Composio assume the role with an external ID other than `<organization ID>`. | The trust policy does not require the external ID, or it accepts a pattern such as `ok_*`. | Require your organization ID with the `StringEquals` condition from Step 3. |
+| Composio assumed the role but could not write `<location>` through a signed link (AccessDenied). | The permissions policy is missing `s3:PutObject` on `project_scope/*`, the `aws:ResourceAccount` ID is wrong, a bucket policy denies the role, the role cannot use the bucket's KMS key, or another account owns the bucket. | Compare the permissions policy with Step 3, and check the bucket policy and the key policy. |
+| Composio assumed the role but could not write `<location>` through a signed link (NoSuchBucket). | The bucket name or the Region is wrong. | Check both against the S3 console. |
+| Composio wrote `<location>` but could not confirm that the role's AWS account owns the bucket. | Another AWS account owns the bucket, or the role lacks `s3:GetObject`. | Use a bucket in the role's own account, with the permissions policy from Step 3. |
+| Composio wrote `<location>` but could not read it back through a signed link. | The permissions policy is missing `s3:GetObject`, or the role lacks `kms:Decrypt` on the bucket's key. | Add the missing permission from Step 3. |
+| S3 did not answer the setup check for `<location>`. Try again. | S3 timed out or returned an error, and Composio answered with a 503 status. | Send the request again. |
+
+### After the bucket is connected
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| Tool calls that use files fail with an error that says Composio was refused access to the project's own S3 bucket, or could not reach it, and names a reason code such as `AccessDenied`. | The role, its policies, the bucket, or its KMS key changed after you connected it. | Restore what changed, or disconnect the bucket to send new files to Composio's storage. |
+| A download link returns `AccessDenied` with `Request has expired`. | The link is older than its lifetime of up to 59 minutes. | Run the tool again to get a new link. |
+| A download link returns `AccessDenied` for a third-party app but works on your network. | A bucket policy only allows a VPC endpoint or fixed IP ranges. | Allow signed requests from the internet for the `project_scope/` folder. |
