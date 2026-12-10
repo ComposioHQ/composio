@@ -328,7 +328,7 @@ const locateRecording = (
     const state = yield* indexStateOf(input.fixturesRoot, row.rowId).pipe(Effect.mapError(broken));
     if (state !== 'ok' && state !== 'absent') {
       return Result.fail(
-        `${path.basename(input.fixturesRoot)}/${row.rowId} is not the bundle ${INDEX_FILE} lists (${state}): record the row again, or restore the pinned release with bun run fixtures:fetch --force, which replaces all of fixtures/ and drops bundles recorded since`
+        `${path.basename(input.fixturesRoot)}/${row.rowId} is not the bundle ${INDEX_FILE} lists (${state}): record the row again, or restore ${input.fixturesRoot} from the pinned release (for the package's own fixtures/, bun run fixtures:fetch --force, which replaces all of it and drops bundles recorded since)`
       );
     }
     let otherRun = false;

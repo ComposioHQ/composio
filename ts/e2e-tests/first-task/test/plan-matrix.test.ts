@@ -350,6 +350,17 @@ describe('estimateCost', () => {
     );
   });
 
+  test('the printed estimate counts the variants and trials that the filters kept', () => {
+    const all = planMatrix([SHARED], { trials: 3 });
+    const rowId = all.variants.find(variant => variant.trial === 1)?.rowId ?? '';
+    const one = planMatrix([SHARED], { trials: 3, filters: { row: rowId } });
+    const text = renderCostEstimate(one, estimateCost(one, { assumptions: ASSUMPTIONS }));
+    expect(text).toContain('Planned rows: 1 (');
+    expect(text).toContain('; 1 variant(s), trial(s) 1');
+    const repeated = renderCostEstimate(all, estimateCost(all, { assumptions: ASSUMPTIONS }));
+    expect(repeated).toContain('; 61 variant(s), trial(s) 1, 2, 3');
+  });
+
   test('the printed estimate names the total and the projection', () => {
     const plan = planMatrix([SHARED]);
     const text = renderCostEstimate(plan, estimateCost(plan, { assumptions: ASSUMPTIONS }));

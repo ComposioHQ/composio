@@ -909,9 +909,9 @@ export const renderCostEstimate = (plan: Plan, estimate: CostEstimate): string =
       plan.totals.blocked +
       '; ' +
       new Set(plan.variants.map(variant => variant.variantKey)).size +
-      ' variant(s) with ' +
-      plan.trials +
-      ' trial(s) each',
+      ' variant(s), trial(s) ' +
+      ([...new Set(plan.variants.map(variant => variant.trial))].sort((a, b) => a - b).join(', ') ||
+        'none'),
     ...(plan.totals.host > 0
       ? [
           'Host variants start a real coding agent, so run starts them only with --allow-host-variants. ' +
