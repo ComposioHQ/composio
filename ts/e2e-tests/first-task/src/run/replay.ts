@@ -188,7 +188,7 @@ export const hostPlatformBlock = (
 const indexStateProblem = (rowId: string, state: Exclude<IndexState, 'ok' | 'absent'>): string => {
   const fixtures = firstTaskConfig.recording.fixturesDir;
   return {
-    missing: `${fixtures}/${INDEX_FILE} lists a bundle for this row and ${fixtures}/${rowId}/manifest.json is absent: restore it with bun run fixtures:fetch --force, or record the row again`,
+    missing: `${fixtures}/${INDEX_FILE} lists a bundle for this row and ${fixtures}/${rowId}/manifest.json is absent: record the row again, or restore the pinned release with bun run fixtures:fetch --force, which replaces all of fixtures/ and drops bundles recorded since`,
     unindexed: `${fixtures}/${rowId} is on disk and ${fixtures}/${INDEX_FILE} does not list it: the bundle was added without promoting it`,
     changed: `${fixtures}/${rowId}/manifest.json is not the manifest ${fixtures}/${INDEX_FILE} lists: the bundle was edited after it was promoted`,
   }[state];
