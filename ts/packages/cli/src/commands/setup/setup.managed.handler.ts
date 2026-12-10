@@ -86,7 +86,7 @@ const removeManaged = (target: HookHost) =>
     const otherConfigDirs = elsewhere.map(link => path.dirname(path.dirname(link)));
     yield* Effect.forEach(otherConfigDirs, dir =>
       ui.log.warn(
-        `Composio is still set up for ${label} in ${dir}. To remove it, run \`${configDirVariable}="${dir}" composio setup --managed --uninstall --yes --target ${target}\`.`
+        `Composio is still set up for ${label} in ${dir}. To remove it, set ${configDirVariable} to that directory and run \`composio setup --managed --uninstall --yes --target ${target}\`.`
       )
     );
     const legacy = yield* isLegacyPluginActive(target);
