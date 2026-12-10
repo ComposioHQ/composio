@@ -150,6 +150,11 @@ The browser sends the user's answer with the next request. Your route must pass 
 
 ```typescript title="server/chat.ts"
 // @errors: 2307
+declare const sessionIds: {
+  get(threadId: string): Promise<string | undefined>;
+  set(threadId: string, sessionId: string): Promise<void>;
+};
+// ---cut---
 import { Composio } from '@composio/core';
 import { TanStackAIProvider } from '@composio/tanstack-ai';
 import { chat, chatParamsFromRequest, toServerSentEventsResponse } from '@tanstack/ai';
@@ -162,8 +167,12 @@ const composio = new Composio({
 
 export async function POST(request: Request) {
   const params = await chatParamsFromRequest(request);
-  // Use the signed-in user's ID
-  const session = await composio.create('user_123');
+  // Reuse the conversation's session, so later turns and answers keep its state
+  const sessionId = await sessionIds.get(params.threadId);
+  const session = sessionId
+    ? await composio.use(sessionId)
+    : await composio.create('user_123'); // Use the signed-in user's ID
+  if (!sessionId) await sessionIds.set(params.threadId, session.sessionId);
 
   const stream = chat({
     adapter: openaiText('gpt-5.5'),
@@ -189,6 +198,8 @@ export async function POST(request: Request) {
 
 When a call pauses, the run finishes with `outcome.type` set to `interrupt`. The interrupt's ID is `mcp_input_<toolCallId>` and its reason is `composio_approval`.
 
+`sessionIds` stands for your own storage, such as a database table keyed by thread. Reusing the session keeps its tool memory and workbench files across turns and approval answers.
+
 Create the provider once per process. By default, each provider instance signs its pauses with a random key and remembers used approvals in memory, so the answer must reach the same instance. To serve one conversation from several processes, see [Run more than one server process](#run-more-than-one-server-process).
 
 `chatParamsFromRequest` throws a `400` `Response` for a malformed body. Return it yourself in frameworks that don't handle a thrown `Response`.
@@ -196,6 +207,12 @@ Create the provider once per process. By default, each provider instance signs i
 ### Answer the pause in the browser
 
 `readComposioApproval` from `@composio/tanstack-ai/client` reads a pause into a message, the calls it would run, and two answers. The entry point doesn't load `@composio/core`, so it stays small in a browser bundle.
+
+This example uses React. Install the TanStack AI React package in the app that renders the chat:
+
+```bash
+npm install @composio/tanstack-ai @tanstack/ai-react
+```
 
 ```tsx
 // @errors: 2307
