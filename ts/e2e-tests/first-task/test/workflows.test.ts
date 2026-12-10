@@ -576,7 +576,7 @@ describe('the scan on the pull-request path', () => {
 
   test('the replay job builds @composio/core, fetches fixtures, and replays checkout SDKs plus cli-direct', () => {
     const build = stepIn('replay', 'Build @composio/core');
-    expect(build.run).toContain('pnpm --filter @composio/core build');
+    expect(build.run).toContain("pnpm --filter '@composio/core...' build");
     const fetch = stepIn('replay', 'Fetch replay fixtures');
     expect(fetch.run).toContain('bun run src/bin.ts fixtures fetch');
     const names = (replay.jobs.replay?.steps ?? []).map(step => step.name ?? '');

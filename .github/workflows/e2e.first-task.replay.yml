@@ -134,7 +134,7 @@ jobs:
       # (python-sync and python-async run python/ from source through uv).
       - name: Build @composio/core
         working-directory: ${{ github.workspace }}
-        run: pnpm --filter @composio/core build
+        run: pnpm --filter '@composio/core...' build
 
       # Hydrate replay bundles from the SHA-256 pinned GitHub Release archive.
       - name: Cache replay fixture archive
