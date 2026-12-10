@@ -327,7 +327,11 @@ const execute = (params: ExecuteParams): Effect.Effect<Execution, ExampleRunErro
 
             if (typeof body.model === 'string') modelsInCode.push(body.model);
 
-            return override === null ? body : { ...body, model: override };
+            if (override === null) return body;
+
+            const fields: Readonly<Record<string, Schema.Json>> = body;
+
+            return { ...fields, model: override };
           },
           // Gemini names the model in the path, so the override is applied there.
           rewriteUrl: (url: string) => {

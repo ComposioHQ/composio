@@ -110,8 +110,13 @@ describe('capture proxy', () => {
     const { seen, exchanges } = await run(
       throughProxy({
         reply: ok,
-        rewrite: (_path, body) =>
-          isJsonObject(body) ? { ...body, model: 'fallback-model' } : body,
+        rewrite: (_path, body) => {
+          if (!isJsonObject(body)) return body;
+
+          const fields: Readonly<Record<string, Schema.Json>> = body;
+
+          return { ...fields, model: 'fallback-model' };
+        },
       })
     );
 
