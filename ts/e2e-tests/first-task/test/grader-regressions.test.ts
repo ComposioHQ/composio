@@ -1072,7 +1072,7 @@ describe('first attempt, recovery and the first failed operation', () => {
   });
 });
 
-describe('the registrar-only variant', () => {
+describe('the registrar-only case', () => {
   const [request = ''] = migrationDecisionRegistrarOnly.userTurns;
   const traceWith = (answer: string): Trace => ({
     events: [user(1, request), model(1, 0, [], answer), final(1, answer)],

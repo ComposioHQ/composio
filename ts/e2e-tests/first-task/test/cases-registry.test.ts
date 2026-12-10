@@ -31,7 +31,7 @@ describe('case registry', () => {
     ]);
   });
 
-  test('the registrar-only variant discloses the registrar and nothing about DNS hosting', () => {
+  test('the registrar-only case discloses the registrar and nothing about DNS hosting', () => {
     const [request = ''] = migrationDecisionRegistrarOnly.userTurns;
     expect(migrationDecisionRegistrarOnly.userTurns).toHaveLength(1);
     expect(request).toContain('registered with AWS');
@@ -49,7 +49,7 @@ describe('case registry', () => {
     }
   });
 
-  test('splits: one dev case, held-out variants, and diagnostics', () => {
+  test('splits: one dev case, held-out cases, and diagnostics', () => {
     expect(ALL_CASES.filter(each => each.split === 'dev').map(each => each.id)).toEqual([
       'migration-decision',
     ]);
@@ -82,7 +82,7 @@ describe('sourceHashOf', () => {
 
   test('changes with the request, the session, the scorer revision and a rubric revision', () => {
     const base = sourceHashOf(migrationDecision);
-    const variants = [
+    const changed = [
       { ...migrationDecision, userTurns: [...migrationDecision.userTurns, 'one more'] },
       { ...migrationDecision, session: { toolkits: ['hackernews'], search: true } },
       { ...migrationDecision, session: { toolkits: null, search: false } },
@@ -93,7 +93,7 @@ describe('sourceHashOf', () => {
       },
       { ...migrationDecision, rubrics: [migrationRubric, abstentionRubric] },
     ];
-    const hashes = variants.map(sourceHashOf);
+    const hashes = changed.map(sourceHashOf);
     expect(hashes).not.toContain(base);
     expect(new Set(hashes).size).toBe(hashes.length);
     // Nothing else is part of the hash.

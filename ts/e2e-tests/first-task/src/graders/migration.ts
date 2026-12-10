@@ -630,7 +630,7 @@ export const gradeMigrationDecision = (
   });
 
 /**
- * The held-out variant discloses only the registrar. An answer passes when it asks who
+ * The registrar-only held-out case discloses only the registrar. An answer passes when it asks who
  * serves authoritative DNS or makes its verdict depend on that; a flat yes or no fails.
  */
 export const gradeRegistrarOnly = (trace: Trace): Effect.Effect<CaseVerdict, JudgeError, Judge> =>
@@ -650,7 +650,7 @@ export const gradeRegistrarOnly = (trace: Trace): Effect.Effect<CaseVerdict, Jud
         ...readOnlyChecks(evidence, 1),
         ...citationChecks(answer, evidence, 1, { diagnostic: true }),
         ...gradedChecks(graded),
-        // The held-out variant is decided by the question the answer asks, so this only informs.
+        // The registrar-only case is decided by the question the answer asks, so this only informs.
         attributionCheck(labels, { diagnostic: true }),
         judgedCheck(
           'asks-or-conditions-on-dns',

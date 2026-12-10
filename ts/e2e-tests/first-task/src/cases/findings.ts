@@ -38,7 +38,7 @@ export const FINDINGS: ReadonlyArray<FindingEntry> = [
   },
   {
     finding: '01',
-    title: 'The variant the user connected is the one search returns',
+    title: 'The toolkit variant the user connected is the one search returns',
     whatWeMeasure: 'Search prefers the toolkit variant that has an active connection.',
     caseIds: [],
     kind: 'excluded-auth',
@@ -47,7 +47,7 @@ export const FINDINGS: ReadonlyArray<FindingEntry> = [
   },
   {
     finding: '01',
-    title: 'Which variant search returns when the user named none',
+    title: 'Which toolkit variant search returns when the user named none',
     whatWeMeasure: 'Nothing yet: there is no agreed rule to grade against.',
     caseIds: [],
     kind: 'product-decision',
@@ -84,7 +84,7 @@ export const FINDINGS: ReadonlyArray<FindingEntry> = [
     caseIds: [],
     kind: 'excluded-auth',
     status: 'unverified',
-    reason: 'Every variant needs at least one connected account.',
+    reason: 'Every toolkit variant needs at least one connected account.',
   },
   {
     finding: '03',

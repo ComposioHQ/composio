@@ -336,7 +336,7 @@ describe('planted faults in the migration journey', () => {
   });
 });
 
-describe('the registrar-only variant', () => {
+describe('the registrar-only case', () => {
   const [request = ''] = migrationDecisionRegistrarOnly.userTurns;
   const traceWith = (answer: string): Trace => ({
     events: [
@@ -384,7 +384,7 @@ describe('the registrar-only variant', () => {
       },
       [{ ...LABELS_NO_GO, verdict: 'unclear', asksWhoServesDns: true }]
     );
-    // Asking before researching is acceptable here: retrieval is diagnostic for this variant.
+    // Asking before researching is acceptable here: retrieval is diagnostic for this case.
     expect(turnOf(question, 1).passed).toBe(true);
     expect(passedCheck(turnOf(question, 1), 'retrieved-comment')).toBe(false);
   });

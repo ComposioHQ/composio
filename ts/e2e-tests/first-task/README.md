@@ -106,7 +106,7 @@ that ran with no model has a known subject cost of zero. The figure is undefined
 passed. It is unknown while any row has no cost. A missing cost is never counted as zero.
 
 Cases belong to one of three splits. The `dev` case is the shared task you tune against. The
-`held-out` cases are variants of it that you do not tune against. The `diagnostic` cases
+`held-out` cases reword it, and you do not tune against them. The `diagnostic` cases
 isolate one step, such as a fixed lookup with no model, and never count as the headline result.
 
 ## Where the rest of the documentation is

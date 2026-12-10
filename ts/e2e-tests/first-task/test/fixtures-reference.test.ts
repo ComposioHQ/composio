@@ -99,7 +99,7 @@ const otherCell = cells.find(cell => cell.case.id === 'seed-hn-8863');
 const gate = (report: PreflightReport) => gateFor(report, gateCase);
 
 describe('the independent reference', () => {
-  test('the cases that rest on it are the migration decision and its held-out variants', () => {
+  test('the cases that rest on it are the migration decision and its held-out cases', () => {
     const resting = RUN_CASES.filter(restsOnReference).map(kase => kase.id);
     expect(resting.length).toBeGreaterThan(0);
     expect(resting.every(id => id.startsWith('migration-decision'))).toBe(true);
