@@ -323,7 +323,7 @@ const plan = Command.make(
   })
 ).pipe(Command.withDescription('Print the matrix and its cost estimate, per trial count'));
 
-const evalFailureOf = (row: Row) => {
+const failureOf = (row: Row) => {
   const funnel = Object.entries(row.funnel).find(([, passed]) => passed === false)?.[0];
   const failure = firstFailureOf(row);
   return {
@@ -333,8 +333,8 @@ const evalFailureOf = (row: Row) => {
   };
 };
 
-const describeEvalFailure = (row: Row): string => {
-  const { step, turn, check } = evalFailureOf(row);
+const describeFailure = (row: Row): string => {
+  const { step, turn, check } = failureOf(row);
   return [step, turn === null ? null : `turn ${turn}`, check]
     .filter(part => part !== null)
     .join(' / ');
@@ -353,8 +353,8 @@ const evalRerunCommand = (row: Row): string => {
 const refreshCommandOf = (row: Row): string =>
   `cd ts/e2e-tests/first-task && bun run src/bin.ts refresh --row ${row.rowId}${hostOption(row)}  # spends money`;
 
-const describeRow = (row: Row, evaluation = false): string => {
-  const failure = evaluation && row.status === 'failed' ? describeEvalFailure(row) : '';
+const describeRow = (row: Row): string => {
+  const failure = row.status === 'failed' ? describeFailure(row) : '';
   return `${row.status.padEnd(8)} ${row.rowId}${
     row.blocked === null ? '' : `  [${row.blocked.reason}] ${row.blocked.detail.slice(0, 160)}`
   }${failure === '' ? '' : `  [${failure}]`}${
@@ -535,7 +535,7 @@ const runPlan = (
             const notice = withheld(row, error.message);
             return Effect.as(appendRow(rowsFile, notice), notice);
           }),
-          Effect.flatMap(kept => Console.error(describeRow(scrubJson(kept), evaluation)))
+          Effect.flatMap(kept => Console.error(describeRow(scrubJson(kept))))
         );
       },
     });
@@ -603,7 +603,7 @@ const runPlan = (
         cost: row.cost.amount,
         judgeCost: Number(row.artifacts.judgeCostUsd ?? '0'),
         recording: row.artifacts.recording ?? null,
-        ...(evaluation && row.status === 'failed' ? { failure: evalFailureOf(row) } : {}),
+        ...(row.status === 'failed' ? { failure: failureOf(row) } : {}),
         ...(!evaluation && (row.status === 'stale' || row.blocked?.reason === 'no-recording')
           ? { refresh: refreshCommandOf(row) }
           : {}),
