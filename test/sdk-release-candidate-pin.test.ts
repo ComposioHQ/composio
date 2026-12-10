@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
-import { formatJson, run, sha256Hex, spawn } from '../scripts/sdk-release/runtime';
+import { run, spawn } from '../scripts/lib/command';
+import { formatJson, sha256Hex } from '../scripts/lib/files';
 import {
   readText,
   resolvePath,

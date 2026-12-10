@@ -2,7 +2,8 @@ import { Duration, Effect, Fiber, FileSystem, Layer, Path } from 'effect';
 import { FetchHttpClient } from 'effect/http';
 import { TestClock } from 'effect/testing';
 import { GitHub } from '../scripts/sdk-release/github';
-import { ReleaseServices, readFile } from '../scripts/sdk-release/runtime';
+import { ScriptServices } from '../scripts/lib/runtime';
+import { readFile } from '../scripts/lib/files';
 
 export type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -13,7 +14,7 @@ export const readJsonRequestBody = (body: RequestInit['body']): Promise<unknown>
   new Response(body).json();
 
 // Retries back off for a millisecond, so a test of a failing request does not wait seconds.
-const TestServices = Layer.provideMerge(GitHub.layer('token', { baseDelayMs: 1 }), ReleaseServices);
+const TestServices = Layer.provideMerge(GitHub.layer('token', { baseDelayMs: 1 }), ScriptServices);
 type TestServices = Layer.Success<typeof TestServices>;
 
 /** Runs a release effect with Bun platform services, a test GitHub token, and an optional fake fetch. */

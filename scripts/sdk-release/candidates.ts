@@ -35,18 +35,10 @@ import {
   pythonDistributionNames,
   type PythonReleasePackage,
 } from './python-metadata';
-import {
-  appendFile,
-  ensure,
-  fail,
-  formatJson,
-  fromPromise,
-  inDirectory,
-  readJson,
-  runMain,
-  sha256Hex,
-  type ReleaseServices,
-} from './runtime';
+import { runScript, type ScriptServices } from '../lib/runtime';
+import { fromPromise } from '../lib/errors';
+import { appendFile, formatJson, readJson, sha256Hex } from '../lib/files';
+import { ensure, fail, inDirectory } from './runtime';
 import { BATCH_PATH, ReleaseBatch, batchLanguages, channelOf, releaseTag } from './source';
 
 export const PackedManifest = Schema.StructWithRest(
@@ -138,12 +130,12 @@ const LANE_BUILDS: Record<
     readonly verifyTrain: (
       cwd: string,
       selected: ReadonlyArray<SdkRelease>
-    ) => Effect.Effect<void, unknown, ReleaseServices>;
+    ) => Effect.Effect<void, unknown, ScriptServices>;
     readonly build: (
       cwd: string,
       directory: string,
       plan: SdkReleasePlan
-    ) => Effect.Effect<void, unknown, ReleaseServices>;
+    ) => Effect.Effect<void, unknown, ScriptServices>;
   }
 > = {
   typescript: {
@@ -517,4 +509,4 @@ const main = Effect.gen(function* () {
   return yield* args.length === 1 ? buildMode(args[0]) : reportMode(args[1]);
 });
 
-if (import.meta.main) runMain(main);
+if (import.meta.main) runScript(main, { annotate: false });

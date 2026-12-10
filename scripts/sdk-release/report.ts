@@ -11,7 +11,9 @@ import {
 } from './github';
 import { REGISTRY_VERSION } from './lanes';
 import { packageLabel } from './release-pr';
-import { appendFile, ensure, readJson, runMain } from './runtime';
+import { runScript } from '../lib/runtime';
+import { appendFile, readJson } from '../lib/files';
+import { ensure } from './runtime';
 import { BATCH_PATH, ReleaseBatch, channelOf } from './source';
 import { DISPLAY, ReleaseState, STATUS_LABELS, Stage, describe, endsStage } from './state';
 
@@ -232,4 +234,4 @@ const main = Effect.gen(function* () {
   yield* args[0] === 'status' ? statusMode(args[1]) : docsPinsMode(args[1]);
 });
 
-if (import.meta.main) runMain(main);
+if (import.meta.main) runScript(main, { annotate: false });

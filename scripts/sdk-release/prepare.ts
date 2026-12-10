@@ -4,17 +4,10 @@ import {
   generateSdkReleaseReferences,
 } from '../../docs/scripts/generate-sdk-release-notes';
 import { applySdkReleasePlan } from './plan';
-import {
-  ensure,
-  fail,
-  formatJson,
-  readOptionalFile,
-  run,
-  runMain,
-  spawn,
-  withoutReleaseTokens,
-  writeFile,
-} from './runtime';
+import { runScript } from '../lib/runtime';
+import { run, spawn } from '../lib/command';
+import { formatJson, readOptionalFile, writeFile } from '../lib/files';
+import { ensure, fail, withoutReleaseTokens } from './runtime';
 import {
   BATCH_PATH,
   ReleaseBatch,
@@ -112,4 +105,4 @@ const main = Effect.gen(function* () {
   yield* writeFile(output, `${JSON.stringify(patch)}\n`);
 });
 
-if (import.meta.main) runMain(main);
+if (import.meta.main) runScript(main, { annotate: false });

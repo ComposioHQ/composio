@@ -12,7 +12,8 @@ import {
 } from '../scripts/sdk-release/registry';
 import { publishedReferenceVersions } from '../scripts/sdk-release/reference-snapshot';
 import { docsPinSpecs } from '../scripts/sdk-release/report';
-import { CommandError, sha256Hex } from '../scripts/sdk-release/runtime';
+import { CommandError } from '../scripts/lib/command';
+import { sha256Hex } from '../scripts/lib/files';
 import type { ReleaseBatch } from '../scripts/sdk-release/source';
 import { batch, betaBatch, head } from './sdk-release-controller-fixture';
 import { fetchInputUrl, runOnTestClock, runRelease, type Fetch } from './sdk-release-harness';

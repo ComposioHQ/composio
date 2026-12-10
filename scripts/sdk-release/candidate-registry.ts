@@ -6,16 +6,10 @@ import { HttpClient, HttpServer, HttpServerRequest, HttpServerResponse } from 'e
 import { PackedManifest, tarballName } from './candidates';
 import { readVerifiedCandidate } from './consumers';
 import { NPM_REGISTRY } from './lanes';
-import {
-  ensure,
-  fail,
-  formatJson,
-  readJson,
-  run,
-  runMain,
-  withoutReleaseTokens,
-  writeFile,
-} from './runtime';
+import { runScript } from '../lib/runtime';
+import { run } from '../lib/command';
+import { formatJson, readJson, writeFile } from '../lib/files';
+import { ensure, fail, withoutReleaseTokens } from './runtime';
 import { BATCH_PATH, ReleaseBatch } from './source';
 
 type PlannedPackage = Pick<ReleaseBatch['plan']['releases'][number], 'name' | 'newVersion'>;
@@ -299,4 +293,4 @@ const main = Effect.gen(function* () {
   yield* installCandidateDocs(path.resolve('docs'), batch, path.resolve(candidates));
 });
 
-if (import.meta.main) runMain(main);
+if (import.meta.main) runScript(main, { annotate: false });

@@ -11,7 +11,8 @@ import {
 } from '../scripts/sdk-release/batch';
 import { NpmCli, publishNpm, type Distribution } from '../scripts/sdk-release/registry';
 import { stageOutcome } from '../scripts/sdk-release/report';
-import { CommandError, sha256Hex } from '../scripts/sdk-release/runtime';
+import { CommandError } from '../scripts/lib/command';
+import { sha256Hex } from '../scripts/lib/files';
 import type { ReleaseBatch } from '../scripts/sdk-release/source';
 import { STAGES, type ReleaseState, type StateName } from '../scripts/sdk-release/state';
 import {

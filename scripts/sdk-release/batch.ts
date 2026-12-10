@@ -29,15 +29,9 @@ import {
   releasePullTitle,
 } from './release-pr';
 import { ReleaseRequest, parseReleaseRequest } from './request';
-import {
-  appendFile,
-  ensure,
-  fail,
-  readJson,
-  runMain,
-  sameJson,
-  type ReleaseServices,
-} from './runtime';
+import { runScript, type ScriptServices } from '../lib/runtime';
+import { appendFile, readJson, sameJson } from '../lib/files';
+import { ensure, fail } from './runtime';
 import {
   BATCH_PATH,
   ReleaseBatch,
@@ -457,7 +451,7 @@ type Mode = (
   env: Environment,
   event: unknown,
   envelope: typeof EventEnvelope.Type
-) => Effect.Effect<void, unknown, GitHub | ReleaseServices>;
+) => Effect.Effect<void, unknown, GitHub | ScriptServices>;
 
 /** Writes the request issue, when known, for the stage's status job. */
 const outputIssue = (env: Environment, issue: Option.Option<number>) =>
@@ -551,4 +545,4 @@ const main = Effect.gen(function* () {
   yield* MODES[mode](env, event, envelope).pipe(Effect.provide(GitHub.layer(env.token)));
 });
 
-if (import.meta.main) runMain(main);
+if (import.meta.main) runScript(main, { annotate: false });

@@ -10,7 +10,7 @@ import {
   type Stage,
   type StateName,
 } from '../scripts/sdk-release/state';
-import { spawn } from '../scripts/sdk-release/runtime';
+import { spawn } from '../scripts/lib/command';
 import { BATCH_PATH } from '../scripts/sdk-release/source';
 import { batch } from './sdk-release-controller-fixture';
 import {

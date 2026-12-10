@@ -10,7 +10,7 @@ import {
   Stdio,
   Stream,
 } from 'effect';
-import { runScript } from '../lib/actions.ts';
+import { runScript } from '../lib/runtime.ts';
 import { GitHub, PositiveInt, paginateArray } from '../lib/github.ts';
 import { JEV_MODEL, Jev, JevAnswers } from './jev.ts';
 import {

@@ -2,7 +2,8 @@ import { afterAll, expect, test } from 'bun:test';
 import { Effect } from 'effect';
 import { adoptApprovedCandidate, readUploadedCandidate } from '../scripts/sdk-release/candidates';
 import { GitHub } from '../scripts/sdk-release/github';
-import { formatJson, run, sha256Hex } from '../scripts/sdk-release/runtime';
+import { run } from '../scripts/lib/command';
+import { formatJson, sha256Hex } from '../scripts/lib/files';
 import {
   fetchInputUrl,
   json,

@@ -1,7 +1,4 @@
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
-import * as BunServices from '@effect/platform-bun/BunServices';
-import { Cause, Config, Console, Context, Effect, FileSystem, Layer } from 'effect';
-import { FetchHttpClient, HttpClient } from 'effect/http';
+import { Config, Console, Context, Effect, FileSystem, Layer } from 'effect';
 
 // Workflow commands treat %, CR, and LF as syntax; see "Workflow commands for GitHub Actions".
 const escapeCommand = (text: string) =>
@@ -41,19 +38,3 @@ export class StepOutputs extends Context.Service<
       StepOutputs.of({ set: (name, value) => Effect.sync(() => void outputs.set(name, value)) })
     );
 }
-
-/**
- * Runs a script entry point with Bun platform services and fetch. A failure is annotated on the
- * workflow run, printed in full, and exits non-zero, like a thrown error.
- */
-export const runScript = <A, E extends { readonly message: string }>(
-  program: Effect.Effect<A, E, BunServices.BunServices | HttpClient.HttpClient>
-) =>
-  BunRuntime.runMain(
-    program.pipe(
-      Effect.tapError(error => annotate('error', error.message)),
-      Effect.tapCause(cause => Console.error(Cause.pretty(cause))),
-      Effect.provide(Layer.mergeAll(BunServices.layer, FetchHttpClient.layer))
-    ),
-    { disableErrorReporting: true }
-  );

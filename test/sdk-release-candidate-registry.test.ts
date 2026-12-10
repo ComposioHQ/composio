@@ -9,7 +9,8 @@ import {
 } from '../scripts/sdk-release/candidate-registry';
 import { tarballName } from '../scripts/sdk-release/candidates';
 import { CHANNELS } from '../scripts/sdk-release/channel';
-import { run, withoutReleaseTokens } from '../scripts/sdk-release/runtime';
+import { run } from '../scripts/lib/command';
+import { withoutReleaseTokens } from '../scripts/sdk-release/runtime';
 import type { ReleaseBatch } from '../scripts/sdk-release/source';
 import { batch } from './sdk-release-controller-fixture';
 import {

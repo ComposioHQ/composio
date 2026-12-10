@@ -22,19 +22,18 @@ import {
   waitForRegistry,
 } from './registry';
 import { registryDeadline } from './registry-wait';
+import { runScript } from '../lib/runtime';
 import {
   appendFile,
-  ensure,
-  fail,
   formatJson,
   parseJson,
   readFile,
   readJson,
-  runMain,
   sameJson,
   sha256Hex,
   writeFile,
-} from './runtime';
+} from '../lib/files';
+import { ensure, fail } from './runtime';
 import { batchLanguages } from './source';
 
 /** The build writes the plan and one directory of files per language here. */
@@ -235,4 +234,4 @@ const main = Effect.gen(function* () {
   return yield* args[1] === 'typescript' ? publishTypescript : stagePython;
 });
 
-if (import.meta.main) runMain(main);
+if (import.meta.main) runScript(main, { annotate: false });

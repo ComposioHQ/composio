@@ -3,7 +3,8 @@ import * as BunServices from '@effect/platform-bun/BunServices';
 import { Console, Data, Effect, FileSystem, Option, Path, Schema, Stdio } from 'effect';
 import ts from 'typescript6';
 
-import { parseJson, readJson, run } from './sdk-release/runtime';
+import { run } from './lib/command';
+import { parseJson, readJson } from './lib/files';
 
 export const configFile = '.oxlintrc.readability.json';
 

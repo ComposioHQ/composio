@@ -3,7 +3,8 @@ import { Config, Console, Effect, Schema } from 'effect';
 import { renderSnapshotPages } from '../../docs/lib/sdk-reference-content';
 import { promoteSnapshot, snapshotDirectory } from '../../docs/lib/sdk-reference-snapshot';
 import { LANGUAGES, PYTHON_RELEASE_MARKER, REGISTRY_VERSION, type Language } from './lanes';
-import { readJson, runMain } from './runtime';
+import { runScript } from '../lib/runtime';
+import { readJson } from '../lib/files';
 import { BATCH_PATH, channelOf, ReleaseBatch } from './source';
 
 const CORE_PACKAGES: Record<Language, string> = {
@@ -63,4 +64,4 @@ const main = Effect.gen(function* () {
   }
 });
 
-if (import.meta.main) runMain(main);
+if (import.meta.main) runScript(main, { annotate: false });

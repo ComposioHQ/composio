@@ -1,5 +1,6 @@
 import { Config, Effect, Layer, Schema, Stdio } from 'effect';
-import { runScript, StepOutputs } from '../lib/actions.ts';
+import { StepOutputs } from '../lib/actions.ts';
+import { runScript } from '../lib/runtime.ts';
 import { GitHub } from '../lib/github.ts';
 import { Issues } from './issues.ts';
 import { Jev } from './jev.ts';

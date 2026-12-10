@@ -52,19 +52,10 @@ import {
   type RegistryDeadline,
 } from './registry-wait';
 import { publishedPythonPackages, pythonDistributionNames } from './python-metadata';
-import {
-  CommandError,
-  ReleaseError,
-  appendFile,
-  ensure,
-  fail,
-  parseJson,
-  readJson,
-  run,
-  runMain,
-  sha256Hex,
-  withoutReleaseTokens,
-} from './runtime';
+import { runScript } from '../lib/runtime';
+import { CommandError, run } from '../lib/command';
+import { appendFile, parseJson, readJson, sha256Hex } from '../lib/files';
+import { ReleaseError, ensure, fail, withoutReleaseTokens } from './runtime';
 import type { SdkReleasePlan } from './plan';
 import { BATCH_PATH, ReleaseBatch, batchLanguages, releaseTag } from './source';
 import {
@@ -697,4 +688,4 @@ const main = Effect.gen(function* () {
   }).pipe(Effect.provide(NpmCli.layer(cwd)));
 });
 
-if (import.meta.main) runMain(main);
+if (import.meta.main) runScript(main, { annotate: false });

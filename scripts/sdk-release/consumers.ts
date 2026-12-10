@@ -13,16 +13,10 @@ import { CHANNELS } from './channel';
 import { NPM_REGISTRY, REGISTRY_VERSION, type Language } from './lanes';
 import type { SdkReleasePlan } from './plan';
 import { discoverPythonPackages, publishedPythonPackages } from './python-metadata';
-import {
-  ensure,
-  fail,
-  fromPromise,
-  inDirectory,
-  readJson,
-  ReleaseError,
-  runMain,
-  writeFile,
-} from './runtime';
+import { runScript } from '../lib/runtime';
+import { fromPromise } from '../lib/errors';
+import { readJson, writeFile } from '../lib/files';
+import { ensure, fail, inDirectory, ReleaseError } from './runtime';
 import { BATCH_PATH, ReleaseBatch } from './source';
 import {
   discoverProviderCases,
@@ -425,4 +419,4 @@ const main = Effect.gen(function* () {
   yield* verifyCandidateConsumers(path.resolve('.'), batch.plan, path.resolve(candidates));
 });
 
-if (import.meta.main) runMain(main);
+if (import.meta.main) runScript(main, { annotate: false });
