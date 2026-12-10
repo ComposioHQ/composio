@@ -125,6 +125,7 @@
     "ajv-formats": "^3.0.1",
     "effect": "catalog:",
     "husky": "^9.1.7",
+    "knotkit": "catalog:",
     "lint-staged": "^17.6.2",
     "oxlint": "1.96.0",
     "oxlint-plugin-anti-slop": "github:dmmulroy/anti-slop#63dbb09f73438e550a6991dc6d778f979ffbf183",

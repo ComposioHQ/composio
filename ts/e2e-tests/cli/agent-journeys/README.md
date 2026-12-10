@@ -22,7 +22,7 @@ Read this before drawing a conclusion from a green run.
 - **Hand-authored fixtures** (`*.openai.hand-authored.json`) prove that _the path the skill teaches works against the binary_. Nobody's model chose those commands. They do not show that a real model follows the skill.
 - **Recorded fixtures** (`*.anthropic.<model>.json`) prove that _this model, given the skill and the prompt, once took this path, and the path still works against the binary_. One recording is one sample, not a rate.
 - Neither kind proves anything about the real backend. See the fake's fidelity section.
-- **A replay does not notice a changed skill or a changed tool schema.** A fixture is matched on the turn's position, the previous call, and that command's exit code (hand-authored: a substring of its output). The system prompt and the schema text a command printed are not part of the match, so after a skill edit the replays stay green and say nothing about the new skill. Only a new recording does.
+- **A replay does not show that a real model follows a changed skill.** Hand-authored and legacy recorded fixtures do not match the system prompt or tool schema. New recordings match the system text and conversation history and report tool-definition drift, so they refuse those changes instead of silently staying green. Neither kind calls a model during replay; only a new recording measures how a model responds to the new skill.
 
 A replay on its own proves nothing: aimock answers the same whether a command succeeded or failed. So every journey is judged by its checks (`src/journeys.ts`), which read the commands that ran, their exit codes and output, and the fake backend's journal: which tool ran, on which project, as which user. None of them reads the model's prose. See [How a run is graded](#how-a-run-is-graded).
 
@@ -131,8 +131,9 @@ Recordings are optional; the hand-authored path is not. The suite fails when a j
 
 How a fixture is matched:
 
-- Hand-authored: the first turn matches the prompt; each later turn matches the id of the previous `shell` call and a substring of what that command printed. If the CLI prints something else, the next turn has no match.
-- Recorded: aimock's recorder keys a turn on the latest message from the person, the model, and the turn's position. `record.ts` adds the id of the previous call and that command's exit code, so a CLI that now exits differently leaves the replay without a match. The output text of a recorded turn is not part of the match; the journey's checks cover it.
+- Hand-authored: the first turn matches the prompt; each later turn matches the id of the previous `shell` call and a substring of what that command printed. If the CLI prints something else, the next turn has no match. This also remains the basis of mutation runs; their semantics are unchanged.
+- Newly recorded: the shared first-task recorder keys a turn on the model, its position, the previous call id, digests of every complete tool result since the last model answer, the latest message from the person, and the system text. Earlier conversation history and the model answers echoed in it must also be the recorded ones. Changed tool definitions are reported as drift and fail the replay. A changed command output, not only a changed exit code, therefore leaves the next turn without a match.
+- Legacy recorded: until it is re-recorded, an existing fixture keeps its old semantics. It matches the latest message from the person, the model, the turn's position, the previous call id, and that command's exit code. Its full output text and the system text are not match keys; the journey's checks still grade what the commands did.
 
 ## Recording
 
@@ -146,11 +147,11 @@ OPENAI_API_KEY=…    bun run record.ts --set <name> --journey consumer-slack-me
 
 `--set` names what the run measures (`skill-names-playground-execute`, say). The transcript goes to `transcripts/<set>/`, with the run's checks and its detours.
 
-aimock runs in record mode between the loop and the provider. The loop still sends the placeholder key; aimock swaps it for the key from the environment on the way out, so the key is in no request the loop builds. The script prints the commands with their exit codes and each check, and writes the transcript whether or not the run reached the goal.
+The shared first-task recorder runs aimock in record mode between the loop and the provider. The loop still sends the placeholder key; the recorder swaps it for the key from the environment on the way out, so the key is in no request the loop builds. It writes into a scoped temporary directory and owns the request keys and fixture serialization; `record.ts` no longer rewrites turns from command history. The script finishes the recording, rejects any upstream errors, prints the commands with their exit codes and each check, and writes the transcript whether or not the run reached the goal.
 
-- A run that passes every check is written to `fixtures/<journey>.<provider>.<model>.json` and is picked up by the suite from its file name.
+- A clean run that passes every check is promoted to `fixtures/<journey>.<provider>.<model>.json` and is picked up by the suite from its file name.
 - A run that fails a check writes no fixture, and leaves an older fixture of the same journey and model in place. Delete that fixture if the suite should stop replaying the older run. Read the transcript: a model that took the wrong tree is a finding about the skill or the CLI, not a recording to redo until it passes.
-- Before anything is written the script refuses output containing the key, a provider key prefix, or a recorded credential header.
+- Before anything is written the recorder and the journey script refuse output containing the key, a provider key prefix, or a recorded credential header.
 
 A recording costs a few thousand input tokens per turn (the skill is resent each turn) and at most 2,048 output tokens per turn.
 

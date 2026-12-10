@@ -1,0 +1,24 @@
+DESCRIPTION
+  Log in to the Composio SDK.
+
+USAGE
+  composio login [flags]
+
+FLAGS
+  --no-browser             Login without browser interaction
+  --poll                   Poll the most recent pending browser login and complete it
+  --timeout string         Bound the --poll wait at N seconds (1-600); default 600
+  --no-wait                Print login URL and session info, then exit without opening browser or waiting
+  --key string             Poll and complete login using the session key from composio login
+  --user-api-key string    Log in directly with a Composio user API key
+  --org string             Current organization ID or name to store for CLI commands
+  --yes, -y                Skip org picker; use current org
+  --no-skill-install       Skip installing the composio-cli skill for Claude Code
+  --agent                  Sign up or log in using a Composio agent identity
+
+INHERITED FLAGS
+  --log-level choice    Define log level (choices: All, Fatal, Error, Warn, Info, Debug, Trace, None)
+
+GLOBAL FLAGS
+  --help, -h       Show help information
+  --version, -v    Show version information

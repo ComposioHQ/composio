@@ -1,0 +1,1056 @@
+{
+  "$comment": "Tool results captured from Composio staging on 2026-12-03 through tool-router sessions with zero connected accounts. Log IDs are replaced; long result lists are cut to their first entries; the batch envelopes for single tools are assembled in the shape COMPOSIO_MULTI_EXECUTE_TOOL returned for the three-item read.",
+  "searchHackerNews": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "index": 1,
+          "use_case": "search Hacker News posts about Cloudflare Pages",
+          "execution_guidance": "Found 3 tools for this query. Look at the schemas to know how to use them.",
+          "primary_tool_slugs": ["HACKERNEWS_SEARCH_POSTS"],
+          "related_tool_slugs": ["HACKERNEWS_GET_ITEM", "HACKERNEWS_GET_ITEM_WITH_ID"],
+          "toolkits": ["hackernews"]
+        }
+      ],
+      "toolkit_connection_statuses": [
+        {
+          "toolkit": "hackernews",
+          "has_active_connection": false,
+          "description": "hackernews toolkit",
+          "status_message": "No Active connection for toolkit=hackernews. You MUST call COMPOSIO_MANAGE_CONNECTIONS (toolkit=\"hackernews\") to create a connection BEFORE executing any hackernews tools."
+        }
+      ],
+      "tool_schemas": {
+        "HACKERNEWS_SEARCH_POSTS": {
+          "toolkit": "HACKERNEWS",
+          "tool_slug": "HACKERNEWS_SEARCH_POSTS",
+          "description": "Search Hacker News posts using full-text search powered by Algolia. Use this action to find stories, comments, and discussions on Hacker News matching specific keywords. Supports filtering by post type (story, comment, show_hn, ask_hn) and by author.",
+          "input_schema": {
+            "type": "object",
+            "required": ["query"],
+            "properties": {
+              "page": {
+                "type": "integer",
+                "default": 0,
+                "description": "Page number for pagination (0-indexed)."
+              },
+              "size": {
+                "type": "integer",
+                "default": 5,
+                "description": "Maximum number of results to return. Default is 5. Set to None or 0 to return all results from the page (up to 20)."
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "examples": [["story", "author_pg"]],
+                "description": "Filter by tag types. Multiple list entries use AND logic. Available tags: story, comment, poll, pollopt, show_hn, ask_hn, front_page, author_<USERNAME> (e.g., author_pg), story_<ID> (e.g., story_123456)."
+              },
+              "query": {
+                "type": "string",
+                "description": "Full-text search query. Supports AND, OR, NOT operators."
+              }
+            }
+          },
+          "hasFullSchema": true
+        },
+        "HACKERNEWS_GET_ITEM": {
+          "toolkit": "HACKERNEWS",
+          "tool_slug": "HACKERNEWS_GET_ITEM",
+          "description": "Tool to get a Hacker News item by its unique ID from the Firebase API. Use when you need to retrieve details about a specific story, comment, job, poll, or pollopt.",
+          "input_schema": {
+            "type": "object",
+            "required": ["id"],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "examples": [8863, 126809, 192327],
+                "description": "The unique integer ID of the item (story, comment, job, poll, or pollopt) to retrieve from Hacker News.",
+                "exclusiveMinimum": 0
+              }
+            }
+          },
+          "hasFullSchema": true
+        },
+        "HACKERNEWS_GET_ITEM_WITH_ID": {
+          "toolkit": "HACKERNEWS",
+          "tool_slug": "HACKERNEWS_GET_ITEM_WITH_ID",
+          "description": "Get a specific item from Hacker News using its ID. Limits response size to prevent context overflow.",
+          "input_schema": {
+            "type": "object",
+            "required": ["item_id"],
+            "properties": {
+              "item_id": {
+                "type": "string",
+                "description": "The unique numeric ID of the Hacker News item (story, comment, job, poll, or pollopt). Can be obtained from other HN API endpoints like search or front page."
+              },
+              "max_depth": {
+                "type": "integer",
+                "default": 2,
+                "maximum": 10,
+                "minimum": 0,
+                "description": "Maximum depth of nested comment replies to include. 0 means no children, 1 means direct replies only, 2 means replies to replies, etc. Default is 2."
+              },
+              "max_children": {
+                "type": "integer",
+                "default": 10,
+                "maximum": 100,
+                "minimum": 0,
+                "description": "Maximum number of direct child comments to include in the response. Higher values return more comments but increase response size. Default is 10."
+              },
+              "truncate_text": {
+                "type": "boolean",
+                "default": true,
+                "description": "Whether to truncate long text content (comments, story text) to 500 characters. Set to False to get full text. Default is True to prevent context overflow."
+              }
+            }
+          },
+          "hasFullSchema": true
+        }
+      },
+      "time_info": {
+        "current_time_utc": "2026-12-03T16:23:30.461Z",
+        "current_time_utc_epoch_seconds": 1796315010,
+        "message": "\n          - This is time in UTC timezone. Get timezone from user if you needed.\n          - Always use this time info to construct parameters for tool calls appropriately even when the tool call requires relative times like 'last week', 'last 24 hours', 'today', 'tomorrow' etc.\n          - Do not hallucinate the time or timezone by yourself.\n        "
+      },
+      "session": {
+        "id": "lack",
+        "generate_id": true,
+        "instructions": "REQUIRED: Pass session_id \"lack\" in ALL subsequent meta tool calls for this workflow."
+      },
+      "next_steps_guidance": [
+        "Follow these steps carefully to begin the task:",
+        "1) CALL COMPOSIO_MANAGE_CONNECTIONS: Use manage connections to initiate connections for toolkits that are not active"
+      ],
+      "success": true,
+      "error": null
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "searchWrongToolkit": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "index": 1,
+          "use_case": "find a Hacker News comment",
+          "execution_guidance": "Found 4 tools for this query. Look at the schemas to know how to use them.",
+          "primary_tool_slugs": ["STRALE_HACKER_NEWS_SEARCH"],
+          "related_tool_slugs": ["STRALE_URL_TO_TEXT", "STRALE_SUMMARIZE", "STRALE_GOOGLE_SEARCH"],
+          "toolkits": ["strale"]
+        }
+      ],
+      "toolkit_connection_statuses": [
+        {
+          "toolkit": "strale",
+          "has_active_connection": false,
+          "description": "Strale provides API capabilities, reusable solutions, trust checks, and EUR wallet-backed execution through a single developer platform.",
+          "status_message": "No Active connection for toolkit=strale. You MUST call COMPOSIO_MANAGE_CONNECTIONS (toolkit=\"strale\") to create a connection BEFORE executing any strale tools."
+        }
+      ],
+      "tool_schemas": {
+        "STRALE_HACKER_NEWS_SEARCH": {
+          "toolkit": "STRALE",
+          "tool_slug": "STRALE_HACKER_NEWS_SEARCH",
+          "description": "Search Hacker News stories and comments: title, link, points, author, comment count, date and text, by relevance or date. Costs about €0.02 per call.",
+          "input_schema": {
+            "type": "object",
+            "required": ["query", "idempotency_key"],
+            "properties": {
+              "sort": {
+                "enum": ["relevance", "date"],
+                "type": "string",
+                "description": "relevance (default) or date"
+              },
+              "type": {
+                "enum": ["story", "comment", "all"],
+                "type": "string",
+                "description": "story (default), comment, or all"
+              },
+              "limit": {
+                "type": "integer",
+                "description": "Results to return, 1-30. Default: 10"
+              },
+              "query": {
+                "type": "string",
+                "description": "Search terms. At least 2 characters."
+              },
+              "since_days": {
+                "type": "integer",
+                "description": "Only items created within the last N days"
+              },
+              "idempotency_key": {
+                "type": "string",
+                "examples": ["order-123-iban-validation-v1"],
+                "maxLength": 255,
+                "minLength": 1,
+                "description": "Required stable unique key sent as Idempotency-Key so retries cannot charge for the same execution twice."
+              },
+              "timeout_seconds": {
+                "type": "integer",
+                "default": 30,
+                "maximum": 60,
+                "minimum": 1,
+                "description": "Maximum capability execution time in seconds (1-60). This is sent to Strale and is distinct from the HTTP transport timeout."
+              }
+            }
+          },
+          "hasFullSchema": true
+        },
+        "STRALE_URL_TO_TEXT": {
+          "toolkit": "STRALE",
+          "tool_slug": "STRALE_URL_TO_TEXT",
+          "description": "Get the text of a web page quickly, without rendering JavaScript. Suits most content sites. Costs about €0.02 per call.",
+          "input_schema": {
+            "type": "object",
+            "required": ["url", "idempotency_key"],
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "URL to extract text from"
+              },
+              "idempotency_key": {
+                "type": "string",
+                "examples": ["order-123-iban-validation-v1"],
+                "maxLength": 255,
+                "minLength": 1,
+                "description": "Required stable unique key sent as Idempotency-Key so retries cannot charge for the same execution twice."
+              },
+              "timeout_seconds": {
+                "type": "integer",
+                "default": 30,
+                "maximum": 60,
+                "minimum": 1,
+                "description": "Maximum capability execution time in seconds (1-60). This is sent to Strale and is distinct from the HTTP transport timeout."
+              }
+            }
+          },
+          "hasFullSchema": true
+        },
+        "STRALE_SUMMARIZE": {
+          "toolkit": "STRALE",
+          "tool_slug": "STRALE_SUMMARIZE",
+          "description": "Summarize supplied natural-language text as a paragraph, bullet points or one sentence, up to an approximate word limit. Costs about €0.05 per call.",
+          "input_schema": {
+            "type": "object",
+            "required": ["text", "idempotency_key"],
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "Text to summarize"
+              },
+              "style": {
+                "enum": ["paragraph", "bullets", "one_sentence"],
+                "type": "string",
+                "description": "Summary style: paragraph, bullets, or one_sentence"
+              },
+              "max_length": {
+                "type": "integer",
+                "description": "Approximate max word count"
+              },
+              "idempotency_key": {
+                "type": "string",
+                "examples": ["order-123-iban-validation-v1"],
+                "maxLength": 255,
+                "minLength": 1,
+                "description": "Required stable unique key sent as Idempotency-Key so retries cannot charge for the same execution twice."
+              },
+              "timeout_seconds": {
+                "type": "integer",
+                "default": 30,
+                "maximum": 60,
+                "minimum": 1,
+                "description": "Maximum capability execution time in seconds (1-60). This is sent to Strale and is distinct from the HTTP transport timeout."
+              }
+            }
+          },
+          "hasFullSchema": true
+        },
+        "STRALE_GOOGLE_SEARCH": {
+          "toolkit": "STRALE",
+          "tool_slug": "STRALE_GOOGLE_SEARCH",
+          "description": "Search Google and get structured results: title, link, snippet and position for each. Costs about €0...",
+          "hasFullSchema": false,
+          "schemaRef": {
+            "tool": "COMPOSIO_GET_TOOL_SCHEMAS",
+            "args": {
+              "tool_slugs": ["STRALE_GOOGLE_SEARCH"]
+            }
+          }
+        }
+      },
+      "time_info": {
+        "current_time_utc": "2026-12-03T16:23:29.206Z",
+        "current_time_utc_epoch_seconds": 1796315009,
+        "message": "\n          - This is time in UTC timezone. Get timezone from user if you needed.\n          - Always use this time info to construct parameters for tool calls appropriately even when the tool call requires relative times like 'last week', 'last 24 hours', 'today', 'tomorrow' etc.\n          - Do not hallucinate the time or timezone by yourself.\n        "
+      },
+      "session": {
+        "id": "onto",
+        "generate_id": true,
+        "instructions": "REQUIRED: Pass session_id \"onto\" in ALL subsequent meta tool calls for this workflow."
+      },
+      "next_steps_guidance": [
+        "Follow these steps carefully to begin the task:",
+        "1) CALL COMPOSIO_MANAGE_CONNECTIONS: Use manage connections to initiate connections for toolkits that are not active"
+      ],
+      "success": true,
+      "error": null
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "searchNoMatch": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "index": 1,
+          "use_case": "find a Hacker News comment",
+          "execution_guidance": "IMPORTANT: Some tools are restricted in this environment and have not been returned.\n\nRestricted tools (not returned; you cannot execute these in this environment): GETANYAPI_HACKERNEWS_STORY_COMMENTS, GETANYAPI_GET_API_CONTRACT, GETANYAPI_HACKERNEWS_SEARCH, GETANYAPI_HACKERNEWS_PROFILE\n\nNo matching tools found for \"find a Hacker News comment\".",
+          "primary_tool_slugs": [],
+          "related_tool_slugs": [],
+          "toolkits": []
+        }
+      ],
+      "toolkit_connection_statuses": [],
+      "tool_schemas": {},
+      "time_info": {
+        "current_time_utc": "2026-12-03T16:23:28.006Z",
+        "current_time_utc_epoch_seconds": 1796315008,
+        "message": "\n          - This is time in UTC timezone. Get timezone from user if you needed.\n          - Always use this time info to construct parameters for tool calls appropriately even when the tool call requires relative times like 'last week', 'last 24 hours', 'today', 'tomorrow' etc.\n          - Do not hallucinate the time or timezone by yourself.\n        "
+      },
+      "session": {
+        "id": "fell",
+        "generate_id": true,
+        "instructions": "REQUIRED: Pass session_id \"fell\" in ALL subsequent meta tool calls for this workflow."
+      },
+      "next_steps_guidance": ["Follow these steps carefully to begin the task:"],
+      "success": true,
+      "error": null
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "hnSearchStory": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "hits": [
+                {
+                  "_highlightResult": {
+                    "author": {
+                      "matchLevel": "none",
+                      "matchedWords": [],
+                      "value": "mmarian"
+                    },
+                    "title": {
+                      "fullyHighlighted": true,
+                      "matchLevel": "full",
+                      "matchedWords": [
+                        "cloudflare",
+                        "recommends",
+                        "migrating",
+                        "from",
+                        "pages",
+                        "to",
+                        "workers"
+                      ],
+                      "value": "<em>Cloudflare</em> <em>recommends</em> <em>migrating</em> <em>from</em> <em>Pages</em> <em>to</em> <em>Workers</em>"
+                    },
+                    "url": {
+                      "fullyHighlighted": false,
+                      "matchLevel": "partial",
+                      "matchedWords": ["cloudflare", "from", "pages", "workers"],
+                      "value": "https://developers.<em>cloudflare</em>.com/<em>workers</em>/static-assets/migration-guides/migrate-<em>from</em>-<em>pages</em>/"
+                    }
+                  },
+                  "_tags": ["story", "author_mmarian", "story_44853934"],
+                  "author": "mmarian",
+                  "children": [44854848, 44855519, 44886470],
+                  "created_at": "2025-08-10T09:27:13Z",
+                  "created_at_i": 1754818033,
+                  "num_comments": 3,
+                  "objectID": "44853934",
+                  "points": 6,
+                  "story_id": 44853934,
+                  "title": "Cloudflare recommends migrating from Pages to Workers",
+                  "updated_at": "2026-03-05T22:31:49Z",
+                  "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/"
+                }
+              ],
+              "hitsPerPage": 20,
+              "nbHits": 2,
+              "nbPages": 1,
+              "page": 0,
+              "query": "Cloudflare recommends migrating from Pages to Workers"
+            }
+          },
+          "tool_slug": "HACKERNEWS_SEARCH_POSTS",
+          "index": 0
+        }
+      ],
+      "total_count": 1,
+      "success_count": 1,
+      "error_count": 0
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "hnSearchComment": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "hits": [
+                {
+                  "_highlightResult": {
+                    "author": {
+                      "matchLevel": "none",
+                      "matchedWords": [],
+                      "value": "merek"
+                    },
+                    "comment_text": {
+                      "fullyHighlighted": false,
+                      "matchLevel": "full",
+                      "matchedWords": [
+                        "workers",
+                        "custom",
+                        "domains",
+                        "outside",
+                        "cloudflare",
+                        "zones",
+                        "aws",
+                        "registrar"
+                      ],
+                      "value": "I recently deployed a few static websites on <em>Cloudflare</em>. I use <em>AWS</em> as a <em>registrar</em>, and I had to use Pages since <em>Workers</em> don't support &quot;<em>Custom</em> <em>domains</em> <em>outside</em> <em>Cloudflare</em> <em>zones</em>&quot; [1]. There's no way I can transfer the domain since I have subdomains tightly integrated with <em>AWS</em> services.<p>If anyone from <em>Cloudflare</em> sees this, are there plans to have <em>Workers</em> support external <em>custom</em> <em>domains</em>, or is this a fundamental limitation of <em>Workers</em>?<p>[1] <a href=\"https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/#compatibility-matrix\" rel=\"nofollow\">https://developers.<em>cloudflare</em>.com/<em>workers</em>/static-assets/migr...</a>"
+                    },
+                    "story_title": {
+                      "fullyHighlighted": false,
+                      "matchLevel": "partial",
+                      "matchedWords": ["workers", "cloudflare"],
+                      "value": "<em>Cloudflare</em> recommends migrating from Pages to <em>Workers</em>"
+                    },
+                    "story_url": {
+                      "fullyHighlighted": false,
+                      "matchLevel": "partial",
+                      "matchedWords": ["workers", "cloudflare"],
+                      "value": "https://developers.<em>cloudflare</em>.com/<em>workers</em>/static-assets/migration-guides/migrate-from-pages/"
+                    }
+                  },
+                  "_tags": ["comment", "author_merek", "story_44853934"],
+                  "author": "merek",
+                  "comment_text": "I recently deployed a few static websites on Cloudflare. I use AWS as a registrar, and I had to use Pages since Workers don&#x27;t support &quot;Custom domains outside Cloudflare zones&quot; [1]. There&#x27;s no way I can transfer the domain since I have subdomains tightly integrated with AWS services.<p>If anyone from Cloudflare sees this, are there plans to have Workers support external custom domains, or is this a fundamental limitation of Workers?<p>[1] <a href=\"https:&#x2F;&#x2F;developers.cloudflare.com&#x2F;workers&#x2F;static-assets&#x2F;migration-guides&#x2F;migrate-from-pages&#x2F;#compatibility-matrix\" rel=\"nofollow\">https:&#x2F;&#x2F;developers.cloudflare.com&#x2F;workers&#x2F;static-assets&#x2F;migr...</a>",
+                  "created_at": "2025-08-10T12:51:00Z",
+                  "created_at_i": 1754830260,
+                  "objectID": "44854848",
+                  "parent_id": 44853934,
+                  "story_id": 44853934,
+                  "story_title": "Cloudflare recommends migrating from Pages to Workers",
+                  "story_url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/",
+                  "updated_at": "2026-03-05T22:31:55Z"
+                }
+              ],
+              "hitsPerPage": 20,
+              "nbHits": 1,
+              "nbPages": 1,
+              "page": 0,
+              "query": "Workers custom domains outside Cloudflare zones AWS registrar"
+            }
+          },
+          "tool_slug": "HACKERNEWS_SEARCH_POSTS",
+          "index": 0
+        }
+      ],
+      "total_count": 1,
+      "success_count": 1,
+      "error_count": 0
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "hnThread": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "by": "mmarian",
+              "descendants": 3,
+              "id": 44853934,
+              "kids": [44854848, 44855519, 44886470],
+              "score": 6,
+              "time": 1754818033,
+              "title": "Cloudflare recommends migrating from Pages to Workers",
+              "type": "story",
+              "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/"
+            }
+          },
+          "tool_slug": "HACKERNEWS_GET_ITEM",
+          "index": 0
+        },
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "by": "merek",
+              "id": 44854848,
+              "parent": 44853934,
+              "text": "I recently deployed a few static websites on Cloudflare. I use AWS as a registrar, and I had to use Pages since Workers don&#x27;t support &quot;Custom domains outside Cloudflare zones&quot; [1]. There&#x27;s no way I can transfer the domain since I have subdomains tightly integrated with AWS services.<p>If anyone from Cloudflare sees this, are there plans to have Workers support external custom domains, or is this a fundamental limitation of Workers?<p>[1] <a href=\"https:&#x2F;&#x2F;developers.cloudflare.com&#x2F;workers&#x2F;static-assets&#x2F;migration-guides&#x2F;migrate-from-pages&#x2F;#compatibility-matrix\" rel=\"nofollow\">https:&#x2F;&#x2F;developers.cloudflare.com&#x2F;workers&#x2F;static-assets&#x2F;migr...</a>",
+              "time": 1754830260,
+              "type": "comment"
+            }
+          },
+          "tool_slug": "HACKERNEWS_GET_ITEM",
+          "index": 1
+        },
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "by": "scottydelta",
+              "id": 44855519,
+              "parent": 44853934,
+              "text": "I recently ported an entire TS project from cloudflare workers to a django python app since cloudflare workers don&#x27;t support choice of region&#x2F;country when deploying workers.<p>In a world with compliances and regulations in pretty much any data you handle, you would think this would be basic.\nFor comparison, AWS provided this choice from day one.<p>Cloudflare provides it but only on enterprise plan. This rules out pretty much all startups.<p>Although I think cloudflare workers combined with workers, R2 and D1 is a great tech stack with low infra overhead since everything is statically managed by cloudflare for you.",
+              "time": 1754836872,
+              "type": "comment"
+            }
+          },
+          "tool_slug": "HACKERNEWS_GET_ITEM",
+          "index": 2
+        }
+      ],
+      "total_count": 3,
+      "success_count": 3,
+      "error_count": 0
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "hnRegionCommentOnly": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "by": "mmarian",
+              "descendants": 3,
+              "id": 44853934,
+              "kids": [44854848, 44855519, 44886470],
+              "score": 6,
+              "time": 1754818033,
+              "title": "Cloudflare recommends migrating from Pages to Workers",
+              "type": "story",
+              "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/"
+            }
+          },
+          "tool_slug": "HACKERNEWS_GET_ITEM",
+          "index": 0
+        },
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "by": "scottydelta",
+              "id": 44855519,
+              "parent": 44853934,
+              "text": "I recently ported an entire TS project from cloudflare workers to a django python app since cloudflare workers don&#x27;t support choice of region&#x2F;country when deploying workers.<p>In a world with compliances and regulations in pretty much any data you handle, you would think this would be basic.\nFor comparison, AWS provided this choice from day one.<p>Cloudflare provides it but only on enterprise plan. This rules out pretty much all startups.<p>Although I think cloudflare workers combined with workers, R2 and D1 is a great tech stack with low infra overhead since everything is statically managed by cloudflare for you.",
+              "time": 1754836872,
+              "type": "comment"
+            }
+          },
+          "tool_slug": "HACKERNEWS_GET_ITEM",
+          "index": 1
+        }
+      ],
+      "total_count": 2,
+      "success_count": 2,
+      "error_count": 0
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "cloudflareCustomDomains": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "results": [
+                {
+                  "similarity": 0.9959298968315125,
+                  "text": "## Add a Custom Domain\n\nTo add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](/dns/zone-setups/).\n2. A Worker to invoke.\n\nCustom Domains can be attached to your Worker via the Cloudflare dashboard, [Wrangler](/workers/configuration/routing/custom-domains/#set-up-a-custom-domain-in-your-wrangler-configuration-file) or the [API](/api/resources/workers/subresources/domains/methods/list/).\n\nCaution\n\nYou cannot create a Custom Domain on a hostname with an existing CNAME DNS record or on a zone you do not own.\n\n### Set up a Custom Domain in the dashboard\n\nTo set up a Custom Domain in the dashboard:\n\n1. In the Cloudflare dashboard, go to the **Workers & Pages** page.  \n[Go to **Workers & Pages** ↗ ](https://dash.cloudflare.com/?to=/:account/workers-and-pages)\n2. In **Overview**, select your Worker.\n3. Go to **Settings** \\> **Domains & Routes** \\> **Add** \\> **Custom Domain**.\n4. Enter the domain you want to configure for your Worker.\n5. Select **Add Custom Domain**.\n\nAfter you have added the domain or subdomain, Cloudflare will create a new DNS record for you. You can add multiple Custom Domains.\n\n### Require sign-in for a Custom Domain\n\nTo require visitors to sign in before they can access a Custom Domain, use [Cloudflare Access](/workers/configuration/cloudflare-access/#protect-a-specific-hostname-custom-domain-or-path).\n\nYou can protect a Custom Domain with hostname-based Access, or protect the Worker itself across its routes, Custom Domains, `workers.dev` hostname, and previews. For more information, refer to [Cloudflare Access](/workers/configuration/cloudflare-access/).\n\n### Set up a Custom Domain in your Wrangler configuration file\n\nTo configure a Custom Domain in your [Wrangler configuration file](/workers/wrangler/configuration/), add the `custom_domain=true` option on each pattern under `routes`. For example, to configure a Custom Domain:\n\n",
+                  "title": "Custom Domains",
+                  "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/"
+                },
+                {
+                  "similarity": 0.993228793144226,
+                  "text": "# Custom Domains\n\nLast updated Nov 12, 2026|Copy as Markdown|[View as Markdown](index.md)|[Agent setup](/agent-setup/)\n\n## Background\n\nCustom Domains allow you to connect your Worker to a domain or subdomain, without having to make changes to your DNS settings or perform any certificate management. After you set up a Custom Domain for your Worker, Cloudflare will create DNS records and issue necessary certificates on your behalf. The created DNS records will point directly to your Worker. Unlike [Routes](/workers/configuration/routing/routes/#set-up-a-route), Custom Domains point all paths of a domain or subdomain to your Worker.\n\nCustom Domains are routes to a domain or subdomain (such as `example.com` or `shop.example.com`) within a Cloudflare zone where the Worker is the origin.\n\nCustom Domains are recommended if you want to connect your Worker to the Internet and do not have an application server that you want to always communicate with. If you do have external dependencies, you can create a `Request` object with the target URI, and use `fetch()` to reach out.\n\nCustom Domains can stack on top of each other. For example, if you have Worker A attached to `app.example.com` and Worker B attached to `api.example.com`, Worker A can call `fetch()` on `api.example.com` and invoke Worker B.\n\n![Custom Domains can stack on top of each other, like any external dependencies](/cdn-cgi/image/onerror=redirect,width=863,height=96,format=webp/_astro/custom-domains-subrequest.C6c84jN5.png) \n\nCustom Domains can also be invoked within the same zone via `fetch()`, unlike Routes.\n\n## Add a Custom Domain\n\nTo add a Custom Domain, you must have:\n\n1. An [active Cloudflare zone](/dns/zone-setups/).\n2. A Worker to invoke.\n\n",
+                  "title": "Custom Domains",
+                  "url": "https://developers.cloudflare.com/workers/configuration/routing/custom-domains/"
+                },
+                {
+                  "similarity": 0.9865716695785522,
+                  "text": "## Add a custom domain\n\nNext, connect a [custom domain](/pages/configuration/custom-domains/) to your Pages project. This domain should be the same one as your currently deployed Vercel application.\n\n### Change domain nameservers\n\nIn most cases, you will want to [add your domain to Cloudflare](/dns/zone-setups/full-setup/setup/).\n\nThis does involve changing your domain nameservers, but simplifies your Pages setup and allows you to use an apex domain for your project (like `example.com`).\n\nIf you want to take a different approach, read more about [custom domains](/pages/configuration/custom-domains/).\n\n### Set up custom domain\n\nTo add a custom domain:\n\n1. In the Cloudflare dashboard, go to the **Workers & Pages** page.  \n[Go to **Workers & Pages** ↗ ](https://dash.cloudflare.com/?to=/:account/workers-and-pages)\n2. Select your Pages project > **Custom domains**.\n3. Select **Set up a domain**.\n4. Provide the domain that you would like to serve your Cloudflare Pages site on and select **Continue**.\n![Adding a custom domain for your Pages project through the Cloudflare dashboard](/cdn-cgi/image/onerror=redirect,width=1401,height=410,format=webp/_astro/domains.zq4iMU_J.png) \n\nThe next steps vary based on if you [added your domain to Cloudflare](#change-domain-nameservers):\n\n* **Added to Cloudflare**: Cloudflare will set everything up for you automatically and your domain will move to an `Active` status.\n* **Not added to Cloudflare**: You need to [update some DNS records](/pages/configuration/custom-domains/#add-a-custom-subdomain) at your DNS provider to finish your setup.\n\n## Delete your Vercel app\n\nOnce your custom domain is set up and sending requests to Cloudflare Pages, you can safely delete your Vercel application.\n\n## Troubleshooting\n\n",
+                  "title": "Migrating From Vercel",
+                  "url": "https://developers.cloudflare.com/pages/migrations/migrating-from-vercel/"
+                }
+              ]
+            }
+          },
+          "tool_slug": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+          "index": 0
+        }
+      ],
+      "total_count": 1,
+      "success_count": 1,
+      "error_count": 0
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "cloudflareMigrationGuidePassage": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "results": [
+                {
+                  "similarity": 0.9979089498519896,
+                  "text": "# Set this to today's date\ncompatibility_date = \"2026-11-13\"\nmain = \"./worker/index.ts\"\nupload_source_maps = true\nworkers_dev = true\n```\n\n### Custom domains\n\nIf your domain's nameservers are managed by Cloudflare, you can, like Pages, configure a [custom domain](/workers/configuration/routing/custom-domains/) for your Worker. Additionally, you can also configure a [route](/workers/configuration/routing/routes/) if you only wish to some subset of paths to be served by your Worker.\n\nNote\n\nUnlike Pages, Workers does not support any domain whose nameservers are not managed by Cloudflare.\n\n### Rollout\n\nOnce you have validated the behavior of Worker, and are satisfied with the development workflows, and have migrated all of your production traffic, you can delete your Pages project in the Cloudflare dashboard or with Wrangler:\n\nnpmyarnpnpm\n\n```\nnpx wrangler pages project delete\n```\n\n```\nyarn wrangler pages project delete\n```\n\n```\npnpm wrangler pages project delete\n```\n\n## Migrate your project using an AI coding assistant\n\nYou can add the following [experimental prompt ↗︎](https://developers.cloudflare.com/workers/prompts/pages-to-workers.txt) in your preferred coding assistant (e.g. Claude Code, Cursor) to make your project compatible with Workers:\n\n```plaintext\nhttps://developers.cloudflare.com/workers/prompts/pages-to-workers.txt\n```\n\nYou can also use the Cloudflare Documentation [MCP server ↗︎](https://github.com/cloudflare/mcp-server-cloudflare/tree/main/apps/docs-ai-search) in your coding assistant to provide better context to your LLM when building with Workers, which includes this prompt when you ask to migrate from Pages to Workers.\n\n## Compatibility matrix\n\n",
+                  "title": "Migrate From Pages",
+                  "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/"
+                }
+              ]
+            }
+          },
+          "tool_slug": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+          "index": 0
+        }
+      ],
+      "total_count": 1,
+      "success_count": 1,
+      "error_count": 0
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "cloudflareLinkOnly": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "results": [
+                {
+                  "similarity": 0.8458150625228882,
+                  "text": "# Migrate from Pages to Workers\n\nLast updated Nov 12, 2026|Copy as Markdown|[View as Markdown](index.md)|[Agent setup](/agent-setup/)\n\nYou can deploy full-stack applications, including front-end static assets and back-end APIs, as well as server-side rendered pages (SSR), with [Cloudflare Workers](/workers/static-assets/).\n\nLike Pages, requests for static assets on Workers are free, and [Pages Functions](#pages-functions) invocations are charged at the same rate as Workers, so you can expect [a similar cost structure](/workers/platform/pricing/#workers).\n\nUnlike Pages, Workers has a distinctly broader set of features available to it, (including Durable Objects, Cron Triggers, and more comprehensive Observability). A complete list can be found at [the bottom of this page](#compatibility-matrix).\n\n## Migration\n\nMigrating from Cloudflare Pages to Cloudflare Workers is often a straightforward process. The following are some of the most common steps you will need to take to migrate your project.\n\n### Deployments and asset availability\n\n",
+                  "title": "Migrate From Pages",
+                  "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/"
+                },
+                {
+                  "similarity": 0.7459540367126465,
+                  "text": "---\ndescription: A guide for migrating from Cloudflare Pages to Cloudflare Workers. Includes a compatibility matrix for comparing the features of Cloudflare Workers and Pages.\ntitle: Migrate from Pages to Workers\nimage: https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/og.png?v=edab3eb43a5d9092\n---\n\n[Skip to content](#main-content)\n\n> Documentation Index  \n> Fetch the complete documentation index at: https://developers.cloudflare.com/workers/llms.txt  \n> Use this file to discover all available pages before exploring further.\n\n# Migrate from Pages to Workers\n\nLast updated Nov 12, 2026|Copy as Markdown|[View as Markdown](index.md)|[Agent setup](/agent-setup/)\n\n",
+                  "title": "Migrate From Pages",
+                  "url": "https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/"
+                }
+              ]
+            }
+          },
+          "tool_slug": "CLOUDFLARE_DOCS_MCP_SEARCH_CLOUDFLARE_DOCUMENTATION",
+          "index": 0
+        }
+      ],
+      "total_count": 1,
+      "success_count": 1,
+      "error_count": 0
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "cloudflareGuide": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "data": "# Migrate this Cloudflare Pages project to Workers\n\nImplement the migration to Workers with Static Assets in this repository. Preserve the application's production-facing contract unless the user approves a change: public routes, redirects, methods, status codes, meaningful content, and security and cache behavior. Do not treat local emulator output or legacy adapter internals as the contract. Stop after local verification: do not deploy, upload a Preview, change dashboard settings or domains, or disable Pages without permission.\n\nUse the project's package manager and lockfile. Keep a supported, compatible Wrangler version; install or upgrade it only if the selected migration needs it. Avoid unrelated framework or dependency upgrades. Use the current [Pages migration guide](https://developers.cloudflare.com/workers/static-assets/migration-guides/migrate-from-pages/) and the [Workers framework guides](https://developers.cloudflare.com/workers/framework-guides/) where applicable.\n\n## 1. Establish the Pages baseline\n\n- Find the project root, build and deploy commands, Wrangler config, framework and adapter versions, and Pages build output directory. Inspect CI and any available Pages settings for differences between local, production, and preview builds. Do not assume settings absent from the repository are unused.\n- Run the existing build before changing it. Inspect the built output for `_worker.js` (file or directory), `_routes.json` (checked in or generated), `_headers`, `_redirects`, and `404.html`. Inspect `functions/` and its middleware. In Pages advanced mode, `_worker.js` takes precedence over `functions/`; do not start running previously inactive Functions.\n- Run `wrangler pages dev` locally if possible. Record representative responses: a static asset, a deep link and missing URL, SSR or API endpoints, and any redirects or custom headers. Use the app's routes, tests, configuration, and any available hosted observations to distinguish public behavior from local or adapter artifacts. If an asset and a function share a URL, record which wins. For file-based Functions without a custom `_routes.json`, also inspect the routes Pages generates for deployment: the Functions build supports `--output-routes-path` alongside `--outdir`. Local Pages dev alone does not establish the deployed invocation scope. If you cannot collect a baseline, state what you could not verify and proceed without guessing.\n\n## 2. Choose the migration path from the build output\n\nDo not run `wrangler setup` against an existing Pages config with `pages_build_output_dir`. Without a detected framework, a `functions/` directory also blocks setup. Keep the Pages config as a rollback copy; use the framework's published Workers instructions or migrate file-based Functions manually."
+            }
+          },
+          "tool_slug": "CLOUDFLARE_DOCS_MCP_MIGRATE_PAGES_TO_WORKERS_GUIDE",
+          "index": 0
+        }
+      ],
+      "total_count": 1,
+      "success_count": 1,
+      "error_count": 0
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "hn8863": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "by": "dhouston",
+              "descendants": 71,
+              "id": 8863,
+              "kids": [
+                9224, 8917, 8884, 8887, 8952, 8869, 8873, 8958, 8940, 8908, 9005, 9671, 9067, 9055,
+                8865, 8881, 8872, 8955, 10403, 8903, 8928, 9125, 8998, 8901, 8902, 8907, 8894, 8870,
+                8878, 8980, 8934, 8943, 8876
+              ],
+              "score": 104,
+              "time": 1175714200,
+              "title": "My YC app: Dropbox - Throw away your USB drive",
+              "type": "story",
+              "url": "http://www.getdropbox.com/u/2/screencast.html"
+            }
+          },
+          "tool_slug": "HACKERNEWS_GET_ITEM",
+          "index": 0
+        }
+      ],
+      "total_count": 1,
+      "success_count": 1,
+      "error_count": 0
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "gleifApple": {
+    "result_type": "completed",
+    "data": {
+      "results": [
+        {
+          "response": {
+            "successful": true,
+            "data": {
+              "conformity_flag": "CONFORMING",
+              "corroboration_level": "FULLY_CORROBORATED",
+              "creation_date": "1977-01-03T00:00:00Z",
+              "entity_category": "GENERAL",
+              "entity_status": "ACTIVE",
+              "entity_sub_category": null,
+              "golden_copy_publish_date": "2026-12-03T08:00:00Z",
+              "headquarters_address": {
+                "address_lines": ["One Apple Park Way"],
+                "address_number": null,
+                "address_number_within_building": null,
+                "city": "Cupertino",
+                "country": "US",
+                "language": "en",
+                "mail_routing": null,
+                "postal_code": "95014",
+                "region": "US-CA"
+              },
+              "initial_registration_date": "2012-06-06T15:53:00Z",
+              "jurisdiction": "US-CA",
+              "last_update_date": "2026-03-03T16:34:33Z",
+              "legal_address": {
+                "address_lines": ["C/O C T Corporation System", "330 N. Brand Blvd", "Suite 700"],
+                "address_number": null,
+                "address_number_within_building": null,
+                "city": "Glendale",
+                "country": "US",
+                "language": "en",
+                "mail_routing": null,
+                "postal_code": "91203",
+                "region": "US-CA"
+              },
+              "legal_form_id": "H1UM",
+              "legal_name": "Apple Inc.",
+              "legal_name_language": "en",
+              "lei": "HWUPKR0MPOU8FGXBT394",
+              "managing_lou": "5493001KJTIIGC8Y1R12",
+              "mapped_identifiers": {
+                "bic": ["APLEUS66XXX"],
+                "gem": [],
+                "isin": [],
+                "mic": [],
+                "ocid": null,
+                "qcc": [],
+                "spglobal": ["24937"]
+              },
+              "meta": {
+                "goldenCopy": {
+                  "publishDate": "2026-12-03T08:00:00Z"
+                }
+              },
+              "next_renewal_date": "2027-03-08T17:27:20Z",
+              "normalized": {
+                "entity_status": "ACTIVE",
+                "legal_name": "Apple Inc.",
+                "lei": "HWUPKR0MPOU8FGXBT394",
+                "registration_status": "ISSUED"
+              },
+              "registered_as": "806592",
+              "registered_at_id": "RA000598",
+              "registration_status": "ISSUED",
+              "relationship_links": {
+                "direct_children": {
+                  "lei_record": null,
+                  "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/direct-children",
+                  "relationship-records": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/direct-child-relationships",
+                  "relationship_record": null,
+                  "relationship_records": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/direct-child-relationships",
+                  "reporting_exception": null
+                },
+                "direct_parent": {
+                  "lei_record": null,
+                  "related": null,
+                  "relationship_record": null,
+                  "relationship_records": null,
+                  "reporting-exception": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/direct-parent-reporting-exception",
+                  "reporting_exception": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/direct-parent-reporting-exception"
+                },
+                "field_modifications": {
+                  "lei_record": null,
+                  "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/field-modifications",
+                  "relationship_record": null,
+                  "relationship_records": null,
+                  "reporting_exception": null
+                },
+                "isins": {
+                  "lei_record": null,
+                  "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/isins",
+                  "relationship_record": null,
+                  "relationship_records": null,
+                  "reporting_exception": null
+                },
+                "lei_issuer": {
+                  "lei_record": null,
+                  "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/lei-issuer",
+                  "relationship_record": null,
+                  "relationship_records": null,
+                  "reporting_exception": null
+                },
+                "managing_lou": {
+                  "lei_record": null,
+                  "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/managing-lou",
+                  "relationship_record": null,
+                  "relationship_records": null,
+                  "reporting_exception": null
+                },
+                "ultimate_children": {
+                  "lei_record": null,
+                  "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/ultimate-children",
+                  "relationship-records": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/ultimate-child-relationships",
+                  "relationship_record": null,
+                  "relationship_records": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/ultimate-child-relationships",
+                  "reporting_exception": null
+                },
+                "ultimate_parent": {
+                  "lei_record": null,
+                  "related": null,
+                  "relationship_record": null,
+                  "relationship_records": null,
+                  "reporting-exception": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/ultimate-parent-reporting-exception",
+                  "reporting_exception": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/ultimate-parent-reporting-exception"
+                }
+              },
+              "resource": {
+                "attributes": {
+                  "bic": ["APLEUS66XXX"],
+                  "conformityFlag": "CONFORMING",
+                  "entity": {
+                    "associatedEntity": {
+                      "lei": null,
+                      "name": null
+                    },
+                    "category": "GENERAL",
+                    "creationDate": "1977-01-03T00:00:00Z",
+                    "eventGroups": [],
+                    "expiration": {
+                      "date": null,
+                      "reason": null
+                    },
+                    "headquartersAddress": {
+                      "addressLines": ["One Apple Park Way"],
+                      "addressNumber": null,
+                      "addressNumberWithinBuilding": null,
+                      "city": "Cupertino",
+                      "country": "US",
+                      "language": "en",
+                      "mailRouting": null,
+                      "postalCode": "95014",
+                      "region": "US-CA"
+                    },
+                    "jurisdiction": "US-CA",
+                    "legalAddress": {
+                      "addressLines": [
+                        "C/O C T Corporation System",
+                        "330 N. Brand Blvd",
+                        "Suite 700"
+                      ],
+                      "addressNumber": null,
+                      "addressNumberWithinBuilding": null,
+                      "city": "Glendale",
+                      "country": "US",
+                      "language": "en",
+                      "mailRouting": null,
+                      "postalCode": "91203",
+                      "region": "US-CA"
+                    },
+                    "legalForm": {
+                      "id": "H1UM",
+                      "other": null
+                    },
+                    "legalName": {
+                      "language": "en",
+                      "name": "Apple Inc."
+                    },
+                    "otherAddresses": [],
+                    "otherNames": [
+                      {
+                        "language": "en",
+                        "name": "Apple Computer, Inc.",
+                        "type": "PREVIOUS_LEGAL_NAME"
+                      }
+                    ],
+                    "registeredAs": "806592",
+                    "registeredAt": {
+                      "id": "RA000598",
+                      "other": null
+                    },
+                    "status": "ACTIVE",
+                    "subCategory": null,
+                    "successorEntities": [],
+                    "successorEntity": {
+                      "lei": null,
+                      "name": null
+                    },
+                    "transliteratedOtherNames": []
+                  },
+                  "gem": null,
+                  "lei": "HWUPKR0MPOU8FGXBT394",
+                  "mic": null,
+                  "ocid": null,
+                  "qcc": null,
+                  "registration": {
+                    "corroborationLevel": "FULLY_CORROBORATED",
+                    "initialRegistrationDate": "2012-06-06T15:53:00Z",
+                    "lastUpdateDate": "2026-03-03T16:34:33Z",
+                    "managingLou": "5493001KJTIIGC8Y1R12",
+                    "nextRenewalDate": "2027-03-08T17:27:20Z",
+                    "otherValidationAuthorities": [],
+                    "status": "ISSUED",
+                    "validatedAs": "806592",
+                    "validatedAt": {
+                      "id": "RA000598",
+                      "other": null
+                    }
+                  },
+                  "spglobal": ["24937"]
+                },
+                "id": "HWUPKR0MPOU8FGXBT394",
+                "links": {
+                  "self": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394"
+                },
+                "relationships": {
+                  "direct-children": {
+                    "links": {
+                      "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/direct-children",
+                      "relationship-records": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/direct-child-relationships"
+                    }
+                  },
+                  "direct-parent": {
+                    "links": {
+                      "reporting-exception": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/direct-parent-reporting-exception"
+                    }
+                  },
+                  "field-modifications": {
+                    "links": {
+                      "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/field-modifications"
+                    }
+                  },
+                  "isins": {
+                    "links": {
+                      "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/isins"
+                    }
+                  },
+                  "lei-issuer": {
+                    "links": {
+                      "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/lei-issuer"
+                    }
+                  },
+                  "managing-lou": {
+                    "links": {
+                      "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/managing-lou"
+                    }
+                  },
+                  "ultimate-children": {
+                    "links": {
+                      "related": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/ultimate-children",
+                      "relationship-records": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/ultimate-child-relationships"
+                    }
+                  },
+                  "ultimate-parent": {
+                    "links": {
+                      "reporting-exception": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394/ultimate-parent-reporting-exception"
+                    }
+                  }
+                },
+                "type": "lei-records"
+              },
+              "self_link": "https://api.gleif.org/api/v1/lei-records/HWUPKR0MPOU8FGXBT394"
+            }
+          },
+          "tool_slug": "GLEIF_GET_LEI_RECORD",
+          "index": 0
+        }
+      ],
+      "total_count": 1,
+      "success_count": 1,
+      "error_count": 0
+    },
+    "error": null,
+    "log_id": "log_fixture"
+  },
+  "hn8863Direct": {
+    "data": {
+      "by": "dhouston",
+      "descendants": 71,
+      "id": 8863,
+      "kids": [
+        9224, 8917, 8884, 8887, 8952, 8869, 8873, 8958, 8940, 8908, 9005, 9671, 9067, 9055, 8865,
+        8881, 8872, 8955, 10403, 8903, 8928, 9125, 8998, 8901, 8902, 8907, 8894, 8870, 8878, 8980,
+        8934, 8943, 8876
+      ],
+      "score": 104,
+      "time": 1175714200,
+      "title": "My YC app: Dropbox - Throw away your USB drive",
+      "type": "story",
+      "url": "http://www.getdropbox.com/u/2/screencast.html"
+    },
+    "error": null,
+    "log_id": "log_fixture",
+    "result_type": "completed"
+  }
+}

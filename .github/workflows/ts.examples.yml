@@ -5,6 +5,7 @@ on:
     branches: [master, next, main]
     paths:
       - 'ts/examples/**'
+      - 'ts/e2e-tests/examples/test/ci.workflow.test.ts'
       - 'ts/packages/core/**'
       - 'ts/packages/providers/**'
       - '.oxlintrc.json'
@@ -20,6 +21,7 @@ on:
     branches: [master, next, main]
     paths:
       - 'ts/examples/**'
+      - 'ts/e2e-tests/examples/test/ci.workflow.test.ts'
       - 'ts/packages/core/**'
       - 'ts/packages/providers/**'
       - '.oxlintrc.json'
@@ -74,3 +76,42 @@ jobs:
       # Prove the Cloudflare Workers entry bundles without secrets or deploying.
       - name: Cloudflare Workers dry-run build
         run: pnpm exec turbo cf:dry-run --filter='./ts/examples/*'
+
+  provider-smoke:
+    name: ${{ matrix.provider }} provider smoke (staging)
+    # Fork pull requests keep only the keyless examples job above: they cannot
+    # receive the staging project key, and must never wait for it.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [openai, mastra]
+    env:
+      COMPOSIO_BASE_URL: https://staging-backend.composio.dev
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          enable-turbo-cache: 'true'
+
+      - name: Install Dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build provider example dependencies
+        run: pnpm exec turbo build --filter="${{ matrix.provider }}-example^..."
+
+      - name: Run ${{ matrix.provider }} provider smoke
+        working-directory: ts/e2e-tests/examples
+        env:
+          EXAMPLES_SMOKE_PROVIDER: ${{ matrix.provider }}
+          COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+        run: bun test test/ci.workflow.test.ts

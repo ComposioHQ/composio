@@ -1,0 +1,42 @@
+{
+  "name": "@e2e-tests/first-task",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "bun test",
+    "first-task": "bun run src/bin.ts",
+    "eval": "bun run src/bin.ts eval",
+    "preflight": "bun run src/bin.ts preflight",
+    "plan": "bun run src/bin.ts plan",
+    "replay": "bun run src/bin.ts run --mode replay",
+    "record": "bun run src/bin.ts run --mode record",
+    "live": "bun run src/bin.ts run --mode live",
+    "report": "bun run src/bin.ts report",
+    "regrade": "bun run src/bin.ts regrade",
+    "findings": "bun run src/bin.ts findings",
+    "defects": "bun run src/bin.ts defects",
+    "refresh": "bun run src/bin.ts refresh",
+    "cache": "bun run src/bin.ts cache",
+    "fixtures:fetch": "bun run src/bin.ts fixtures fetch",
+    "cli-direct": "bun run src/bin.ts cli-direct"
+  },
+  "devDependencies": {
+    "@ai-sdk/anthropic": "catalog:",
+    "@ai-sdk/google": "catalog:",
+    "@ai-sdk/openai": "catalog:",
+    "@ai-sdk/openai-compatible": "catalog:",
+    "@composio/core": "workspace:*",
+    "@copilotkit/aimock": "catalog:",
+    "@effect/platform-bun": "catalog:",
+    "@types/bun": "catalog:",
+    "@xstate/effect": "catalog:",
+    "ai": "catalog:",
+    "effect": "catalog:",
+    "knotkit": "catalog:",
+    "typescript": "catalog:",
+    "uniku": "catalog:",
+    "xstate": "catalog:"
+  }
+}

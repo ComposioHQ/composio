@@ -259,6 +259,7 @@ const ignoredDirs = new Set([
   '.generated',
   'node_modules',
   '.turbo',
+  '.cache',
   '.ruff_cache',
   '.venv',
   'dist',

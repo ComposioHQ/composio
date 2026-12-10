@@ -6,12 +6,21 @@ settings:
 
 catalogs:
   default:
+    '@ai-sdk/anthropic':
+      specifier: 4.0.115
+      version: 4.0.115
+    '@ai-sdk/google':
+      specifier: 4.0.133
+      version: 4.0.133
     '@ai-sdk/mcp':
       specifier: 2.0.110
       version: 2.0.110
     '@ai-sdk/openai':
       specifier: 4.0.127
       version: 4.0.127
+    '@ai-sdk/openai-compatible':
+      specifier: 3.0.100
+      version: 3.0.100
     '@arethetypeswrong/cli':
       specifier: ^0.18.5
       version: 0.18.5
@@ -54,6 +63,9 @@ catalogs:
     '@vitest/ui':
       specifier: ^5.1.2
       version: 5.1.2
+    '@xstate/effect':
+      specifier: 1.0.0-beta.4
+      version: 1.0.0-beta.4
     ai:
       specifier: 7.1.0
       version: 7.1.0
@@ -87,12 +99,18 @@ catalogs:
     typescript:
       specifier: ^7.0.2
       version: 7.0.2
+    uniku:
+      specifier: ^0.9.0
+      version: 0.9.0
     vitest:
       specifier: ^5.1.2
       version: 5.1.2
     wrangler:
       specifier: ^4.171.0
       version: 4.171.0
+    xstate:
+      specifier: 6.0.0-beta.10
+      version: 6.0.0-beta.10
     zod:
       specifier: ^4.6.7
       version: 4.6.7
@@ -157,6 +175,7 @@ packageExtensionsChecksum: sha256-9rkE1Ul61Rp7LEds5mOQQATdpLMu/ahWKZhurlli620=
 pnpmfileChecksum: sha256-X6eCJXmBNe7VV40iD0uZlsr4IMg+ZL/Qodvx5bNk4wI=
 
 patchedDependencies:
+  '@copilotkit/aimock@1.49.1': 10b7dc6d75d9dc47f1bfe0abbea4f89e744df8c126e8edf393c223886a4d115e
   '@mastra/schema-compat@1.3.4': 1d32e0a15ad79a9d35393cd910d52caaf920adb79cf3b1e3cd41d7fbb200f42b
   typedoc@0.28.20: 0b133078303fff45d93a4c1c4d4ccd84f8199851e8c1a0d774790e92f1fa1396
 
@@ -199,7 +218,7 @@ importers:
         version: link:ts/packages/providers/openai
       '@copilotkit/aimock':
         specifier: 'catalog:'
-        version: 1.49.1(vitest@5.1.2)
+        version: 1.49.1(patch_hash=10b7dc6d75d9dc47f1bfe0abbea4f89e744df8c126e8edf393c223886a4d115e)(vitest@5.1.2)
       '@effect/platform-bun':
         specifier: 'catalog:'
         version: 4.2.0(effect@4.2.0)
@@ -251,6 +270,9 @@ importers:
       husky:
         specifier: ^9.1.7
         version: 9.1.7
+      knotkit:
+        specifier: 'catalog:'
+        version: 0.1.0
       lint-staged:
         specifier: ^17.6.2
         version: 17.6.3
@@ -318,16 +340,22 @@ importers:
         version: 1.17.0(zod@4.6.7)
       '@copilotkit/aimock':
         specifier: 'catalog:'
-        version: 1.49.1(vitest@5.1.2)
+        version: 1.49.1(patch_hash=10b7dc6d75d9dc47f1bfe0abbea4f89e744df8c126e8edf393c223886a4d115e)(vitest@5.1.2)
       '@e2e-tests/cli-fake-backend':
         specifier: workspace:*
         version: link:../fake-backend
       '@e2e-tests/utils':
         specifier: workspace:*
         version: link:../../_utils
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.2.0(effect@4.2.0)
       '@types/bun':
         specifier: 'catalog:'
         version: 1.4.5
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
       openai:
         specifier: 'catalog:'
         version: 7.69.0(@aws-sdk/credential-provider-node@3.972.87)(@smithy/signature-v4@5.7.5)(google-auth-library@10.9.1)(undici@6.29.1)(ws@8.23.1)(zod@4.6.7)
@@ -439,6 +467,69 @@ importers:
       '@e2e-tests/utils':
         specifier: workspace:*
         version: link:../../_utils
+
+  ts/e2e-tests/examples:
+    devDependencies:
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.2.0(effect@4.2.0)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
+  ts/e2e-tests/first-task:
+    devDependencies:
+      '@ai-sdk/anthropic':
+        specifier: 'catalog:'
+        version: 4.0.115(zod@4.6.7)
+      '@ai-sdk/google':
+        specifier: 'catalog:'
+        version: 4.0.133(zod@4.6.7)
+      '@ai-sdk/openai':
+        specifier: 'catalog:'
+        version: 4.0.127(zod@4.6.7)
+      '@ai-sdk/openai-compatible':
+        specifier: 'catalog:'
+        version: 3.0.100(zod@4.6.7)
+      '@composio/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@copilotkit/aimock':
+        specifier: 'catalog:'
+        version: 1.49.1(patch_hash=10b7dc6d75d9dc47f1bfe0abbea4f89e744df8c126e8edf393c223886a4d115e)(vitest@5.1.2)
+      '@effect/platform-bun':
+        specifier: 'catalog:'
+        version: 4.2.0(effect@4.2.0)
+      '@types/bun':
+        specifier: 'catalog:'
+        version: 1.4.5
+      '@xstate/effect':
+        specifier: 'catalog:'
+        version: 1.0.0-beta.4(@oxlint/plugins@1.96.0)(effect@4.2.0)(xstate@6.0.0-beta.10)
+      ai:
+        specifier: 'catalog:'
+        version: 7.1.0(zod@4.6.7)
+      effect:
+        specifier: 'catalog:'
+        version: 4.2.0
+      knotkit:
+        specifier: 'catalog:'
+        version: 0.1.0
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+      uniku:
+        specifier: 'catalog:'
+        version: 0.9.0
+      xstate:
+        specifier: 'catalog:'
+        version: 6.0.0-beta.10
 
   ts/e2e-tests/runtimes/cloudflare/cf-workers-basic:
     dependencies:
@@ -2232,14 +2323,32 @@ packages:
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
+  '@ai-sdk/anthropic@4.0.115':
+    resolution: {integrity: sha512-nd/XnhfAjEYKOPICV+hZC0eUepfevSaMp9d7n90+Fc1KZomO/7gqafrowbmyTx2i29+8S4OTJNW8nNIxUG3keg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
   '@ai-sdk/gateway@4.0.162':
     resolution: {integrity: sha512-sc3uGTL44wH06gV2MmfyAS0C6XCx1zQVSNsRXNkkbkztGf5exIdazxhAW0qmZLgEoDz0KP+n3PM+1O1jCCCCdA==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
 
+  '@ai-sdk/google@4.0.133':
+    resolution: {integrity: sha512-CaDwHTJzwNpqmAmw3ioUUonFKXwA9BYGoJTNywSkPQv0X2AaTlnGY+Mxob6XgqtVgYEdM6Mh6Mb4U9e66YW3pg==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
   '@ai-sdk/mcp@2.0.110':
     resolution: {integrity: sha512-SpisiD5LfXdwSV0PkC3bol+vQR4BsR+p/yZQwyfB+588ekS6KJh3bjGaCKjz+exJWDcPLUpPV25XC6+eM4L9QA==}
+    engines: {node: '>=22'}
+    peerDependencies:
+      zod: ^3.25.76 || ^4.1.8
+
+  '@ai-sdk/openai-compatible@3.0.100':
+    resolution: {integrity: sha512-cPZRe2sRVGM3l6Zhq3D71ye6dpv8EFR86gruEDisVWHPV+Y7BSRZtThXUQURCnqtPvT+qJhjd+cIiZ1Yu2pMlg==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: ^3.25.76 || ^4.1.8
@@ -5293,6 +5402,16 @@ packages:
   '@workflow/serde@4.1.0-beta.2':
     resolution: {integrity: sha512-8kkeoQKLDaKXefjV5dbhBj2aErfKp1Mc4pb6tj8144cF+Em5SPbyMbyLCHp+BVrFfFVCBluCtMx+jjvaFVZGww==}
 
+  '@xstate/effect@1.0.0-beta.4':
+    resolution: {integrity: sha512-Y64BFEx0plDI02shUcgs6pfFnKhmOFp8iNjtbrDSEkJt0aAZbnVCByUNwE2VKoCmWuIoKn6GKzaSjKd+79HK2Q==}
+    peerDependencies:
+      '@oxlint/plugins': ^1.76.0
+      effect: ^4.0.0
+      xstate: ^6.0.0-beta.6
+    peerDependenciesMeta:
+      '@oxlint/plugins':
+        optional: true
+
   '@yuku-toolchain/darwin-arm64@0.30.0':
     resolution: {integrity: sha512-JTS4zLO21uiVRmGIsCyZsD/w63CvCtnVTCvgdThnN/ZZzO0JjLGbpUMkx7yyJY0W2tJi9n/wl0ZPkP26qcoyZg==}
     cpu: [arm64]
@@ -8214,6 +8333,10 @@ packages:
     resolution: {integrity: sha512-Hl0ZOAs672vg+06kfujwRhoS6/jehvULrlFkuF2dRu6pHgA8U06h3xqNIqNNU1LTXPcedxByAR4GS6pwQK0mgA==}
     engines: {node: '>=20'}
 
+  xstate@6.0.0-beta.10:
+    resolution: {integrity: sha512-cwG73lzywFef/iGf5fdEoLi0DhhxAzkiF1zmJc/EUXaVKbWl7mfP0uREs5HG70Pq3pzoEwOuCjYkXZbedpwR+A==}
+    hasBin: true
+
   xxhash-wasm@1.1.0:
     resolution: {integrity: sha512-147y/6YNh+tlp6nd/2pWq38i9h6mz/EuQ6njIrmW8D1BS5nCqs0P6DG+m6zTGnNz5I+uhZ0SHxBs9BsPrwcKDA==}
 
@@ -8324,11 +8447,23 @@ snapshots:
       '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
       zod: 4.6.7
 
+  '@ai-sdk/anthropic@4.0.115(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
+      zod: 4.6.7
+
   '@ai-sdk/gateway@4.0.162(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
       '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
       '@vercel/oidc': 3.2.0
+      zod: 4.6.7
+
+  '@ai-sdk/google@4.0.133(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
       zod: 4.6.7
 
   '@ai-sdk/mcp@2.0.110(zod@4.6.7)':
@@ -8337,6 +8472,12 @@ snapshots:
       '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
       cross-spawn: 7.1.2
       pkce-challenge: 5.0.2
+      zod: 4.6.7
+
+  '@ai-sdk/openai-compatible@3.0.100(zod@4.6.7)':
+    dependencies:
+      '@ai-sdk/provider': 4.0.40
+      '@ai-sdk/provider-utils': 5.0.88(zod@4.6.7)
       zod: 4.6.7
 
   '@ai-sdk/openai@3.0.147(zod@4.6.7)':
@@ -9024,7 +9165,7 @@ snapshots:
     optionalDependencies:
       '@ungap/structured-clone': 1.4.0
 
-  '@copilotkit/aimock@1.49.1(vitest@5.1.2)':
+  '@copilotkit/aimock@1.49.1(patch_hash=10b7dc6d75d9dc47f1bfe0abbea4f89e744df8c126e8edf393c223886a4d115e)(vitest@5.1.2)':
     optionalDependencies:
       vitest: 5.1.2(@edge-runtime/vm@5.0.0)(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@7.3.7(@types/node@26.6.11)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
 
@@ -11172,6 +11313,13 @@ snapshots:
   '@workflow/serde@4.1.0': {}
 
   '@workflow/serde@4.1.0-beta.2': {}
+
+  '@xstate/effect@1.0.0-beta.4(@oxlint/plugins@1.96.0)(effect@4.2.0)(xstate@6.0.0-beta.10)':
+    dependencies:
+      effect: 4.2.0
+      xstate: 6.0.0-beta.10
+    optionalDependencies:
+      '@oxlint/plugins': 1.96.0
 
   '@yuku-toolchain/darwin-arm64@0.30.0':
     optional: true
@@ -14492,6 +14640,8 @@ snapshots:
     dependencies:
       is-wsl: 3.1.1
       powershell-utils: 0.1.0
+
+  xstate@6.0.0-beta.10: {}
 
   xxhash-wasm@1.1.0: {}
 

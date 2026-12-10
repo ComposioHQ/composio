@@ -40,7 +40,9 @@ import { anthropicAdapter } from './src/anthropic-adapter';
 import {
   AGENTS,
   ARMS,
+  assertJourneyDataClean,
   fingerprint,
+  prepareEvalOutput,
   previousRuns,
   readBatch,
   renderComparison,
@@ -126,7 +128,11 @@ if (command === 'keep') {
   for (const name of ['batch.json', 'runs.jsonl', 'summary.md']) {
     const text = readFileSync(join(source, name), 'utf8');
 
-    if (/sk-ant-|sk-journey-/.test(text)) fail(`${name} holds a key or a proxy token; not kept.`);
+    try {
+      assertJourneyDataClean(text, { source: name });
+    } catch {
+      fail(`${name} holds a credential or unexpected personal data; not kept.`);
+    }
 
     writeFileSync(join(target, name), text);
   }
@@ -319,6 +325,9 @@ if (values.dry) {
   process.exit(0);
 }
 
+// A dry run may go without a key; every run past this point has one.
+const anthropicApiKey = apiKey || fail('ANTHROPIC_API_KEY is not set; nothing was started.');
+
 const directory = join(RESULTS, batchId);
 mkdirSync(join(directory, 'logs'), { recursive: true });
 writeFileSync(join(directory, 'batch.json'), `${JSON.stringify(info, null, 2)}\n`);
@@ -327,7 +336,7 @@ const record = (run: RunRecord) =>
 
 for (const run of reused) record(run);
 
-const proxy: ModelProxy = await startModelProxy({ apiKey: apiKey! });
+const proxy: ModelProxy = await startModelProxy({ apiKey: anthropicApiKey });
 const binary = options.agent === 'claude-code' ? ensureClaudeCodeBinary() : undefined;
 let spent = 0;
 let interrupted = false;
@@ -336,23 +345,12 @@ process.on('SIGINT', () => {
   console.log('\ninterrupted: finishing the runs in flight, starting no more');
 });
 
-/** Nothing that could carry a credential is written. */
-const redact = (text: string): string => {
-  const cleaned = text.replaceAll(proxy.token, '<proxy-token>');
-
-  if (cleaned.includes(apiKey!) || /sk-ant-/.test(cleaned)) {
-    throw new Error('Refusing to write a log that contains an API key.');
-  }
-
-  return cleaned;
-};
-
 const driverFor = (arm: Arm, budgetUsd: number, onEvent: (event: unknown) => void): Driver =>
-  options.agent === 'claude-code'
+  binary !== undefined
     ? claudeCodeDriver({
         model: options.model,
         proxy,
-        binary: binary!,
+        binary,
         withSkill: arm === 'skill',
         budgetUsd,
         deadlineMs: RUN_DEADLINE_MS,
@@ -363,13 +361,23 @@ const driverFor = (arm: Arm, budgetUsd: number, onEvent: (event: unknown) => voi
         inputs =>
           anthropicAdapter({
             baseURL: 'https://api.anthropic.com',
-            apiKey: apiKey!,
+            apiKey: anthropicApiKey,
             model: options.model,
             maxTokens: MAX_OUTPUT_TOKENS,
             ...inputs,
           }),
         { skill: arm === 'skill' ? 'system-prompt' : 'none', scrubbed: false }
       );
+
+/** An infrastructure failure outranks the checks, which only judge the agent. */
+const outcomeOf = (
+  infra: boolean,
+  checks: ReadonlyArray<{ readonly ok: boolean }>
+): RunRecord['outcome'] => {
+  if (infra) return 'infra';
+
+  return checks.every(check => check.ok) ? 'passed' : 'failed';
+};
 
 const runOne = async (plan: Planned): Promise<void> => {
   const name = `${plan.journey.id}.${plan.arm}.${plan.attempt}`;
@@ -385,6 +393,7 @@ const runOne = async (plan: Planned): Promise<void> => {
   const refusedBefore = proxy.refused().length;
 
   let run: JourneyRun | undefined;
+  let result: RunRecord;
 
   try {
     run = await runJourneyWith(
@@ -401,22 +410,22 @@ const runOne = async (plan: Planned): Promise<void> => {
     const costUsd = run.usage?.costUsd ?? 0;
 
     spent += costUsd;
-    const result: RunRecord = {
+    result = {
       journey: plan.journey.id,
       split: plan.journey.split,
       arm: plan.arm,
       attempt: plan.attempt,
       fingerprint: plan.fingerprint,
-      outcome: infra ? 'infra' : checks.every(check => check.ok) ? 'passed' : 'failed',
+      outcome: outcomeOf(infra, checks),
       checks: checks.map(check => ({
         name: check.name,
         ok: check.ok,
-        ...(check.ok ? {} : { seen: JSON.stringify(check.seen ?? null).slice(0, 500) }),
+        ...(!check.ok && { seen: JSON.stringify(check.seen ?? null) }),
       })),
       detours: detours.map(detour => ({
         name: detour.name,
         ok: false,
-        seen: JSON.stringify(detour.seen ?? null).slice(0, 500),
+        seen: JSON.stringify(detour.seen ?? null),
       })),
       stop,
       modelTurns: run.transcript.modelTurns,
@@ -426,27 +435,10 @@ const runOne = async (plan: Planned): Promise<void> => {
       })),
       costUsd,
       durationMs: Date.now() - started,
-      ...(infra ? { error: `stop: ${stop}; proxy refused: ${refused.join('; ')}` } : {}),
+      ...(infra && { error: `stop: ${stop}; proxy refused: ${refused.join('; ')}` }),
     };
-
-    writeFileSync(
-      join(directory, 'logs', `${name}.json`),
-      redact(
-        JSON.stringify(
-          { ...result, transcript: run.transcript, requests: run.requests, events },
-          null,
-          2
-        )
-      )
-    );
-    record(result);
-    console.log(
-      `  ${result.outcome.padEnd(6)} ${name}  $${costUsd.toFixed(3)}  ${result.commands.length} cmd  ${detours.length} detour(s)`
-    );
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-
-    record({
+    result = {
       journey: plan.journey.id,
       split: plan.journey.split,
       arm: plan.arm,
@@ -460,9 +452,38 @@ const runOne = async (plan: Planned): Promise<void> => {
       commands: [],
       costUsd: 0,
       durationMs: Date.now() - started,
-      error: redact(message).slice(0, 1000),
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+
+  try {
+    const details =
+      run === undefined
+        ? undefined
+        : { transcript: run.transcript, requests: run.requests, events };
+    const output = prepareEvalOutput(result, details, {
+      proxyToken: proxy.token,
+      apiKey: anthropicApiKey,
     });
-    console.log(`  infra  ${name}  ${message.slice(0, 200)}`);
+    const safe = output.record;
+
+    record(safe);
+
+    if (details !== undefined) {
+      if (output.log === null) {
+        console.warn(`  withheld the full log for ${name}`);
+      } else {
+        try {
+          writeFileSync(join(directory, 'logs', `${name}.json`), output.log);
+        } catch {
+          console.warn(`  could not write the full log for ${name}`);
+        }
+      }
+    }
+
+    console.log(
+      `  ${safe.outcome.padEnd(6)} ${name}  $${safe.costUsd.toFixed(3)}  ${safe.commands.length} cmd  ${safe.detours.length} detour(s)${safe.error === undefined ? '' : `  ${safe.error.slice(0, 200)}`}`
+    );
   } finally {
     await run?.rig.stop();
   }

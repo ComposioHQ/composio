@@ -10,19 +10,15 @@ import type { AdapterInputs } from './run-journey';
  */
 export const MAX_OUTPUT_TOKENS = 2048;
 
-/**
- * The key the adapters send. It only ever reaches the local aimock: in replay
- * nothing is forwarded, and in record mode aimock swaps a key with this prefix
- * for the real one on the way out.
- */
+/** The default key for replay, which never forwards a request upstream. */
 export const PLACEHOLDER_API_KEY = 'sk-aimock-composio-e2e';
 
 export const adapterFor =
-  (provider: Provider, model: string, baseURL: string) =>
+  (provider: Provider, model: string, baseURL: string, apiKey = PLACEHOLDER_API_KEY) =>
   (inputs: AdapterInputs): ModelAdapter => {
     const options = {
       baseURL,
-      apiKey: PLACEHOLDER_API_KEY,
+      apiKey,
       model,
       maxTokens: MAX_OUTPUT_TOKENS,
       ...inputs,

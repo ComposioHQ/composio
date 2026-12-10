@@ -1,0 +1,156 @@
+{
+  "exchanges": [
+    {
+      "method": "POST",
+      "path": "/api/v3.1/tool_router/session",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "toolkits": {
+            "enable": ["hackernews"]
+          },
+          "user_id": "first-task-hand-written"
+        }
+      },
+      "responseBody": {
+        "json": {
+          "session_id": "trs_handwritten"
+        }
+      },
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "status": 201
+    },
+    {
+      "method": "POST",
+      "path": "/api/v3.1/tool_router/session/trs_handwritten/execute",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "arguments": {
+            "id": 8863
+          },
+          "tool_slug": "HACKERNEWS_GET_ITEM"
+        }
+      },
+      "responseBody": {
+        "json": {
+          "data": {
+            "attempt": 1,
+            "id": 8863
+          },
+          "error": null,
+          "result_type": "completed"
+        }
+      },
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/v3.1/tool_router/session/trs_handwritten/execute",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "arguments": {
+            "id": 8863
+          },
+          "tool_slug": "HACKERNEWS_GET_ITEM"
+        }
+      },
+      "responseBody": {
+        "json": {
+          "data": {
+            "attempt": 2,
+            "id": 8863
+          },
+          "error": null,
+          "result_type": "completed"
+        }
+      },
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/v3.1/tool_router/session/trs_handwritten/tools",
+      "query": "cursor=abc&limit=500",
+      "requestBody": null,
+      "responseBody": {
+        "json": {
+          "items": [],
+          "next_cursor": null
+        }
+      },
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/v3.1/tools/execute/ECHO",
+      "query": "",
+      "requestBody": {
+        "json": {
+          "arguments": {
+            "note": "token [REDACTED]"
+          },
+          "user_id": "first-task-hand-written"
+        }
+      },
+      "responseBody": {
+        "json": {
+          "data": {
+            "echoed": true
+          },
+          "successful": true
+        }
+      },
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/health",
+      "query": "",
+      "requestBody": null,
+      "responseBody": {
+        "text": "ok"
+      },
+      "responseHeaders": {
+        "content-type": "text/plain"
+      },
+      "status": 200
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v3.1/tool_router/session/trs_handwritten",
+      "query": "",
+      "requestBody": null,
+      "responseBody": {
+        "json": {
+          "deleted": true,
+          "session_id": "trs_handwritten"
+        }
+      },
+      "responseHeaders": {
+        "content-type": "application/json"
+      },
+      "status": 200
+    }
+  ],
+  "format": 1,
+  "meta": {
+    "purpose": "hand-written cassette for test/backend-recorder.test.ts"
+  },
+  "origin": "https://staging-backend.composio.dev",
+  "recordedAt": "2026-12-03T00:00:00.000Z"
+}

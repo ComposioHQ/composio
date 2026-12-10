@@ -1,11 +1,10 @@
 name: Examples Nightly (staging)
 
-# Executes the provider examples against the STAGING backend with real
-# credentials. Non-blocking by design: it runs on a schedule (and on demand),
-# never as a required PR check, so staging/LLM flakiness cannot gate merges.
+# Legacy, manual-only provider examples against the STAGING backend with real
+# credentials. The openai/mastra LLM-free smoke now runs on same-repo pull
+# requests and pushes in ts.examples.yml; consolidated live source coverage is
+# in e2e.first-task.live.yml. Dispatch remains available for the full LLM runs.
 on:
-  schedule:
-    - cron: '0 6 * * *' # 06:00 UTC nightly
   workflow_dispatch:
 
 concurrency:

@@ -1,0 +1,1342 @@
+name: First Task E2E (live, staging)
+
+# The paid counterpart of e2e.first-task.replay.yml: the first-task matrix against the
+# STAGING backend with real models, real CLI hosts and a real judge. Weekly and on demand,
+# never a required pull-request check. See ts/e2e-tests/first-task/README.md.
+#
+# What is real per job:
+#   preflight   backend real (read-only); each configured model gets one small tool-call probe.
+#   plan        nothing. It is keyless and prints the cost estimate before anything is spent.
+#   sdk-matrix  model real, backend real, judge real. In record mode a graded variant, passed
+#               or failed, also leaves a replay bundle, promoted only after it replays to
+#               the same verdict without keys.
+#   hosts       host CLI real (claude, codex, agy, pi at the versions the config pins),
+#               model real, backend real through the Composio CLI, judge real. Host variants
+#               are opt-in: see the security note on the job. The cli-direct control rows
+#               run here whether or not they are enabled: the Composio CLI with no model.
+#   examples    source and published examples run as written: backend real, model real for
+#               the examples that call one. It runs from ts/e2e-tests/examples.
+#   report      nothing: it merges the batches the other jobs wrote into one matrix, with
+#               the findings and the defect list.
+#
+# Models, hosts, SDK versions, budgets and the backend URL come from
+# ts/e2e-tests/first-task/first-task.config.ts. This file names secrets and nothing else.
+#
+# Every pnpm and bun install passes --ignore-scripts: the suite needs no dependency's install
+# script, and the paid jobs hold their keys while they install.
+#
+# Consolidated example coverage:
+#   manifest-sweep  provisions the selected staging resources, then sweeps the manifest.
+#                   The weekly run is always the baseline with aimock and googledrive excluded.
+#                   Dispatches can narrow the selection, use live models, or fetch a candidate
+#                   client tarball/wheel. Missing human OAuth grants fail provisioning with URLs.
+#   examples        builds the workspace SDKs before running source and published examples.
+# Provider smoke for unreleased @composio/openai and @composio/mastra source runs on
+# same-repo pull requests and pushes in ts.examples.yml. ts.examples-nightly.yml stays
+# manual-only for full LLM provider runs until its scheduled replacement is proven green.
+# See ts/e2e-tests/first-task/docs/RUNBOOK.md.
+
+on:
+  schedule:
+    # Wednesday 08:40 UTC. The other weekly jobs run Monday 06:00 and Friday 06:30, the
+    # staging nightlies between 05:00 and 07:00, and the hourly ones at :00 and :23.
+    - cron: '40 8 * * 3'
+  workflow_dispatch:
+    inputs:
+      case:
+        description: 'Case IDs, comma-separated (empty = all)'
+        type: string
+        default: ''
+      model:
+        description: 'Model labels, comma-separated (empty = all)'
+        type: string
+        default: ''
+      surface:
+        description: 'Surfaces: sdk, host, cli-direct, or keys such as sdk-typescript,host-claude-plugin (empty = all)'
+        type: string
+        default: ''
+      entry_point:
+        description: 'SDK entry points, comma-separated (alone, it drops host variants)'
+        type: string
+        default: ''
+      host:
+        description: 'Hosts, comma-separated (alone, it drops SDK variants)'
+        type: string
+        default: ''
+      condition:
+        description: 'Host conditions, comma-separated (alone, it drops SDK variants)'
+        type: string
+        default: ''
+      mode:
+        description: 'live: run and grade. record: the same, and keep replay bundles of graded SDK variants'
+        type: choice
+        options: [live, record]
+        default: live
+      trials:
+        description: 'Trials per variant (empty = budget.trials from the config)'
+        type: string
+        default: ''
+      max_cost:
+        description: 'USD limit: refuse to start when the estimate exceeds it, and cap what the batches may spend (empty = no extra limit)'
+        type: string
+        default: ''
+      examples:
+        description: 'Also run the source and published examples'
+        type: boolean
+        default: true
+      manifest_sweep:
+        description: 'Provision staging resources and run the selected examples manifest sweep'
+        type: boolean
+        default: true
+      manifest_lang:
+        description: 'Manifest language to sweep'
+        type: choice
+        options: [all, ts, py]
+        default: all
+      manifest_client:
+        description: 'Manifest client under test'
+        type: choice
+        options: [baseline, candidate]
+        default: baseline
+      manifest_ids:
+        description: 'Comma-separated manifest entry ids (empty = full manifest)'
+        type: string
+        default: ''
+      manifest_exclude_toolkits:
+        description: 'Comma-separated toolkits to exclude, including dependent entries'
+        type: string
+        default: googledrive
+      manifest_llm:
+        description: 'Manifest LLM traffic: mock (aimock, zero model spend) or live'
+        type: choice
+        options: [mock, live]
+        default: mock
+      manifest_client_tarball_url:
+        description: 'Candidate TypeScript client tarball URL (required for TS candidate entries)'
+        type: string
+        default: ''
+      manifest_client_wheel_url:
+        description: 'Candidate Python client wheel URL (required for Python candidate entries)'
+        type: string
+        default: ''
+      host_variants:
+        description: 'Also run the host variants: coding agents with a shell, an open network and live keys. Read "Security of host variants" in ts/e2e-tests/first-task/docs/RUNBOOK.md first'
+        type: boolean
+        default: false
+      publish_fixtures:
+        description: 'Open a pull request with the recorded bundles (record mode, next only)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  # The scheduled run records, so the weekly batch is also what keeps replay bundles fresh.
+  MODE: ${{ github.event_name == 'schedule' && 'record' || inputs.mode }}
+  RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+  # The recording jobs produce disjoint rows from the same checkout. Transfer complete
+  # copies of recorded bundles only, after scanning them with the live credentials.
+  STAGE_RECORDINGS: |
+    destination="$RUNNER_TEMP/recorded-fixtures/$GITHUB_JOB"
+    mkdir -p "$destination"
+    shopt -s nullglob
+    for manifest in fixtures/*/manifest.json; do
+      bundle="${manifest%/manifest.json}"
+      bun src/scan/workflow.ts "$bundle"
+      cp -R "$bundle" "$destination/"
+    done
+
+  # The upper bound of what a batch spent, from the rows it wrote. A jq filter, run as:
+  # jq -rn --argjson ceiling <budget.maxVariantCost> --slurpfile rows <rows.jsonl> "$COST_BOUND"
+  # The total a run reports is a floor: a variant that ran out of time can drop its spend, an
+  # unmetered host row has no cost to report, and a model with no price counts as zero. The
+  # examples job settles a dispatch limit against this bound instead of that total, so it can
+  # never be granted budget a batch may already have spent. A row with a model and no cost is
+  # charged the per-variant ceiling, and `unknown` counts those rows so a job can say so.
+  # Include judge spend in either case, as the batch does.
+  COST_BOUND: |
+    ($rows | map(select(.cost.amount == null and .model != null)) | length) as $unknown
+    | (($rows
+        | map((if .cost.amount != null then .cost.amount
+                elif .model != null then $ceiling
+                else 0 end)
+              + (.artifacts.judgeCostUsd | tonumber? // 0))
+        | add) // 0) as $upper
+    | {upper: ($upper * 10000 | round / 10000), unknown: $unknown}
+
+  # Why a finished batch cannot be trusted, one line per reason, and nothing for a sound one.
+  # A jq filter, run as: jq -rn --arg batch <id> --argjson code <exit status of run>
+  #   --slurpfile summary <run --summary-out file> --slurpfile plan <stdout of plan --json>
+  #   --slurpfile rows <rows.jsonl> "$BATCH_FAULTS"
+  # `run` exits 1 for two different things. One is a result: a row failed, went stale or was
+  # not started, and the summary it writes says so in `problems`. The other is a run that did
+  # not finish: it writes no summary and leaves rows.jsonl short. Only the first may pass. A
+  # batch in which no row ran to a verdict proves nothing and does not pass either.
+  # The summary comes from `--summary-out`, not from stdout, so a stray line printed by a
+  # library cannot be mistaken for "the runner printed no final summary".
+  BATCH_FAULTS: |
+    ($summary | if length == 1 and (.[0] | type) == "object" then .[0] else null end) as $final
+    | ($plan[0].variants | map(.rowId) | unique) as $planned
+    | ($rows | map(.rowId) | unique) as $written
+    | ($planned - $written) as $missing
+    | ($written - $planned) as $unplanned
+    | (
+        if $code != 0 and $code != 1 then "the runner exited \($code)" else empty end,
+        if $final == null or $final.batchId != $batch or ($final.problems | type) != "array" then
+          "the runner printed no final summary for \($batch)"
+        elif $final.report == null then
+          "the runner could not write matrix.md"
+        elif $code == 1 and ($final.problems | length) == 0 then
+          "the runner exited 1 and its summary lists no problem"
+        else empty end,
+        if ($missing | length) > 0 then
+          "\($missing | length) planned variant(s) have no row, the first being \($missing[0])"
+        else empty end,
+        if ($unplanned | length) > 0 then
+          "\($unplanned | length) row(s) are not in the plan, the first being \($unplanned[0])"
+        else empty end,
+        if any($rows[]; .status == "passed" or .status == "failed") then empty
+        elif $ARGS.named.allow_missing_user_key == true and ($rows | length) > 0
+          and all($rows[]; .status == "blocked" and .blocked.reason == "missing-credential"
+            and ((.blocked.detail // "") | startswith("COMPOSIO_USER_API_KEY is not set."))) then empty
+        else
+          "no row ran to a verdict: every variant is blocked, excluded or not run"
+        end
+      )
+
+defaults:
+  run:
+    working-directory: ts/e2e-tests/first-task
+
+jobs:
+  plan:
+    name: Plan and cost estimate
+    if: ${{ github.repository == 'ComposioHQ/composio' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      sdk-args: ${{ steps.flags.outputs.sdk-args }}
+      sdk-variants: ${{ steps.flags.outputs.sdk-variants }}
+      host-args: ${{ steps.flags.outputs.host-args }}
+      host-variants: ${{ steps.flags.outputs.host-variants }}
+      sdk-max-cost: ${{ steps.flags.outputs.sdk-max-cost }}
+      host-max-cost: ${{ steps.flags.outputs.host-max-cost }}
+      host-agents: ${{ steps.flags.outputs.host-agents }}
+      host-variants-not-enabled: ${{ steps.flags.outputs.host-variants-not-enabled }}
+      host-runner: ${{ steps.flags.outputs.host-runner }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The secrets of this workflow belong to the staging project. The suite takes its
+      # backend from the config, so a config that points anywhere else stops the run here,
+      # in a job that holds no key. Every job that holds a key names this job's success in
+      # its `if`, so none of them starts after this check, or any other plan step, fails.
+      - name: Check the config targets the staging backend
+        env:
+          # Staging is not a secret; the API keys are.
+          COMPOSIO_BASE_URL: https://staging-backend.composio.dev
+        run: |
+          set -euo pipefail
+          configured="$(bun -e "import config from './first-task.config.ts'; console.log(config.environment.composioBaseUrl)")"
+          if [ "$configured" != "$COMPOSIO_BASE_URL" ]; then
+            echo "::error::first-task.config.ts targets $configured; this workflow's keys are for $COMPOSIO_BASE_URL."
+            exit 1
+          fi
+
+      # The one place the dispatch inputs become suite flags. Values are checked against a
+      # fixed alphabet first, so the flag strings handed to the other jobs split on spaces
+      # safely. Which variants each paid job runs is decided by the suite's own planner.
+      - name: Turn the inputs into planner flags and estimate the cost
+        id: flags
+        env:
+          INPUT_CASE: ${{ inputs.case }}
+          INPUT_MODEL: ${{ inputs.model }}
+          INPUT_SURFACE: ${{ inputs.surface }}
+          INPUT_ENTRY_POINT: ${{ inputs.entry_point }}
+          INPUT_HOST: ${{ inputs.host }}
+          INPUT_CONDITION: ${{ inputs.condition }}
+          INPUT_TRIALS: ${{ inputs.trials }}
+          INPUT_MAX_COST: ${{ inputs.max_cost }}
+          INPUT_MANIFEST_SWEEP: ${{ inputs.manifest_sweep }}
+          INPUT_MANIFEST_LLM: ${{ inputs.manifest_llm }}
+          INPUT_MANIFEST_CLIENT: ${{ inputs.manifest_client }}
+          INPUT_HOST_VARIANTS: ${{ inputs.host_variants }}
+          # Set to 'enabled' by a repository owner who has read "Security of host variants" in
+          # ts/e2e-tests/first-task/docs/RUNBOOK.md. Unset, a scheduled run starts no host.
+          HOST_VARIANTS_VAR: ${{ vars.FIRST_TASK_HOST_VARIANTS }}
+        run: |
+          set -euo pipefail
+          for name in INPUT_CASE INPUT_MODEL INPUT_SURFACE INPUT_ENTRY_POINT INPUT_HOST INPUT_CONDITION; do
+            if [[ ! "${!name}" =~ ^[A-Za-z0-9_.,-]*$ ]]; then
+              echo "::error::${name#INPUT_} may hold only letters, digits, '.', '_', '-' and ','."
+              exit 1
+            fi
+          done
+          if [[ ! "$INPUT_TRIALS" =~ ^([1-9][0-9]*)?$ ]]; then
+            echo "::error::trials must be a positive integer."
+            exit 1
+          fi
+          if [[ ! "$INPUT_MAX_COST" =~ ^([0-9]+(\.[0-9]+)?)?$ ]]; then
+            echo "::error::max_cost must be a number of USD."
+            exit 1
+          fi
+          if [ -n "$INPUT_MAX_COST" ] && [ "$INPUT_MANIFEST_SWEEP" = "true" ] && [ "$INPUT_MANIFEST_LLM" = "live" ]; then
+            echo "::error::A live manifest sweep cannot be included in max_cost. Select mock traffic or disable the sweep."
+            exit 1
+          fi
+          if [ "$INPUT_MANIFEST_SWEEP" = "true" ] && [ "$INPUT_MANIFEST_CLIENT" = "candidate" ] && [ "$INPUT_MANIFEST_LLM" = "live" ]; then
+            echo "::error::Candidate clients require mock model traffic in this workflow."
+            exit 1
+          fi
+
+          common=()
+          if [ -n "$INPUT_CASE" ]; then common+=(--case "$INPUT_CASE"); fi
+          if [ -n "$INPUT_MODEL" ]; then common+=(--model "$INPUT_MODEL"); fi
+          if [ -n "$INPUT_TRIALS" ]; then common+=(--trials "$INPUT_TRIALS"); fi
+
+          # With every filter as given, the planner says how many SDK and host variants there
+          # are. It exits 1 when the filters match nothing, which stops the run. The
+          # model-less cli-direct control rows ("other") run in the host job.
+          all=("${common[@]}")
+          if [ -n "$INPUT_SURFACE" ]; then all+=(--surface "$INPUT_SURFACE"); fi
+          if [ -n "$INPUT_ENTRY_POINT" ]; then all+=(--entry-point "$INPUT_ENTRY_POINT"); fi
+          if [ -n "$INPUT_HOST" ]; then all+=(--host "$INPUT_HOST"); fi
+          if [ -n "$INPUT_CONDITION" ]; then all+=(--condition "$INPUT_CONDITION"); fi
+          bun run src/bin.ts plan "${all[@]}" --json > "$RUNNER_TEMP/plan.json"
+          sdk_variants="$(jq '.totals.sdk' "$RUNNER_TEMP/plan.json")"
+          planned_hosts="$(jq '.totals.host' "$RUNNER_TEMP/plan.json")"
+          host_variants="$(jq '.totals.other' "$RUNNER_TEMP/plan.json")"
+
+          # Host variants are opt-in, because a host variant hands live keys to a coding agent that
+          # reads public web pages (see the hosts job). They run when the repository variable
+          # FIRST_TASK_HOST_VARIANTS is 'enabled' or the dispatch asks for them. Otherwise the
+          # host job gets only the cli-direct control rows, which start no agent and call no
+          # model, and the host variants left out are counted for the summaries.
+          host_agents=false
+          host_runner=ubuntu-latest
+          host_variants_not_enabled="$planned_hosts"
+          if [ "$planned_hosts" != "0" ] && { [ "$HOST_VARIANTS_VAR" = "enabled" ] || [ "$INPUT_HOST_VARIANTS" = "true" ]; }; then
+            host_agents=true
+            # Host replay requires the recording OS. CLI controls also run on Linux.
+            host_runner=macos-latest
+            host_variants=$((host_variants + planned_hosts))
+            host_variants_not_enabled=0
+          fi
+          if [ "$sdk_variants" = "0" ] && [ "$host_variants" = "0" ] && [ "$host_variants_not_enabled" != "0" ]; then
+            echo "::error::Every selected variant is a host variant, and host variants are not enabled. Dispatch with host_variants, or set the repository variable FIRST_TASK_HOST_VARIANTS to 'enabled'."
+            exit 1
+          fi
+
+          # Each paid job gets the filters of its own surface kind. A job whose kind has no
+          # variant under the full filter set is skipped, so these never widen the selection.
+          sdk_surface=sdk
+          host_surface=host,cli-direct
+          if [ -n "$INPUT_SURFACE" ]; then
+            sdk_surface="$(tr ',' '\n' <<< "$INPUT_SURFACE" | grep -E '^sdk(-|$)' | paste -sd, - || true)"
+            host_surface="$(tr ',' '\n' <<< "$INPUT_SURFACE" | grep -E '^(host(-|$)|cli-direct$)' | paste -sd, - || true)"
+          fi
+          if [ "$host_agents" != "true" ]; then
+            host_surface="$(tr ',' '\n' <<< "$host_surface" | grep -E '^cli-direct$' | paste -sd, - || true)"
+          fi
+
+          sdk=(--surface "$sdk_surface" "${common[@]}")
+          if [ -n "$INPUT_ENTRY_POINT" ]; then sdk+=(--entry-point "$INPUT_ENTRY_POINT"); fi
+          host=(--surface "$host_surface" "${common[@]}")
+          if [ -n "$INPUT_HOST" ]; then host+=(--host "$INPUT_HOST"); fi
+          if [ -n "$INPUT_CONDITION" ]; then host+=(--condition "$INPUT_CONDITION"); fi
+          {
+            echo "sdk-args=${sdk[*]}"
+            echo "sdk-variants=$sdk_variants"
+            echo "host-args=${host[*]}"
+            echo "host-variants=$host_variants"
+            echo "host-agents=$host_agents"
+            echo "host-variants-not-enabled=$host_variants_not_enabled"
+            echo "host-runner=$host_runner"
+          } >> "$GITHUB_OUTPUT"
+
+          total=0
+          sdk_total=0
+          host_total=0
+          cap=0
+          {
+            echo "## Cost estimate"
+            echo
+            echo "Mode \`$MODE\`. Nothing has been spent yet. The figures are the planner's assumptions, not measurements."
+            if [ "$sdk_variants" != "0" ]; then
+              bun run src/bin.ts plan "${sdk[@]}" --json > "$RUNNER_TEMP/plan-sdk.json"
+              sdk_total="$(jq '.estimate.total' "$RUNNER_TEMP/plan-sdk.json")"
+              total="$(jq --argjson total "$total" '($total + .estimate.total) * 10000 | round / 10000' "$RUNNER_TEMP/plan-sdk.json")"
+              cap="$(jq '.estimate.budget.maxBatchCost' "$RUNNER_TEMP/plan-sdk.json")"
+              printf '\n### SDK variants\n\n```text\n'
+              bun run src/bin.ts plan "${sdk[@]}" 2> /dev/null
+              printf '```\n'
+            fi
+            if [ "$host_variants" != "0" ]; then
+              bun run src/bin.ts plan "${host[@]}" --json > "$RUNNER_TEMP/plan-host.json"
+              host_total="$(jq '.estimate.total' "$RUNNER_TEMP/plan-host.json")"
+              total="$(jq --argjson total "$total" '($total + .estimate.total) * 10000 | round / 10000' "$RUNNER_TEMP/plan-host.json")"
+              cap="$(jq '.estimate.budget.maxBatchCost' "$RUNNER_TEMP/plan-host.json")"
+              printf '\n### Host variants\n\n```text\n'
+              bun run src/bin.ts plan "${host[@]}" 2> /dev/null
+              printf '```\n'
+            fi
+            if [ "$host_variants_not_enabled" != "0" ]; then
+              echo
+              echo "**$host_variants_not_enabled planned host variant(s) will not run.** Host variants are opt-in: they run when the repository variable \`FIRST_TASK_HOST_VARIANTS\` is \`enabled\` or a dispatch sets \`host_variants\`. Neither is the case, so the host job runs at most the \`cli-direct\` control rows. See \"Security of host variants\" in \`ts/e2e-tests/first-task/docs/RUNBOOK.md\`."
+            fi
+            echo
+            echo "Estimated total: USD $total, before the published examples (single-tool-call model runs). Host variants are a lower bound."
+            echo "The SDK variants and the host variants are one batch each, and the suite stops starting variants in a batch that has spent USD $cap (\`budget.maxBatchCost\`). Variants that use no model run first and are never held back."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # max_cost does two things. It refuses the run here, before any paid job starts,
+          # when the estimate exceeds it. Otherwise it is divided between the two batches in
+          # proportion to their estimates and handed to each as `run --max-cost`, which
+          # lowers budget.maxBatchCost for that batch and can never raise it. The examples
+          # job runs after both and may spend what they left of it.
+          sdk_max=''
+          host_max=''
+          if [ -n "$INPUT_MAX_COST" ]; then
+            if jq -en --argjson total "$total" --argjson limit "$INPUT_MAX_COST" '$total > $limit' > /dev/null; then
+              echo "::error::The estimate (USD $total) exceeds max_cost (USD $INPUT_MAX_COST). Nothing was started."
+              exit 1
+            fi
+            if jq -en --argjson total "$total" '$total > 0' > /dev/null; then
+              sdk_max="$(jq -n --argjson limit "$INPUT_MAX_COST" --argjson part "$sdk_total" --argjson total "$total" '$limit * $part / $total * 10000 | floor / 10000')"
+              host_max="$(jq -n --argjson limit "$INPUT_MAX_COST" --argjson part "$host_total" --argjson total "$total" '$limit * $part / $total * 10000 | floor / 10000')"
+              echo "With max_cost USD $INPUT_MAX_COST, the SDK batch may spend USD $sdk_max and the host batch USD $host_max. The published examples may spend what the two batches leave of it." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          {
+            echo "sdk-max-cost=$sdk_max"
+            echo "host-max-cost=$host_max"
+          } >> "$GITHUB_OUTPUT"
+
+  preflight:
+    name: Preflight
+    needs: plan
+    # Only after the plan passed. This job holds keys and probes the backend the config
+    # names, so it does not start when the plan's staging check has not passed.
+    if: ${{ needs.plan.result == 'success' }}
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+      COMPOSIO_USER_API_KEY: ${{ secrets.COMPOSIO_USER_API_KEY }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # Preflight exits 1 when any check failed, and a missing key is a failed check. That
+      # is information for the summary, not a reason to stop: every other job blocks only
+      # the variants a missing key or a dead model actually affects. The step fails only
+      # when no report was written.
+      - name: Run preflight
+        run: |
+          set -uo pipefail
+          # Paid batches probe their own models and the host batch checks its own binaries.
+          code=0
+          bun run src/bin.ts preflight --batch "preflight-$RUN" --skip-models > /dev/null 2> "$RUNNER_TEMP/preflight.log" || code=$?
+          cat "$RUNNER_TEMP/preflight.log"
+          if [ ! -s "results/preflight-$RUN/preflight.json" ]; then
+            echo "::error::preflight wrote no report (exit $code)."
+            exit 1
+          fi
+          {
+            echo "## Preflight"
+            echo
+            echo '```text'
+            grep -E '^(ok|failed|skipped) ' "$RUNNER_TEMP/preflight.log" || true
+            echo '```'
+            echo
+            echo "Models and host binaries are checked in their own batches."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Scan the report before it is uploaded
+        run: bun src/scan/workflow.ts "results/preflight-$RUN"
+
+      - name: Upload preflight.json
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-preflight
+          path: ts/e2e-tests/first-task/results/preflight-${{ env.RUN }}/preflight.json
+          retention-days: 30
+          if-no-files-found: error
+
+  sdk-matrix:
+    name: SDK variants
+    needs: plan
+    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.sdk-variants != '0' }}
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    outputs:
+      spent: ${{ steps.run.outputs.spent }}
+      # What the examples job settles a dispatch limit against: the sum of the rows, not the
+      # floor the run reports. See COST_BOUND at the top of this file.
+      spent-upper: ${{ steps.run.outputs.spent-upper }}
+    env:
+      COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      # Not configured in this repository yet; see the preflight job.
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      SDK_ARGS: ${{ needs.plan.outputs.sdk-args }}
+      SDK_MAX_COST: ${{ needs.plan.outputs.sdk-max-cost }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Setup Python and uv
+        uses: ./.github/actions/setup-python-uv
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # Exit 1 with a final summary means some row failed, went stale or was not started,
+      # which is what the batch exists to measure, and the step passes. It fails when the
+      # runner did not finish (no summary, or a planned variant without a row) and when no row
+      # ran to a verdict: see BATCH_FAULTS at the top of this file. A variant whose provider
+      # key is missing or whose model is gone is a blocked row. In record mode a row that
+      # failed live is promoted too, with its failed verdict, when its recording replays to
+      # the same failure.
+      - name: Run the SDK variants
+        id: run
+        # Shorter than the job, so a batch that runs out of time still uploads its rows.
+        timeout-minutes: 210
+        run: |
+          bash scripts/run-workflow-batch.sh "sdk-$RUN" "SDK variants" "$SDK_ARGS" "$SDK_MAX_COST" false
+
+      # The provider and Composio keys are in this job's environment, so the scan also
+      # compares every file with their values. The bundles under fixtures/ are scanned one by
+      # one where this job changed them. The publish job rebuilds the index after merging,
+      # then scans the complete committed corpus through test/scan-committed.test.ts.
+      - name: Scan rows, traces and bundles before they are uploaded
+        id: scan
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          bun src/scan/workflow.ts "results/sdk-$RUN"
+          if [ "$MODE" = "record" ]; then bash -euo pipefail -c "$STAGE_RECORDINGS"; fi
+
+      - name: Upload rows, matrix and sanitized traces
+        if: ${{ always() && steps.scan.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-rows-sdk
+          path: ts/e2e-tests/first-task/results/sdk-${{ env.RUN }}/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload changed SDK bundles
+        if: ${{ always() && env.MODE == 'record' && steps.scan.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-fixtures-${{ env.RUN }}-sdk
+          path: ${{ runner.temp }}/recorded-fixtures/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  hosts:
+    # Security. A host variant runs a real coding agent with a shell and an open network, and
+    # the tasks have it read public web pages. A page can carry instructions written for the
+    # model, and a host that follows them can send out any secret this job holds: each host
+    # is handed its provider key and COMPOSIO_USER_API_KEY, and as the same user it can read
+    # the rest of `env` below from the process that started it. Nothing here restricts
+    # egress.
+    #
+    # Host variants are therefore opt-in. The plan job leaves them out unless the repository
+    # variable FIRST_TASK_HOST_VARIANTS is 'enabled' or a dispatch sets host_variants. Left out,
+    # this job runs only the cli-direct control rows: the Composio CLI driven by the suite,
+    # with no agent, no model and no provider key. Whoever enables host variants accepts that
+    # every secret of this job can leave it. Each must be dedicated to this suite and
+    # belong to staging only, and every provider key must carry a spend cap. Rotate them all
+    # after a run whose traces look suspicious. See "Security of host variants" in
+    # ts/e2e-tests/first-task/docs/RUNBOOK.md.
+    name: Host variants and CLI control rows
+    needs: plan
+    if: ${{ needs.plan.result == 'success' && needs.plan.outputs.host-variants != '0' }}
+    environment: staging
+    runs-on: ${{ needs.plan.outputs.host-runner }}
+    timeout-minutes: 180
+    outputs:
+      spent: ${{ steps.run.outputs.spent }}
+      # What the examples job settles a dispatch limit against: the sum of the rows, not the
+      # floor the run reports. See COST_BOUND at the top of this file.
+      spent-upper: ${{ steps.run.outputs.spent-upper }}
+    env:
+      COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+      COMPOSIO_USER_API_KEY: ${{ secrets.COMPOSIO_USER_API_KEY }}
+      # The provider keys are for the hosts and the judge of their variants. A run without host
+      # variants calls no model, so it holds none of them.
+      ANTHROPIC_API_KEY: ${{ needs.plan.outputs.host-agents == 'true' && secrets.ANTHROPIC_API_KEY || '' }}
+      OPENAI_API_KEY: ${{ needs.plan.outputs.host-agents == 'true' && secrets.OPENAI_API_KEY || '' }}
+      GEMINI_API_KEY: ${{ needs.plan.outputs.host-agents == 'true' && secrets.GEMINI_API_KEY || '' }}
+      # Not configured in this repository yet; see the preflight job. Pi is the host it blocks.
+      OPENROUTER_API_KEY: ${{ needs.plan.outputs.host-agents == 'true' && secrets.OPENROUTER_API_KEY || '' }}
+      HOST_ARGS: ${{ needs.plan.outputs.host-args }}
+      HOST_MAX_COST: ${{ needs.plan.outputs.host-max-cost }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The Composio CLI logs in with a user key only. Without one the suite writes a
+      # blocked row (missing-credential, naming the key) for every variant that needs the
+      # login, before it installs or calls anything for that variant. The first-run variants run
+      # logged out on purpose and need only their provider key.
+      - name: Note a missing Composio user key
+        if: ${{ env.COMPOSIO_USER_API_KEY == '' }}
+        run: |
+          echo "::warning::COMPOSIO_USER_API_KEY is not set: host variants that need a Composio login are written as blocked rows."
+          echo "COMPOSIO_USER_API_KEY is not set. Host variants that need a Composio login are blocked rows (\`missing-credential\`); the logged-out first-run variants still run." >> "$GITHUB_STEP_SUMMARY"
+
+      # Each host comes from mise at the version the config pins and joins PATH only when
+      # the executable reports that version. A host that cannot be installed or reports
+      # another version is left out; the suite then tries its own install and, failing
+      # that, blocks the host's rows (host-not-installed, or host-version-mismatch for a
+      # host that reports another version). It checks the version again before every variant.
+      # A failure of Composio's own installer, CLI or plugin setup inside a variant is a failed
+      # row at the setup step, not a blocked one.
+      - name: Install the pinned host CLIs
+        if: ${{ needs.plan.outputs.host-agents == 'true' }}
+        env:
+          MISE_GITHUB_TOKEN: ${{ github.token }}
+          # The repository's mise.lock does not list the hosts.
+          MISE_LOCKED: '0'
+          MISE_YES: '1'
+        run: |
+          set -uo pipefail
+          bun -e "import config from './first-task.config.ts'; for (const host of config.hosts) console.log(host.binary, host.version)" > "$RUNNER_TEMP/hosts.txt"
+          {
+            echo "## Host CLIs"
+            echo
+            echo "| Host | Pinned | Reported |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cd "$RUNNER_TEMP"
+          while read -r binary version; do
+            if ! path="$(mise x "${binary}@${version}" -- sh -c "command -v ${binary}" | tail -n 1)" || [ ! -x "$path" ]; then
+              echo "::warning::mise could not install ${binary}@${version}."
+              echo "| \`$binary\` | $version | not installed |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            reported="$("$path" --version 2>&1 < /dev/null | head -n 1)"
+            echo "| \`$binary\` | $version | $reported |" >> "$GITHUB_STEP_SUMMARY"
+            # The first x.y.z of the line is the version, the token versionIn reads in
+            # src/hosts/home.ts. It has to equal the pin: 1.6.10 is not 1.6.1.
+            found="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?' <<< "$reported" | head -n 1)"
+            if [ "$found" != "$version" ]; then
+              echo "::warning::${binary} reports '${reported}'; the config pins ${version}."
+              continue
+            fi
+            dirname "$path" >> "$GITHUB_PATH"
+          done < "$RUNNER_TEMP/hosts.txt"
+
+      # Record mode records host variants too: a host's model provider and the judge each write to
+      # a recorder, the Composio CLI in the variant goes through the backend and dashboard
+      # recorders, and a graded host row is promoted into `fixtures/` like an SDK row once its
+      # recording replays to the same verdict. So this job can add bundles to the checkout, and
+      # the scan below covers them as well as its rows. Live mode runs the same variants against
+      # the real dependencies. The batch also holds the cli-direct control rows, which run
+      # before the model variants, and holds nothing else when host variants are not enabled. The step
+      # passes and fails as the SDK step does: see BATCH_FAULTS at the top of this file.
+      - name: Run the host variants and the CLI control rows
+        id: run
+        # Shorter than the job, so a batch that runs out of time still uploads its rows.
+        timeout-minutes: 150
+        env:
+          HOST_AGENTS: ${{ needs.plan.outputs.host-agents }}
+        run: |
+          flags=()
+          if [ "$HOST_AGENTS" = "true" ]; then flags+=(--allow-host-variants); fi
+          allow_missing_user_key=false
+          if [ -z "${COMPOSIO_USER_API_KEY:-}" ]; then allow_missing_user_key=true; fi
+          bash scripts/run-workflow-batch.sh "hosts-$RUN" "Host variants and CLI control rows" \
+            "$HOST_ARGS" "$HOST_MAX_COST" "$allow_missing_user_key" "${flags[@]}"
+
+      # A record run promotes the host bundles it recorded into fixtures/, so the scan covers
+      # both the rows it wrote and the bundles it may have added to the checkout. It scans the
+      # bundles this run changed, not the whole tree: the committed corpus is scanned by
+      # test/scan-committed.test.ts with its list of stand-ins recorded before the scanner
+      # learned to replace them, and a raw scan of the tree fails on those by design.
+      - name: Scan rows, traces and bundles before they are uploaded
+        id: scan
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          bun src/scan/workflow.ts "results/hosts-$RUN"
+          if [ "$MODE" = "record" ]; then bash -euo pipefail -c "$STAGE_RECORDINGS"; fi
+
+      - name: Upload rows, matrix and sanitized traces
+        if: ${{ always() && steps.scan.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-rows-hosts
+          path: ts/e2e-tests/first-task/results/hosts-${{ env.RUN }}/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Upload changed host and CLI bundles
+        if: ${{ always() && env.MODE == 'record' && steps.scan.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-fixtures-${{ env.RUN }}-hosts
+          path: ${{ runner.temp }}/recorded-fixtures/
+          retention-days: 30
+          if-no-files-found: ignore
+
+  manifest-sweep:
+    name: ${{ github.event_name == 'schedule' && 'baseline' || inputs.manifest_client || 'baseline' }} manifest sweep
+    needs: plan
+    if: ${{ needs.plan.result == 'success' && (github.event_name == 'schedule' || inputs.manifest_sweep) }}
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ts/e2e-tests/examples
+    env:
+      COMPOSIO_BASE_URL: https://staging-backend.composio.dev
+      MANIFEST_LANG: ${{ inputs.manifest_lang || 'all' }}
+      MANIFEST_CLIENT: ${{ github.event_name == 'schedule' && 'baseline' || inputs.manifest_client || 'baseline' }}
+      MANIFEST_IDS: ${{ inputs.manifest_ids || '' }}
+      MANIFEST_EXCLUDE_TOOLKITS: ${{ github.event_name == 'schedule' && 'googledrive' || inputs.manifest_exclude_toolkits }}
+      MANIFEST_LLM: ${{ github.event_name == 'schedule' && 'mock' || inputs.manifest_llm || 'mock' }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Setup Python and uv
+        uses: ./.github/actions/setup-python-uv
+
+      - name: Require the staging project key
+        env:
+          COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${COMPOSIO_API_KEY:-}" ]; then
+            echo "::error::COMPOSIO_API_KEY is required for the manifest sweep."
+            exit 1
+          fi
+
+      - name: Require live model credentials
+        if: ${{ github.event_name != 'schedule' && inputs.manifest_llm == 'live' }}
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${OPENAI_API_KEY:-}" ] || [ -z "${ANTHROPIC_API_KEY:-}" ]; then
+            echo "::error::OPENAI_API_KEY and ANTHROPIC_API_KEY are required for live manifest sweeps."
+            exit 1
+          fi
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build SDK packages
+        working-directory: ${{ github.workspace }}
+        run: pnpm run build:packages
+
+      - name: Fetch candidate client artifacts
+        if: ${{ github.event_name != 'schedule' && inputs.manifest_client == 'candidate' }}
+        working-directory: ${{ github.workspace }}
+        env:
+          CLIENT_TARBALL_URL: ${{ inputs.manifest_client_tarball_url }}
+          CLIENT_WHEEL_URL: ${{ inputs.manifest_client_wheel_url }}
+          CLIENT_TARBALL_SHA256: ${{ vars.FIRST_TASK_APPROVED_CANDIDATE_TARBALL_SHA256 }}
+          CLIENT_WHEEL_SHA256: ${{ vars.FIRST_TASK_APPROVED_CANDIDATE_WHEEL_SHA256 }}
+          LANG_INPUT: ${{ inputs.manifest_lang || 'all' }}
+        run: |
+          set -euo pipefail
+          fetch_candidate() {
+            local url="$1" sha="$2" output="$3" actual
+            if [[ "$url" != https://* || ! "$sha" =~ ^[A-Fa-f0-9]{64}$ ]]; then
+              echo "::error::Candidate $output requires an HTTPS URL and a repository-approved SHA-256 digest."
+              exit 1
+            fi
+            curl -fsSL --proto '=https' --proto-redir '=https' -o "$output" -- "$url"
+            actual="$(sha256sum "$output")"
+            if [[ "${actual%% *}" != "$(printf '%s' "$sha" | tr 'A-F' 'a-f')" ]]; then
+              echo "::error::Candidate $output does not match its repository-approved SHA-256 digest."
+              exit 1
+            fi
+          }
+          mkdir -p .artifacts/candidate
+          if [ "$LANG_INPUT" = "all" ] || [ "$LANG_INPUT" = "ts" ]; then
+            fetch_candidate "$CLIENT_TARBALL_URL" "$CLIENT_TARBALL_SHA256" .artifacts/candidate/composio-client.tgz
+            echo "COMPOSIO_CLIENT_TARBALL=$PWD/.artifacts/candidate/composio-client.tgz" >> "$GITHUB_ENV"
+          fi
+          if [ "$LANG_INPUT" = "all" ] || [ "$LANG_INPUT" = "py" ]; then
+            wheel_path="${CLIENT_WHEEL_URL%%[?#]*}"
+            wheel_name="${wheel_path##*/}"
+            if [[ ! "$wheel_name" =~ ^composio_client-[A-Za-z0-9_.+-]+\.whl$ ]]; then
+              echo "::error::The Python candidate URL must preserve its composio_client wheel filename."
+              exit 1
+            fi
+            fetch_candidate "$CLIENT_WHEEL_URL" "$CLIENT_WHEEL_SHA256" ".artifacts/candidate/$wheel_name"
+            echo "COMPOSIO_CLIENT_WHEEL=$PWD/.artifacts/candidate/$wheel_name" >> "$GITHUB_ENV"
+          fi
+
+      - name: Harness selftest
+        env:
+          EXAMPLES_MANIFEST_ARGS: '["selftest"]'
+        run: bun test test/ci.workflow.test.ts
+
+      # stdout is only the COMPOSIO_EXAMPLES_* exports. Provisioning diagnostics,
+      # including one-time OAuth authorization URLs, stay visible on stderr. A
+      # failed provisioner fails this step and the job; the sweep never sources
+      # a partial or stale environment file.
+      - name: Provision selected example resources
+        id: provision
+        env:
+          COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+        run: |
+          set -euo pipefail
+          ARGS=(--gc --initiate-missing --exclude-toolkits "$MANIFEST_EXCLUDE_TOOLKITS")
+          if [ "$MANIFEST_LANG" != "all" ]; then
+            ARGS+=(--lang "$MANIFEST_LANG")
+          fi
+          if [ -n "$MANIFEST_IDS" ]; then
+            ARGS+=(--ids "$MANIFEST_IDS")
+          fi
+          node "$GITHUB_WORKSPACE/scripts/examples-provision.mjs" "${ARGS[@]}" > "$RUNNER_TEMP/examples-provision.env"
+
+      # Provider keys evaluate to empty strings for schedules and mocked dispatches.
+      # A scheduled run is always the baseline mock with googledrive excluded.
+      - name: Run the selected manifest
+        if: ${{ steps.provision.outcome == 'success' }}
+        env:
+          COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+          OPENAI_API_KEY: ${{ github.event_name != 'schedule' && inputs.manifest_llm == 'live' && secrets.OPENAI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ github.event_name != 'schedule' && inputs.manifest_llm == 'live' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/examples-provision.env"
+          ARGS=(--client "$MANIFEST_CLIENT" --llm "$MANIFEST_LLM")
+          if [ "$MANIFEST_LANG" != "all" ]; then
+            ARGS+=(--lang "$MANIFEST_LANG")
+          fi
+          if [ -n "$MANIFEST_IDS" ]; then
+            ARGS+=(--ids "$MANIFEST_IDS")
+          fi
+          ARGS+=(--exclude-toolkits "$MANIFEST_EXCLUDE_TOOLKITS")
+          EXAMPLES_MANIFEST_ARGS=$(jq -cn --args '$ARGS.positional' -- sweep "${ARGS[@]}")
+          EXAMPLES_MANIFEST_ARGS="$EXAMPLES_MANIFEST_ARGS" bun test test/ci.workflow.test.ts
+
+      - name: Scan manifest sweep artifacts before upload
+        id: scan
+        if: ${{ always() }}
+        working-directory: ts/e2e-tests/first-task
+        env:
+          COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+          OPENAI_API_KEY: ${{ github.event_name != 'schedule' && inputs.manifest_llm == 'live' && secrets.OPENAI_API_KEY || '' }}
+          ANTHROPIC_API_KEY: ${{ github.event_name != 'schedule' && inputs.manifest_llm == 'live' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: |
+          set -euo pipefail
+          if [ -d "$GITHUB_WORKSPACE/.artifacts/examples-parity" ]; then
+            bun src/scan/workflow.ts "$GITHUB_WORKSPACE/.artifacts/examples-parity"
+          fi
+
+      - name: Upload manifest sweep results and traces
+        if: ${{ always() && steps.scan.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-manifest-sweep
+          path: .artifacts/examples-parity/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  examples:
+    name: Published and source examples
+    # After the two batches, whatever became of them, so that a dispatch limit can be
+    # settled against what they spent.
+    needs: [plan, sdk-matrix, hosts]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (github.event_name == 'schedule' || inputs.examples) }}
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # The inventory, its committed files and its cache live in their own package, so every
+    # step of this job runs there unless it names another directory.
+    defaults:
+      run:
+        working-directory: ts/e2e-tests/examples
+    # No key is in the job's environment. The two steps that need the keys name them: the
+    # run, and the scan that compares the files with their values. The installs, the CLI
+    # installer among them, run without any.
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Setup Python and uv
+        uses: ./.github/actions/setup-python-uv
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # Source examples resolve the checkout's @composio/* packages.
+      - name: Build SDK packages
+        working-directory: ${{ github.workspace }}
+        run: pnpm run build:packages
+
+      # The inventory loads the docs' own code-example extractor from docs/node_modules.
+      - name: Install docs dependencies
+        working-directory: docs
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # The published CLI blocks run against an installed binary, found where the installer
+      # puts it. The installer is install.sh of this checkout, not a download: the bytes that
+      # run are the reviewed ones of this commit, not whatever a URL answers with today, and
+      # the step holds no key. Without a binary the suite runs the other examples and writes
+      # no row for a CLI block, so a failed install is a warning here, not a stop.
+      - name: Install the Composio CLI release the config pins
+        run: |
+          set -uo pipefail
+          read -r tag opt_out < <(bun -e "import config from '../first-task/first-task.config.ts'; console.log(config.cli.releaseTag, config.cli.pluginOptOutEnv)")
+          if env "$opt_out=0" sh "$GITHUB_WORKSPACE/install.sh" "$tag" \
+            && reported="$("$HOME/.composio/composio" --version)" \
+            && [[ "$tag" == *"@$reported" ]]; then
+            echo "Installed $tag."
+          else
+            echo "::warning::$tag could not be installed and verified; the published CLI blocks are not run."
+            rm -rf "$HOME/.composio"
+          fi
+
+      # A dispatch limit covers the examples too: they may spend what the two batches left of
+      # it. A batch that was skipped spent nothing. A batch that ran and did not report its
+      # spend is counted at its whole share of the limit.
+      - name: Work out what the dispatch limit leaves for the examples
+        env:
+          LIMIT: ${{ inputs.max_cost }}
+          SDK_RESULT: ${{ needs.sdk-matrix.result }}
+          SDK_UPPER: ${{ needs.sdk-matrix.outputs.spent-upper }}
+          SDK_SPENT: ${{ needs.sdk-matrix.outputs.spent }}
+          SDK_SHARE: ${{ needs.plan.outputs.sdk-max-cost }}
+          HOST_RESULT: ${{ needs.hosts.result }}
+          HOST_UPPER: ${{ needs.hosts.outputs.spent-upper }}
+          HOST_SPENT: ${{ needs.hosts.outputs.spent }}
+          HOST_SHARE: ${{ needs.plan.outputs.host-max-cost }}
+        run: |
+          set -euo pipefail
+          # Without a limit, budget.maxBatchCost of the config bounds the examples.
+          if [ -z "$LIMIT" ]; then exit 0; fi
+          # A batch counts at the upper bound its job summed from its own rows.jsonl (COST_BOUND
+          # at the top of this file). The total a run reports is a floor, not a bound: a variant
+          # that ran out of time can drop its spend, and an unpriced model or an unmetered host
+          # row counts as zero there. Without that bound the reported total, then the batch's
+          # share of the limit, then the whole limit counts, and each of those may leave the
+          # examples less than they were granted.
+          used() {
+            local result="$1" upper="$2" spent="$3" share="$4"
+            if [ "$result" = "skipped" ]; then
+              echo 0
+            elif [[ "$upper" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+              echo "$upper"
+            elif [[ "$spent" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+              echo "$spent"
+            elif [ -n "$share" ]; then
+              echo "$share"
+            else
+              echo "$LIMIT"
+            fi
+          }
+          sdk="$(used "$SDK_RESULT" "$SDK_UPPER" "$SDK_SPENT" "$SDK_SHARE")"
+          host="$(used "$HOST_RESULT" "$HOST_UPPER" "$HOST_SPENT" "$HOST_SHARE")"
+          left="$(jq -n --argjson limit "$LIMIT" --argjson sdk "$sdk" --argjson host "$host" '[$limit - $sdk - $host, 0] | max | . * 10000 | floor / 10000')"
+          # A batch that ran without a readable row-level bound is counted at a floor or at a
+          # share, so say which batch it was: the figure below is only as good as the bound.
+          warn() {
+            echo "::warning::the $1 batch wrote no readable upper bound of its spend, so it is counted at its reported total, its share, or the whole limit."
+            echo "The $1 batch wrote no readable bound; it counts at its reported total, its share, or the whole limit." >> "$GITHUB_STEP_SUMMARY"
+          }
+          if [ "$SDK_RESULT" != "skipped" ] && [[ ! "$SDK_UPPER" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then warn SDK; fi
+          if [ "$HOST_RESULT" != "skipped" ] && [[ ! "$HOST_UPPER" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then warn hosts; fi
+          echo "EXAMPLES_MAX_COST=$left" >> "$GITHUB_ENV"
+          {
+            echo "With max_cost USD $LIMIT, the SDK batch counted at USD $sdk and the host batch at USD $host, the published examples may spend USD $left on model calls."
+            echo "Each batch counts at the upper bound summed from its rows: a cost where the row has one, and the per-variant ceiling for a row with a model and no cost. A reported total is a floor and is not used while a bound exists."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # A failed example fails the job: published examples are contracts, unlike a model
+      # that gives a wrong answer in the matrix. A snippet that fails the published-dependency
+      # type-check is a result, not a failed run: --static-report-only keeps those failures
+      # in coverage.md and run-summary.json and out of the exit code.
+      - name: Run the published examples
+        env:
+          COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Not configured in this repository yet; see the preflight job. Until it is, the
+          # OpenRouter variants are blocked rows (missing-credential).
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          EXAMPLES_RUN_PUBLISHED: '1'
+        run: |
+          set -o pipefail
+          bun test test/ci.workflow.test.ts | tee "$RUNNER_TEMP/examples.log"
+
+      - name: Append the coverage counts to the job summary
+        if: ${{ always() }}
+        run: |
+          {
+            echo "## Published examples"
+            echo
+            echo '```text'
+            grep -vE '^(blocked|excluded) ' "$RUNNER_TEMP/examples.log" || true
+            echo '```'
+            echo
+            sed -n '/^## Counts$/,/^## Source groups$/p' examples/coverage.md | sed '$d'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Example rows, their artifacts, the coverage report and the run summary are written
+      # through the suite's scanner. The example processes only ever hold a placeholder key;
+      # the scan compares the files with the real values of this job all the same.
+      - name: Scan the files to upload
+        id: guard
+        if: ${{ always() }}
+        working-directory: ts/e2e-tests/first-task
+        env:
+          # The same keys as the run, so the scan knows every value the run held.
+          COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -d ../examples/results ]; then bun src/scan/workflow.ts ../examples/results; fi
+          bun src/scan/workflow.ts ../examples/examples
+
+      - name: Upload example rows and coverage
+        if: ${{ always() && steps.guard.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-examples
+          path: |
+            ts/e2e-tests/examples/results/examples-*/
+            ts/e2e-tests/examples/examples/coverage.md
+            ts/e2e-tests/examples/examples/run-summary.json
+          retention-days: 30
+          if-no-files-found: ignore
+
+  report:
+    name: Matrix report
+    needs: [plan, preflight, sdk-matrix, hosts, examples]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # With a pattern, every artifact lands in a directory of its own name, and no match
+      # is not an error: a job that was skipped or uploaded nothing leaves nothing here.
+      - name: Download the rows of every batch
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: first-task-rows-*
+          path: ${{ runner.temp }}/rows
+
+      - name: Download the example rows
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: first-task-examples
+          path: ${{ runner.temp }}/examples
+
+      # Each batch goes back under results/ with the name its rows carry, so the merged
+      # matrix can link every trace in the batch that holds it.
+      - name: Put the batches back under results/
+        run: |
+          set -euo pipefail
+          mkdir -p results
+          batches=()
+          for kind in sdk hosts; do
+            from="$RUNNER_TEMP/rows/first-task-rows-$kind"
+            if [ -s "$from/rows.jsonl" ]; then
+              mv "$from" "results/$kind-$RUN"
+              batches+=("$kind-$RUN")
+            fi
+          done
+          # The examples artifact holds results/examples-<timestamp>/ as its job wrote it.
+          for from in "$RUNNER_TEMP"/examples/first-task-examples/results/examples-*/; do
+            if [ -s "${from}rows.jsonl" ]; then
+              name="$(basename "$from")"
+              mv "${from%/}" "results/$name"
+              batches+=("$name")
+            fi
+          done
+          if [ "${#batches[@]}" -eq 0 ]; then
+            echo "::error::no batch uploaded any rows."
+            exit 1
+          fi
+          (IFS=,; echo "BATCHES=${batches[*]}") >> "$GITHUB_ENV"
+
+      # The three commands exit 1 on a failed row, a reproduced finding or a listed defect.
+      # Those are results; the step fails only when the matrix could not be written.
+      - name: Render the merged matrix, the findings and the defects
+        env:
+          HOST_VARIANTS_NOT_ENABLED: ${{ needs.plan.outputs.host-variants-not-enabled }}
+        run: |
+          set -uo pipefail
+          merged="results/merged-$RUN"
+          bun run src/bin.ts report --merge "$BATCHES" --out "$merged" > /dev/null || true
+          if [ ! -s "$merged/matrix.md" ]; then
+            echo "::error::matrix.md was not written."
+            exit 1
+          fi
+          bun run src/bin.ts findings --batch "$BATCHES" > "$merged/findings.txt" || true
+          bun run src/bin.ts defects --batch "$BATCHES" > "$merged/defects.txt" || true
+          # Host variants that were planned and left out have no row, so the matrix cannot show
+          # them. The summary and a file next to the matrix say how many, and why.
+          not_enabled=''
+          if [ "${HOST_VARIANTS_NOT_ENABLED:-0}" != "0" ]; then
+            not_enabled="$HOST_VARIANTS_NOT_ENABLED planned host variant(s) did not run and have no row in this matrix. Host variants are opt-in, and this run had neither the repository variable FIRST_TASK_HOST_VARIANTS set to 'enabled' nor the host_variants dispatch input. See \"Security of host variants\" in ts/e2e-tests/first-task/docs/RUNBOOK.md."
+            echo "$not_enabled" > "$merged/host-variants-not-run.txt"
+            echo "::notice::$not_enabled"
+          fi
+          {
+            if [ -n "$not_enabled" ]; then
+              echo "> $not_enabled"
+              echo
+            fi
+            # The per-row appendix starts at "## Rows"; it is in the artifact. What comes
+            # before it includes the defect list ("## Defects") and the observed rows.
+            sed '/^## Rows$/,$d' "$merged/matrix.md"
+            echo
+            echo "## Search Problem Map findings"
+            echo
+            echo '```text'
+            cat "$merged/findings.txt"
+            echo '```'
+            echo
+            echo "Each row's checks, evidence, trace and rerun command are in \`merged-$RUN/matrix.md\` of the \`first-task-report\` artifact, next to \`defects.txt\` and the batches it links to."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # This job assembles the tree from three writers and uploads all of it, so it goes through
+      # the scanner like every other upload. It holds no provider or Composio key, so the scan
+      # is by pattern.
+      - name: Scan the merged matrix and the batches it links to
+        id: scan
+        if: ${{ always() }}
+        run: |
+          set -euo pipefail
+          if [ -d results ]; then bun src/scan/workflow.ts results; fi
+
+      # The merged matrix links traces as ../<batch>/traces/..., so the batches go with it.
+      - name: Upload the merged matrix with the batches it links to
+        if: ${{ always() && steps.scan.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-report
+          path: ts/e2e-tests/first-task/results/
+          retention-days: 30
+          if-no-files-found: error
+
+  publish-fixtures:
+    name: Open a pull request with refreshed bundles
+    needs: [plan, sdk-matrix, hosts]
+    # Only from next, and only for a recording: the weekly run, or a record dispatch that
+    # asks for it. Nothing here pushes to a protected branch.
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success'
+      && github.ref == 'refs/heads/next'
+      && (github.event_name == 'schedule' || (inputs.publish_fixtures && inputs.mode == 'record')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+
+      - name: Setup Python and uv
+        uses: ./.github/actions/setup-python-uv
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Hydrate current fixture archive
+        run: bun run src/bin.ts fixtures fetch
+
+      - name: Download changed bundles from both recording jobs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: first-task-fixtures-${{ env.RUN }}-*
+          path: ${{ runner.temp }}/fixture-artifacts
+          merge-multiple: true
+
+      - name: Scan and merge changed bundles, then rebuild the index
+        id: merge
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          merged="$(mktemp -d "$RUNNER_TEMP/merged-fixtures.XXXXXX")"
+          count=0
+          for bundle in "$RUNNER_TEMP"/fixture-artifacts/{sdk-matrix,hosts}/*; do
+            row="${bundle##*/}"
+            if [[ ! "$row" =~ ^[A-Za-z0-9_.-]+__t[0-9]+$ ]] ||
+              ! jq -e --arg row "$row" '.rowId == $row' "$bundle/manifest.json" > /dev/null ||
+              [ -e "$merged/$row" ]; then
+              echo "::error::Invalid or duplicate recorded bundle in the refresh artifacts."
+              exit 1
+            fi
+            bun src/scan/workflow.ts "$bundle"
+            mv "$bundle" "$merged/$row"
+            count=$((count + 1))
+          done
+          for bundle in "$merged"/*; do
+            row="${bundle##*/}"
+            rm -rf -- "fixtures/$row"
+            mv "$bundle" "fixtures/$row"
+          done
+          bun -e "
+          import { Effect } from 'effect';
+          import * as BunServices from '@effect/platform-bun/BunServices';
+          import { rebuildIndex } from './src/fixtures/bundle';
+          await Effect.runPromise(rebuildIndex('fixtures').pipe(Effect.provide(BunServices.layer)));
+          "
+          if [ "$count" -gt 0 ]; then
+            echo "has_changes=true" >> "${GITHUB_OUTPUT:-/dev/null}"
+          else
+            echo "has_changes=false" >> "${GITHUB_OUTPUT:-/dev/null}"
+            echo "No bundle changed."
+          fi
+
+      # What the replay workflow will ask of the pull request, asked here first.
+      - name: Replay the bundle set without keys
+        if: steps.merge.outputs.has_changes == 'true'
+        env:
+          FIRST_TASK_REPLAY_CLI: '1'
+        run: bun test test/replay.test.ts test/run-zero-accounts.test.ts test/scan-committed.test.ts
+
+      - name: Refresh model prices from models.dev
+        if: steps.merge.outputs.has_changes == 'true'
+        run: bun run src/bin.ts prices sync
+
+      - name: Pack fixture archive and update fixtures.lock.json
+        id: pack
+        if: steps.merge.outputs.has_changes == 'true'
+        run: |
+          set -euo pipefail
+          tag="first-task-fixtures-${RUN}"
+          archive="$RUNNER_TEMP/${tag}.tar.gz"
+          bun run src/bin.ts fixtures pack --tag "$tag" --out "$archive"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+
+      - name: Generate GitHub App token
+        id: app-token
+        if: steps.merge.outputs.has_changes == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_APP_PRIVATE_KEY }}
+          # The token can publish the fixture release, push the refresh branch, and open the PR.
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Publish fixture archive release
+        if: steps.merge.outputs.has_changes == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${{ steps.pack.outputs.tag }}" "${{ steps.pack.outputs.archive }}" \
+            --repo "${{ github.repository }}" \
+            --title "First-task fixtures (${{ env.RUN }})" \
+            --notes "Recorded by weekly first-task run ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            --prerelease
+
+      - name: Create Pull Request
+        if: steps.merge.outputs.has_changes == 'true'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          commit-message: 'test(e2e): refresh first-task fixture archive'
+          title: 'test(e2e): refresh first-task fixture archive'
+          body: |
+            ## Summary
+            Updates `ts/e2e-tests/first-task/fixtures.lock.json` to the fixture archive recorded by
+            the weekly first-task batch against staging:
+            ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+            Release asset: `${{ steps.pack.outputs.tag }}`. Every updated bundle replayed to its
+            recorded verdict without keys and passed the secret scanner before publication.
+          branch: chore/first-task-refresh-bundles
+          base: next
+          add-paths: |
+            ts/e2e-tests/first-task/fixtures.lock.json
+            ts/e2e-tests/first-task/models.dev.prices.json
+
+  report-failure:
+    needs: [plan, preflight, sdk-matrix, hosts, manifest-sweep, examples, report, publish-fixtures]
+    if: failure() && github.event_name == 'schedule'
+    permissions:
+      issues: write
+    uses: ./.github/workflows/report-workflow-failure.yml

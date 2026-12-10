@@ -1,0 +1,23 @@
+{
+  "name": "@e2e-tests/examples",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "bun test",
+    "examples": "bun run src/bin.ts",
+    "examples:check": "bun run src/bin.ts check",
+    "examples:update": "bun run src/bin.ts update",
+    "examples:run": "bun run src/bin.ts run",
+    "sweep": "node ../../../harness/run.mjs sweep",
+    "provision": "node ../../../scripts/examples-provision.mjs",
+    "harness:selftest": "node ../../../harness/run.mjs selftest"
+  },
+  "devDependencies": {
+    "@effect/platform-bun": "catalog:",
+    "@types/bun": "catalog:",
+    "effect": "catalog:",
+    "typescript": "catalog:"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "$comment": "Hand-authored. A Gemini function call that carries its own ID.",
+  "fixtures": [
+    {
+      "match": {
+        "turnIndex": 0,
+        "hasToolResult": false,
+        "userMessage": "What is the top story on Hacker News?"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "id": "call_5082776043362894489",
+            "name": "lookup_story",
+            "arguments": {
+              "rank": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "turnIndex": 1,
+        "toolCallId": "call_5082776043362894489"
+      },
+      "response": {
+        "content": "done"
+      }
+    }
+  ]
+}

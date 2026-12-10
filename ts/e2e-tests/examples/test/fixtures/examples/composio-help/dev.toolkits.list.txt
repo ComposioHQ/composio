@@ -1,0 +1,22 @@
+DESCRIPTION
+  List available toolkits with connection status.
+
+USAGE
+  composio dev toolkits list [flags]
+
+FLAGS
+  --query string     Text search by name, slug, or description
+  --limit integer    Number of results per page (1-1000)
+  --connected        Filter to connected toolkits only
+
+INHERITED FLAGS
+  --log-level choice       Define log level (choices: All, Fatal, Error, Warn, Info, Debug, Trace, None)
+  --user-id string         User id to act as or filter by. Without it, commands that act as a user use the test user id of this directory (for its own project), then the global one, and name it on stderr.
+  --project-name string    Developer project to use instead of the one configured in this directory
+
+GLOBAL FLAGS
+  --help, -h       Show help information
+  --version, -v    Show version information
+
+EXAMPLES
+  composio dev toolkits list

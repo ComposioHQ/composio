@@ -1,0 +1,282 @@
+name: First Task E2E (replay)
+
+on:
+  push:
+    branches: [next]
+    paths:
+      - 'ts/e2e-tests/first-task/**'
+      - 'ts/e2e-tests/examples/**'
+      - 'ts/packages/core/**'
+      # The python-async entry point runs the checkout, so a source change can change a replay.
+      - 'python/composio/**'
+      - 'python/pyproject.toml'
+      # It runs through `uv run --frozen`, which resolves from the root uv workspace: a
+      # changed lockfile changes the replayed environment.
+      - 'pyproject.toml'
+      - 'uv.lock'
+      # Read by `examples check`: a changed, moved or deleted published code block fails
+      # until the lock is updated in the same pull request.
+      - 'docs/content/**'
+      - 'docs/api-overviews/**'
+      - 'docs/lib/**'
+      - '**/README.md'
+      - 'examples-manifest.json'
+      - 'install.sh'
+      - 'ts/examples/**'
+      - 'python/examples/**'
+      - 'python/providers/**'
+      # Dependencies, the toolchain, and this workflow.
+      - 'pnpm-lock.yaml'
+      - 'mise.lock'
+      - '.github/actions/setup-node-pnpm-bun/action.yml'
+      - '.github/actions/setup-python-uv/action.yml'
+      - '.github/workflows/e2e.first-task.replay.yml'
+      # test/workflows.test.ts runs the batch gate and the plan step of the live workflow.
+      - '.github/workflows/e2e.first-task.live.yml'
+  pull_request:
+    paths:
+      - 'ts/e2e-tests/first-task/**'
+      - 'ts/e2e-tests/examples/**'
+      - 'ts/packages/core/**'
+      # The python-async entry point runs the checkout, so a source change can change a replay.
+      - 'python/composio/**'
+      - 'python/pyproject.toml'
+      # It runs through `uv run --frozen`, which resolves from the root uv workspace: a
+      # changed lockfile changes the replayed environment.
+      - 'pyproject.toml'
+      - 'uv.lock'
+      # Read by `examples check`: a changed, moved or deleted published code block fails
+      # until the lock is updated in the same pull request.
+      - 'docs/content/**'
+      - 'docs/api-overviews/**'
+      - 'docs/lib/**'
+      - '**/README.md'
+      - 'examples-manifest.json'
+      - 'install.sh'
+      - 'ts/examples/**'
+      - 'python/examples/**'
+      - 'python/providers/**'
+      # Dependencies, the toolchain, and this workflow.
+      - 'pnpm-lock.yaml'
+      - 'mise.lock'
+      - '.github/actions/setup-node-pnpm-bun/action.yml'
+      - '.github/actions/setup-python-uv/action.yml'
+      - '.github/workflows/e2e.first-task.replay.yml'
+      # test/workflows.test.ts runs the batch gate and the plan step of the live workflow.
+      - '.github/workflows/e2e.first-task.live.yml'
+  # Host bundles replay only on the OS they were recorded on (`recording.hostPlatform`,
+  # darwin), and one committed host bundle fails its own replay today: see the `host-bundles`
+  # job below. That job therefore runs on a schedule and on demand, never on a pull request or
+  # a push, where it would be red for a reason reviewers already know. Every other job here is
+  # unchanged: no secret, on every pull request that touches the suite.
+  schedule:
+    # Saturday 09:10 UTC. The live batch records Wednesdays at 08:40, the other weekly jobs run
+    # Monday 06:00 and Friday 06:30, and the staging nightlies run 05:00-07:00.
+    - cron: '10 9 * * 6'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Host bundles only replay on the OS they were recorded on, so the job that replays them runs
+# on macOS and only on a schedule or on demand. See the `host-bundles` job.
+permissions:
+  contents: read
+
+env:
+  # Every credential the suite knows by name is blank for the whole workflow. A replay that
+  # reached for a provider or for Composio would have nothing to send, and the suite's
+  # replay HTTP client refuses every host but the loopback interface on top of that.
+  COMPOSIO_API_KEY: ''
+  COMPOSIO_USER_API_KEY: ''
+  ANTHROPIC_API_KEY: ''
+  OPENAI_API_KEY: ''
+  GEMINI_API_KEY: ''
+  OPENROUTER_API_KEY: ''
+
+jobs:
+  replay:
+    name: Replay recorded bundles
+    # The schedule is there for `host-bundles`; a scheduled run would replay the whole matrix
+    # for no new information, because a merge to next runs this job anyway. A dispatch runs it.
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ts/e2e-tests/first-task
+    env:
+      BATCH: replay-${{ github.run_id }}-${{ github.run_attempt }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          cache-save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/next' }}
+
+      # Both Python entry points run through uv on the interpreter the config names.
+      - name: Setup Python and uv
+        uses: ./.github/actions/setup-python-uv
+
+      # Both installs pass --ignore-scripts: the suite needs no dependency's install script.
+      - name: Install Dependencies
+        id: install
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # Build @composio/core so PR replay exercises the branch's TypeScript SDK checkout
+      # (python-sync and python-async run python/ from source through uv).
+      - name: Build @composio/core
+        working-directory: ${{ github.workspace }}
+        run: pnpm --filter '@composio/core...' build
+
+      # Hydrate replay bundles from the SHA-256 pinned GitHub Release archive.
+      - name: Cache replay fixture archive
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ts/e2e-tests/first-task/fixtures
+            ts/e2e-tests/first-task/.cache/fixtures.sha256
+          key: first-task-fixtures-${{ hashFiles('ts/e2e-tests/first-task/fixtures.lock.json') }}
+
+      - name: Fetch replay fixtures
+        id: fixtures
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run src/bin.ts fixtures fetch
+
+      # The inventory loads the docs' own code-example extractor, which resolves its
+      # dependencies from docs/node_modules.
+      - name: Install docs dependencies
+        id: docs
+        working-directory: docs
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      # Keyless: graders against planted faults, wire adapters, the planner, the scanner
+      # (which walks hydrated fixtures/ and test/fixtures/), and SDK + CLI-direct replays.
+      - name: Keyless tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.fixtures.outcome == 'success' }}
+        env:
+          FIRST_TASK_SDK_SOURCE: checkout
+          FIRST_TASK_REPLAY_CLI: '1'
+          FIRST_TASK_WARN_STALE_AGE: '1'
+        run: bun test
+
+      # One row per planned variant. Exercises checkout @composio/core, checkout python-sync and
+      # python-async, and all 12 cli-direct controls. Standalone coding-agent hosts stay blocked
+      # on Linux PRs and run on macOS in host-bundles.
+      - name: Replay the matrix
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.fixtures.outcome == 'success' }}
+        env:
+          FIRST_TASK_SDK_SOURCE: checkout
+          FIRST_TASK_REPLAY_CLI: '1'
+          FIRST_TASK_WARN_STALE_AGE: '1'
+        run: |
+          FIRST_TASK_WORKFLOW_ARGS=$(jq -cn --args '$ARGS.positional' -- --mode replay --allow-cli-replay --batch "$BATCH")
+          FIRST_TASK_WORKFLOW_ARGS="$FIRST_TASK_WORKFLOW_ARGS" FIRST_TASK_WORKFLOW_SUMMARY="$RUNNER_TEMP/replay.json" \
+            bun test test/matrix.workflow.test.ts
+
+      - name: Check the published-examples inventory against its lock
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.docs.outcome == 'success' }}
+        working-directory: ts/e2e-tests/examples
+        env:
+          EXAMPLES_CHECK_INVENTORY: '1'
+        run: bun test
+
+      - name: Append the matrix to the job summary
+        if: ${{ always() }}
+        run: |
+          matrix="results/$BATCH/matrix.md"
+          if [ ! -f "$matrix" ]; then
+            echo "No matrix was written." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          {
+            # The per-row appendix starts at "## Rows"; it is in the artifact.
+            sed '/^## Rows$/,$d' "$matrix"
+            echo
+            echo "Model replayed, backend recorded, judge replayed. Each row's checks, evidence and rerun command are in \`matrix.md\` of the \`first-task-replay\` artifact."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload rows, matrix and traces
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-task-replay
+          path: ts/e2e-tests/first-task/results/${{ env.BATCH }}/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # The fork-runnable matrix leaves out standalone programs. This trusted-branch job
+  # replays the CLI controls and one committed host bundle per host, on the recording OS.
+  #
+  # Why it is not a pull-request check: one of the three committed host bundles fails today.
+  # `cli-bad-argument__staging__host-claude-plugin__haiku-5.5__t1` recorded a passing live
+  # verdict, and its replay makes one more `GET /api/v3.1/toolkits?limit=50` than the cassette
+  # holds, so the row fails as an unmatched exchange and turn 1's `met-the-error` check fails
+  # ("the mistaken call was never made"). That is the suite doing its job on a stale bundle, and
+  # it is not something a pull request introduces. Until the bundle is recorded again, this job
+  # runs on a schedule and on demand only, as `on:` says.
+  #
+  # Keyless: the model and the judge are AIMock fixtures, the backend and dashboard are
+  # recorded cassettes, and the suite installs the pinned host and CLI from the versions the
+  # config names. The network is used for those installs and for nothing else. It runs the
+  # host and CLI control tests of test/replay.test.ts, with an explicit opt-in to both.
+  host-bundles:
+    name: Host bundles on the OS they were recorded on
+    if: >-
+      ${{ github.repository == 'ComposioHQ/composio' && github.ref == 'refs/heads/next'
+      && (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ts/e2e-tests/first-task
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js, pnpm, Bun
+        uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          cache-save: false
+
+      - name: Install Dependencies
+        working-directory: ${{ github.workspace }}
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Cache replay fixture archive
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ts/e2e-tests/first-task/fixtures
+            ts/e2e-tests/first-task/.cache/fixtures.sha256
+          key: first-task-fixtures-${{ hashFiles('ts/e2e-tests/first-task/fixtures.lock.json') }}
+
+      - name: Fetch replay fixtures
+        run: bun run src/bin.ts fixtures fetch
+
+      # A host bundle replays the pinned host and the pinned Composio CLI, installed into the
+      # package's cache. No credential is read: the replay hands the variant stand-in keys.
+      - name: Replay the CLI controls and one recorded bundle per host
+        env:
+          FIRST_TASK_REPLAY_HOSTS: '1'
+          FIRST_TASK_REPLAY_CLI: '1'
+          FIRST_TASK_WARN_STALE_AGE: '1'
+        run: bun test test/replay.test.ts -t '__host-|__cli-direct__'
+
+      # Assert both sides of the recording OS rule next to the replay that depends on it. Keyless
+      # and a second long.
+      - name: Check how a host bundle is blocked on another OS
+        run: bun test test/replay-host-platform.test.ts
