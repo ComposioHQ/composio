@@ -133,9 +133,11 @@ describe('checkout SDK override and PR replay freshness', () => {
   });
 
   test('sdkVersionMatches accepts checkout of the same version as a published recording', () => {
-    expect(sdkVersionMatches('published:0.33.0', 'checkout:0.33.0')).toBe(true);
-    expect(sdkVersionMatches('published:0.33.0', 'checkout:0.34.0')).toBe(false);
-    expect(sdkVersionMatches('checkout:0.35.1', 'published:0.35.1')).toBe(false);
+    expect(sdkVersionMatches('published:0.33.0', 'checkout:0.33.0', false)).toBe(true);
+    expect(sdkVersionMatches('published:0.33.0', 'checkout:0.34.0', false)).toBe(false);
+    expect(sdkVersionMatches('published:0.33.0', 'checkout:0.34.0', true)).toBe(true);
+    expect(sdkVersionMatches('checkout:0.35.1', 'checkout:0.36.0', true)).toBe(true);
+    expect(sdkVersionMatches('checkout:0.35.1', 'published:0.35.1', false)).toBe(false);
   });
 
   test('checkBundle allows expired age when allowExpired is true while still catching real drift', () => {

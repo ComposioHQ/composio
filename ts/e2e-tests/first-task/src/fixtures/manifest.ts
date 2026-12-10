@@ -200,13 +200,21 @@ const CLOCK_SKEW_MS = 5 * 60 * 1000;
 const shown = (value: string | number | null): string => (value === null ? 'none' : String(value));
 
 /**
- * Matches a recorded SDK version against the current one. A bundle recorded against a published
- * release may be replayed against a checkout of the same version so PR replay exercises branch
- * source without invalidating the weekly published recording.
+ * Matches a recorded SDK version against the current one. When `allowCheckoutVersionDrift` is
+ * enabled (set on PR replay via `FIRST_TASK_SDK_SOURCE=checkout`), a checkout SDK of a newer
+ * release version can still replay against the latest weekly recording until the next weekly
+ * refresh updates the archive.
  */
-export const sdkVersionMatches = (recorded: string | null, current: string | null): boolean => {
+export const sdkVersionMatches = (
+  recorded: string | null,
+  current: string | null,
+  allowCheckoutVersionDrift = process.env.FIRST_TASK_SDK_SOURCE === 'checkout'
+): boolean => {
   if (recorded === current) return true;
   if (recorded === null || current === null) return false;
+  if (allowCheckoutVersionDrift && current.startsWith('checkout:')) {
+    return recorded.startsWith('published:') || recorded.startsWith('checkout:');
+  }
   return (
     recorded.startsWith('published:') &&
     current.startsWith('checkout:') &&
