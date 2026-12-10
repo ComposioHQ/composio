@@ -27,6 +27,7 @@ export const GitHubIssue = Schema.Struct({
   number: PositiveInt,
   title: Schema.NullOr(Schema.String),
   body: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  created_at: Schema.String,
   html_url: Schema.String,
   state: Schema.Literals(['open', 'closed']),
   labels: Schema.Array(LabelName),
@@ -35,11 +36,21 @@ export const GitHubIssue = Schema.Struct({
   pull_request: Schema.optionalKey(Schema.Unknown),
 });
 
+export const GitHubComment = Schema.Struct({
+  html_url: Schema.String,
+  body: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  created_at: Schema.String,
+  author_association: Schema.String,
+  user: Schema.NullOr(Schema.Struct({ id: PositiveInt, login: Schema.String, type: Schema.String })),
+});
+export type GitHubComment = typeof GitHubComment.Type;
+
 /** The issue fields triage reads, decoded once at the GitHub boundary. */
 export interface Issue {
   readonly number: number;
   readonly title: string;
   readonly body: string;
+  readonly createdAt: string;
   readonly url: string;
   readonly state: 'open' | 'closed';
   readonly labels: readonly string[];
@@ -52,6 +63,7 @@ export const toIssue = (raw: typeof GitHubIssue.Type): Issue => ({
   number: raw.number,
   title: raw.title ?? '',
   body: raw.body ?? '',
+  createdAt: raw.created_at,
   url: raw.html_url,
   state: raw.state,
   labels: raw.labels.map(label => label.name),
@@ -74,7 +86,8 @@ export class Issues extends Context.Service<
   Issues,
   {
     readonly get: (number: number) => Op<Issue>;
-    readonly listOpen: (label: string) => Op<ReadonlyArray<number>>;
+    readonly listByLabel: (label: string) => Op<ReadonlyArray<Pick<Issue, 'number' | 'state' | 'labels'>>>;
+    readonly listComments: (number: number) => Op<ReadonlyArray<GitHubComment>>;
     readonly canWrite: (login: string) => Op<boolean>;
     readonly ensureLabel: (label: LabelSpec) => Op;
     readonly addLabels: (number: number, labels: ReadonlyArray<string>) => Op;
@@ -102,11 +115,19 @@ export class Issues extends Context.Service<
         return Issues.of({
           get: number =>
             request('GET', issue(number), GitHubIssue).pipe(Effect.map(toIssue), Effect.provideService(GitHub, github)),
-          listOpen: label =>
+          listByLabel: label =>
             list(
-              `${repo}/issues?state=open&labels=${encodeURIComponent(label)}`,
-              Schema.Struct({ number: PositiveInt, pull_request: Schema.optionalKey(Schema.Unknown) })
-            ).pipe(Effect.map(issues => issues.filter(item => item.pull_request === undefined).map(item => item.number))),
+              `${repo}/issues?state=all&labels=${encodeURIComponent(label)}`,
+              Schema.Struct({
+                number: PositiveInt,
+                state: Schema.Literals(['open', 'closed']),
+                labels: Schema.Array(LabelName),
+                pull_request: Schema.optionalKey(Schema.Unknown),
+              })
+            ).pipe(Effect.map(issues => issues.flatMap(({ number, state, labels, pull_request }) =>
+              pull_request === undefined ? [{ number, state, labels: labels.map(label => label.name) }] : []
+            ))),
+          listComments: number => list(`${issue(number)}/comments`, GitHubComment),
           canWrite: login =>
             read(`${repo}/collaborators/${encodeURIComponent(login)}/permission`, Schema.Struct({ permission: Schema.String })).pipe(
               Effect.map(found => Option.exists(found, ({ permission }) => WRITE_PERMISSIONS.has(permission)))
