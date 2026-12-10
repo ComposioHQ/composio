@@ -26,10 +26,6 @@ export const PROVIDERS: Record<'ai-sdks' | 'agent-frameworks' | 'custom', readon
       languages: ['TypeScript'],
     },
     {
-      name: 'TanStack AI', href: '/docs/providers/tanstack-ai',
-      languages: ['TypeScript'], experimental: true,
-    },
-    {
       name: 'Google', href: '/docs/providers/google',
       logo: '/images/providers/google-logo.svg', languages: ['Python', 'TypeScript'],
     },
