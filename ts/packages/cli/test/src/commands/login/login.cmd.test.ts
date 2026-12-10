@@ -526,7 +526,9 @@ describe('CLI: composio login', () => {
           const fs = yield* FileSystem.FileSystem;
           const cacheDir = yield* setupCacheDir;
           const now = yield* DateTime.now;
-          const expiresAt = DateTime.add(now, { minutes: 10 });
+          // The clock pump keeps advancing while the command does real I/O, so a near expiry
+          // could pass before the wait starts and turn this timeout into an expired login.
+          const expiresAt = DateTime.add(now, { days: 365 });
           const sessionId = 'pending-poll-session';
           const pendingPath = path.join(cacheDir, 'pending-login-session.json');
           const pendingLogin = `${JSON.stringify(

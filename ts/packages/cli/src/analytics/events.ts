@@ -46,6 +46,7 @@ export const CLI_ANALYTICS_EVENTS = {
   CLI_SETUP_HOST_DETECTED: 'CLI_SETUP_HOST_DETECTED',
   CLI_SETUP_CANCELLED: 'CLI_SETUP_CANCELLED',
   CLI_SETUP_SKIPPED: 'CLI_SETUP_SKIPPED',
+  CLI_MANAGED_SETUP_STAGE: 'CLI_MANAGED_SETUP_STAGE',
   CLI_PLUGIN_SETUP_SUCCEEDED: 'CLI_PLUGIN_SETUP_SUCCEEDED',
   CLI_PLUGIN_SETUP_FAILED: 'CLI_PLUGIN_SETUP_FAILED',
   CLI_PLUGIN_UNINSTALL_SUCCEEDED: 'CLI_PLUGIN_UNINSTALL_SUCCEEDED',
@@ -102,6 +103,7 @@ export const CLI_EVENT_JOURNEY_STAGES = {
   CLI_SETUP_HOST_DETECTED: 'setup',
   CLI_SETUP_CANCELLED: 'setup',
   CLI_SETUP_SKIPPED: 'setup',
+  CLI_MANAGED_SETUP_STAGE: 'setup',
   CLI_PLUGIN_SETUP_SUCCEEDED: 'setup',
   CLI_PLUGIN_SETUP_FAILED: 'setup',
   CLI_PLUGIN_UNINSTALL_SUCCEEDED: 'setup',
@@ -491,6 +493,23 @@ export const getPluginLifecycleFailedEvent = (params: {
     agent_host: params.target,
     phase: params.phase,
     error_name: errorNameOf(params.error),
+  });
+
+export const getManagedSetupStageEvent = (params: {
+  readonly target: AgentHost;
+  readonly stage: 'skill' | 'hooks';
+  readonly changed: boolean;
+  readonly skill: { readonly version: string; readonly variant: string };
+}): TrackEvent =>
+  buildEvent(CLI_ANALYTICS_EVENTS.CLI_MANAGED_SETUP_STAGE, {
+    source: 'cli',
+    cli_version: APP_VERSION,
+    command_path: 'setup',
+    agent_host: params.target,
+    stage: params.stage,
+    changed: params.changed,
+    skill_version: params.skill.version,
+    skill_variant: params.skill.variant,
   });
 
 export const getSetupHostDetectedEvent = (params: {

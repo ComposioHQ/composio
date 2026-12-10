@@ -22,6 +22,7 @@ import {
 import { GITHUB_CONFIG } from 'src/config';
 import { CliReleaseResolutionError } from 'src/effects/resolve-cli-release';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
+import { removeManagedClaudeSkill } from 'src/services/setup-skill-installer';
 import { DEFAULT_SKILL_MANIFEST_URL } from 'src/services/skill-manifest';
 import { sha256Hex } from 'src/utils/checksums';
 
@@ -1133,6 +1134,61 @@ describe('install-skill', () => {
           expect(yield* fs.exists(legacyLink)).toBe(false);
           expect(yield* fs.exists(path.join(codexSkills, 'composio', 'SKILL.md'))).toBe(true);
           expect(yield* fs.readFileString(userSkill)).toBe('# User owned');
+        }).pipe(Effect.provide(TestPlatform))
+    );
+
+    it.effect(
+      'keeps the shared skill a custom Codex home links when Claude removes its skill',
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const home = yield* fs.makeTempDirectoryScoped();
+          const codexHome = path.join(home, 'custom-codex');
+          const hash = yield* Effect.promise(() => sha256Hex(TEST_SKILL_ZIP));
+          const manifestUrl = 'https://skills.example.test/manifest.json';
+          const zipUrl = 'https://skills.example.test/skill.zip';
+          const { httpClient } = cannedGitHub({
+            [manifestUrl]: {
+              status: 200,
+              body: JSON.stringify({
+                schemaVersion: 1,
+                generatedAt: '2026-12-09T00:00:00.000Z',
+                commit: 'abc1234567890abcdef1234567890abcdef12345',
+                defaultVariant: 'control',
+                variants: {
+                  control: { version: '0.1.0+abc1234', weight: 100, url: zipUrl, sha256: hash },
+                },
+              }),
+            },
+            [zipUrl]: { status: 200, body: TEST_SKILL_ZIP },
+          });
+          const environment = (env: Record<string, string>) =>
+            Layer.mergeAll(
+              Layer.succeed(HttpClient.HttpClient, httpClient),
+              TerminalUITest,
+              Layer.succeed(NodeOs, defaultNodeOs({ homedir: home })),
+              ConfigProvider.layer(
+                ConfigProvider.fromEnv({
+                  env: { COMPOSIO_SKILL_MANIFEST_URL: manifestUrl, ...env },
+                })
+              )
+            );
+
+          yield* installSkill({ target: 'codex', silent: true, manifestOnly: true }).pipe(
+            Effect.provide(environment({ CODEX_HOME: codexHome }))
+          );
+          yield* installSkill({ target: 'claude', silent: true, manifestOnly: true }).pipe(
+            Effect.provide(environment({}))
+          );
+          expect(yield* removeManagedClaudeSkill(home).pipe(Effect.provide(environment({})))).toBe(
+            true
+          );
+
+          expect(yield* fs.exists(path.join(home, '.claude', 'skills', 'composio'))).toBe(false);
+          expect(yield* fs.exists(path.join(codexHome, 'skills', 'composio', 'SKILL.md'))).toBe(
+            true
+          );
         }).pipe(Effect.provide(TestPlatform))
     );
 

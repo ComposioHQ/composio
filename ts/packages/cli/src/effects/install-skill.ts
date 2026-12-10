@@ -21,6 +21,7 @@ import {
 } from 'src/services/skill-manifest';
 import { TerminalUI } from 'src/services/terminal-ui';
 import { GITHUB_CONFIG, type GitHubConfig } from 'src/config';
+import { hostSkillsDirectory } from 'src/services/agent-host-env';
 import { APP_VERSION, type CliReleaseChannel } from 'src/constants';
 import { resolveRunningCliReleaseTag } from 'src/services/run-companion-modules';
 import {
@@ -242,6 +243,14 @@ export const resolveTargetSkillPath = ({
   target: SkillInstallTarget;
 }): string => path.join(home, ...SKILL_TARGET_DIRECTORIES[target], skillName);
 
+export const resolveHostSkillPath = (home: string, target: SkillInstallTarget, skillName: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    return target === 'openclaw'
+      ? resolveTargetSkillPath({ home, path, skillName, target })
+      : path.join(yield* hostSkillsDirectory(target, home), skillName);
+  });
+
 const resolveTargetLabel = (target: SkillInstallTarget): string => SKILL_TARGET_LABELS[target];
 
 export const inferSkillReleaseChannel = (tagOrVersion: string): SkillReleaseChannel =>
@@ -314,6 +323,72 @@ const isSymlinkTo = (
     Effect.orElseSucceed(() => false)
   );
 
+const SKILL_INSTALL_TARGETS = ['claude', 'codex', 'openclaw'] as const;
+
+/** One file per host link: a later run may not see the CLAUDE_CONFIG_DIR or CODEX_HOME it used. */
+const skillLinkRecords = (path: Path.Path, home: string, target: SkillInstallTarget) =>
+  path.join(home, '.agents', 'skills', '.composio-skill-links', target);
+
+const skillLinkRecord = (path: Path.Path, home: string, target: SkillInstallTarget, link: string) =>
+  Effect.promise(() => sha256Hex(new TextEncoder().encode(link))).pipe(
+    Effect.map(name => path.join(skillLinkRecords(path, home, target), name))
+  );
+
+const recordSkillLink = (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  home: string,
+  target: SkillInstallTarget,
+  link: string
+) =>
+  Effect.gen(function* () {
+    const record = yield* skillLinkRecord(path, home, target, link);
+    yield* fs.makeDirectory(path.dirname(record), { recursive: true });
+    yield* fs.writeFileString(record, link);
+  }).pipe(Effect.ignore);
+
+const recordedSkillLinks = (
+  fs: FileSystem.FileSystem,
+  path: Path.Path,
+  home: string,
+  target: SkillInstallTarget
+) =>
+  Effect.gen(function* () {
+    const directory = skillLinkRecords(path, home, target);
+    const names = yield* fs.readDirectory(directory);
+    const links = yield* Effect.forEach(names, name =>
+      Effect.option(fs.readFileString(path.join(directory, name)))
+    );
+    return links.flatMap(link => Option.toArray(link));
+  }).pipe(Effect.orElseSucceed(() => []));
+
+/** Another host, a default directory, or a recorded custom one may still link the shared skill. */
+export const hasOtherSkillLink = ({
+  home,
+  skillName,
+  canonical,
+  currentLink,
+}: {
+  readonly home: string;
+  readonly skillName: string;
+  readonly canonical: string;
+  readonly currentLink: string;
+}) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const candidates = yield* Effect.forEach(SKILL_INSTALL_TARGETS, target =>
+      Effect.gen(function* () {
+        const configured = yield* resolveHostSkillPath(home, target, skillName);
+        const fallback = resolveTargetSkillPath({ home, path, skillName, target });
+        return [configured, fallback, ...(yield* recordedSkillLinks(fs, path, home, target))];
+      })
+    );
+    const links = [...new Set(candidates.flat())].filter(link => link !== currentLink);
+    const found = yield* Effect.findFirst(links, link => isSymlinkTo(fs, path, link, canonical));
+    return Option.isSome(found);
+  });
+
 /**
  * Removes an old CLI-managed `composio-cli` symlink for `target` after installing the
  * manifest-delivered `composio` skill so agents never load two competing Composio skills.
@@ -337,23 +412,18 @@ const removeLegacyManagedSkillForTarget = ({
       .pipe(Effect.orElseSucceed(() => false));
     if (!isManaged) return;
 
-    const targetLink = resolveTargetSkillPath({ home, path, skillName: SKILL_NAME, target });
+    const targetLink = yield* resolveHostSkillPath(home, target, SKILL_NAME);
     if (yield* isSymlinkTo(fs, path, targetLink, legacyCanonical)) {
       yield* fs.remove(targetLink, { recursive: true, force: true });
     }
 
-    const otherTargets = (['claude', 'codex', 'openclaw'] as const).filter(t => t !== target);
-    const remaining = yield* Effect.all(
-      otherTargets.map(other =>
-        isSymlinkTo(
-          fs,
-          path,
-          resolveTargetSkillPath({ home, path, skillName: SKILL_NAME, target: other }),
-          legacyCanonical
-        )
-      )
-    );
-    if (!remaining.some(Boolean)) {
+    const stillLinked = yield* hasOtherSkillLink({
+      home,
+      skillName: SKILL_NAME,
+      canonical: legacyCanonical,
+      currentLink: targetLink,
+    });
+    if (!stillLinked) {
       yield* fs.remove(legacyCanonical, { recursive: true, force: true });
     }
   }).pipe(Effect.catchCause(() => Effect.void));
@@ -566,7 +636,7 @@ interface SkillInstallOptions {
  *
  * Returns whether the install changed the skill.
  */
-export const installSkill = ({
+const installSkillBundle = ({
   releaseTag,
   channel,
   target = 'claude',
@@ -600,12 +670,7 @@ export const installSkill = ({
         : Option.none<SelectedSkillVariant>();
 
     const managedCanonical = path.join(home, '.agents', 'skills', MANAGED_SKILL_NAME);
-    const managedTarget = resolveTargetSkillPath({
-      home,
-      path,
-      skillName: MANAGED_SKILL_NAME,
-      target,
-    });
+    const managedTarget = yield* resolveHostSkillPath(home, target, MANAGED_SKILL_NAME);
     const linkedManifestMeta =
       !requestedName && (yield* isSymlinkTo(fs, path, managedTarget, managedCanonical))
         ? existingManifestMeta
@@ -667,7 +732,7 @@ export const installSkill = ({
         ? MANAGED_SKILL_NAME
         : SKILL_NAME;
     const agentSkillDir = path.join(home, '.agents', 'skills', skillName);
-    const targetSkillPath = resolveTargetSkillPath({ home, path, skillName, target });
+    const targetSkillPath = yield* resolveHostSkillPath(home, target, skillName);
 
     // Extract to a unique temp dir so concurrent installs never clobber each other.
     const tmpDir = yield* fs.makeTempDirectory({ prefix: 'composio-skill-install-' });
@@ -762,6 +827,29 @@ export const installSkill = ({
     return true;
   });
 
+/** Records each CLI-managed link the host has, including one an earlier run created. */
+const recordLinkedSkills = (target: SkillInstallTarget) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { homedir } = yield* NodeOs;
+    yield* Effect.forEach([MANAGED_SKILL_NAME, SKILL_NAME], skillName =>
+      Effect.gen(function* () {
+        const link = yield* resolveHostSkillPath(homedir, target, skillName);
+        const canonical = path.join(homedir, '.agents', 'skills', skillName);
+        if (yield* isSymlinkTo(fs, path, link, canonical)) {
+          yield* recordSkillLink(fs, path, homedir, target, link);
+        }
+      })
+    );
+  });
+
+/** Installs, then records the host link on every run, so a skipped or failed record is retried. */
+export const installSkill = (options: SkillInstallOptions = {}) =>
+  installSkillBundle(options).pipe(
+    Effect.tap(() => recordLinkedSkills(options.target ?? 'claude'))
+  );
+
 /**
  * Wrapped version that catches all errors and logs a warning instead of failing.
  */
@@ -791,7 +879,7 @@ const hasManagedSkillLink = (target: SkillInstallTarget) =>
     return yield* Effect.findFirst(candidates, ({ skillName, marker }) =>
       Effect.gen(function* () {
         const canonical = path.join(home, '.agents', 'skills', skillName);
-        const targetPath = resolveTargetSkillPath({ home, path, skillName, target });
+        const targetPath = yield* resolveHostSkillPath(home, target, skillName);
         if (!(yield* isSymlinkTo(fs, path, targetPath, canonical))) return false;
         const canonicalInfo = yield* fs.lstat(canonical);
         if (canonicalInfo.type !== 'Directory') return false;
@@ -799,6 +887,78 @@ const hasManagedSkillLink = (target: SkillInstallTarget) =>
         return markerInfo.type === 'File';
       }).pipe(Effect.orElseSucceed(() => false))
     ).pipe(Effect.map(Option.isSome));
+  });
+
+/** A host link can only refer to a real CLI-managed skill directory with valid metadata. */
+const linkedManagedSkill = (target: SkillInstallTarget) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { homedir } = yield* NodeOs;
+    const canonical = path.join(homedir, '.agents', 'skills', MANAGED_SKILL_NAME);
+    const link = yield* resolveHostSkillPath(homedir, target, MANAGED_SKILL_NAME);
+    if (!(yield* isSymlinkTo(fs, path, link, canonical))) return Option.none();
+    const directory = yield* fs.lstat(canonical);
+    if (directory.type !== 'Directory') return Option.none();
+    const metadata = yield* readInstalledSkillMetadata;
+    return Option.map(metadata, metadata => ({ canonical, link, metadata }));
+  }).pipe(Effect.orElseSucceed(() => Option.none()));
+
+export const inspectManagedSkill = (target: SkillInstallTarget) =>
+  Effect.gen(function* () {
+    const skill = yield* linkedManagedSkill(target);
+    if (Option.isNone(skill)) return Option.none<InstalledSkillMetadata>();
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const doc = yield* fs.lstat(path.join(skill.value.canonical, 'SKILL.md'));
+    return doc.type === 'File' ? Option.some(skill.value.metadata) : Option.none();
+  }).pipe(Effect.orElseSucceed(() => Option.none<InstalledSkillMetadata>()));
+
+/**
+ * Removes this host's links to the CLI's shared skills, even when a shared skill is damaged or
+ * gone. A link to a shared directory without the CLI's marker belongs to someone else.
+ */
+export const unlinkManagedSkill = (target: SkillInstallTarget) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { homedir } = yield* NodeOs;
+    const owned = [
+      { skillName: MANAGED_SKILL_NAME, marker: SKILL_METADATA_FILENAME },
+      { skillName: SKILL_NAME, marker: SKILL_RELEASE_TAG_FILENAME },
+    ];
+    const removed = yield* Effect.forEach(owned, ({ skillName, marker }) =>
+      Effect.gen(function* () {
+        const canonical = path.join(homedir, '.agents', 'skills', skillName);
+        const link = yield* resolveHostSkillPath(homedir, target, skillName);
+        if (!(yield* isSymlinkTo(fs, path, link, canonical))) return false;
+        const present = yield* fs.exists(canonical);
+        if (present && !(yield* fs.exists(path.join(canonical, marker)))) return false;
+        yield* fs.remove(link, { recursive: true, force: true });
+        const record = yield* skillLinkRecord(path, homedir, target, link);
+        yield* fs.remove(record, { force: true }).pipe(Effect.ignore);
+        return true;
+      })
+    );
+    return removed.includes(true);
+  });
+
+/**
+ * The host skill directories, other than the current one, whose recorded link still reaches the
+ * managed skill. Each belongs to another configuration of the same host.
+ */
+export const managedSkillLinksElsewhere = (target: SkillInstallTarget) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const { homedir } = yield* NodeOs;
+    const canonical = path.join(homedir, '.agents', 'skills', MANAGED_SKILL_NAME);
+    const current = yield* resolveHostSkillPath(homedir, target, MANAGED_SKILL_NAME);
+    const recorded = yield* recordedSkillLinks(fs, path, homedir, target);
+    return yield* Effect.filter(
+      recorded.filter(link => link !== current),
+      link => isSymlinkTo(fs, path, link, canonical)
+    );
   });
 
 /** Refresh only linked, CLI-managed installations, one host at a time. */
