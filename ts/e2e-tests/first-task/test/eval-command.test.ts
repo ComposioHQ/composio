@@ -77,6 +77,16 @@ test('eval with no --case selects the shared task', () => {
   ]);
 });
 
+test('bare eval plans only the shared task', () => {
+  const result = Bun.spawnSync([process.execPath, 'run', 'src/bin.ts', 'eval', '--dry-run'], { cwd });
+  expect(result.exitCode).toBe(0);
+  const lines = result.stdout.toString().trim().split('\n');
+  expect(lines.at(-1)).toBe('Replay has no provider spend.');
+  const planned = lines.slice(0, -1);
+  expect(planned.length).toBeGreaterThan(0);
+  expect(planned.every(line => line.startsWith('migration-decision / '))).toBe(true);
+});
+
 test('refresh dry-run selects a single product row', () => {
   const row = 'seed-hn-8863__staging__sdk-typescript__no-model__t1';
   const result = Bun.spawnSync(
@@ -84,6 +94,6 @@ test('refresh dry-run selects a single product row', () => {
     { cwd }
   );
   expect(result.exitCode).toBe(0);
-  expect(result.stdout.toString()).toContain('Planned variants: 1');
+  expect(result.stdout.toString()).toContain('Planned rows: 1');
   expect(result.stdout.toString()).toContain(row);
 });

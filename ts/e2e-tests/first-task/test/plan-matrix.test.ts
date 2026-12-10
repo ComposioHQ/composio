@@ -353,7 +353,7 @@ describe('estimateCost', () => {
   test('the printed estimate names the total and the projection', () => {
     const plan = planMatrix([SHARED]);
     const text = renderCostEstimate(plan, estimateCost(plan, { assumptions: ASSUMPTIONS }));
-    expect(text).toContain('Planned variants: 61 (SDK 33, host 28, other 0); blocked by config: 0');
+    expect(text).toContain('Planned rows: 61 (SDK 33, host 28, other 0); blocked by config: 0');
     expect(text).toContain('total: USD 2.9139 of a USD 70.0000 batch budget');
     expect(text).toContain('Unpriced variants (cost unknown, not counted): none');
     expect(text).toContain('3 -> USD 8.7417');
@@ -363,7 +363,7 @@ describe('estimateCost', () => {
     const config = UNRESOLVED_CONFIG;
     const plan = planMatrix([SHARED], { config });
     const text = renderCostEstimate(plan, estimateCost(plan, { config, assumptions: ASSUMPTIONS }));
-    expect(text).toContain('Planned variants: 61 (SDK 33, host 28, other 0); blocked by config: 12');
+    expect(text).toContain('Planned rows: 61 (SDK 33, host 28, other 0); blocked by config: 12');
     expect(text).toContain('total: USD 2.6677 of a USD 70.0000 batch budget');
     expect(text).toContain('Expected cost (assumptions, not measurements):');
     expect(text).toContain('hn-research__staging__host-pi-skills__kimi-3.1__t1 (blocked)');
@@ -474,7 +474,7 @@ describe('what the plan prints for a reader', () => {
   });
 
   test('the totals come last, unchanged by the listing', () => {
-    expect(text).toContain('Planned variants: 61 (SDK 33, host 28, other 0); blocked by config: 0');
+    expect(text).toContain('Planned rows: 61 (SDK 33, host 28, other 0); blocked by config: 0');
     expect(text).toContain('total: USD 2.9139 of a USD 70.0000 batch budget');
   });
 

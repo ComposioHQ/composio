@@ -897,7 +897,7 @@ export const renderCostEstimate = (plan: Plan, estimate: CostEstimate): string =
   const { currency } = estimate;
   const { budget } = estimate;
   const lines = [
-    'Planned variants: ' +
+    'Planned rows: ' +
       plan.totals.variants +
       ' (SDK ' +
       plan.totals.sdk +
@@ -907,8 +907,11 @@ export const renderCostEstimate = (plan: Plan, estimate: CostEstimate): string =
       plan.totals.other +
       '); blocked by config: ' +
       plan.totals.blocked +
-      '; trials per variant: ' +
-      plan.trials,
+      '; ' +
+      new Set(plan.variants.map(variant => variant.variantKey)).size +
+      ' variant(s) with ' +
+      plan.trials +
+      ' trial(s) each',
     ...(plan.totals.host > 0
       ? [
           'Host variants start a real coding agent, so run starts them only with --allow-host-variants. ' +
