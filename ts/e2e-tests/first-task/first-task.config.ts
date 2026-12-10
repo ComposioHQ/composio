@@ -389,9 +389,10 @@ export default defineConfig({
     maxAgeDays: 21,
     /**
      * The OS host bundles are recorded and replayed on. A host variant's PATH includes the system
-     * directories, whose tools differ by OS (Ubuntu has `jq` in /usr/bin, macOS does not), and
-     * agents and plugin hooks act on what they find there. A host bundle replayed on another OS
-     * is blocked, not failed.
+     * directories, whose tools differ by OS and OS version (whether /usr/bin has `jq`, for
+     * example), and agents and plugin hooks act on what they find there. A host bundle replayed
+     * on another OS is blocked, not failed. Pinning the variant's tools instead of the OS waits
+     * for the next full host re-record, after the CLI-native plugin hooks replace the bash ones.
      */
     hostPlatform: 'darwin',
   },
